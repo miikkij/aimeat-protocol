@@ -8,6 +8,8 @@
  * @structure schemaMethods
  * @usage Object.assign(SqliteStorage.prototype, schemaMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — setAccountSchemas counts and stores the account's locks under `csm.` with its own (security
+ *     review portion 87, F-1). Parity with PostgreSQL.
  *   2026-12-26 — setSchemaHolder (security review portion 77). Parity with PostgreSQL.
  *   2026-12-26 — setOrganismSchemas, the size of each lock (`bytes`), and lists without the schemas
  *     (`heads`); findApplicableSchema is storage/schema-lock-find.ts (security review portion 72).
@@ -22,7 +24,7 @@ import type { SchemaLockHead, SchemaRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
 import { findGoverningLock } from '../../../schema-lock-find.js';
-import { lockBytes, lockLimitHit, lockRowKey, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
+import { lockBytes, lockLimitHit, lockRowKey, type CsmLocksOf, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
 
 /** The size of a stored lock. A row from before the column has none, and its text is measured. */
 const BYTES = `COALESCE(bytes, LENGTH(CAST(schemaJson AS BLOB)) + COALESCE(LENGTH(CAST(semanticContext AS BLOB)), 0))`;
@@ -32,6 +34,9 @@ const SET_NODE_WIDE = `INSERT OR REPLACE INTO schemas (keyPattern, applyTo, sche
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 const SET_ACCOUNTS = `INSERT OR REPLACE INTO account_schema_locks (account, keyPattern, applyTo, schemaJson, schemaMode, lockedBy, setAt, updatedAt, semanticContext, bytes)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+/** The locks under `csm.` one account's principals hold (CsmLocksOf). '/' follows '.' in the byte order of the index. */
+const CSM_LOCKS_OF = `SELECT keyPattern, applyTo, ${BYTES} AS bytes FROM schemas
+  WHERE keyPattern >= 'csm.' AND keyPattern < 'csm/' AND (lockedBy = ? OR lockedBy = ? OR substr(lockedBy, ?) = ?)`;
 /** The values of a lock row, in the order both statements name them. */
 const valuesOf = (r: SchemaRecord): unknown[] => [
   r.keyPattern, r.applyTo, JSON.stringify(r.schemaJson), r.schemaMode, r.lockedBy, r.setAt, r.updatedAt,
@@ -67,23 +72,28 @@ export const schemaMethods = {
   },
 
   /** Count and write in one immediate transaction with no await between them. */
-  async setAccountSchemas(this: SqliteStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits): Promise<LockLimitHit | null> {
-    const account = records[0]?.account;
-    if (!account) return null;
+  async setAccountSchemas(this: SqliteStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits, csm?: CsmLocksOf): Promise<LockLimitHit | null> {
+    const account = csm?.account ?? records[0]?.account;
+    const nodeWide = csm?.records ?? [];
+    if (!account || records.length + nodeWide.length === 0) return null;
     const hit = this.db.transaction(() => {
       const held = heldOf(this.db.prepare(`SELECT keyPattern, applyTo, ${BYTES} AS bytes FROM account_schema_locks WHERE account = ?`).all(account));
-      const over = lockLimitHit(held, addsOf(records), limits);
+      if (csm) held.push(...heldOf(this.db.prepare(CSM_LOCKS_OF).all(csm.account, csm.ghii, -(csm.ghii.length + 1), `#${csm.ghii}`)));
+      const over = lockLimitHit(held, addsOf([...records, ...nodeWide]), limits);
       if (over) return over;
       const write = this.db.prepare(SET_ACCOUNTS);
       for (const r of records) write.run(account, ...valuesOf(r));
+      const share = this.db.prepare(SET_NODE_WIDE);
+      for (const r of nodeWide) share.run(...valuesOf(r));
       return null;
     }).immediate();
-    if (!hit) invalidateSchemaLockCache(account);
+    if (!hit && records.length) invalidateSchemaLockCache(account);
+    if (!hit && nodeWide.length) invalidateSchemaLockCache();
     return hit;
   },
 
   /**
-   * Counts and writes in one transaction, each lock by setSchema: every node-wide lock is stored there.
+   * Counts and writes in one transaction, each lock by setSchema.
    * '/' follows '.' in the byte order the key is indexed by, so the range is the organism's keys.
    */
   async setOrganismSchemas(this: SqliteStorage, organismId: string, records: readonly SchemaRecord[], limits: LockLimits): Promise<LockLimitHit | null> {

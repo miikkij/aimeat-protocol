@@ -5,6 +5,7 @@
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-28 — OrganismMembershipRecord.addedDirectly (migration 0208; security review portion 85, D-1).
+ *   2026-12-28 — CortexActivationArtifacts.partsWrittenAt (inside the stored JSON, no migration).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsHolders
  *     (migration 0190; services/cortex/parts.ts).
  *   2026-12-25 — ExtensionRecord.nameSince and CortexExtensionRecord.nameSince (migration 0189).
@@ -793,6 +794,13 @@ export interface CortexActivationArtifacts {
    * with `seedDataKeys`, since the seed data stays.
    */
   partsHolders?: string[];
+  /**
+   * When the cortex itself last wrote or closed a private memory part, as `<holder> <key>` to the row's
+   * `updatedAt` then. A row with another time was written since by its account (services/cortex/parts.ts).
+   * An empty time: the account had closed the part before the cortex went private. Absent for a part no
+   * activation or change of visibility has written since 2026-12-28.
+   */
+  partsWrittenAt?: Record<string, string>;
   boardIds: string[];
   seedDataKeys: string[];
   ontologyKeys: string[];

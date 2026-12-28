@@ -10,6 +10,7 @@
  *     (exact|prefix), deleteSchema, listSchemas, listAccountSchemas, findApplicableSchema
  *
  * @version-history
+ *   2026-12-28 — setAccountSchemas counts and stores the account's locks under `csm.` too (portion 87, F-1).
  *   2026-12-26 — setSchemaHolder: one lock's holder changed only while it is the one named (portion 77).
  *   2026-12-26 — setOrganismSchemas, and both batch writes take LockLimits and answer the limit met. The
  *     lists give the locks without their schemas with `heads` (security review portion 72).
@@ -21,7 +22,7 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { SchemaLockHead, SchemaRecord } from '../interface.js';
-import type { LockLimitHit, LockLimits } from '../schema-lock-size.js';
+import type { CsmLocksOf, LockLimitHit, LockLimits } from '../schema-lock-size.js';
 
 export interface SchemaRepository {
   /** Stores the lock where it belongs: with `record.account` that account's, without it node-wide. */
@@ -29,9 +30,10 @@ export interface SchemaRepository {
   /**
    * Stores locks of ONE account (each record names it), all or none: the limit that the change would go
    * over (storage/schema-lock-size.ts), and nothing written, or null. Counted and written in one step, so
-   * simultaneous calls never pass a limit together.
+   * simultaneous calls never pass a limit together. `csm`: the node-wide locks under `csm.` its principals
+   * hold count with them, and the new ones in it are stored node-wide in the same step.
    */
-  setAccountSchemas(records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits): Promise<LockLimitHit | null>;
+  setAccountSchemas(records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits, csm?: CsmLocksOf): Promise<LockLimitHit | null>;
   /** The same for node-wide locks on the keys of ONE organism, against all the locks on its keys. */
   setOrganismSchemas(organismId: string, records: readonly SchemaRecord[], limits: LockLimits): Promise<LockLimitHit | null>;
   /**

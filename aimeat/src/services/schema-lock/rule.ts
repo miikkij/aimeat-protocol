@@ -47,12 +47,16 @@
  *        the registering account, not a later account of an erased author's name (round 15), and the
  *        prefix row at a CSM's own key is removed only by those who may set it (csmLockRemovalRefusal).
  *   The operator passes 3 and 4 through the operator override, which writes the operator trail.
- *     6. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records, or the larger number it held
- *        when its locks moved to it (services/schema-lock/limit.ts accountLockMax). Changing one it has is
- *        always possible, and the operator's locks and every node-wide one are outside the count. A
+ *     6. One account holds at most MAX_ACCOUNT_LOCKS locks, those on its own records and the ones it sets
+ *        under `csm.` together (Jouni, 2026-12-28), or the larger number it held when its locks moved to it
+ *        (services/schema-lock/limit.ts accountLockMax). Changing one it has is always possible, and the
+ *        operator's locks and every other node-wide one are outside the count. A
  *        cortex and a package bring several locks, so they ask rules 1 to 5 per lock (`limitAsked`) and
  *        rule 6 once for all of them (services/schema-lock/limit.ts). The size of locks, and how many the
  *        keys of one organism hold, are asked where they are stored (services/place/lock-room.ts).
+ *     7. An account of another node sets no lock here.
+ *     8. A pattern is at most as long as a memory key can be (INPUT_LIMITS.key). It holds the operator too,
+ *        and one that is stored already can be set again and removed.
  *
  *   A plain key family (`notes`, `recipes`) is lockable by every account holder, each for their own
  *   records. Rule 1 holds for them too: such a pattern would also reach the key families the node
@@ -63,6 +67,8 @@
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-28 — Rule 6 counts the locks an account sets under `csm.`, and rules 7 and 8 are new: an account
+ *     of another node, and the length of a pattern (security review portion 87, F-1, F-2 and F-4).
  *   2026-12-26 — Rule 4 for a wildcard reads the locks without their schemas (security review portion 72).
  *   2026-12-26 — keepsPlaceLock(): rule 2 for a lock that is there, asked when it is removed or changed
  *     (services/schema-lock/write.ts) and when a cortex is taken down (security review portion 65,
@@ -89,7 +95,9 @@ import type { Storage, SchemaRecord, CsmRecord } from '../../storage/interface.j
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from '../place/namespace-access.js';
 import { isOwnersLock } from '../component-memory/package-component-collisions.js';
 import { isRegisteringAccount, csmMayReadAs } from '../csm/readers.js';
-import { lockAccountFor } from './account.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
+import { accountOfNamespace, lockAccountFor, lockCountsFor } from './account.js';
 import { accountLockLimitRefusal } from './limit.js';
 import { WILDCARD, shapeOf, shapesMeet, type PatternShape } from '../place/lock-reach.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
@@ -106,7 +114,7 @@ export interface SchemaLockCaller extends OrganismAccessCaller {
 
 export interface SchemaLockRefusal {
     status: number;
-    code: 'SCHEMA_PATTERN_NODE_WIDE' | 'SCHEMA_PATTERN_NOT_YOURS' | 'SCHEMA_LOCKED_BY_OTHER' | 'QUOTA_EXCEEDED';
+    code: 'SCHEMA_PATTERN_NODE_WIDE' | 'SCHEMA_PATTERN_NOT_YOURS' | 'SCHEMA_LOCKED_BY_OTHER' | 'QUOTA_EXCEEDED' | 'INVALID_INPUT' | 'ACCESS_DENIED';
     message: string;
     details?: Record<string, unknown>;
 }
@@ -278,7 +286,38 @@ export async function schemaPatternRefusal(
 }
 
 /**
- * The whole rule (1 to 6) for setting a lock on (keyPattern, applyTo). The same pattern under the
+ * Rule 7: a visitor from another node has no records here for a lock to govern, and a lock of theirs would
+ * be node-wide (account.ts). The routes refuse them the same way (auth/schema-lock-caller.ts); a cortex or a
+ * package a visitor installed reaches this one.
+ */
+function setterRefusal(caller: SchemaLockCaller): SchemaLockRefusal | null {
+    if (caller.isOperator || isNodeSeedLock(caller.owner) || accountOfNamespace(caller.owner)) return null;
+    return {
+        status: 403, code: 'ACCESS_DENIED',
+        message: 'A structure lock is set by an account of this node, an agent of its holder, or whoever runs the node. An account of another node sets its locks there.',
+    };
+}
+
+/**
+ * Rule 8: a pattern is no longer than a memory key can be. Every memory write is compared with the wildcard
+ * patterns that may reach it, and the size limits count a lock's schema, not its pattern. One that is stored
+ * already can be set again; a cortex or a package brings its locks as new ones.
+ */
+async function patternLengthRefusal(
+    storage: Storage, caller: SchemaLockCaller, keyPattern: string, applyTo: 'exact' | 'prefix', fromLibrary: boolean,
+): Promise<SchemaLockRefusal | null> {
+    if (keyPattern.length <= INPUT_LIMITS.key) return null;
+    const account = lockAccountFor(keyPattern, caller.owner, caller.isOperator);
+    if (!fromLibrary && ((account && await storage.getSchema(keyPattern, applyTo, account)) || await storage.getSchema(keyPattern, applyTo))) return null;
+    return {
+        status: 400, code: 'INVALID_INPUT',
+        message: `The key pattern of a structure lock can be ${INPUT_LIMITS.key} characters, as a memory key can, and this one has ${keyPattern.length}. Lock a shorter key family.`,
+        details: { limit: INPUT_LIMITS.key },
+    };
+}
+
+/**
+ * The whole rule (1 to 8) for setting a lock on (keyPattern, applyTo). The same pattern under the
  * same apply_to is the caller's own check (DATA-15: the principal that set it, or the operator),
  * so it is left to the code path, which knows its principal. `operatorPass` is asked only when
  * rule 3 or 4 would refuse, with the holder of the lock in the way, so the operator trail is
@@ -293,6 +332,8 @@ export async function schemaLockRefusal(
     operatorPass: (ownerOf: string) => Promise<boolean>,
     limitAsked = false,
 ): Promise<SchemaLockRefusal | null> {
+    const unfit = setterRefusal(caller) ?? await patternLengthRefusal(deps.storage, caller, keyPattern, applyTo, limitAsked);
+    if (unfit) return unfit;
     const pattern = await schemaPatternRefusal(deps, caller, keyPattern);
     if (pattern) return pattern;
 
@@ -325,6 +366,6 @@ export async function schemaLockRefusal(
     }
 
     // Rule 6: a new row beside the ones the account has.
-    const account = limitAsked ? undefined : lockAccountFor(keyPattern, caller.owner, caller.isOperator);
+    const account = limitAsked ? undefined : lockCountsFor(keyPattern, caller.owner, caller.isOperator);
     return account ? accountLockLimitRefusal(storage, config.nodeId, account, [{ keyPattern, applyTo }]) : null;
 }

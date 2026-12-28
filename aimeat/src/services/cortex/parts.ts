@@ -27,13 +27,23 @@
  *   SEED DATA IS THE PERSON'S ONCE THEY EDIT IT. A private seed row has the key and the holder the
  *   person's own writes have, so an activation writes it only while nobody has written it since the last
  *   one (seedUntouched), and an edited row never goes public with the cortex: a fresh seed does.
+ *
+ *   WHAT THE ACCOUNT CLOSED STAYS CLOSED. The record keeps when the cortex last wrote or closed each private
+ *   memory part (partsWrittenAt); a part whose own time is another one was changed by its account. A board its
+ *   account closed carries a mark of its own (boards/closed-by-account.ts). Neither opens when the cortex goes
+ *   public, and neither does a part whose classification label may not be shown to everybody; the answer names
+ *   each. A template board nobody closed by hand opens, and the answer and the publish request name it with the
+ *   number of its posts (Jouni, 2026-12-28).
  * @structure partsArePrivate(ext) · newCortexMark(config) · visibilityDecidesParts(config, ext) ·
- *   partsPlace(ext, actor, nodeId) · storePackagePrompts(...) · seedUntouched(record, name) · storeSeed(...) ·
- *   partsPublicRefusal(deps, ext, isOperator) · moveCortexParts(deps, ext, to)
+ *   partsPlace(ext, actor, nodeId) · writtenKey(holder, key) · keptPartsHolders(ext, storedNow) ·
+ *   storePackagePrompts(...) · seedUntouched(record, name, ext) · storeSeed(...) · boardsThatOpen(deps, ext) ·
+ *   partsPublicRefusal(deps, ext, isOperator) · moveCortexParts(deps, ext, to, by)
  * @usage
  *   const place = partsPlace(ext, actor, config.nodeId);
  *   await storage.setMemory({ key, ownerGaii: place.owner, visibility: place.level, ... });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — Going public leaves closed what the account closed or changed and what its label caps;
+ *     the answers name those parts and the boards that open (security review portion 87, C-1, C-3, C-4).
  *   v1.1.2 — 2026-12-26 — keptPartsHolders: a part an operator's activation stored is moved with the others.
  *   v1.1.1 — 2026-12-26 — A part is written again only while nobody wrote it meanwhile (rewritePart, storeSeed), so
  *     an edit made at the same moment as an activation or a change of visibility stays.
@@ -43,12 +53,18 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage/interface.js';
+import type {
+  BoardRecord, ContentLabelTarget, CortexActivationArtifacts, CortexExtensionRecord, MemoryRecord, Storage,
+} from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
 import { logger } from '../../utils/logger.js';
 import { idStemOf } from '../component-address/address.js';
+import { boardClosedByAccount } from '../boards/closed-by-account.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
+import { audienceCapOf, audienceOfVisibility, type CapOptions } from '../classification/audience-cap.js';
+import { boardTarget } from '../classification/containers.js';
+import { memoryTarget } from '../classification/label-rows.js';
 import { accountPrincipals } from '../owner-scope/owner-identity.js';
 import { emitChange } from '../event-bus.js';
 import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
@@ -85,13 +101,25 @@ export function partsPlace(ext: Marked, actor: { gaii: string; identity: string 
   return { owner: holder, level: 'owner', provider: holder };
 }
 
-/** The `partsHolders` of the record: those it has, and `storedNow` when it is not the installer's bare name. */
+/** The key of one part in the record's `partsWrittenAt`. An identity has no space in it. */
+export const writtenKey = (holder: string, key: string): string => `${holder} ${key}`;
+
+/**
+ * What the next artifacts of the record keep of these: the `partsHolders` it has, and `storedNow` when it is
+ * not the installer's bare name, and the written times of the seed data, which stays when the cortex goes off.
+ */
 export function keptPartsHolders(
   ext: Pick<CortexExtensionRecord, 'installedBy' | 'activationArtifacts'>, storedNow?: string,
-): { partsHolders?: string[] } {
-  const holders = new Set(ext.activationArtifacts.partsHolders ?? []);
+): Pick<CortexActivationArtifacts, 'partsHolders' | 'partsWrittenAt'> {
+  const { partsHolders = [], partsWrittenAt = {}, seedDataKeys } = ext.activationArtifacts;
+  const holders = new Set(partsHolders);
   if (storedNow && storedNow !== ext.installedBy) holders.add(storedNow);
-  return holders.size ? { partsHolders: [...holders] } : {};
+  const seeds = new Set(seedDataKeys);
+  const times = Object.entries(partsWrittenAt).filter(([part]) => seeds.has(part.slice(part.indexOf(' ') + 1)));
+  return {
+    ...(holders.size ? { partsHolders: [...holders] } : {}),
+    ...(times.length ? { partsWrittenAt: Object.fromEntries(times) } : {}),
+  };
 }
 
 /** Write the prompts of a package's cortex part where `place` says, and answer their keys. */
@@ -121,10 +149,27 @@ export async function storePackagePrompts(
 const isPartOf = (record: MemoryRecord, name: string): boolean =>
   !!record.tags?.includes('cortex') && record.tags.includes(name);
 
-/** A seed row nobody has written since an activation did: an activation sets both times to one moment. */
-export function seedUntouched(record: MemoryRecord, name: string): boolean {
-  return isPartOf(record, name) && record.createdAt === record.updatedAt;
+/** What seedUntouched reads of the cortex. */
+type SeedCortex = Partial<Pick<CortexExtensionRecord, 'components' | 'activationArtifacts'>>;
+
+/**
+ * A seed row nobody has written since the cortex `name` did. The record says when that was (partsWrittenAt).
+ * A row without such a time is judged by its own two times, which an activation sets to one moment. An
+ * import sets them so too, so a row this cortex has never recorded as its seed must also hold the manifest's
+ * value: any other is the account's own, brought from elsewhere.
+ */
+export function seedUntouched(record: MemoryRecord, name: string, ext?: SeedCortex): boolean {
+  if (!isPartOf(record, name)) return false;
+  const made = ext?.activationArtifacts;
+  const written = made?.partsWrittenAt?.[writtenKey(record.ownerGaii, record.key)];
+  if (written !== undefined) return written === record.updatedAt;
+  if (record.createdAt !== record.updatedAt) return false;
+  return !made || made.seedDataKeys.includes(record.key) || isDeepStrictEqual(record.value, seedValues(ext).get(record.key));
 }
+
+/** The value the manifest gives each seed key; a later entry of a key replaces an earlier one. */
+const seedValues = (ext: SeedCortex | undefined): Map<string, unknown> =>
+  new Map((ext?.components ?? []).flatMap(c => (c.type === 'seed-data' ? c.entries.map(e => [e.key, e.value] as const) : [])));
 
 /**
  * Write one seed row where `place` says, and answer false when the account keeps the key as its own. A
@@ -133,12 +178,13 @@ export function seedUntouched(record: MemoryRecord, name: string): boolean {
  */
 export async function storeSeed(
   storage: Storage, name: string, entry: { key: string; value: unknown }, place: Pick<PartsPlace, 'owner' | 'level'>, now: string,
+  ext?: SeedCortex,
 ): Promise<boolean> {
   const isPrivate = place.level === 'owner';
   for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
     if (attempt) await casPause(attempt - 1);
     const before = await storage.getMemory(place.owner, entry.key);
-    if (isPrivate && before && !seedUntouched(before, name)) return false;
+    if (isPrivate && before && !seedUntouched(before, name, ext)) return false;
     const record: MemoryRecord = {
       key: entry.key, ownerGaii: place.owner, value: entry.value, visibility: place.level, tags: ['cortex', 'seed-data', name], ttlHours: null,
       version: before ? before.version + 1 : 1, createdAt: before && !isPrivate ? before.createdAt : now, updatedAt: now,
@@ -189,12 +235,69 @@ function templateLevel(ext: Pick<CortexExtensionRecord, 'name' | 'components'>, 
   return comp ? comp.visibility : null;
 }
 
-/** The boards of `ext` that open to everybody when the cortex goes public. */
-async function boardsToOpen(storage: Storage, ext: CortexExtensionRecord, holders: ReadonlySet<string>): Promise<string[]> {
-  const out: string[] = [];
+/** A part that stays closed when the cortex goes public, by the name its manifest gives it, and why. */
+export interface PartKeptClosed {
+  kind: 'board' | 'prompt' | 'ontology' | 'seed';
+  name: string;
+  /** `label`: its classification label may not be shown to everybody. `closed_by_account`: its account closed or changed it. */
+  reason: 'label' | 'closed_by_account';
+  label?: string;
+}
+
+/** A board that opens with its cortex, and how many posts everybody may read then. */
+export interface CortexBoardOpened { id: string; name: string; posts: number }
+
+type AskedBy = CapOptions['by'];
+
+/** The label that keeps this part, now at `visibility`, from being shown to everybody, or null. */
+async function labelAgainst(deps: Deps, target: ContentLabelTarget, visibility: string, by: AskedBy): Promise<string | null> {
+  const cap = await audienceCapOf(deps, target, 'public', { from: audienceOfVisibility(visibility), by, where: 'cortex visibility' });
+  return cap.kind === 'refused' ? cap.label : null;
+}
+
+/**
+ * The public-template boards of `ext` that are closed now: those that open to everybody when the cortex
+ * goes public, and those that stay closed. `labels`: whether the classification label is asked too.
+ */
+async function boardsAtOpening(
+  deps: Deps, ext: CortexExtensionRecord, holders: ReadonlySet<string>, labels: boolean, by?: AskedBy,
+): Promise<{ open: BoardRecord[]; kept: PartKeptClosed[] }> {
+  const open: BoardRecord[] = [];
+  const kept: PartKeptClosed[] = [];
   for (const id of ext.activationArtifacts.boardIds) {
-    const board = await storage.getBoard(id);
-    if (board && holders.has(board.ownerGaii) && isClosedByMove(board, holders) && templateLevel(ext, id) === 'public') out.push(id);
+    const board = await deps.storage.getBoard(id);
+    if (!board || !holders.has(board.ownerGaii) || board.visibility === 'public' || templateLevel(ext, id) !== 'public') continue;
+    if (!isClosedByMove(board, holders) || await boardClosedByAccount(deps.storage, deps.config.nodeId, board)) {
+      kept.push({ kind: 'board', name: id, reason: 'closed_by_account' });
+      continue;
+    }
+    const label = labels ? await labelAgainst(deps, boardTarget(board), board.visibility, by) : null;
+    if (label) kept.push({ kind: 'board', name: id, reason: 'label', label });
+    else open.push(board);
+  }
+  return { open, kept };
+}
+
+/** These boards as the answers name them, with the number of their posts (replies are not counted). */
+async function withPostCounts(storage: Storage, boards: readonly BoardRecord[]): Promise<CortexBoardOpened[]> {
+  if (!boards.length) return [];
+  const counts = await storage.boardPostCounts(boards.map(b => b.id));
+  return boards.map(b => ({ id: b.id, name: b.name, posts: counts[b.id]?.posts ?? 0 }));
+}
+
+/**
+ * The boards that would open with this cortex if it went public now, for the publish request to name. Of a
+ * cortex that is not active, also those its activation will make, with no posts. Writes nothing.
+ */
+export async function boardsThatOpen(deps: Deps, ext: CortexExtensionRecord): Promise<CortexBoardOpened[]> {
+  if (!visibilityDecidesParts(deps.config, ext)) return [];
+  const { open } = await boardsAtOpening(deps, ext, new Set(await partHolders(deps, ext)), true);
+  const out = await withPostCounts(deps.storage, open);
+  if (ext.status === 'active') return out;
+  for (const comp of ext.components) {
+    if (comp.type !== 'board-template' || comp.visibility !== 'public') continue;
+    const id = `cortex-${idStemOf(ext.name)}-${comp.name}`;
+    if (!await deps.storage.getBoard(id)) out.push({ id, name: comp.title, posts: 0 });
   }
   return out;
 }
@@ -212,22 +315,45 @@ async function partHolders({ storage, config }: Deps, ext: CortexExtensionRecord
 
 /**
  * Why this cortex may not go public now, or null: its boards open with it, and they count against the
- * number of public boards one account may keep. Asked before anything is written.
+ * number of public boards one account may keep. Asked before anything is written. A board that stays closed
+ * takes no place: the labels are asked only when the number without them is too large, since each question
+ * about a capped board is written to the classification audit.
  */
 export async function partsPublicRefusal(deps: Deps, ext: CortexExtensionRecord, isOperator: boolean): Promise<BoardWriteRefusal | null> {
   if (!visibilityDecidesParts(deps.config, ext)) return null;
-  const open = await boardsToOpen(deps.storage, ext, new Set(await partHolders(deps, ext)));
-  if (!open.length) return null;
-  return publicBoardCeiling(deps, { gaii: `${localAccountName(ext.installedBy)}@${deps.config.nodeId}`, roles: isOperator ? ['operator'] : [] }, 'public', open.length);
+  const holders = new Set(await partHolders(deps, ext));
+  const caller = { gaii: `${localAccountName(ext.installedBy)}@${deps.config.nodeId}`, roles: isOperator ? ['operator'] : [] };
+  const refusalFor = async (labels: boolean): Promise<BoardWriteRefusal | null> => {
+    const { open } = await boardsAtOpening(deps, ext, holders, labels);
+    return open.length ? publicBoardCeiling(deps, caller, 'public', open.length) : null;
+  };
+  return await refusalFor(false) && refusalFor(true);
+}
+
+/** What a change of visibility did to the parts. */
+export interface PartsMoved {
+  /** Going public: the parts that stayed closed, and the boards that opened. */
+  keptClosed: PartKeptClosed[];
+  boardsOpened: CortexBoardOpened[];
+  /** The record's `partsWrittenAt` after the change. */
+  writtenAt: Record<string, string>;
 }
 
 /**
  * Give the parts an activation already made the visibility the cortex now has. `ext` is the record as it
- * stood. A part the person gave another level themselves keeps it.
+ * stood. Going public, a part its account closed or changed stays closed, and so does one whose
+ * classification label may not be shown to everybody; the answer names them. `by` is who asked, for the
+ * audit of a label. The caller stores `writtenAt` in the record.
+ *
+ * A prompt or ontology from before the written times were kept (2026-12-28) opens as it did then, unless it
+ * is at a level no activation gives it.
  */
-export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to: 'public' | 'private'): Promise<void> {
+export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to: 'public' | 'private', by?: AskedBy): Promise<PartsMoved> {
   const { storage, config } = deps;
   const made = ext.activationArtifacts;
+  const writtenAt: Record<string, string> = { ...made.partsWrittenAt };
+  const keptParts = new Map<string, PartKeptClosed>();
+  const keep = (part: PartKeptClosed): void => { keptParts.set(`${part.kind} ${part.name}`, part); };
   const holders = await partHolders(deps, ext);
   const bare = localAccountName(ext.installedBy);
   const full = `${bare}@${config.nodeId}`;
@@ -235,43 +361,82 @@ export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to
   const target = (holder: string): string => (to === 'private' ? (holder.includes('@') ? holder : full) : (holder === full ? bare : holder));
   const level = to === 'private' ? 'owner' as const : 'public' as const;
 
-  for (const key of [...made.promptKeys, ...made.ontologyKeys]) {
+  /** The address a part's label is under: the full identity of whoever holds it. */
+  const labelled = (holder: string, key: string): ContentLabelTarget => memoryTarget(holder.includes('@') ? holder : full, key);
+  /** The parts of a public cortex are public, so its account closed this one: no later opening is the cortex's. */
+  const closedAlready = (holder: string, key: string): void => {
+    if (ext.visibility === 'public') writtenAt[writtenKey(holder, key)] ??= '';
+  };
+
+  const texts = [
+    ...made.promptKeys.map(key => ({ kind: 'prompt' as const, key, under: 'prompts' })),
+    ...made.ontologyKeys.map(key => ({ kind: 'ontology' as const, key, under: 'ontology' })),
+  ];
+  for (const { kind, key, under } of texts) {
+    const prefix = `__cortex__/${ext.name}/${under}/`;
+    const name = key.startsWith(prefix) ? key.slice(prefix.length) : key;
     for (const holder of holders) {
-      await rewritePart(storage, holder, key, record =>
-        ((record.visibility === 'public') === (to === 'private') ? { owner: target(holder), record: { ...record, visibility: level } } : null));
+      let note = (): void => {};
+      await rewritePart(storage, holder, key, async (record): Promise<PartMove | null> => {
+        note = () => {};
+        if (to === 'private') {
+          if (record.visibility !== 'public') { note = () => closedAlready(holder, key); return null; }
+          note = () => { writtenAt[writtenKey(target(holder), key)] = record.updatedAt; };
+          return { owner: target(holder), record: { ...record, visibility: level } };
+        }
+        if (record.visibility === 'public') return null;
+        const written = writtenAt[writtenKey(holder, key)];
+        if (record.visibility !== 'owner' || (written !== undefined && written !== record.updatedAt)) {
+          note = () => keep({ kind, name, reason: 'closed_by_account' });
+          return null;
+        }
+        const label = await labelAgainst(deps, labelled(holder, key), record.visibility, by);
+        if (label) { note = () => keep({ kind, name, reason: 'label', label }); return null; }
+        return { owner: target(holder), record: { ...record, visibility: level } };
+      });
+      note();
     }
   }
 
-  const seeds = new Map(ext.components.flatMap(c => (c.type === 'seed-data' ? c.entries.map(e => [e.key, e.value] as const) : [])));
+  const seeds = seedValues(ext);
   // A key the activation left to the person's own record is not among `seedDataKeys`: an active cortex
   // that goes public makes its seed at the public address, as an activation of a public cortex does.
   const seedKeys = new Set([...made.seedDataKeys, ...(ext.status === 'active' && to === 'public' ? seeds.keys() : [])]);
   for (const key of seedKeys) {
     const kept = new Set<string>();
     const open = new Set<string>();
+    let capped = false;
     for (const holder of holders) {
+      let note = (): void => {};
       await rewritePart(storage, holder, key, async (record): Promise<PartMove | null> => {
+        note = () => {};
         kept.delete(holder);
         open.delete(holder);
         if (!isPartOf(record, ext.name)) { kept.add(holder); return null; }
         if (to === 'private') {
-          if (record.visibility !== 'public') return null;
+          if (record.visibility !== 'public') { note = () => closedAlready(holder, key); return null; }
           // The person keeps a record of their own under this key: the seed closes where it is.
           const taken = target(holder) !== holder && await storage.getMemory(target(holder), key);
           // A public seed keeps its first created time through every activation, so its times do not say
           // who wrote it last. Only an activation writes under a bare name; under a full identity the
           // manifest's own value says it is still the seed. Such a row closes as seedUntouched reads one.
           const isSeed = !holder.includes('@') || isDeepStrictEqual(record.value, seeds.get(key));
-          return { owner: taken ? holder : target(holder), record: { ...record, visibility: level, ...(isSeed ? { createdAt: record.updatedAt } : {}) }, onlyNew: true };
+          const owner = taken ? holder : target(holder);
+          note = () => { writtenAt[writtenKey(owner, key)] = isSeed ? record.updatedAt : ''; };
+          return { owner, record: { ...record, visibility: level, ...(isSeed ? { createdAt: record.updatedAt } : {}) }, onlyNew: true };
         }
-        if (record.visibility !== 'public' && !seedUntouched(record, ext.name)) { kept.add(holder); return null; }
+        if (record.visibility === 'public') { open.add(holder); return null; }
+        if (!seedUntouched(record, ext.name, ext)) { kept.add(holder); return null; }
+        const label = await labelAgainst(deps, labelled(holder, key), record.visibility, by);
+        if (label) { note = () => { capped = true; keep({ kind: 'seed', name: key, reason: 'label', label }); }; return null; }
         open.add(holder);
-        return record.visibility === 'public' ? null : { owner: target(holder), record: { ...record, visibility: level } };
+        return { owner: target(holder), record: { ...record, visibility: level } };
       });
+      note();
     }
     // Edited since, or the person's own from the start: that row stays theirs, and the public address
-    // gets the seed.
-    if (to === 'public' && kept.size && !open.size && seeds.has(key)) {
+    // gets the seed. Not a seed whose label keeps it closed.
+    if (to === 'public' && kept.size && !open.size && !capped && seeds.has(key)) {
       await storeSeed(storage, ext.name, { key, value: seeds.get(key) }, { owner: bare, level: 'public' }, new Date().toISOString());
     }
   }
@@ -287,14 +452,19 @@ export async function moveCortexParts(deps: Deps, ext: CortexExtensionRecord, to
   }
 
   const mine = new Set(holders);
+  const opened: BoardRecord[] = [];
   if (to === 'public') {
-    for (const id of await boardsToOpen(storage, ext, mine)) await storage.updateBoardVisibility(id, 'public');
+    const { open, kept } = await boardsAtOpening(deps, ext, mine, true, by);
+    kept.forEach(keep);
+    // Only from the level that was read: its account may have given it another one since.
+    for (const board of open) if (await storage.updateBoardVisibility(board.id, 'public', undefined, board.visibility)) opened.push(board);
   } else {
     for (const id of made.boardIds) await closeBoard(storage, id, mine, full);
   }
 
   logger.info('cortex parts follow the visibility', { extension: ext.name, visibility: to });
   for (const domain of ['memory', 'actions', 'boards', 'capabilities']) emitChange(domain);
+  return { keptClosed: [...keptParts.values()], boardsOpened: await withPostCounts(storage, opened), writtenAt };
 }
 
 /**

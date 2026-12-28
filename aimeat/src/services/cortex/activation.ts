@@ -6,6 +6,9 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — A deactivation leaves the deactivator's own lock on a pattern where the installing account
+ *     has the row the activation set (ownSchemaRows; security review portion 87, F-3). An activation records
+ *     when it wrote each private part (partsWrittenAt), so parts.ts sees what its account wrote since (C-1, C-3).
  *   2026-12-27 — activationRefusal refuses with 403 RESERVED_KEY a seed-data key only the node writes, one in
  *     the skill registry and one in an organism space, the rule a package memory component is refused by
  *     (utils/reserved-keys.ts isReservedServerKey; reservedSeedRefusal; F-dd64cd2dc2). The ontology, prompt,
@@ -90,7 +93,8 @@ import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component-address/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
-import { keptPartsHolders, partsArePrivate, partsPlace, seedUntouched, storeSeed, type PartsPlace } from './parts.js';
+import { keptPartsHolders, partsArePrivate, partsPlace, seedUntouched, storeSeed, writtenKey, type PartsPlace } from './parts.js';
+import { forgetBoardClosed } from '../boards/closed-by-account.js';
 import { memoryCeilings, type CeilingResult, type PlannedWrite } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { accountPrincipals } from '../owner-scope/owner-identity.js';
@@ -100,7 +104,7 @@ import { lockAccountFor } from '../schema-lock/account.js';
 import { accountLockLimit, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
 import { libraryLockRefusal, lockPlace, storeLocks } from '../schema-lock/place.js';
 import { lockRoom } from '../place/lock-room.js';
-import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { currentNodeId, localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { dropPersonRiskPrefix } from '../content-risk/risk-keys.js';
@@ -146,6 +150,10 @@ export function schemaLocksOf(ext: Pick<CortexExtensionRecord, 'components'>): L
   return ext.components.filter((c): c is SchemaComponent => c.type === 'schema').map(c => ({ keyPattern: c.key_pattern, applyTo: c.apply_to }));
 }
 
+/** What the questions before an activation read of the cortex. The artifacts say which seeds its account changed. */
+type ActivationAsked = Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy' | 'visibility' | 'partsFollowVisibility'>
+  & Partial<Pick<CortexExtensionRecord, 'activationArtifacts'>>;
+
 /**
  * What activating `ext` would refuse, asked without writing anything: the public-board ceiling,
  * for all of its NEW public boards at once (asking per board would count the same free slot
@@ -157,7 +165,7 @@ export function schemaLocksOf(ext: Pick<CortexExtensionRecord, 'components'>): L
  * the ceiling.
  */
 export async function activationRefusal(
-  ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy' | 'visibility' | 'partsFollowVisibility'>,
+  ext: ActivationAsked,
   config: AimeatConfig,
   storage: Storage,
   gaii: string,
@@ -266,7 +274,7 @@ function memoryHolder(ext: Parameters<typeof partsPlace>[0], gaii: string, nodeI
  * and with each redeploy again (security review portion 71, Q3).
  */
 async function activationMemoryCeilings(
-  ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy' | 'visibility' | 'partsFollowVisibility'>,
+  ext: ActivationAsked,
   config: AimeatConfig, storage: Storage, holder: string,
 ): Promise<CeilingResult> {
   const byKey = new Map<string, unknown>();
@@ -282,7 +290,7 @@ async function activationMemoryCeilings(
   for (const [key, value] of byKey) {
     const row = await storage.getMemory(holder, key);
     known.set(key, row);
-    if (isPrivate && seeds.has(key) && row && !seedUntouched(row, ext.name)) continue;
+    if (isPrivate && seeds.has(key) && row && !seedUntouched(row, ext.name, ext)) continue;
     planned.push({ key, value });
   }
   if (planned.length === 0) return { ok: true, measured: { usedBytes: 0, addedBytes: 0 } };
@@ -427,14 +435,21 @@ async function activationLockHolder(
   return refused ? acting : { lockedBy: installer, owner: installer, isOperator: false };
 }
 
-/** The pattern recorded in `schemaKeys`, and the rows of it this deactivation may remove. */
+/**
+ * The pattern recorded in `schemaKeys`, and the rows of it this deactivation may remove: those that a
+ * principal of the installing account holds, and those `gaii`, the deactivator, holds. The deactivator's go
+ * only when the installing account has no row of its own on the pattern. When it has one, that is the lock
+ * the activation set (activationLockHolder), and the deactivator's is a lock of their own.
+ */
 async function ownSchemaRows(
   ext: CortexExtensionRecord,
   storage: Storage,
   key: string,
-  holders: ReadonlySet<string>,
-  accounts: ReadonlySet<string>,
+  gaii: string,
+  installers: ReadonlySet<string>,
 ): Promise<Array<{ applyTo: 'exact' | 'prefix'; account?: string }>> {
+  const installer = localAccountName(ext.installedBy);
+  const accounts = new Set([localAccountName(gaii), installer]);
   // The apply_to the cortex declared for this pattern, when its components still say; both rows
   // otherwise (a record from before the components were kept beside the artifacts).
   const declared = new Set(ext.components
@@ -443,9 +458,12 @@ async function ownSchemaRows(
   const rows: Array<{ applyTo: 'exact' | 'prefix'; account?: string }> = [];
   for (const applyTo of ['exact', 'prefix'] as const) {
     if (declared.size > 0 && !declared.has(applyTo)) continue;
+    const own = await storage.getSchema(key, applyTo, installer);
+    const installersOnly = !!own && installers.has(own.lockedBy);
     for (const account of [undefined, ...accounts]) {
       const row = await storage.getSchema(key, applyTo, account);
-      if (row && holders.has(row.lockedBy)) rows.push(account ? { applyTo, account } : { applyTo });
+      if (!row || !(installers.has(row.lockedBy) || (!installersOnly && row.lockedBy === gaii))) continue;
+      rows.push(account ? { applyTo, account } : { applyTo });
     }
   }
   return rows;
@@ -544,6 +562,10 @@ async function writeComponents(
 ): Promise<void> {
   const { gaii } = actor;
   const { account, artifacts, place, now } = at;
+  // A private part: when it was written, so a later write of its account is seen (parts.ts).
+  const noteWritten = (key: string): void => {
+    if (place.level === 'owner') (artifacts.partsWrittenAt ??= {})[writtenKey(place.owner, key)] = now;
+  };
   // EVERY WRITE WHILE THE ACCOUNT STANDS. The locks and the board were written under account.write and
   // nothing else was, so an erasure that committed during the walk left the ontology, prompt, action,
   // seed posts and seed-data behind, and the next holder of the name held them: the actions and the
@@ -574,6 +596,7 @@ async function writeComponents(
           updatedAt: now,
         }));
         artifacts.ontologyKeys.push(ontKey);
+        noteWritten(ontKey);
         logger.info(`Cortex activated ontology: ${ontKey}`, { extension: ext.name });
         break;
       }
@@ -594,6 +617,7 @@ async function writeComponents(
           updatedAt: now,
         }));
         artifacts.promptKeys.push(promptKey);
+        noteWritten(promptKey);
         logger.info(`Cortex activated prompt: ${promptKey}`, { extension: ext.name });
         break;
       }
@@ -688,12 +712,15 @@ async function writeComponents(
 
       // 6. seed-data
       case 'seed-data': {
+        // With the artifacts of this activation: a key that is in the manifest twice is written twice.
+        const live = { components: ext.components, activationArtifacts: artifacts };
         for (const entry of comp.entries) {
           // storeSeed reads and writes on the version it read, storage calls only, so the hold may run it again.
-          if (!(await account.write(() => storeSeed(storage, ext.name, entry, place, now)))) {
+          if (!(await account.write(() => storeSeed(storage, ext.name, entry, place, now, live)))) {
             logger.info(`Cortex seed key kept as the account has it: ${entry.key}`, { extension: ext.name });
             continue;
           }
+          noteWritten(entry.key);
           if (!artifacts.seedDataKeys.includes(entry.key)) {
             artifacts.seedDataKeys.push(entry.key);
           }
@@ -735,7 +762,7 @@ export async function deactivateExtension(
   // principal of the installing account (or the deactivator) still holds. deleteSchema(key) removed
   // every row of the pattern, so a deactivation took another account's lock with it (QA audit S7-01).
   if (artifacts.schemaKeys.length > 0) {
-    const holders = new Set([gaii, ...await installerPrincipals()]);
+    const installers = new Set(await installerPrincipals());
     const accounts = new Set([localAccountName(gaii), localAccountName(ext.installedBy)]);
     for (const key of artifacts.schemaKeys) {
       // A lock on an organism's keys is the organism's when its setter manages the place no more: it
@@ -746,7 +773,7 @@ export async function deactivateExtension(
         logger.info(`Cortex deactivation left schema: ${key}`, { extension: ext.name });
         continue;
       }
-      for (const { applyTo, account } of await ownSchemaRows(ext, storage, key, holders, accounts)) {
+      for (const { applyTo, account } of await ownSchemaRows(ext, storage, key, gaii, installers)) {
         await storage.deleteSchema(key, applyTo, account);
         logger.info(`Cortex deactivated schema: ${key}`, { extension: ext.name, apply_to: applyTo, account: account ?? null });
       }
@@ -793,6 +820,8 @@ export async function deactivateExtension(
         continue;
       }
       await storage.deleteBoard(boardId);
+      const nodeId = currentNodeId();
+      if (nodeId) await forgetBoardClosed(storage, nodeId, board);
       // Its posts' content risk marks go with it (content-risk/risk-keys.ts).
       await dropPersonRiskPrefix(storage, ownerGhiiOf(board.ownerGaii), `board:${boardId}:`);
       logger.info(`Cortex deactivated board: ${boardId}`, { extension: ext.name });

@@ -39,6 +39,7 @@ function storageWith(locks: SchemaRecord[]): Storage {
             return null;
         },
         async listAccountSchemas() { return []; },
+        async listSchemas() { return []; },
     } as unknown as Storage;
 }
 const row = (keyPattern: string, applyTo: 'exact' | 'prefix', lockedBy: string): SchemaRecord =>

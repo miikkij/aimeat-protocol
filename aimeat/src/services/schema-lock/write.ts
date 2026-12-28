@@ -35,6 +35,8 @@
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   2026-12-28 — A lock an account sets under `csm.` is stored as one that counts in the account's limits
+ *     (security review portion 87, F-1; Jouni, 2026-12-28).
  *   2026-12-26 — The account that set a lock on an organism's keys knows of it also after it was removed
  *     from the organism, so it still frees its own area there.
  *   2026-12-26 — The lock on a key of a private organism is read and removed as one that is not there by a
@@ -83,9 +85,9 @@ import { lockHolderAccount } from '../csm/erased-lock-holders.js';
 import { csmLockRemovalRefusal, keepsPlaceLock, schemaLockRefusal } from './rule.js';
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
-import { accountOfNamespace, lockAccountFor } from './account.js';
+import { accountOfNamespace, lockAccountFor, lockCountsFor } from './account.js';
 import { accountLockLimit, accountLockMax, SchemaLockLimitError } from './limit.js';
-import { lockPlace, storeLocks } from './place.js';
+import { lockPlace, newLockPlace, storeLocks } from './place.js';
 import { locksShownTo } from './internal/shown.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
@@ -222,7 +224,7 @@ export async function writeSchemaLock(
   if (room && bytes > room.lockBytes) {
     const there = (account ? await storage.getSchema(key, apply_to, account) : null) ?? await storage.getSchema(key, apply_to);
     if (!there || lockBytes(there) < bytes) {
-      const large = lockRoomRefusal('lockBytes', room, account ? 'account' : 'organism');
+      const large = lockRoomRefusal('lockBytes', room, lockCountsFor(key, caller.owner, isOperator) ? 'account' : 'organism');
       return refuse(large.status, large.code, large.message, { ...large.details });
     }
   }
@@ -279,7 +281,7 @@ export async function writeSchemaLock(
   const keeps = hold.holds && hold.keep;
   const place = existing && !existing.account
     ? await lockPlace(storage, config.nodeId, { keyPattern: key, applyTo: apply_to, owner: caller.owner, isOperator })
-    : { account, replacesNodeWide: false };
+    : newLockPlace(config.nodeId, { keyPattern: key, owner: caller.owner, isOperator });
   const record: SchemaRecord = {
     keyPattern: key,
     applyTo: apply_to,

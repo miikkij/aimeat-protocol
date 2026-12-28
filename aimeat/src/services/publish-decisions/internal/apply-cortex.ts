@@ -13,6 +13,8 @@
  * @structure applyCortexPublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.cortex (appliers.ts)
  * @version-history
+ *   2026-12-28 — The answer names the parts of the cortex that stayed closed, as `skipped` (security review
+ *     portion 87, C-1).
  *   2026-12-25 — A cortex whose boards would pass the account's number of public boards is not published.
  *   2026-10-22 — The applier compares the request's content digest (`target.digest`) with the
  *     cortex's manifest and libraries as well as the version: a PUT kept the version with a new
@@ -49,5 +51,7 @@ export async function applyCortexPublish(ctx: PublishStoreCtx, ownerGhii: string
   const full = await partsPublicRefusal(ctx, ext, !!account && isOperatorAccount(account));
   if (full) return { ok: false, reason: full.message };
   const updated = await setCortexVisibility(ctx, name, 'public');
-  return updated ? { ok: true } : { ok: false, reason: 'the cortex library was uninstalled' };
+  if (!updated) return { ok: false, reason: 'the cortex library was uninstalled' };
+  // The parts that stayed closed: a label caps them, or the account closed them itself.
+  return { ok: true, ...(updated.partsKeptClosed ? { skipped: updated.partsKeptClosed.map(p => p.name) } : {}) };
 }

@@ -17,11 +17,14 @@
  *
  *   ENFORCEMENT asks the namespace the record is stored in, never who writes it: bob's agent writing to
  *   alice's namespace with her consent is held to alice's lock.
- * @structure accountOfNamespace(identity) · lockAccountFor(keyPattern, owner, isOperator)
+ * @structure accountOfNamespace(identity) · lockAccountFor(keyPattern, owner, isOperator) · isCsmLock(keyPattern) ·
+ *   lockCountsFor(keyPattern, owner, isOperator)
  * @usage
  *   const lock = await storage.findApplicableSchema(key, accountOfNamespace(targetGaii));
  *   await storage.setSchema({ ...lock, account: lockAccountFor(pattern, caller.owner, await caller.operator()) });
  * @version-history
+ *   v1.1.0 — 2026-12-28 — lockCountsFor(): a node-wide lock an account sets under `csm.` counts in that
+ *     account's limits (security review portion 87, F-1; Jouni, 2026-12-28).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { RESERVED_NAMES, localAccountOf } from '../../utils/gaii.js';
@@ -50,6 +53,21 @@ export function accountOfNamespace(identity: string | null | undefined): string 
  */
 export function lockAccountFor(keyPattern: string, owner: string, isOperator: boolean): string | undefined {
   if (isOperator || NODE_WIDE_FAMILIES.has(keyPattern.split('.')[0]!)) return undefined;
+  const account = accountOfNamespace(owner);
+  return account && !RESERVED_NAMES.has(account) ? account : undefined;
+}
+
+/** Whether a lock on `keyPattern` is one of the `csm.` family: node-wide, and counted with its holder's own. */
+export const isCsmLock = (keyPattern: string): boolean => keyPattern.split('.', 1)[0] === 'csm';
+
+/**
+ * The account in whose limits a lock on `keyPattern` counts when `owner`'s account sets it: the locks on its
+ * own records and, together with them, the node-wide ones it sets under `csm.` (Jouni, 2026-12-28).
+ * Undefined for what the operator sets, and for an organism's keys, whose limits are the organism's
+ * (services/place/lock-room.ts).
+ */
+export function lockCountsFor(keyPattern: string, owner: string, isOperator: boolean): string | undefined {
+  if (isOperator || !isCsmLock(keyPattern)) return lockAccountFor(keyPattern, owner, isOperator);
   const account = accountOfNamespace(owner);
   return account && !RESERVED_NAMES.has(account) ? account : undefined;
 }

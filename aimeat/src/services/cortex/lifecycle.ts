@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-28 — An activation and a deactivation run when no other change of the cortex does, on the record
+ *     read then (one-at-a-time.ts; security review portion 87, C-4).
  *   2026-12-28 — removeCortex notes when the plain address reached the removed `<owner>/<name>`, so the next
  *     account's library asks first (security review portions 85 and 86, F-3).
  *   2026-12-26 — dropUndeclaredLibs(): an install stores only the lib files the manifest declares, and
@@ -158,6 +160,7 @@ import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
 import { keptPartsHolders, seedUntouched } from './parts.js';
 import { createPlacedCortex } from './internal/create-placed.js';
+import { cortexOneAtATime } from './one-at-a-time.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
@@ -579,10 +582,18 @@ export async function activateCortex(
     caller: CortexCaller,
     name: string,
 ): Promise<CortexOutcome<CortexActivationResult>> {
-    const { storage, config } = deps;
-
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
-    const ext = await findCortex(storage, name, caller.ownerName, 'manage');
+    const found = await findCortex(deps.storage, name, caller.ownerName, 'manage');
+    if (!found) return { ok: false, refusal: missingCortex(name) };
+    // One change of a cortex at a time, on the record read inside (one-at-a-time.ts).
+    return cortexOneAtATime(deps, found.name, () => activateFound(deps, caller, name, found.name));
+}
+
+async function activateFound(
+    deps: CortexDeps, caller: CortexCaller, name: string, stored: string,
+): Promise<CortexOutcome<CortexActivationResult>> {
+    const { storage, config } = deps;
+    const ext = await storage.getCortexExtension(stored);
     if (!ext) return { ok: false, refusal: missingCortex(name) };
     const notYours = notYoursRefusal(caller, ext, name, config.nodeId);
     if (notYours) return { ok: false, refusal: notYours };
@@ -630,10 +641,17 @@ export async function deactivateCortex(
     caller: CortexCaller,
     name: string,
 ): Promise<CortexOutcome<CortexDeactivationResult>> {
-    const { storage } = deps;
-
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
-    const ext = await findCortex(storage, name, caller.ownerName, 'manage');
+    const found = await findCortex(deps.storage, name, caller.ownerName, 'manage');
+    if (!found) return { ok: false, refusal: missingCortex(name) };
+    return cortexOneAtATime(deps, found.name, () => deactivateFound(deps, caller, name, found.name));
+}
+
+async function deactivateFound(
+    deps: CortexDeps, caller: CortexCaller, name: string, stored: string,
+): Promise<CortexOutcome<CortexDeactivationResult>> {
+    const { storage } = deps;
+    const ext = await storage.getCortexExtension(stored);
     if (!ext) return { ok: false, refusal: missingCortex(name) };
     const notYours = notYoursRefusal(caller, ext, name, deps.config.nodeId);
     if (notYours) return { ok: false, refusal: notYours };
@@ -776,7 +794,7 @@ export async function removeCortex(
             const seeded = await storage.getMemory(owner, key);
             if (!seeded?.tags?.includes('seed-data') || !seeded.tags.includes(name)) continue;
             const ofAccount = localAccountName(owner) === installer && (!ext.partsFollowVisibility || seeded.visibility === 'public');
-            if (ofAccount || seedUntouched(seeded, name)) await storage.deleteMemory(owner, key);
+            if (ofAccount || seedUntouched(seeded, name, ext)) await storage.deleteMemory(owner, key);
         }
     }
 

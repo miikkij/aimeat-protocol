@@ -8,9 +8,11 @@
  *   satisfy max-file-lines, and moved from src/routes/cortex/upsert.ts to this service folder on
  *   2026-11-13 so the MCP tool imports no route file.
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers) ·
- *   redeployOneAtATime · redeployCortex
+ *   redeployCortex
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-28 — The one-at-a-time rule moved to one-at-a-time.ts, which an activation, a
+ *     deactivation and a change of visibility take too (security review portion 87, C-4).
  *   2026-12-26 — A re-activation refused after step 0 asked (ActivationRefusedError: the memory room or a board
  *     another request took meanwhile) leaves the record inactive and answers the refusal, as a lock limit does.
  *     Step 0 asks the memory limits through activationRefusal (security review portion 71, Q3; U5 decision 17).
@@ -95,13 +97,12 @@ import { emitChange } from '../event-bus.js';
 import { parseCortexManifest, validateNamespaceOwnership } from '../cortex-record/manifest.js';
 import { keptPartsHolders } from './parts.js';
 import { createPlacedCortex } from './internal/create-placed.js';
+import { cortexOneAtATime } from './one-at-a-time.js';
 import { cortexInstallRefusal } from '../quota/install-quotas.js';
 import {
   accountGoneRefusal, libsWithoutContent, missingLibsMessage, reservedNameRefusal, dropUndeclaredLibs, type CortexCaller,
   type CortexDeps, type CortexOutcome, type CortexRefusal,
 } from './lifecycle.js';
-import { serialByKey } from '../../utils/serial-by-key.js';
-import { waitForHeldLease, releaseHeldLease } from '../process-lease.js';
 import { ActivationRefusedError, activateExtension, activationRefusal, deactivateExtension, schemaLocksOf, type ActivationLocks } from './activation.js';
 import { SchemaLockLimitError } from '../schema-lock/limit.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
@@ -306,8 +307,8 @@ export async function upsertCortex(
     return { ok: true, value: { action: 'created', record, warnings: result.warnings, asked } };
   }
 
-  // ── UPDATE branch, one redeploy of a name at a time (redeployOneAtATime says why). ──
-  return redeployOneAtATime(deps, name, async () => {
+  // ── UPDATE branch, one change of a cortex at a time (one-at-a-time.ts says why). ──
+  return cortexOneAtATime(deps, name, async () => {
     // Read again under the lock: the record read above may be the one another redeploy just replaced.
     const current = await storage.getCortexExtension(name);
     if (!current) return upsertRefusal(404, 'NOT_FOUND', `The cortex "${name}" was removed while this redeploy waited. Install it again.`);
@@ -315,27 +316,7 @@ export async function upsertCortex(
   });
 }
 
-/**
- * Run one redeploy of `name` at a time, across the processes that share the database. A redeploy
- * reads the record, tears its activation down, activates its own and writes the artifacts whole, so
- * two at once tore the same activation down twice and the last write recorded one new activation: the
- * other's schema locks, boards and actions were recorded nowhere, and no deactivation or uninstall
- * removed them (security review portion 71, F-22b07aeafc). serialByKey orders this process's
- * redeploys and the held lease `cortex-redeploy.<name>` (services/process-lease.ts) another's.
- */
-async function redeployOneAtATime<T>(deps: CortexDeps, name: string, work: () => Promise<T>): Promise<T> {
-  return serialByKey(`cortex-redeploy:${name}`, async () => {
-    const lease = `cortex-redeploy.${name}`;
-    await waitForHeldLease(deps.storage, deps.config, lease);
-    try {
-      return await work();
-    } finally {
-      await releaseHeldLease(deps.storage, deps.config, lease);
-    }
-  });
-}
-
-/** The update branch of upsertCortex, run under redeployOneAtATime on the record read under it. */
+/** The update branch of upsertCortex, run under cortexOneAtATime on the record read under it. */
 async function redeployCortex(
   deps: CortexDeps, caller: CortexCaller,
   input: {

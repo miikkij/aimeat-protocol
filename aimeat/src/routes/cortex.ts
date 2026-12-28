@@ -11,6 +11,8 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-28 — The answer of a visibility change names the boards that opened with it and the parts that
+ *     stayed closed (security review portion 87, C-1).
  *   2026-12-28 — A library request tells the holder question the name in the address, so a freed plain name
  *     that another account's library answers asks too (security review portions 85 and 86, F-3).
  *   2026-12-27 — A cortex the caller may not see is named in the 404 as the caller wrote it, so a stored
@@ -122,6 +124,7 @@ import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
 import { cortexPublishAsk, fileCortexAsk, cortexAskedFields, setCortexVisibility } from '../services/cortex/visibility.js';
 import { partsPublicRefusal } from '../services/cortex/parts.js';
+import { capByOf } from '../services/classification/audience-cap.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { publishAskOf } from '../services/publish-requests/ask.js';
 
@@ -473,8 +476,13 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(full.status).json(error(config.nodeId, full.code, full.message));
       return;
     }
-    const updated = await setCortexVisibility({ storage, config }, name, visibility);
-    res.json(success(config.nodeId, { name, visibility: updated?.visibility }));
+    const updated = await setCortexVisibility({ storage, config }, name, visibility, capByOf(gate.caller));
+    res.json(success(config.nodeId, {
+      name, visibility: updated?.visibility,
+      // Going public: the boards that opened with it, and the parts that stayed closed.
+      ...(updated?.boardsOpened ? { boards_opened: updated.boardsOpened } : {}),
+      ...(updated?.partsKeptClosed ? { parts_kept_closed: updated.partsKeptClosed } : {}),
+    }));
   });
 
   /** The cortex whose prompts or ontology a request uses: a plain name in a published app's page is the

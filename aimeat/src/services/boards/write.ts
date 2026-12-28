@@ -46,6 +46,7 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-28 — deleteBoardById removes the mark of a cortex's board its account closed (closed-by-account.ts).
  *   2026-12-25 -- A board, and a name added to its reader list, are stored only while those accounts stand
  *     (security review portion 58, C1).
  *   2026-12-25 — deleteBoardById: a board the caller has no relation to answers as a missing one
@@ -105,6 +106,7 @@ import { dropPersonRiskPrefix } from '../content-risk/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
+import { forgetBoardClosed } from './closed-by-account.js';
 import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
 import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from '../boards-read/keeper.js';
 import { boardOrganismAudience, organismBoardAdmits } from '../boards-read/read-access.js';
@@ -702,6 +704,7 @@ export async function deleteBoardById(
     }
 
     await storage.deleteBoard(boardId);
+    await forgetBoardClosed(storage, deps.config.nodeId, board);
     // Its posts' content risk marks go with it (content-risk/risk-keys.ts).
     await dropPersonRiskPrefix(storage, ownerGhiiOf(board.ownerGaii), `board:${boardId}:`);
     emitChange('boards');

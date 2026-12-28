@@ -6,6 +6,8 @@
  *   validateMemoryWrite (findApplicableSchema runs on EVERY write). Which lock governs a key is decided by
  *   the shared schema-lock-find.ts, so both backends answer alike and read nothing once the locks are cached.
  * @version-history
+ *   2026-12-28 — setAccountSchemas counts and stores the account's locks under `csm.` with its own (security
+ *     review portion 87, F-1). Parity with SQLite.
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — setOrganismSchemas, the size of each lock (`bytes`), and lists without the schemas
  *     (`heads`); findApplicableSchema is storage/schema-lock-find.ts (security review portion 72).
@@ -21,7 +23,7 @@ import { sql, type Selectable } from 'kysely';
 import type { SchemaLockHead, SchemaRecord } from '../../../interface.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
 import { findGoverningLock } from '../../../schema-lock-find.js';
-import { lockBytes, lockLimitHit, lockRowKey, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
+import { lockBytes, lockLimitHit, lockRowKey, type CsmLocksOf, type HeldLock, type LockLimitHit, type LockLimits } from '../../../schema-lock-size.js';
 import type { AccountSchemaLock, Json, SchemaLock } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -95,22 +97,29 @@ async function writeNodeWideLock(db: PostgresKyselyStorage['db'], record: Schema
 
 export const schemaMethods = {
   /** The advisory lock holds the account's other calls until this one commits, so each counts the rows before it. */
-  async setAccountSchemas(this: PostgresKyselyStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits): Promise<LockLimitHit | null> {
-    const account = records[0]?.account;
-    if (!account) return null;
+  async setAccountSchemas(this: PostgresKyselyStorage, records: ReadonlyArray<SchemaRecord & { account: string }>, limits: LockLimits, csm?: CsmLocksOf): Promise<LockLimitHit | null> {
+    const account = csm?.account ?? records[0]?.account;
+    const nodeWide = csm?.records ?? [];
+    if (!account || records.length + nodeWide.length === 0) return null;
     const hit = await this.transaction(async () => {
       const db = this.db;
       await sql`SELECT pg_advisory_xact_lock(hashtext(${`account-schema-locks:${account}`}))`.execute(db);
       const held = await db.selectFrom('AccountSchemaLock').select(['keyPattern', 'applyTo', bytes]).where('account', '=', account).execute();
-      const over = lockLimitHit(heldOf(held), addsOf(records), limits);
-      if (!over) await writeAccountLocks(db, records);
-      return over;
+      // The locks under `csm.` the account's principals hold (CsmLocksOf).
+      const shared = csm ? await db.selectFrom('SchemaLock').select(['keyPattern', 'applyTo', bytes]).where(sql<boolean>`starts_with("keyPattern", 'csm.')`)
+        .where(eb => eb.or([eb('lockedBy', '=', csm.account), eb('lockedBy', '=', csm.ghii), sql<boolean>`right("lockedBy", ${csm.ghii.length + 1}::int) = ${`#${csm.ghii}`}`])).execute() : [];
+      const over = lockLimitHit(heldOf([...held, ...shared]), addsOf([...records, ...nodeWide]), limits);
+      if (over) return over;
+      await writeAccountLocks(db, records);
+      for (const r of nodeWide) await writeNodeWideLock(db, r);
+      return null;
     });
-    if (!hit) invalidateSchemaLockCache(account);
+    if (!hit && records.length) invalidateSchemaLockCache(account);
+    if (!hit && nodeWide.length) invalidateSchemaLockCache();
     return hit;
   },
 
-  /** As setAccountSchemas, with one advisory lock per organism, and each lock by setSchema: every node-wide lock is stored there. */
+  /** As setAccountSchemas, with one advisory lock per organism, and each lock by setSchema. */
   async setOrganismSchemas(this: PostgresKyselyStorage, organismId: string, records: readonly SchemaRecord[], limits: LockLimits): Promise<LockLimitHit | null> {
     if (records.length === 0) return null;
     const root = `organism.${organismId}`;

@@ -13,10 +13,11 @@
  *
  *   A LIMIT NEVER TOUCHES WHAT IS THERE. Each one refuses only a change that goes over it and makes that
  *   number larger: a lock stored over a limit stays, governs, and can be set again, made smaller or removed.
- * @structure lockBytes(lock) · lockRowKey(row) · HeldLock · LockLimits · LockLimitHit · lockLimitHit(held, adds, limits)
+ * @structure lockBytes(lock) · lockRowKey(row) · HeldLock · CsmLocksOf · LockLimits · LockLimitHit · lockLimitHit(held, adds, limits)
  * @usage
  *   const hit = lockLimitHit(held, records.map(r => ({ row: lockRowKey(r), bytes: lockBytes(r) })), limits);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — CsmLocksOf (security review portion 87, F-1).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 72, F-7e4aeccbbb and F-8b85baf2ef). lockRowKey
  *     moved from services/schema-lock/limit.ts.
  */
@@ -32,6 +33,13 @@ export function lockBytes(lock: Pick<SchemaRecord, 'schemaJson' | 'semanticConte
 export const lockRowKey = (r: Pick<SchemaRecord, 'keyPattern' | 'applyTo'>): string => `${r.applyTo} ${r.keyPattern}`;
 
 export interface HeldLock { row: string; bytes: number }
+
+/**
+ * The node-wide locks under `csm.` that count with one account's own: `records` are the new ones, and the
+ * stored ones are found by their holder, who is the account (`account`), the person (`ghii`) or one of
+ * their agents (`<agent>#<ghii>`).
+ */
+export interface CsmLocksOf { account: string; ghii: string; records: readonly SchemaRecord[] }
 
 /** What one account's own locks, or one organism's, may come to. A limit left out is not asked. */
 export interface LockLimits {

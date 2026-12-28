@@ -22,6 +22,7 @@
  * @structure locksShownTo(deps, viewer, locks)
  * @usage const rows = await locksShownTo({ storage, config }, caller, await storage.listSchemas(prefix, { heads: true }));
  * @version-history
+ *   2026-12-28 — The CSMs of the `csm.` rows are read once (security review portion 87, F-1).
  *   2026-12-27 — The lock of a closed account's CSM is not listed (consumer accounts phase 5).
  *   2026-12-26 — The header says what reading one lock by its key tells (write.ts lockKnownTo).
  *   v1.2.0 — 2026-12-26 — Takes locks without their schemas (security review portion 72).
@@ -64,11 +65,14 @@ export async function locksShownTo<Lock extends SchemaLockHead>(
     isNodeSeedLock(lock.lockedBy) || RESERVED_NAMES.has(localAccountOf(lock.lockedBy) ?? '')
     || (holder !== null && await operatorHolds(holder));
 
+  // The CSMs in one read: one read per row made the list as slow as the number of `csm.` locks.
+  const csms = new Map(locks.some(l => l.keyPattern.startsWith('csm.')) ? (await storage.listCsms()).map(c => [c.name, c]) : []);
+
   const shown: Lock[] = [];
   for (const lock of locks) {
     const holder = lockHolderAccount(lock.lockedBy, config.nodeId);
     if (lock.keyPattern.startsWith('csm.')) {
-      const csm = await storage.getCsm(lock.keyPattern.slice('csm.'.length));
+      const csm = csms.get(lock.keyPattern.slice('csm.'.length));
       if (csm && csm.jsonSchemaKey === lock.keyPattern) {
         if (await csmShownTo(storage, csm, viewer?.auth ?? null) && (viewer || await ofTheNode(lock, holder))) shown.push(lock);
         continue;

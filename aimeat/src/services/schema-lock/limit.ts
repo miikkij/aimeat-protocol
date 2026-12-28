@@ -19,6 +19,10 @@
  *   so a redeploy that removes all its locks and sets as many again fits (accountLockMax). It never grows
  *   by a lock the account sets (Jouni, 2026-12-25). A node whose id is one word keeps no such record.
  *
+ *   THE LOCKS UNDER `csm.` are node-wide, and those the account set count with its own, in number and in size
+ *   (Jouni, 2026-12-28). Until then nothing limited them, and every memory write of the node chooses its lock
+ *   out of all node-wide ones. Registering a CSM stores its lock without asking (services/csm/csm-service.ts).
+ *
  *   THE SIZE of the account's locks has limits too, which are the node's settings (services/place/lock-room.ts).
  *   accountLockLimitRefusal() asks them when it is given the room and the size of each lock.
  * @structure MAX_ACCOUNT_LOCKS · LockRow · SchemaLockLimitError · accountLockLimit() · accountLockMax() ·
@@ -26,6 +30,7 @@
  * @usage
  *   const full = await accountLockLimitRefusal(storage, config.nodeId, account, [{ keyPattern, applyTo }]);
  * @version-history
+ *   v1.4.0 — 2026-12-28 — The account's locks under `csm.` count too (security review portion 87, F-1).
  *   v1.3.0 — 2026-12-26 — The size of the locks beside their number. The account's locks are read without
  *     their schemas; lockRowKey moved to storage/schema-lock-size.ts, LockLimitRefusal to
  *     services/place/lock-room.ts (security review portion 72, F-8b85baf2ef).
@@ -36,12 +41,13 @@
 import type { SchemaRecord, Storage } from '../../storage/interface.js';
 import { lockLimitHit, lockRowKey } from '../../storage/schema-lock-size.js';
 import { isValidGHII } from '../../utils/gaii.js';
+import { isOwnersLock } from '../component-memory/package-component-collisions.js';
 import { lockRoomRefusal, type LockLimitRefusal, type LockRoom } from '../place/lock-room.js';
 import { serviceRecords } from '../service-records.js';
 
 /**
- * How many locks one account holds on its own records at most, unless it held more when its locks moved to
- * it (accountLockMax). Every write of the account chooses its lock out of them all.
+ * How many locks one account holds at most, on its own records and under `csm.` together, unless it held
+ * more when its locks moved to it (accountLockMax). Every write of the account chooses its lock out of them all.
  */
 export const MAX_ACCOUNT_LOCKS = 5000;
 
@@ -100,7 +106,12 @@ export async function accountLockLimitRefusal(
   room?: LockRoom,
 ): Promise<LockLimitRefusal | null> {
   if (adds.length === 0) return null;
-  const held = (await storage.listAccountSchemas(account, undefined, { heads: true })).map(l => ({ row: lockRowKey(l), bytes: l.bytes ?? 0 }));
+  const ghii = `${account}@${nodeId}`;
+  const held = [
+    ...await storage.listAccountSchemas(account, undefined, { heads: true }),
+    // The node-wide ones this account set under `csm.` count with its own (account.ts lockCountsFor).
+    ...(await storage.listSchemas('csm.', { heads: true })).filter(l => isOwnersLock(l.lockedBy, account, ghii)),
+  ].map(l => ({ row: lockRowKey(l), bytes: l.bytes ?? 0 }));
   const gone = new Set(leaves.map(lockRowKey));
   const stay = held.filter(h => !gone.has(h.row));
   const after = new Set([...stay.map(h => h.row), ...adds.map(lockRowKey)]).size;

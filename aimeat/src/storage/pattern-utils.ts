@@ -10,6 +10,8 @@
  * @usage
  *   import { consentMatchPattern } from '../storage/pattern-utils.js';
  * @version-history
+ *   2026-12-28 -- matchWildcardPattern reads both strings segment by segment and cuts neither up, with the
+ *     same answers (security review portion 87, F-2).
  *   2026-12-17 -- globMatchSimple walks the glob over the value once (utils/glob-match.ts) instead of a
  *     backtracking RegExp, with the same answers (secaudit 2026-12, portion 25, coherence review C2).
  *   v1.3.1 -- 2026-11-03 -- consentMatchPattern answers false for a pattern or key that is not a string,
@@ -47,26 +49,20 @@ export function matchWildcardPattern(pattern: string, key: string): boolean {
     return key.startsWith(pattern.slice(0, -1));
   }
 
-  const patternParts = pattern.split('.');
-  const keyParts = key.split('.');
-
-  let pi = 0, ki = 0;
-  while (pi < patternParts.length && ki < keyParts.length) {
-    if (patternParts[pi] === '**') {
-      return true;
-    }
-    if (patternParts[pi] === '*') {
-      pi++;
-      ki++;
-      continue;
-    }
-    if (patternParts[pi] !== keyParts[ki]) {
-      return false;
-    }
-    pi++;
-    ki++;
+  // One segment of each at a time, read where it stands: every memory write meets every wildcard lock of
+  // its account, and most pairs differ in an early segment, so neither string is cut up first.
+  let p = 0, k = 0;
+  for (;;) {
+    const pDot = pattern.indexOf('.', p), kDot = key.indexOf('.', k);
+    const pEnd = pDot < 0 ? pattern.length : pDot, kEnd = kDot < 0 ? key.length : kDot;
+    const size = pEnd - p;
+    if (size === 2 && pattern.startsWith('**', p)) return true;
+    const oneSegment = size === 1 && pattern[p] === '*';
+    if (!oneSegment && (size !== kEnd - k || !key.startsWith(pattern.slice(p, pEnd), k))) return false;
+    if (pDot < 0 || kDot < 0) return pDot < 0 && kDot < 0;
+    p = pDot + 1;
+    k = kDot + 1;
   }
-  return pi === patternParts.length && ki === keyParts.length;
 }
 
 /**

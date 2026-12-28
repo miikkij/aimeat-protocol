@@ -17,6 +17,8 @@
  *   const out = await setBoardVisibility({ storage, config }, { gaii, roles }, board, { visibility, federate, publishGate });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-28 — A cortex's board that its account closes is marked so, and stays closed when the cortex
+ *     goes public (closed-by-account.ts; security review portion 87, C-1).
  *   2026-12-25 — A board the caller has no relation to answers as a missing one (known-to.ts; consumer
  *     accounts phase 1, row 7).
  *   v1.2.0 — 2026-12-24 — setBoardVisibilityAs: the route's board read and keeper check, moved here for the
@@ -40,6 +42,7 @@ import {
     boardVisibilityRefusal, publicBoardCeiling, fileBoardAsk,
     type BoardWriteCaller, type BoardWriteDeps, type BoardWriteRefusal,
 } from './write.js';
+import { noteBoardLevel } from './closed-by-account.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { publishAskOf } from '../publish-requests/ask.js';
 import type { DoorAsk, PublishGateInput } from '../publish-requests/door.js';
@@ -112,6 +115,8 @@ export async function setBoardVisibility(
     // that was closed a moment earlier (F-1236f8fbfc). An organisation's board is written never
     // federated, whichever level it is (secaudit 2026-10-31 inv-13).
     const toOrganism = boardOrganismAudience(visibility ?? board.visibility) !== null;
+    // Before the level, so a cortex that goes public at this moment leaves the board closed.
+    if (visibility !== undefined && visibility !== 'public') await noteBoardLevel(storage, deps.config.nodeId, board, visibility);
     const updated = await storage.updateBoardVisibility(board.id, visibility,
         toOrganism ? false : (typeof federate === 'boolean' ? federate : undefined));
     if (!updated) return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to update board visibility' };
@@ -124,6 +129,7 @@ export async function setBoardVisibility(
             return over;
         }
     }
+    if (visibility === 'public') await noteBoardLevel(storage, deps.config.nodeId, board, visibility);
     emitChange('boards');
     if (ask?.kind === 'ask' && input.publishGate) return { ok: true, board: updated, ...(await fileBoardAsk(deps, input.publishGate, ask, updated)) };
     return { ok: true, board: updated };
