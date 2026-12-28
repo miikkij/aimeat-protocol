@@ -19,6 +19,8 @@
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.5.0 — 2026-12-28 — modelApp() shows every kind with all its fields, except a page set to false, and the
+ *     `model` it gives to a page's own drawing is the model.
  *   v1.4.0 — 2026-12-26 — A list of fields may name a field inside another ('cash.date'), and the workspace of a
  *     record is a name every kind with a place has.
  *   v1.3.1 — 2026-12-25 — A constant this reading cannot follow is not counted to a kind another variable
@@ -203,6 +205,8 @@ function aliasesOf(bare: string, model: AppModel): (expr: string, at: number) =>
             if (kind && kinds.has(kind)) names.set(name || kind, kind, m.index);
         }
     }
+    // modelApp() makes the model itself and hands it on as `model` (ctx.model.loan, made.model.loan).
+    if (/\.modelApp\(/.test(bare)) models.add('model');
     // `var mine = AIMEAT.data.model(); model = mine;`: a variable given the model is the model too.
     const copies = [...bare.matchAll(/(?<![\w$.])([\w$]{1,60})\s{0,8}=\s{0,8}([\w$]{1,60})\s{0,8}(?=[;,\n)}]|$)/g)];
     for (let pass = 0; pass < 3; pass++) for (const m of copies) if (models.has(m[2]!)) models.add(m[1]!);
@@ -285,6 +289,16 @@ export function modelUse(html: string, model: AppModel): ModelUse {
             calls += found.length;
             taken.push([open, close]);
             components.push(...found);
+        }
+        // The whole app from the model: every kind has its page, its form and its opened record.
+        const whole = /\.modelApp\(/.exec(bare);
+        if (whole) {
+            const end = closeOf.get(whole.index + whole[0].length - 1) ?? bare.length;
+            const said = bare.slice(whole.index, Math.min(end, whole.index + MAX_CALL_CHARS));
+            for (const [kind, k] of Object.entries(model.kinds)) {
+                if (new RegExp(`(?<![\\w$.])${kind}\\s{0,8}:\\s{0,8}false\\b`).test(said)) continue;
+                components.push({ component: 'modelApp', line: lineOf(base + whole.index), kind, places: { '*': Object.keys(k.fields) }, unknown: [] });
+            }
         }
         // What every form of a kind asks: model.loan.form(['item', { name: 'start', to: 'due' }]).
         for (const m of bare.matchAll(/(?<![\w$.])([\w$.]{1,120})\.form\(\s{0,40}\[/g)) {

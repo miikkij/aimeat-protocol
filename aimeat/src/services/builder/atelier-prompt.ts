@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.61.0 — 2026-12-28 — Part `model` (atelier-model-first.ts) is the one part read before any code: an app that
+ *     keeps records starts from its model and modelApp(); modelApp leads the catalogue.
  *   v1.53.0 — 2026-12-24 — ADDITIVE: the section "The data model comes before the code" (part `patterns`),
  *     its line in "Data, in short", and records and detail in the catalogue (atelier-data-model.ts).
  *   v1.60.0 — 2026-12-21 — ADDITIVE: Finishing gains "The accessibility statement": the keyboard
@@ -246,7 +248,8 @@ import { atelierLayoutRules, ATELIER_WORKBENCH_COMPONENTS } from './internal/ate
 import { atelierMotionParts } from './internal/atelier-motion-parts.js';
 import { ATELIER_DATA_MAP_STEER, buildDataMapStep } from './internal/data-map-step.js';
 import { INTRODUCTION_QUESTION, ATELIER_INTRODUCTION_SECTION } from '../app-build/build-introduction-step.js';
-import { ATELIER_DATA_MODEL_LINE, ATELIER_DATA_MODEL_SECTION, ATELIER_RECORD_COMPONENTS } from './internal/atelier-data-model.js';
+import { ATELIER_DATA_MODEL_LINE, ATELIER_DATA_MODEL_SECTION, ATELIER_MODEL_APP_COMPONENT, ATELIER_RECORD_COMPONENTS } from './internal/atelier-data-model.js';
+import { ATELIER_MODEL_FIRST_SECTION } from './internal/atelier-model-first.js';
 import { ATELIER_STRUCTURE_STEP } from './internal/structure-step.js';
 import { ATELIER_REVIEW_SECTION } from './internal/atelier-review.js';
 import { ornamentsPromptPart } from '../../data/atelier-ornaments.js';
@@ -267,6 +270,7 @@ const SPEC_TOKEN_SLOT = '{{aimeat_spec_token}}';
  * path. This array is the seam the app-ui declaration registry replaces later.
  */
 export const ATELIER_COMPONENTS: ReadonlyArray<{ id: string; summary: string; example: string }> = [
+  ATELIER_MODEL_APP_COMPONENT,
   {
     id: 'app',
     summary: 'The shell that handles the whole boilerplate: login pill + boot, language re-render, designed loading/empty/error/sign-in states, the only scrolling region, the bottom chrome reserve, and the ambient layer behind the frame (the look decides; `ambient` names a preset, `{ preset, alpha, speed }`, or `false`). Fill handle.main; switch states with handle.status(). SIGN-IN IS ON BY DEFAULT: a signed-out visitor sees only the sign-in card, "Sign in to continue" with its own Sign in button; `signInWhy` gives the one sentence on why the app needs an account. An app used without signing in passes `requireLogin: false`, and onReady runs at once with a null session.',
@@ -433,9 +437,11 @@ function composeBody(config: AimeatConfig): string {
     + '`node:aimeat-app-builder-atelier` skill. The Classic guide it replaced (daisyUI classes, '
     + 'hand-written boilerplate, its own shells) was retired on 2026-11-19; an app built on it is '
     + 'moved with the platform section `from-classic`. The app declares `<meta name="aimeat-track" content="atelier">`.\n\n';
-  body += 'ON THE LEVEL `fine`, THE FIRST MOVE OF THE BUILD IS THE GENRE FORK. A `fine` app (and a '
-    + 'page that states no level, which is held to `fine`) starts from a committed '
-    + 'register, never from the bare shell: list the genres with `GET ' + base
+  body += 'AN APP THAT KEEPS RECORDS STARTS FROM ITS DATA MODEL, on every level: copy the page `shell-records`, whose code is one call, `AIMEAT.atelier.modelApp()`, and have it working before you think about its look (part `model`). '
+    + 'On `fine` it then gets a look of its own: a `look`, a `mark`, colours and type of its own under the register `custom:<name>`, or a genre with the same model and components inside its page.\n\n';
+  body += 'A PAGE THAT TELLS OR SHOWS SOMETHING (a front, a story, a poster, a report) STARTS, ON THE LEVEL `fine`, WITH THE GENRE FORK. A `fine` page (and a '
+    + 'page that states no level, which is held to `fine`) commits to a '
+    + 'register, never to the bare shell: list the genres with `GET ' + base
     + '/v1/designbook?kind=genre`, fork the one that has the page\'s register with `GET ' + base
     + '/v1/app-templates/genre-<id>`, and swap the words, sources and images (the genre section '
     + 'below has the menu). COPY THE GENRE, NEVER RETYPE IT: with files, save that address with `?format=raw` and EDIT it; '
@@ -475,6 +481,7 @@ function composeBody(config: AimeatConfig): string {
 
   // The need table (data/library-packs.ts): what a person asks for and the library that does it,
   // read before any design. The library list itself stays where it is, in part `libraries`.
+  body += ATELIER_MODEL_FIRST_SECTION;
   body += buildNeedTable(base);
 
   body += '## The components (`AIMEAT.atelier`)\n\n';
@@ -942,7 +949,7 @@ function composeFull(config: AimeatConfig, body: string, opts: AtelierPromptOpti
     + '3. How should it look and FEEL? (Map the answer to a look from the table below.)\n'
     + '4. Which languages should it speak?\n'
     + '5. Anything it must NOT do?\n\n'
-    + 'THE LEVEL DECIDES THE REST. `proto`: ask 1, 2 and 4 only, draw no layouts, no introduction, the data map only for shared data, read parts `libraries` and `patterns` only. `plain`: no introduction unless asked, no `genre` or `book`. `fine` or no answer: all of it.\n\n'
+    + 'THE LEVEL DECIDES THE REST. `proto`: ask 1, 2 and 4 only, draw no layouts, no introduction, the data map only for shared data, read part `model` and then build. `plain`: no introduction unless asked, no `genre` or `book`. `fine` or no answer: all of it.\n\n'
     + 'BEFORE YOU SEND THESE QUESTIONS, start the app\'s structure page: call `aimeat_app_manage` action `structure_set` with a `filename`, `name`, `purpose` and, unless the level is `proto`, `proposals.layout`, two or three layouts you drew for this app. Give `page_url` from its answer in one sentence and point question 3 there: the person sees the steps and picks a layout and a look by seeing them, or says "you decide". Do not list the steps in the chat; the page shows them. After the answers, read action `structure`: a choice with `"state": "waiting"` is theirs. Section "The structure page" (part `libraries`) has the rest.\n'
     + 'AN ORDER THAT SAYS TO DECIDE: ask nothing, draw no layouts, write the plan once with `"state": "done"`.\n'
     + 'WHO THE APP IS FOR IS SETTLED FIRST, EVEN THEN: your first sentence says who opens the app (only the owner, a named group, or anyone) and whose each kind of data is (each person\'s own, one set the group shares, or public), as you read the order. '

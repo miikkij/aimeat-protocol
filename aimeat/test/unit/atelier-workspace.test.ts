@@ -107,7 +107,7 @@ beforeEach(() => {
 
 describe('one workspace for the group', () => {
   const pick = async (host: any) => { await settle(); click(part(host, 'use')[0]); await settle(); };
-  const organism = () => (window as any).AIMEAT.organism;
+  const organism = () => (globalThis as any).window.AIMEAT.organism;
 
   it('says who set the app up and asks for access, in place of a second workspace', async () => {
     organism().requestAccess = async (...args: any[]) => { calls.push({ op: 'requestAccess', args }); return { status: 'pending' }; };
@@ -227,7 +227,7 @@ describe('workspaceTeam', () => {
   });
 
   it('shows a member who may not change the roles who is in the group, with nothing to press', async () => {
-    Object.assign((window as any).AIMEAT.organism, {
+    Object.assign((globalThis as any).window.AIMEAT.organism, {
       access: async () => { throw Object.assign(new Error('Only the creator'), { code: 'ACCESS_DENIED' }); },
       people: async () => [{ account: 'robin', displayName: 'Robin Aho' }, { account: 'sam' }],
     });

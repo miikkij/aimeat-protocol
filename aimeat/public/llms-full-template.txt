@@ -66,7 +66,9 @@ build the HTML from a genre, with the kit and libraries that specification lists
 Do not ask about deployment, cortex, extensions, CSM, or
 architecture. Just ask what the app should do and start building.
 
-Start from a frame the node ships, never from a blank file: a genre
+Start from a page the node ships, never from a blank file. An app that keeps records starts from
+`GET {{BASE_URL}}/v1/app-templates/shell-records`: a whole working app from its data model, whose
+kinds you replace with the user's. A page that tells or shows something starts from a genre
 (`GET {{BASE_URL}}/v1/designbook?kind=genre`, then `GET {{BASE_URL}}/v1/app-templates/genre-<id>`)
 on the finest level, or the Atelier shell (`GET {{BASE_URL}}/v1/app-templates/shell-atelier`)
 for a quick prototype or an ordinary page. A page that must be readable without login sets
@@ -270,6 +272,7 @@ this node serves, the data patterns, AI inside an app, the look presets and the
 publish steps. Build from THAT specification. Do not re-derive the platform from
 the rest of this file or by probing endpoints; treat the sections below as
 reference material for details the specification doesn't cover. Starting points:
+for an app that keeps records `GET {{BASE_URL}}/v1/app-templates/shell-records`,
 the genres at `GET {{BASE_URL}}/v1/designbook?kind=genre` and the frame they are
 built on at `GET {{BASE_URL}}/v1/app-templates/shell-atelier`. If you have
 AIMEAT MCP tools

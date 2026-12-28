@@ -14,6 +14,8 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-28 — An app that keeps records starts from the template shell-records and modelApp(), and part `model`
+ *     alone is read before the code.
  *   2026-12-27 — similar_apps carries the content risk marks of other accounts' words for an AI.
  *   2026-12-25 — opts.needs answers part_matches too: the kit's components, the Design Book's and Cultivar's parts
  *     and the libraries in one ordered list (part-need.ts). opts.caller is who asks, for Cultivar's reach. sections: ['parts'] answers that list alone.
@@ -281,7 +283,7 @@ export async function buildAppdevOverview(
                 id: t.id, kind: t.kind,
                 title: (t as { title?: string }).title ?? t.id,
             }))),
-            start_guide: 'On the level fine a new app forks a genre (genre-<id>); on proto or plain it starts from shell-atelier; a game starts from shell-phaser-game. What only some apps need (a team, files, AI, intake, server-side work) is a platform section of the Atelier spec: aimeat_handbook_get { tier: "build-app-atelier/platform" }.',
+            start_guide: 'An app that keeps records starts from shell-records: a whole working app from its data model, whose kinds you replace. A page that tells or shows something forks a genre (genre-<id>) on the level fine and starts from shell-atelier on proto or plain; a game starts from shell-phaser-game. What only some apps need (a team, files, AI, intake, server-side work) is a platform section of the Atelier spec: aimeat_handbook_get { tier: "build-app-atelier/platform" }.',
             // Both doors: the tool read agent proposals only until 2026-09-18, so a chat connected
             // over MCP was pointed at a call it could not make.
             drill_down: 'The scaffold content of one: aimeat_app_template_get { id } over MCP, or GET /v1/app-templates/{id}.',

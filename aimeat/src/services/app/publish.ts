@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-28 — A new app whose data model is only read, on a page that saves, is refused with what to write; an app
+ *     whose live version is one already is not (internal/data-model-owed.ts).
  *   2026-12-27 — A new app that keeps data declares its data model or says why it has none: the first publish
  *     marks the app, and every publish of it without one is refused, the first too (internal/data-model-owed.ts, owed-gate.ts).
  *   2026-12-27 — The app limit is asked of quota/install-quotas.ts, as a fork asks it (consumer accounts phase 6).
@@ -211,7 +213,7 @@ import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
 import { stampPendingFixes } from './feedback-ops.js';
 import { pruneAppVersions } from './version-retention.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
-import { DATA_MODEL_ITEM, owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
+import { dataModelItem, owedMissing, owedRefusal, splitOwed, tellOwnerOwed, withOwnerOwes, type OwedItem } from './internal/owed-gate.js';
 import { dataModelFindings, modelGap } from './internal/data-model-owed.js';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -232,7 +234,7 @@ import { type AppArtifactFinding } from '../app-record/artifact-finding.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
 import { parseAppModel } from '../app-model/data-model.js';
 import { modelReport, type ModelReport } from './data-model-report.js';
-import { mapFromModel, followsModel } from '../data-map/data-map-from-model.js';
+import { mapFromModel, modelAppInvites, followsModel } from '../data-map/data-map-from-model.js';
 import { evaluateSpecCheck, type AppSpecCheck } from './internal/spec-gate.js';
 import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './internal/track-drift.js';
@@ -533,10 +535,10 @@ export async function publishApp(
   let ownerOwes: OwedItem[] = [];
   // The data model is in the page itself, so a new app that keeps data is refused for it from its first publish.
   const gap = isHtml && input.source !== 'package-install' ? await modelGap(storage, html) : null;
-  if (!isUpdate && gap && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal([DATA_MODEL_ITEM], `${ownerName}/${filename}`, true) };
+  if (!isUpdate && gap && config.appOwedOnPublish === 'refuse') return { refusal: owedRefusal([dataModelItem(gap)], `${ownerName}/${filename}`, true) };
   if (isUpdate && isHtml && input.source !== 'package-install' && input.source !== 'rollback' && config.appOwedOnPublish === 'refuse') {
     const missing = await owedMissing(storage, config, {
-      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, lacksDataModel: !!gap && !!prev?.dataModelOwed, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
+      ownerName, ownerGhii, filename, html, hasDataModel: !!modelDecl && !delegated, lacksDataModel: gap && prev?.dataModelOwed && !(gap.idle && live && (await modelGap(storage, Buffer.from(live.data).toString('utf8')))?.idle) ? gap : false, hasDesignSpec: !!designSpec, roadmapLine: 'line' in road ? road.line : null,
     });
     const owed = splitOwed(missing, delegated);
     if (owed.refuse.length) return { refusal: owedRefusal(owed.refuse, `${ownerName}/${filename}`) };
@@ -655,7 +657,7 @@ export async function publishApp(
     const at = new Date().toISOString();
     const appId = appDataMapId(filename);
     const existing = await readAppDataMap(storage, ownerGhii, appId);
-    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at);
+    if (modelDecl && !delegated && followsModel(existing)) modelMap = mapFromModel(modelDecl.model, at, { invites: modelAppInvites(html, modelDecl.model, parseAppScopes(html)) });
     dataMap = stampFor(modelMap ?? existing, appId, at, parseAppScopes(html));
     manifest.dataMap = dataMap;
   }

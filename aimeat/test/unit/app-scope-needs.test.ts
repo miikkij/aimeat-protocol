@@ -8,6 +8,7 @@
  *   that 4.0.0 does not gate, an app that never signs in).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-needs.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-28 — modelApp() with a kind in a workspace needs the three organism words.
  *   v1.1.2 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
  *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.1 — 2026-11-28 — The five bounded rules: the same needs as before up to the bounds, and a page
@@ -34,6 +35,16 @@ function page(code: string, scopes?: string): string {
     return `<!DOCTYPE html><html><head>${meta}<script src="/v1/libs/aimeat-auth.js"></script></head><body><script>${code}</script></body></html>`;
 }
 const words = (code: string, scopes?: string) => undeclaredScopeNeeds(page(code, scopes)).missing;
+
+describe('an app drawn from its data model', () => {
+    const block = (store: string) => `<script type="application/json" id="aimeat-model">{"app":"shed","kinds":{"thing":{"store":"${store}"}}}</script>`;
+    const app = (store: string) => page("AIMEAT.atelier.modelApp({ title: 'Shed' });", 'memory:read memory:write').replace('<body>', '<body>' + block(store));
+    it('needs the organism words when a kind is in a workspace, and not when none is', () => {
+        const asked = (store: string) => undeclaredScopeNeeds(app(store), [], { publish: true }).missing;
+        expect(asked('team')).toEqual(expect.arrayContaining(['memory:delete', 'organism:read', 'organism:write', 'organism:invite']));
+        expect(asked('mine')).toEqual([]);
+    });
+});
 
 describe('a call shape the 4.0.0 gates check', () => {
     const cases: Array<[string, string, string[]]> = [

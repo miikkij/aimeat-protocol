@@ -160,7 +160,7 @@ describe('the data map made from the model', () => {
   it('is not owed by an app without a map when this version declares its model', async () => {
     const storage = await setup();
     await storage.deleteMemory(ALICE, KEY);
-    const facts = { ownerName: 'alice', ownerGhii: ALICE, filename: FILE, html: String(page('v2')), lacksDataModel: false, hasDesignSpec: true, roadmapLine: 'x' };
+    const facts = { ownerName: 'alice', ownerGhii: ALICE, filename: FILE, html: String(page('v2')), lacksDataModel: false as const, hasDesignSpec: true, roadmapLine: 'x' };
     const owes = async (hasDataModel: boolean) => (await owedMissing(storage, config, { ...facts, hasDataModel })).map((m) => m.item);
     expect(await owes(false)).toContain('data_map');
     expect(await owes(true)).not.toContain('data_map');

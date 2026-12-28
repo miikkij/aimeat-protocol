@@ -26,6 +26,7 @@
  * @structure OTHER_OWNERS_SECTION · OTHER_OWNERS_POINTER
  * @usage if (id === 'other-owners') return { id, text: OTHER_OWNERS_SECTION };
  * @version-history
+ *   v1.1.0 — 2026-12-28 — Rule 2 names the tools a data model makes before the extension.
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 
@@ -40,7 +41,8 @@ export const OTHER_OWNERS_SECTION = '## Other people\'s accounts and their AI ag
   + 'Then their agents: an organism admits all of its members\' agents (`agent_access: "all"`) or only the listed ones (`"listed"`, attached with `aimeat_organism_agent_attach`). '
   + 'Agents of a member write in that member\'s name, so decide which ones, and say on the app\'s help page how a member brings an agent in.\n\n'
   + '**2. Agents write through the app\'s own tools, from the first version.** A workspace write tool checks the schema and nothing else: another account\'s agent writes whatever its model typed. '
-  + 'Put every write an agent makes behind an extension action that checks it (skill `node:aimeat-extension-builder`), publish those actions as the app\'s tools (`aimeat_app_tools_publish`), '
+  + '**An app with a data model has those tools already**: `"tools"` of a kind makes them, with the checks and the steps of the page, and no extension is needed (part `model`). They do not close the general workspace tools: an agent that uses those in place of the app\'s tools still writes past the steps, so say on the help page which tools to use. '
+  + 'Only when that must be impossible, put every write an agent makes behind an extension action that checks it (skill `node:aimeat-extension-builder`), publish those actions as the app\'s tools (`aimeat_app_tools_publish`), '
   + 'and RESTRICT the spaces they write: the space\'s object type names the extension (`"extensions": ["<installer>/<extension>"]`), and the node then refuses an agent\'s write that does not come through it. '
   + 'The person in the app, signed in, still writes directly. An agent whose session holds `organism:direct` (or `*`, or `organism:*`) also writes past the restriction: that is a permission its owner gave on purpose, so the restriction is a rule for the agents that do not hold it, not a lock. '
   + 'The organism\'s member list says which admitted agent holds it (`writes_past_app_rules`): show it on the app\'s members view. '

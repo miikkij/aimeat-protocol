@@ -24,6 +24,7 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.9.0 — 2026-12-28 — A data model that is only read is shown; `model_absent` is for a page with none.
  *   v1.8.0 — 2026-12-27 — `model_absent.unused`, and its `update` is `refused` whatever reason the page gives.
  *   v1.7.0 — 2026-12-27 — `model_absent`: a page that keeps data and declares no data model, with the reason its
  *     builder wrote in the build notes, or null, and what that means for the next update (internal/data-model-owed.ts).
@@ -209,7 +210,9 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
   const page = draft ?? app;
   const html = page && /html/i.test(page.mimeType) ? Buffer.from(page.data).toString('utf8') : null;
   const model = html ? modelView(html) : null;
-  const absent = html ? await modelGap(storage, html) : null;
+  const gap = html ? await modelGap(storage, html) : null;
+  // A model that is only read is there to be shown, and the publish says what it lacks.
+  const absent = gap?.idle ? null : gap;
   // The next publish is refused, a draft's first one too, or the app was made before the rule and is updated as before.
   const absentUpdate = !absent ? null
     : app && !app.manifest?.dataModelOwed ? 'as_before' as const

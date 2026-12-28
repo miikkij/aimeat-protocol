@@ -8,6 +8,7 @@
  *   take every ready part, so a component of the kit is no mistake there.
  * @usage cd aimeat && pnpm vitest run test/unit/app-data-model-owed.test.ts
  * @version-history
+ *   v2.1.0 — 2026-12-28 — A model that is only read is refused on a page that saves; modelApp() is a use of the model.
  *   v2.0.0 — 2026-12-27 — The first publish is refused and no reason is accepted.
  *   v1.0.0 — 2026-12-27 — Initial.
  */
@@ -159,6 +160,45 @@ describe('an app whose data only its extension could keep', () => {
   it('an extension the page does not name in a readable way counts as one that stores', async () => {
     const storage = over(await setup(), 'export default async () => 1');
     expect(missing(await publish(storage, page({ scopes: 'ext:invoke', code: 'AIMEAT.data.action("board-" + x, "run");' })))).toEqual(['data_model']);
+  });
+});
+
+describe('a model that is only read', () => {
+  const kind = (over: object, field: object) => JSON.stringify({ app: 'board', what: 'Tasks.', usedFor: 'Doing them.', kinds: { task: { label: 'Task', store: 'app', why: 'w', fields: { title: { type: 'text', label: 'Title', readonly: true }, state: { type: 'choice', label: 'State', readonly: true, options: { free: { label: 'Free' }, taken: { label: 'Taken' } }, ...field } }, ...over } } });
+  const app = (model: string, scopes?: string) => page({ model: true, scopes, code: 'const model = AIMEAT.data.model({ stores: {} });' }).replace(MODEL, () => model);
+  const READ = kind({}, {});
+
+  it('is refused on a page that saves, with what to write, and nothing is stored', async () => {
+    const storage = await setup();
+    const out = await publish(storage, app(READ));
+    expect(missing(out)).toEqual(['data_model']);
+    expect((out as { refusal: { message: string } }).refusal.message).toMatch(/moves[\s\S]*modelApp/);
+    expect(await storage.getApp(ALICE, 'board.html')).toBeNull();
+  });
+
+  it.each([
+    ['a field a person fills in', kind({}, { readonly: false })],
+    ['a step', kind({}, { moves: [{ id: 'take', label: 'Take', from: 'free', to: 'taken' }] })],
+    ['an action of the extension with a button', kind({ tools: ['list', { name: 'take', action: 'board-tools/take', description: 'Take the task', label: 'Take', input: { type: 'object', properties: {} } }] }, {})],
+  ])('goes through with %s', async (_what, model) => {
+    expect(await modelGap(await setup(), app(model))).toBeNull();
+  });
+
+  it('goes through on a page that saves nothing', async () => {
+    expect(await modelGap(await setup(), app(READ, 'memory:read'))).toBeNull();
+  });
+
+  it('is not refused in an app whose live version is one already', async () => {
+    const storage = await setup();
+    await publish(storage, app(READ), { config: WARN });
+    expect((await storage.getApp(ALICE, 'board.html'))?.manifest.dataModelOwed).toBe(true);
+    const second = await publish(storage, app(READ));
+    expect(missing(second)).not.toContain('data_model');
+    expect(missing(await publish(storage, page()))).toContain('data_model');
+  });
+
+  it('is in use through modelApp()', async () => {
+    expect(await modelGap(await setup(), page({ model: true, code: 'AIMEAT.atelier.modelApp({ title: "Board" });' }))).toBeNull();
   });
 });
 

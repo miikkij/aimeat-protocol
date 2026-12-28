@@ -28,6 +28,7 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-lib-reference.ts [--check]
  *   (or: pnpm build:lib-reference / pnpm check:lib-reference)
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The organism and live libraries.
  *   v1.1.0 — 2026-12-20 — fmt says it is on every page an AIMEAT library loads, with AIMEAT.id beside
  *     it; i18n says it is for a page without the kit, whose words have one home in the kit's i18n.
  *   v1.0.0 — 2026-11-28 — Initial (wish-kirjautumis-data-ja-kielikirjaston-funktioiden-ohje-yhdell-k).
@@ -41,7 +42,11 @@ const OUT = fileURLToPath(new URL('../src/services/builder/lib-reference.generat
 type Where =
   | { shape: 'object'; file: string; object: string }
   | { shape: 'assigned'; file: string; object: string }
-  | { shape: 'map'; file: string; map: string };
+  | { shape: 'map'; file: string; map: string }
+  /** The object a function returns, whose `async` methods become the library's. */
+  | { shape: 'returned'; file: string; maker: string }
+  /** The object given to `attach('<name>', { … })`. */
+  | { shape: 'attached'; file: string; name: string };
 
 interface LibSpec {
   id: string; global: string; script: string; what: string; where: Where[];
@@ -75,6 +80,20 @@ export const LIBS: LibSpec[] = [
     id: 'fmt', global: 'AIMEAT.fmt', script: '/v1/libs/aimeat-auth.js',
     what: 'How things are written: dates, times, numbers, money and durations in the person\'s own format and clock. Every AIMEAT library puts it on the page (the script above is the one every app loads), with these calls and calendar(day); the aimeat-i18n pack, when installed, replaces it with the same calls. Beside it, AIMEAT.id() gives a new record a unique id that sorts by when it was made.',
     where: [{ shape: 'map', file: 'public/cortex-bundled/aimeat-i18n.js', map: 'AIMEAT.fmt' }],
+  },
+  {
+    id: 'organism', global: 'AIMEAT.organism', script: '/v1/libs/aimeat-organism.js',
+    what: 'Groups and their workspaces: who is in, invitations, access, and the records of a workspace. An app with a data model calls none of it for its records or its people.',
+    where: [
+      { shape: 'object', file: 'src/static/sdk-libs/organism/index.js', object: 'organism' },
+      { shape: 'returned', file: 'src/static/sdk-libs/organism/members.js', maker: 'workspaceMembers' },
+      { shape: 'returned', file: 'src/static/sdk-libs/organism/first-run.js', maker: 'firstRun' },
+    ],
+  },
+  {
+    id: 'live', global: 'AIMEAT.live', script: '/v1/libs/aimeat-live.js',
+    what: 'Changes the node tells at once. The records of one workspace are the domain `workspace:<organismId>/<workspaceId>`, an extension\'s are `ext:<installer>/<extension>`. A data model listens by itself.',
+    where: [{ shape: 'attached', file: 'src/static/sdk-libs/live/index.js', name: 'live' }],
   },
 ];
 
@@ -128,8 +147,14 @@ function readWhere(w: Where): { members: Member[]; text: string } {
     for (const m of text.matchAll(new RegExp(String.raw`^${esc(w.object)}\.([A-Za-z$][\w$]*)\s*=\s*function\s*\(([^)]*)\)`, 'gm'))) {
       members.push({ name: m[1], call: `${m[1]}(${tidy(m[2])})`, doc: commentBefore(text, m.index as number) });
     }
+  } else if (w.shape === 'returned') {
+    const { body, from } = objectBody(text, new RegExp(String.raw`export function ${esc(w.maker)}\([^)]*\)\s*\{`), w.file);
+    for (const m of body.matchAll(/^ {4}async\s+([A-Za-z$][\w$]*)\s*\(([^)]*)\)\s*\{/gm)) {
+      members.push({ name: m[1], call: `${m[1]}(${tidy(m[2])})`, doc: commentBefore(text, from + (m.index as number)) });
+    }
   } else {
-    const { body } = objectBody(text, new RegExp(String.raw`^\s*${esc(w.map)}\s*=\s*\{`, 'm'), w.file);
+    const opener = w.shape === 'map' ? String.raw`^\s*${esc(w.map)}\s*=\s*\{` : String.raw`^attach\('${esc(w.name)}',\s*\{`;
+    const { body } = objectBody(text, new RegExp(opener, 'm'), w.file);
     // `name: fn` names a function of the file; `name: function () { … }` is written in place.
     for (const m of body.matchAll(/([A-Za-z$][\w$]*)\s*:\s*(function\s*\(([^)]*)\)|[A-Za-z$][\w$]*)/g)) {
       const name = m[1];
@@ -169,8 +194,8 @@ function emit(libs: Library[]): string {
  * @file src/services/builder/lib-reference.generated.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description GENERATED — do not edit. The public functions of the sign-in, data, language and
- *   format libraries, each with its call and the comment its source carries, read out of the
+ * @description GENERATED — do not edit. The public functions of the sign-in, data, language,
+ *   format, organism and live libraries, each with its call and the comment its source carries, read out of the
  *   libraries by tools/build-lib-reference.ts. services/builder/internal/lib-reference.ts serves it as the
  *   specification's sections \`lib\` and \`lib-<name>\`. Run \`pnpm build:lib-reference\` after
  *   changing a public function's comment; \`pnpm check:lib-reference\` refuses a commit where the

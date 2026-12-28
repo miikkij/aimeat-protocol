@@ -12,6 +12,7 @@
  * @structure GuideOpening · GUIDE_OPENINGS: pack id → opening
  * @usage import { GUIDE_OPENINGS } from './guide-openings.js';
  * @version-history
+ *   2026-12-28 — aimeat-atelier's opening names modelApp() and shell-records.
  *   2026-12-20 — aimeat-datafile's and aimeat-picture's openings.
  *   v1.0.0 — 2026-12-19 — Initial: the 63 AIMEAT-made libraries, each read against its guide and its source.
  */
@@ -230,9 +231,9 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
   },
   'aimeat-atelier': {
     need: 'an app with finished screens: lists, forms, charts, dialogs',
-    useWhen: 'the page is an app with screens: the frame with the sign-in pill, sections, lists, tables, forms, charts, dialogs and the empty, loading and error states, with motion, phone layout and looks already done.',
-    notWhen: 'the page is a canvas game (use aimeat-phaser) or one record of values and formulas (use aimeat-living, which draws on this kit). The kit draws and stores nothing: the app brings the data, for example with aimeat-data.',
-    example: 'const a = AIMEAT.atelier.app({ title: \'Todo list\', onReady: function (session) { AIMEAT.atelier.emptyState({ target: a.main, title: \'No tasks yet\', hint: \'Add the first one.\' }); } }); // the frame and the sign-in step, then the empty-state card',
+    useWhen: 'the page is an app with screens. When it keeps records, modelApp() makes the whole app from its data model (template shell-records). The kit has the frame, sign-in, lists, forms, charts, dialogs and their states ready.',
+    notWhen: 'the page is a canvas game (use aimeat-phaser) or one record of values and formulas (use aimeat-living, which draws on this kit). Records come from aimeat-data, whose model() the kit reads.',
+    example: 'AIMEAT.atelier.modelApp({ title: \'Tool Shed\', mark: \'box\' }); // with an aimeat-model block in the page\'s head: the sign-in, a page for each kind, forms, steps and people',
   },
   'aimeat-living': {
     need: 'a calculator or what-if page where one change moves the rest',

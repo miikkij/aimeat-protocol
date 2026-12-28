@@ -22,6 +22,7 @@
  *   libIndex()       // "## The libraries beside the kit…"
  *   libPage('auth')  // "## AIMEAT.auth…", or null for a name with no reference
  * @version-history
+ *   v1.1.0 — 2026-12-28 — The organism and live libraries have a reference too.
  *   v1.0.0 — 2026-11-28 — Initial (wish-kirjautumis-data-ja-kielikirjaston-funktioiden-ohje-yhdell-k).
  */
 import { LIB_REFERENCE } from '../lib-reference.generated.js';
@@ -33,7 +34,7 @@ export function libNames(): string[] {
 
 /** The section `lib`: each library, how it is loaded, and its functions by name. */
 export function libIndex(): string {
-  let out = '## The libraries beside the kit: sign-in, data, words and formats\n';
+  let out = '## The libraries beside the kit: sign-in, data, words, formats, groups and live changes\n';
   out += 'Read a library here BEFORE you call it, in place of downloading it and searching its source: '
     + '`aimeat_handbook_get { tier: "build-app-atelier/lib-<name>" }` (over HTTP `/v1/prompts/build-app-atelier/sections/lib-<name>?format=txt`) '
     + 'answers every public function of it with its call and what it does, taken from the library\'s own source. '

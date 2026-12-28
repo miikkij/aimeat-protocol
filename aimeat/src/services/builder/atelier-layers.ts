@@ -22,6 +22,10 @@
  * @usage
  *   const piece = atelierPiece(buildAtelierPrompt(config, { mode: 'new' }).full, 'genre', config.baseUrl);
  * @version-history
+ *   v1.11.0 — 2026-12-28 — Part `model` is the only part read before any code. Part `components` holds the
+ *     catalogue (moved from `start`) and the data model in detail (moved from `patterns`); every other index
+ *     line says when the part is read. Six parts said "REQUIRED before any code", 165 000 characters, and the
+ *     builders lost the one thing they were to start from.
  *   v1.10.1 — 2026-11-28 — Re-exports HARD_PART_CHARS beside the recommended MAX_PART_CHARS.
  *   v1.10.0 — 2026-11-27 — "The frame, the moments and the owner's templates" (atelier-moments.ts)
  *     goes to part `screens` (wish-atelier-contextual-templates-pyynt-lohko-ask).
@@ -62,16 +66,18 @@
 import { MAX_PART_CHARS, HARD_PART_CHARS } from './internal/app-layers.js';
 import { ATELIER_PLATFORM_PART_LINE, atelierPlatformIds, atelierPlatformPiece } from './atelier-platform.js';
 
-export type AtelierPartId = 'start' | 'genre' | 'libraries' | 'book' | 'patterns' | 'screens' | 'look' | 'motion';
+export type AtelierPartId = 'start' | 'model' | 'components' | 'genre' | 'libraries' | 'book' | 'patterns' | 'screens' | 'look' | 'motion';
 
 /** In reading order. `what` is the line the first part shows for each of the others. */
 export const ATELIER_PARTS: Array<{ id: AtelierPartId; what: string }> = [
-  { id: 'start', what: 'The interview with its data map and introduction questions, the proposal, what the Atelier track is, the component kit and what is never done.' },
-  { id: 'genre', what: 'REQUIRED before any code: on the level `fine` (and on a page that states no level) an app starts from a genre, a complete page in a committed register, and the publish refuses it without a register; a `proto` or `plain` app starts from the shell `shell-atelier`. Also the one top bar, the Design Book and the signature.' },
-  { id: 'libraries', what: 'REQUIRED before any code: every library this node serves, with what it is for, AI inside the app, data (personal, team and public) and what the review always catches. Speech, audio, files, live updates, notifications, printing, calendars and decisions are already written. An address that is not in it does not exist. It also says how to start the app\'s structure page, the link you give the person first, and how an introduction is built when the owner asked for one. And how to finish and publish: the size matrix, the spec token and the four things every app owes.' },
-  { id: 'book', what: 'REQUIRED before any code on `fine`: the Design Book. How a proven part reaches a page forked from a genre (the working screen is a mosaic), the components other apps made, how a kit component that is nearly right is customised instead of copied, writing down why you took, passed over and made each thing, and the whole Book on one page, every part on a line.' },
-  { id: 'patterns', what: 'REQUIRED before any code: the data model, which you write first and the kit\'s list, form and record view read. Then how the code is written: six patterns to copy, the living record, and the mosaic that arranges a screen from outside the file.' },
-  { id: 'screens', what: 'REQUIRED before any code on `plain` and `fine`: the phone and the desktop as two layouts decided from the person\'s tasks, and the desktop rules.' },
+  { id: 'start', what: 'The interview with its data map and introduction questions, the proposal, what the Atelier track is, the library for each need and what is never done.' },
+  { id: 'model', what: 'REQUIRED before any code, and the only part that is: the order of the work, what the platform already does (the pages, the shared place, one taker for each step, the tools of the person\'s AI), when server code is needed, and the words of the data model. An app that keeps records is its data model and one call.' },
+  { id: 'components', what: 'Read what you need of it when `modelApp` lacks something the owner asked for: every component with an example, and the data model in detail (row tables, documents, several workspaces, rules between records, figures, files).' },
+  { id: 'genre', what: 'Read it when you give the app its look on `fine`, and first for a page that tells or shows something: on the level `fine` (and on a page that states no level) a page is forked from a genre, a complete page in a committed register, and the publish refuses it without a register; a `proto` or `plain` app starts from the shell `shell-records`, or `shell-atelier` when it keeps no records. Also the one top bar, the Design Book and the signature.' },
+  { id: 'libraries', what: 'Read it when the app needs a mechanism the data model does not have, and before the publish: every library this node serves, with what it is for, AI inside the app, data (personal, team and public) and what the review always catches. Speech, audio, files, live updates, notifications, printing, calendars and decisions are already written. An address that is not in it does not exist. It also says how to start the app\'s structure page, the link you give the person first, and how an introduction is built when the owner asked for one. And how to finish and publish: the size matrix, the spec token and the four things every app owes.' },
+  { id: 'book', what: 'Read it on `fine` when you give the app its look: the Design Book. How a proven part reaches a page forked from a genre (the working screen is a mosaic), the components other apps made, how a kit component that is nearly right is customised instead of copied, writing down why you took, passed over and made each thing, and the whole Book on one page, every part on a line.' },
+  { id: 'patterns', what: 'Read it when you write a page of your own: how the code is written, six patterns to copy, the living record, and the mosaic that arranges a screen from outside the file.' },
+  { id: 'screens', what: 'Read it when you draw a page of your own (`modelApp` has both layouts): the phone and the desktop as two layouts decided from the person\'s tasks, and the desktop rules.' },
   { id: 'look', what: 'The look presets, the pattern list (backgrounds), the one ambient layer, effects and imagery. Read it before you change anything the genre did not decide for you.' },
   { id: 'motion', what: 'What already moves, the attention gesture, and the controls that respond to input. Read it before you make anything move.' },
 ];
@@ -88,7 +94,10 @@ export const ATELIER_HEADING_PART: Record<string, AtelierPartId> = {
   'The Atelier track': 'start',
   // Since 2026-12-19 (data/library-packs.ts, buildNeedTable): read before any design, so in the first part.
   'What this node already does: find the need before you design': 'start',
-  'The components (`AIMEAT.atelier`)': 'start',
+  // Since 2026-12-28: the order of the work and the words of the model, the one part before the code.
+  'The data model comes before the code': 'model',
+  // Moved from `start` on 2026-12-28: a catalogue is looked up, and `start` was 39 000 characters.
+  'The components (`AIMEAT.atelier`)': 'components',
   // Moved to `book` on 2026-11-07, when the introduction question and the designs line took
   // `start` past the limit: it is about customising a component instead of making a copy, which
   // is what `book` says about the components other apps made.
@@ -132,8 +141,8 @@ export const ATELIER_HEADING_PART: Record<string, AtelierPartId> = {
 
   'A LIVING DOCUMENT: A SHEET WHOSE NUMBERS DEPEND ON EACH OTHER IS A RECORD': 'patterns',
   'Six patterns to copy': 'patterns',
-  // Since 2026-12-24 (atelier-data-model.ts): how the code is written starts from what the app keeps.
-  'The data model comes before the code': 'patterns',
+  // Moved from `patterns` on 2026-12-28, beside the components that read it (atelier-data-model.ts).
+  'The data model in detail: look up what you need': 'components',
   'The mosaic: the arrangement is stored outside your file': 'patterns',
   // Since 2026-11-20 (atelier-screens.ts): a part of its own, because the desktop is where builds fail.
   'The phone and the desktop: two layouts of one app': 'screens',
@@ -174,7 +183,8 @@ function partsIndex(nodeUrl: string, specToken: string | null): string {
   // a publish that sends it proves the build read this specification.
   if (specToken) out += 'Publish with `spec_token: ' + specToken + '`; section "Finishing" (part `libraries`) says what is owed after it.\n';
   out += 'You are reading part `start`. The others belong to the same specification and have the same authority. '
-    + 'Read `libraries`, `patterns` and `screens` BEFORE you write any code, and on `fine` `genre` and `book` too: on `fine` an Atelier app is forked from a genre and the publish refuses one that names no register (a `proto` or `plain` app starts from `shell-atelier`), a mechanism you write by hand is usually one this node already serves, and a piece of page you make by hand is often one the Design Book already holds. '
+    + 'Read `model` BEFORE you write any code, and only that one. The app works after it; each of the others is read when the work reaches what it is about, as its line says. A specification read whole before the first line is forgotten when the page is written. '
+    + 'On `fine` a page names its register or the publish refuses it, a mechanism you write by hand is usually one this node already serves, and a piece of page you make by hand is often one the kit or the Design Book already holds: look before you write one. '
     + 'Over MCP: `aimeat_handbook_get { tier: "build-app-atelier/<id>" }`. Over HTTP the whole text in one piece: `GET ' + nodeUrl + '/v1/prompts/build-app-atelier?format=txt`.\n';
   for (const p of ATELIER_PARTS.filter(x => x.id !== 'start')) out += '- `' + p.id + '` — ' + p.what + '\n';
   out += ATELIER_PLATFORM_PART_LINE;

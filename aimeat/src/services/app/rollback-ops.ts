@@ -36,6 +36,7 @@
  * @structure rollbackAppFor(storage, config, caller, ref, body, publishingApp?)
  * @usage const out = await rollbackAppFor(storage, config, req.auth!, { owner, filename }, req.body, publishingAppOf(req.auth));
  * @version-history
+ *   2026-12-28 — The refusal of a rollback says which gap the version's data model has (modelGap's own answer).
  *   2026-12-16 — The filename rule is app-ref.ts APP_FILENAME_RE, not a copy (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage); `/v1/apps/me/<name>`
  *     reaches here resolved (middleware/app-ref-path.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -127,7 +128,7 @@ export async function rollbackAppFor(
   // What the app owes beside its bytes: named, never refused (see the file header).
   const html = /html/i.test(old.mimeType) ? old.data.toString('utf8') : '';
   const spec = html ? await readAppDesignSpec(storage, `${t.ownerName}/${ref.filename}`) : null;
-  const lacksDataModel = !!live?.manifest.dataModelOwed && !!html && !!(await modelGap(storage, html));
+  const lacksDataModel = !!live?.manifest.dataModelOwed && !!html && (await modelGap(storage, html) ?? false);
   const owes = html
     ? await owedMissing(storage, config, {
       ownerName: t.ownerName, ownerGhii: t.ownerGhii, filename: ref.filename, html,

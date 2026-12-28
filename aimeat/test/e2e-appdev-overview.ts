@@ -7,6 +7,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-overview).
  * @version-history
+ *   2026-12-28 — The template for an app that keeps records leads the index.
  *   2026-12-25 — needs: one search over every source of parts, alone with sections=parts.
  *   2026-12-19 — needs: the need search over REST, MCP and the public pack index, and its quiet cases.
  *   v1.6.1 — 2026-11-21 — areas=mobile is proven by what it keeps and drops, not by a count of one: a
@@ -109,7 +110,7 @@ await test('overview returns every section with caps + drill-downs', async () =>
     assert(d.library_packs.items.every((p: any) => p.id && p.model_tier), 'pack index entries malformed');
     // The Classic track is retired (2026-11-19): the index starts with the Atelier shells, names no
     // tier, and offers no Classic shell; start_guide says where a build starts instead.
-    assert(d.app_templates.items[0]?.id === 'shell-atelier', `the Atelier shell leads the templates: ${d.app_templates.items[0]?.id}`);
+    assert(d.app_templates.items[0]?.id === 'shell-records' && d.app_templates.items.some((t: any) => t.id === 'shell-atelier'), `the working app template leads the templates: ${d.app_templates.items[0]?.id}`);
     assert(!d.app_templates.items.some((t: any) => t.tier || /^shell-(pure-client|cortex|extension)$/.test(t.id)), 'a Classic tiered shell is still offered');
     assert(d.app_templates.tier_guide === undefined && /shell-atelier/.test(d.app_templates.start_guide ?? ''), 'start_guide replaces tier_guide');
     assert(d.app_templates.items.some((t: any) => t.kind === 'genre'), 'the genres are in the index');

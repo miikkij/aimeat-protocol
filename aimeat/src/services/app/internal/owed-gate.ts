@@ -62,7 +62,7 @@ import { agentFaceKey } from '../agent-face.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
 import { declaredLevel } from './build-level.js';
 import { declaresNoAiPath } from './ai-path-step.js';
-import { DATA_MODEL_HOW, DATA_WRITE_WORDS } from './data-model-owed.js';
+import { DATA_MODEL_HOW, DATA_MODEL_WRITTEN_HOW, DATA_WRITE_WORDS, type ModelGap } from './data-model-owed.js';
 import { notify } from '../../notify.js';
 
 export interface OwedFacts {
@@ -72,8 +72,8 @@ export interface OwedFacts {
   html: string;
   /** This version declares a data model, and the publish makes the data map from it when there is none. */
   hasDataModel: boolean;
-  /** The app is held to the data model rule and this version does not meet it (data-model-owed.ts modelGap). */
-  lacksDataModel: boolean;
+  /** The app is held to the data model rule and this is what the version lacks (data-model-owed.ts modelGap), or false. */
+  lacksDataModel: ModelGap | false;
   /** The design spec as it stands before this version, or null. */
   hasDesignSpec: boolean;
   /** The roadmap line this publish carries (the draft's notice counts), or null. */
@@ -82,8 +82,8 @@ export interface OwedFacts {
 
 export interface OwedItem { item: 'design_spec' | 'data_model' | 'data_map' | 'bound_skill' | 'agent_face' | 'roadmap'; how: string }
 
-/** The missing data model, which the first publish is refused for as well. */
-export const DATA_MODEL_ITEM: OwedItem = { item: 'data_model', how: DATA_MODEL_HOW };
+/** What a data model lacks, which the first publish is refused for as well. */
+export const dataModelItem = (gap: ModelGap): OwedItem => ({ item: 'data_model', how: gap.idle ? DATA_MODEL_WRITTEN_HOW : DATA_MODEL_HOW });
 
 /** What the app still owes. Empty when nothing is missing. */
 export async function owedMissing(storage: Storage, config: AimeatConfig, f: OwedFacts): Promise<OwedItem[]> {
@@ -92,7 +92,7 @@ export async function owedMissing(storage: Storage, config: AimeatConfig, f: Owe
   if (!f.hasDesignSpec) {
     out.push({ item: 'design_spec', how: `aimeat_app_manage { action: "spec_set", owner: "${f.ownerName}", filename: "${f.filename}", markdown } (PUT /v1/apps/${app}/design-spec): what the app is for, its screens, where its data lives, what was decided and what is open; { action: "spec" } answers an outline` });
   }
-  if (f.lacksDataModel) out.push(DATA_MODEL_ITEM);
+  if (f.lacksDataModel) out.push(dataModelItem(f.lacksDataModel));
   const scopes = parseAppScopes(f.html);
   const keepsData = scopes.length === 0 || scopes.some(s => DATA_WRITE_WORDS.includes(s));
   if (keepsData && !f.hasDataModel && !(await readAppDataMap(storage, f.ownerGhii, appDataMapId(f.filename)))) {

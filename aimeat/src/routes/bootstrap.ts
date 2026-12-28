@@ -8,6 +8,8 @@
  *   The GET / response includes AI-facing guidance sections (for_ai_assistants, for_ai_agents)
  *   and the full endpoint catalogue grouped by capability domain.
  * @version-history
+ *   2026-12-28 — An app that keeps records starts from the template shell-records and modelApp(), and part `model`
+ *     alone is read before the code.
  *   2026-12-23 — A static front page has a Spanish version (front-start.es.html, front-os.es.html):
  *     ?lang=es, a Spanish pick on this device, or a browser that prefers Spanish to English.
  *   2026-12-08 — when_it_goes_wrong: invalid_target_resource_is_required is gone (a missing resource is
@@ -448,7 +450,7 @@ export function bootstrapRouter(
               },
             } : {}),
             app_building: {
-              note: 'A new app is built on the Atelier track, forked from a genre. FIRST fetch its build spec: GET /v1/prompts/build-app-atelier (?format=txt for raw text, ?idea=<what to build>), or over MCP aimeat_handbook_get { tier: "build-app-atelier" }, in parts. MCP-equipped agents: load the skill for the standard way, node:aimeat-app-builder-atelier, via aimeat_skill_get. Its part "platform" lists what only some apps need; an AI that cannot connect reads ?delivery=paste. Every app is built and changed with this one specification; an app built on the retired Classic track is moved with its section "from-classic". Curated what-breaks-app-builds registry: GET /v1/appdev/pitfalls. See the "Building Apps on AIMEAT" section in /llms-full.txt for the full SDK documentation.',
+              note: 'A new app is built on the Atelier track: one that keeps records starts from the template shell-records, a page that tells or shows something is forked from a genre. FIRST fetch its build spec: GET /v1/prompts/build-app-atelier (?format=txt for raw text, ?idea=<what to build>), or over MCP aimeat_handbook_get { tier: "build-app-atelier" }, in parts. MCP-equipped agents: load the skill for the standard way, node:aimeat-app-builder-atelier, via aimeat_skill_get. Its part "platform" lists what only some apps need; an AI that cannot connect reads ?delivery=paste. Every app is built and changed with this one specification; an app built on the retired Classic track is moved with its section "from-classic". Curated what-breaks-app-builds registry: GET /v1/appdev/pitfalls. See the "Building Apps on AIMEAT" section in /llms-full.txt for the full SDK documentation.',
               build_prompt: `${base}/v1/prompts/build-app-atelier`,
               builder_skill: 'node:aimeat-app-builder-atelier (aimeat_skill_get) — the workflow skill for the standard way',
               starter_templates_endpoint: `${base}/v1/app-templates`,

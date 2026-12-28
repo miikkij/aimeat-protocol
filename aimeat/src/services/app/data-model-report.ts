@@ -14,6 +14,7 @@
  *   const report = modelReport(previousHtml, nextHtml);
  *   res.json(success(nodeId, { ...modelResponse(staged) }));
  * @version-history
+ *   2026-12-28 — An unread model is told of modelApp().
  *   v1.3.0 — 2026-12-26 — A field inside another field is named by its path (`plan.cash.amount`); a kind whose place or
  *     memory key changed is a problem to act on; the tools bound to the app's own extension are listed.
  *   v1.2.0 — 2026-12-25 — `tools`: the app tools the model offers.
@@ -82,7 +83,7 @@ function reachOf(change: ModelChange, use: ModelUse): ModelReach {
 
 /** Said when a whole page declares a model and reads its records some other way. */
 const UNREAD = 'The page declares a data model and nothing on it reads the model: AIMEAT.data.model() is not called, so the lists, forms and saves on it are code of your own, and a changed field reaches none of them. '
-    + 'Read the records through it. When your own extension keeps them: var model = AIMEAT.data.model({ load: () => <the call that answers { <kind>: [records], … }>, save: (kind, rec) => <the call that stores one>, refusals: { <CODE>: { field, message } } }), '
+    + 'AIMEAT.atelier.modelApp({ title }) makes the whole app from it; in a page of your own, read the records through it. When your own extension keeps them: var model = AIMEAT.data.model({ load: () => <the call that answers { <kind>: [records], … }>, save: (kind, rec) => <the call that stores one>, refusals: { <CODE>: { field, message } } }), '
     + 'then records({ from: model.<kind>, … }) and form({ from: model.<kind>, … }). An action that asks something first takes `fields` and `run: (rec, values) => …`.';
 
 /** Whether a finished page leaves its model unread. A page written in parts is not finished before its end tag. */

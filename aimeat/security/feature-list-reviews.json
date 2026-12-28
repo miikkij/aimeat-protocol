@@ -2,7 +2,7 @@
   "about": "When each section of docs/AIMEAT-Feature-List.md was last read against the code it describes, which files or folders that code is (a folder means every file git tracks under it), and which promises of a refusal or a limit a test holds. pnpm check:feature-list fails when a watched file changes after the review, so whoever changed the code re-reads the section; and when a promise's sentence, its test file or the string the test must contain is gone. The watches are the folders and files the section's rows describe: the routes, services and tool catalog entries behind them, chosen so that the code under one section changes on at most about four days a week (measured with git log over 30 days on 2026-11-19), with a specific subfolder or file preferred to a whole services folder. Re-stamp after reading with: pnpm check:feature-list --record \"<section heading>\". A promise no test holds is rewritten in the list to what the code does, never listed here. Reasoning: aimeat/scripts/check-feature-list.ts.",
   "sections": {
     "1. Connecting an AI": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/mcp/oauth.ts",
         "aimeat/src/mcp/oauth-consent-info.ts",
@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:e263eab706aa1cffcb1cf191"
+      "digest": "sha256:1d0fb8b926ccae7bbe3fc8b0"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-27",
@@ -205,7 +205,7 @@
       "digest": "sha256:ae157fc5569e5f621ba81d61"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -226,10 +226,10 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:b899f6f275bdc78c4b2ae765"
+      "digest": "sha256:3de921216f99190551f58233"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -238,7 +238,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:2c097f3d51a425be0855cc97"
+      "digest": "sha256:4594e4fbc690e3cfcf9a64c9"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-27",
@@ -850,7 +850,7 @@
       "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "a122ff3a3ecf84ad",
-      "aimeat/src/routes/bootstrap.ts": "72ded1879013ae16",
+      "aimeat/src/routes/bootstrap.ts": "23eb5757615d284e",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
       "aimeat/src/routes/mcp-servers.ts": "fc3b56ef8a807d0c",
@@ -1144,7 +1144,7 @@
       "aimeat/src/services/app/config.ts": "224b396df5aad305",
       "aimeat/src/routes/apps/read.ts": "1e701e6ba7b42e51",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "25875b7b39b0afc7",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "750ca26c5faa35e3",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9dff52c4eb9ac385",
       "aimeat/src/services/app/fork-gate.ts": "dc6b260b9f9cea81",
       "aimeat/src/services/design-book/grown-genre.ts": "65c402dc6aee0725",
       "aimeat/src/services/app/lineage.ts": "3851d983b4f1b678",
@@ -1158,11 +1158,11 @@
       "aimeat/src/routes/apps-backup.ts": "bc2d8d6be6ff2c8a",
       "aimeat/src/routes/app-store.ts": "b94ad200c19d4393",
       "aimeat/src/services/dependency-map.ts": "6eeec3e1cb195b5d",
-      "aimeat/src/services/app/rollback-ops.ts": "205a9de52327c413"
+      "aimeat/src/services/app/rollback-ops.ts": "09bba1d8b1a0ca49"
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "36ba531ec0c4df8a",
-      "aimeat/src/data/library-packs/guide-openings.ts": "35ebba6c7ad63edf",
+      "aimeat/src/data/library-packs/guide-openings.ts": "aa2c126b3212fb4e",
       "aimeat/src/data/library-packs/guide-sections.ts": "146c8dcb28198c77",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
@@ -1182,11 +1182,11 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "07dbf85a682cc9e9",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "e18a9031632ae8ad",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "0e37e9c933f819e8",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
-      "aimeat/src/data/library-packs/sdk.ts": "c0960ccbeee18338",
+      "aimeat/src/data/library-packs/sdk.ts": "cec4e2de0c259657",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "774f237bada7d4ed",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",

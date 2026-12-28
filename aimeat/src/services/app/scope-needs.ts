@@ -31,6 +31,8 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-28 — modelApp() needs memory:delete too: Delete and rejecting a proposal ask for it.
+ *   2026-12-28 — modelApp() with a kind in a workspace needs the three organism words (modelAppNeeds).
  *   2026-12-25 — undeclaredScopeNeeds takes `found`, needs a caller read outside the app's text, with the rules
  *     'extension-caller' and 'extension-package-read' (services/scope-keep/caller-scope-keep.ts).
  *   2026-12-24 — An AI job, a decision run or a schedule that names a memory record needs memory:read
@@ -388,6 +390,17 @@ function workflowNeeds(text: string, source: string, publish: boolean): ScopeNee
 }
 
 /**
+ * A whole app drawn from its data model (AIMEAT.atelier.modelApp): the library makes the calls, so no call of
+ * the page shows what it needs. A kind in a workspace needs the workspace found or made, and its people let in.
+ */
+function modelAppNeeds(text: string, source: string): ScopeNeed[] {
+  const call = /\.modelApp\s{0,8}\(/.exec(text);
+  if (!call || !/"store"\s{0,8}:\s{0,8}"team"/.test(text)) return [];
+  // The kit's own Delete, and the rejection of a proposal.
+  return ['organism:read', 'organism:write', 'organism:invite', 'memory:delete'].map((word) => ({ word, evidence: excerpt(text, call.index, call[0].length), source }));
+}
+
+/**
  * Every need the texts show. One entry per word and source; the first evidence is kept. `publish`
  * also reads PUBLISH_RULES, the calls the publish answer names and no keep-working step gives.
  */
@@ -410,6 +423,7 @@ export function scanScopeNeeds(sources: ReadonlyArray<{ source: string; text: st
     found.push(...aiDataNeeds(text, source, !!opts.publish));
     found.push(...provenanceNeeds(text, source, !!opts.publish));
     found.push(...workflowNeeds(text, source, !!opts.publish));
+    if (opts.publish) found.push(...modelAppNeeds(text, source));
     for (const need of found) {
       // The rule is part of the key, so an on_done need is kept beside another call that needs the same word.
       const key = `${need.word}|${need.rule ?? ''}|${need.source}`;

@@ -7,6 +7,7 @@
  *   that lands in `start` by default can push it over the limit without anybody deciding so.
  * @usage cd aimeat && pnpm vitest run test/unit/build-atelier-layers.test.ts
  * @version-history
+ *   v1.7.0 — 2026-12-28 — One part, `model`, is read before the code; the others when the work reaches them.
  *   v1.6.1 — 2026-11-28 — A part is held to HARD_PART_CHARS; MAX_PART_CHARS is the recommended size.
  *   v1.6.0 — 2026-11-08 — The level is the interview's question 0 and decides the rest; reading by level.
  *   v1.5.0 — 2026-11-08 — The genre index line and the parts index in `start` say the fork and the
@@ -49,9 +50,9 @@ describe('the Atelier specification in parts', () => {
 
   it('the first part names the others, says which come before code, and carries the token', () => {
     const start = atelierPiece(full, 'start', config.baseUrl)!.text;
-    for (const id of ['genre', 'libraries', 'book', 'patterns', 'look', 'motion']) expect(start).toContain('`' + id + '`');
-    // Since 2026-11-08 (B): `libraries` and `patterns` on every level, `genre` and `book` on `fine`.
-    expect(start).toMatch(/Read `libraries`, `patterns` and `screens` BEFORE you write any code, and on `fine` `genre` and `book` too/);
+    for (const id of ['model', 'components', 'genre', 'libraries', 'book', 'patterns', 'look', 'motion']) expect(start).toContain('`' + id + '`');
+    // Since 2026-12-28: one part, on every level.
+    expect(start).toMatch(/Read `model` BEFORE you write any code, and only that one/);
     expect(start).toMatch(/aimeat_handbook_get \{ tier: "build-app-atelier\/<id>" \}/);
     expect(start).toMatch(/spec_token: atelier-[0-9a-f]{12}/);
   });
@@ -126,22 +127,22 @@ describe('the Atelier specification in parts', () => {
   it('scopes the genre fork and the register refusal to `fine` in the index line and in `start`', () => {
     const genre = ATELIER_PARTS.find(p => p.id === 'genre')!.what;
     expect(genre).toMatch(/`fine`/);
-    expect(genre).toMatch(/`proto` or `plain`[^.]*shell-atelier/);
+    expect(genre).toMatch(/`proto` or `plain`[^.]*shell-records[^.]*shell-atelier/);
     const start = atelierPiece(full, 'start', config.baseUrl)!.text;
     const index = start.slice(start.indexOf('### This specification comes in parts'));
-    expect(index).toMatch(/on `fine` an Atelier app is forked from a genre/);
-    expect(index).toMatch(/`proto` or `plain` app starts from `shell-atelier`/);
+    expect(index).toMatch(/on the level `fine` \(and on a page that states no level\) a page is forked from a genre/);
+    expect(index).toMatch(/`proto` or `plain` app starts from the shell `shell-records`, or `shell-atelier` when it keeps no records/);
   });
 
   // 2026-11-20: builds made the phone well and the desktop as the phone column stretched across the
   // screen (wish-atelier-leve-n-ytt-suunnitellaan-ja-taso-on-fine-ellei-k-ytt).
-  it('part `screens` decides the desktop from the tasks, and is read before any code', () => {
+  it('part `screens` decides the desktop from the tasks, and is read for a page of your own', () => {
     const screens = atelierPiece(full, 'screens', config.baseUrl)!.text;
     for (const fact of ['Start from the tasks', 'Group by the moment of use', '`listDetail`', "span: 'main'", "nav: 'side'",
       'ONE primary button per screen', '60 to 75 characters', 'An empty group takes one line', '1920×1080']) {
       expect(screens, fact).toContain(fact);
     }
     const start = atelierPiece(full, 'start', config.baseUrl)!.text;
-    expect(start).toMatch(/- `screens` — REQUIRED before any code/);
+    expect(start).toMatch(/- `screens` — Read it when you draw a page of your own/);
   });
 });

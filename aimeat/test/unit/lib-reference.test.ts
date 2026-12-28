@@ -18,8 +18,8 @@ const NODE = 'https://a-rather-long-organisation-node-address.example.com';
 const full = buildAtelierPrompt({ baseUrl: NODE, nodeId: 'node-example' } as never, { mode: 'new' }).full;
 
 describe('the reference of the libraries beside the kit', () => {
-  it('lists the four libraries with how each is loaded and its functions', () => {
-    expect(libNames()).toEqual(['auth', 'data', 'i18n', 'fmt']);
+  it('lists the libraries with how each is loaded and its functions', () => {
+    expect(libNames()).toEqual(['auth', 'data', 'i18n', 'fmt', 'organism', 'live']);
     const index = libIndex();
     expect(index).toContain('`lib-auth`: `AIMEAT.auth` (`/v1/libs/aimeat-auth.js`)');
     expect(index).toContain('`mountLoginButton`');
@@ -59,6 +59,13 @@ describe('the reference of the libraries beside the kit', () => {
     expect(libPage('i18n')).toContain('aimeat-lang-change');
     expect(libPage('fmt')).toContain('### AIMEAT.fmt.date(v, opts)');
     expect(libPage('fmt')).toContain('### AIMEAT.fmt.relative(v)');
+  });
+
+  it('the group and the live library say how a workspace is reached and heard', () => {
+    const organism = libPage('organism') as string;
+    for (const call of ['read(orgId, wsId, opts)', 'findOrCreateWorkspace(opts)', 'people(orgId, opts)']) expect(organism, call).toContain(`### AIMEAT.organism.${call}`);
+    expect(libPage('live')).toContain('### AIMEAT.live.subscribe(domains, fn, opts)');
+    expect(libPage('live')).toContain('workspace:<organismId>/<workspaceId>');
   });
 
   it('every page fits one tool result, and a name with no reference answers nothing', () => {

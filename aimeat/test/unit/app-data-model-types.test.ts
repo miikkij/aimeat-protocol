@@ -7,6 +7,7 @@
  *   app tools an AI reads and the data map. The two readings agree: every value the check takes as a default is one
  *   the page's own check (sdk-libs/data/model-fields.js) takes in a record.
  * @version-history
+ *   v1.1.0 — 2026-12-28 — `plural`, and a tool with a button: `label`, `given`, `when`, and a name that says its kind.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -125,6 +126,22 @@ describe('the app tools and the data map', () => {
         for (const wrong of [{ ...action, action: 'https://elsewhere.test' }, { ...action, name: 'save' }, { ...action, description: 'Books' }, { ...action, input: { type: 'string' } }]) {
             expect(problem(withKind({ tools: [wrong] })), JSON.stringify(wrong)).toContain('kinds.plan.tools');
         }
+    });
+
+    it('make a button of a tool with a label, and refuse what the page could not fill in', () => {
+        const button = { ...action, name: 'plan_book', label: { en: 'Book', fi: 'Varaa' }, given: { start: 'id' }, when: { days: [1] } };
+        const kind = modelOf(withKind({ tools: [button] })).kinds.plan!;
+        // The tool is plan_book, not plan_plan_book.
+        expect(kind.actions).toEqual([expect.objectContaining({ name: 'book', label: button.label, given: { start: 'id' } })]);
+        expect(toolsOf(withKind({ tools: [button] })).map((t) => t.name)).toEqual(['plan_book']);
+        for (const wrong of [{ label: 7 }, { given: { end: 'id' } }, { given: { start: 'nowhere' } }, { given: 'id' }, { tone: 'loud' }, { when: 'late' }, { when: { nowhere: 1 } }]) {
+            expect(problem(withKind({ tools: [{ ...button, ...wrong }] })), JSON.stringify(wrong)).toContain('kinds.plan.tools[0]');
+        }
+    });
+
+    it('take what several records are called', () => {
+        expect(modelOf(withKind({ plural: { en: 'Plans', fi: 'Suunnitelmat' } })).kinds.plan!.plural).toEqual({ en: 'Plans', fi: 'Suunnitelmat' });
+        expect(problem(withKind({ plural: 3 }))).toContain('kinds.plan.plural');
     });
 
     it('say in the data map which key a record is under, what is inside a field, and which place holds it', () => {
