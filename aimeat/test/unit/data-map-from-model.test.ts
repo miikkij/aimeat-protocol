@@ -65,7 +65,7 @@ describe('the data map made from the model', () => {
     expect(modelAppVisits('<script src="/v1/libs/aimeat-atelier.js"></script>' + call, shared)).toBe(false);
     expect(modelAppVisits(v2 + call, model({ loan: kind('mine') }))).toBe(false);
     const map = mapFromModel(shared, AT, { visits: true });
-    expect(map.held.at(-1)).toMatchObject({ what: 'lent-items.visits', readers: 'owner-only', personalData: 'yes' });
+    expect(map.held.at(-1)).toMatchObject({ what: 'lent-items.__visits', readers: 'owner-only', personalData: 'yes' });
     expect(checkMap(map, AT).findings.map((f) => f.code).filter((c) => c !== 'DATAMAP_FORM_UNSTATED')).toEqual([]);
     expect(mapFromModel(shared, AT).held).toHaveLength(1);
   });

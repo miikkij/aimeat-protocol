@@ -51,7 +51,7 @@ describe('the template shell-records', () => {
     expect(undeclaredScopeNeeds(SHELL_RECORDS).missing).toEqual([]);
     const map = mapFromModel(model(), AT, { invites: modelAppInvites(SHELL_RECORDS, model(), parseAppScopes(SHELL_RECORDS)), visits: modelAppVisits(SHELL_RECORDS, model()), handsOut: modelAppHandsOut(SHELL_RECORDS, model()) });
     expect(map.machinery).toEqual(['invites-people']);
-    expect(map.held.at(-1)!.what).toBe(`${model().app}.visits`);
+    expect(map.held.at(-1)!.what).toBe(`${model().app}.__visits`);
     expect(map.leaves).toHaveLength(1);
     expect(checkMap(map, AT, parseAppScopes(SHELL_RECORDS)).findings).toEqual([]);
   });

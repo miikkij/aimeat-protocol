@@ -516,7 +516,7 @@ export class Collection {
    * { amount: 5 } }` one value of an object; `lines` are given whole. In a public kind each person has a record of
    * their own under an id (model-claim.js), and `{ change: true }` says that the save changes a record that is
    * there: somebody else's is refused with NOT_YOURS.
-   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, step?: string, seen?: any, as?: (origin: any, stored: any, rows: any[]) => any }} [by]  `step` is the step the save takes, as step() gives it, and `seen` the record as the person saw it when they began to write: a value somebody else changed after that is refused with FIELD_CHANGED, which says what it now is
+   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, step?: string, seen?: any, typed?: string[], as?: (origin: any, stored: any, rows: any[]) => any }} [by]  `step` is the step the save takes, as step() gives it, and `seen` the record as the person saw it when they began to write: a value somebody else changed after that is refused with FIELD_CHANGED, which says what it now is; `typed` names the fields they wrote in, when the save changes others too
    */
   async save(rec, by) {
     const own = this.store.claim ? await claimed(this, rec, by)
@@ -527,7 +527,7 @@ export class Collection {
     if (by && by.seen && !own.isNew && !old) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
     const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
     // A store of the app's own reads no newest record, so what this page last read is what is compared.
-    const late = by && by.seen && old ? writtenMeanwhile(this, by.seen, toView(old, this.fields), this.dated(own.rec)) : null;
+    const late = by && by.seen && old ? writtenMeanwhile(this, by.seen, toView(old, this.fields), this.dated(own.rec), by.typed) : null;
     if (late) throw late;
     if (!change.patch) return change.next;
     const whole = applyPatch(old || {}, change.patch);

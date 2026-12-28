@@ -10,6 +10,7 @@
  *   meanwhile is not made again. Without `seen` the later save wins.
  * @structure saveGuarded(col, id, rec, by, isNew) · writtenMeanwhile(col, seen, newest, rec)
  * @version-history
+ *   v1.3.0 — 2026-12-28 — `typed`: of a step's save, only the fields the person wrote in are compared with what they saw.
  *   v1.2.0 — 2026-12-28 — Each of several values that met is told before it is replaced, a text in several languages
  *     one language at a time; a record deleted meanwhile is not made again.
  *   v1.1.0 — 2026-12-28 — `seen`: a value somebody else changed meanwhile is not replaced unawares.
@@ -38,12 +39,13 @@ function met(def, seen, now, mine) {
 
 /**
  * The refusal when somebody else changed a value of `rec` after the person had seen the record, or null.
- * @param {any} col @param {any} seen @param {any} newest  the record as it is now @param {any} rec  what the save changes @returns {any}
+ * @param {any} col @param {any} seen @param {any} newest  the record as it is now @param {any} rec  what the save changes
+ * @param {string[]} [typed]  the fields the person wrote in, when the save changes others too @returns {any}
  */
-export function writtenMeanwhile(col, seen, newest, rec) {
+export function writtenMeanwhile(col, seen, newest, rec, typed) {
   /** @type {Record<string, any>} */
   const parts = {};
-  Object.keys(rec).forEach(function (n) { if (!col.fields[n] || n === 'id') return; const at = met(col.fields[n], seen[n], newest[n], rec[n]); if (at !== undefined) parts[n] = at; });
+  Object.keys(rec).forEach(function (n) { if (!col.fields[n] || n === 'id' || (typed && typed.indexOf(n) < 0)) return; const at = met(col.fields[n], seen[n], newest[n], rec[n]); if (at !== undefined) parts[n] = at; });
   const field = Object.keys(parts)[0];
   if (!field) return null;
   const origin = newest.origin || {};
@@ -82,8 +84,9 @@ export async function saveGuarded(col, id, rec, by, isNew) {
       col.stored = new Map(now.map(function (r) { return [String(r.id), r]; }));
       col.tell();
     }
-    const met = by && by.seen && newest ? writtenMeanwhile(col, by.seen, toView(newest, col.fields), col.dated(rec)) : null;
-    if (met) throw met;
+    const met = by && by.seen && newest ? writtenMeanwhile(col, by.seen, toView(newest, col.fields), col.dated(rec), by.typed) : null;
+    // A step that cannot be taken any more is told before a field of its form.
+    if (met && !(taken && by.step)) throw met;
     if (taken) throw Object.assign(new Error(say('stepTaken').replace('{now}', col.text(toView(newest, col.fields), taken))), { code: 'STEP_TAKEN', field: taken });
     const change = col.change(id, shown ? changedOnly(col.fields, shown, col.dated(rec), toView(newest, col.fields)) : rec, now, by);
     patch = change.patch;

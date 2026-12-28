@@ -7,7 +7,8 @@
  *   and a step that writes `now` and `me` leaves its own time and name. So the list needs no log of its own and no
  *   code in the app. It says the last change of a record, not every one: a record holds no more.
  *
- *   THE LAST VISIT is one small record of the person's own, `<app>.visits`, with a time for each workspace. A break
+ *   THE LAST VISIT is one small record of the person's own, `<app>.__visits`, a key no kind can
+ *   have, with a time for each workspace. A break
  *   of half an hour begins a new visit, so a reload in the middle of the work loses nothing.
  * @parts activity root
  * @use activity view · explain
@@ -15,6 +16,7 @@
  * @structure eventsOf(cols) · lastVisit(app, place) · activity(spec)
  * @usage AIMEAT.atelier.activity({ target: host, model: model, kinds: ['task'], place: 'ws-1' });
  * @version-history
+ *   v2.0.1 — 2026-12-28 — A key of its own, apart from a kind named visits, and a visit is merged in, so two at once both stay.
  *   v2.0.0 — 2026-12-28 — Initial.
  */
 import { el, resolve } from '../atelier/dom.js';
@@ -94,11 +96,11 @@ export function lastVisit(app, place) {
   const known = VISITS.get(key);
   if (known) return known;
   const asked = (async function () {
-    const kept = /** @type {any} */ (await data.get(app + '.visits')) || {};
+    const kept = /** @type {any} */ (await data.get(app + '.__visits')) || {};
     const v = kept[place] || {};
     const at = Date.parse(v.at || '');
     const since = at ? (Date.now() - at > VISIT_MS ? v.at : v.prev || '') : '';
-    if (who === meNow()) await data.set(app + '.visits', Object.assign({}, kept, { [place]: { at: new Date().toISOString(), prev: since || undefined } }), { visibility: 'owner' });
+    if (who === meNow()) await data.patch(app + '.__visits', { [place]: { at: new Date().toISOString(), prev: since || null } }, { visibility: 'owner' });
     return since;
   })().catch(function (e) { VISITS.delete(key); throw e; });
   VISITS.set(key, asked);

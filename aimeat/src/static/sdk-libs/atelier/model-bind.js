@@ -21,6 +21,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.86.1 — 2026-12-28 — A step that asks fields stores only the ones the person changed, and its Undo puts back only those.
  *   v0.86.0 — 2026-12-28 — A step says its name when it is saved, so of two who take it one is refused. 'acts': the actions of the app's server code that the model gives a button. The texts of an
  *     action may be one per language.
  *   v0.83.1 — 2026-12-26 — What an action asks is saved as a change of the record it stands on (`{ change: true }`).
@@ -212,6 +213,23 @@ function earlier(/** @type {any} */ col, /** @type {any} */ rec, /** @type {Reco
 function takes(a) { return a.move ? { change: true, step: a.move.id } : undefined; }
 
 /**
+ * What a step stores of a form: its own values and what the person changed in the form. A field they left as it was
+ * is not stored, because somebody else may have written in it while the form was open.
+ * @param {any} set  the step's own values @param {any} values  everything the form holds @param {any} [how]  as boundForm() gives it
+ */
+function answered(set, values, how) {
+  /** @type {any} */
+  const out = Object.assign({}, set);
+  Object.keys(values).forEach(function (n) { if (n !== 'id' && (n in set || !how || !how.changed || n in how.changed)) out[n] = how && how.changed && n in how.changed ? how.changed[n] : values[n]; });
+  return out;
+}
+
+/** Who says what about a save from a form: the step, and what the person saw of the fields they wrote in. @param {any} by @param {any} [how] */
+function withSeen(by, how) {
+  return how && how.seen ? Object.assign({}, by, { seen: how.seen, typed: Object.keys(how.changed || {}) }) : by;
+}
+
+/**
  * Store what a step changes. When the app's server code refuses and names the fields it still needs (`ask`),
  * they are asked in a form with its sentence above them, and the step is stored with the answers.
  * @param {any} col @param {any} rec @param {any} values @param {string} label @param {(rec: any, opts: any) => void} ask @param {(names: string[]) => void} also
@@ -224,7 +242,7 @@ function saveStep(col, rec, values, label, ask, also, by) {
     return new Promise(function (resolve) {
       ask(rec, {
         title: label, text: e.message, submitLabel: label, fields: more, sets: Object.assign({}, rec, values), onClosed: resolve,
-        onSubmit: function (/** @type {any} */ next) { also(more); return col.save(Object.assign({}, values, next, { id: rec.id }), by); },
+        onSubmit: function (/** @type {any} */ next, /** @type {any} */ _held, /** @type {any} */ how) { also(more); return col.save(Object.assign(answered(values, next, how), { id: rec.id }), withSeen(by, how)); },
       });
     });
   });
@@ -243,6 +261,8 @@ function askingAction(col, a, mine, change, ask) {
   const label = function (/** @type {any} */ rec) { return typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''); };
   const own = function (/** @type {any} */ v, /** @type {any} */ rec) { return typeof v === 'function' ? v(rec) : v; };
   const names = function (/** @type {any} */ rec) { return own(a.fields, rec).flatMap(function (/** @type {any} */ f) { return typeof f === 'string' ? [f] : [f.name, f.to]; }).filter(function (/** @type {any} */ n) { return n && col.fields[n]; }); };
+  /** @type {Map<string, string[]>} the fields a person changed at the last taking, for its Undo */
+  const wrote = new Map();
   const out = Object.assign({}, a, {
     feel: 'now', when: a.set ? mine : a.when,
     run: function (/** @type {any} */ rec) {
@@ -250,13 +270,15 @@ function askingAction(col, a, mine, change, ask) {
         ask(rec, {
           title: own(a.title, rec) || label(rec), text: own(a.text, rec), submitLabel: a.submitLabel || label(rec),
           fields: own(a.fields, rec), prepare: a.prepare, sets: a.set ? Object.assign({}, rec, change(rec)) : {}, onClosed: resolve,
-          onSubmit: function (/** @type {any} */ next) {
+          onSubmit: function (/** @type {any} */ next, /** @type {any} */ _held, /** @type {any} */ how) {
             const values = Object.assign({}, next);
             delete values.id;
             // What the model declares reads the records again and words its refusal itself.
             if (a.own) return a.run(rec, values);
             if (a.run) return ownStep(col, function () { return a.run(rec, values); });
-            return col.save(Object.assign({}, change(rec), values, { id: rec.id }), takes(a) || { change: true });
+            const set = change(rec);
+            if (how && how.changed) wrote.set(String(rec.id), Object.keys(how.changed));
+            return col.save(Object.assign(answered(set, values, how), { id: rec.id }), withSeen(takes(a) || { change: true }, how));
           },
         });
       });
@@ -265,7 +287,8 @@ function askingAction(col, a, mine, change, ask) {
   if (a.set && !a.undo) {
     out.undo = function (/** @type {any} */ rec) {
       const held = Object.assign({}, change(rec));
-      names(rec).forEach(function (/** @type {string} */ n) { held[n] = null; });
+      const changed = wrote.get(String(rec.id));
+      names(rec).forEach(function (/** @type {string} */ n) { if (!changed || changed.indexOf(n) >= 0) held[n] = null; });
       return col.save(earlier(col, rec, held));
     };
   }

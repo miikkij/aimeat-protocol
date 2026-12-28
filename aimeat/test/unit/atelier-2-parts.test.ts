@@ -97,10 +97,10 @@ describe('what has happened', () => {
 
   const visits = async (stored: any) => {
     vi.resetModules();
-    const set = vi.fn(async () => undefined);
-    window.AIMEAT.data = { get: async () => stored, set };
+    const patch = vi.fn(async () => undefined);
+    window.AIMEAT.data = { get: async () => stored, patch };
     const { lastVisit } = await load('atelier-2/activity.js');
-    return { lastVisit, set };
+    return { lastVisit, patch };
   };
   it('counts from the visit before this one, and a reload during a visit loses nothing', async () => {
     const before = ago(600), long = ago(120), now = ago(5);
@@ -109,12 +109,12 @@ describe('what has happened', () => {
     expect(await (await visits(null)).lastVisit('team-desk', 'w')).toBe('');
   });
   it('writes the visit once, only for the owner, and keeps the visits of the other projects', async () => {
-    const { lastVisit, set } = await visits({ other: { at: ago(9) } });
+    const { lastVisit, patch } = await visits({ other: { at: ago(9) } });
     await lastVisit('team-desk', 'w'); await lastVisit('team-desk', 'w');
-    expect(set).toHaveBeenCalledTimes(1);
-    const [key, value, how] = set.mock.calls[0] as unknown as [string, any, any];
-    expect(key).toBe('team-desk.visits');
-    expect(Object.keys(value).sort()).toEqual(['other', 'w']);
+    expect(patch).toHaveBeenCalledTimes(1);
+    const [key, value, how] = patch.mock.calls[0] as unknown as [string, any, any];
+    expect(key).toBe('team-desk.__visits');
+    expect(Object.keys(value)).toEqual(['w']); // merged into the record, so the others stay
     expect(how).toEqual({ visibility: 'owner' });
   });
 });

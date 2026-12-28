@@ -129,7 +129,7 @@ const HANDED_OUT: LeavesRow = {
 
 /** The row of the last visit: the person's own, and nobody else reads it. */
 const visitsRow = (app: string): DataMapRow => ({
-  what: `${app}.visits`,
+  what: `${app}.__visits`,
   holds: 'The time of the person\'s last visit in each workspace',
   kind: 'register',
   usedFor: 'app-resumes-where-it-left',

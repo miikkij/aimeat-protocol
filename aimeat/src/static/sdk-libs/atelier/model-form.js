@@ -34,6 +34,7 @@
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.86.2 — 2026-12-28 — `onSubmit` gets what the person changed in the open form, so a step's dialog leaves the rest as it stands.
  *   v0.86.1 — 2026-12-28 — tellWhatChanged(): for Atelier 2, a value somebody else changed meanwhile is told, not replaced.
  *   v0.83.1 — 2026-12-26 — form({ from, id }) with an id the app gives to everybody stores the person's own record, and a
  *     form opened on somebody else's record is still refused (security review portion 56).
@@ -311,7 +312,7 @@ export function tellWhatChanged(on) { tells = on; }
  * @param {any} spec  form()'s own spec, with `from` (the collection), `rec` or `id` (the record to change),
  *   `fields` (names, or `{ name, …form field }`; without them what `model.<kind>.form([…])` said; an object's
  *   field is 'cash.date'; `edit: 'cells'` edits lines in place, `all: true` opens every language of a text), `values` (what a new record also gets), `prepare(values, rec)`
- *   and `onSaved(rec)`. `onSubmit(values, rec)` replaces the storing, and `sets` is what is known of the
+ *   and `onSaved(rec)`. `onSubmit(values, rec, how)` replaces the storing: `how.changed` is what the person changed of `values`, and `how.seen` the record as they saw it (Atelier 2); and `sets` is what is known of the
  *   record after a step of the app's own (whenOf).
  */
 export function boundForm(spec) {
@@ -395,15 +396,15 @@ export function boundForm(spec) {
       });
       next = withoutPaths(id ? next : Object.assign({}, given(), next));
       if (spec.prepare) next = (await spec.prepare(next, held())) || next;
-      if (opened && !spec.onSubmit && col.get(id)) {
-        // A field left as it was is not sent: another device may have changed it while the form was open.
-        next = changedOnly(col.fields, next, opened);
-      }
+      // A field left as it was is not sent: another device may have changed it while the form was open.
+      const changed = opened && col.get(id) ? changedOnly(col.fields, next, opened) : next;
+      if (!spec.onSubmit) next = changed;
+      const seen = tells && opened ? { seen: opened } : null;
       if (id) next.id = id;
       /** @type {any} */
       let saved;
       // A form opened on a record changes that one, and nobody else's becomes the person's own.
-      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next, Object.assign({}, spec.rec ? { change: true } : null, tells && opened ? { seen: opened } : null)); } catch (e) {
+      try { saved = spec.onSubmit ? await spec.onSubmit(next, held(), Object.assign({ changed: changed }, seen)) : await col.save(next, Object.assign({}, spec.rec ? { change: true } : null, seen)); } catch (e) {
         // The person has now read what stands there, so the next press replaces it.
         if (/** @type {any} */ (e).code === 'FIELD_CHANGED') opened = /** @type {any} */ (e).seen;
         // The server needs more than the form asked: the fields it names are added and what is filled in stays.
