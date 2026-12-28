@@ -23,6 +23,8 @@
  *   await reader.useForAi(targets, { capability: 'text', models });
  *   await completeForOwner(storage, config, payer, { ...call, prompt, models });
  * @version-history
+ *   v1.0.1 — 2026-12-28 — When two reads for one call leave no model, the second is judged by a model its own
+ *     rule refuses, never by one that only the first rule refuses (change proof of portion 89).
  *   v1.0.0 — 2026-12-28 — Initial (security review portion 89, E-2).
  */
 
@@ -37,7 +39,8 @@ export interface ModelsOfCall {
   allows(ref: string): boolean;
   /**
    * Hold the call to the models `fits` accepts. `left`: the models that may answer then. When it is
-   * empty the call is not held to `fits`, and `first` is the model that would have answered, if any.
+   * empty, `first` is a model that would have answered and that `fits` refuses, if any: the content is
+   * judged by it, is refused, and the call goes on without it, not held to `fits`.
    */
   narrow(fits: Fits): Promise<{ left: string[]; first?: string }>;
   /** Hold the call to one more rule without a plan. */
@@ -79,7 +82,14 @@ export function modelsOfCall(...plans: ModelPlan[]): ModelsOfCall {
         } finally { seen.push(...asked); asked = null; }
       }
       const left = [...new Set(seen.filter(s => s.ok).map(s => s.ref))];
-      if (!left.length) { rules.pop(); return { left, ...(seen[0] ? { first: seen[0].ref } : {}) }; }
+      if (!left.length) {
+        // A model that `fits` refuses, so whoever judges the content by it refuses it too. One that only an
+        // earlier rule refuses would let the content in, and the call goes to the models of that earlier rule.
+        const first = seen.find(s => !fits(s.ref))?.ref ?? known[0];
+        // Every model passes `fits` and another rule keeps them all out: the call is held to `fits` as well.
+        if (first !== undefined || !seen.length) rules.pop();
+        return { left, ...(first ?? seen[0]?.ref ? { first: first ?? seen[0]!.ref } : {}) };
+      }
       known = left;
       return { left };
     },
