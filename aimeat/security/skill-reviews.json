@@ -316,7 +316,7 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:eb81aff6be52fed938d47613"
+      "digest": "sha256:c1942d81402e6b89cb2f8651"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-12-26",
@@ -725,7 +725,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:ac782cb18311318db1dbee96",
+      "digest": "sha256:1fadd47a6ce1ffef9943b966",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -938,7 +938,7 @@
       "aimeat/src/services/app/internal/spec-gate.ts": "31594ce52d59fb6e"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "de99e1ce61fcbb8c",
+      "aimeat/src/services/builder/atelier-prompt.ts": "2613c9b6d4a5a006",
       "aimeat/src/services/builder/atelier-layers.ts": "82aeda73463b0970",
       "aimeat/src/static/sdk-libs/atelier/describe-data.js": "be9d0a2d821618c7",
       "aimeat/src/services/design-book/component.ts": "3856cefaebc8fe86"
@@ -1056,7 +1056,7 @@
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/internal/app-layers.ts": "9226b61729421e66",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "de99e1ce61fcbb8c",
+      "aimeat/src/services/builder/atelier-prompt.ts": "2613c9b6d4a5a006",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
       "aimeat/src/services/app/publish.ts": "46a025f67204c826",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",

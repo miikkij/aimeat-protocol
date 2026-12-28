@@ -28,6 +28,7 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.61.1 — 2026-12-28 — The body answered with a pasted text is the one in that text.
  *   v1.61.0 — 2026-12-28 — The data model, its components and its first step are in the specification of Atelier 2
  *     (atelier-2-prompt.ts) and no longer here: this one gets repairs only (Jouni, 2026-12-28).
  *   v1.53.0 — 2026-12-24 — ADDITIVE: the section "The data model comes before the code" (part `patterns`),
@@ -979,6 +980,8 @@ export function buildAtelierPrompt(
   const token = buildAtelierSpecToken(config);
   const body = composeBody(config).replaceAll(SPEC_TOKEN_SLOT, token);
   const full = (opts.mode === 'improve' ? body : composeFull(config, composeBody(config), opts).replaceAll(SPEC_TOKEN_SLOT, token));
-  // The token digests the body only, so a pasted text proves the same specification.
-  return { full: opts.delivery === 'paste' ? atelierPasteDelivery(full.replace(RECORDS_GO_TO_2, ''), config.baseUrl) : full, body };
+  if (opts.delivery !== 'paste') return { full, body };
+  // The token digests the whole specification, so a pasted text proves the same one. The body answered with the text is the one in it.
+  const pasted = (text: string) => text.replace(RECORDS_GO_TO_2, '');
+  return { full: atelierPasteDelivery(pasted(full), config.baseUrl), body: pasted(body) };
 }
