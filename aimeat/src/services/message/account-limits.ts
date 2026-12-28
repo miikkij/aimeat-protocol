@@ -28,6 +28,8 @@
  * @usage
  *   if (messageLimitsOn(config)) { const refusal = await takeNewPeople(deps, senderGhii, [mailbox]); }
  * @version-history
+ *   2026-12-28 — An organism the sender added the person to directly is no acceptance (contact/acceptance.ts
+ *     `limited`; security review portion 85, D-1).
  *   2026-12-28 — A message that failed before it was stored gives its place back, and one another node
  *     repeats takes its own place again, unless it was stored once (withFirstMessage; security review
  *     portion 85, D-4).
@@ -93,7 +95,8 @@ export async function standingWith(deps: Deps, input: {
   if ((await storage.getContact(mailbox, senderGhii))?.state === 'accepted') return 'accepted';
   // The agent or app that is addressed wrote to the sender first: sending accepts on its own side.
   if (recipientGhii !== mailbox && (await storage.getContact(recipientGhii, senderGhii))?.state === 'accepted') return 'accepted';
-  if (await acceptedAlready(deps, mailbox, senderGhii)) return 'accepted';
+  // This question is asked only while the limits hold for the sender.
+  if (await acceptedAlready(deps, mailbox, senderGhii, { limited: true })) return 'accepted';
   if (await input.alsoAccepted?.()) return 'accepted';
   const pending = await storage.listContacts(mailbox, { state: 'pending' });
   return pending.some(c => isSameOwner(c.contactId, senderGhii)) ? 'waiting' : 'new';
@@ -299,7 +302,7 @@ export async function claimFirstMessage(deps: Deps, input: FirstMessage): Promis
     const standing = await standingWith(deps, input);
     if (standing === 'waiting' && holdsPlace(await storage.getContact(mailboxGhii, senderGhii), messageId)) return 'go';
     if (standing !== 'new') return standing === 'accepted' ? 'go' : 'refused';
-    const state: ContactConsentRecord['state'] | null = await settleFirstContact(deps, { mailboxGhii, senderGhii, messageId, marks, callerAccepts: alsoAccepted, unstored: true });
+    const state: ContactConsentRecord['state'] | null = await settleFirstContact(deps, { mailboxGhii, senderGhii, messageId, marks, callerAccepts: alsoAccepted, unstored: true, limited: true });
     return state === null ? 'gone' : state === 'blocked' ? 'refused' : 'go';
   });
 }

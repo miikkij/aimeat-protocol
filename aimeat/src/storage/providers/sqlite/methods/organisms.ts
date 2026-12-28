@@ -8,6 +8,9 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — A membership holds addedDirectly (migration 0208; security review portion 85, D-1).
+ *   2026-12-28 — listOrganisms' leaveOutWithheld leaves an organism out when every owner is closed, not when
+ *     the first one is (security review portion 85, B-2 and C-3).
  *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
  *     and OFFSET, in one order; getOrganismsByIds reads many organisms in one query (security review U4-16).
@@ -67,6 +70,9 @@ import { withheldForSql } from '../../../withheld-state.js';
 function asStored(value: unknown): unknown {
   return value === undefined ? null : JSON.parse(JSON.stringify(value));
 }
+
+/** The owner list in SQL, with the fallback parseOwners reads. */
+const OWNERS_SQL = "CASE WHEN json_valid(owners) AND json_array_length(owners) > 0 THEN owners ELSE json_array(creatorGhii) END";
 
 /** The organism `owners` JSON array, or the single owner the row had before the column existed. */
 function parseOwners(raw: unknown, creatorGhii: string): string[] {
@@ -160,7 +166,8 @@ export const organismMethods = {
       if (opts?.type) { where.push('type = ?'); params.push(opts.type); }
       if (opts?.visibility) { where.push('visibility = ?'); params.push(opts.visibility); }
       if (gone) {
-        where.push('creatorGhii NOT IN (SELECT value FROM json_each(?))', 'id NOT IN (SELECT value FROM json_each(?))');
+        // One owner whose account is open keeps it: the rule of services/place/withheld.ts organismWithheld.
+        where.push(`EXISTS (SELECT 1 FROM json_each(${OWNERS_SQL}) WHERE value NOT IN (SELECT value FROM json_each(?)))`, 'id NOT IN (SELECT value FROM json_each(?))');
         params.push(JSON.stringify(gone.accounts), JSON.stringify(gone.ids));
       }
       const paged = this.db.prepare(
@@ -181,7 +188,7 @@ export const organismMethods = {
     if (opts?.interest) results = results.filter(o => o.interests.some(i => sameText(i, opts.interest!)));
     if (opts?.member) results = results.filter(o => o.members.includes(opts.member!));
     if (opts?.visibility) results = results.filter(o => o.visibility === opts.visibility);
-    if (gone) results = results.filter(o => !gone.accounts.includes(o.creatorGhii) && !gone.ids.includes(o.id));
+    if (gone) results = results.filter(o => !o.owners.every(n => gone.accounts.includes(n)) && !gone.ids.includes(o.id));
 
     const start = (page - 1) * perPage;
     return results.slice(start, start + perPage);
@@ -446,12 +453,12 @@ export const organismMethods = {
 
   async createMembership(this: SqliteStorage, record: OrganismMembershipRecord): Promise<OrganismMembershipRecord> {
     this.db.prepare(
-      `INSERT INTO organism_memberships (id, organismId, ghii, role, status, joinedAt, invitedBy, invitedWorkspaces)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO organism_memberships (id, organismId, ghii, role, status, joinedAt, invitedBy, invitedWorkspaces, addedDirectly)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       record.id, record.organismId, record.ghii, record.role,
       record.status, record.joinedAt, record.invitedBy ?? null,
-      record.invitedWorkspaces?.length ? JSON.stringify(record.invitedWorkspaces) : null,
+      record.invitedWorkspaces?.length ? JSON.stringify(record.invitedWorkspaces) : null, record.addedDirectly ? 1 : null,
     );
     membershipChanged(this, record.ghii);
     return record;
@@ -481,22 +488,23 @@ export const organismMethods = {
     if (!row) return null;
     const existing = this.deserializeMembership(row);
     const updated = { ...existing, ...updates, id: existing.id };
+    if (!updated.addedDirectly) delete updated.addedDirectly;
     this.db.prepare(
-      `UPDATE organism_memberships SET organismId = ?, ghii = ?, role = ?, status = ?, joinedAt = ?, invitedBy = ?, invitedWorkspaces = ? WHERE id = ?`
+      `UPDATE organism_memberships SET organismId = ?, ghii = ?, role = ?, status = ?, joinedAt = ?, invitedBy = ?, invitedWorkspaces = ?, addedDirectly = ? WHERE id = ?`
     ).run(
       updated.organismId, updated.ghii, updated.role, updated.status,
       updated.joinedAt, updated.invitedBy ?? null,
-      updated.invitedWorkspaces?.length ? JSON.stringify(updated.invitedWorkspaces) : null, id,
+      updated.invitedWorkspaces?.length ? JSON.stringify(updated.invitedWorkspaces) : null, updated.addedDirectly ? 1 : null, id,
     );
     membershipChanged(this, updated.ghii);
     return updated;
   },
 
-  async activateInvitedMembership(this: SqliteStorage, id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null> {
+  async activateInvitedMembership(this: SqliteStorage, id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string; addedDirectly?: boolean }): Promise<OrganismMembershipRecord | null> {
     const row = this.db.prepare(
-      `UPDATE organism_memberships SET status = 'active', joinedAt = ?, role = ?, invitedBy = COALESCE(?, invitedBy), invitedWorkspaces = NULL
+      `UPDATE organism_memberships SET status = 'active', joinedAt = ?, role = ?, invitedBy = COALESCE(?, invitedBy), invitedWorkspaces = NULL, addedDirectly = ?
          WHERE id = ? AND status = 'invited' RETURNING *`
-    ).get(to.joinedAt, to.role, to.invitedBy ?? null, id) as Record<string, unknown> | undefined;
+    ).get(to.joinedAt, to.role, to.invitedBy ?? null, to.addedDirectly ? 1 : null, id) as Record<string, unknown> | undefined;
     if (!row) return null;
     const active = this.deserializeMembership(row);
     membershipChanged(this, active.ghii);
@@ -529,6 +537,7 @@ export const organismMethods = {
       joinedAt: row.joinedAt as string,
     };
     if (row.invitedBy) record.invitedBy = row.invitedBy as string;
+    if (row.addedDirectly) record.addedDirectly = true;
     if (row.invitedWorkspaces) {
       try {
         record.invitedWorkspaces = JSON.parse(row.invitedWorkspaces as string);

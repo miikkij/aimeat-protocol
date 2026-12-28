@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — OrganismMembershipRecord.addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsHolders
  *     (migration 0190; services/cortex/parts.ts).
  *   2026-12-25 — ExtensionRecord.nameSince and CortexExtensionRecord.nameSince (migration 0189).
@@ -194,6 +195,9 @@ export interface OrganismMembershipRecord {
   status: 'active' | 'pending' | 'invited' | 'banned';
   joinedAt: string;
   invitedBy?: string;
+  /** True when `invitedBy` made this membership by a direct add, so the person was not asked. Absent on
+   *  every other membership and on one from before migration 0208. */
+  addedDirectly?: boolean;
   /** Workspace grants selected at invite time (status `invited` only). Applied via
    *  `applyInvitationWorkspaceGrants` when the invitee accepts, then cleared. */
   invitedWorkspaces?: InvitedWorkspaceGrant[];

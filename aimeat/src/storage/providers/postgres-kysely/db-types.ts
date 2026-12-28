@@ -2029,6 +2029,7 @@ export interface Flag {
   reviewedAt: Timestamp | null;
   reviewedBy: string | null;
   contentOwner: string | null;
+  reporterCouldRead: boolean | null;
   reviewedAs: string | null;
   reviewNote: string | null;
   status: Generated<string>;
@@ -2340,6 +2341,7 @@ export interface Organism {
 }
 
 export interface OrganismMembership {
+  addedDirectly: boolean | null;
   ghii: string;
   id: Generated<string>;
   invitedBy: string | null;

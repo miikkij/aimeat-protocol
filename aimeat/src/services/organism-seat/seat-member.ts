@@ -21,6 +21,10 @@
  *     - A named invitation that waited is honoured with what it gives, while its sender may still give
  *       it (services/invitation/standing.ts), unless the caller replaces it with a decision of its own
  *       (a direct add).
+ *     - A direct add is kept on the row (`addedDirectly`), because the person was not asked. While the
+ *       message limits are on, such a membership does not count as their acceptance of messages from the
+ *       account that added them (contact/internal/shared-organism.ts; Jouni, 2026-12-28). An invitation
+ *       the person accepts later takes the mark off.
  *
  *   The caller holds the organism's member-list lock (member-list-lock.ts), which the member removal
  *   takes too, so a block or a removal is before or after a seat and never in between.
@@ -30,6 +34,8 @@
  *     () => storage.transaction(() => seatMember(storage, { organismId, member, role: 'member', invitedBy, now })));
  *   if (seat.ok) await applyWaitingTerms(storage, config, { organismId, member, waiting: seat.waiting });
  * @version-history
+ *   2026-12-28 — `addedDirectly`: the row says that the person was added without being asked, until they
+ *     accept an invitation (security review portion 85, D-1).
  *   v1.0.1 — 2026-12-23 — The lead mark is applied with the invitation's sender and role (services/team/leads.ts).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37).
  */
@@ -54,6 +60,8 @@ export interface SeatInput {
   onlyInvited?: boolean;
   /** A direct add decides the role and the workspaces itself, in place of what an open invitation gave. */
   replacesInvitation?: boolean;
+  /** `invitedBy` adds the person without asking them: noted on the row. */
+  addedDirectly?: boolean;
 }
 
 export type SeatOutcome =
@@ -88,18 +96,23 @@ export async function seatMember(storage: Storage, input: SeatInput): Promise<Se
   if (full) return { ok: false, code: 'FULL', full };
 
   let membership: OrganismMembershipRecord;
+  const addedDirectly = input.addedDirectly === true;
   if (row?.status === 'active') {
-    membership = role === 'admin' && row.role === 'member'
-      ? (await storage.updateMembership(row.id, { role })) ?? { ...row, role }
-      : row;
+    const change: Partial<OrganismMembershipRecord> = {
+      ...(role === 'admin' && row.role === 'member' ? { role } : {}),
+      // Anything but a direct add is the person's own yes: they accepted, or they asked to join.
+      ...(row.addedDirectly && !input.replacesInvitation ? { addedDirectly: false } : {}),
+    };
+    membership = Object.keys(change).length ? (await storage.updateMembership(row.id, change)) ?? { ...row, ...change } : row;
   } else {
     const active = invited
-      ? await storage.activateInvitedMembership(invited.id, { joinedAt: now, role, invitedBy: input.invitedBy })
-      : row && await storage.updateMembership(row.id, { status: 'active', role, joinedAt: now, invitedWorkspaces: [], ...(input.invitedBy ? { invitedBy: input.invitedBy } : {}) });
+      ? await storage.activateInvitedMembership(invited.id, { joinedAt: now, role, invitedBy: input.invitedBy, addedDirectly })
+      : row && await storage.updateMembership(row.id, { status: 'active', role, joinedAt: now, invitedWorkspaces: [], addedDirectly, ...(input.invitedBy ? { invitedBy: input.invitedBy } : {}) });
     // The row went between the read and the write: withdrawn or declined by a writer outside the lock.
     if (!active && input.onlyInvited) return { ok: false, code: 'NO_INVITATION' };
     membership = active || await storage.createMembership({
       id: uuidv4(), organismId, ghii: member, role, status: 'active', invitedBy: input.invitedBy, joinedAt: now,
+      ...(addedDirectly ? { addedDirectly } : {}),
     });
   }
   // One name onto the lists as they are now, never the lists read before (organism.repository.ts).

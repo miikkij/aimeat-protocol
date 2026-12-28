@@ -20,6 +20,7 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-28 — A direct add is noted on the membership (`addedDirectly`; security review portion 85, D-1).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — revokeDepartedMemberAccess withdraws the sends and payments of the departing member's agents
  *     that wait for a lead (team/departed-approvals.ts; security review portion 62).
@@ -688,9 +689,11 @@ export async function addOrganismMember(
   await assertWorkspacesExist(storage, input.organism.id, grants);
   await takeInvitationTurn(config, input);
 
-  // The admin decides the role and the workspaces here, in place of what an open invitation gave.
+  // The admin decides the role and the workspaces here, in place of what an open invitation gave. The
+  // seat notes that the person was not asked; an install set's own people carry no such note.
   const joined = await joinByInvitation(storage, config, {
     organism: input.organism, member: invitee, role, invitedBy: input.inviterGhii, workspaces: grants, replacesInvitation: true,
+    addedDirectly: input.sendLimit !== 'exempt',
     by: { owner: input.inviterGhii, principal: personGhii(input.inviterGhii, config.nodeId) },
   });
   if (!joined.ok) {

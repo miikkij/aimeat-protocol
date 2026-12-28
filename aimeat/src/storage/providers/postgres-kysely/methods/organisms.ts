@@ -7,6 +7,9 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-28 — A membership holds addedDirectly (migration 0208; security review portion 85, D-1).
+ *   2026-12-28 — listOrganisms' leaveOutWithheld leaves an organism out when every owner is closed, not when
+ *     the first one is (security review portion 85, B-2 and C-3).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — listOrganisms reads one page of a list without a city, interest or member filter with LIMIT
@@ -102,6 +105,7 @@ function ownersOf() {
 function toMember(r: Selectable<OrganismMembership>): OrganismMembershipRecord {
   return {
     id: r.id, organismId: r.organismId, ghii: r.ghii, role: r.role as OrganismMembershipRecord['role'], status: r.status as OrganismMembershipRecord['status'], joinedAt: iso(r.joinedAt), invitedBy: r.invitedBy ?? undefined,
+    ...(r.addedDirectly ? { addedDirectly: true } : {}),
     invitedWorkspaces: (r.invitedWorkspaces ?? undefined) as OrganismMembershipRecord['invitedWorkspaces'],
   };
 }
@@ -165,7 +169,8 @@ export const organismMethods = {
     else if (opts?.archived === 'only') q = q.where('archived', '=', true);
     if (opts?.leaveOutWithheld) {
       const { accounts, ids } = withheldForSql('organism');
-      if (accounts.length) q = q.where(sql<boolean>`"creatorGhii" <> ALL(${accounts}::text[])`);
+      // One owner whose account is open keeps it: the rule of services/place/withheld.ts organismWithheld.
+      if (accounts.length) q = q.where(sql<boolean>`NOT (${ownersOf()} <@ ${accounts}::text[])`);
       if (ids.length) q = q.where(sql<boolean>`"id" <> ALL(${ids}::text[])`);
     }
     // Organisms made at the same moment keep one order, so no page repeats a row and none is left out.
@@ -363,7 +368,7 @@ export const organismMethods = {
   },
 
   async createMembership(this: PostgresKyselyStorage, r: OrganismMembershipRecord): Promise<OrganismMembershipRecord> {
-    await this.db.insertInto('OrganismMembership').values({ id: r.id, organismId: r.organismId, ghii: r.ghii, role: r.role, status: r.status, joinedAt: new Date(r.joinedAt), invitedBy: r.invitedBy ?? null, invitedWorkspaces: jsonb(r.invitedWorkspaces?.length ? r.invitedWorkspaces : null) as never }).execute();
+    await this.db.insertInto('OrganismMembership').values({ id: r.id, organismId: r.organismId, ghii: r.ghii, role: r.role, status: r.status, joinedAt: new Date(r.joinedAt), invitedBy: r.invitedBy ?? null, addedDirectly: r.addedDirectly || null, invitedWorkspaces: jsonb(r.invitedWorkspaces?.length ? r.invitedWorkspaces : null) as never }).execute();
     membershipChanged(this, r.ghii);
     return r;
   },
@@ -386,15 +391,16 @@ export const organismMethods = {
     if (updates.status) data.status = updates.status;
     if (updates.joinedAt) data.joinedAt = new Date(updates.joinedAt);
     if (updates.invitedBy) data.invitedBy = updates.invitedBy;
+    if ('addedDirectly' in updates) data.addedDirectly = updates.addedDirectly || null;
     if ('invitedWorkspaces' in updates) data.invitedWorkspaces = jsonb(updates.invitedWorkspaces?.length ? updates.invitedWorkspaces : null);
     if (Object.keys(data).length === 0) { const r = await this.db.selectFrom('OrganismMembership').selectAll().where('id', '=', id).executeTakeFirst(); return r ? toMember(r) : null; }
     const rows = await this.db.updateTable('OrganismMembership').set(data as never).where('id', '=', id).returningAll().execute();
     if (rows[0]) membershipChanged(this, rows[0].ghii);
     return rows[0] ? toMember(rows[0]) : null;
   },
-  async activateInvitedMembership(this: PostgresKyselyStorage, id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null> {
+  async activateInvitedMembership(this: PostgresKyselyStorage, id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string; addedDirectly?: boolean }): Promise<OrganismMembershipRecord | null> {
     const rows = await this.db.updateTable('OrganismMembership')
-      .set({ status: 'active', joinedAt: new Date(to.joinedAt), role: to.role, invitedWorkspaces: null, ...(to.invitedBy ? { invitedBy: to.invitedBy } : {}) })
+      .set({ status: 'active', joinedAt: new Date(to.joinedAt), role: to.role, invitedWorkspaces: null, addedDirectly: to.addedDirectly || null, ...(to.invitedBy ? { invitedBy: to.invitedBy } : {}) })
       .where('id', '=', id).where('status', '=', 'invited').returningAll().execute();
     if (rows[0]) membershipChanged(this, rows[0].ghii);
     return rows[0] ? toMember(rows[0]) : null;

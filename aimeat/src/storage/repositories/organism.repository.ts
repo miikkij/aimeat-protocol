@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-28 — activateInvitedMembership takes addedDirectly (security review portion 85, D-1).
+ *   2026-12-28 — leaveOutWithheld asks every owner, not the first one (security review portion 85, B-2 and C-3).
  *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — getOrganismsByIds: many organisms in one query (security review U4-16).
  *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
@@ -52,7 +54,7 @@ export interface OrganismRepository {
   getOrganismsByIds(ids: readonly string[]): Promise<OrganismRecord[]>;
   /** The names of these organisms, by id, in ONE query; an id with no organism is absent. */
   organismNames(ids: readonly string[]): Promise<Record<string, string>>;
-  /** `leaveOutWithheld`: without the organisms of a closed account and those decided against (storage/withheld-state.ts). */
+  /** `leaveOutWithheld`: without the organisms whose every owner is closed and those decided against (storage/withheld-state.ts). */
   listOrganisms(opts?: { leaveOutWithheld?: boolean; type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
   /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
@@ -103,8 +105,9 @@ export interface OrganismRepository {
    * A named invitation (status 'invited') becomes an active membership, in one statement and only
    * while it is still an invitation: one withdrawn, answered or blocked meanwhile changes nothing and
    * answers null. The grants chosen at invite time come off the row; the caller applies them.
+   * `addedDirectly`: a direct add took the place of the invitation, which the person had not answered.
    */
-  activateInvitedMembership(id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string }): Promise<OrganismMembershipRecord | null>;
+  activateInvitedMembership(id: string, to: { joinedAt: string; role: OrganismMembershipRecord['role']; invitedBy?: string; addedDirectly?: boolean }): Promise<OrganismMembershipRecord | null>;
   /**
    * Delete every named invitation (status 'invited') that one of `inviters` sent, in every organism.
    * Answers the deleted rows. An erased account's invitations end with it. `sentUpTo`: only those sent

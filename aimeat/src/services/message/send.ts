@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-28 — With the limits on, the first message to a person the sender added to an organism directly
+ *     waits as a request (contact/acceptance.ts `limited`; security review portion 85, D-1).
  *   2026-12-28 — A send that fails before the message is stored leaves the place of a first message free
  *     (account-limits.ts withFirstMessage; security review portion 85, D-4).
  *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
@@ -534,7 +536,7 @@ async function sendInPlace(ctx: DeliveryCtx, input: SendMessageInput, first: Fir
       const unknown = (leaveContacts || feedbackOpening) && !(await storage.getContact(deliveryGhii, senderGhii));
       const state = unknown ? 'accepted' : await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
-        marks: { mailbox: mailboxMark, sender: senderMark },
+        marks: { mailbox: mailboxMark, sender: senderMark }, limited: strangerLimits,
       });
       if (state === null) return recipientGone();
       // Blocked since the check above: the answer is the one a block has always had.

@@ -12,6 +12,8 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-28 — flags.reporterCouldRead (migration 0209; security review portion 85, A-9).
+ *   2026-12-28 — organism_memberships.addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-26 — schemas.bytes and account_schema_locks.bytes, the size of a schema lock (migration 0205).
  *   2026-12-26 — app_grants.endedByOwnerAt (migration 0202; Jouni, 2026-12-26).
  *   2026-12-26 — packages.archivedFrom and template_listings.proposedEdit (migration 0200; security review
@@ -192,6 +194,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('flags', 'reviewNote', 'TEXT');
   safeAddColumn('flags', 'reviewedAs', 'TEXT');
   safeAddColumn('flags', 'contentOwner', 'TEXT');
+  safeAddColumn('flags', 'reporterCouldRead', 'INTEGER');
   db.exec(`CREATE INDEX IF NOT EXISTS idx_flags_actioned ON flags(targetType, targetId) WHERE status = 'actioned'`);
   // Asking for access from a refusal page (mirrors Postgres migration 0129): the organism's switch,
   // and the app or page a join request was asked from.
@@ -647,6 +650,8 @@ export function initializeSchema(db: Database.Database): void {
   // Name-invite parity with email invites — workspace grants chosen at invite time, applied on
   // accept (JSON array [{ws, role}]). Additive/nullable; existing memberships read back unchanged.
   safeAddColumn('organism_memberships', 'invitedWorkspaces', 'TEXT');
+  // 1 on a membership made by a direct add (mirrors Postgres 0208); NULL on an existing one.
+  safeAddColumn('organism_memberships', 'addedDirectly', 'INTEGER');
 
   // Contacts (address book) — provenance of a contact row: 'message' = created reactively by the
   // first-contact DM gate; 'saved' = explicitly added via the contacts API. Existing rows read

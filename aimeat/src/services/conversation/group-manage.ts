@@ -35,6 +35,8 @@
  * @usage
  *   const r = await startGroupConversation(ctx, { actor, members: ['bob', 'carol'], subject, body });
  * @version-history
+ *   2026-12-28 — With the message limits on, a person the actor added to an organism directly is invited to
+ *     the group, not taken in at once (contact/acceptance.ts `limited`; security review portion 85, D-1).
  *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.5.0 — 2026-12-27 — An invitation counts as a person the account writes to for the first time today
@@ -183,8 +185,10 @@ async function asGroupIdentity(ctx: DeliveryCtx, identity: string): Promise<stri
  * Added means the person's own contact book already accepts the actor's account (the actor, the
  * account behind it, or an agent of it they accepted), or the identity is the actor's own account.
  * A block on either refuses, and says so the way a 1:1 send says so. Everything else is an invitation.
+ * `limited`: the limits toward new people hold for the actor (limitsHold), so a person the actor added
+ * to an organism directly is invited.
  */
-export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: string): Promise<MemberOutcome> {
+export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: string, limited = false): Promise<MemberOutcome> {
   const { config, storage } = ctx;
   let identity = normalizeContactId(String(raw ?? ''), config.nodeId);
   if (!isIdentityShaped(identity)) {
@@ -212,11 +216,18 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
   // reasons a direct message is accepted for (contact/acceptance.ts).
   const actorAccount = deliveryTargetFor(actor);
   const contacts = await Promise.all([...new Set([actor, actorAccount])].map(id => storage.getContact(mailbox, id)));
-  if (contacts.some(c => c?.state === 'accepted') || await acceptedAlready(ctx, mailbox, actor)) {
+  if (contacts.some(c => c?.state === 'accepted') || await acceptedAlready(ctx, mailbox, actor, { limited })) {
     return { identity, result: 'added' };
   }
   return { identity, result: 'invited' };
 }
+
+/**
+ * Do the limits toward people who have not accepted the actor hold here (message/account-limits.ts)? Not
+ * for an operator in person; `byAgent` says that an agent acts in the owner's name.
+ */
+const limitsHold = async (ctx: DeliveryCtx, actor: string, byAgent: boolean): Promise<boolean> =>
+  await messageLimitsOn(ctx, actor) && !(!byAgent && await senderIsOperator(ctx.storage, actor));
 
 /**
  * Count each invitation among the outcomes against the account that sends it, and refuse by name the
@@ -225,10 +236,9 @@ export async function classifyMember(ctx: DeliveryCtx, actor: string, raw: strin
  *
  * An invitee has not accepted the actor, so the limits toward such people hold too
  * (message/account-limits.ts): the number of them in a day, and nobody with a message of this account
- * waiting. An operator in person has neither; `byAgent` says that an agent acts in the owner's name.
+ * waiting. `limits` is limitsHold's answer.
  */
-async function countInvitations(ctx: DeliveryCtx, actor: string, outcomes: MemberOutcome[], byAgent: boolean): Promise<MemberOutcome[]> {
-  const limits = await messageLimitsOn(ctx, actor) && !(!byAgent && await senderIsOperator(ctx.storage, actor));
+async function countInvitations(ctx: DeliveryCtx, actor: string, outcomes: MemberOutcome[], limits: boolean): Promise<MemberOutcome[]> {
   const oneUntilAccepted = limits && ctx.config.messagesOneUntilAccepted;
   const most = oneUntilAccepted ? 1 : MAX_INVITATIONS_PER_DAY;
   const out: MemberOutcome[] = [];
@@ -265,7 +275,7 @@ async function countInvitations(ctx: DeliveryCtx, actor: string, outcomes: Membe
 const joins = (o: MemberOutcome): boolean => o.result === 'added' || o.result === 'invited';
 
 /** Classify a list once per distinct identity, leaving out the actor and anyone already listed. */
-async function classifyAll(ctx: DeliveryCtx, actor: string, raws: string[], skip: Set<string>): Promise<MemberOutcome[]> {
+async function classifyAll(ctx: DeliveryCtx, actor: string, raws: string[], skip: Set<string>, limits: boolean): Promise<MemberOutcome[]> {
   const out: MemberOutcome[] = [];
   const seen = new Set<string>();
   for (const raw of raws) {
@@ -274,7 +284,7 @@ async function classifyAll(ctx: DeliveryCtx, actor: string, raws: string[], skip
     if (!identity || seen.has(identity) || identity === actor) continue;
     seen.add(identity);
     if (skip.has(identity)) { out.push({ identity, result: 'already' }); continue; }
-    out.push(await classifyMember(ctx, actor, identity));
+    out.push(await classifyMember(ctx, actor, identity, limits));
   }
   return out;
 }
@@ -352,7 +362,8 @@ export async function startGroupConversation(ctx: DeliveryCtx, input: StartGroup
   if (input.members.length > MAX_GROUP_PARTICIPANTS * 2) {
     return { ok: false, code: 'TOO_MANY_PARTICIPANTS', message: `A group holds at most ${MAX_GROUP_PARTICIPANTS} participants.` };
   }
-  const members = await countInvitations(ctx, input.actor, await classifyAll(ctx, input.actor, input.members, new Set()), !!input.sentByAgent);
+  const limits = await limitsHold(ctx, input.actor, !!input.sentByAgent);
+  const members = await countInvitations(ctx, input.actor, await classifyAll(ctx, input.actor, input.members, new Set(), limits), limits);
   const added = members.filter(m => m.result === 'added').map(m => m.identity);
   const invited = members.filter(m => m.result === 'invited').map(m => m.identity);
   if (!added.length && !invited.length) {
@@ -423,8 +434,8 @@ export async function changeGroupMembers(ctx: DeliveryCtx, input: ChangeMembersI
     removals.push(await asGroupIdentity(ctx, normalizeContactId(String(raw ?? ''), ctx.config.nodeId)));
   }
   const kept = removeFrom(convo, removals);
-  let additions = await classifyAll(ctx, input.actor, input.add ?? [], new Set([...kept.participants, ...kept.invited]));
-  const byAgent = (input.principal ?? input.actor) !== input.actor;
+  const limits = await limitsHold(ctx, input.actor, (input.principal ?? input.actor) !== input.actor);
+  let additions = await classifyAll(ctx, input.actor, input.add ?? [], new Set([...kept.participants, ...kept.invited]), limits);
   if (additions.some(joins)) {
     const teamHeld = await teamAgentGate(ctx, input.principal ?? input.actor, 'send',
       { conversation: convo.id, add: additions.filter(joins).map(o => o.identity) }, 'add people to a group conversation');
@@ -432,7 +443,7 @@ export async function changeGroupMembers(ctx: DeliveryCtx, input: ChangeMembersI
     const limited = checkSendLimit(input.actor, undefined);
     if (limited) return { ok: false, code: 'RATE_LIMITED', message: limited.message, retryAfterSec: limited.retryAfterSec };
   }
-  additions = await countInvitations(ctx, input.actor, additions, byAgent);
+  additions = await countInvitations(ctx, input.actor, additions, limits);
 
   // Applied to the stored list with the row held: a member who left, or an invitee who answered, since
   // the read above stays as they are now.

@@ -19,35 +19,47 @@
  *   is no co-member's introduction. An ecosystem app is never a co-member here, and an identity of
  *   another node has no local membership, so neither passes. A block still wins: the gate asks this
  *   only when there is no contact row or the row is pending.
- * @structure shareClosedOrganism(storage, recipientGhii, senderGhii)
- * @usage if (await shareClosedOrganism(storage, deliveryGhii, senderGhii)) state = 'accepted';
+ *
+ *   WHILE THE MESSAGE LIMITS ARE ON for the sender (`limited`), a membership the sender's account made
+ *   by a direct add does not count: the recipient was not asked, so it is no acceptance of messages from
+ *   that account (Jouni, 2026-12-28). It counts when they accepted an invitation, were approved after
+ *   they asked to join, or were added by somebody else. Another organism they share still counts, and
+ *   so does a membership from before the mark.
+ * @structure shareClosedOrganism(storage, recipientGhii, senderGhii, limited)
+ * @usage if (await shareClosedOrganism(storage, deliveryGhii, senderGhii, limited)) state = 'accepted';
  * @version-history
+ *   v1.1.0 — 2026-12-28 — `limited` (security review portion 85, D-1).
  *   v1.0.0 — 2026-11-19 — Initial.
  */
-import type { Storage } from '../../../storage/interface.js';
+import type { OrganismMembershipRecord, Storage } from '../../../storage/interface.js';
 import { isGEAI, localAccountName, ownerGhiiOf } from '../../../utils/gaii.js';
 import { agentBarred } from '../../place/agent-access.js';
 
-/** Active memberships of one account, by organism id. Memberships are keyed by the bare account name. */
-async function activeOrganismIds(storage: Storage, account: string): Promise<Set<string>> {
-  const rows = await storage.listMembershipsByGhii(account);
-  return new Set(rows.filter(m => m.status === 'active').map(m => m.organismId));
-}
+/** Active memberships of one account. Memberships are keyed by the bare account name. */
+const activeMemberships = async (storage: Storage, account: string): Promise<OrganismMembershipRecord[]> =>
+  (await storage.listMembershipsByGhii(account)).filter(m => m.status === 'active');
+
+/** Did the account `adder` make this membership by a direct add. */
+const addedDirectlyBy = (m: OrganismMembershipRecord, adder: string): boolean =>
+  m.addedDirectly === true && !!m.invitedBy && localAccountName(ownerGhiiOf(m.invitedBy)) === adder;
 
 /**
  * True when the person `recipientGhii` and the person `senderGhii` acts for are both active members
  * of one organism that admits members only by invitation or approval, and that admits the sender
  * when the sender is an agent. False for the same account (the gate decides that case itself).
+ * `limited`: the message limits are on for the sender, so the recipient's membership does not count when
+ * the sender's account made it by a direct add.
  */
-export async function shareClosedOrganism(storage: Storage, recipientGhii: string, senderGhii: string): Promise<boolean> {
+export async function shareClosedOrganism(storage: Storage, recipientGhii: string, senderGhii: string, limited: boolean): Promise<boolean> {
   if (typeof senderGhii !== 'string' || !senderGhii || isGEAI(senderGhii)) return false;
   const recipient = localAccountName(recipientGhii);
   const sender = localAccountName(ownerGhiiOf(senderGhii));
   // An identity of another node keeps its node part, so it never names a local membership.
   if (!recipient || !sender || recipient === sender || recipient.includes('@') || sender.includes('@')) return false;
-  const [theirs, mine] = await Promise.all([activeOrganismIds(storage, sender), activeOrganismIds(storage, recipient)]);
-  for (const id of theirs) {
-    if (!mine.has(id)) continue;
+  const [theirs, mine] = await Promise.all([activeMemberships(storage, sender), activeMemberships(storage, recipient)]);
+  const counts = new Set(mine.filter(m => !(limited && addedDirectlyBy(m, sender))).map(m => m.organismId));
+  for (const id of new Set(theirs.map(m => m.organismId))) {
+    if (!counts.has(id)) continue;
     const organism = await storage.getOrganism(id);
     if (!organism || organism.archived || organism.joinPolicy === 'open') continue;
     if (agentBarred(organism, senderGhii)) continue;

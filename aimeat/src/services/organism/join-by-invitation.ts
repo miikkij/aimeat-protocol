@@ -11,6 +11,7 @@
  * @structure JoinInput · JoinOutcome · blockedSentence · fullSentence · joinByInvitation(storage, config, input)
  * @usage const out = await joinByInvitation(storage, config, { organism, member, role, invitedBy, workspaces, by });
  * @version-history
+ *   2026-12-28 — Takes `addedDirectly` for the seat (security review portion 85, D-1).
  *   2026-12-25 — The seat is stored only while the person's account stands (security review portion 58, C1).
  *   2026-12-24 — A direct add sets the workspace roles as decided; an accept never lowers one (item 37.6).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37: F-eb0ff0ad33, coherence C2 and C3).
@@ -26,7 +27,7 @@ import { closeJoinRequestsOnMembership } from '../organism-join-requests/request
 import { applyInvitationWorkspaceGrants } from '../invitation/grants.js';
 import { standingRefusal } from '../invitation/standing.js';
 
-export interface JoinInput extends Pick<SeatInput, 'member' | 'role' | 'invitedBy' | 'onlyInvited' | 'replacesInvitation'> {
+export interface JoinInput extends Pick<SeatInput, 'member' | 'role' | 'invitedBy' | 'onlyInvited' | 'replacesInvitation' | 'addedDirectly'> {
   organism: OrganismRecord;
   /** The workspaces this act gives, beside what a waiting named invitation gives. */
   workspaces: InvitationWorkspaceGrant[];
@@ -51,7 +52,7 @@ export async function joinByInvitation(storage: Storage, config: AimeatConfig, i
   const accounts = await accountsNow(storage, null, [member]);
   const seat = await inMemberListOrder(storage, config, organism.id, () => accounts.write(() => seatMember(storage, {
     organismId: organism.id, member, role: input.role, invitedBy: input.invitedBy, now: new Date().toISOString(),
-    onlyInvited: input.onlyInvited, replacesInvitation: input.replacesInvitation,
+    onlyInvited: input.onlyInvited, replacesInvitation: input.replacesInvitation, addedDirectly: input.addedDirectly,
   })));
   if (!seat.ok) {
     if (seat.code === 'INVITER') return { ok: false, ...standingRefusal(seat.standing, organism.name)! };

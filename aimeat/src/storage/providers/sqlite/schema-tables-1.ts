@@ -536,7 +536,8 @@ export function applySchemaTables1(db: Database.Database): void {
       status         TEXT NOT NULL DEFAULT 'active',
       joinedAt       TEXT NOT NULL,
       invitedBy      TEXT,
-      invitedWorkspaces TEXT
+      invitedWorkspaces TEXT,
+      addedDirectly  INTEGER
     );
 
     -- ── Join Requests ──

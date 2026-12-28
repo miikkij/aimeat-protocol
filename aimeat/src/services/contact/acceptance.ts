@@ -22,6 +22,8 @@
  *   const why = await acceptedAlready({ storage, config }, deliveryGhii, senderGhii);   // null: no
  *   const state = await settleFirstContact({ storage, config }, { mailboxGhii, senderGhii, messageId, marks });   // null: the mailbox is gone
  * @version-history
+ *   2026-12-28 — `limited`: with the message limits on for the sender, an organism the sender added the
+ *     recipient to directly is no reason (security review portion 85, D-1).
  *   2026-12-28 — settleFirstContact takes `unstored`: the contact says that its first message is not in the
  *     mailbox yet (security review portion 85, D-4).
  *   2026-12-24 — settleFirstContact takes the marks of both accounts: nothing is stored for a mailbox
@@ -43,13 +45,17 @@ type Deps = { storage: Storage; config: Pick<AimeatConfig, 'membersSeeEachOther'
 
 export type AcceptedReason = 'own_account' | 'accepted_agent' | 'colleague' | 'closed_organism';
 
-/** Why `mailboxGhii` counts as having accepted `senderGhii` already, or null when it does not. */
-export async function acceptedAlready(deps: Deps, mailboxGhii: string, senderGhii: string): Promise<AcceptedReason | null> {
+/**
+ * Why `mailboxGhii` counts as having accepted `senderGhii` already, or null when it does not. `limited`:
+ * the message limits hold for this sender (message/account-limits.ts, which imports this file, so the
+ * caller asks it). Then a membership the sender made by a direct add is no reason.
+ */
+export async function acceptedAlready(deps: Deps, mailboxGhii: string, senderGhii: string, { limited = false } = {}): Promise<AcceptedReason | null> {
   const { storage, config } = deps;
   if (isSameOwner(senderGhii, mailboxGhii)) return 'own_account';
   if (await acceptedSameAccount(storage, mailboxGhii, senderGhii)) return 'accepted_agent';
   if (await areColleagues(storage, config, mailboxGhii, senderGhii)) return 'colleague';
-  if (await shareClosedOrganism(storage, mailboxGhii, senderGhii)) return 'closed_organism';
+  if (await shareClosedOrganism(storage, mailboxGhii, senderGhii, limited)) return 'closed_organism';
   return null;
 }
 
@@ -74,8 +80,10 @@ export async function settleFirstContact(deps: Deps, input: {
   callerAccepts?: () => boolean | Promise<boolean>;
   /** The message takes its place before it is stored; the caller notes the store (message/account-limits.ts). */
   unstored?: boolean;
+  /** The message limits hold for this sender (acceptedAlready). */
+  limited?: boolean;
 }): Promise<ContactConsentRecord['state'] | null> {
-  const { mailboxGhii, senderGhii, messageId } = input;
+  const { mailboxGhii, senderGhii, messageId, limited } = input;
   const { storage } = deps;
   const marks = input.marks ?? { mailbox: await accountMark(storage, mailboxGhii), sender: await accountMark(storage, senderGhii) };
   const contact = await storage.getContact(mailboxGhii, senderGhii);
@@ -87,9 +95,9 @@ export async function settleFirstContact(deps: Deps, input: {
   const settle = async (state: 'accepted' | 'pending', firstMessageId?: string) =>
     (await storage.settleContactState(mailboxGhii, senderGhii, state, firstMessageId, firstMessageId && input.unstored ? 'claimed' : undefined, stands))?.state ?? null;
   if (contact) {
-    if (!(await acceptedAlready(deps, mailboxGhii, senderGhii))) return contact.state;
+    if (!(await acceptedAlready(deps, mailboxGhii, senderGhii, { limited }))) return contact.state;
     return settle('accepted');
   }
-  const accepted = !!(await input.callerAccepts?.()) || !!(await acceptedAlready(deps, mailboxGhii, senderGhii));
+  const accepted = !!(await input.callerAccepts?.()) || !!(await acceptedAlready(deps, mailboxGhii, senderGhii, { limited }));
   return settle(accepted ? 'accepted' : 'pending', messageId);
 }
