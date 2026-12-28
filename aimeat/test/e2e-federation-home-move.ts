@@ -38,7 +38,6 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
-import { onSurface } from './helpers/surface.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
@@ -233,7 +232,7 @@ try {
     const keyAfter = (await H.json('/v1/identity', { headers: auth(alice.token) })).body.data;
     assert(keyAfter.move_key === false, `the refused move-key call made no key: ${JSON.stringify(keyAfter).slice(0, 200)}`);
     const mcp = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent'), 'aimeat_account_move', { action: 'confirm' });
-    assert(mcp.isError && (onSurface({ mcp: ['OWNER_IN_PERSON', '/v1/profile?tab=access'], cli: ['OWNER_IN_PERSON', '/v1/profile?tab=access'] })).every(s => mcp.text.includes(s)), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
+    assert(mcp.isError && ['OWNER_IN_PERSON', '/v1/profile?tab=access'].every(s => mcp.text.includes(s)), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
     const status = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent2'), 'aimeat_account_move', { action: 'status' });
     assert(!status.isError && status.data.move.move_out.state === 'waiting', `the move still waits: ${status.text.slice(0, 300)}`);
   });
