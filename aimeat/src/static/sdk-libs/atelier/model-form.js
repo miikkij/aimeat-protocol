@@ -30,10 +30,14 @@
  *
  *   TWO PEOPLE IN THE SAME FIELD. With tellWhatChanged(true), which Atelier 2 says, the second one is told what the
  *   first one wrote, and a second press puts their own in its place. Atelier 1 stores the later one, as before.
- * @structure tellWhatChanged(on) · boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: spread(col, asked) · toControl(def) · fromControl(def, value, was) · fieldFor()
+ *
+ *   WHO A PERSON FIELD OFFERS. With offerMembers(true), which Atelier 2 says, the members of the project the record is
+ *   in come first. In Atelier 1 the field offers the person's own contacts, as before, unless the app names an `org`.
+ * @structure tellWhatChanged(on) · offerMembers(on) · boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: spread(col, asked) · toControl(def) · fromControl(def, value, was) · fieldFor()
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.86.3 — 2026-12-28 — offerMembers(): for Atelier 2, a person field offers the members of the record's project.
  *   v0.86.2 — 2026-12-28 — `onSubmit` gets what the person changed in the open form, so a step's dialog leaves the rest as it stands.
  *   v0.86.1 — 2026-12-28 — tellWhatChanged(): for Atelier 2, a value somebody else changed meanwhile is told, not replaced.
  *   v0.83.1 — 2026-12-26 — form({ from, id }) with an id the app gives to everybody stores the person's own record, and a
@@ -291,6 +295,7 @@ function fieldFor(col, asked, rec, placed) {
     out.upload = function (/** @type {File} */ file) { return placed && placed() ? col.upload(file, placed()) : col.upload(file); };
     out.load = function (/** @type {any} */ v) { return col.pictureUrl(v); };
   }
+  if (def.type === 'person' && members) out.org = function () { return organismOf(col, placed ? placed() : ''); };
   const own = Object.assign({}, extra);
   delete own.where;
   delete own.add;
@@ -302,6 +307,18 @@ function fieldFor(col, asked, rec, placed) {
   if (def.type === 'choice' && !(Array.isArray(own.options) && own.options[0] && typeof own.options[0] === 'object')) delete own.options;
   if (!fieldAt(col.fields, extra.name)) { delete own.label; delete own.hint; }
   return Object.assign(out, own);
+}
+
+let members = false;
+/** Whether a person field offers the members of the workspace the record is in. @param {boolean} on */
+export function offerMembers(on) { members = on; }
+
+/** The organism of the workspace a record is in or goes to, '' when it is in none. @param {any} col @param {string} at  the workspace's id, '' for the open one */
+function organismOf(col, at) {
+  const one = at && (col.workspaces || []).find(function (/** @type {any} */ w) { return w.wsId === at; });
+  if (one) return String(one.orgId);
+  const files = col.store && col.store.files ? col.store.files() : {};
+  return String(files.workspaceRef || '').split('/')[0];
 }
 
 let tells = false;

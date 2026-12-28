@@ -33,6 +33,7 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.9.0 — 2026-12-28 — A step keeps what it writes over, for a kind with a `keeps` list (model-kept.js).
  *   v1.8.0 — 2026-12-28 — save() takes `seen`, the record as the person saw it: a value somebody else changed after that
  *     is not replaced unawares (model-guarded.js).
  *   v1.7.0 — 2026-12-28 — step(): the app's own code takes a step of the model; the steps extend() adds join those of the block.
@@ -73,6 +74,7 @@ import { UUID, usersOf, readUsers, usedBy, linkOf, putAllOf } from './model-refs
 import { pictureCare, uploadFor } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
 import { takeStep, joinedMoves } from './model-step.js';
+import { keptOf } from './model-kept.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
@@ -574,7 +576,8 @@ export class Collection {
   change(id, rec, rows, by) {
     const old = rows.find(function (r) { return String(r.id) === id; }) || null;
     const was = old ? toView(old, this.fields) : null;
-    const next = madeAgain(this.fields, Object.assign({}, was, partly(this.fields, was, old ? this.dated(rec) : this.fresh(this.dated(rec))), { id: id }), was);
+    if (old) { rec = this.dated(rec); rec = Object.assign({}, rec, keptOf(this, was, partly(this.fields, was, rec), by)); }
+    const next = madeAgain(this.fields, Object.assign({}, was, partly(this.fields, was, old ? rec : this.fresh(this.dated(rec))), { id: id }), was);
     const kept = toStored(next, this.fields);
     if (this.raw.writers) {
       putOrigin(kept, old, rows, by);

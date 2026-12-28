@@ -13,6 +13,7 @@
  *   <script src="/v1/libs/aimeat-atelier-2.js"></script>
  *   AIMEAT.atelier.modelApp({ title: 'Team Tasks', mark: 'people', projects: 'project' });
  * @version-history
+ *   v2.1.0 — 2026-12-28 — A person field of a form offers the members of the open project.
  *   v2.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
 import '../atelier/index.js';
@@ -20,12 +21,13 @@ import { modelApp } from './model-app.js';
 import { projectHub } from './projects.js';
 import { activity, eventsOf } from './activity.js';
 import { startText } from './ai-start.js';
-import { tellWhatChanged } from '../atelier/model-form.js';
+import { tellWhatChanged, offerMembers } from '../atelier/model-form.js';
 
 tellWhatChanged(true);
+offerMembers(true);
 
 /** @type {any} */ (window).AIMEAT.atelier = Object.assign(/** @type {any} */ (window).AIMEAT.atelier, {
-  version: '2.0.0',
+  version: '2.1.0',
   generation: 2,
   modelApp, projectHub, activity, eventsOf, aiStartText: startText,
 });

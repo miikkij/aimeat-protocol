@@ -6,6 +6,9 @@
  *   happened and since when, the projects of the signed-in person, the text that starts an AI, the answer an AI
  *   without a connection brings back, and the tour (sdk-libs/atelier-2/).
  * @version-history
+ *   v1.3.0 — 2026-12-28 — A step that waits for one named person, and the open and finished records as two lists.
+ *   v1.2.0 — 2026-12-28 — What a waiting step is about stands on its row, one act on many records is one line, and a
+ *     project that has ended says so and stands last.
  *   v1.1.0 — 2026-12-28 — A project's name stays a name in the text for an AI, an answer gives no state that is a
  *     person's, and a place somebody else made opens with a press.
  *   v1.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
@@ -81,7 +84,76 @@ describe('what waits for a person', () => {
     expect(waits.waitOf(model.rule, { id: 'x', text: 'New', origin: { proposed: true } }).tone).toBe('warn');
   });
   it('is not a finished record that a person may open again', () => { expect(waits.waitOf(model.task, model.task.get('d'))).toBeNull(); });
+  it('comes with the words the step before it brought, so nobody confirms what is not shown', () => {
+    const of = (id: string) => waits.broughtBy(model.task, model.task.get(id));
+    expect(of('b')).toBe('Result: ready.pdf');
+    expect(of('a')).toBe('');
+    kept.task![1]!.result = '# Offer\n\n' + 'long '.repeat(200);
+    const long = waits.broughtBy(model.task, { ...model.task.get('b'), result: kept.task![1]!.result });
+    expect(long.length).toBeLessThan(340);
+    expect(long).toMatch(/^Result: # Offer long .*…$/);
+  });
+  it('is cut before it is cleaned, so a long text does not hold the page up', () => {
+    // Eighty thousand line breaks took seconds when the whole text was cleaned first: only a short piece may be.
+    const col = { fields: { state: { type: 'choice', default: 'open' }, result: { type: 'markdown', label: 'Result' } }, text: (r: any, n: string) => r[n],
+      moves: () => [{ id: 'finish', field: 'state', to: 'check', asks: [{ name: 'result' }], ask: [{ name: 'result' }] }] };
+    const cleaned: number[] = [];
+    const real = String.prototype.replace;
+    const spy = vi.spyOn(String.prototype, 'replace').mockImplementation(function (this: string, ...a: any[]) { cleaned.push(this.length); return (real as any).apply(this, a); } as any);
+    waits.broughtBy(col, { state: 'check', result: 'x' + '\n'.repeat(80_000) + 'x' });
+    spy.mockRestore();
+    expect(cleaned.length).toBeGreaterThan(0);
+    expect(Math.max(...cleaned)).toBeLessThan(5_000);
+    expect(waits.broughtBy(col, { state: 'check', result: '# Offer\n\n> **Fine**' })).toBe('Result: Offer Fine');
+  });
+  it('waits only for the person a step names, and for everybody when it names nobody', async () => {
+    const block = structuredClone(BLOCK) as any;
+    block.kinds.task.fields.asked = { type: 'person', label: 'Who is asked' };
+    block.kinds.task.fields.state.moves[2].for = 'asked';
+    shown = block;
+    await readModel();
+    const of = (asked?: string) => waits.waitOf(model.task, { ...model.task.get('b'), asked });
+    expect(of()).toEqual({ word: 'Approve', tone: 'warn' });
+    for (const me of ['bob', 'Bob', 'bob@n', 'claude#bob']) expect(of(me)).toEqual({ word: 'Approve', tone: 'warn' });
+    for (const other of ['alice', 'claude#alice', 'bobby']) expect(of(other)).toBeNull();
+    // Nobody is refused: the step still stands on the record.
+    expect(model.task.moves({ ...model.task.get('b'), asked: 'alice' }).map((m: any) => m.id)).toContain('approve');
+  });
   it('names the field that says whose the record is', () => { expect(waits.holderOf(model.task)).toBe('holder'); });
+});
+
+describe('the open and the finished records', () => {
+  const lists = async (options: any) => {
+    const block = structuredClone(BLOCK) as any;
+    block.kinds.task.fields.state.options = options;
+    shown = block;
+    await readModel();
+    return (await load('atelier-2/finished.js')).twoLists(model.task);
+  };
+  const ids = (two: any) => two.view.items().map((r: any) => r.id).sort();
+  it('are two lists, and a record that is open stays when a step finishes it', async () => {
+    const two = await lists({ open: 'Open', doing: 'Being done', check: 'To check', stuck: 'Stuck', done: { label: 'Done', tone: 'quiet' } });
+    expect(two.counts()).toEqual({ open: 4, done: 1 });
+    expect(ids(two)).toEqual(['a', 'b', 'c', 'e']);
+    two.show('done');
+    expect(ids(two)).toEqual(['d']);
+    two.show('open');
+    two.view.select('b');
+    await model.task.step('approve', 'b');
+    expect(ids(two)).toEqual(['a', 'b', 'c', 'e']);
+    two.view.select(null);
+    expect(ids(two)).toEqual(['a', 'c', 'e']);
+    // The filters' own "Show all" does not bring the finished ones back.
+    two.view.narrow('search', (r: any) => r.id === 'a');
+    two.view.clear();
+    expect(ids(two)).toEqual(['a', 'c', 'e']);
+    two.whole();
+    expect(ids(two)).toHaveLength(5);
+  });
+  it('are one list when no state is a finished one', async () => {
+    expect(await lists(BLOCK.kinds.task.fields.state.options)).toBeNull();
+    expect(await lists({ open: { label: 'Open', tone: 'quiet' }, doing: 'Being done', check: 'To check', stuck: 'Stuck', done: 'Done' })).toBeNull();
+  });
 });
 
 describe('what has happened', () => {
@@ -92,6 +164,20 @@ describe('what has happened', () => {
     const all = eventsOf([model.task]);
     expect(all.map((e: any) => e.id.split('/')[2])).toEqual(['doneAt', 'changed', 'new']);
     expect(all.map((e: any) => e.title)).toEqual(['Finished: Poster', expect.stringMatching(/^claude .*changed: Poster$/), 'bob added: Poster']);
+  });
+  it('is one line when one person changed many records in one act', async () => {
+    const { eventsOf } = await load('atelier-2/activity.js');
+    const at = Date.parse(ago(5));
+    const by = (n: number, who: string) => ({ at: ago(90 + n * 9), who: 'bob@n', changed: { at: new Date(at + n * 400).toISOString(), who } });
+    kept.task = [0, 1, 2, 3].map((n) => ({ id: 't' + n, name: 'Task ' + n, state: 'doing', origin: by(n, 'alice@n') })).concat([{ id: 'x', name: 'Other', state: 'doing', origin: by(2, 'bob@n') }]);
+    await readModel();
+    const changed = eventsOf([model.task]).filter((e: any) => /changed/.test(e.title));
+    expect(changed.map((e: any) => e.title)).toEqual(['alice changed: Tasks (4)', 'bob changed: Other']);
+    expect(changed[0].sub).toBe('Task 3, Task 2, Task 1, Task 0');
+    // Two in a row are two lines, and so are changes with time between them.
+    kept.task = [0, 1, 2].map((n) => ({ id: 't' + n, name: 'Task ' + n, state: 'doing', origin: { at: ago(90 + n * 9), who: 'bob@n', changed: { at: ago(5 + n * 3), who: 'alice@n' } } }));
+    await readModel();
+    expect(eventsOf([model.task]).filter((e: any) => /changed/.test(e.title))).toHaveLength(3);
   });
   it('has nothing for records that keep no time', async () => { expect((await load('atelier-2/activity.js')).eventsOf([model.task])).toEqual([]); });
 
@@ -250,6 +336,21 @@ describe('every project of the person', () => {
       }
       finder.destroy();
     }
+  });
+  it('says of a project what state it is in when that is not the usual one, and knows one that has ended', async () => {
+    const block = structuredClone(BLOCK) as any;
+    block.kinds.plan = { label: 'Plan', plural: 'Plans', store: 'app', why: 'x', title: 'name', fields: { name: { type: 'text', label: 'Name', required: true },
+      phase: { type: 'choice', label: 'Phase', default: 'on', options: { on: { label: 'Running', tone: 'ok' }, held: { label: 'On hold', tone: 'warn' }, over: { label: 'Ended', tone: 'quiet' } }, moves: [{ id: 'end', label: 'End it', from: 'on', to: 'over', by: 'person' }] } } };
+    shown = block;
+    kept.plan = [];
+    await readModel(['plan']);
+    const { phaseOf } = await load('atelier-2/projects.js');
+    const of = (rec: any) => phaseOf(model.plan, rec);
+    expect(of({ id: '1', name: 'A' })).toEqual({ word: '', tone: 'plain', over: false });
+    expect(of({ id: '1', name: 'A', phase: 'on' }).word).toBe('');
+    expect(of({ id: '1', name: 'A', phase: 'held' })).toEqual({ word: 'On hold', tone: 'warn', over: false });
+    expect(of({ id: '1', name: 'A', phase: 'over' })).toEqual({ word: 'Ended', tone: 'quiet', over: true });
+    expect(phaseOf(undefined, null)).toEqual({ word: '', tone: 'plain', over: false });
   });
   it('reads only the project a live event names', async () => {
     const read = vi.fn(async () => ({ manifest: {}, spaces: [] }));

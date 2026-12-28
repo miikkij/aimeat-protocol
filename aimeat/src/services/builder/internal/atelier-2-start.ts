@@ -15,6 +15,8 @@
  * @structure ATELIER_2_START
  * @usage ATELIER_2_START.replaceAll(SLOT, token)   // atelier-2-prompt.ts
  * @version-history
+ *   v1.1.0 — 2026-12-28 — What a person decided only a person opens again and the earlier decision stays, a step may
+ *     wait for one named person, and finished records have a list of their own.
  *   v1.0.0 — 2026-12-28 — Initial, from the data model part that stood in the first specification for a day.
  */
 
@@ -54,7 +56,7 @@ Do not copy another app on this node as your start. Most of them were made befor
 ## What you get, and therefore never write
 
 - **The frame**: a coloured bar with the app's mark, name and motto (at most 35 characters in each language, or a tablet cuts it), the side menu in groups, sign-in, languages, light and dark, a Help button with an introduction and a tour of the pages, and an address for every page and record. The introduction and the tour come from the model (\`what\`, \`usedFor\`, \`why\`); give \`introduction\` or \`tour\` to write your own.
-- **The pages**: an overview with figures, what waits for the person and what has happened since they were last here; a page for each kind with search, filters, the list, the opened record, its form, and a board when the kind has steps.
+- **The pages**: an overview with figures, what waits for the person and what has happened since they were last here; a page for each kind with search, filters, the open and the finished ones in their own lists, the opened record, its form, and a board when the kind has steps.
 - **Many projects** (\`projects: 'project'\`): a page of all projects with what waits in each, invitations, and "New project". Each project is one group of people with its own records, and an outsider sees nothing of it. The kind it names has one record in each project, which says what the project is. Teams, trips, customers or houses are projects too when each has its own people. Without \`projects\` the group has one shared place.
 - **The people**: the page People invites, removes and shows roles, and names the AIs that have worked here.
 - **The start of an AI**: the page "Start an AI" gives the text for CLAUDE.md, AGENTS.md, an AI chat, and an AI that cannot connect, with the way to bring its answer back. It is made from the model, so write no such page or text.
@@ -72,6 +74,10 @@ Do not copy another app on this node as your start. Most of them were made befor
   - \`"set": { "maker": "me" }\` on the step that takes a task, \`"when": { "maker": "me" }\` on the steps only that one may take, \`"set": { "maker": null }\` on the step that lets it go. \`"me"\` is the signed-in person, or the AI that calls the tool. A \`date\` field takes \`"today"\` and a \`datetime\` field \`"now"\`.
   - \`"ask": ["done", "left"]\` asks those fields on the way, so work left unfinished says what was done and what remains. \`{ "name": "left", "required": true }\` must be answered.
   - \`"by": "person"\` keeps a step from every AI (approve, decide, accept). Such a step is under "Waits for you" on the overview and on the page of all projects; one with the tone \`quiet\` or \`danger\` is only a possibility and waits for nobody.
+  - **The step back out of a person's decision or approval is \`"by": "person"\` too** (open again, ask again). Without it an AI can undo what a person decided.
+  - \`"for": "asked"\` on such a step names a \`person\` field: it then waits only for that person, and for everybody while the field is empty. Add the field when the owner's people ask each other. It refuses nobody.
+- **An earlier decision stays readable** with a \`lines\` field that copies what a step writes over: \`"earlier": { "type": "lines", "readonly": true, "keeps": ["answer", "decider"], "fields": { "answer": …, "decider": … } }\`. \`shell-records\` has one for decisions and one for approvals. Whoever reads the record reads the earlier texts too, and they go away only with the record: keep no field there that a person may have to take back.
+- **Finished records get a list of their own**, with the same search and filters, when their state has the tone \`quiet\` or \`off\`. Give that tone to every state where the work is over.
 - **A state with a name** is a condition: \`"late": { "label": "Late", "tone": "err", "when": { "due": { "before": "today" }, "state": ["open", "doing"] } }\`. With the tone \`err\` or \`warn\` it is on the overview and a filter. Days are counted from \`today\` (\`today+7\`), moments from \`now\` (\`now-4h\`). A maker who has gone quiet is one too: \`shell-records\` asks at \`take\` when the next word comes, and lets another go on after that.
 - **\`tools\`** of a kind: \`list\`, \`save\`, \`move\`, \`remove\`, \`propose\`. Give what people and AIs both keep up \`list\`, \`save\` and \`move\`. A kind that AIs may only suggest changes to (rules, decisions of a person) has \`list\` and \`propose\`: what they propose waits for a person.
 - **\`writers\`**: \`["person", "ai", "agent"]\` on every kind an AI writes to; each record then keeps who wrote and changed it, and the overview tells what happened.

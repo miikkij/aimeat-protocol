@@ -7,15 +7,19 @@
  *   and a step that writes `now` and `me` leaves its own time and name. So the list needs no log of its own and no
  *   code in the app. It says the last change of a record, not every one: a record holds no more.
  *
+ *   ONE ACT IS ONE LINE. A changed rule that marks every open task, or an AI that adds ten tasks, is one line with
+ *   the number and the names, so it does not push out what the others did.
+ *
  *   THE LAST VISIT is one small record of the person's own, `<app>.__visits`, a key no kind can
  *   have, with a time for each workspace. A break
  *   of half an hour begins a new visit, so a reload in the middle of the work loses nothing.
  * @parts activity root
  * @use activity view · explain
  * @fork activity eventsOf() is the whole reading; draw it with timeline() yourself.
- * @structure eventsOf(cols) · lastVisit(app, place) · activity(spec)
+ * @structure eventsOf(cols) · asActs(list) · lastVisit(app, place) · activity(spec)
  * @usage AIMEAT.atelier.activity({ target: host, model: model, kinds: ['task'], place: 'ws-1' });
  * @version-history
+ *   v2.0.2 — 2026-12-28 — One act on many records is one line.
  *   v2.0.1 — 2026-12-28 — A key of its own, apart from a kind named visits, and a visit is merged in, so two at once both stay.
  *   v2.0.0 — 2026-12-28 — Initial.
  */
@@ -31,8 +35,13 @@ const VISIT_MS = 30 * 60 * 1000;
 /** Two times of one save differ by less than this. */
 const SAME_MS = 3000;
 const SHOWN = 12;
+/** Changes of one person to one kind are one act when the next follows within this time and there are at least so many. */
+const ACT_MS = 5000;
+const ACT_LEAST = 3;
+/** How many names the line of an act says. */
+const ACT_NAMES = 6;
 
-/** @typedef {{ id: string, ts: string, title: string, sub?: string, tone?: 'ok'|'warn'|'err'|'plain', who?: string, col: any, rec: any }} Happening */
+/** @typedef {{ id: string, ts: string, name: string, how: string, by: string, title: string, sub?: string, tone?: 'ok'|'warn'|'err'|'plain', who?: string, col: any, rec: any }} Happening */
 
 /** What the steps of a kind write when they are taken: the field of the time and the field of the name. @param {any} col */
 function marksOf(col) {
@@ -67,7 +76,7 @@ export function eventsOf(cols) {
         const ms = Date.parse(String(at || ''));
         if (!ms || taken.some(function (t) { return Math.abs(t - ms) < SAME_MS; })) return;
         taken.push(ms);
-        out.push({ id: col.name + '/' + rec.id + '/' + id, ts: new Date(ms).toISOString(), title: title, sub: sub || '', tone: how || 'plain', who: String(who || ''), col: col, rec: rec });
+        out.push({ id: col.name + '/' + rec.id + '/' + id, ts: new Date(ms).toISOString(), name: what, how: id === 'new' ? 'evAdded' : id === 'changed' ? 'evChanged' : '', by: nameOf(who) || t2('somebody'), title: title, sub: sub || '', tone: how || 'plain', who: String(who || ''), col: col, rec: rec });
       };
       const by = function (/** @type {any} */ a) { return nameOf(a && a.who) || t2('somebody'); };
       if (o.at) put('new', o.at, t2('evAdded', { who: by(o), what: what }), o.who, col.label);
@@ -78,7 +87,29 @@ export function eventsOf(cols) {
       });
     });
   });
-  return out.sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
+  return asActs(out.sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; }));
+}
+
+/** The happenings with those of one act as one: the same person, the same kind and the same deed, one right after the other. @param {Happening[]} list the newest first @returns {Happening[]} */
+function asActs(list) {
+  /** @type {Happening[][]} */
+  const acts = [];
+  /** The latest act of each person, kind and deed. @type {Map<string, Happening[]>} */
+  const open = new Map();
+  list.forEach(function (e) {
+    const key = e.how ? e.how + ' ' + e.col.name + ' ' + e.who : '';
+    const act = open.get(key);
+    if (key && act && Date.parse(act[act.length - 1].ts) - Date.parse(e.ts) < ACT_MS) { act.push(e); return; }
+    const fresh = [e];
+    acts.push(fresh);
+    if (key) open.set(key, fresh);
+  });
+  return acts.flatMap(function (act) {
+    if (act.length < ACT_LEAST) return act;
+    const e = act[0];
+    const names = act.slice(0, ACT_NAMES).map(function (x) { return x.name; }).join(', ') + (act.length > ACT_NAMES ? ' …' : '');
+    return [Object.assign({}, e, { title: t2(e.how, { who: e.by, what: e.col.plural + ' (' + act.length + ')' }), sub: names, tone: 'plain' })];
+  }).sort(function (a, b) { return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
 }
 
 /** @type {Map<string, Promise<string>>} what this page has already answered, so that a second drawing is the same visit */

@@ -5,9 +5,10 @@
  *
  *   A person is stored as an account ("alice@node") and an AI as "claude#alice@node": the page says "alice" and
  *   "claude (alice)", never the address.
- * @structure t2(key, vars) · inEach(key, vars) · said(value) · nameOf(who) · isAi(who) · meNow() · blockOf()
+ * @structure t2(key, vars) · inEach(key, vars) · said(value) · nameOf(who) · isAi(who) · meNow() · isMine(who) · blockOf()
  * @usage import { t2, nameOf } from './words.js'; t2('evAdded', { who: nameOf(origin.who), what: 'Paint the fence' });
  * @version-history
+ *   v2.0.1 — 2026-12-28 — The words of finished records, and isMine().
  *   v2.0.0 — 2026-12-28 — Initial.
  */
 import { i18n } from '../atelier/i18n.js';
@@ -22,6 +23,7 @@ const STRINGS = {
     describe: 'Say what this project is for', describeText: 'Everybody in the project, and every AI, reads this first.', write: 'Write it',
     notFound: 'This project was not found. You may have no access to it.', readFailed: 'The projects could not be read: {why}',
     personStep: 'Waits for a person: {what}', proposed: 'Proposed: {what}', proposedWord: 'Proposed',
+    underWay: 'Open', finished: 'Finished', whichOnes: 'Open or finished', noneOpen: 'Nothing is open here.', noneFinished: 'Nothing is finished yet.',
     happened: 'What has happened', nothingYet: 'Nothing has happened yet.', evAdded: '{who} added: {what}', evChanged: '{who} changed: {what}', evStep: '{step}: {what}', somebody: 'Somebody',
     firstVisit: 'This is your first visit. Here is the latest that has happened.', sinceN: '{n} new since your last visit, {at}.', sinceNone: 'Nothing new since your last visit, {at}.',
     ai: 'Start an AI', aiLead: 'Choose the AI you use, and give it the text below. After that it knows the rules, sees what the others do and takes work of its own.',
@@ -42,6 +44,7 @@ const STRINGS = {
     describe: 'Kerro, mitä varten projekti on', describeText: 'Jokainen projektin jäsen ja jokainen tekoäly lukee tämän ensin.', write: 'Kirjoita',
     notFound: 'Projektia ei löytynyt. Sinulla ei ehkä ole siihen pääsyä.', readFailed: 'Projekteja ei voitu lukea: {why}',
     personStep: 'Odottaa ihmistä: {what}', proposed: 'Ehdotettu: {what}', proposedWord: 'Ehdotettu',
+    underWay: 'Kesken', finished: 'Valmiit', whichOnes: 'Kesken vai valmiit', noneOpen: 'Täällä ei ole mitään kesken.', noneFinished: 'Mitään ei ole vielä valmiina.',
     happened: 'Mitä on tapahtunut', nothingYet: 'Mitään ei ole vielä tapahtunut.', evAdded: '{who} lisäsi: {what}', evChanged: '{who} muutti: {what}', evStep: '{step}: {what}', somebody: 'Joku',
     firstVisit: 'Tämä on ensimmäinen käyntisi. Tässä on viimeisin, mitä on tapahtunut.', sinceN: '{n} uutta viime käyntisi jälkeen, {at}.', sinceNone: 'Ei uutta viime käyntisi jälkeen, {at}.',
     ai: 'Ota tekoäly mukaan', aiLead: 'Valitse tekoäly, jota käytät, ja anna sille alla oleva teksti. Sen jälkeen se tietää ohjeet, näkee mitä muut tekevät ja ottaa omia töitä.',
@@ -62,6 +65,7 @@ const STRINGS = {
     describe: 'Cuenta para qué es este proyecto', describeText: 'Todas las personas del proyecto y cada IA leen esto primero.', write: 'Escribirlo',
     notFound: 'No se encontró este proyecto. Quizá no tienes acceso.', readFailed: 'No se pudieron leer los proyectos: {why}',
     personStep: 'Espera a una persona: {what}', proposed: 'Propuesto: {what}', proposedWord: 'Propuesto',
+    underWay: 'En curso', finished: 'Terminados', whichOnes: 'En curso o terminados', noneOpen: 'No hay nada en curso.', noneFinished: 'Todavía no hay nada terminado.',
     happened: 'Qué ha pasado', nothingYet: 'Todavía no ha pasado nada.', evAdded: '{who} agregó: {what}', evChanged: '{who} cambió: {what}', evStep: '{step}: {what}', somebody: 'Alguien',
     firstVisit: 'Es tu primera visita. Esto es lo último que ha pasado.', sinceN: '{n} novedades desde tu última visita, {at}.', sinceNone: 'Sin novedades desde tu última visita, {at}.',
     ai: 'Sumar una IA', aiLead: 'Elige la IA que usas y dale el texto de abajo. Después conoce las reglas, ve qué hacen los demás y toma su propio trabajo.',
@@ -105,6 +109,12 @@ export function meNow() {
   const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
   const s = auth && auth.getSession && auth.getSession();
   return s ? bare(s.ghii || s.owner) : '';
+}
+
+/** Whether a stored name is the signed-in person's, or that of an AI of theirs. @param {any} who */
+export function isMine(who) {
+  const me = meNow().toLowerCase(), p = bare(who).toLowerCase();
+  return !!me && (p === me || p.split('#')[1] === me);
 }
 
 /** A person or an AI as the page calls them. @param {any} who */

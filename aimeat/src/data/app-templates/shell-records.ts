@@ -16,6 +16,8 @@
  * @structure SHELL_RECORDS
  * @usage aimeat_app_draft_seed { filename: "shared-projects.html", template: "shell-records" }
  * @version-history
+ *   v2.1.0 — 2026-12-28 — What a person approved or decided only a person opens again, and the earlier decision stays on
+ *     the record. A question may name whom it is asked of. A decided question is a finished one.
  *   v2.0.0 — 2026-12-28 — Atelier 2, and the example is a group's projects.
  *   v1.0.0 — 2026-12-28 — Initial.
  */
@@ -65,6 +67,9 @@ export const SHELL_RECORDS = `<!DOCTYPE html>
         "result": { "type": "markdown", "label": { "en": "What came of it", "fi": "Mitä syntyi" }, "readonly": true },
         "note": { "type": "longtext", "label": { "en": "What to change", "fi": "Mitä pitää muuttaa" }, "readonly": true },
         "approver": { "type": "person", "label": { "en": "Who approved it", "fi": "Kuka hyväksyi" }, "readonly": true },
+        "approved": { "type": "date", "label": { "en": "Approved on", "fi": "Hyväksytty" }, "readonly": true },
+        "earlier": { "type": "lines", "label": { "en": "Approved earlier", "fi": "Aiemmin hyväksytty" }, "readonly": true, "keeps": "approver",
+          "fields": { "result": { "type": "longtext", "label": { "en": "What came of it", "fi": "Mitä syntyi" } }, "approver": { "type": "person", "label": { "en": "Who approved it", "fi": "Kuka hyväksyi" } }, "approved": { "type": "date", "label": { "en": "Approved on", "fi": "Hyväksytty" } } } },
         "state": { "type": "choice", "label": { "en": "State", "fi": "Vaihe" }, "readonly": true, "default": "open",
           "options": {
             "open": { "label": { "en": "Free to take", "fi": "Vapaana" }, "tone": "accent" },
@@ -75,30 +80,34 @@ export const SHELL_RECORDS = `<!DOCTYPE html>
           "moves": [
             { "id": "take", "label": { "en": "Take", "fi": "Ota tehtävä" }, "from": "open", "to": "doing", "ask": ["next"], "set": { "maker": "me" } },
             { "id": "finish", "label": { "en": "Send for approval", "fi": "Lähetä hyväksyttäväksi" }, "from": "doing", "to": "review", "ask": ["result"], "set": { "left": null, "note": null }, "when": { "maker": "me" } },
-            { "id": "approve", "label": { "en": "Approve", "fi": "Hyväksy" }, "by": "person", "from": "review", "to": "ready", "set": { "approver": "me" } },
+            { "id": "approve", "label": { "en": "Approve", "fi": "Hyväksy" }, "by": "person", "from": "review", "to": "ready", "set": { "approver": "me", "approved": "today" } },
             { "id": "return", "label": { "en": "Send back", "fi": "Palauta tekijälle" }, "by": "person", "from": "review", "to": "doing", "ask": ["note"], "tone": "quiet" },
             { "id": "progress", "label": { "en": "Tell how it goes", "fi": "Kerro etenemisestä" }, "from": "doing", "to": "doing", "ask": ["done", "left", "next"], "when": { "maker": "me" }, "tone": "quiet" },
             { "id": "leave", "label": { "en": "Leave it to the next one", "fi": "Jätä seuraavalle" }, "from": "doing", "to": "open", "ask": ["done", "left"], "set": { "maker": null, "next": null }, "when": { "maker": "me" }, "tone": "quiet" },
             { "id": "continue", "label": { "en": "Continue this", "fi": "Jatka tätä" }, "from": "doing", "to": "doing", "ask": ["next"], "set": { "maker": "me" }, "when": { "next": { "before": "now" } } },
             { "id": "drop", "label": { "en": "Not needed", "fi": "Ei tarvita" }, "by": "person", "from": "open", "to": "dropped", "tone": "quiet" },
-            { "id": "reopen", "label": { "en": "Open again", "fi": "Avaa uudelleen" }, "from": ["ready", "dropped"], "to": "open", "ask": ["left"], "set": { "maker": null, "approver": null }, "tone": "quiet" } ] }
+            { "id": "reopen", "label": { "en": "Open again", "fi": "Avaa uudelleen" }, "by": "person", "from": ["ready", "dropped"], "to": "open", "ask": ["left"], "set": { "maker": null, "approver": null, "approved": null }, "tone": "quiet" } ] }
       } },
     "question": {
       "label": { "en": "Question", "fi": "Kysymys" }, "plural": { "en": "Questions and decisions", "fi": "Kysymykset ja päätökset" },
       "store": "team", "title": "title", "personal": true, "domains": [],
       "why": { "en": "A question stays with its answer, so that a decision is found later and nobody asks it again", "fi": "Kysymys ja vastaus ovat yhdessä, jotta päätös löytyy myöhemmin eikä samaa kysytä uudelleen" },
-      "writers": ["person", "ai", "agent"], "tools": ["list", "save", "move"],
+      "writers": ["person", "ai", "agent"], "tools": ["list", "save"],
       "fields": {
         "title": { "type": "text", "label": { "en": "What is asked", "fi": "Mitä kysytään" }, "required": true },
         "about": { "type": "longtext", "label": { "en": "Why it matters", "fi": "Miksi se on tärkeä" } },
+        "asked": { "type": "person", "label": { "en": "Who is asked", "fi": "Keneltä kysytään" }, "hint": { "en": "The account name of a member. Left empty, it is asked of everybody.", "fi": "Jäsenen tunnus. Jos tämä on tyhjä, kysymys on kaikille." } },
         "task": { "type": "ref", "to": "task", "label": { "en": "Task", "fi": "Tehtävä" } },
         "answer": { "type": "longtext", "label": { "en": "What was decided", "fi": "Mitä päätettiin" }, "readonly": true },
         "decider": { "type": "person", "label": { "en": "Who decided", "fi": "Kuka päätti" }, "readonly": true },
+        "decided": { "type": "date", "label": { "en": "Decided on", "fi": "Päätetty" }, "readonly": true },
+        "earlier": { "type": "lines", "label": { "en": "Decided earlier", "fi": "Aiempi päätös" }, "readonly": true, "keeps": ["answer", "decider", "decided"],
+          "fields": { "answer": { "type": "longtext", "label": { "en": "What was decided", "fi": "Mitä päätettiin" } }, "decider": { "type": "person", "label": { "en": "Who decided", "fi": "Kuka päätti" } }, "decided": { "type": "date", "label": { "en": "Decided on", "fi": "Päätetty" } } } },
         "state": { "type": "choice", "label": { "en": "State", "fi": "Vaihe" }, "readonly": true, "default": "open",
-          "options": { "open": { "label": { "en": "Open", "fi": "Avoin" }, "tone": "warn" }, "decided": { "label": { "en": "Decided", "fi": "Päätetty" }, "tone": "ok" } },
+          "options": { "open": { "label": { "en": "Open", "fi": "Avoin" }, "tone": "warn" }, "decided": { "label": { "en": "Decided", "fi": "Päätetty" }, "tone": "quiet" } },
           "moves": [
-            { "id": "decide", "label": { "en": "Decide", "fi": "Päätä" }, "by": "person", "from": "open", "to": "decided", "ask": ["answer"], "set": { "decider": "me" } },
-            { "id": "ask_again", "label": { "en": "Ask again", "fi": "Kysy uudelleen" }, "from": "decided", "to": "open", "ask": ["about"], "tone": "quiet" } ] }
+            { "id": "decide", "label": { "en": "Decide", "fi": "Päätä" }, "by": "person", "for": "asked", "from": "open", "to": "decided", "ask": [{ "name": "answer", "required": true }], "set": { "decider": "me", "decided": "today" } },
+            { "id": "ask_again", "label": { "en": "Ask again", "fi": "Kysy uudelleen" }, "by": "person", "from": "decided", "to": "open", "ask": ["about"], "tone": "quiet" } ] }
       } },
     "rule": {
       "label": { "en": "Rule", "fi": "Ohje" }, "plural": { "en": "Rules", "fi": "Ohjeet" },

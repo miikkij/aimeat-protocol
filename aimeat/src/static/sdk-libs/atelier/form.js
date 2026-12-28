@@ -54,6 +54,7 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.86.3 — 2026-12-28 — A person field's `org` may be a function.
  *   v0.84.0 — 2026-12-26 — The types languages, many, yearmonth, zone and localtime (value-controls.js), and
  *     `group` with `groupLabel`: fields one after another with the same group stand in one box.
  *   v0.83.0 — 2026-12-25 — A field's `dictate`: a button that writes what the person says (dictation.js).
@@ -119,7 +120,7 @@ import { dictateInto } from './dictation.js';
  * @property {(value: string) => string|Promise<string>} [load]  a picture field: the address that shows a stored value
  * @property {any} [taken]  a days field: the days nobody can choose, `[{ from, to }]` or a function of the
  *   form's values that answers them. The value of a days field is `2026-12-27/2026-12-29`
- * @property {string} [org]  a person field: the organism whose members it lists first
+ * @property {string|(() => string)} [org]  a person field: the organism whose members it lists first, or a function that names it
  * @property {boolean} [required]
  * @property {any} [when]  the field is shown only while this holds: `{ kind: 'other' }` (the value of
  *   another field, or a list of values), `{ insured: true }` (on or filled in; false is off or empty), all of

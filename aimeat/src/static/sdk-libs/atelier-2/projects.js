@@ -12,9 +12,10 @@
  *
  *   An app may not accept an invitation in a person's name: the row opens AIMEAT's own page, where they do.
  * @structure projectHub(model, kind, opts) → { list, invites, error, on, read, find, destroy } · projectsPage(host, hub, ctx) ·
- *   invitedRows(host) → { set, destroy } · newProject(hub, ctx) · nodeAddress()
+ *   invitedRows(host) → { set, destroy } · phaseOf(col, rec) · newProject(hub, ctx) · nodeAddress()
  * @usage const hub = projectHub(model, 'project'); hub.on(draw); hub.read();
  * @version-history
+ *   v2.0.1 — 2026-12-28 — A project that is not in its usual state says so, and one that has ended stands last.
  *   v2.0.0 — 2026-12-28 — Initial.
  */
 import { section } from '../atelier/shell.js';
@@ -195,6 +196,18 @@ function workLine(model, p) {
   }).filter(Boolean).join(', ');
 }
 
+/**
+ * The state of a project in the model's own words, when it is not the one a new project has: "Ended". One in a
+ * state with the quiet tone, or in one that is off, is over.
+ * @param {any} col the kind that says what a project is, or nothing @param {any} rec @returns {{ word: string, tone: string, over: boolean }}
+ */
+export function phaseOf(col, rec) {
+  const stage = col && rec ? stageField(col) : '';
+  const now = stage ? rec[stage] ?? col.fields[stage].default : null;
+  const o = stage && now !== col.fields[stage].default ? (col.fields[stage].options || []).find(function (/** @type {any} */ x) { return x.value === now; }) : null;
+  return o ? { word: o.label, tone: o.tone || 'plain', over: o.tone === 'quiet' || !!o.off } : { word: '', tone: 'plain', over: false };
+}
+
 /** The first texts of the record that says what a project is, its name left out. @param {any} col @param {any} rec */
 function firstText(col, rec) {
   const name = rec && Object.keys(col.fields).find(function (n) { return n !== col.title && ['longtext', 'text', 'markdown'].includes(col.fields[n].type) && rec[n]; });
@@ -224,7 +237,8 @@ export function newProject(hub, ctx) {
   const asked = col ? Object.keys(col.fields).filter(function (n) { const f = col.fields[n]; return !f.readonly && (f.required || n === col.title || (f.type === 'longtext' && n === Object.keys(col.fields).find(function (x) { return col.fields[x].type === 'longtext'; }))); }) : [];
   return formDialog({
     title: t2('newProject'), text: t2('newProjectText'), submitLabel: t2('make'), from: col || undefined,
-    fields: col ? asked : [{ name: 'name', label: t2('projectName'), required: true, maxLength: 80 }],
+    // The project has no people yet, so a person field does not offer those of the project that is open now.
+    fields: col ? asked.map(function (n) { return col.fields[n].type === 'person' ? { name: n, org: '' } : n; }) : [{ name: 'name', label: t2('projectName'), required: true, maxLength: 80 }],
     run: async function (/** @type {any} */ values) {
       const name = String(values[col ? col.title : 'name'] || '').trim();
       const made = await ns().organism.findOrCreateWorkspace(Object.assign({}, ctx.model.workspace(), { org: { name: name } }));
@@ -268,7 +282,7 @@ export function projectsPage(host, hub, ctx) {
   const queue = records({ target: waits.body, items: [], mark: 'none', onPick: function (/** @type {any} */ r) { ctx.go(r.at, r.kind, r.rec); }, empty: { title: t2('nothingWaits') },
     fields: { title: 'title', person: 'project', state: { show: function (/** @type {any} */ r) { return r.word; }, tone: function (/** @type {any} */ r) { return r.tone; } } } });
   const cards = records({ target: all.body, items: [], layout: 'cards', mark: 'none', onPick: function (/** @type {any} */ p) { ctx.go(p.at); },
-    fields: { title: 'name', person: 'line', note: 'work', state: { show: function (/** @type {any} */ p) { return p.waits ? t2('nWait', { n: p.waits }) : ''; }, tone: function () { return 'warn'; } } },
+    fields: { title: 'name', person: 'line', note: 'work', state: { show: function (/** @type {any} */ p) { return [p.phase.word, p.waits ? t2('nWait', { n: p.waits }) : ''].filter(Boolean).join(', '); }, tone: function (/** @type {any} */ p) { return p.waits ? 'warn' : p.phase.tone; } } },
     actions: [{ id: 'open', label: t2('openIt'), tone: 'quiet', run: function (/** @type {any} */ p) { ctx.go(p.at); return false; } }], empty: { title: t2('noProjects') } });
   const add = document.createElement('button');
   add.type = 'button';
@@ -291,8 +305,8 @@ export function projectsPage(host, hub, ctx) {
     all.el.hidden = !list.length;
     add.hidden = !list.length;
     cards.set({ items: list.map(function (p) {
-      return { id: p.wsId, name: p.name, line: ctx.kind ? firstText(model[ctx.kind], p.rec) : '', work: workLine(model, p), waits: rows.filter(function (r) { return r.at === p; }).length, at: p };
-    }) });
+      return { id: p.wsId, name: p.name, phase: phaseOf(ctx.kind ? model[ctx.kind] : null, p.rec), line: ctx.kind ? firstText(model[ctx.kind], p.rec) : '', work: workLine(model, p), waits: rows.filter(function (r) { return r.at === p; }).length, at: p };
+    }).sort(function (a, b) { return Number(a.phase.over) - Number(b.phase.over); }) });
     if (!list.length && !hub.error) none = emptyState(hub.list ? { target: host, title: t2('noProjects'), hint: t2('noProjectsHint'), action: { label: t2('newProject'), onClick: make } } : { target: host, tone: 'quiet', title: '…' });
   };
   const off = hub.on(draw);

@@ -306,7 +306,7 @@
         "aimeat/src/services/builder/internal/atelier-2-start.ts",
         "aimeat/src/static/sdk-libs/atelier-2/model-app.js"
       ],
-      "digest": "sha256:c8845baa312d0189e429b344"
+      "digest": "sha256:6b2adbfb8f39cf59cf424223"
     },
     "node:aimeat-app-builder-atelier": {
       "reviewedOn": "2026-12-28",
@@ -1431,8 +1431,8 @@
     },
     "node:aimeat-app-builder-atelier-2": {
       "aimeat/src/services/builder/atelier-2-prompt.ts": "e882581db86e2756",
-      "aimeat/src/services/builder/internal/atelier-2-start.ts": "6284fdad63a9f3bc",
-      "aimeat/src/static/sdk-libs/atelier-2/model-app.js": "e80c5aeedfb207d0"
+      "aimeat/src/services/builder/internal/atelier-2-start.ts": "f700d83ea0fcc018",
+      "aimeat/src/static/sdk-libs/atelier-2/model-app.js": "6ee92704ef1034ce"
     }
   }
 }

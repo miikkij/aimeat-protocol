@@ -32,6 +32,7 @@
  *   pick.input.value; // what to add: an account name or an email address
  *   AIMEAT.atelier.personPicker({ target, people: [{ account: 'bob', displayName: 'Bob' }] });
  * @version-history
+ *   v0.86.3 — 2026-12-28 — `org` may be a function, for a form whose workspace the person chooses.
  *   v0.84.0 — 2026-12-26 — The people one person knows are not listed to the next (security review portion 84).
  *   v0.74.0 — 2026-12-11 — Initial: workspaceTeam's invite tab and the members block's add field use it.
  */
@@ -65,7 +66,7 @@ function ns() {
 
 /**
  * A field that suggests the people the caller knows, and takes a typed account or email too.
- * @param {{ target?: string|Element, org?: string, sample?: boolean, value?: string,
+ * @param {{ target?: string|Element, org?: string|(() => string), sample?: boolean, value?: string,
  *   placeholder?: string, label?: string, disabled?: boolean, invite?: boolean,
  *   people?: Array<{ account?: string|null, displayName?: string|null, email?: string|null }>|((q: string) => any),
  *   exclude?: string[]|(() => string[]),
@@ -104,6 +105,10 @@ export function personPicker(spec) {
   /** @type {(() => void)|null} */
   let offPerson = null;
 
+  /** The organism whose members were read. @type {string} */
+  let readOf = '';
+  const orgNow = function () { return String((typeof s.org === 'function' ? s.org() : s.org) || ''); };
+
   function forget() {
     reading++;
     known = null;
@@ -132,6 +137,7 @@ export function personPicker(spec) {
 
   /** Every source on the page, read once: members first, then the address book; one row per person. */
   async function gather() {
+    const org = readOf = orgNow();
     if (s.sample) return SAMPLE.slice();
     const out = [];
     const seen = new Set();
@@ -149,8 +155,8 @@ export function personPicker(spec) {
     const lib = ns();
     const reads = [];
     if (Array.isArray(s.people)) add(s.people, 'given');
-    if (s.org && lib.organism && typeof lib.organism.people === 'function') {
-      reads.push(Promise.resolve().then(function () { return lib.organism.people(s.org); })
+    if (org && lib.organism && typeof lib.organism.people === 'function') {
+      reads.push(Promise.resolve().then(function () { return lib.organism.people(org); })
         .then(function (rows) { return ['member', rows]; }, function () { return ['member', []]; }));
     }
     if (typeof s.people !== 'function' && !Array.isArray(s.people) && lib.iam && typeof lib.iam.people === 'function') {
@@ -166,6 +172,8 @@ export function personPicker(spec) {
 
   /** The known people (read on first need), and a host's own search for the typed text. */
   async function candidates(q) {
+    // The form's own choice of a workspace changes whose members these are.
+    if (loading && orgNow() !== readOf) forget();
     if (!known) {
       if (!loading) {
         followPerson();

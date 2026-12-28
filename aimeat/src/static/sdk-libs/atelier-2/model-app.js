@@ -10,6 +10,9 @@
  *   for each kind and each condition with a tone, what waits for a person, what the signed-in person has begun
  *   and what has happened since they were last here. So a change of the model is a change of the app.
  *
+ *   OPEN AND FINISHED. When a state of the kind is a finished one (tone "quiet" or `off`), its page has two lists,
+ *   each with the search and the filters; `pages: { task: { finished: false } }` keeps them in one.
+ *
  *   MANY PROJECTS. With `projects` the first page is every project the person is in, and each project has its own
  *   people and records: `projects: 'project'` names the kind whose one record says what a project is, `true` when
  *   the model has none.
@@ -28,6 +31,8 @@
  *   AIMEAT.atelier.modelApp({ title: 'Lent items', mark: 'box', motto: 'Who has what' });
  *   AIMEAT.atelier.modelApp({ title: 'Team Tasks', mark: 'people', projects: 'project' });
  * @version-history
+ *   v2.0.1 — 2026-12-28 — The overview shows what a waiting step is about beside its button. A kind's page has its finished
+ *     records in a list of their own, and a row says whom a step waits for.
  *   v2.0.0 — 2026-12-28 — Initial, in the library of Atelier 2 (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
 import { el, clear } from '../atelier/dom.js';
@@ -50,13 +55,14 @@ import { toast } from '../atelier/parts-ui.js';
 import { actionFault } from '../atelier/records-i18n.js';
 import { tb } from '../atelier/model-i18n.js';
 import { t2, said, isAi } from './words.js';
-import { ASKING, holderOf, personStep, hasPersonSteps, takesProposals } from './waits.js';
+import { ASKING, askedOf, broughtBy, holderOf, personStep, hasPersonSteps, takesProposals } from './waits.js';
 import { projectHub, projectsPage, waitsIn } from './projects.js';
 import { activity } from './activity.js';
 import { aiPage, offersAi } from './ai-start.js';
 import { peoplePage, mayInvite } from './people.js';
 import { placeFinder } from './place-find.js';
 import { introductionOf, tourOf } from './model-tour.js';
+import { twoLists } from './finished.js';
 
 const OVERVIEW = 'overview';
 const PEOPLE = 'people';
@@ -95,6 +101,7 @@ function isPart(model, col) {
  * @property {(host: HTMLElement, ctx: any) => any} [above] @property {(host: HTMLElement, ctx: any) => any} [below]
  * @property {any} [list] what listDetail() takes, over what the model says @property {any} [filters] what filters() takes, or false
  * @property {any} [board] what kanban() takes, false for none, or `'first'` to open on the board
+ * @property {false} [finished] the page of a kind with its finished records among the others
  * @property {false} [activity] the overview without what has happened
  * @property {any[]} [tiles] @property {any[]} [waits] the overview's own figures (statRow) and lists (queue)
  */
@@ -155,6 +162,8 @@ export function modelApp(spec) {
   const views = new Map();
   /** @type {Map<string, string>} */
   const shapes = new Map();
+  /** The open and the finished records of each kind that has both. @type {Map<string, any>} */
+  const lists = new Map();
   const host = partEl('div', 'ak-root ak-page', 'page');
   /** The line of the page's name, with the choice between a list and a board. */
   let top = host;
@@ -207,7 +216,10 @@ export function modelApp(spec) {
     const names = Object.keys(col.fields);
     const day = names.find(function (n) { return ['date', 'datetime', 'localtime'].includes(col.fields[n].type); });
     const who = holderOf(col) || names.find(function (n) { return n !== col.title && ['ref', 'choice'].includes(col.fields[n].type) && n !== stageField(col); });
-    return Object.assign({ title: col.title }, who ? { person: who } : {}, day ? { when: day } : {}, stateOf(col).length ? { state: stateOf(col) } : {});
+    // Before anybody has decided, the row says who is asked.
+    const asked = askedOf(col);
+    const person = who && asked ? { show: function (/** @type {any} */ rec) { return col.text(rec, who) || (rec[asked] ? col.fields[asked].label + ': ' + col.text(rec, asked) : ''); } } : who;
+    return Object.assign({ title: col.title }, person ? { person: person } : {}, day ? { when: day } : {}, stateOf(col).length ? { state: stateOf(col) } : {});
   }
 
   function overview(/** @type {ModelPage} */ p) {
@@ -223,7 +235,7 @@ export function modelApp(spec) {
       }] };
     });
     // What only a person can do comes first, and a record stands once although several conditions hold for it.
-    const forPerson = shown.filter(hasPersonSteps).map(function (/** @type {any} */ c) { return { from: c, title: t2('personStep', { what: c.plural }), where: [function (/** @type {any} */ rec) { return !!personStep(c, rec); }] }; });
+    const forPerson = shown.filter(hasPersonSteps).map(function (/** @type {any} */ c) { return { from: c, title: t2('personStep', { what: c.plural }), fields: Object.assign(rowOf(c), { note: { show: function (/** @type {any} */ rec) { return broughtBy(c, rec); } } }), where: [function (/** @type {any} */ rec) { return !!personStep(c, rec); }] }; });
     const late = asking.map(function (/** @type {any} */ a, /** @type {number} */ i) {
       const before = asking.slice(0, i).filter(function (/** @type {any} */ b) { return b.from === a.from; });
       return { from: a.from, title: a.from.conditions.find(function (/** @type {any} */ x) { return x.id === a.where; }).label + ': ' + a.from.plural, where: [a.where, function (/** @type {any} */ rec) { return !personStep(a.from, rec) && !before.some(function (/** @type {any} */ b) { return a.from.is(rec, b.where); }); }] };
@@ -299,7 +311,12 @@ export function modelApp(spec) {
   }
 
   function kindPage(/** @type {any} */ col, /** @type {ModelPage} */ p) {
-    if (!views.has(col.name)) views.set(col.name, col.view());
+    if (!views.has(col.name)) {
+      const both = p.finished === false ? null : twoLists(col);
+      lists.set(col.name, both);
+      views.set(col.name, both ? both.view : col.view());
+    }
+    const two = lists.get(col.name);
     const seen = views.get(col.name);
     const stage = stageField(col);
     const names = Object.keys(col.fields);
@@ -316,8 +333,37 @@ export function modelApp(spec) {
     /** @type {any} */
     let shape = null;
     const add = written(col);
+    const choices = two || boards ? top.appendChild(el('div', { class: 'ak2-choices' })) : top;
+    /** The choice between the open and the finished ones, with how many there are; a board shows both. @type {any} */
+    let choose = null;
+    const label = function (/** @type {string} */ id, /** @type {any} */ n) { return { id: id, label: t2(id === 'done' ? 'finished' : 'underWay') + (n ? ' (' + n[id] + ')' : '') }; };
+    let counted = '';
+    const count = function () {
+      const n = col.state === 'ready' ? two.counts() : null;
+      const now = JSON.stringify(n);
+      if (!choose || now === counted) return;
+      counted = now;
+      choose.set({ items: [label('open', n), label('done', n)] });
+    };
+    if (two) {
+      // A link to a record opens the list that holds it, as soon as the records have been read.
+      let sought = record;
+      const find = function () {
+        const rec = sought ? col.get(sought) : null;
+        if (!rec) return;
+        sought = null;
+        two.show(two.holding(rec));
+        if (choose) choose.set({ value: two.which });
+      };
+      find();
+      choose = keep(segmented({ target: choices, label: t2('whichOnes'), value: two.which, items: [label('open', null), label('done', null)], onChange: function (/** @type {string} */ v) { sought = null; seen.select(null); two.show(v); draw(); } }));
+      count();
+      keep(col.on(function () { if (shapes.get(col.name) !== 'board') find(); count(); }));
+    }
     const draw = function () {
       if (shape) shape.destroy();
+      const board = shapes.get(col.name) === 'board';
+      if (two) { choose.el.hidden = board; if (board) two.whole(); else two.show(two.which); }
       const list = Object.assign({ related: pointersOf(model, col).map(function (x) {
         return { from: x.col, by: x.by, title: x.col.plural, add: written(x.col) || undefined, actions: ['moves', 'acts'], onPick: ids.includes(x.col.name) ? function (/** @type {any} */ rec) { open(x.col.name, rec.id); } : 'open' };
       }), actions: actionsOf(col), add: add || undefined }, p.list);
@@ -326,13 +372,13 @@ export function modelApp(spec) {
         shape = kanban(Object.assign({ target: body, from: seen, by: stage, add: list.add, actions: list.actions, related: list.related, fields: Object.assign({}, who ? { sub: who } : {}, col.conditions.length ? { badge: col.conditions.map(function (/** @type {any} */ c) { return c.id; }) } : {}) }, typeof p.board === 'object' ? p.board : {}));
         return;
       }
-      shape = listDetail(Object.assign({ target: body, from: seen, selected: record || undefined, fields: rowOf(col) }, list));
+      shape = listDetail(Object.assign({ target: body, from: seen, selected: record || undefined, fields: rowOf(col), empty: two ? { get title() { return col.items().length ? t2(two.which === 'done' ? 'noneFinished' : 'noneOpen') : undefined; } } : undefined }, list));
     };
     if (boards && !shapes.has(col.name)) shapes.set(col.name, p.board === 'first' ? 'board' : 'list');
     // A link to one record opens it, and the list is where a record is open.
     if (record) shapes.set(col.name, 'list');
     if (boards) {
-      keep(segmented({ target: top, label: nameOf(col.name), value: shapes.get(col.name), items: [{ id: 'list', label: tb('asList') }, { id: 'board', label: tb('asBoard') }], onChange: function (/** @type {string} */ v) { shapes.set(col.name, v); draw(); } }));
+      keep(segmented({ target: choices, label: nameOf(col.name), value: shapes.get(col.name), items: [{ id: 'list', label: tb('asList') }, { id: 'board', label: tb('asBoard') }], onChange: function (/** @type {string} */ v) { shapes.set(col.name, v); draw(); } }));
     }
     host.appendChild(body);
     draw();
