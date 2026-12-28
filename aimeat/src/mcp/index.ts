@@ -11,6 +11,7 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-28 — A resource with text another account wrote carries the others' text notice (security review portion 87).
  *   2026-12-25 — The resource gate gets the request's scopes (consumer accounts phase 1, row 7).
  *   2026-12-18 — A 401 on `/mcp` or `/v2/mcp/<role>` names that address's own protected-resource
  *     document (mcpPathOf), not the `/v1/mcp` one, whose `resource` such a client rejects.
@@ -199,6 +200,8 @@ import { registerAllServerTools } from './register-all.js';
 import { registerRemoteTools } from './remote-tools.js';
 import { scopeAllowsTool, missingScopesForTool } from '../tool-catalog/scopes.js';
 import { withResourceGate } from './resource-gate.js';
+import { withResourceOthersTextNotice } from './others-text-resources.js';
+import { aloneInOrganism } from '../services/organism/operations/alone.js';
 import { toolRegistrar } from './tool-registrar.js';
 import { answerScopeDeniedTools } from './scope-denied-answer.js';
 import { askableTool, staleGrantRefusal } from './permission-ask-gate.js';
@@ -220,7 +223,7 @@ import { credentialRevoked } from '../auth/middleware.js';
 import { withCurrentScopes } from '../auth/effective-scopes.js';
 import { verifiedJwtOf } from '../auth/verified-on-request.js';
 import { scopeIsCovered, isOutsideWildcard, READ_AS_OWNER_SCOPE } from '../utils/scope-coverage.js';
-import { parseGaiiLoose } from '../utils/gaii.js';
+import { ownerGhiiOf, parseGaiiLoose } from '../utils/gaii.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { mcpRequestAuthority, withRequestPermission } from './request-authority.js';
 import { legacySessions } from './legacy-sessions.js';
@@ -409,7 +412,12 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         const resourceAllows = (tool: string) => liveGate(tool)
             && !missingScopesForTool(scopes, tool).some(isOutsideWildcard);
         // A read also counts against its read tool's area rate limit (mcp/area-rate-limit.ts).
-        patchable.registerResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles, scopes: () => scopes });
+        const gatedRegisterResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles, scopes: () => scopes });
+        // A resource with text another account wrote is marked as the tools' answers are (mcp/others-text-resources.ts).
+        patchable.registerResource = withResourceOthersTextNotice(gatedRegisterResource, {
+            owner: () => ownerGhiiOf(agentGaii),
+            alone: (organismId, own) => aloneInOrganism(storage, own, organismId),
+        });
 
         // Every tool group, from the one list the schema audit registers against too
         // (mcp/register-all.ts). It used to stand here and the audit kept its own copy; the copies

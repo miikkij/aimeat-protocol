@@ -236,13 +236,13 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:b1242e83521d69812a98ddd2",
+      "digest": "sha256:d8d567a6279e582de0072a27",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -440,12 +440,12 @@
       "digest": "sha256:226b385f340c8c38cf59443e"
     },
     "node:manage-my-agents": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:f1dd97c471f170f5d6397d5d"
+      "digest": "sha256:c9a599f75ce09392bb63b012"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -516,7 +516,7 @@
       "digest": "sha256:e692037913a7f6cd479e29a9"
     },
     "node:aimeat-cultivar": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/cultivar/service.ts",
         "aimeat/src/services/cultivar/copies.ts",
@@ -526,7 +526,7 @@
         "aimeat/src/services/cultivar/input.ts",
         "aimeat/src/tool-catalog/definitions/cultivar.ts"
       ],
-      "digest": "sha256:6ad8dab384e5d207ad1602fa"
+      "digest": "sha256:ce80958e61178dd194daa97b"
     },
     "node:aimeat-msc-applications": {
       "reviewedOn": "2026-12-27",
@@ -575,7 +575,7 @@
         "aimeat/src/services/workspace/operations/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:4a2b18eb71f7e9dbf6bcf90d",
+      "digest": "sha256:6a273543de2499a8c8154653",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -618,7 +618,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:625bc5794d48997b0621a877",
+      "digest": "sha256:c8736fdd69fec152f8e8d421",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -716,7 +716,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:ea232fd22b2c944c43658cdd",
+      "digest": "sha256:c9bab54d895ecd0ce37af89e",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -1003,7 +1003,7 @@
       "aimeat/src/mcp/core-admin.ts": "93ade67754372e0d"
     },
     "node:manage-my-agents": {
-      "aimeat/src/mcp/core.ts": "8e28f678a641b482",
+      "aimeat/src/mcp/core.ts": "2df8e23d6c00155e",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "5b72527200cb3f78"
     },
     "node:manage-my-profile-data": {
@@ -1049,7 +1049,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "f1472ccd7b44a233",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
-      "aimeat/src/services/app/publish.ts": "e9ef567a0bc2233f",
+      "aimeat/src/services/app/publish.ts": "2122b9790c20e1f9",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
@@ -1136,8 +1136,8 @@
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-organisms": {
-      "aimeat/src/data/organism-shapes.ts": "7c6691276757e359",
-      "aimeat/src/services/organism/lifecycle.ts": "6d3340ceebe2b073",
+      "aimeat/src/data/organism-shapes.ts": "ad009ead6bce0c6a",
+      "aimeat/src/services/organism/lifecycle.ts": "d31ea6c745378d0e",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-workspace-contracts": {
@@ -1168,7 +1168,7 @@
       "aimeat/src/services/owner/erasure.ts": "5c08d3f8df4f1b8d",
       "aimeat/src/services/owner/internal/erasure-organisms.ts": "c41c97448a8a0136",
       "aimeat/src/services/owner/internal/erasure-sweeps.ts": "56e2031d296e6e5a",
-      "aimeat/src/services/archive/archive.ts": "059070623d71bbd0",
+      "aimeat/src/services/archive/archive.ts": "03ffbb202345579f",
       "aimeat/src/services/archive-record/state.ts": "cdfc01c50f925d57",
       "aimeat/src/mcp/organisms.ts": "61f80582c1ebf5e3"
     },
@@ -1211,7 +1211,7 @@
       "aimeat/src/services/page/frame.ts": "055736ba13429209",
       "aimeat/src/services/workspace/share.ts": "2a5629d8e491919d",
       "aimeat/src/services/workspace/operations/opened.ts": "2ba6b23839b64312",
-      "aimeat/src/routes/page-host.ts": "aa586d7e0fe8ded0"
+      "aimeat/src/routes/page-host.ts": "25cbcf38f1fd10bc"
     },
     "node:agent-avatar": {
       "aimeat/src/services/agent/avatar.ts": "39ca3a019de0fa21",
@@ -1325,7 +1325,7 @@
       "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
     },
     "node:aimeat-cultivar": {
-      "aimeat/src/services/cultivar/service.ts": "441c525b759d165d",
+      "aimeat/src/services/cultivar/service.ts": "a3013fae73378b28",
       "aimeat/src/services/cultivar/copies.ts": "cd5040614df1e16a",
       "aimeat/src/services/cultivar/internal/sign.ts": "f7de4053931f2162",
       "aimeat/src/services/cultivar/marks.ts": "bde839610c06b45b",

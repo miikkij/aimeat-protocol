@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.43.4 -- 2026-12-28 -- The create form preselects the node's default visibility for an open type (security review portion 87).
  *   v2.43.3 -- 2026-12-24 -- A link to another shared place opens it clean: the page no longer asks the new place for the previous one's workspaces.
  *   v2.43.2 -- 2026-12-22 -- A refused import is said in the reader's language, as a failure.
  *   v2.43.1 -- 2026-12-13 -- The visibility select's fallback label is "Visibility".
@@ -139,6 +140,7 @@ import * as orgService from '/js/services/organisms.js';
 import * as memoryService from '/js/services/memory.js';
 import { fmtDate, orgInitials, orgName, exportOrganismZip } from '/views/profile/organisms/helpers.js';
 import { IncomingInvitations } from '/views/profile/organisms/panels.js';
+import { createLevel, isClosedType } from '/views/profile/organisms/create-level.js';
 import { TeamMap } from '/views/profile/organisms/team-map.js';
 import { OrganismHome } from '/views/profile/organisms/home.js';
 import { Workspace } from '/views/profile/organisms/workspace.js';
@@ -222,7 +224,10 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   const [formType, setFormType] = useState('community');
   const [formTypeCustom, setFormTypeCustom] = useState('');
   const [formPolicy, setFormPolicy] = useState('open');
-  const [formVisibility, setFormVisibility] = useState('public');
+  // The level the person or a shape chose, '' until then; the type and the node's default give the rest.
+  const [formVisibility, setFormVisibility] = useState('');
+  const [nodeVisibility, setNodeVisibility] = useState('');
+  const formLevel = createLevel(formVisibility, formType, nodeVisibility);
   const [formInterests, setFormInterests] = useState('');
   // A refused create's message per field, shown under each field (js/field-errors.js).
   const [formErrors, setFormErrors] = useState({});
@@ -232,7 +237,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   const shapeLang = (typeof document !== 'undefined' && document.documentElement.lang || 'en').slice(0, 2);
   useEffect(() => {
     if (!showCreate || shapes.length) return;
-    orgService.getShapes(shapeLang).then(setShapes).catch(err => swallowed('organisms-tab: shapes', err));
+    orgService.getShapes(shapeLang).then(r => { setShapes(r.shapes); setNodeVisibility(r.defaultVisibility); }).catch(err => swallowed('organisms-tab: shapes', err));
   }, [showCreate, shapes.length, shapeLang]);
 
   const ghii = session?.owner || '';
@@ -426,7 +431,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
         description: formDesc.trim(),
         type: formType === '__custom' ? (formTypeCustom.trim() || 'community') : formType,
         join_policy: formPolicy,
-        visibility: formVisibility,
+        visibility: formLevel,
         interests,
         ...(formShape ? { shape: formShape, lang: shapeLang } : {}),
       });
@@ -446,7 +451,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
       showToast(refusalLine(refused, CREATE_FIELDS, t) || t('organisms.createError') || 'Failed to create', true);
       focusFirstInvalid();
     } finally { setCreating(false); }
-  }, [formName, formDesc, formType, formTypeCustom, formPolicy, formVisibility, formInterests, formShape, shapeLang, showToast, loadData]);
+  }, [formName, formDesc, formType, formTypeCustom, formPolicy, formLevel, formInterests, formShape, shapeLang, showToast, loadData]);
 
   const handleJoin = useCallback(async (id) => {
     try {
@@ -667,13 +672,8 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   // after picking the type.
   const pickFormType = (v) => {
     setFormType(v);
-    if (v === 'team' || v === 'cooperative' || v === 'project' || v === 'company' || v === 'family') {
-      setFormPolicy('invite_only');
-      setFormVisibility('private');
-    } else {
-      setFormPolicy('open');
-      setFormVisibility('public');
-    }
+    setFormPolicy(isClosedType(v) ? 'invite_only' : 'open');
+    setFormVisibility('');
   };
   // A shape brings its own type, join policy and visibility; the person can still change them.
   const pickFormShape = (id) => {
@@ -756,7 +756,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
               ['invite_only', t('organisms.policyInvite') || 'Invite only'],
             ]} />
             <${HelpTip} term="organism.joinPolicy" label=${t('organisms.policyLabel')} />
-            <${Select} fit name="visibility" value=${formVisibility} onChange=${setFormVisibility} ariaLabel=${t('organisms.setVisibility') || 'Visibility'} options=${[
+            <${Select} fit name="visibility" value=${formLevel || 'public'} onChange=${setFormVisibility} ariaLabel=${t('organisms.setVisibility') || 'Visibility'} options=${[
               ['public', t('organisms.visPublic') || 'Public'],
               ['listed', t('organisms.visListed') || 'Listed'],
               ['private', t('organisms.visPrivate') || 'Private'],
@@ -765,7 +765,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
           <//>
           <${Note} kind="meta">
             ${tOr('organisms.policyHint.' + formPolicy, '')}${' '}
-            ${tOr('organisms.visHint.' + formVisibility, '')}
+            ${tOr('organisms.visHint.' + (formLevel || 'public'), '')}
           <//>
           <${FormActions}>
             <${Loud} control onClick=${handleCreate} disabled=${creating}>

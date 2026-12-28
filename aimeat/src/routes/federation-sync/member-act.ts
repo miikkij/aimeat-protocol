@@ -27,6 +27,7 @@
  *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-28 — A refusal whose message the other node wrote has details.refused_there (security review portion 87).
  *   2026-12-24 — POST /v1/federation/forward sends no call on that another server sent here.
  *   2026-12-24 — A membership notice about a connected home account makes this node ask how the permission stands (home-link/home-account.ts).
  *   v1.3.0 — 2026-12-23 — POST /v1/federation/act/receipt, and a request id that ran once answers 409 CALL_TAKEN
@@ -119,7 +120,9 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
       principal: caller.principal, ownerGhii: caller.ownerGhii, scopes: heldScopes(req.auth!),
     }, { node, tool, input });
     if (!out.ok) {
-      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details !== undefined ? { ...(out.details as object), node: out.node } : { node: out.node }));
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, {
+        ...(out.details !== undefined ? (out.details as object) : {}), node: out.node, ...(out.refused_there ? { refused_there: true } : {}),
+      }));
       return;
     }
     res.json(success(config.nodeId, { forwarded: true, node: out.node, request_id: out.request_id, result: out.result, ...(out.paced !== undefined ? { paced: out.paced } : {}), ...(out.money?.length ? { money: out.money } : {}) }));

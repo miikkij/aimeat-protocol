@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-28 -- aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
+ *     wrote, for the connector MCP's others' text notice (security review portion 87).
  *   2026-12-26 -- aimeat_memory_write forwards ttl_hours null, which keeps the entry with no end (U8, C4).
  *   2026-12-25 -- aimeat_knowledge_list lists the packages of the caller's owner (knowledge-list.ts). It listed the
  *     public catalogue, so an agent did not find its owner's own packages.
@@ -119,6 +121,7 @@ import { surfaceLayoutCliTools } from './tool-call-defs-surface-layout.js';
 import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
 import { appFeedbackCliTools } from './tool-call-defs-app-feedback.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
+import { withReceiverRecords } from '../mcp/others-text-writers.js';
 import { complianceCliTools } from './tool-call-defs-compliance.js';
 
 /**
@@ -147,9 +150,15 @@ export const coreTools: ConnectCliToolDefinition[] = [
         // entries below, which has always forwarded it — and answer NOT_FOUND here, for the same key
         // with the same token that a direct REST call served in full.
         name: 'aimeat_memory_read',
-        handler: ({ client }, input) => client.get(`/v1/memory/${encodeURIComponent(requiredString(input, 'key'))}${query({
-            owner_scope: optionalBoolean(input, 'owner_scope') ? 'true' : undefined,
-        })}`),
+        handler: async ({ client }, input) => {
+            const resp = await client.get(`/v1/memory/${encodeURIComponent(requiredString(input, 'key'))}${query({
+                owner_scope: optionalBoolean(input, 'owner_scope') ? 'true' : undefined,
+            })}`);
+            // An outside program can have sent the record through an incoming webhook of the person's.
+            const tags = (resp?.data as { tags?: unknown } | undefined)?.tags;
+            const made = resp?.meta?.provenance as { record?: { generator?: { pipeline?: unknown } } } | undefined;
+            return withReceiverRecords(resp, [{ tags, pipeline: made?.record?.generator?.pipeline }]);
+        },
     },
     {
         name: 'aimeat_memory_history',
@@ -296,7 +305,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_discover',
-        handler: ({ client }, input) => {
+        handler: async ({ client }, input) => {
             const q = query({
                 q: optionalString(input, 'q'),
                 type: optionalString(input, 'type'),
@@ -308,7 +317,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
             });
             // mode=map → facet counts only; mode=find (default) → ranked entries.
             // Two calls with their paths written out, so check:field-reach's CodeQL query sees both routes.
-            return optionalString(input, 'mode') === 'map' ? client.get(`/v1/discover/facets${q}`) : client.get(`/v1/discover${q}`);
+            if (optionalString(input, 'mode') === 'map') return client.get(`/v1/discover/facets${q}`);
+            const resp = await client.get(`/v1/discover${q}`);
+            const entries = (resp?.data as { entries?: unknown } | undefined)?.entries;
+            return withReceiverRecords(resp, Array.isArray(entries) ? entries as Array<{ tags?: unknown }> : []);
         },
     },
     {

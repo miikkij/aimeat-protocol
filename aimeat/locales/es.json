@@ -17845,7 +17845,11 @@
   "notiftext.publish_request.body": "Público significa que cualquiera puede leerlo, también quien no ha iniciado sesión. Si lo apruebas, es público al instante. Si lo rechazas, queda como está.",
   "notiftext.publish_request_with_part.title": "{who} pide hacer público: {what} y su imagen {part}",
   "notiftext.publish_request_with_part.body": "Público significa que cualquiera puede leerlos, también quien no ha iniciado sesión. Si lo apruebas, los dos son públicos al instante. Si lo rechazas, los dos quedan como están.",
-  "notiftext.publish_request_approved_by_agent.title": "{by} hizo público: {what}",
+  "notiftext.publish_request_with_boards.title": "{who} pide hacer público: {what}",
+  "notiftext.publish_request_with_boards.body": "Público significa que cualquiera puede leerlo, también quien no ha iniciado sesión. A la vez se hacen públicos estos tablones (entre paréntesis, el número de avisos): {boards}. Si lo apruebas, todo es público al instante. Si lo rechazas, todo queda como está.",
+  "notiftext.publish_request_listed.title": "{who} pide mostrar en el directorio: {what}",
+  "notiftext.publish_request_listed.body": "Cualquiera puede ver el directorio, también quien no ha iniciado sesión, y el contenido del lugar sigue las mismas reglas que en un lugar compartido público. Si lo apruebas, aparece en el directorio al instante. Si lo rechazas, queda como está.",
+  "notiftext.publish_request_approved_by_agent.title":"{by} hizo público: {what}",
   "notiftext.publish_request_approved_by_agent.body": "Lo pidió {who}, y {by} lo aprobó en tu nombre.",
   "notiftext.publish_request_declined_by_agent.title": "{by} dejó como estaba: {what}",
   "notiftext.publish_request_declined_by_agent.body": "{who} pidió hacerlo público, y {by} lo rechazó en tu nombre.",
@@ -19458,6 +19462,10 @@
     "setBy": "Último cambio: {date}, por {who}.",
     "saved": "Los límites de {name} se guardaron.",
     "asServer": "la configuración del servidor",
+    "takesAll": {
+      "extensions": "Con este número, esta cuenta puede agotar por sí sola las extensiones de todo el servidor: ahora todas las cuentas juntas pueden tener {total}. Después nadie más podrá instalar una extensión. Escribe un número menor que {total} o fija tú el límite de todo el servidor en la configuración extensions.max_installed.",
+      "cortexes": "Con este número, esta cuenta puede agotar por sí sola los módulos cortex de todo el servidor: ahora todas las cuentas juntas pueden tener {total}. Después nadie más podrá instalar un módulo cortex. Escribe un número menor que {total} o fija tú el límite de todo el servidor en la configuración cortex.max_installed."
+    },
     "name": {
       "memory_mb": "Memoria (MB)",
       "memory_keys": "Claves de memoria",
@@ -23614,6 +23622,7 @@
     "cfg_visibility_datapackage_default": "Visibilidad predeterminada de los paquetes de datos",
     "cfg_visibility_agent_listed_default": "Agentes nuevos en la lista pública de agentes",
     "cfg_visibility_hide_unlisted_agents": "Ocultar los agentes que no están en la lista pública",
+    "cfg_visibility_hide_accounts_from_strangers": "Ocultar las cuentas a los desconocidos",
     "cfg_apps_default_listing": "Listado predeterminado de una aplicación nueva",
     "cfg_apps_owed_on_publish": "Tratamiento de una actualización incompleta",
     "cfg_apps_default_access": "Acceso predeterminado de una aplicación nueva",
@@ -30029,7 +30038,9 @@
         "done": "{moved} archivos movidos. Quedan {remaining}.",
         "failedCount": "No se pudieron mover {n} archivos. Se quedan donde estaban y puedes seguir abriéndolos. Inténtalo más tarde.",
         "tooLarge": "{n} archivos se quedaron donde estaban, porque este servidor no acepta archivos tan grandes. Puedes seguir abriéndolos. Para vaciar el almacenamiento, muévelos a otro almacenamiento o elimínalos.",
-        "tooLargeFile": "Tamaño: {size}, límite: {max}"
+        "tooLargeFile": "Tamaño: {size}, límite: {max}",
+        "overQuota": "{n} archivos se quedaron donde estaban, porque no caben en tu cuota de almacenamiento de este servidor. Puedes seguir abriéndolos. Para moverlos también, elimina del servidor archivos que no necesites o pide a un operador una cuota mayor.",
+        "overQuotaFile": "Tamaño: {size}, libre: {free}"
       },
       "connect": {
         "title": "Conectar un almacenamiento",
@@ -45135,6 +45146,7 @@
   "dashboard.cfgDesc_visibility_datapackage_default": "Define quién puede leer un paquete de datos que se publica sin nivel de lectura. public: cualquiera, y aparece en el catálogo. members: todas las personas con sesión iniciada en este servidor. private: solo la cuenta a la que pertenece. El nivel que indica quien escribe siempre prevalece; este nivel solo se usa cuando no se indica ninguno.",
   "dashboard.cfgDesc_visibility_agent_listed_default": "Activado: un agente nuevo aparece en la lista pública de agentes. Desactivado: un agente nuevo no está en ninguna lista pública, y su propietario lo sigue viendo. Los agentes que ya existen conservan su ajuste.",
   "dashboard.cfgDesc_visibility_hide_unlisted_agents": "Activado: si un agente no está en la lista pública, un desconocido recibe la misma respuesta que con un agente que no existe, aunque sepa su dirección exacta. Su propietario, los contactos del propietario, las personas del mismo organismo y quien puede pedir su oferta publicada lo siguen encontrando. Desactivado: cualquiera que sepa la dirección del agente puede leer su tarjeta pública.",
+  "dashboard.cfgDesc_visibility_hide_accounts_from_strangers": "Activado: si un desconocido busca el perfil de una cuenta, recibe la misma respuesta que con un nombre que nadie tiene. Siguen viendo el perfil la propia persona, sus agentes, sus contactos, las personas del mismo organismo y quienes administran el servidor. Si la cuenta tiene algo público, todos ven el perfil: una aplicación o una página que cualquiera puede abrir, un agente en la lista pública o un lugar en el directorio de miembros. Quien sabe la dirección exacta de una persona todavía puede escribirle. Desactivado: cualquiera que sepa el nombre de una cuenta ve el nombre, la foto y la presentación de la persona.",
   "dashboard.cfgDesc_csm_default_visibility": "Define quién puede leer una descripción de datos nueva (CSM): los campos y las reglas de los datos que un programa externo envía aquí. public: cualquiera, sin iniciar sesión, para que quien hizo el programa pueda leer qué enviar. members: todas las personas con sesión iniciada en este servidor. private: solo la cuenta que la creó, y sus agentes y aplicaciones. El propietario lo cambia en cada descripción, también a los miembros de un lugar compartido. Las descripciones que ya existen conservan su ajuste. El nivel que indica quien escribe siempre prevalece; este nivel solo se usa cuando no se indica ninguno.",
   "dashboard.cfgDesc_node_page_host": "La única dirección donde funcionan las páginas HTML de los espacios de trabajo, aisladas en un marco (por ejemplo pages.your-domain.com). Necesita su propio certificado TLS y su propia entrada en el proxy inverso, y no puede servir nada más. Vacío: una página HTML se muestra como texto. Se define en .env y requiere reiniciar.",
   "dashboard.cfgDesc_help_enabled": "Los miembros se preguntan entre sí, y quienes ayudan responden por sí mismos o a través de su IA. Si está desactivado, se quitan la sección del Inicio, la página, las herramientas y la habilidad.",

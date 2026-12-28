@@ -6,14 +6,18 @@
  *   others' text notice (mcp/others-text-notice.ts). For a tool whose answer does not name the writers: the
  *   answer stays as it was, and the caller's own text is not marked. The statement is under a symbol, which
  *   JSON leaves out and an object spread keeps.
- * @structure WRITERS · withWriters(result, writers) · writersOf(result) · writersByInput(tool, input) · taskWriter(task)
+ * @structure WRITERS · withWriters(result, writers) · writersOf(result) · withOutsideWriter(result, outside) ·
+ *   withReceiverRecords(result, records) · wroteAnything(otherServers) · writersByInput(tool, input) · taskWriter(task)
  * @usage return withWriters({ content: [...] }, tasks.map(taskWriter));
  * @version-history
+ *   v1.2.0 — 2026-12-28 — withOutsideWriter: an answer from an incoming webhook or another node states an unknown
+ *     writer; writersByInput knows aimeat_memory_read (security review portion 87).
  *   v1.1.0 — 2026-12-26 — writersByInput: only part `book` of the handbook lists what people published. The
  *     writer of a workspace workflow step's task is not known; it counted as the reading member.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AgentTaskRecord } from '../storage/interface.js';
+import { fromReceiver } from '../tool-catalog/others-text.js';
 
 const WRITERS = Symbol('aimeat.othersTextWriters');
 
@@ -26,6 +30,25 @@ export function writersOf(result: object): ReadonlyArray<string | null> | undefi
   return (result as { [WRITERS]?: ReadonlyArray<string | null> })[WRITERS];
 }
 
+/** The answer with an unknown writer stated when `outside` holds; otherwise as it was. */
+export function withOutsideWriter<T extends object>(result: T, outside: boolean): T {
+  return outside ? withWriters(result, [null]) : result;
+}
+
+/** A read of the person's own memory, with an unknown writer stated when an incoming webhook wrote one of the
+ *  records: the answer names no writer, and the concise form leaves the tags out. */
+export function withReceiverRecords<T extends object>(result: T, records: ReadonlyArray<{ tags?: unknown; pipeline?: unknown }>): T {
+  return withOutsideWriter(result, records.some(fromReceiver));
+}
+
+/** Whether the `other_servers` part of an aimeat_discover answer holds words of another node: an entry it found,
+ *  or its own refusal. That a node did not answer is this node's sentence. Both MCP servers ask here. */
+export function wroteAnything(otherServers: unknown): boolean {
+  const o = (otherServers ?? {}) as { entries?: unknown; unreached?: unknown };
+  return (Array.isArray(o.entries) && o.entries.length > 0)
+    || (Array.isArray(o.unreached) && o.unreached.some(u => (u as { refused_there?: unknown } | null)?.refused_there === true));
+}
+
 /** The handbook parts that list what people published: part `book` of the Atelier specification carries the
  *  Design Book's map, also at the address of the retired Classic one (services/builder/classic-retired.ts). */
 const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app/book']);
@@ -35,6 +58,8 @@ const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app/b
  * whose handler runs in two places (the node MCP, and the connector over REST): both read it here.
  */
 export function writersByInput(tool: string, input: unknown): ReadonlyArray<string | null> | undefined {
+  // A record of the caller's own memory: the handlers state the writer of one that came from outside.
+  if (tool === 'aimeat_memory_read') return ['node'];
   if (tool !== 'aimeat_handbook_get') return undefined;
   const tier = (input as { tier?: unknown } | null | undefined)?.tier;
   return typeof tier === 'string' && HANDBOOK_PARTS_OF_OTHERS.has(tier) ? [null] : ['node'];

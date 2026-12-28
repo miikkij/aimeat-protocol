@@ -2,7 +2,7 @@
  * @file src/services/publish-decisions/internal/apply-organism.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The approved publish request for an organism: it becomes public, as the owner, through
+ * @description The approved publish request for an organism: it becomes public or listed, as the owner, through
  *   updateOrganismRecord (services/organism/lifecycle.ts), the update PUT /v1/organisms/:id and
  *   aimeat_organism_update run (plan doc-mvcn6c7e4e5q, V4).
  *
@@ -12,6 +12,7 @@
  * @structure applyOrganismPublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.organism (appliers.ts)
  * @version-history
+ *   2026-12-28 — A request for `listed` lists the organism; it does not make it public (Jouni, 2026-12-28).
  *   2026-12-12 — A request for the member list (change.field 'member_visibility') shows it to anyone
  *     while it is at the level the request named; an organism request that names `member_list` shows
  *     the list to anyone with the organism (unit review 2026-12-10, F-2e3968a51c).
@@ -35,11 +36,14 @@ export async function applyOrganismPublish(ctx: PublishStoreCtx, ownerGhii: stri
   if (organism.updatedAt !== String(request.target.updated_at)) return { ok: false, reason: 'the organism changed after the request was made' };
   // The member list asked for with the organism, approved with the same press.
   const roster = request.target.member_list === 'public' && memberVisibilityOf(organism) !== 'public';
-  if (organism.visibility === 'public' && !roster) return { ok: true };
-  if (organism.visibility !== 'public' && organism.visibility !== request.change.from) return { ok: false, reason: 'who may see the organism changed after the request was made' };
+  // The level that was asked: `listed` puts it in the directory, anything else makes it public.
+  const asked = request.change.to === 'listed' ? 'listed' : 'public';
+  const there = organism.visibility === asked || organism.visibility === 'public';
+  if (there && !roster) return { ok: true };
+  if (!there && organism.visibility !== request.change.from) return { ok: false, reason: 'who may see the organism changed after the request was made' };
   // The owner in person approved it: no publish gate, and the person's own rights.
   const out = await updateOrganismRecord(ctx, organism, {
-    ...(organism.visibility !== 'public' ? { visibility: 'public' } : {}),
+    ...(there ? {} : { visibility: asked }),
     ...(roster ? { memberVisibility: 'public' } : {}),
     callerIsPerson: true,
   });

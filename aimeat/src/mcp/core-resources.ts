@@ -10,6 +10,7 @@
  * @structure registerCoreResources(mcp, storage, config, agentGaii)
  * @usage registerCoreResources(mcp, storage, config, agentGaii);  // from registerCoreTools
  * @version-history
+ *   2026-12-28 — The file read states its writer, the agent, for the others' text notice (security review portion 87).
  *   2026-12-23 — A memory entry read as a resource carries its risk marks in `_meta.content_risk`, and
  *     no words when it is held from the reader (security review portion 41, C2).
  *   2026-12-15 — A listed storage file marked federate says so in its description.
@@ -32,6 +33,7 @@ import { memoryTarget } from '../services/classification/labels.js';
 import { readStoredFileShownTo, storedFilesShownTo } from '../services/datapackage-record/source-labels.js';
 import { recordsForReader } from '../services/content/risk-read.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
+import { withWriters } from './others-text-writers.js';
 
 export function registerCoreResources(mcp: McpServer, storage: Storage, config: AimeatConfig, agentGaii: string): void {
     // Resource template: memory entries
@@ -94,7 +96,8 @@ export function registerCoreResources(mcp: McpServer, storage: Storage, config: 
             // The read and that ask are readStoredFileShownTo, which GET /v1/memory/files/:key calls too.
             const file = await readStoredFileShownTo({ storage, config }, readerForAgent({ storage, config }, agentGaii), agentGaii, key);
             if (!file) return { contents: [{ uri: uri.toString(), text: 'Not found' }] };
-            return { contents: [{ uri: uri.toString(), blob: file.data.toString('base64'), mimeType: file.mimeType }] };
+            // The agent's own file: a file names no writer in its content (others-text-resources.ts).
+            return withWriters({ contents: [{ uri: uri.toString(), blob: file.data.toString('base64'), mimeType: file.mimeType }] }, [agentGaii]);
         },
     );
 }

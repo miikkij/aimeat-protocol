@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-28 — A club starts private where the node's organisms do, and listing one can wait for the person.
  *   2026-12-24 — A structure change waits only where the person asked for it.
  *   2026-12-24 — "Which AI may have the material": the permission a manager writes down (aimeat_ai_permission).
  *   2026-12-16 — An email invitation can bring in an outsider (sign_in, external_days), who creates no
@@ -118,7 +119,9 @@ makes a team (three workspaces, a team context, a team skill its members' AIs re
 leads) and invites the people, each in their own language, after a dry run you show the person.
 
 A shape sets the join policy and visibility too: everything is private and by invitation, except a
-club, which is listed and takes join requests. The person can change either afterwards. Nothing fits:
+club, which is listed and takes join requests. On a server where new organisms start private, a club
+starts private too. Listing an organism can wait for the person's answer, as making it public does:
+the call then answers with \`publish_request\`. The person can change either afterwards. Nothing fits:
 create without a shape and add a workspace with \`aimeat_workspace_create\`.
 
 Every shaped workspace starts with a readme that says what it is for and has a section for what is

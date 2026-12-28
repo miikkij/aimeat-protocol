@@ -12,6 +12,9 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-28 — POST asks the publish gate: where the node asks the owner, an agent's or an app's action
+ *     is stored private with a request, 202 (services/catalogue/action-ask.ts; Jouni, 2026-12-28). The
+ *     answer says `visibility`. PUT asks the owner again about an action that waits.
  *   2026-12-27 — An action's address asks readsAction (consumer accounts phase 5).
  *   2026-12-26 — The trust score and the number of actions are asked in services/catalogue/action-publish.ts,
  *     which POST /v1/catalogue asks too; no answer here changed (security review portion 63).
@@ -43,6 +46,8 @@ import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/mid
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { actionPublishRefusal, pacingTrustRefusal } from '../services/catalogue/action-publish.js';
+import { publishAction, askAgainForAction } from '../services/catalogue/action-ask.js';
+import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models/schemas.js';
 import { JSON_MAX_CHARS, jsonGrownOverLimit } from '../models/input-limits.js';
 import { emitChange } from '../services/event-bus.js';
@@ -60,6 +65,9 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   /** The caller of a read anybody may make: null for a request with no sign-in of its own. */
   const askerOf = (req: Request) => (req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null);
+
+  /** Who asks to publish: the caller, and an app grant's `owner/filename`. */
+  const gateOf = (req: Request): PublishGateInput => ({ caller: callerOf(req, config.nodeId, storage), ...(req.auth?.app ? { app: req.auth.app } : {}) });
 
   // POST /v1/actions — publish an action (agent auth)
   router.post('/v1/actions', requireAuth(), requireExternalPrincipal(), requireScope('work:publish'),validateBody(ActionPublishSchema, config.nodeId), async (req, res) => {
@@ -88,7 +96,8 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const now = new Date().toISOString();
 
     try {
-      const action = await storage.createAction({
+      // Public, or private with a request when the node asks the owner (services/catalogue/action-ask.ts).
+      const made = await publishAction({ storage, config }, gateOf(req), {
         id,
         providerGaii: gaii,
         displayName: display_name,
@@ -106,14 +115,19 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
         createdAt: now,
         updatedAt: now,
       });
+      if (!made.ok) { res.status(made.status).json(error(config.nodeId, made.code, made.message)); return; }
+      const { action, publishRequest, warnings } = made;
 
-      res.status(201).json(success(config.nodeId, {
+      res.status(publishRequest ? 202 : 201).json(success(config.nodeId, {
         id: action.id,
         provider_gaii: action.providerGaii,
         display_name: action.displayName,
         description: action.description,
         semantic: action.semantic ?? undefined,
+        visibility: action.visibility ?? 'public',
         created_at: action.createdAt,
+        ...(publishRequest ? { publish_request: publishRequest } : {}),
+        ...(warnings ? { warnings } : {}),
       }, [
         { description: 'View in catalogue', method: 'GET', url: `/v1/catalogue/${action.id}` },
         { description: 'Update this action', method: 'PUT', url: `/v1/actions/${action.id}` },
@@ -264,6 +278,8 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${id}`));
       return;
     }
+    // An action whose publishing waits for the owner: they are asked about it as it is now.
+    const asked = await askAgainForAction({ storage, config }, req.auth!.owner, updated);
 
     res.json(success(config.nodeId, {
       id: updated.id,
@@ -271,6 +287,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
       description: updated.description,
       federate: updated.federate ?? false,
       updated_at: updated.updatedAt,
+      ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
     }));
     emitChange('actions');
   });

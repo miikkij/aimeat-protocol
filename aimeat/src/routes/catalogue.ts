@@ -9,6 +9,9 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-28 — POST /v1/catalogue asks the publish gate, as POST /v1/actions does: where the node asks the
+ *     owner, the action is stored private with a request, 202 (services/catalogue/action-ask.ts; Jouni,
+ *     2026-12-28). The answer says `visibility`.
  *   2026-12-27 — The lists, their totals and the hash leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/catalogue, /v1/catalogue/actions and /v1/catalogue/:actionId show a signed-in account its
  *     own private actions, as GET /v1/actions and aimeat_catalogue_search do (services/cortex/action-reach.ts). The
@@ -100,6 +103,7 @@ import { isPeerAction, peerActionSource } from '../services/federation/peer-acti
 import { listedAgents, matchDirectoryAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
 import { standingActions } from '../storage/withheld.js';
 import { CataloguePublishSchema, actionPublishRefusal } from '../services/catalogue/action-publish.js';
+import { publishAction } from '../services/catalogue/action-ask.js';
 import { packageWithheld } from '../services/knowledge-record/package-copy.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
@@ -511,7 +515,9 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
     const id = randomUUID();
     const now = new Date().toISOString();
-    const action = await storage.createAction({
+    // Public, or private with a request when the node asks the owner, as POST /v1/actions (action-ask.ts).
+    const gate = { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) };
+    const made = await publishAction({ storage, config }, gate, {
       id,
       providerGaii: gaii,
       displayName: display_name,
@@ -525,14 +531,19 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       createdAt: now,
       updatedAt: now,
     });
+    if (!made.ok) { res.status(made.status).json(error(config.nodeId, made.code, made.message)); return; }
+    const { action, publishRequest, warnings } = made;
 
-    res.status(201).json(success(config.nodeId, {
+    res.status(publishRequest ? 202 : 201).json(success(config.nodeId, {
       id: action.id,
       display_name: action.displayName,
       description: action.description,
       category: action.category,
       pricing: presentActionPricing(action.pricing),
+      visibility: action.visibility ?? 'public',
       created_at: action.createdAt,
+      ...(publishRequest ? { publish_request: publishRequest } : {}),
+      ...(warnings ? { warnings } : {}),
     }));
     emitChange('catalogue');
   });

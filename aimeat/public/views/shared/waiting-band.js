@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.12.0 — 2026-12-28 — A request to publish an action in the catalogue reads as one that makes something public.
  *   v1.11.0 — 2026-12-26 — `stacked`, the new home's rows: one list without the group names, the detail
  *     under the name, and one loud action, the first row's (`quiet`: none). The count of unread messages
  *     has no row when each of them already has its own.
@@ -93,7 +94,7 @@ function whoOf(item) {
  */
 const MAKES_PUBLIC = new Set([
   'memory', 'file', 'workspace-share', 'app', 'organism', 'board', 'skill', 'package', 'knowledge',
-  'datapackage', 'portfolio', 'company', 'cortex', 'public-update', 'internet-opening',
+  'datapackage', 'portfolio', 'company', 'cortex', 'public-update', 'internet-opening', 'action',
 ]);
 
 /** What a publish request makes public, in words, for the kinds a person meets most. */

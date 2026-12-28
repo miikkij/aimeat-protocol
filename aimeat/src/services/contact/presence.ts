@@ -31,6 +31,8 @@
  *   - init / flush — wire deps + start the throttled push loop
  * @usage import { presence } from './presence.js';
  * @version-history
+ *   2026-12-28 — setConfig stores who sees the person only when the person said it, so a changed status
+ *     no longer fixes the node's presence_default of that day (security review portion 87).
  *   2026-12-26 — A person who has not chosen is seen by whom AIMEAT_PRESENCE_DEFAULT says (consumer accounts phase 4).
  *   v1.0.0 — 2026-06-19 — Initial presence feature (local + federated, change-driven push).
  *   v1.1.0 — 2026-06-23 — Agent/app (GAII/GEAI) presence: a principal now reports its OWN liveness, not
@@ -158,6 +160,17 @@ export function normalizeConfig(value: unknown, unset: PresenceConfig = DEFAULT_
   };
 }
 
+/**
+ * What a change stores. Who sees the person is stored only when they said it, now or before: a record
+ * without it follows visibility.presence_default, which the reads fill in.
+ */
+function chosenConfig(stored: unknown, partial: Partial<PresenceConfig>): Omit<PresenceConfig, 'visibility'> & { visibility?: Visibility } {
+  const before = (stored && typeof stored === 'object' ? stored : {}) as Partial<PresenceConfig>;
+  const { mode, status } = normalizeConfig({ ...before, ...partial });
+  const visibility = [partial.visibility, before.visibility].find(v => v !== undefined && VISIBILITIES.has(v));
+  return { mode, status, ...(visibility ? { visibility } : {}) };
+}
+
 export class PresenceTracker {
   private config: AimeatConfig | null = null;
   private storage: Storage | null = null;
@@ -271,7 +284,7 @@ export class PresenceTracker {
   async setConfig(ghii: string, partial: Partial<PresenceConfig>): Promise<PresenceConfig> {
     if (!this.storage) return normalizeConfig({ ...this.unset(), ...partial });
     const written = await updateMemoryRecord(this.storage, ghii, PRESENCE_CONFIG_KEY, rec => ({
-      value: normalizeConfig({ ...normalizeConfig(rec?.value, this.unset()), ...partial }),
+      value: chosenConfig(rec?.value, partial),
       visibility: 'private', tags: ['presence', 'settings'], ttlHours: null,
     }));
     this.keepChoice(ghii, written);

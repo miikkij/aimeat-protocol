@@ -20,6 +20,8 @@
  *   ... store at the level it had ...
  *   if (ask.kind === 'ask') { const filed = await fileAsk(ctx, caller.owner, ask.requester, draft); ... 202 }
  * @version-history
+ *   2026-12-28 — The answer of a cortex request names the boards that open with it (`opens`; security
+ *     review portion 87, C-1).
  *   2026-12-26 — The requester of an app grant names the app (`app`, security review portion 76).
  *   2026-12-14 — A cortex request whose library had already moved past the named version when it was
  *     filed binds NO_CONTENT_AT_FILING, a digest no content matches. It was filed with no digest and
@@ -51,6 +53,7 @@ import {
   filePublishRequest, approveUrl, memoryValueDigest,
   type PublishRequest, type PublishRequestDraft, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
+import { opensWords } from './internal/opens.js';
 import { userSkillContent, cortexContentDigest, storedFileDigest } from './content-digests.js';
 import { logger } from '../../utils/logger.js';
 import { noteStandingUse } from '../ai-standing/use.js';
@@ -217,7 +220,9 @@ export function publishRequestedBody(ctx: PublishStoreCtx, filed: { request: Pub
     expires_at: r.expires_at,
     already_waiting: filed.alreadyWaiting,
     approve_url: url,
+    ...(r.opens ? { opens: r.opens } : {}),
     next_step: 'It is not public yet: making something public to anyone takes your owner\'s approval or the "publish:public" permission. '
+      + (r.opens ? `These boards become public with it, with the number of posts in each: ${opensWords(r.opens)}. Name them to your owner. ` : '')
       + `It waits for your owner until ${r.expires_at.slice(0, 10)}. Tell them in one sentence what you asked to make public (${r.title}) and give them this address: ${url}. `
       + 'You hear the answer as a message with this request id; aimeat_publish_requests reads it at any time.',
   };

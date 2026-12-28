@@ -22,6 +22,8 @@
  * @structure withMemberNodeForward(register, deps)
  * @usage const forwarded = withMemberNodeForward(gated, { principal: () => agentGaii, scopes: () => scopes, config });
  * @version-history
+ *   2026-12-28 — A forwarded answer, that node's refusal and its findings state a writer from outside, so the
+ *     others' text notice marks them (security review portion 87).
  *   2026-12-24 — The notes and message tools of a connected home account; a tool with an output schema answers its own fields and `node`.
  *   v1.1.0 — 2026-12-16 — The answer names what the call paced on the other server (`paced`, federation phase A.2), and the
  *     money it was charged there (`money`, phase A.3).
@@ -30,10 +32,11 @@
 import type { AimeatConfig } from '../config.js';
 import { isForwardedTool } from '../tool-catalog/member-node.js';
 import { forwardingDeps, forwardToolCall, nodeForCall } from '../services/federation-acts/forward.js';
-import { discoverOnMemberNodes } from '../services/federation-acts/discover.js';
+import { discoverOnMemberNodes, type OtherServers } from '../services/federation-acts/discover.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 import { toolError } from './tool-error.js';
+import { withOutsideWriter, wroteAnything } from './others-text-writers.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 type TextResult = { content?: Array<{ type: string; text?: string }>; structuredContent?: unknown; isError?: boolean };
@@ -60,14 +63,15 @@ function forwardedResult(node: string, result: unknown, structured: boolean, pac
 }
 
 /** This node's discover result with the other nodes' findings beside it, under `other_servers`. */
-function withOtherServers(local: unknown, other: unknown): unknown {
+function withOtherServers(local: unknown, other: OtherServers): unknown {
   const r = local as TextResult;
   const first = r?.content?.[0];
   if (!r || r.isError || !first || first.type !== 'text' || typeof first.text !== 'string') return local;
   try {
     const parsed = JSON.parse(first.text) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return local;
-    return { ...r, content: [{ ...first, text: JSON.stringify({ ...(parsed as object), other_servers: other }) }, ...(r.content?.slice(1) ?? [])] };
+    const both = { ...r, content: [{ ...first, text: JSON.stringify({ ...(parsed as object), other_servers: other }) }, ...(r.content?.slice(1) ?? [])] };
+    return withOutsideWriter(both, wroteAnything(other));
   } catch (err) {
     logger.warn('member-node-forward: the discover answer was not JSON; the other servers are left out', { error: (err as Error).message });
     return local;
@@ -94,7 +98,9 @@ export function withMemberNodeForward(register: AnyFn, deps: MemberNodeForwardDe
       const node = await nodeForCall(fd, caller.ownerGhii, input);
       if (node) {
         const out = await forwardToolCall(fd, caller, { node, tool: name, input: local });
-        return out.ok ? forwardedResult(out.node, out.result, structured, out.paced, out.money) : toolError(out.code, `${out.message} (${out.node})`);
+        // Another server composed the answer, so it is marked whatever names that server put in it.
+        return out.ok ? withOutsideWriter(forwardedResult(out.node, out.result, structured, out.paced, out.money), true)
+          : withOutsideWriter(toolError(out.code, `${out.message} (${out.node})`), out.refused_there === true);
       }
       const result = await run();
       if (name !== 'aimeat_discover') return result;

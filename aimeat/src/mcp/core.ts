@@ -11,6 +11,8 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-28 — aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
+ *     wrote, so the others' text notice marks it (security review portion 87).
  *   2026-12-27 — aimeat_memory_write has the tag limit of the REST write (utils/memory-tags.ts).
  *   2026-12-27 — aimeat_discover gives an `app` entry of another account its content_risk.
  *   2026-12-26 — Who sees an action and a hidden agent is asked of one function each (seesAction, agentAddressHidden).
@@ -284,6 +286,7 @@ import { MEMORY_LIST_MAX_LIMIT } from '../models/tool-input-vocabulary.js';
 import type { PeerInfo } from '../services/federation.js';
 import { agentListRows } from '../services/agent/list-view.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { withReceiverRecords } from './others-text-writers.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { ownerRoster } from '../services/agent/owner-roster.js';
 import { presentWorkCost } from '../services/morsel/morsel.js';
@@ -440,7 +443,7 @@ export function registerCoreTools(
             }
             const marked = await appRowsForReader({ storage, config }, caller(), entries.slice(0, lim), discoveredAppWords);
             const payload = { ...marked.warning, entries: marked.rows, total: entries.length, scope: ctx.scope, ...leftOutOf(ctx), facets: computeFacets(entries) };
-            return jsonContent(shapeResponse('aimeat_discover', response_format, payload));
+            return withReceiverRecords(jsonContent(shapeResponse('aimeat_discover', response_format, payload)), marked.rows);
         },
     );
 
@@ -566,7 +569,9 @@ export function registerCoreTools(
             const [risk] = (await riskForRead({ storage, config }, caller(), [{ subject: { kind: 'memory', owner: record.ownerGaii, key: record.key }, text: contentRiskTextOf(record.value), provenanceId: record.aiProvenanceId }])).items;
             // This agent's own change of the public record that waits for the owner (publish-requests/public-update.ts).
             const pending = await pendingPublishRequestFor({ storage, config }, agentGaii, record);
-            return structuredResult('aimeat_memory_read', response_format, {
+            const prov = await readProvenance(storage, config, record.aiProvenanceId, { fullFor: ownerGhiiOf(agentGaii) });
+            // An outside program can have sent the record through an incoming webhook of the person's.
+            return withReceiverRecords(structuredResult('aimeat_memory_read', response_format, {
                 ...(risk?.warning ? { content_risk_warning: risk.warning } : {}),
                 ...(pending ? { pending_publish_request: pending } : {}),
                 key: record.key,
@@ -579,11 +584,11 @@ export function registerCoreTools(
                 // can say which of them a model wrote. Absence means UNSTATED, never "a person wrote
                 // it". The caller has already passed the read gate above; provenance travels with the
                 // content it describes.
-                ...(await readProvenance(storage, config, record.aiProvenanceId, { fullFor: ownerGhiiOf(agentGaii) })),
+                ...prov,
                 // TARGET-082 V4: a warning-classified value travels with its warning.
                 ...(classificationWarningOf(record) ? { classification_warning: classificationWarningOf(record) } : {}),
                 ...(risk ? { content_risk: risk } : {}),
-            });
+            }), [{ tags: record.tags, pipeline: 'ai_provenance' in prov ? prov.ai_provenance.record.generator?.pipeline : undefined }]);
         },
     );
 

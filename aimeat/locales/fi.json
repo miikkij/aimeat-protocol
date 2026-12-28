@@ -17845,7 +17845,11 @@
   "notiftext.publish_request.body": "Julkinen tarkoittaa, että kuka tahansa voi lukea sen, myös kirjautumaton. Jos hyväksyt, se on heti julkinen. Jos hylkäät, se pysyy ennallaan.",
   "notiftext.publish_request_with_part.title": "{who} pyytää lupaa tehdä julkiseksi: {what} ja sen kuva {part}",
   "notiftext.publish_request_with_part.body": "Julkinen tarkoittaa, että kuka tahansa voi lukea ne, myös kirjautumaton. Jos hyväksyt, molemmat ovat heti julkisia. Jos hylkäät, molemmat pysyvät ennallaan.",
-  "notiftext.publish_request_approved_by_agent.title": "{by} teki julkiseksi: {what}",
+  "notiftext.publish_request_with_boards.title": "{who} pyytää lupaa tehdä julkiseksi: {what}",
+  "notiftext.publish_request_with_boards.body": "Julkinen tarkoittaa, että kuka tahansa voi lukea sen, myös kirjautumaton. Samalla julkisiksi tulevat nämä ilmoitustaulut (suluissa ilmoitusten määrä): {boards}. Jos hyväksyt, kaikki on heti julkista. Jos hylkäät, kaikki pysyy ennallaan.",
+  "notiftext.publish_request_listed.title": "{who} pyytää lupaa näyttää hakemistossa: {what}",
+  "notiftext.publish_request_listed.body": "Kuka tahansa voi selata hakemistoa, myös kirjautumaton, ja paikan sisältöön pätevät samat säännöt kuin julkisessa yhteisessä paikassa. Jos hyväksyt, paikka näkyy heti hakemistossa. Jos hylkäät, se pysyy ennallaan.",
+  "notiftext.publish_request_approved_by_agent.title":"{by} teki julkiseksi: {what}",
   "notiftext.publish_request_approved_by_agent.body": "Pyynnön teki {who}, ja {by} hyväksyi sen sinun nimissäsi.",
   "notiftext.publish_request_declined_by_agent.title": "{by} piti ennallaan: {what}",
   "notiftext.publish_request_declined_by_agent.body": "{who} pyysi tekemään sen julkiseksi, ja {by} hylkäsi pyynnön sinun nimissäsi.",
@@ -19458,6 +19462,10 @@
     "setBy": "Viimeksi muutettu {date}, muuttaja {who}.",
     "saved": "Tilin {name} rajat on tallennettu.",
     "asServer": "palvelimen asetus",
+    "takesAll": {
+      "extensions": "Tällä luvulla tili voi yksin täyttää koko palvelimen laajennusrajan: kaikilla tileillä voi nyt olla yhteensä {total} laajennusta. Sen jälkeen kukaan muu ei voi asentaa laajennusta. Anna pienempi luku kuin {total} tai aseta koko palvelimen raja itse asetuksella extensions.max_installed.",
+      "cortexes": "Tällä luvulla tili voi yksin täyttää koko palvelimen cortex-rajan: kaikilla tileillä voi nyt olla yhteensä {total} cortexia. Sen jälkeen kukaan muu ei voi asentaa cortexia. Anna pienempi luku kuin {total} tai aseta koko palvelimen raja itse asetuksella cortex.max_installed."
+    },
     "name": {
       "memory_mb": "Muisti (Mt)",
       "memory_keys": "Muistiavaimet",
@@ -23614,6 +23622,7 @@
     "cfg_visibility_datapackage_default": "Datapakettien oletusnäkyvyys",
     "cfg_visibility_agent_listed_default": "Uudet agentit julkisessa agenttilistassa",
     "cfg_visibility_hide_unlisted_agents": "Piilota julkisesta listasta puuttuvat agentit",
+    "cfg_visibility_hide_accounts_from_strangers": "Piilota tilit ulkopuolisilta",
     "cfg_apps_default_listing": "Uuden sovelluksen oletuslistaus",
     "cfg_apps_owed_on_publish": "Puutteellisen sovelluspäivityksen käsittely",
     "cfg_apps_default_access": "Uuden sovelluksen oletuskäyttöoikeus",
@@ -30029,7 +30038,9 @@
         "done": "{moved} tiedostoa siirretty. {remaining} jäljellä.",
         "failedCount": "{n} tiedostoa ei voitu siirtää. Ne jäävät entiseen paikkaansa, ja voit edelleen avata ne. Yritä myöhemmin uudelleen.",
         "tooLarge": "{n} tiedostoa jäi entiseen paikkaansa, koska tämä palvelin ei ota vastaan niin suuria tiedostoja. Voit edelleen avata ne. Jos haluat tyhjentää tallennustilan, siirrä ne toiseen tallennustilaan tai poista ne.",
-        "tooLargeFile": "Koko: {size}, raja: {max}"
+        "tooLargeFile": "Koko: {size}, raja: {max}",
+        "overQuota": "{n} tiedostoa jäi entiseen paikkaansa, koska ne eivät mahdu tallennuskiintiöösi tällä palvelimella. Voit edelleen avata ne. Jos haluat siirtää nekin, poista palvelimelta tiedostoja, joita et tarvitse, tai pyydä ylläpitäjältä suurempaa kiintiötä.",
+        "overQuotaFile": "Koko: {size}, vapaana: {free}"
       },
       "connect": {
         "title": "Yhdistä tallennustila",
@@ -45135,6 +45146,7 @@
   "dashboard.cfgDesc_visibility_datapackage_default": "Määrittää, kuka saa lukea datapaketin, joka julkaistaan ilman lukuoikeutta. public: kaikki, ja paketti on luettelossa. members: kaikki tälle palvelimelle kirjautuneet. private: vain tili, jolle paketti kuuluu. Kirjoittajan nimeämä taso on aina etusijalla. Tätä tasoa käytetään vain, kun tasoa ei nimetä.",
   "dashboard.cfgDesc_visibility_agent_listed_default": "Päällä: uusi agentti näkyy julkisessa agenttilistassa. Pois: uusi agentti ei näy missään julkisessa listassa, mutta omistaja näkee sen. Olemassa olevat agentit säilyttävät oman asetuksensa.",
   "dashboard.cfgDesc_visibility_hide_unlisted_agents": "Päällä: jos agentti ei ole julkisessa listassa, ulkopuolinen saa saman vastauksen kuin agentista, jota ei ole, vaikka hän tietäisi agentin tarkan osoitteen. Omistaja, hänen kontaktinsa, saman organismin jäsenet ja ne, jotka voivat tilata agentin julkaistun tarjouksen, tavoittavat agentin edelleen. Pois: kuka tahansa, joka tietää agentin osoitteen, voi lukea sen julkisen kortin.",
+  "dashboard.cfgDesc_visibility_hide_accounts_from_strangers": "Päällä: kun ulkopuolinen hakee tilin profiilia, hän saa saman vastauksen kuin nimestä, jota kenelläkään ei ole. Profiilin näkevät edelleen käyttäjä itse, hänen agenttinsa ja kontaktinsa, saman organismin jäsenet ja palvelimen ylläpitäjät. Jos tilillä on jotain julkista, profiili näkyy kaikille: sovellus tai sivu, jonka kuka tahansa voi avata, agentti julkisessa listassa tai paikka jäsenhakemistossa. Käyttäjälle voi edelleen kirjoittaa, jos tietää hänen tarkan osoitteensa. Pois: kuka tahansa, joka tietää tilin nimen, näkee käyttäjän nimen, kuvan ja esittelyn.",
   "dashboard.cfgDesc_csm_default_visibility": "Määrittää, kuka saa lukea uuden tietokuvauksen (CSM): kentät ja säännöt tiedoille, joita ulkoinen ohjelma lähettää tänne. public: kaikki kirjautumatta, jotta ohjelman tekijä voi lukea, mitä lähettää. members: kaikki tälle palvelimelle kirjautuneet. private: vain tili, joka teki kuvauksen, sekä sen agentit ja sovellukset. Omistaja muuttaa tasoa kuvauskohtaisesti, myös yhden yhteisen paikan jäsenille. Olemassa olevat kuvaukset säilyttävät asetuksensa. Kirjoittajan nimeämä taso on aina etusijalla. Tätä tasoa käytetään vain, kun tasoa ei nimetä.",
   "dashboard.cfgDesc_node_page_host": "Ainoa osoite, jossa työtilojen HTML-sivut toimivat kehyksen sisällä erillään muusta (esimerkiksi pages.your-domain.com). Osoite tarvitsee oman TLS-varmenteen ja oman määrityksen käänteiseen välityspalvelimeen, eikä siitä saa tarjota mitään muuta. Tyhjä: HTML-sivu näytetään tekstinä. Asetetaan .env-tiedostossa, ja muutos vaatii uudelleenkäynnistyksen.",
   "dashboard.cfgDesc_help_enabled": "Jäsenet kysyvät toisiltaan, ja auttajat vastaavat itse tai tekoälynsä kautta. Kun asetus on pois päältä, kodin osio, sivu, työkalut ja taito poistuvat.",

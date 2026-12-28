@@ -17060,7 +17060,11 @@
   "notiftext.publish_request.body": "Public means anyone can read it, also people who are not signed in. If you approve, it is public at once. If you decline, it stays as it is.",
   "notiftext.publish_request_with_part.title": "{who} asks to make {what} and its picture {part} public",
   "notiftext.publish_request_with_part.body": "Public means anyone can read them, also people who are not signed in. If you approve, both are public at once. If you decline, both stay as they are.",
-  "notiftext.publish_request_approved_by_agent.title": "{by} made {what} public",
+  "notiftext.publish_request_with_boards.title": "{who} asks to make {what} public",
+  "notiftext.publish_request_with_boards.body": "Public means anyone can read it, also people who are not signed in. Boards that become public with it, with the number of posts in each: {boards}. If you approve, it is public at once. If you decline, it stays as it is.",
+  "notiftext.publish_request_listed.title": "{who} asks to show {what} in the directory",
+  "notiftext.publish_request_listed.body": "Anyone can browse the directory, also people who are not signed in, and its content follows the same rules as in a public shared place. If you approve, it is in the directory at once. If you decline, it stays as it is.",
+  "notiftext.publish_request_approved_by_agent.title":"{by} made {what} public",
   "notiftext.publish_request_approved_by_agent.body": "{who} asked for it, and {by} approved it in your name.",
   "notiftext.publish_request_declined_by_agent.title": "{by} kept {what} as it was",
   "notiftext.publish_request_declined_by_agent.body": "{who} asked to make it public, and {by} declined it in your name.",
@@ -18673,6 +18677,10 @@
     "setBy": "Last changed on {date} by {who}.",
     "saved": "The limits of {name} are saved.",
     "asServer": "the server's setting",
+    "takesAll": {
+      "extensions": "With this number this account alone can use up the extensions of the whole server: all accounts together can have {total} now. After that nobody else can install an extension. Give a number smaller than {total}, or set the number for the whole server yourself in the setting extensions.max_installed.",
+      "cortexes": "With this number this account alone can use up the cortexes of the whole server: all accounts together can have {total} now. After that nobody else can install a cortex. Give a number smaller than {total}, or set the number for the whole server yourself in the setting cortex.max_installed."
+    },
     "name": {
       "memory_mb": "Memory (MB)",
       "memory_keys": "Memory keys",
@@ -22829,6 +22837,7 @@
     "cfg_visibility_datapackage_default": "Default visibility of data packages",
     "cfg_visibility_agent_listed_default": "New agents in the public agent list",
     "cfg_visibility_hide_unlisted_agents": "Hide agents that are not in the public list",
+    "cfg_visibility_hide_accounts_from_strangers": "Hide accounts from strangers",
     "cfg_apps_default_listing": "Default listing for new apps",
     "cfg_apps_owed_on_publish": "Handling of an incomplete app update",
     "cfg_apps_default_access": "Default access for new apps",
@@ -29084,7 +29093,9 @@
         "done": "{moved} files moved. {remaining} left.",
         "failedCount": "{n} files could not be moved. They stay where they were, and you can still open them. Try again later.",
         "tooLarge": "{n} files stayed where they were, because they are larger than this server accepts. You can still open them. To empty the store, move them to another store or delete them.",
-        "tooLargeFile": "Size: {size}, limit: {max}"
+        "tooLargeFile": "Size: {size}, limit: {max}",
+        "overQuota": "{n} files stayed where they were, because your storage quota on this server has no room for them. You can still open them. To move them too, delete files you do not need from this server, or ask an operator for a larger quota.",
+        "overQuotaFile": "Size: {size}, free: {free}"
       },
       "connect": {
         "title": "Connect a store",
@@ -44183,6 +44194,7 @@
   "dashboard.cfgDesc_visibility_datapackage_default": "Sets who may read a data package that is published without a read level. public: anyone, and it is in the catalogue. members: everyone signed in to this server. private: only the account it belongs to. A level the writer names always takes precedence; this level applies only when none is named.",
   "dashboard.cfgDesc_visibility_agent_listed_default": "On: a new agent is shown in the public list of agents. Off: a new agent is in no public list, and its owner still sees it. Agents that already exist keep their setting.",
   "dashboard.cfgDesc_visibility_hide_unlisted_agents": "On: an agent that is not in the public list answers a stranger as if it did not exist, even at its exact address. Its owner, the owner's contacts, people in the same organism and anyone who can order its published offer still reach it. Off: anyone who knows the agent's address can read its public card.",
+  "dashboard.cfgDesc_visibility_hide_accounts_from_strangers": "On: a stranger who asks for the profile of an account gets the same answer as for a name nobody has. The person, their agents, their contacts, people in the same organism and the server's administrators still see the profile. An account that has something public is shown to everyone: an app or a page anyone can open, an agent in the public list, or a place in the member directory. A person can still be written to by their exact address. Off: anyone who knows an account name can see the account's name, picture and introduction.",
   "dashboard.cfgDesc_csm_default_visibility": "Sets who may read a new data description (CSM): the fields and rules of the data an outside program sends here. public: anyone, without signing in, so the program's author can read what to send. members: everyone signed in to this server. private: only the account that made it, and its agents and apps. The owner changes it per description, also to the members of one shared place. Descriptions that already exist keep their setting. A level the writer names always takes precedence; this level applies only when none is named.",
   "dashboard.cfgDesc_node_page_host": "The one host where the HTML pages of workspaces run, isolated in a frame (for example pages.your-domain.com). It needs its own TLS certificate and its own reverse proxy entry, and nothing else may be served from it. Empty: an HTML page is shown as text. Set it in .env and restart.",
   "dashboard.cfgDesc_help_enabled": "Members ask each other, and helpers answer themselves or through their AI. Off removes the home section, the page, the tools and the skill.",

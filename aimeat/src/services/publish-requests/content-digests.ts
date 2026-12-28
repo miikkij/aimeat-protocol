@@ -13,11 +13,12 @@
  *   SKILL.md. A cortex's content is its manifest (the YAML every record field comes from) and the
  *   library files it serves. Canonical JSON (memoryValueDigest), so both backends give the same
  *   digest for the same content.
- * @structure userSkillContent · storedFileDigest · cortexContentDigest
+ * @structure userSkillContent · storedFileDigest · actionContentDigest · cortexContentDigest
  * @usage
  *   const now = await userSkillContent(ctx, owner, name);   // { version, digest } | null
  *   const digest = await cortexContentDigest(storage, record);
  * @version-history
+ *   2026-12-28 — actionContentDigest: what a request for a catalogue action binds (Jouni, 2026-12-28).
  *   2026-12-14 — storedFileDigest: the sha256 of a stored file's bytes, which a file request binds beside
  *     its creation time and size, so bytes written again with the same time and size are not published
  *     on the approval (security review 2026-12-14, the file request's binding).
@@ -25,7 +26,7 @@
  *     and apply-cortex.ts:applyCortexPublish:version-not-bound-to-manifest-or-reinstalled-libs).
  */
 import { createHash } from 'node:crypto';
-import type { CortexExtensionRecord, Storage } from '../../storage/interface.js';
+import type { ActionRecord, CortexExtensionRecord, Storage } from '../../storage/interface.js';
 import { resolveSkillRef, formatSkillRef } from '../skills.js';
 import { SkillAccessError, SkillValidationError } from '../skill-record/errors.js';
 import { servedCortexLibs } from '../component-address/versions.js';
@@ -51,6 +52,15 @@ export async function userSkillContent(ctx: PublishStoreCtx, owner: string, name
 export async function storedFileDigest(storage: Storage, owner: string, key: string): Promise<string | null> {
   const file = await storage.getStorageFile(owner, key);
   return file ? createHash('sha256').update(file.data).digest('hex') : null;
+}
+
+/**
+ * The digest of a catalogue action as it is stored: everything its provider wrote, and neither its
+ * level nor its times. An action has no version, so a request binds this alone (apply-action.ts).
+ */
+export function actionContentDigest(action: ActionRecord): string {
+  const { displayName, description, category, inputSchema, outputSchema, pricing, estimatedTimeSeconds, maxInputSizeBytes, tags, webhookUrl, semantic, federate } = action;
+  return memoryValueDigest({ displayName, description, category, inputSchema, outputSchema, pricing, estimatedTimeSeconds, maxInputSizeBytes, tags, webhookUrl, semantic, federate });
 }
 
 /** The digest of a cortex's manifest and the library files it serves now. */

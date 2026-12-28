@@ -3867,6 +3867,20 @@ components:
               effective: { type: number, nullable: true, description: The number in force. null is no limit. }
               min: { type: number }
               max: { type: number }
+              node_wide: { type: integer, description: "How many all accounts together can have now. Only on extensions and cortexes, and only while the node counts that number itself (extensions.max_installed or cortex.max_installed is -1)." }
+        warnings:
+          type: array
+          description: >-
+            One entry for each of extensions and cortexes whose own number for this account is at least
+            node_wide: the account can then use that number up, and nobody else can install. The number is
+            stored all the same. Empty when there is nothing to warn of. Since 2026-12-28.
+          items:
+            type: object
+            properties:
+              code: { type: string, enum: [USES_UP_NODE_WIDE_LIMIT] }
+              limit: { type: string, enum: [extensions, cortexes] }
+              node_wide: { type: integer }
+              message: { type: string }
         quota_per_account: { type: boolean, description: "The node's setting quota.per_account. true: memory_mb, memory_keys and files_mb count the person, their agents and their apps together. false: each of them has that number." }
         set_by: { type: string, nullable: true, description: Who set the account's own numbers last. }
         set_at: { type: string, format: date-time, nullable: true }
@@ -12159,6 +12173,16 @@ components:
                           item_count:
                             type: integer
                             description: Kind `public-update` only. How many public items wait in this request, this one included.
+                          opens:
+                            type: array
+                            description: Kind `cortex` only, absent when empty. The boards that become public with the cortex, and the number of posts in each.
+                            items:
+                              type: object
+                              properties:
+                                kind: { type: string, enum: [board] }
+                                id: { type: string }
+                                name: { type: string }
+                                posts: { type: integer }
 
     PackageDryRun:
       description: |
@@ -16060,7 +16084,14 @@ paths:
     get:
       operationId: getOwner
       summary: Get owner details
-      description: Retrieve owner public profile (name, public key, roles, creation date).
+      description: >-
+        The public profile of an account: name, display name and creation date. The account itself and an
+        operator also get its roles and agents. On a node with `visibility.hide_accounts_from_strangers` on
+        (off by default, on in consumer mode), a caller who does not know the account gets the 404 of a name
+        nobody has, unless the account has something public. The account and its agents, an operator, a
+        contact the account accepted and a member of an organism it is in know it. Public is an app, a
+        welcome page or a company page anyone can open, an agent in the public list or with a published
+        offer, and a place in the member list or the directory.
       tags: [Identity]
       parameters:
         - name: name
@@ -42784,6 +42815,11 @@ paths:
         a person's GHII when a person publishes it, an agent's GAII when an agent does. Work on the
         action is addressed to that identity, and the same caller updates, unpublishes and takes the
         work on it.
+
+        The answer says the action's `visibility`: `public`, or `private` with `publish_request` and
+        the status 202 when the node's publish gate asks the owner first (an agent or an app without
+        `publish:public`). A private action is seen by its own account only until the owner approves
+        the request.
       tags: [Actions]
       security:
         - BearerAuth: []
@@ -42796,6 +42832,8 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '202':
+          $ref: '#/components/responses/PublishRequested'
 
     get:
       operationId: discoverActions
@@ -42804,10 +42842,10 @@ paths:
         Browse all available actions on this node (and peered nodes). No auth required.
 
         Every action has `visibility` and `status` (always `active`: it can be called while it
-        exists). A published action is `public`: it is listed here for anyone. Where the operator has
-        turned on the setting cortex.private_parts (off by default), an action that a private cortex
-        made is `private`: it is listed only to its own account, signed in, and to that account's
-        agents. With `provider`,
+        exists). A published action is `public`: it is listed here for anyone. An action whose
+        publishing waits for the owner's answer is `private`, and so is, where the operator has turned
+        on the setting cortex.private_parts (off by default), one that a private cortex made: it is
+        listed only to its own account, signed in, and to that account's agents. With `provider`,
         the list holds that provider's actions only, matched on the exact identity; when the caller
         is that provider, or the owner of that provider agent signed in as themselves, each action
         also includes `call_count`, the number of work requests made on it.
@@ -42840,9 +42878,10 @@ paths:
       operationId: getAction
       summary: Action detail
       description: |
-        No auth required for a public action. A private action (one that a private cortex made while
-        the operator's setting cortex.private_parts is on) answers its own account, signed in, and
-        that account's agents; everybody else gets the 404 of an action that does not exist.
+        No auth required for a public action. A private action (one whose publishing waits for the
+        owner's answer, or one that a private cortex made while the operator's setting
+        cortex.private_parts is on) answers its own account, signed in, and that account's agents;
+        everybody else gets the 404 of an action that does not exist.
       tags: [Actions]
       parameters:
         - name: gaii
@@ -42874,6 +42913,10 @@ paths:
     put:
       operationId: updateAction
       summary: Update action
+      description: >-
+        Change an action of the caller's own. While the owner's answer about publishing it is waited
+        for, the change asks the owner again about the action as it is now, under the same request, and
+        the answer includes `publish_request`.
       tags: [Actions]
       security:
         - BearerAuth: []
@@ -43260,7 +43303,8 @@ paths:
       description: >-
         The trust profile of a person of this node. `node` must be this node's id: a person of another
         node answers 404 NOT_FOUND, because the local account that shares the name is someone else
-        (since 2026-12-15); ask that person's own node.
+        (since 2026-12-15); ask that person's own node. An account hidden from the caller
+        (`visibility.hide_accounts_from_strangers`, see `GET /v1/owners/{name}`) answers 404 too.
       tags: [Work Queue]
       parameters:
         - name: ownerName
@@ -44522,7 +44566,9 @@ paths:
         Publish a service to the catalogue under the caller's full identity. The node gives the
         service its id; input and output schemas start empty. A person or an agent holding
         work:publish. The limits of POST /v1/actions hold here too: the number of actions one
-        identity may have published, and the trust score an action with a pacing amount asks.
+        identity may have published, and the trust score an action with a pacing amount asks. The
+        publish gate is asked the same way: held back, the service is stored `private` and the answer
+        is 202 with `publish_request`.
       tags: [Catalogue]
       security:
         - BearerAuth: []
@@ -44535,10 +44581,14 @@ paths:
       responses:
         '201':
           $ref: '#/components/responses/AimeatSuccess'
+        '202':
+          $ref: '#/components/responses/PublishRequested'
         '400':
           $ref: '#/components/responses/BadRequest'
         '403':
-          description: TRUST_TOO_LOW - the trust score is below the minimum for an action with a pacing amount
+          description: >-
+            TRUST_TOO_LOW - the trust score is below the minimum for an action with a pacing amount.
+            PUBLISH_NOT_ALLOWED - a session from another node, which has no owner here to ask.
         '413':
           description: QUOTA_EXCEEDED - this identity has published as many actions as the node allows
     get:
@@ -48233,8 +48283,10 @@ paths:
         (GET /v1/publish-requests/{id}); `price_question` names that request for the current period.
         A renewal waits while the seller's or the buyer's account is deactivated (`renewal_waits`):
         nothing is charged, the paid period runs to its date, and the renewal is made when the account
-        is active again within 30 days after that date. A subscription paid with a test payment
-        (`test`) is active only while the seller takes test money.
+        is active again within 30 days after that date. It waits the same way (`for: app`) while only
+        its owner opens the app a membership is for, or the app the plan's extension serves
+        (`open_to: owner`). A subscription paid with a test payment (`test`) is active only while the
+        seller takes test money.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -48271,10 +48323,10 @@ paths:
                                 reason: { type: string, enum: [TEST_PURCHASE], description: 'Why it is not active before its paid end: it was paid with a test payment, and the seller takes real money now.' }
                                 renewal_waits:
                                   type: object
-                                  description: The renewal waits because an account is deactivated.
+                                  description: The renewal waits because an account is deactivated, or because only its owner opens the app now.
                                   properties:
-                                    for: { type: string, enum: [buyer, seller] }
-                                    since: { type: string, format: date-time }
+                                    for: { type: string, enum: [buyer, seller, app], description: "Whose account is deactivated, or `app`: only the app's owner opens the app." }
+                                    since: { type: string, format: date-time, description: When the account was deactivated; for `app`, when this renewal first waited. }
                                 renewal_unknown: { type: boolean, description: "The payment provider has not said whether it charged this period's renewal; the node asks about the same charge again each day." }
                                 price_question:
                                   type: object
@@ -50379,7 +50431,9 @@ paths:
         id, runs nothing, and the caller runs the tool here; any caller gets that answer. For
         `aimeat_discover` without `node` it also asks the person's other nodes and answers their
         findings as `other_servers` (`{ entries, servers, unreached }`), which the node MCP adds to the
-        tool's own answer. With `node`, a visitor, an app and an ecosystem app are refused.
+        tool's own answer. With `node`, a visitor, an app and an ecosystem app are refused. A refusal
+        whose message the other node wrote has `details.refused_there: true` (an entry of `unreached`
+        has it as `refused_there`), so a caller can tell the AI that reads it that the words are data.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -54284,7 +54338,10 @@ paths:
                     account is answered 404 as for a missing app, except one that already has a relation
                     to the app (a member of its list, a collaborator, a licence holder), which gets 403;
                     a caller with no session gets 401 SIGN_IN_REQUIRED. It is not sold, its public tools
-                    answer its owner only, and its Exchange listings are withdrawn while it is set. A browser without a session is sent to /v1/app-open,
+                    answer its owner only, and its Exchange listings are withdrawn while it is set. The
+                    renewals of its memberships, and of the plans of the extension that serves it, wait
+                    without a charge meanwhile, and the answer's note says how many paid memberships
+                    wait. A browser without a session is sent to /v1/app-open,
                     which asks POST /v1/apps/{owner}/{filename}/open with the session. A node set to
                     signed-in content access treats every app as at least `signed-in`. The answer
                     includes `open_to`.
@@ -55595,8 +55652,10 @@ paths:
         For the organism's members: each bound app with its name, icon, responsible person, custody and
         builders, the open requests to bind an app with the app's owner, whether the caller is an owner
         or admin of the organism (`you_manage`, who answers the requests), and the bytes the organism's
-        apps use against their shared ceiling (`quota.app_space_organism_mb`). A non-member gets 404, and
-        so do an app's own token and an ecosystem app: only the member and their agents holding
+        apps use against their shared ceiling (`quota.app_space_organism_mb`). An app only its owner
+        opens, and an open request for one, is listed to its owner and to those who manage the organism,
+        who get its filename as `name` and no `icon`; no other member gets a row for it. A non-member gets
+        404, and so do an app's own token and an ecosystem app: only the member and their agents holding
         memory:read read it.
       tags: [Organisms]
       security:
@@ -56093,7 +56152,10 @@ paths:
         while `remaining` is above 0. The node takes from a person's own store what an upload could
         bring it: into its database a file up to quota.storage_max_file_size_mb, into a store of its own
         one up to quota.storage_max_chunked_file_size_gb. A larger file stays where it is, `too_large`
-        names it, and `remaining` leaves it out. Needs `storage:write`.
+        names it, and `remaining` leaves it out. A file that comes from a person's own store counts toward
+        the storage quota of its account from then on: one the quota has no room for stays too,
+        `over_quota` names it with the bytes that were free (`max_bytes`), and `remaining` leaves it out.
+        Needs `storage:write`.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -56109,7 +56171,7 @@ paths:
                 direction: { type: string, enum: [own, home] }
                 limit: { type: integer, minimum: 1, maximum: 200 }
       responses:
-        '200': { description: 'to, moved, skipped, failed, remaining, and too_large: { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large' }
+        '200': { description: 'to, moved, skipped, failed, remaining, and too_large and over_quota, each { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large or the storage quota has no room' }
         '400': { description: "No target, or a malformed one" }
         '403': { description: A node store not open to everyone }
         '404': { description: No such store }
@@ -62980,7 +63042,9 @@ paths:
             with (403 SCHEMA_PATTERN_NOT_YOURS); a pattern over every CSM is operator only;
           - the same pattern under a lock for every account that someone else holds, under
             either apply_to, or a key such a lock already governs, is refused
-            (403 SCHEMA_LOCKED_BY_OTHER) unless the operator overrides it.
+            (403 SCHEMA_LOCKED_BY_OTHER) unless the operator overrides it;
+          - a pattern is at most 1024 characters (400 INVALID_INPUT). A longer one stored before
+            2026-12-28 can still be set again and removed.
         A schema whose `pattern` (or `patternProperties` key) has a shape that can take
         exponential time, such as a repeat inside a repeat, overlapping alternatives under
         a repeat or a back reference, is refused with 400 INVALID_SCHEMA, the message
@@ -63037,8 +63101,9 @@ paths:
           description: >-
             QUOTA_EXCEEDED: a limit on locks is met, and nothing is stored. `details.limit` is the
             limit in locks or bytes, and `details.setting` names the operator's setting where it is one.
-            An account holds 5000 locks on its own records, or the larger number it held when locks
-            became per account (2026-12-25). One lock's schema has a largest size
+            An account holds 5000 locks on its own records and under `csm.` together, or the larger number
+            it held when locks became per account (2026-12-25); its `csm.` locks count in the size too,
+            and registering a CSM stores that CSM's lock without this question. One lock's schema has a largest size
             (`quota.structure_lock_max_kb`, 256 kB by default). One organism, with its workspaces, holds
             `quota.structure_locks_max_per_organism` locks (20 000). The locks of one account, and
             separately those of one organism, take `quota.structure_locks_quota_mb` together (50 MB). A
@@ -68058,7 +68123,8 @@ paths:
         A number is this account's own, larger or smaller than the node's. null gives it the node's
         setting again, and a limit left out stays as it is. All values are checked first, so one wrong
         value changes nothing. A smaller number deletes nothing: the account adds no more until it is
-        under it. The act is written to the person's account history (`operator_acted`), the operator's
+        under it. When a number of extensions or cortexes lets this account use up what the whole node
+        takes, it is stored and `warnings` says so. The act is written to the person's account history (`operator_acted`), the operator's
         usage stream and the SIEM export. An operator JWT, or the operator's agent holding
         `operator:admin` (`aimeat_admin_account_limits_set`). Since 2026-12-27.
       tags: [Admin]
@@ -69083,7 +69149,10 @@ paths:
                   description: >-
                     Omitted (and not set by the shape): the node's starting level,
                     `visibility.organism_default` (AIMEAT_DEFAULT_ORGANISM_VISIBILITY, public unless the
-                    operator chose otherwise). A default of public asks the publish gate as an explicit one does.
+                    operator chose otherwise). A shape's level is held to `private` where that starting
+                    level is private; a level sent here always wins. `public` and `listed`, sent or
+                    from a default or a shape, ask the publish gate: held back, the organism is made
+                    private and the answer is 202 with `publish_request`.
                 member_visibility:
                   type: [string, 'null']
                   enum: [public, authenticated, members, admins, null]
@@ -69413,7 +69482,10 @@ paths:
                 visibility:
                   type: string
                   enum: [public, listed, private]
-                  description: Any other value is refused with 400 INVALID_INPUT.
+                  description: >-
+                    Any other value is refused with 400 INVALID_INPUT. A raise to `public` or to
+                    `listed` asks the publish gate: held back, the organism keeps its level, the rest of
+                    the change is stored and the answer is 202 with `publish_request`.
                 member_visibility:
                   type: string
                   enum: [public, authenticated, members, admins]
@@ -80094,7 +80166,7 @@ paths:
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones this cortex sets; nothing is activated. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records and under `csm.` than it can with the ones this cortex sets; nothing is activated. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -80159,6 +80231,12 @@ paths:
         the seed of the manifest. When its boards would pass the number of public boards one account
         may keep, the answer is 403 BOARD_QUOTA and nothing changes. `private` on a private cortex
         that was installed while the setting was off closes its parts.
+
+        A board, a prompt or an ontology that the account itself closed or changed stays closed, and so
+        does a part whose classification label may not be shown to everybody (its `maxAudience`);
+        `parts_kept_closed` names each. A board that the manifest makes public and that nobody closed by
+        hand opens with its posts, and `boards_opened` names it with their number. Where the change asks
+        the owner first (202), `publish_request.opens` and the owner's notification name the same boards.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -82557,6 +82635,12 @@ paths:
                       data:
                         type: object
                         properties:
+                          default_visibility:
+                            type: string
+                            enum: [public, listed, private]
+                            description: >-
+                              The visibility this node gives an organism that names none and takes no
+                              shape: visibility.organism_default.
                           shapes:
                             type: array
                             items:
@@ -82565,7 +82649,11 @@ paths:
                                 id: { type: string }
                                 type: { type: string }
                                 join_policy: { type: string }
-                                visibility: { type: string }
+                                visibility:
+                                  type: string
+                                  description: >-
+                                    The visibility a create call with this shape gives on this node when
+                                    it names none; private where default_visibility is private.
                                 label: { type: string }
                                 hint: { type: string }
                                 workspaces:
@@ -82666,6 +82754,12 @@ paths:
         On a node with `moderation.hide_closed_content` on, a public file of a closed account answers 404.
         One that belongs to an organism (stored for one of its workspaces, or under its `organism.<id>.`
         keys) stays open to a signed-in reader who may read that workspace or organism.
+
+        An app's own picture (`apps/icons/<filename>`, `apps/screenshots/<filename>`) is read as
+        GET /v1/apps/{owner}/{filename}/icon and .../screenshot decide it: where the app does not open for
+        everybody and its owner has not shown the screenshot, a caller the app opens for gets it with
+        `Cache-Control: private`, and anybody else gets 404. The icon is public except for an app only its
+        owner opens and one an operator hid.
 
         A data package's own file under `datapkg/` (its `latest.json`, a version's
         `datapackage.json`, a resource CSV the descriptor names) is read on the package's audience,
@@ -89168,7 +89262,7 @@ paths:
           description: LIMIT_EXCEEDED. An extension part would pass the node's extension ceiling (extensions.max_installed), as a direct install would; nothing of the package is kept.
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together, or those locks would take more than quota.structure_locks_quota_mb; nothing of the package is kept.
+          description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records and under `csm.` than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together, or those locks would take more than quota.structure_locks_quota_mb; nothing of the package is kept.
         '429':
           description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; or CORTEX_LIMIT, a cortex part would pass the per-owner cortex ceiling (cortex.max_per_owner). Nothing of the package is kept.
         '503':
@@ -90408,7 +90502,7 @@ paths:
           description: Instance or target version not found
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records and under `csm.` than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -90518,7 +90612,7 @@ paths:
           description: Instance not found, or the package has no published version
         '410': { $ref: '#/components/responses/AccountGone' }
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more locks on its own records than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
+          description: QUOTA_EXCEEDED, the account would hold more locks on its own records and under `csm.` than it can with the ones the new version sets; nothing is changed. The message names the account's number, 5000 or the larger number it held when locks became per account, or the limit in size that is met (quota.structure_locks_quota_mb).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -97454,7 +97548,9 @@ paths:
         read time for an identity, so it cannot go stale), the owner's own saved name and email
         where a person record backs the row, consent state and origin ('saved' vs 'message').
         Blocked contacts are hidden unless ?state=blocked, and a blocked identity is never
-        reinstated by the person source. Feeds identity pickers on every grant surface (organism
+        reinstated by the person source. An account hidden from the owner of the book
+        (`visibility.hide_accounts_from_strangers`, see `GET /v1/owners/{name}`) is listed under its address
+        and the owner's saved name, without its own name. Feeds identity pickers on every grant surface (organism
         invites, workspace grants, app grants); a 'mail' contact cannot be granted anything until
         that person joins.
 
@@ -113255,7 +113351,9 @@ paths:
       summary: Get a public profile
       description: |
         Public GHII profile (no auth). The agent roster is included only when the caller is the
-        profile owner or an operator; anonymous and other users get the profile without it.
+        profile owner or an operator; anonymous and other users get the profile without it. An account
+        hidden from the caller (`visibility.hide_accounts_from_strangers`, see `GET /v1/owners/{name}`)
+        answers 404, as a name nobody has.
       parameters:
         - name: ghii
           in: path
@@ -119172,6 +119270,9 @@ paths:
         before approving: `preview` (the start of a record's new value as one line of JSON, at most 300
         characters, or the start of a text file) and a file's `mime_type`; the list shows its first
         50 items, and GET /v1/publish-requests/{id} shows all of them.
+        A request of kind `cortex` carries `opens` when boards become public with the cortex: each
+        board's `id`, `name` and number of `posts`. Once approved, `outcome.skipped` names the parts
+        that stayed closed.
         A question of kind `connector-program` (a program a computer holds for an agent) carries
         `asked_by`, the agent whose report filed it, and `programs`: every agent on that computer
         that reports the same program hash now, each with its `agent` name and the `runner` and

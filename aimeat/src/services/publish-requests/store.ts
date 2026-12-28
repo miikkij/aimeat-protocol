@@ -33,6 +33,9 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-28 — The notice about an organism asked to be `listed` says the directory (Jouni, 2026-12-28).
+ *   2026-12-28 — PublishRequest.opens: a cortex request names the boards that become public with it, and other
+ *     boards ask the owner again (security review portion 87, C-1; Jouni, 2026-12-28).
  *   2026-12-26 — PublishRequester.app and sameRequester(): two publishers' apps of one file name no longer
  *     share a request (security review portion 76, F-22f28f9f61).
  *   2026-12-23 — settleRequestsForRemovedTarget takes a deleted schedule (schedule/forget.ts; security review portion 40, C7).
@@ -148,6 +151,7 @@ import { serialByKey } from '../../utils/serial-by-key.js';
 import { logger } from '../../utils/logger.js';
 import { PUBLISH_REQUEST_DAYS, publishRequestExpired } from './policy.js';
 import { announcePart } from './internal/parts.js';
+import { OPENS_NOTIF_KEY, opensWords, otherOpens, type PublishOpens } from './internal/opens.js';
 import { publishRequestLink } from './internal/request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
@@ -243,7 +247,8 @@ export interface PublishRequest {
   expires_at: string;
   decided_at: string | null;
   decided_by: string | null;
-  /** `skipped`: on an approved `public-update`, the keys left as they were because they changed after the change was made. */
+  /** `skipped`: on an approved `public-update`, the keys left as they were because they changed after the change was made;
+   *  on an approved cortex, the parts that stayed closed (services/cortex/parts.ts PartKeptClosed). */
   outcome: { reason?: string; url?: string; skipped?: string[] } | null;
   item_id: string | null;
   fingerprint: string;
@@ -258,6 +263,8 @@ export interface PublishRequest {
   approver_items?: Array<{ ghii: string; id: string }>;
   /** Kind `public-update`: the public items whose new content waits, one per key (public-update.ts). */
   updates?: PublicUpdateItem[];
+  /** Kind `cortex`: the boards that become public with it. Absent when none does. */
+  opens?: PublishOpens[];
 }
 
 export type PublishRequestFail = { ok: false; status: number; code: string; message: string };
@@ -384,6 +391,7 @@ export function summarizePublishRequest(request: PublishRequest, now = Date.now(
     name: request.name,
     target: request.target,
     change: request.change,
+    ...(request.opens ? { opens: request.opens } : {}),
     requested_by: { principal: request.requested_by.principal, kind: request.requested_by.kind },
     created_at: request.created_at,
     expires_at: request.expires_at,
@@ -452,7 +460,7 @@ function outcomeSentence(request: PublishRequest, state: PublishRequestState, by
 }
 
 /** The draft a door hands over: everything but the bookkeeping. */
-export type PublishRequestDraft = Pick<PublishRequest, 'kind' | 'target' | 'title' | 'name' | 'change' | 'requested_by' | 'part_of' | 'approval' | 'updates'>;
+export type PublishRequestDraft = Pick<PublishRequest, 'kind' | 'target' | 'title' | 'name' | 'change' | 'requested_by' | 'part_of' | 'approval' | 'updates' | 'opens'>;
 
 /**
  * Put a request in front of the owner. Changes nothing about the target. Returns the standing
@@ -479,8 +487,12 @@ export async function filePublishRequest(
     const waiting = all.filter(r => r.state === 'awaiting_owner' && !publishRequestExpired(r, now));
     const same = waiting.find(r => r.fingerprint === fingerprint && sameRequester(r.requested_by, draft.requested_by));
     if (same) {
-      if (stableStringify(same.target) === stableStringify(draft.target)) return { ok: true as const, request: same, alreadyWaiting: true };
-      const moved: PublishRequest = { ...same, target: draft.target, change: draft.change };
+      if (stableStringify(same.target) === stableStringify(draft.target)
+        && stableStringify(same.opens ?? []) === stableStringify(draft.opens ?? [])) return { ok: true as const, request: same, alreadyWaiting: true };
+      // Its words move with it: an action may have been renamed since (services/catalogue/action-ask.ts).
+      const moved: PublishRequest = { ...same, target: draft.target, change: draft.change, title: draft.title, name: draft.name };
+      if (draft.opens) moved.opens = draft.opens;
+      else delete moved.opens;
       // A question under the approval standard names the code its approver confirms. When the ask
       // moves it to other content, the approvers are asked again about that content: the notices and
       // list items they had lose their buttons, and new ones go out under the same request id, so a
@@ -495,7 +507,8 @@ export async function filePublishRequest(
       }
       // An ordinary request is asked again the same way when its content changed (secaudit2026oct31w2
       // round 12). A part is a file request, whose target binds no content field, so it never moves.
-      if (!words && !same.part_of && contentMoved(same.target, draft.target)) {
+      // So is one that opens other boards than the owner was told of.
+      if (!words && !same.part_of && (contentMoved(same.target, draft.target) || otherOpens(same.opens, draft.opens))) {
         await withdrawQuestion(ctx, ownerGhii, same);
         const asked: PublishRequest = { ...moved, item_id: null };
         const who = requesterName(draft.requested_by);
@@ -580,13 +593,20 @@ async function announcePublish(ctx: PublishStoreCtx, ownerGhii: string, request:
   await putRequest(storage, ownerGhii, request);
 
   const door = `/v1/publish-requests/${request.id}/decision`;
+  // An organism asked to be `listed` goes to the directory, so its question has words of its own.
+  const listed = request.kind === 'organism' && request.change.to === 'listed';
+  const boards = opensWords(request.opens ?? []);
   // The English here is the fallback and what a push carries; the page says it from the i18n key.
   await notify(storage, ownerGhii, {
     type: 'publish_request',
     title: `${who} asks to make ${request.title} public`,
-    body: `Public means anyone can read it, also people who are not signed in. If you approve, it is public at once. If you decline, it stays as it is.`,
+    body: listed
+      ? 'Anyone can browse the directory, also people who are not signed in, and its content follows the same rules as in a public shared place. If you approve, it is in the directory at once. If you decline, it stays as it is.'
+      : `Public means anyone can read it, also people who are not signed in. ${boards ? `Boards that become public with it, with the number of posts in each: ${boards}. ` : ''}If you approve, it is public at once. If you decline, it stays as it is.`,
     link: publishRequestLink(request),
-    i18n: { key: 'publish_request', vars: { who, what: request.name } },
+    i18n: boards
+      ? { key: OPENS_NOTIF_KEY, vars: { who, what: request.name, boards } }
+      : { key: listed ? 'publish_request_listed' : 'publish_request', vars: { who, what: request.name } },
     ref: questionRef(request.id),
     actions: [
       { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve' }, style: 'primary' },

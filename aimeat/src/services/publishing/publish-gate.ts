@@ -5,7 +5,8 @@
  * @description Who may make something public without the owner answering a request first (plan
  *   doc-mvcn6c7e4e5q, V4.2). One decision, asked by every place that can make content public: a
  *   memory record, a stored file, a workspace share open to the link, an app anyone may open, an
- *   organism, a board, a skill, a package, a knowledge package, a data package, a portfolio.
+ *   organism, a board, a skill, a package, a knowledge package, a data package, a portfolio, an action
+ *   in the public catalogue.
  *
  *   THE RULE (Jouni, 2026-10-17): a person may tell an agent to make something public, and an agent
  *   that holds the permission must then be able to do it.
@@ -25,11 +26,13 @@
  *   The kind of caller is read from its caller object (services/caller-context.ts), never from a
  *   role list here.
  * @structure publishGateDecision(config, caller) · PublishGateCaller · PublishGateDecision ·
- *   isRaiseToPublic(from, to)
+ *   isRaiseToPublic(from, to) · isRaiseToShown(from, to)
  * @usage
  *   const gate = publishGateDecision(config, callerOf(req, config.nodeId, storage));
  *   if (!gate.allowed) { ...store it at the level it had, file a request (publish-requests/ask.ts) ... }
  * @version-history
+ *   v1.1.0 — 2026-12-28 — isRaiseToShown: an organism raised to `listed` asks as one raised to public
+ *     does, and an action in the public catalogue asks too (security review portion 87).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4.2).
  */
 import type { PublishGate } from '../../config/visibility.js';
@@ -76,4 +79,13 @@ export function publishGateDecision(config: { publishGate?: PublishGate }, calle
 /** True when a change takes content to anyone from something narrower (or from nothing, on a create). */
 export function isRaiseToPublic(from: unknown, to: unknown, publicValue: unknown = 'public'): boolean {
   return to === publicValue && from !== publicValue;
+}
+
+/**
+ * The same for an organism's level: `listed` counts as well, because a listed organism is in the
+ * directory anyone reads. Where the node asks the owner, a raise to `listed` asks as a raise to
+ * `public` does (Jouni, 2026-12-28).
+ */
+export function isRaiseToShown(from: unknown, to: unknown): boolean {
+  return isRaiseToPublic(from, to) || (to === 'listed' && from !== 'listed' && from !== 'public');
 }

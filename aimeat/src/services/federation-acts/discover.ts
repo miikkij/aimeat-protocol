@@ -15,6 +15,7 @@
  * @structure DISCOVER_NODE_MS · OtherServers · discoverOnMemberNodes()
  * @usage const other = await discoverOnMemberNodes(deps, caller, { q, type, scope, limit });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — An `unreached` entry whose message the other node wrote says so (security review portion 87).
  *   v1.1.0 — 2026-12-23 — An entry's `node` is the server that answered, an address to press is this server's own,
  *     and long texts are cut (security review portion 46, F-836339cdaa).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -36,7 +37,9 @@ export interface OtherServers {
   /** Each node asked, and how many it found. */
   servers: Array<{ node: string; total: number }>;
   /** The nodes that did not answer or refused, with the reason (and, for a missing consent, the address). */
-  unreached: Array<{ node: string; code: string; message: string; allow_url?: string }>;
+  unreached: Array<{ node: string; code: string; message: string; allow_url?: string;
+    /** The other node wrote the message (ForwardRefusal). */
+    refused_there?: true }>;
 }
 
 /** Ask the person's other nodes. Null when the person has none, or when the search is a map probe. */
@@ -57,7 +60,7 @@ export async function discoverOnMemberNodes(
     if (!a.ok) {
       // The address is this server's own: forward.ts takes out what another server's refusal names (withoutPress).
       const allow = a.code === 'CONSENT_REQUIRED' ? (a.details as { allow_url?: unknown } | undefined)?.allow_url : undefined;
-      out.unreached.push({ node: a.node, code: shorten(a.code, 80), message: shorten(a.message), ...(typeof allow === 'string' ? { allow_url: allow } : {}) });
+      out.unreached.push({ node: a.node, code: shorten(a.code, 80), message: shorten(a.message), ...(typeof allow === 'string' ? { allow_url: allow } : {}), ...(a.refused_there ? { refused_there: true as const } : {}) });
       continue;
     }
     const result = (a.result ?? {}) as { entries?: unknown; total?: unknown };

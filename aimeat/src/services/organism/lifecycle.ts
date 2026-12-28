@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-28 — A shape's level stays private where the node's organism default is private, and a create
+ *     or a raise to `listed` asks the publish gate as `public` does (security review portion 87).
  *   2026-12-26 — A location has a size: each place name at most a name's length and the whole at most 1000
  *     characters, for a new or grown value (security review portion 78).
  *   2026-12-26 — A create, an update and a delete refresh the directory (services/catalogue/directory.ts), and a
@@ -123,6 +125,7 @@ import { recordPublicActivity } from '../activity/public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
+import { shapeVisibility } from '../../data/organism-shapes.js';
 import { resolveShape, applyOrganismShape, type ShapedWorkspace, type ShapedWorkspaceFailure } from './operations/shape-apply.js';
 import { getOrganismReadme, setOrganismReadme } from './operations/readme.js';
 import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './operations/privacy.js';
@@ -139,7 +142,7 @@ import { organismNamespace } from '../place/own-namespace.js';
 import { joinAppsUpdate } from './operations/app-join.js';
 import { parseAgentPolicyInput, setOrganismAgentPolicy } from '../place/agent-policy-set.js';
 import type { JoinRequestVia } from '../../storage/types/organisms-federation.js';
-import { isRaiseToPublic } from '../publishing/publish-gate.js';
+import { isRaiseToShown } from '../publishing/publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, type DoorAsk, type PublishGateInput } from '../publish-requests/door.js';
 import { organismVisibilityDefault } from '../content-defaults.js';
@@ -262,11 +265,11 @@ export interface CreateOrganismInput {
   publishGate?: PublishGateInput;
 }
 
-/** May this caller make the organism public, asked before the first write (services/publishing/publish-gate.ts). */
+/** May this caller show the organism to anyone (`public` or `listed`), asked before the first write (services/publishing/publish-gate.ts). */
 function organismPublishAsk(
   deps: OrganismDeps, gate: PublishGateInput | undefined, from: string | undefined, to: string | undefined,
 ): Extract<PublishAsk, { kind: 'ask' | 'refused' }> | null {
-  if (!gate || !isRaiseToPublic(from, to)) return null;
+  if (!gate || !isRaiseToShown(from, to)) return null;
   const ask = publishAskOf(deps, gate.caller, gate.app);
   return ask.kind === 'allowed' ? null : ask;
 }
@@ -284,19 +287,22 @@ async function organismCapRefusal(
   }));
 }
 
-/** File the request to make the organism public, once it exists at `from` (plan doc-mvcn6c7e4e5q, V4). */
+/** File the request to raise the organism to `to`, once it exists at `from` (plan doc-mvcn6c7e4e5q, V4). */
 async function fileOrganismAsk(
-  deps: OrganismDeps, gate: PublishGateInput, ask: Extract<PublishAsk, { kind: 'ask' }>, id: string, from: string, withRoster: boolean,
+  deps: OrganismDeps, gate: PublishGateInput, ask: Extract<PublishAsk, { kind: 'ask' }>, id: string,
+  { from, to }: { from: string; to: 'public' | 'listed' }, withRoster: boolean,
 ): Promise<DoorAsk> {
   const current = await deps.storage.getOrganism(id);
   if (!current) return {};
+  // `listed` is the organism in the directory anyone reads, so that is what the request says.
+  const what = to === 'listed' ? `the directory entry of the organism ${current.name}` : `the organism ${current.name}`;
   return fileAskForDoor(deps, gate, ask.requester, {
     kind: 'organism',
     // updatedAt is the organism's version: an approval of an organism edited since is outdated.
     // `member_list` asks for the member list shown to anyone too, approved with the same press.
     target: { organism_id: id, updated_at: current.updatedAt, ...(withRoster ? { member_list: 'public' } : {}) },
-    title: withRoster ? `the organism ${current.name} and its member list` : `the organism ${current.name}`, name: current.name,
-    change: { field: 'visibility', from, to: 'public' },
+    title: withRoster ? `${what} and its member list` : what, name: current.name,
+    change: { field: 'visibility', from, to },
   }, from);
 }
 
@@ -323,16 +329,18 @@ async function rosterRaise(
 const DEFAULT_ROSTER = 'authenticated';
 
 /**
- * File what a create or an update held back: the organism made public (with its member list, when
- * that was held too) as one request, or the member list alone. A request for the member list alone
- * binds the list's level, not the organism's version, so another edit does not outdate it.
+ * File what a create or an update held back: the organism raised to the level that was asked (with its
+ * member list, when that was held too) as one request, or the member list alone. A request for the
+ * member list alone binds the list's level, not the organism's version, so another edit does not
+ * outdate it.
  */
 async function fileOrganismAsks(
   deps: OrganismDeps, gate: PublishGateInput | undefined, ask: Extract<PublishAsk, { kind: 'ask' | 'refused' }> | null,
-  roster: { ok: true; ask: Extract<PublishAsk, { kind: 'ask' }> } | null, id: string, from: string, rosterFrom: string,
+  roster: { ok: true; ask: Extract<PublishAsk, { kind: 'ask' }> } | null, id: string,
+  level: { from: string; asked: unknown }, rosterFrom: string,
 ): Promise<DoorAsk> {
   if (!gate) return {};
-  if (ask?.kind === 'ask') return fileOrganismAsk(deps, gate, ask, id, from, !!roster);
+  if (ask?.kind === 'ask') return fileOrganismAsk(deps, gate, ask, id, { from: level.from, to: level.asked === 'listed' ? 'listed' : 'public' }, !!roster);
   if (!roster) return {};
   const current = await deps.storage.getOrganism(id);
   if (!current) return {};
@@ -379,18 +387,20 @@ export async function createOrganismRecord(
   // the shape's type, or the first preset, and anything longer than a label is cut to one.
   const type = typeof input.type === 'string' && input.type.trim() ? input.type.trim().slice(0, ORGANISM_TYPE_MAX) : (shape?.type ?? 'community');
   const joinPolicy = pickEnum(JOIN_POLICIES, input.joinPolicy, shape?.joinPolicy ?? 'open');
-  // No visibility named and no shape naming one: the node's starting level (plan V5.4).
-  let visibility = pickEnum(VISIBILITIES, input.visibility, shape?.visibility ?? organismVisibilityDefault(config));
+  // No visibility named: the shape's level, held to a node default of private, or the node's starting
+  // level (plan V5.4).
+  const nodeDefault = organismVisibilityDefault(config);
+  const wanted = pickEnum(VISIBILITIES, input.visibility, shape ? shapeVisibility(shape, nodeDefault) : nodeDefault);
   // The publish gate (plan doc-mvcn6c7e4e5q, V4): the default may be public, so a create that names no
   // visibility asks too. Asked by a caller the node asks the owner about, the organism and its board
   // are made private, and the request is filed once the organism exists.
   const id = uuidv4();
   // A new organism carries the default label, whose cap holds its level (plan doc-mvdipuyqraas, L3.5).
-  const capped = await organismCapRefusal(deps, input.publishGate, id, undefined, visibility);
+  const capped = await organismCapRefusal(deps, input.publishGate, id, undefined, wanted);
   if (capped) return capped;
-  const ask = organismPublishAsk(deps, input.publishGate, undefined, visibility);
+  const ask = organismPublishAsk(deps, input.publishGate, undefined, wanted);
   if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
-  if (ask) visibility = 'private';
+  const visibility = ask ? 'private' : wanted;
   // Roster privacy tier; unset = 'authenticated' (see services/organism/operations/privacy.ts).
   let memberVisibility = MEMBER_VISIBILITY_VALUES.includes(input.memberVisibility as OrganismRecord['memberVisibility'] & string)
     ? (input.memberVisibility as OrganismRecord['memberVisibility'])
@@ -485,7 +495,7 @@ export async function createOrganismRecord(
     if (made.length) emitChange('organisms');
     shaped = { workspaces: made, workspacesNotCreated: notCreated };
   }
-  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, id, visibility, DEFAULT_ROSTER);
+  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, id, { from: visibility, asked: wanted }, DEFAULT_ROSTER);
   // The detection rules written for organisms read its name and description (off the request path).
   classifyContainerAfterWrite(deps, organismTarget(id), organism.name, organism.description);
   return { ok: true, organism, ...(shaped ?? {}), ...asked };
@@ -650,7 +660,7 @@ export async function updateOrganismRecord(
   const readme = await getOrganismReadme(storage, organism.id);
   emitChange('organisms');
   notifyDirectoryChange();
-  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, organism.id, organism.visibility, memberVisibilityOf(organism));
+  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, organism.id, { from: organism.visibility, asked: input.visibility }, memberVisibilityOf(organism));
   const now = updated ?? { ...organism, ...updates };
   if (updates.name !== undefined || updates.description !== undefined) classifyContainerAfterWrite(deps, organismTarget(organism.id), now.name, now.description);
   return { ok: true, organism: now, readme, readmeSet, ...asked, ...(agentPolicy ? { agentPolicy } : {}) };

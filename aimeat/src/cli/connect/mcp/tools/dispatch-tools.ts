@@ -20,6 +20,7 @@
  * @structure registerDispatchTools(mcp, registry, registered)
  * @usage registerDispatchTools(mcp, registry, namesTheModulesRegistered)
  * @version-history
+ *   2026-12-28 — A handler's statement about who wrote the answer reaches the others' text notice (security review portion 87).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   v1.1.0 — 2026-10-06 — `response_format` is taken as the view only on a tool whose catalog entry
@@ -36,6 +37,7 @@ import { getAimeatToolDefinition } from '../../../../tool-catalog/definitions.js
 import { descriptionFor, shapeResponse, type ResponseFormat } from '../../../../tool-catalog/shape.js';
 import { zodShapeFor } from '../../../../tool-catalog/zod-shape.js';
 import { annotationsFor } from '../../../../mcp/annotations.js';
+import { withWriters, writersOf } from '../../../../mcp/others-text-writers.js';
 import { agentNameSchema, pickAgent, payloadResult } from './_registry.js';
 
 /** Register every connector tool no module registered, over its dispatch definition. Returns their names. */
@@ -66,7 +68,10 @@ export function registerDispatchTools(mcp: McpServer, registry: AgentRegistry, r
                 agentPath: encodeURIComponent(picked.agent),
             }, input);
             const view = viewParam ? response_format as ResponseFormat | undefined : undefined;
-            return payloadResult(shapeResponse(tool.name, view, resp.data ?? resp), resp);
+            const result = payloadResult(shapeResponse(tool.name, view, resp.data ?? resp), resp);
+            // What the handler states about the writers goes on beside the answer (mcp/others-text-writers.ts).
+            const writers = writersOf(resp);
+            return writers ? withWriters(result, writers) : result;
         });
         added.push(tool.name);
     }

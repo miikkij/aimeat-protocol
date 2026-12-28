@@ -1,8 +1,8 @@
 # A node for customers who do not know each other, step by step
 
 For the operator, or the operator's AI, that sets up one AIMEAT node and sells accounts on it to
-people who do not know each other. No customer sees another customer's content, or that another
-customer exists, unless a customer shares something or makes it public. The setting that does this is
+people who do not know each other. No customer sees another customer's content, or the profile of
+another customer, unless a customer shares something or makes it public. The setting that does this is
 `AIMEAT_NODE_MODE=consumer`. What it changes, setting by setting:
 [One node for many customers](../it-adoption/18-scope-and-deployment-patterns.md#one-node-for-many-customers).
 
@@ -200,6 +200,11 @@ Make two test accounts with two addresses of your own, and check each line:
 | As the second customer, open the list of boards and the contacts | nothing of the first customer. The operator may be there, because the welcome message comes from the operator |
 | As the operator: `GET /v1/admin/exposure` | what is public on the whole node, by kind. On a new node: the package of step 6 and what you published yourself |
 
+Two calls still tell a program that does not sign in whether an exact account name is in use:
+`POST /v1/ecosystem-apps/hello`, with which an outside app asks that person for a connection, and
+`POST /v1/agents/device-authorize`, with which an agent does. Both answer 404 `NO_ACCOUNT` for a name
+nobody has, and give nothing else about the person.
+
 Delete the two test accounts afterwards. Their names are not given to anybody again, so do not use a name
 a customer could want.
 
@@ -230,6 +235,16 @@ The limits every account starts with are in the same table of [the adoption pack
   restore brings back the whole node, not one customer.
 - Go through the [hardening guide](../it-adoption/09-hardening-guide.md).
 - Read the operator's texts on `/v1/privacy` and `/v1/terms`: they must name who runs this node.
+- **Check what your extensions store.** An extension's record is public when its code does not name a
+  level: `ctx.memory.set(key, value)` stores it so that anybody who knows the extension's name and the
+  key reads it without signing in. The mode does not change this. Before you offer an extension to
+  customers, read its code, or ask its author, for every write that holds a customer's data. Each of
+  them must say `ctx.memory.set(key, value, { visibility: 'private' })`. A record stored before the
+  code was corrected stays public until the extension writes it again or deletes it. The rule is in
+  [Extension memory architecture](../coding-guidelines/extension-memory-architecture.md).
+- **Decide who installs extensions.** Every customer can, and the same rule applies to what they install.
+  With `AIMEAT_EXT_INSTALL_ROLE=operator` only the operator's account does, so every extension on the
+  node is one you have checked.
 
 ## What the node does not do yet
 

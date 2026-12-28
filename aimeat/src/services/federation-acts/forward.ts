@@ -26,6 +26,8 @@
  * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
  * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
  * @version-history
+ *   2026-12-28 — A refusal the other node wrote says so (`refused_there`), so the AI that reads it is told that
+ *     the words are data (security review portion 87).
  *   2026-12-24 — An answer that comes after the account was erased, or its connection ended, writes nothing on the membership map.
  *   2026-12-24 — A connected home account's calls to the AIMEAT the computer joined run in its person's account there (home-link/home-account.ts).
  *   2026-12-23 — A receipt needs the server's ML-DSA-65 signature too once it has sent one (receipt-pq.ts; security
@@ -70,7 +72,11 @@ export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: Re
 /** Who asks: the principal at home (an agent's GAII or the person's GHII), the person, and what it may do. */
 export interface ForwardCaller { principal: string; ownerGhii: string; scopes: readonly string[] }
 
-export interface ForwardRefusal { ok: false; status: number; code: string; message: string; details?: unknown; node: string }
+export interface ForwardRefusal {
+  ok: false; status: number; code: string; message: string; details?: unknown; node: string;
+  /** The other node wrote the message, so it is text from outside for the AI that reads it (tool-catalog/others-text.ts). */
+  refused_there?: true;
+}
 export interface ForwardSuccess {
   ok: true; node: string; result: unknown; request_id: string;
   /** The morsels of the person's balance the call paced on the other server, when it could pace (phase A.2). */
@@ -95,6 +101,11 @@ export function forwardingDeps(nodeId: string): ForwardDeps | undefined {
 
 function refusal(node: string, status: number, code: string, message: string, details?: unknown): ForwardRefusal {
   return { ok: false, status, code, message, node, ...(details !== undefined ? { details } : {}) };
+}
+
+/** A refusal with the code and the message the other node answered. */
+function refusalFromThere(...args: Parameters<typeof refusal>): ForwardRefusal {
+  return { ...refusal(...args), refused_there: true };
 }
 
 /**
@@ -223,7 +234,7 @@ export async function forwardToolCall(
     // The node said the person has no member account there: it leaves the person's map.
     if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
     if (own && code === 'HOME_ACCOUNT_NOT_CONNECTED') await accountEndedThere(deps, caller.ownerGhii, node).catch(err => logger.warn('home-link: the end of the connected account could not be written', { node, error: (err as Error).message }));
-    return refusal(node, answer.status >= 400 ? answer.status : 502, code, envelope.error?.message ?? `${node} did not run the call.`);
+    return refusalFromThere(node, answer.status >= 400 ? answer.status : 502, code, envelope.error?.message ?? `${node} did not run the call.`);
   }
   const data = envelope.data;
   const receipt = receiptSchema.safeParse(data.receipt);
@@ -254,7 +265,7 @@ export async function forwardToolCall(
     const ask = own && e.code === READ_AS_OWNER_REQUIRED
       ? hiddenOwnerRecordRefusal({ key: String(input.key ?? ''), visibility: 'private' }, caller.principal, config.baseUrl) : null;
     if (ask) return refusal(node, status, ask.error, `${ask.message} ${ask.how_to_fix}`, { ...(ask.allow_url ? { allow_url: ask.allow_url } : {}), one_press: ask.one_press });
-    return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, withoutPress(e.details));
+    return refusalFromThere(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, withoutPress(e.details));
   }
   record('ok', '', receipt.data.signature, paced);
   return { ok: true, node, result: data.result, request_id: body.request_id, ...(hold > 0 ? { paced } : {}), ...(charges.length ? { money: charges } : {}) };

@@ -13,6 +13,7 @@
  * @structure PUBLISH_APPLIERS
  * @usage const applied = await PUBLISH_APPLIERS[request.kind]?.(ctx, ownerGhii, request);
  * @version-history
+ *   v1.28.0 — 2026-12-28 — An action in the public catalogue (apply-action.ts; Jouni, 2026-12-28).
  *   v1.27.0 — 2026-12-26 — An app without company:write changing a company's public facts through the
  *     memory routes, allowed by the owner (apply-company-page-write.ts).
  *   v1.26.0 — 2026-12-13 — New content for public records and files, grouped per asking agent or app
@@ -108,6 +109,7 @@ import { applyLiaApproval } from './apply-lia-approval.js';
 import { applyExtensionDecision } from './apply-extension-decision.js';
 import { applyWorkflowStep, declineWorkflowStep } from './apply-workflow-step.js';
 import { applyPublicUpdate } from './apply-public-update.js';
+import { applyActionPublish } from './apply-action.js';
 
 /** One applier per kind of content a request can make public. */
 export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
@@ -149,6 +151,7 @@ export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
   'extension-decision': applyExtensionDecision,
   'workflow-step': applyWorkflowStep,
   'public-update': applyPublicUpdate,
+  action: applyActionPublish,
 };
 
 /**

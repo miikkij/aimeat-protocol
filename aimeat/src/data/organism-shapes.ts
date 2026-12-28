@@ -15,9 +15,11 @@
  *   The names are in the three languages the node ships, so a shape creates a workspace the person
  *   reads in their own language. A shape is a start, not a rule: every space can be renamed, added
  *   or archived afterwards.
- * @structure ORGANISM_SHAPES · shapeById · shapeWorkspaceInput(shape, index, lang) · publicShapes(lang)
+ * @structure ORGANISM_SHAPES · shapeById · shapeVisibility(shape, nodeDefault) · shapeWorkspaceInput(shape, index, lang) · publicShapes(lang, nodeDefault)
  * @usage const input = shapeWorkspaceInput(shapeById('team')!, 0, 'fi');
  * @version-history
+ *   2026-12-28 — shapeVisibility: a shape's level stays private on a node whose organism default is private
+ *     (security review portion 87).
  *   2026-12-24 — The project shape sets no AI rules: its template held four kinds of act for a person
  *     that nobody had chosen (services/workspace/operations/template-policy-drop.ts clears the stored copies).
  *   2026-12-23 - Approved wording: the company shape's Finnish hint and the readme heading of current matters.
@@ -182,6 +184,15 @@ export function shapeById(id: unknown): OrganismShape | null {
     return ORGANISM_SHAPES.find(s => s.id === id) ?? null;
 }
 
+/**
+ * The level an organism of this shape starts at when nobody names one: the shape's own. On a node whose
+ * organism default is `private` the shape does not go above it, because the code default is `public` and
+ * only the operator or the node's mode sets `private` (services/content-defaults.ts organismVisibilityDefault).
+ */
+export function shapeVisibility(shape: OrganismShape, nodeDefault: OrganismShape['visibility']): OrganismShape['visibility'] {
+    return nodeDefault === 'private' ? 'private' : shape.visibility;
+}
+
 const pick = (l: L, lang: string): string => l[(['en', 'fi', 'es'].includes(lang) ? lang : 'en') as ShapeLang];
 
 /** The readme every shaped workspace starts with: what it is for, and where what is current is said. */
@@ -216,10 +227,11 @@ export function shapeWorkspaceInput(shape: OrganismShape, index: number, lang: s
     return { name, manifest, schemas, readme: readmeFor(name, purpose, lang) };
 }
 
-/** The list a page or an AI chooses from: id, label, hint and the workspaces it makes, in one language. */
-export function publicShapes(lang: string) {
+/** The list a page or an AI chooses from: id, label, hint and the workspaces it makes, in one language. The
+ *  level is the one a create call gives on a node with this organism default (shapeVisibility). */
+export function publicShapes(lang: string, nodeDefault: OrganismShape['visibility'] = 'public') {
     return ORGANISM_SHAPES.map(s => ({
-        id: s.id, type: s.type, join_policy: s.joinPolicy, visibility: s.visibility,
+        id: s.id, type: s.type, join_policy: s.joinPolicy, visibility: shapeVisibility(s, nodeDefault),
         label: pick(s.label, lang), hint: pick(s.hint, lang),
         workspaces: s.workspaces.map((_, i) => {
             const input = shapeWorkspaceInput(s, i, lang);

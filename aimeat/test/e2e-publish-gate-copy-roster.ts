@@ -12,6 +12,7 @@
  *   publish:public, the gate off, and the owner's one-press approval that makes the change.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=publish-gate-copy-roster
  * @version-history
+ *   2026-12-28 -- An agent's `listed` organism asks the owner too (Jouni, 2026-12-28; portion 87, B-6).
  *   2026-12-15 -- Rule 2b: the organism is read after the refused widening of its member list.
  *   2026-12-12 -- Initial (unit review 2026-12-10, F-05a91f4298, F-2e3968a51c, F-dd805dccdc).
  */
@@ -142,15 +143,16 @@ await test('An agent without publish:public creates a public organism with a pub
   assert(!!seen && seen.includes(alice.name), `public with its members: ${JSON.stringify(seen)}`);
 });
 
-await test('An agent without publish:public creates a listed organism with a public member list: the list alone is asked for', async () => {
+await test('An agent without publish:public creates a listed organism with a public member list: one request for both', async () => {
   const c = await call('/v1/organisms', { token: asker.token, body: { name: `Listed ${stamp}`, visibility: 'listed', member_visibility: 'public' } });
   assert(c.status === 202 && c.body.data.publish_request?.kind === 'organism', `create: ${c.status} ${JSON.stringify(c.body.error ?? c.body.data)}`);
   const o = orgOf(c.body);
-  assert(o.visibility === 'listed' && o.memberVisibility !== 'public', `the list is held back: ${JSON.stringify({ v: o.visibility, mv: o.memberVisibility })}`);
+  assert(o.visibility === 'private' && o.memberVisibility !== 'public', `both are held back: ${JSON.stringify({ v: o.visibility, mv: o.memberVisibility })}`);
   const d = await approve(c.body.data.publish_request.request_id);
   assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${JSON.stringify(d.body.error)}`);
   const after = await call(`/v1/organisms/${o.id}`, { token: alice.token });
   assert(orgOf(after.body).memberVisibility === 'public', `the list is public after the approval: ${orgOf(after.body).memberVisibility}`);
+  assert(orgOf(after.body).visibility === 'listed', `listed after the approval: ${orgOf(after.body).visibility}`);
 });
 
 await test('A member who does not run the organism, and another account, are refused 403 on its member list', async () => {

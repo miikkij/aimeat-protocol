@@ -6,6 +6,8 @@
  *   detail, update, delete, join and leave. Extracted from src/routes/organisms.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-28 — GET /v1/organisms/shapes answers `default_visibility`, and each shape's level as a create
+ *     call on this node gives it (security review portion 87).
  *   2026-12-26 — The list's member-list rule is organismsSeenBy (services/organism/operations/privacy.ts), which
  *     the page answers call too; the answer is unchanged (security review portion 73, F-924d222497).
  *   2026-12-15 — DELETE /v1/organisms/:id runs deleteOrganismOp (services/organism/operations/delete-op.ts), the
@@ -125,6 +127,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { createOrganismRecord, updateOrganismRecord, joinOrganism } from '../../services/organism/lifecycle.js';
 import { deleteOrganismOp } from '../../services/organism/operations/delete-op.js';
 import { publicShapes } from '../../data/organism-shapes.js';
+import { organismVisibilityDefault } from '../../services/content-defaults.js';
 import type { OrganismHelpers } from './shared.js';
 import { organismForManager } from '../../services/organism-read/manager.js';
 import { listedOrganisms } from '../../services/organism-read/list.js';
@@ -286,7 +289,8 @@ export function registerOrganismCrudRoutes(router: Router, config: AimeatConfig,
    * what a create call would build, and nothing of anyone's. Registered before /:id. ── */
   router.get('/v1/organisms/shapes', (req, res) => {
     const lang = typeof req.query.lang === 'string' ? req.query.lang.slice(0, 2) : 'en';
-    res.json(success(config.nodeId, { shapes: publicShapes(lang) }));
+    const nodeDefault = organismVisibilityDefault(config);
+    res.json(success(config.nodeId, { shapes: publicShapes(lang, nodeDefault), default_visibility: nodeDefault }));
   });
 
   router.get('/v1/organisms/:id', optionalAuth(), async (req, res) => {

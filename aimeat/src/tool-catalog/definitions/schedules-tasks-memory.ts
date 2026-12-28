@@ -5,6 +5,7 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-28 — aimeat_memory_read's othersText is `named`: a record can be what an incoming webhook received.
  *   2026-12-27 — aimeat_memory_write's tags state their limit.
  *   2026-12-26 — aimeat_schedule_create takes input_sources; `deliver` is for an ai schedule too.
  *   2026-12-26 — aimeat_agent_workplace_set says when a move waits for a team's lead (security review portion 80).
@@ -801,7 +802,8 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_read',
         description: 'Read one memory entry by its exact key for the calling agent. Use when you already know the key (from aimeat_memory_list or a prior write); for discovery use aimeat_memory_list, for content search use aimeat_memory_search. Returns the stored value plus visibility, tags, and version. The value may be any JSON type. response_format=concise returns only key+value.',
-        caller: 'agent', othersText: 'none',
+        // The person's own record, except one an outside program sent: the handler states that writer.
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read Memory Entry', readOnlyHint: true },
         // Memory (GET /v1/memory/:key → memory:read; POST/PUT → memory:write)

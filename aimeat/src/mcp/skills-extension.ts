@@ -27,6 +27,8 @@
  * @usage
  *   installSkillsExtension(server, { storage, config, agentGaii: verified.sub, scopes: verified.scopes });
  * @version-history
+ *   2026-12-28 — A file of another account's skill read at its skill:// address ends with the others' text
+ *     notice, where aimeat_skill_get marks the same skill (security review portion 87).
  *   2026-12-16 — A cached entry expires after the cache hint's 60 s: a file the owner hid from AI after
  *     a listing was named with its size and digest until the skill was republished (security review
  *     portion 16).
@@ -37,7 +39,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { SkillsExtension, type Skill, type SkillReadResult, type SkillSource } from '@modelcontextprotocol/server/ext/skills';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { parseGAII } from '../utils/gaii.js';
+import { ownerGhiiOf, parseGAII } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { logger } from '../utils/logger.js';
 import { resolveSkillRef, SkillAccessError, type SkillAccessor, type SkillSummary } from '../services/skills.js';
@@ -45,7 +47,11 @@ import { parseSkillRef } from '../services/skill/refs.js';
 import {
     listedSkills, parseSkillUri, skillFileUri, skillFrontmatter, skillMdUri,
 } from '../services/skill/mcp-entries.js';
+import type { ResolvedSkill } from '../services/skill/types.js';
 import { mcpSkillAccessor } from './skill-accessor.js';
+import { withSkillFileNotice } from './others-text-resources.js';
+
+type AnyFn = (...args: unknown[]) => unknown;
 
 /** Entries per `skills/list` page. */
 const PAGE_SIZE = 100;
@@ -139,6 +145,8 @@ export function installSkillsExtension(server: McpServer, deps: SkillsExtensionD
     const agentName = parseGAII(agentGaii)?.agent ?? null;
     // The word GET /v1/skills asks; reading one skill asks none, as GET /v1/skills/:name does not.
     const canList = scopeIsCovered(scopes, 'memory:read');
+    /** The skill each read address resolved to: what the others' text notice reads the writer from. */
+    const resolvedAt = new Map<string, ResolvedSkill>();
 
     const source: SkillSource = {
         async list({ cursor }) {
@@ -177,17 +185,35 @@ export function installSkillsExtension(server: McpServer, deps: SkillsExtensionD
             }
             const content = resolved.fileContents[named.path];
             if (typeof content !== 'string') return undefined;
+            resolvedAt.set(uri, resolved);
             const encoding = resolved.files.find(f => f.path === named.path)?.encoding;
             const mimeType = mimeTypeOf(named.path, encoding);
             return encoding === 'base64' ? { bytes: new Uint8Array(bytesOf(content, encoding)), mimeType } : { text: content, mimeType };
         },
     };
 
-    new SkillsExtension({
+    const extension = new SkillsExtension({
         source,
         cacheHint: CACHE_HINT,
         // A skill the SDK finds malformed (a name the spec's pattern refuses) is left out of the
         // listing with this warning; the rest of the listing is served.
         onWarning: (w) => logger.warn('mcp-skills: a skill entry was left out', { path: w.path, message: w.message }),
-    }).attach(server);
+    });
+
+    // A SkillSource answers one file and has no place for a second entry, so the notice is put on the
+    // read the SDK registers in attach(); the server registers as before once that is done.
+    const patchable = server as unknown as { registerResource: AnyFn };
+    const register = patchable.registerResource;
+    patchable.registerResource = (...args) => {
+        const read = args[args.length - 1] as AnyFn;
+        return register.call(server, ...args.slice(0, -1), async (...readArgs: unknown[]) => {
+            const result = await read(...readArgs) as { contents?: unknown[] };
+            return withSkillFileNotice(result, resolvedAt.get((readArgs[0] as URL).href), ownerGhiiOf(agentGaii));
+        });
+    };
+    try {
+        extension.attach(server);
+    } finally {
+        patchable.registerResource = register;
+    }
 }

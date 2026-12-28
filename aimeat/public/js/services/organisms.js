@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.20.0 — 2026-12-28 — getShapes() answers { shapes, defaultVisibility } (security review portion 87).
  *   v1.19.0 — 2026-12-24 — A share answer keeps the pages it names as held for their risk marks (held_items).
  *   v1.18.1 — 2026-12-23 — The overview chart's own words come from the locale files, without emoji.
  *   v1.18.0 — 2026-12-06 — createWorkspace registers through POST /v1/organisms/:id/workspaces (held by
@@ -131,10 +132,11 @@ export async function getOrganism(id) {
   return apiGet(`/v1/organisms/${encodeURIComponent(id)}`);
 }
 
-/** The starting shapes a new organism can take, named in `lang`. */
+/** The starting shapes a new organism can take, named in `lang`, and the level the node gives one that
+ *  names none ('' from a node that does not say it). */
 export async function getShapes(lang) {
   const r = await apiGet(`/v1/organisms/shapes?lang=${encodeURIComponent(lang || 'en')}`);
-  return r?.data?.shapes || [];
+  return { shapes: r?.data?.shapes || [], defaultVisibility: r?.data?.default_visibility || '' };
 }
 
 /** Create a new organism. `data.shape` and `data.lang` start it from a shape with its workspaces. */

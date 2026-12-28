@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-28 — aimeat_organism_create and aimeat_organism_update say that listed asks the publish gate as
+ *     public does, and what the default level is (security review portion 87).
  *   2026-12-28 — aimeat_organism_member_add says that a direct add is no acceptance of messages where the
  *     message limits are on (security review portion 85, D-1).
  *   2026-12-26 — aimeat_organism_update says an organism has at most 50 interests.
@@ -666,7 +668,7 @@ export const organismsWorkspacesAppsTools = [
     ...workspaceMemberChangeTools,
     {
         name: 'aimeat_organism_create',
-        description: 'Create a new ORGANISM (a shared, governed container for people + agents): one place every AI the person connects and every person they invite reads and writes. You become its creator/admin/member, and it gets a discussion board. Give a `shape` to start it with ready workspaces (own-work, team, company, family, club, project; GET /v1/organisms/shapes lists what each makes), or add workspaces afterwards with aimeat_workspace_create. With a shape the answer lists `workspaces` (made, each with its ws id, kind, name and spaces: use that workspace, do not make another for the same purpose) and `workspaces_not_created` (each with its reason); create a missing one with aimeat_workspace_create. When the organism is for a package or an app that makes its own workspace, give no shape: the shape\'s workspace would stay beside it unused. Use this to bootstrap a collaboration space from scratch. When the node asks the owner before making something public, a public organism (the default) is created private and the answer has publish_request: tell the owner what waits and give them its approve_url.',
+        description: 'Create a new ORGANISM (a shared, governed container for people + agents): one place every AI the person connects and every person they invite reads and writes. You become its creator/admin/member, and it gets a discussion board. Give a `shape` to start it with ready workspaces (own-work, team, company, family, club, project; GET /v1/organisms/shapes lists what each makes), or add workspaces afterwards with aimeat_workspace_create. With a shape the answer lists `workspaces` (made, each with its ws id, kind, name and spaces: use that workspace, do not make another for the same purpose) and `workspaces_not_created` (each with its reason); create a missing one with aimeat_workspace_create. When the organism is for a package or an app that makes its own workspace, give no shape: the shape\'s workspace would stay beside it unused. Use this to bootstrap a collaboration space from scratch. When the node asks the owner before making something public, a public or listed organism is created private and the answer has publish_request: tell the owner what waits and give them its approve_url.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Organism', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -677,7 +679,7 @@ export const organismsWorkspacesAppsTools = [
             description: { type: 'string', description: 'What this organism is for.' },
             type: { type: 'string', description: 'community | team | club | cooperative | project | company | family (default community, or the shape\'s).' },
             join_policy: { type: 'string', description: 'open | approval_required | invite_only (default open, or the shape\'s).' },
-            visibility: { type: 'string', description: 'public | listed | private (default public, or the shape\'s).' },
+            visibility: { type: 'string', description: 'public | listed | private (default: the node\'s, public unless its operator set another, or the shape\'s; private where the node\'s default is private).' },
             shape: { type: 'string', description: 'A starting shape that also creates its workspaces: own-work | team | company | family | club | project.' },
             lang: { type: 'string', description: 'Language of the shape\'s workspace names and readme: en | fi | es.' },
             // The fields below are the ones POST /v1/organisms takes on organism:write (structure
@@ -688,7 +690,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_organism_update',
-        description: 'Update an ORGANISM in place (creator/admin only): its name, description (the short tagline), interests, join policy, visibility, and/or its free-form README — a markdown body (mermaid diagrams + aimeat-memory live-data blocks allowed) shown at the top of the organism home that explains what the organism is about and is kept up to date. The README is distinct from both the short description and the deterministic structure overview/mindmap. Pass only the fields you want to change. When the node asks the owner before making something public, visibility public keeps the level it had, the other fields change, and the answer has publish_request: tell the owner what waits and give them its approve_url.',
+        description: 'Update an ORGANISM in place (creator/admin only): its name, description (the short tagline), interests, join policy, visibility, and/or its free-form README — a markdown body (mermaid diagrams + aimeat-memory live-data blocks allowed) shown at the top of the organism home that explains what the organism is about and is kept up to date. The README is distinct from both the short description and the deterministic structure overview/mindmap. Pass only the fields you want to change. When the node asks the owner before making something public, a raise to public or listed keeps the level it had, the other fields change, and the answer has publish_request: tell the owner what waits and give them its approve_url.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Update Organism', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

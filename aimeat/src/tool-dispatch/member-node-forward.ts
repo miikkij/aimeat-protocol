@@ -12,7 +12,11 @@
  *   decides everything.
  * @structure withMemberNodeForwarding(tool)
  * @usage CONNECT_CLI_TOOLS = [...].map(withMemberNodeForwarding)
+ *
+ *   An answer another node composed states a writer from outside (mcp/others-text-writers.ts), so the
+ *   connector MCP marks it as data. The CLI prints the envelope as it came.
  * @version-history
+ *   2026-12-28 — The answer another node composed states a writer from outside (security review portion 87).
  *   2026-12-24 — The notes and message tools of a connected home account take `node` too.
  *   v1.1.0 — 2026-12-15 — A call with an `organism_id` and no `node` asks the route, which picks the node from
  *     the membership map as the node MCP does. The CLI answered NOT_FOUND for an organism on the person's
@@ -22,7 +26,16 @@
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import { isForwardedTool } from '../tool-catalog/member-node.js';
+import { withOutsideWriter, wroteAnything } from '../mcp/others-text-writers.js';
+import type { ApiResponse } from './api-client.js';
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
+
+/** The route's answer, stated as from outside when another node composed it: its result, or its own refusal. */
+function fromThatNode(answer: ApiResponse): ApiResponse {
+    const told = answer.data as { forwarded?: unknown } | undefined;
+    const refusedThere = (answer.error?.details as { refused_there?: unknown } | undefined)?.refused_there === true;
+    return withOutsideWriter(answer, answer.ok ? told?.forwarded === true : refusedThere);
+}
 
 export function withMemberNodeForwarding(tool: ConnectCliToolDefinition): ConnectCliToolDefinition {
     if (!isForwardedTool(tool.name)) return tool;
@@ -31,19 +44,19 @@ export function withMemberNodeForwarding(tool: ConnectCliToolDefinition): Connec
         handler: async (ctx, input) => {
             const { node, ...rest } = (input ?? {}) as Record<string, unknown>;
             if (typeof node === 'string' && node.trim()) {
-                return ctx.client.post('/v1/federation/forward', { node: node.trim(), tool: tool.name, input: rest });
+                return fromThatNode(await ctx.client.post('/v1/federation/forward', { node: node.trim(), tool: tool.name, input: rest }));
             }
             const discover = tool.name === 'aimeat_discover';
             if (!discover && !(typeof rest.organism_id === 'string' && rest.organism_id)) return tool.handler(ctx, rest as typeof input);
             const asked = await ctx.client.post('/v1/federation/forward', { tool: tool.name, input: rest });
             const told = asked.data as { forwarded?: unknown; other_servers?: unknown } | undefined;
             const stayed = asked.ok ? told?.forwarded === false : asked.error?.code === 'VALIDATION_ERROR';
-            if (!stayed) return asked;
+            if (!stayed) return fromThatNode(asked);
             const local = await tool.handler(ctx, rest as typeof input);
             // aimeat_discover: the other nodes' findings beside this node's, as the node MCP answers them.
             const data = local.data;
             if (!discover || !asked.ok || told?.other_servers === undefined || !local.ok || !data || typeof data !== 'object' || Array.isArray(data)) return local;
-            return { ...local, data: { ...(data as Record<string, unknown>), other_servers: told.other_servers } };
+            return withOutsideWriter({ ...local, data: { ...(data as Record<string, unknown>), other_servers: told.other_servers } }, wroteAnything(told.other_servers));
         },
     };
 }

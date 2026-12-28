@@ -235,7 +235,7 @@
       "digest": "sha256:520b6fe440bb06737c558f75"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat-desktop/src-tauri/src/claude_desktop.rs",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -260,7 +260,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:1c79e370e4c53f567b3b0669"
+      "digest": "sha256:dcc02d987ce4f84b17d18ff8"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-27",
@@ -630,7 +630,7 @@
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "a41d02fe3240f819",
-      "aimeat/src/services/app/organism-binding/service.ts": "14b91a6c7a06790c",
+      "aimeat/src/services/app/organism-binding/service.ts": "f99466b8a5d6e4bb",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {
