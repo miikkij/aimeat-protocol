@@ -24,6 +24,8 @@
  * @structure MscRefusal · mscRolesStatus · linkMscService · unlinkMscService · grantMscRole · revokeMscRole
  * @usage const out = await grantMscRole({ storage, config }, { caller, appId, service, role, subject });
  * @version-history
+ *   2026-12-28 — A role for a hidden agent of somebody outside the app answers as for a missing agent (security
+ *     review portion 87).
  *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has.
  *   2026-12-25 — A link takes an extension stored as `<owner>/<name>`, by that name or by its plain one.
  *   2026-12-20 — A grant asks for the link again on the record it writes, and drops a lapsed grant by
@@ -42,6 +44,7 @@ import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
 import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../../app-rights/organism-gate.js';
+import { knownAgent } from '../../known/agent.js';
 import { storedGroupIds } from '../../organism-groups/groups.js';
 import {
   readMscRoles, updateMscRoles, grantKey, MSC_SERVICE_RE, MSC_ROLE_RE, MSC_SERVICES_MAX, MSC_GRANTS_MAX,
@@ -214,19 +217,24 @@ function subjectOf(input: SubjectInput, nodeId: string): { kind: MscSubjectKind;
   return { kind, id: raw };
 }
 
-/** Whether the subject may hold a role of this app now; null when it may, else the refusal. */
-async function subjectRefusal(deps: Deps, people: AppPeople, s: { kind: MscSubjectKind; id: string }): Promise<MscRefusal | null> {
+/**
+ * Whether the subject may hold a role of this app now; null when it may, else the refusal. An agent that is
+ * refused and is hidden from the caller's account answers as one that is not there (services/known/agent.ts).
+ */
+async function subjectRefusal(deps: Deps, people: AppPeople, s: { kind: MscSubjectKind; id: string }, asker: string): Promise<MscRefusal | null> {
   if (s.kind === 'group') {
     if (!people.organism) return refuse(400, 'NO_ORGANISM', 'The app belongs to no organism, so it has no groups to give roles to.');
     return (await storedGroupIds(deps.storage, people.organism.id)).has(s.id) ? null : refuse(404, 'GROUP_NOT_FOUND', `The organism has no group ${s.id}.`);
   }
   let account = s.id;
+  const noAgent = (): MscRefusal => refuse(404, 'AGENT_NOT_FOUND', `No agent ${s.id} on this node.`);
   if (s.kind === 'agent') {
-    if (!(await deps.storage.getAgent(s.id))) return refuse(404, 'AGENT_NOT_FOUND', `No agent ${s.id} on this node.`);
+    if (!(await deps.storage.getAgent(s.id))) return noAgent();
     account = localAccountOf(s.id) ?? '';
   }
   const standing = await personStanding(deps.storage, people, account);
   if (standing.stands) return null;
+  if (s.kind === 'agent' && !(await knownAgent(deps, asker, s.id))) return noAgent();
   return people.organism
     ? refuse(400, 'NOT_A_MEMBER', `${account} is not an active member of the organism ${people.organism.name || people.organism.id}.`)
     : refuse(400, 'NOT_THE_OWNER', 'The app belongs to no organism, so only its owner and the owner\'s agents hold its roles.');
@@ -259,7 +267,7 @@ export async function grantMscRole(deps: Deps, ask: GrantAsk) {
     const there = Object.keys(cat.catalogue.roles);
     return refuse(400, 'UNKNOWN_ROLE', `The service ${g.service} declares no role ${g.role}. Its roles: ${there.length ? there.join(', ') : 'none'}.`);
   }
-  const no = await subjectRefusal(deps, g.people, g.subject);
+  const no = await subjectRefusal(deps, g.people, g.subject, ask.caller.owner);
   if (no) return no;
   const lapsed = await lapsedKeys(deps, g.people, g.rec);
   const grant: MscRoleGrant = { service: g.service, role: g.role, subject: g.subject, by: ask.caller.principal, at: new Date().toISOString() };

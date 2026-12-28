@@ -49,6 +49,8 @@
  *   const t = workspaceTarget(orgId, ws);                       // a workspace's label address
  *   for (const c of containersOf(memoryTarget(owner, key))) …   // the floors a record sits under
  * @version-history
+ *   2026-12-28 — A missing board and somebody else's private board answer in one sentence (security review
+ *     portion 87).
  *   v1.0.1 — 2026-12-22 — A row's workspace is read from its address by row-address.ts.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L1.1, L1.2, L1.4).
  */
@@ -176,11 +178,14 @@ export function containerTargetOf(actor: LabelActor, kind: ContainerKind, input:
   }
 }
 
+/** The sentence a missing board and somebody else's private board share. */
+const NO_SUCH_BOARD = 'No such board, or it is not yours.';
+
 /** A board target named before its board was read gets its owner's scope; 404 for no such board. */
 export async function resolveContainer(storage: Pick<Storage, 'getBoard'>, t: ContentLabelTarget): Promise<ContentLabelTarget> {
   if (t.kind !== 'board' || t.scope) return t;
   const board = await storage.getBoard(t.key);
-  if (!board) throw new ClassificationError('NOT_FOUND', 404, 'No such board.');
+  if (!board) throw new ClassificationError('NOT_FOUND', 404, NO_SUCH_BOARD);
   return boardTarget(board);
 }
 
@@ -219,7 +224,7 @@ async function assertBoardContainer(deps: ClassificationDeps, actor: LabelActor,
   if (board && (board.visibility === 'public' || board.visibility === 'system')) {
     throw new ClassificationError('NOT_ALLOWED', 403, "Only the board's owner sets or reads its classification, in person or through their agent or app.");
   }
-  throw new ClassificationError('NOT_FOUND', 404, 'No such board, or it is not yours.');
+  throw new ClassificationError('NOT_FOUND', 404, NO_SUCH_BOARD);
 }
 
 /**

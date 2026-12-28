@@ -15,9 +15,11 @@
  *
  *   signInGateRefused() is the same decision for GET /v1/apps/:owner/:filename (routes/apps/read.ts),
  *   which also takes a grant this route handed out, so the apex inline address works the same way.
- * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
+ * @structure signInGateRefused() · appReaderOf() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-28 — screenshotFollowsAccess and screenshotFollowsSignIn moved unchanged to
+ *     services/app-access/access.ts (security review portion 87).
  *   2026-12-28 — POST .../open answers a member of the organism an app of a closed account is opened to
  *     (security review portion 85, C-4).
  *   2026-12-28 — POST .../open answers a licence holder of a closed account's app with its address and a grant
@@ -60,7 +62,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
-import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from '../../services/app-access/access.js';
+import { mayOpenApp, screenshotFollowsAccess, screenshotFollowsSignIn } from '../../services/app-access/access.js';
 import { hiddenFromMember, hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app-access/read-gate.js';
 import { knowsApp } from '../../services/app-rights/stranger-gate.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
@@ -127,25 +129,8 @@ export function appReaderOf(
   };
 }
 
-/** The app fields the screenshot decisions read; a listing row (AppSummaryRecord) carries them. */
+/** The app fields listedScreenshotUrl reads; a listing row (AppSummaryRecord) carries them. */
 type ListedApp = Pick<AppRecord, 'access' | 'manifest' | 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'operatorHidden'>>;
-
-/** Whether the app's sign-in decides who sees its screenshot: it needs one, and its owner did not show the
- *  screenshot to everyone. The screenshot of an app only its owner opens is the owner's, whatever that choice says. */
-function screenshotFollowsSignIn(config: AimeatConfig, app: ListedApp): boolean {
-  return appIsOwnerOnly(app) || (appNeedsSignIn(config, app) && app.manifest?.screenshotPublic !== true);
-}
-
-/**
- * Whether the screenshot of `app` follows who may open it: the operator hid the app, or the app needs
- * a sign-in (its own setting or the node's) and its owner has not chosen to show the screenshot to
- * everyone. An app anyone may open answers false, so its screenshot stays public (secaudit2026oct31w2
- * round 10, W2-12). A hidden app's screenshot is a picture of what the operator took down, so it goes
- * only where the app itself goes: its owner and the operator (security review portion 22, C1).
- */
-export function screenshotFollowsAccess(config: AimeatConfig, app: ListedApp): boolean {
-  return !!app.operatorHidden || screenshotFollowsSignIn(config, app);
-}
 
 /**
  * The gate of GET /v1/apps/:owner/:filename/screenshot. Answers true when it has already answered the

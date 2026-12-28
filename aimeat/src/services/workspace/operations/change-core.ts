@@ -19,6 +19,7 @@
  *   already says (services/place/namespace-access.ts).
  * @structure
  *   - ChangeCaller, ChangeDeps, ChangeRefusal, refusal(), isRefusal()
+ *   - ORGANISM_ID_UNKNOWN, organismHiddenFrom() — whether the organism answers this caller as a missing one
  *   - workspaceStanding() — the caller's place in one workspace, and the workspace's rule
  *   - refuseUnlessMayChange() — manager or contributor, or the refusal that says how to become one
  *   - validateSpaceRequest() — the spaces and schemas a caller sent, checked
@@ -30,6 +31,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-28 — organismHiddenFrom: a private organism answers a caller with no relation to it as a missing
+ *     one, here and in space-extensions.ts and suggestions.ts (security review portion 87).
  *   2026-12-26 — applySpaces asks whether the organism has room for the locks before it writes (413
  *     QUOTA_EXCEEDED; services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — applySpaces locks a schema through storeSpaceLocks: the holder is the one the workspace
@@ -82,6 +85,7 @@ import { storeSpaceLocks } from '../internal/space-locks.js';
 import { lockRoom, organismLockRefusal } from '../../place/lock-room.js';
 import { lockBytes, lockRowKey } from '../../../storage/schema-lock-size.js';
 import { attachedAsParticipant } from '../../place/agent-access.js';
+import { knownOrganism } from '../../place/known-to.js';
 import { fenceChangeRefusal } from '../../place/fenced-space.js';
 import { workspaceHolder } from '../../place/own-namespace.js';
 import { agentPolicyChangeHold } from '../../place/agent-policy-set.js';
@@ -128,6 +132,19 @@ export interface WorkspaceStanding {
     rule: MemberChangeRule;
 }
 
+/** The sentence of an organism that is not there, and of a private one the caller has no relation to. */
+export const ORGANISM_ID_UNKNOWN = 'Organism not found. Check the id with aimeat_organism_list.';
+
+/**
+ * Must this caller meet the organism as a missing one? An active member is answered without a further
+ * read; for anybody else services/place/known-to.ts decides.
+ */
+export async function organismHiddenFrom(
+    storage: Storage, orgId: string, caller: Pick<ChangeCaller, 'principal' | 'owner'>, membership: { status: string } | null | undefined,
+): Promise<boolean> {
+    return membership?.status !== 'active' && !(await knownOrganism(storage, orgId, { principal: caller.principal, owner: caller.owner }));
+}
+
 /**
  * Where the caller stands in one workspace. Refuses what no member change could get past: an
  * organism that is not there, a caller who is not an active member (or is an agent attached to the
@@ -140,8 +157,8 @@ export async function workspaceStanding(
 ): Promise<WorkspaceStanding | ChangeRefusal> {
     const { storage, config } = deps;
     const organism = await storage.getOrganism(orgId);
-    if (!organism) return refusal(404, 'NOT_FOUND', 'Organism not found. Check the id with aimeat_organism_list.');
     const membership = caller.owner ? await storage.getMembership(orgId, caller.owner) : null;
+    if (!organism || await organismHiddenFrom(storage, orgId, caller, membership)) return refusal(404, 'NOT_FOUND', ORGANISM_ID_UNKNOWN);
     // An attached agent of an active member acts with the member's rights (attachedAsParticipant).
     if (attachedAsParticipant(organism, caller.principal, membership)) {
         return refusal(403, 'ACCESS_DENIED', 'This agent is attached to the organism, but its owner is not an active member, so it works in the organism\'s shared area and does not change a workspace. Its owner joins the organism first; then the change is made as that member.');

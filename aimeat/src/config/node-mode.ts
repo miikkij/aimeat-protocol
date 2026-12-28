@@ -29,6 +29,7 @@
  *   applyNodeMode(process.env);                        // in loadConfig, after applyStartSettings
  *   for (const c of nodeModeConflicts(config)) logger.warn(c);
  * @version-history
+ *   2026-12-28 — Consumer: AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS (security review portion 87; Jouni, 2026-12-28).
  *   2026-12-27 — Consumer: AIMEAT_HIDE_CLOSED_CONTENT, AIMEAT_REPORTER_MIN_AGE_DAYS, AIMEAT_BINDING_DECISIONS
  *     and AIMEAT_PUBLIC_REPORTS (phase 5).
  *   2026-12-27 — Consumer: the limits of one account, AIMEAT_MESSAGES_NEW_PEOPLE_PER_DAY,
@@ -60,6 +61,7 @@ const CONSUMER: readonly ModeDefault[] = [
   { variable: 'AIMEAT_PRESENCE_DEFAULT', key: 'presenceDefault', value: 'contacts', lost: 'a stranger sees when a person is online, unless the person hides it' },
   { variable: 'AIMEAT_DEFAULT_AGENT_LISTED', key: 'defaultAgentListed', value: false, lost: 'a new agent is in the public list of agents' },
   { variable: 'AIMEAT_HIDE_UNLISTED_AGENTS', key: 'hideUnlistedAgents', value: true, lost: 'an agent that is in no list still answers a stranger who has its address' },
+  { variable: 'AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS', key: 'hideAccountsFromStrangers', value: true, lost: 'anyone can check whether a person has an account here, and read the name on it' },
   // Where new content starts.
   { variable: 'AIMEAT_DEFAULT_APP_UPLOAD_VISIBILITY', key: 'defaultAppUploadVisibility', value: 'private', lost: 'a file an app uploads is public without the person choosing it' },
   { variable: 'AIMEAT_DEFAULT_BOARD_VISIBILITY', key: 'defaultBoardVisibility', value: 'private', lost: 'a new board is public without the person choosing it' },

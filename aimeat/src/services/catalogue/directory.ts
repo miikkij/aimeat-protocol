@@ -13,6 +13,8 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-28 — isActiveFederationConsent is exported: services/known/account.ts asks whether a person is in the
+ *     directory (security review portion 87).
  *   2026-12-28 — An organism's row holds its owners: it is out of the answers when all of them are closed
  *     (security review portion 85, C-3).
  *   2026-12-27 — No search and no count shows a closed account, or its organisms; the index keeps the row, so it
@@ -152,7 +154,7 @@ function buildDirectorySemantic(entry: {
  * expiry. The expiry is read here as well as the status, because a row is marked `expired` only when
  * the background job next runs (services/consent/consent.ts expireConsents).
  */
-function isActiveFederationConsent(c: { scope: string; status: string; expires?: string | null }): boolean {
+export function isActiveFederationConsent(c: { scope: string; status: string; expires?: string | null }): boolean {
   return c.scope === 'federation' && c.status === 'active' && (!c.expires || new Date(c.expires) > new Date());
 }
 

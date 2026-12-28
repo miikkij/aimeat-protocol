@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-28 — screenshotFollowsAccess comes from services/app-access/access.ts (security review portion 87).
  *   2026-12-28 — The members of the organism an app is opened to open it while its owner's account is closed
  *     (security review portion 85, C-4).
  *   2026-12-28 — The redirect to the app's address carries a grant for the app of a closed account whatever its
@@ -227,8 +228,8 @@ import { isOperatorCaller, operatorOverride } from '../../services/operator/over
 import { callerOf } from '../../middleware/caller.js';
 import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { appIsPaced, appToll } from '../../services/app-record/pacing.js';
-import { appIsOwnerOnly, appNeedsSignIn } from '../../services/app-access/access.js';
-import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
+import { appIsOwnerOnly, appNeedsSignIn, screenshotFollowsAccess } from '../../services/app-access/access.js';
+import { signInGateRefused, screenshotGateRefused, appReaderOf } from './open.js';
 import { hiddenFromMember, mayPassAppCode } from '../../services/app-access/read-gate.js';
 import { keptFromStranger } from '../../services/app-rights/stranger-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';

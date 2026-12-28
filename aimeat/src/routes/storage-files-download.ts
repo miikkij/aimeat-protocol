@@ -9,6 +9,8 @@
  * @structure storageDownloadRouter(config, storage, { readerFor, markProvenance })
  * @usage router.use(storageDownloadRouter(config, storage, { readerFor, markProvenance }));
  * @version-history
+ *   v1.2.0 — 2026-12-28 — So does an address anybody could make of an app's picture, while the app does not
+ *     open for everybody (security review portion 87).
  *   v1.1.0 — 2026-12-27 — An address made from a public file ends while the owner's account is closed (consumer accounts phase 5).
  *   v1.0.0 — 2026-11-01 — Extracted from routes/storage-files.ts (max-file-lines; plan doc-mvwxcas3dom3, D0.4).
  */
@@ -19,7 +21,7 @@ import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { error } from '../middleware/envelope.js';
 import { serveStoredFile, type StoredFileReader } from '../utils/http-range.js';
 import { verifyDownloadToken, DownloadTokenError, servesFileVersion } from '../services/stored-files/download-token.js';
-import { readTierOf } from '../services/stored-files/withheld-file.js';
+import { readTierOf, visibilityNow } from '../services/stored-files/withheld-file.js';
 import type { ServedProvenance } from '../services/ai/provenance-marks.js';
 
 /** What the download route takes from storageFilesRouter: the byte reader and the provenance marks. */
@@ -55,7 +57,9 @@ export function storageDownloadRouter(config: AimeatConfig, storage: Storage, de
         // holder was allowed to read, so it answers as absent, the same answer as a deleted file.
         // So does a public file whose owner's account is closed, to a holder who had no other right to it
         // (services/stored-files/withheld-file.ts); a co-member's or a contract holder's address goes on.
-        const hidden = !!file && verified.open && readTierOf(verified.sub, verified.key, file.visibility, null) !== file.visibility;
+        // A picture of an app that does not open for everybody any more is hidden from such a holder too.
+        const hidden = !!file && verified.open
+            && readTierOf(verified.sub, verified.key, (await visibilityNow({ storage, config }, verified.sub, verified.key, file.visibility, null)).visibility, null) !== file.visibility;
         if (!file || hidden || !servesFileVersion(verified, file)) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND',
                 'File not found, or it was replaced after this download URL was made. Ask for a new download URL.'));

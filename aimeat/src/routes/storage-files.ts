@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-28 -- GET /v1/pub answers an app's icon and screenshot as the app's own endpoints decide who sees
+ *     them, and to whom the app does not open for as a missing file (security review portion 87).
  *   2026-12-28 -- GET /v1/pub gives a closed account's file that an organism shows to the members who may
  *     read the place (security review portion 85, B-4).
  *   2026-12-27 -- GET /v1/pub answers a closed account's public and members files, and a decided app's
@@ -258,7 +260,7 @@ import { storageFilesListRouter, storePlaceOf } from './storage-files-list.js';
 import { storageDeleteRouter } from './storage-files-delete.js';
 import { partyPubReader } from './pub-party-read.js';
 import { riskForRead, fileRiskItem, heldFromReader } from '../services/content/risk-read.js';
-import { fileDecided, guardTierOf, readTierOf } from '../services/stored-files/withheld-file.js';
+import { fileDecided, guardTierOf, readTierOf, visibilityNow } from '../services/stored-files/withheld-file.js';
 
 export function storageFilesRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -665,7 +667,10 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         const account = signedIn && !isForeignPrincipal(req.auth) ? req.auth!.owner : null;
         // One file of an open package may be decided against by itself; a contract or a share still reads it.
         if (pkg.kind === 'open' && !byRight && fileDecided(gaii, key, file.visibility, account)) { absent(); return; }
-        const tier = pkg.kind === 'open' ? file.visibility : readTierOf(gaii, key, file.visibility, account);
+        // A picture of an app that does not open for this caller is a private file to them. For whom it does
+        // open the answer stays out of shared caches (`limited`).
+        const { visibility: now, limited } = await visibilityNow({ storage, config }, gaii, key, file.visibility, account ? req.auth! : null);
+        const tier = pkg.kind === 'open' ? file.visibility : readTierOf(gaii, key, now, account);
         const withheld = tier !== file.visibility;
         if (pkg.kind === 'open' && file.visibility !== 'public') {
             if (await hiddenFromCaller()) { absent(); return; }
@@ -697,7 +702,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // A caller with no credential gets the handle the owner's GAII would: it lives the owner's
             // hour, as it always has. The handle names the file version it was minted for, so a later
             // private re-upload under the key is not served through it whatever its TTL.
-            if (handleMode) { await sendHandle(partySub ?? (req.auth?.sub ? viewer : gaii), prov, !byRight); return; }
+            if (handleMode) { await sendHandle(partySub ?? (req.auth?.sub ? viewer : gaii), prov, !byRight && !limited); return; }
             // A public file is world-readable by definition, and for a long time only by <img>: a
             // script that fetched the same bytes got no Access-Control-Allow-Origin and was blocked.
             // The global CORS middleware resolves allowed origins from the CALLER's identity, and a
@@ -711,8 +716,11 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // cross-origin reader that gets its bytes but not its error is worse off than one that
             // gets neither. `Access-Control-Expose-Headers` is what makes `Content-Range` readable
             // from a browser at all — without it a fetch() sees the 206 and none of its geometry.
-            res.setHeader('Access-Control-Allow-Origin', '*');
-            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            // A picture that is not everybody's (`limited`) keeps the credentialed policy and a private cache.
+            if (!limited) {
+                res.setHeader('Access-Control-Allow-Origin', '*');
+                res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            }
             // ETag and Last-Modified are exposed so a script can revalidate or compare what it holds,
             // and AI-Disclosure and Link so a page that plays a public speech clip can read its label.
             res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length, ETag, Last-Modified, AI-Disclosure, Link');
@@ -720,7 +728,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // that lets a browser revalidate with a 304 once it runs out. A re-upload inside that
             // window is reached through the versioned address the upload answer hands out, since
             // the query is ignored here and `?v=` is a different cache entry.
-            res.setHeader('Cache-Control', 'public, max-age=300');
+            res.setHeader('Cache-Control', `${limited ? 'private' : 'public'}, max-age=300`);
             // THE DOOR A DATA PACKAGE IS READ THROUGH, and until now the only one with no range
             // support at all: every partial request came back 200 with the whole file, so a reader
             // asking for eight bytes downloaded everything and was told it had succeeded.
@@ -778,7 +786,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             ownerGaii: gaii,
             accessorGaii,
             resourceKey: `storage:${key}`,
-            visibility: withheld ? guardTierOf(gaii, key, file.visibility, account) : tier,
+            visibility: withheld ? guardTierOf(gaii, key, now, account) : tier,
             ...(withheld ? { noAudit: true } : {}),
             groupId: file.groupId,
             workspaceRef: file.workspaceRef,

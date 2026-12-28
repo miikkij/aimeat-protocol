@@ -46,6 +46,8 @@
  *   const r = await nameSpaceExtensions({ storage, config }, caller, { orgId, ws, space, add });
  *   if (isRefusal(r)) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   2026-12-28 — A private organism answers a caller with no relation to it as a missing one (security review
+ *     portion 87).
  *   2026-12-24 — An agent's change asks the agent policy first, as every other change of structure does.
  *   2026-12-13 — The manifest is written on the version read, and read again when another change landed
  *     first, so a manifest change made meanwhile is kept (security audit 2026-12-13, F-5673bcb5ad).
@@ -64,7 +66,8 @@ import { writeWorkspaceMetaRecord, WorkspaceMetaError } from '../meta.js';
 import { findWorkspaceRegistration, readWorkspaceMetaRecord, isMemoryBackedSpace, isRowBackedSpace } from '../../place/meta-read.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
 import { callerIsFenced, extensionMarker, fenceOf, DIRECT_WRITE_SCOPE } from '../../place/fenced-space.js';
-import { refusal, type ChangeDeps, type ChangeRefusal } from './change-core.js';
+import { ORGANISM_NOT_FOUND } from '../../place/known-to.js';
+import { organismHiddenFrom, refusal, type ChangeDeps, type ChangeRefusal } from './change-core.js';
 import { agentPolicyChangeHold } from '../../place/agent-policy-set.js';
 
 /** How many entries one call adds. A space names a handful of extensions, never a catalogue. */
@@ -132,8 +135,8 @@ export async function nameSpaceExtensions(
 
     // 2 and 3. The organism, the membership, the workspace, and creator-or-admin.
     const organism = await storage.getOrganism(orgId);
-    if (!organism) return refusal(404, 'NOT_FOUND', 'Organism not found');
     const membership = caller.owner ? await storage.getMembership(orgId, caller.owner) : null;
+    if (!organism || await organismHiddenFrom(storage, orgId, caller, membership)) return refusal(404, 'NOT_FOUND', ORGANISM_NOT_FOUND);
     if (!membership || membership.status !== 'active') {
         return refusal(403, 'ACCESS_DENIED', 'Not an active member of this organism');
     }

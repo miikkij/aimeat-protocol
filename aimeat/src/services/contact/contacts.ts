@@ -26,6 +26,8 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-28 — With visibility.hide_accounts_from_strangers on, the list shows no name of an account hidden from
+ *     the person whose list it is (security review portion 87).
  *   2026-12-27 — promoteContactsForVerifiedEmail, ResolveOwnerByEmailResult,
  *     resolveOwnerByVerifiedEmail moved to contact-record/verified-email.ts (folder boundaries).
  *   2026-12-26 — An edit of a person that is over a limit of the card answers that refusal (security review portion 78).
@@ -89,6 +91,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ContactConsentRecord } from '../../storage/interface.js';
 import type { OutboundContactRecord, OutboundContactLink } from '../../models/outbound-schemas.js';
 import { conversationIdFor } from '../../utils/messaging.js';
+import { accountHiddenFrom, type HideAccountsConfig } from '../known/account.js';
 import { agentAddressHidden } from '../known/agent.js';
 import { emitChange } from '../event-bus.js';
 import { inviteEmailHash } from '../invitations.js';
@@ -236,7 +239,7 @@ function ownerOf(id: string): string | null {
  * so the list showed a raw `bot#alice@node` where a name was meant to be. Each kind has its own
  * record with its own `displayName` — the lookup just has to ask the right one.
  */
-async function resolveDisplayNames(storage: Storage, ids: string[]): Promise<Map<string, string>> {
+async function resolveDisplayNames(storage: Storage, ids: string[], reader?: { ghii: string; config: HideAccountsConfig }): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const unique = [...new Set(ids)];
   await Promise.all(unique.map(async (id) => {
@@ -244,7 +247,9 @@ async function resolveDisplayNames(storage: Storage, ids: string[]): Promise<Map
       const kind = identityKind(id);
       if (kind === 'ghii') {
         const rec = await storage.getGHII(id);
-        if (rec?.displayName) out.set(id, rec.displayName);
+        // A saved address is no relation: an account hidden from this reader gives its name no more than
+        // GET /v1/ghii/:ghii does (services/known/account.ts).
+        if (rec?.displayName && !(reader && await accountHiddenFrom(storage, reader.config, id, { principal: reader.ghii }))) out.set(id, rec.displayName);
       } else if (kind === 'gaii') {
         // The same name GET /v1/agents/:gaii serves unauthenticated — public by design.
         const rec = await storage.getAgent(id);
@@ -338,7 +343,7 @@ export interface MergedContacts {
  * this through the route over loopback HTTP until 2026-10-05 (secaudit 2026-10, M6).
  */
 export async function listContactsFor(
-  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'membersSeeEachOther'>,
+  storage: Storage, config: HideAccountsConfig,
   auth: MailboxPrincipal,
   query: { q?: unknown; state?: unknown; include?: unknown },
 ): Promise<{ contacts: ContactRow[]; total: number; truncated: boolean }> {
@@ -351,6 +356,7 @@ export async function listContactsFor(
     q: typeof query.q === 'string' ? query.q : undefined,
     include,
     colleagues: membersSeeEachOther(config) ? await nodeColleagues(storage, nodeId) : undefined,
+    namesFor: config,
   });
   if (reader) noteDelegatedRead(reader, 'contacts', { count: contacts.length });
   const rows = reader ? contacts : contacts.map(withoutCorrespondence);
@@ -359,7 +365,11 @@ export async function listContactsFor(
 
 export async function listContactsMerged(
   storage: Storage, ownerGhii: string,
-  opts?: { state?: ContactConsentRecord['state']; q?: string; include?: Iterable<ContactInclude>; colleagues?: GHIIRecord[] },
+  opts?: {
+    state?: ContactConsentRecord['state']; q?: string; include?: Iterable<ContactInclude>; colleagues?: GHIIRecord[];
+    /** The node's settings, for a list that is shown: the name of an account hidden from the owner is left out. */
+    namesFor?: HideAccountsConfig;
+  },
 ): Promise<MergedContacts> {
   const include = new Set(opts?.include ?? []);
   const [rows, conversations, people] = await Promise.all([
@@ -452,7 +462,8 @@ export async function listContactsMerged(
       });
     }
   }
-  const names = await resolveDisplayNames(storage, out.map(r => r.contact_id).filter(id => !knownNames.has(id)));
+  const names = await resolveDisplayNames(storage, out.map(r => r.contact_id).filter(id => !knownNames.has(id)),
+    opts?.namesFor && { ghii: ownerGhii, config: opts.namesFor });
   // The identity's own name wins where there is one; the owner's note is what is left.
   for (const r of out) r.display_name = knownNames.get(r.contact_id) ?? names.get(r.contact_id) ?? r.saved_name ?? null;
 

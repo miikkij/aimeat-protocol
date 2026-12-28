@@ -27,6 +27,8 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-28 — An offer to a private organism the caller has no relation to answers as one to a missing
+ *     organism (security review portion 87).
  *   2026-12-26 — Security review U5. Decision 10 (F-12e6e2e242): the operator's offer of a part to the whole
  *     node approves its newest version (CultivarPart.approved), and another account gets no newer one by
  *     default (take, card, list) until the operator offers it again; a part offered before this is bound
@@ -58,6 +60,7 @@ import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { takeOfferLease, takeRunLease, RUN_BUSY_MESSAGE } from './internal/run-lease.js';
 import { agentBarredMessage, barredAgentFor } from '../place/agent-access.js';
+import { barredKnownAgent } from '../place/known-to.js';
 import { appFilenameCandidates, splitAppRef } from '../app-record/app-ref.js';
 import { ownerWithheld } from '../../storage/withheld.js';
 import { hashOf, normalise, wrapInMarks, HASH_RE, PART_NAME_RE } from './marks.js';
@@ -386,8 +389,9 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     if (!organism || !/^[A-Za-z0-9][A-Za-z0-9_-]{2,80}$/.test(organism)) {
       return refuse(422, 'ORGANISM_MISSING', 'A part for one organism names it in part.organism.');
     }
-    // An agent the organism does not admit hears why, as on the organism's other routes (decision 18).
-    const barred = await barredAgentFor(deps.storage, organism, actor.principal);
+    // An agent the organism does not admit hears why, as on the organism's other routes (decision 18). One
+    // whose owner has no relation to a private organism goes on to the refusal of a missing id below.
+    const barred = await barredKnownAgent(deps.storage, organism, { principal: actor.principal, owner: localAccountName(actor.ownerGhii) });
     if (barred) return refuse(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(barred, actor.principal));
     if (!(await isActiveMember(deps, organism, actor.ownerGhii))) {
       return refuse(403, 'NOT_A_MEMBER', 'You offer a part to an organism you are an active member of.');

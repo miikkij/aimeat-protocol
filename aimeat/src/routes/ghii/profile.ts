@@ -6,6 +6,8 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — With visibility.hide_accounts_from_strangers on, GET /v1/ghii/:ghii answers a stranger as for a
+ *     name nobody has (services/known/account.ts; security review portion 87).
  *   2026-12-27 — GET /v1/ghii/list and GET /v1/ghii/:ghii leave out a closed account, as for a name
  *     nobody has (consumer accounts phase 5).
  *   2026-12-26 — PUT /v1/ghii/cors takes at most 300 origins of 300 characters (utils/origin-list.ts;
@@ -74,6 +76,8 @@ import { logger } from '../../utils/logger.js';
 import { membersSeeEachOther, nodeColleagues } from '../../services/contact/colleagues.js';
 import { registerShellPart, sendAnswer } from '../shell/shell.js';
 import { originListRefusal } from '../../utils/origin-list.js';
+import { accountHiddenFrom } from '../../services/known/account.js';
+import { agentAskerOf } from '../../services/known/agent.js';
 import { ownerWithheld } from '../../storage/withheld.js';
 
 export function registerProfileRoutes(
@@ -247,7 +251,7 @@ export function registerProfileRoutes(
         // The operator half asks isOperatorCaller, as the MCP tools do: the operator's agent holding
         // operator:admin passes too. A profile read writes no operator trail; asked only when not owner.
         const includeAgents = isOwner || await isOperatorCaller(storage, req.auth);
-        if (!includeAgents && ownerWithheld(record.ghii)) {
+        if (!includeAgents && (ownerWithheld(record.ghii) || await accountHiddenFrom(storage, config, record.ghii, agentAskerOf(req.auth, config.nodeId)))) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII "${ghii}" not found`));
             return;
         }

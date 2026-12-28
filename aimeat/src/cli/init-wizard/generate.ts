@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description .env / .json / .ini config-file generators for the `aimeat init` wizard. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — The Modes section names AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS (security review portion 87).
  *   2026-12-26 — The Modes section names AIMEAT_NODE_MODE (consumer accounts phase 4).
  *   2026-12-25 — The Modes section names AIMEAT_HIDE_UNLISTED_AGENTS (consumer accounts phase 1, row 7).
  *   v1.6.0 — 2026-11-01 — The Modes section names AIMEAT_DATA_INTERMEDIATION (plan doc-mvwxcas3dom3, D7.1).
@@ -107,6 +108,7 @@ export function generateEnvContent(settings: Record<string, string>): string {
         { key: 'AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY', comment: 'A data package published with no level: public | members | private' },
         { key: 'AIMEAT_DEFAULT_AGENT_LISTED', comment: 'A new agent is in the public list of agents: true | false' },
         { key: 'AIMEAT_HIDE_UNLISTED_AGENTS', comment: 'An unlisted agent answers a stranger as a missing one: true | false' },
+        { key: 'AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS', comment: 'An account with nothing public answers a stranger as a name nobody has: true | false' },
       ],
     },
     {

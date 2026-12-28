@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-28 — An offer line that is refused answers for an agent hidden from the buyer as for a missing one;
+ *     its offer that is for sale is sold as before (security review portion 87).
  *   2026-12-28 — A line whose extension was read already is priced and sold for that record (extensionOfLine;
  *     security review portions 85 and 86, F-1).
  *   2026-12-26 — An app tool delivered as a task carries the seller's fixed input over the buyer's, as a
@@ -105,6 +107,7 @@ import { findBackingCapability, findExtension, addressSegment } from '../service
 import { appNameContext } from '../services/component-address/app-name-context.js';
 import { resolveToolManifestId } from '../services/app-tools-record/manifest-read.js';
 import { appClosureOf } from '../services/app-access/access.js';
+import { agentHiddenFrom } from '../services/known/agent.js';
 import { extensionOff } from '../services/feature-switch/shipped.js';
 import { contentWithheld } from '../storage/withheld.js';
 
@@ -216,17 +219,20 @@ export function offerSellableResolver(): SellableResolver {
       if (!ref.offer_id) throw new CommerceError('INVALID_ITEM', 400, 'Offer line items need an offer_id');
       const agentGaii = identifier.includes('#') ? identifier : `${identifier}#${buyerOwner}@${config.nodeId}`;
       const agent = await storage.getAgent(agentGaii);
-      if (!agent || (agent.owner !== buyerOwner && contentWithheld(agent.owner, 'agent', agentGaii))) {
-        throw new CommerceError('AGENT_NOT_FOUND', 404, `Agent not found: ${identifier}`);
-      }
+      const noAgent = (): CommerceError => new CommerceError('AGENT_NOT_FOUND', 404, `Agent not found: ${identifier}`);
+      if (!agent || (agent.owner !== buyerOwner && contentWithheld(agent.owner, 'agent', agentGaii))) throw noAgent();
 
       const agentName = agentGaii.split('#')[0] as string;
       const rec = await storage.getMemory(agentGaii, `agents.${agentName}.offers`);
       const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
       const offer = offers.find((o) => o.id === ref.offer_id);
       const isSelf = agent.owner === buyerOwner;
+      // Asked where a line is refused and never before: an unlisted agent's offer that is for sale is sold to
+      // anybody. A guest's marker (GUEST_BUYER) is an identity with no relation to any agent.
+      const hidden = async (): Promise<boolean> => !isSelf && agentHiddenFrom(storage, config, agent, { principal: buyerIdentityOf(buyerOwner, config) });
       // A private offer answers another owner what an offer that is not there answers.
       if (!offer || (!isSelf && (offer.visibility ?? 'private') === 'private')) {
+        if (await hidden()) throw noAgent();
         throw new CommerceError('OFFER_NOT_FOUND', 404, `Offer not found: ${ref.offer_id}`);
       }
       const sellerGhii = `${agent.owner}@${config.nodeId}`;
@@ -249,6 +255,7 @@ export function offerSellableResolver(): SellableResolver {
         psp = await readPsp(storage, sellerGhii);
       } else if (!isSelf && toll <= 0 && !(normalizeOfferPacing(offer).tollMorsels)) {
         // Neither a money price nor a pacing amount: the offer is for its owner, as before.
+        if (await hidden()) throw noAgent();
         throw new CommerceError('OFFER_NOT_FOR_SALE', 422, 'This offer declares neither a money price nor a pacing amount, so it is not offered to other owners');
       }
       return {

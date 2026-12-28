@@ -33,6 +33,8 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
+ *   2026-12-28 — A picture of an app that does not open for the page's readers is shown on a page of the
+ *     app's owner only (security review portion 87).
  *   2026-12-28 — A page shared to the public shows no file of a closed account, and no page shows a file a
  *     moderator decided against. A member's frame keeps the closed account's files (security review
  *     portion 85, B-4).
@@ -74,7 +76,7 @@ import { memoryTarget } from '../services/classification/label-rows.js';
 import { decidedRecordOwner } from '../services/classification/decided.js';
 import { organismForPublicRead } from '../services/place/withheld.js';
 import { ownerWithheld } from '../storage/withheld.js';
-import { guardTierOf, readTierOf } from '../services/stored-files/withheld-file.js';
+import { guardTierOf, readTierOf, visibilityNow } from '../services/stored-files/withheld-file.js';
 import { logger } from '../utils/logger.js';
 
 /** Plain words for a refusal: the frame shows them in place of the page. */
@@ -126,10 +128,13 @@ async function pageFile(
     for (const owner of owners) {
         const file = await storage.getStorageFile(owner, parsed.key).catch(err => { logger.warn('page host: a page file could not be read', { error: String(err) }); return null; });
         if (!file) continue;
-        const tier = (toPublic ? readTierOf : guardTierOf)(owner, parsed.key, file.visibility, null);
-        if (tier !== file.visibility || (toPublic && ownerWithheld(owner))) return null;
+        // A picture of an app that does not open for the page's readers is a private file here: on a page of its
+        // owner's only.
+        const { visibility: now } = await visibilityNow(deps, owner, parsed.key, file.visibility, toPublic ? null : { pageOf: c.org });
+        const tier = (toPublic ? readTierOf : guardTierOf)(owner, parsed.key, now, null);
+        if (tier !== now || (toPublic && ownerWithheld(owner))) return null;
         const refs = (file.workspaceRef ?? '').split(/\s+/).filter(Boolean);
-        const openToReaders = file.visibility === 'public' || (file.visibility === 'workspace' && refs.includes(`${c.org}/${c.ws}`));
+        const openToReaders = now === 'public' || (file.visibility === 'workspace' && refs.includes(`${c.org}/${c.ws}`));
         // A file only the page's owner family may open is opened for the page when that family put the
         // name in the map: a contributor's new version of the page is served under the owner's name.
         const mayOpen = openToReaders

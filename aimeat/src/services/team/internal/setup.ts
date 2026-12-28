@@ -30,6 +30,8 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   2026-12-28 — A private organism answers a caller with no relation to it as a missing one (security review
+ *     portion 87).
  *   v1.4.5 — 2026-12-27 — The team skill's publish names the session (`writer`), so a person's own setup makes
  *     room in their bin as their other writes do (security review portion 72, item 10; change-prover).
  *   v1.4.4 — 2026-12-26 — The leads to be and the last days are stored by updateTeamRecord, and a store that
@@ -55,6 +57,7 @@ import { isValidEmail } from '../../../utils/email-validator.js';
 import { createOrganismRecord } from '../../organism/lifecycle.js';
 import { applyOrganismShape } from '../../organism/operations/shape-apply.js';
 import { agentBarred, agentBarredMessage } from '../../place/agent-access.js';
+import { knownOrganism } from '../../place/known-to.js';
 import { addOrganismOwner } from '../../organism/ownership.js';
 import { isOrganismOwner } from '../../place/owners.js';
 import { createNameInvitation, InvitationError, inviteEmailHash } from '../../invitations.js';
@@ -360,7 +363,8 @@ export async function planOrApplyTeams(deps: Deps, caller: Caller, teams: TeamIn
         let org: OrganismRecord | null = null;
         let read: Awaited<ReturnType<typeof readTeamRecordWithVersion>> = null;
         if (t.organismId) {
-            org = await storage.getOrganism(t.organismId);
+            // A private organism the caller has no relation to answers as a missing one (place/known-to.ts).
+            org = await knownOrganism(storage, t.organismId, { principal: caller.principal, owner: caller.owner });
             read = org ? await readTeamRecordWithVersion(storage, org.id) : null;
             if (!org || org.archived) { out.problems.push('NOT_FOUND: no team with that organism_id'); continue; }
             if (agentBarred(org, caller.principal)) { out.problems.push(`AGENT_NOT_ADMITTED: ${agentBarredMessage(org, caller.principal)}`); continue; }

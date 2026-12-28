@@ -20,6 +20,8 @@
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from './archive.js';
  * @version-history
+ *   2026-12-28 — archiveRecordsBatchOp: a private organism answers a caller with no relation to it as a missing
+ *     one (security review portion 87).
  *   2026-12-27 — ArchiveLevel, ArchiveTarget, isWorkspaceArchived, ArchivedState, isKeyArchived,
  *     RECORD_ARCHIVED, recordBaseOf, RECORD_CHUNK, archivedRecords, isRecordArchived, ArchiveCaller,
  *     archiveRoleOf moved to archive-record/state.ts (folder boundaries).
@@ -53,6 +55,7 @@ import { isSameOwner } from '../../utils/gaii.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
 import { type ArchiveLevel, type ArchiveTarget, type ArchiveCaller, archiveRoleOf } from '../archive-record/state.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../place/known-to.js';
 
 export class ArchiveError extends Error {
   constructor(public code: 'BAD_TARGET', message: string) { super(message); this.name = 'ArchiveError'; }
@@ -219,10 +222,12 @@ export async function archiveRecordsBatchOp(
   const bad = ids.find(id => !SEGMENT.test(String(id)));
   if (bad !== undefined) return { ok: false, status: 400, code: 'INVALID_INPUT', message: `not an instance id: ${String(bad).slice(0, 80)}` };
   const organism = await storage.getOrganism(organismId);
-  if (!organism) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
-  const role = await archiveRoleOf(storage, organism, who);
+  const role = organism ? await archiveRoleOf(storage, organism, who) : null;
   if (role !== 'creator' && role !== 'admin') {
-    return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the creator or an admin can archive organism content' };
+    // A private organism the caller has no relation to answers as a missing one (place/known-to.ts).
+    return await knownOrganism(storage, organismId, { principal: who.principal, owner: who.ownerName })
+      ? { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the creator or an admin can archive organism content' }
+      : { ok: false, status: 404, code: 'NOT_FOUND', message: ORGANISM_NOT_FOUND };
   }
   const unique = [...new Set(ids.map(String))];
   const refused = await refusalForKeys?.(unique.map(id => `organism.${organismId}.w.${ws}.${namespace}.${id}`));

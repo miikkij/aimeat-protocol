@@ -17,12 +17,15 @@
  *   an operator are exempt the way they are exempt from the code: the caller of mayOpenApp decides
  *   that, because the operator pass writes a trail line (routes/apps/read.ts operatorReads).
  * @structure APP_ACCESS_VALUES · parseAppAccessInput · appAccessOf · appAccessLevelOf · openToAnswer · appAudience · appNeedsCodeOrPayment · appNeedsSignIn · mayOpenApp ·
+ *   screenshotFollowsSignIn · screenshotFollowsAccess ·
  *   resolveAppTarget · resolveServableApp · appIsRestricted (which app an app origin serves, and whether it needs a grant) ·
  *   appIsOwnerOnly · ownerOnlyAppsAmong · appClosureOf · keptForCaller · appClosedNow (whether the app is closed to everyone but its owner and
  *   an operator, for what an app carries beside its page)
  * @usage
  *   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, req.auth))) → refuse
  * @version-history
+ *   2026-12-28 — screenshotFollowsSignIn and screenshotFollowsAccess moved here unchanged from routes/apps/open.ts:
+ *     the file address of a screenshot asks them too (security review portion 87).
  *   2026-12-28 — keptForCaller: the members of the organism an app is opened to keep it when its owner's
  *     account closes (security review portion 85, C-4).
  *   2026-12-27 — AppAccess moved to app-record/access-facts.ts (folder boundaries).
@@ -124,6 +127,26 @@ export async function mayOpenApp(
 ): Promise<boolean> {
   const audience = appAudience(config, app);
   return audience === null || audienceAllows(storage, audience, auth, { ownerName: app.ownerName });
+}
+
+/** The app fields the screenshot decisions read; a listing row (AppSummaryRecord) carries them. */
+type AppWithScreenshot = Pick<AppRecord, 'access' | 'manifest' | 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'operatorHidden'>>;
+
+/** Whether the app's sign-in decides who sees its screenshot: it needs one, and its owner did not show the
+ *  screenshot to everyone. The screenshot of an app only its owner opens is the owner's, whatever that choice says. */
+export function screenshotFollowsSignIn(config: { contentAccess?: ContentAccess }, app: AppWithScreenshot): boolean {
+  return appIsOwnerOnly(app) || (appNeedsSignIn(config, app) && app.manifest?.screenshotPublic !== true);
+}
+
+/**
+ * Whether the screenshot of `app` follows who may open it: the operator hid the app, or the app needs
+ * a sign-in (its own setting or the node's) and its owner has not chosen to show the screenshot to
+ * everyone. An app anyone may open answers false, so its screenshot stays public (secaudit2026oct31w2
+ * round 10, W2-12). A hidden app's screenshot is a picture of what the operator took down, so it goes
+ * only where the app itself goes: its owner and the operator (security review portion 22, C1).
+ */
+export function screenshotFollowsAccess(config: { contentAccess?: ContentAccess }, app: AppWithScreenshot): boolean {
+  return !!app.operatorHidden || screenshotFollowsSignIn(config, app);
 }
 
 /** The app an app origin may serve: null when there is none or an operator hid it. The origin holds

@@ -25,9 +25,12 @@
  *   folder asks. It imports none of the folders that ask it.
  * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
  *   agentAddressHidden(storage, config, gaii, who) → boolean ·
- *   knownAgent(deps, account, gaii) → the agent or null
+ *   knownAgent(deps, account, gaii) → the agent or null · ownOrOperator · contactOrCoMember (the relations,
+ *   which ./account.ts asks about a person)
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
  * @version-history
+ *   2026-12-28 — The relations are two functions, ownOrOperator and contactOrCoMember, which ./account.ts asks
+ *     too. No answer changed (security review portion 87).
  *   2026-12-27 — An agent of a closed account and one decided against are hidden (consumer accounts phase 5).
  *   2026-12-26 — Moved from services/agent/known-to.ts, so memory/, federation/ and crews/ ask it without
  *     importing agent/.
@@ -66,6 +69,26 @@ async function shareOrganism(storage: Storage, a: string, b: string): Promise<bo
   return theirs.some(m => m.status === 'active' && active.has(m.organismId));
 }
 
+/** The person behind the asker, and the account as the membership rows name it: a bare name for this node's,
+ *  and the whole identity for another node's, so it is never taken for the local one. */
+function partsOf(who: AgentAsker, nodeId: string): { asker: string; account: string } {
+  const asker = ownerGhiiOf(who.principal);
+  return { asker, account: asker.endsWith(`@${nodeId}`) ? localAccountName(asker) : asker };
+}
+
+/** Is the asker the account `holder` (a GHII of this node), something that acts for it, or the operator? */
+export async function ownOrOperator(storage: Storage, nodeId: string, holder: string, who: AgentAsker): Promise<boolean> {
+  const { asker, account } = partsOf(who, nodeId);
+  return asker === holder || actsForOperatorAccount(storage, who.auth, { principal: who.principal, owner: account });
+}
+
+/** Did one of `by` accept the asker as a contact, or is the asker an active member of one organism with `holder`? */
+export async function contactOrCoMember(storage: Storage, nodeId: string, holder: string, by: readonly string[], who: AgentAsker): Promise<boolean> {
+  const { asker, account } = partsOf(who, nodeId);
+  const contacts = await Promise.all(by.flatMap(b => [...new Set([asker, who.principal])].map(id => storage.getContact(b, id))));
+  return contacts.some(c => c?.state === 'accepted') || shareOrganism(storage, account, localAccountName(holder));
+}
+
 /** True when this caller must meet `agent` as an agent that does not exist. */
 export async function agentHiddenFrom(
   storage: Storage, config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'>, agent: AgentRecord, who: AgentAsker | null,
@@ -75,15 +98,10 @@ export async function agentHiddenFrom(
   if (!withheld && (await offeringsForAgent(storage, agent)).length > 0) return false;
   if (!who) return true;
   const holder = `${localAccountName(agent.owner)}@${config.nodeId}`;
-  const asker = ownerGhiiOf(who.principal);
-  // An account of another node keeps its node part here, so it is never taken for the local one.
-  const account = asker.endsWith(`@${config.nodeId}`) ? localAccountName(asker) : asker;
-  if (asker === holder || await actsForOperatorAccount(storage, who.auth, { principal: who.principal, owner: account })) return false;
+  if (await ownOrOperator(storage, config.nodeId, holder, who)) return false;
   // Decided against: nobody else. A closed account's agent stays with the members of its owner's organisms.
-  if (withheld) return contentWithheld(null, 'agent', agent.gaii) || !(await shareOrganism(storage, account, localAccountName(holder)));
-  const contacts = await Promise.all([holder, agent.gaii].flatMap(by => [...new Set([asker, who.principal])].map(id => storage.getContact(by, id))));
-  if (contacts.some(c => c?.state === 'accepted')) return false;
-  return !(await shareOrganism(storage, account, localAccountName(holder)));
+  if (withheld) return contentWithheld(null, 'agent', agent.gaii) || !(await contactOrCoMember(storage, config.nodeId, holder, [], who));
+  return !(await contactOrCoMember(storage, config.nodeId, holder, [holder, agent.gaii], who));
 }
 
 /** agentHiddenFrom for a caller that has the address only. False when no agent has it: the read then says so. */

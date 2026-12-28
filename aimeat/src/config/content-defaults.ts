@@ -25,6 +25,8 @@
  *   import { contentDefaults } from './content-defaults.js';
  *   const config = { ...contentDefaults(), ... };
  * @version-history
+ *   2026-12-28 — hideAccountsFromStrangers (visibility.hide_accounts_from_strangers), default off (security
+ *     review portion 87).
  *   2026-12-26 — realtimeRoomDefault and presenceDefault, both at today's behaviour (consumer accounts phase 4).
  *   2026-12-25 — hideUnlistedAgents (visibility.hide_unlisted_agents), default off (consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-11-07 — csmDefaultVisibility (csm.default_visibility): who may read a CSM registered
@@ -88,6 +90,11 @@ export interface ContentDefaultsConfig {
    */
   hideUnlistedAgents: boolean;
   /**
+   * An account with nothing public answers a caller who has no relation to it as a name nobody has
+   * (services/known/account.ts). Code default false: its public profile answers whoever has the name.
+   */
+  hideAccountsFromStrangers: boolean;
+  /**
    * A CSM registered with POST /v1/csm without a visibility. Code default public: a writer reads the
    * shape it must send without signing in, which is what every CSM answered before 2026-11-07.
    */
@@ -120,6 +127,7 @@ export function contentDefaults(env: NodeJS.ProcessEnv = process.env): ContentDe
     defaultDatapackageVisibility: pick(v.datapackage, env.AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY, 'public'),
     defaultAgentListed: env.AIMEAT_DEFAULT_AGENT_LISTED !== 'false',
     hideUnlistedAgents: env.AIMEAT_HIDE_UNLISTED_AGENTS === 'true',
+    hideAccountsFromStrangers: env.AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS === 'true',
     csmDefaultVisibility: pick(v.csm, env.AIMEAT_CSM_DEFAULT_VISIBILITY, 'public'),
     realtimeRoomDefault: pick(v.room, env.AIMEAT_REALTIME_ROOM_DEFAULT, 'public'),
     presenceDefault: pick(v.presence, env.AIMEAT_PRESENCE_DEFAULT, 'everyone'),

@@ -23,6 +23,8 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · tellManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-28 — An app only its owner opens, and a request for one, is on the organism's list for its owner and
+ *     for those who manage the organism, who read its filename in place of its name and icon (Jouni, 2026-12-28).
  *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has, and an
  *     open request is named only to its two sides.
  *   2026-12-25 — A binding asked for a private organism the caller has no relation to answers as for a
@@ -52,6 +54,7 @@ import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeK
 import { recordAppAudit } from '../../app-audit/audit.js';
 import { organismOwners } from '../../place/owners.js';
 import { storedGroupIds } from '../../organism-groups/groups.js';
+import { appClosureOf, appIsOwnerOnly } from '../../app-access/access.js';
 import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
 import { knownOrganism } from '../../place/known-to.js';
@@ -175,9 +178,16 @@ export async function organismApps(deps: Deps, ask: { caller: CallerContext; org
     return refuse(404, 'NOT_FOUND', 'No such organism among yours.');
   }
   const rows = await storage.listAppsOfOrganism(organism.id, { limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
+  // An app only its owner opens is on no other member's list, as on the organism's wall (organism-wall.ts).
+  // Those who manage the organism keep the row, because they unbind the app and choose its builders from it,
+  // with the filename in place of the app's name and icon (Jouni, 2026-12-28).
+  const managed = await managesOrganism(storage, organism, ask.caller.principal, deps.config.nodeId);
   const apps = [];
   for (const r of rows) {
-    const manifest = ((await storage.getApp(r.ownerGhii, r.filename))?.manifest ?? {}) as { name?: string; icon?: string };
+    const app = await storage.getApp(r.ownerGhii, r.filename);
+    const closed = appIsOwnerOnly(app) && r.ownerGhii !== ask.caller.ownerGhii;
+    if (closed && !managed) continue;
+    const manifest = ((!closed && app?.manifest) || {}) as { name?: string; icon?: string };
     apps.push({
       app_id: r.appId, app: `${r.ownerName}/${r.filename}`, owner: r.ownerName, filename: r.filename,
       name: manifest.name || r.filename, icon: typeof manifest.icon === 'string' ? manifest.icon : null,
@@ -188,6 +198,8 @@ export async function organismApps(deps: Deps, ask: { caller: CallerContext; org
   const requests = [];
   for (const q of await listRequestsOf(storage, organism.id)) {
     const app = await storage.getAppIdentity(q.appId);
+    const others = !managed && !!app && app.ownerGhii !== ask.caller.ownerGhii;
+    if (others && (await appClosureOf(storage, app))?.ownerOnly) continue;
     requests.push({ ...requestView(q), owner: app?.ownerName ?? null });
   }
   const usage = await storage.sumAppSpaceUsageOfOrganism(organism.id);

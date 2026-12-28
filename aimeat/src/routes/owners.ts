@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-28 — With visibility.hide_accounts_from_strangers on, the public profile and the trust route answer a
+ *     stranger as for a name nobody has (services/known/account.ts; security review portion 87).
  *   2026-12-27 — GET /v1/owners/:name and the trust route answer for a closed account as for a name nobody
  *     has (consumer accounts phase 5).
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
@@ -111,6 +113,7 @@ import { registerApprovalsExportRoutes } from './owners/approvals-export.js';
 import { registerOwnerErasureRoutes } from './owners/erasure.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
+import { accountHiddenFrom } from '../services/known/account.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { ownerWithheld } from '../storage/withheld.js';
 
@@ -289,7 +292,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // isOperatorCaller, the question the MCP tools ask: the operator's agent holding operator:admin
     // passes too. A read of the profile card writes no operator trail; asked only when not self.
     const privileged = isSelf || (local && await isOperatorCaller(storage, req.auth));
-    if (!privileged && ownerWithheld(owner.name)) {
+    if (!privileged && (ownerWithheld(owner.name) || await accountHiddenFrom(storage, config, owner.name, agentAskerOf(req.auth, config.nodeId)))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${req.params.name}`));
       return;
     }
@@ -319,14 +322,14 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     const owner = await storage.getOwner(ownerName);
-    if (!owner || ownerWithheld(owner.name)) {
+    const asker = agentAskerOf(req.auth, config.nodeId);
+    if (!owner || ownerWithheld(owner.name) || await accountHiddenFrom(storage, config, owner.name, asker)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${ownerName}`));
       return;
     }
 
     // The figures count the agents this caller may know of: with visibility.hide_unlisted_agents on, an
     // unlisted one is in neither the number nor the score (services/known/agent.ts).
-    const asker = agentAskerOf(req.auth, config.nodeId);
     const agents: AgentRecord[] = [];
     for (const agent of await storage.getAgentsByOwner(ownerName)) {
       if (!(await agentHiddenFrom(storage, config, agent, asker))) agents.push(agent);

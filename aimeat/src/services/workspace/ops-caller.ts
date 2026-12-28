@@ -15,6 +15,8 @@
  *   const caller = workspaceCallerOf({ principal: agentGaii, ownerName, roles: ['agent'] }, config);
  *   const deny = await denyReason(storage, caller, organismId); if (deny) return deny;
  * @version-history
+ *   2026-12-28 — denyReason: a private organism answers a caller with no relation to it as a missing one
+ *     (security review portion 87).
  *   2026-12-27 — WorkspaceOpRefusal, refuse moved to place/op-refusal.ts (folder boundaries).
  *   v1.4.0 — 2026-11-21 — fencedOpRefusal hands the account name over too: the same call now asks the
  *     space's writeRole for that account (services/place/write-role.ts; ruling 2026-11-21).
@@ -37,6 +39,7 @@ import { parseGAII } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type FenceTarget } from '../place/fenced-space.js';
 import { memberRoleOf as organismMemberRoleOf } from './share.js';
 import { type WorkspaceOpRefusal, refuse } from '../place/op-refusal.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../place/known-to.js';
 
 export interface WorkspaceOpsDeps { storage: Storage; config: AimeatConfig }
 
@@ -93,13 +96,19 @@ export function workspaceCallerOf(
     };
 }
 
-/** Membership gate — an organism agent, or the owner is an active member. Null when allowed. */
+/**
+ * Membership gate — an organism agent, or the owner is an active member. Null when allowed. A private
+ * organism the caller has no relation to answers as a missing one (services/place/known-to.ts): REST and
+ * MCP ask that before they come here, an extension's call does not.
+ */
 export async function denyReason(storage: Storage, caller: WorkspaceOpsCaller, orgId: string): Promise<WorkspaceOpRefusal | null> {
     const org = await storage.getOrganism(orgId);
-    if (!org) return refuse(404, 'NOT_FOUND', 'Organism not found');
-    if (org.agentGaiis?.includes(caller.principal)) return null;
+    if (org?.agentGaiis?.includes(caller.principal)) return null;
     const m = await storage.getMembership(orgId, caller.ownerName);
-    return m && m.status === 'active' ? null : refuse(403, 'ACCESS_DENIED', 'Not an active member of this organism');
+    if (org && m && m.status === 'active') return null;
+    return await knownOrganism(storage, orgId, { principal: caller.principal, owner: caller.ownerName })
+        ? refuse(403, 'ACCESS_DENIED', 'Not an active member of this organism')
+        : refuse(404, 'NOT_FOUND', ORGANISM_NOT_FOUND);
 }
 
 /**

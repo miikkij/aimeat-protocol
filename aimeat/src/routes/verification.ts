@@ -5,6 +5,8 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-28 — GET /v1/ghii/:ghii/credential answers 404 for an account hidden from the caller
+ *     (visibility.hide_accounts_from_strangers; security review portion 87).
  *   2026-12-26 — GET /v1/consent/:id/receipt answers 404 for a consent the caller has no relation to
  *     (services/consent/known-to.ts).
  *   2026-12-26 — A check whose account is erased while it is saved answers 410 ACCOUNT_GONE and stores
@@ -94,6 +96,8 @@ import { INPUT_LIMITS } from '../models/input-limits.js';
 import { callerOf } from '../middleware/caller.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { knowsConsent } from '../services/consent/known-to.js';
+import { accountHiddenFrom } from '../services/known/account.js';
+import { agentAskerOf } from '../services/known/agent.js';
 
 /** The one place the bank sign-in may send a person back to: an identify link (services/kyc/identify.ts). */
 const FTN_RETURN = /^\/v1\/profile\?tab=identify&token=[A-Za-z0-9_-]{20,64}$/;
@@ -547,7 +551,8 @@ export function verificationRouter(
     try {
       const ghiiId = req.params.ghii as string;
       const ghiiRecord = await storage.getGHII(ghiiId);
-      if (!ghiiRecord) {
+      // An account hidden from this caller is not told apart from a name nobody has (services/known/account.ts).
+      if (!ghiiRecord || await accountHiddenFrom(storage, config, ghiiRecord.ghii, agentAskerOf(req.auth, config.nodeId))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'GHII profile not found'));
         return;
       }

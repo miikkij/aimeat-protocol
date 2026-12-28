@@ -15,6 +15,9 @@
  *     mint, emailed code = its password; per-inviter quota; app-origin callable via organism:invite scope)
  * @usage app.use(organismsRouter(config, storage));
  * @version-history
+ *   2026-12-28 -- The refusal of an agent the organism does not admit names the organism only to a caller who may
+ *     know of it; on the routes for somebody outside it, a stranger's agent gets the answer of a missing one
+ *     (security review portion 87).
  *   2026-11-20 -- GET /:id/apps, the organism's app wall (organisms/apps-wall.ts).
  *   2026-10-16 -- POST /:id/workspace/documents/:space/:docId/frame and …/opened (organisms/workspace-pages.ts):
  *     an HTML page's frame address for a member, and the day a page was last opened.
@@ -138,7 +141,9 @@ import { registerOrganismIntakeRoutes } from './organisms/intake.js';
 import { registerOrganismIntakeThreadRoutes } from './organisms/intake-thread.js';
 import { error } from '../middleware/envelope.js';
 import { barredAgentFor, agentBarredMessage } from '../services/place/agent-access.js';
-import { resolveIdentity } from '../utils/gaii.js';
+import { knownOrganism } from '../services/place/known-to.js';
+import { knownWorkspace } from '../services/place/workspace-known.js';
+import { ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 
 export function organismsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -153,8 +158,17 @@ export function organismsRouter(config: AimeatConfig, storage: Storage): Router 
     // Not a sign-in gate: an anonymous caller is no agent, so the check has nothing to refuse.
     if (!req.auth || req.auth.anonymous === true) { next(); return; }
     const principal = resolveIdentity(req.auth, config.nodeId);
-    const organism = await barredAgentFor(storage, String(req.params.id), principal);
+    const id = String(req.params.id);
+    const organism = await barredAgentFor(storage, id, principal);
     if (!organism) { next(); return; }
+    // The refusal names the organism, so it is for a caller who may know of it: a relation to the organism, or
+    // the agent of a person who holds a grant on the workspace in the request. Anybody else goes on to the
+    // route, which answers a private organism as a missing one (middleware/organism-known.ts, OUTSIDER_ROUTES).
+    const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
+    const ownerGhii = ownerGhiiOf(principal);
+    const known = await knownOrganism(storage, id, { principal, owner: req.auth.owner, auth: req.auth })
+      || (ws && await knownWorkspace(storage, config, id, ws, { principal: ownerGhii, owner: req.auth.owner, auth: null }));
+    if (!known) { next(); return; }
     res.status(403).json(error(config.nodeId, 'AGENT_NOT_ADMITTED', agentBarredMessage(organism, principal)));
   });
 

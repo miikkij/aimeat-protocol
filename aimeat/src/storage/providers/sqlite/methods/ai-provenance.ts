@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — The icon or the screenshot of an app does not make its record public while the app's settings
+ *     keep it from everybody (security review portion 87).
  *   2026-12-28 — The same for a decided file, and for the parts of a decided skill, knowledge package, data
  *     package or organism (security review portion 85, H-6).
  *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
@@ -117,7 +119,8 @@ function deserialize(row: Record<string, unknown>): AiProvenanceRecordRow {
  * thing left its provenance answering "yes, somebody can read this" about a row that had gone.
  *
  * A stored file counts when it is public: GET /v1/pub serves it to anyone. A deleted file has no
- * row at all (the delete is physical), so it needs no `deletedAt` test.
+ * row at all (the delete is physical), so it needs no `deletedAt` test. An app's icon and screenshot are
+ * stored as public and served by the app's own settings, so one that is not everybody's counts for none.
  *
  * An item this node withholds (withheld-links.ts) counts for none of these; nothing is added to the
  * statement on a node that hides nobody. Its lists go in as quoted JSON text and not as `?`: the test
@@ -132,6 +135,16 @@ const publiclyLinked = (): string => {
   const account = (column: string): string => `substr(${column}, instr(${column}, '#') + 1)`;
   const ofOpen = (column: string): string => out(account(column), off.accounts);
   const openApp = `${out('a.ownerName', off.owners)}${out("(a.ownerName || '/' || a.filename)", off.apps)}`;
+  // A picture of an app that is not everybody's, by the app's newest version: both pictures of an app the
+  // operator hid or only its owner opens, and the screenshot of one that opens for signed-in accounts or for one
+  // organism while its owner does not show it to everybody (services/stored-files/withheld-file.ts visibilityNow).
+  const holder = account('sf.ownerGaii');
+  const limitedAppPicture = `((sf.key GLOB 'apps/icons/*' OR sf.key GLOB 'apps/screenshots/*')
+             AND COALESCE((SELECT oa.operatorHidden = 1 OR COALESCE(oa.access, '') = 'owner'
+                    OR (sf.key GLOB 'apps/screenshots/*' AND (COALESCE(oa.access, '') = 'signed-in' OR COALESCE(oa.access, '') GLOB 'organism:*')
+                        AND COALESCE(CASE WHEN json_valid(oa.manifest) THEN json_extract(oa.manifest, '$.screenshotPublic') END, 0) <> 1)
+                  FROM apps oa WHERE oa.ownerName = substr(${holder}, 1, instr(${holder} || '@', '@') - 1)
+                  AND oa.filename = substr(sf.key, instr(substr(sf.key, 6), '/') + 6) ORDER BY oa.versionNumber DESC LIMIT 1), 0))`;
   return `((
   EXISTS (SELECT 1 FROM memory m WHERE m.aiProvenanceId = p.id AND m.visibility = 'public'
           AND m.deletedAt IS NULL${ofOpen('m.ownerGaii')}${out("(m.ownerGaii || '::' || m.key)", off.memory)}${outUnder("(m.ownerGaii || '::' || m.key)", off.memoryUnder)}${outUnder('m.key', off.keysUnder)})
@@ -151,7 +164,8 @@ const publiclyLinked = (): string => {
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM board_posts bp JOIN boards b ON b.id = bp.boardId
              WHERE bp.aiProvenanceId = p.id AND b.visibility = 'public'${ofOpen('bp.authorGaii')}${ofOpen('b.ownerGaii')}${out('bp.id', off.posts)})
-  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public'${ofOpen('sf.ownerGaii')}${out(`(${account('sf.ownerGaii')} || '::' || sf.key)`, off.files)}${out("(sf.ownerGaii || '::' || sf.key)", off.fileIds)}${outUnder("(sf.ownerGaii || '::' || sf.key)", off.filesUnder)})
+  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public'${ofOpen('sf.ownerGaii')}${out(`(${account('sf.ownerGaii')} || '::' || sf.key)`, off.files)}${out("(sf.ownerGaii || '::' || sf.key)", off.fileIds)}${outUnder("(sf.ownerGaii || '::' || sf.key)", off.filesUnder)}
+             AND NOT ${limitedAppPicture})
 )${out('p.id', off.records)})`;
 };
 /**

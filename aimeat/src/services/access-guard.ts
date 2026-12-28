@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   2026-12-28 -- canReadWorkspaceRecords: an agent the organism does not admit reads nothing by its owner's
+ *     grant, as the refusal in front of the organism routes had it (security review portion 87).
  *   2026-12-28 -- A withheld file that an organism shows stays open to the members who may read the place
  *     (keptByPlace; security review portion 85, B-4).
  *   2026-12-27 -- A public or members record of a closed account the node withholds is read as a private one
@@ -461,6 +463,9 @@ export async function canReadWorkspaceRecords(
   ws: string,
 ): Promise<boolean> {
   if (await canReadWorkspace(storage, config, organism, callerSub, callerOwner, callerGaii, ws)) return true;
+  // An agent the organism does not admit reads nothing of it by its owner's grant either. The refusal in
+  // front of the organism routes lets through an agent whose owner may not know the organism.
+  if (agentBarred(organism, callerSub)) return false;
   const manRec = await readWorkspaceMetaRecord(storage, organism.id, ws, 'meta.manifest', config.nodeId);
   // The manifest's own owner is its creator, who reads only as an active member (above).
   if (!manRec || await readsAsWorkspaceCreator(storage, organism.id, manRec, callerGaii)) return false;

@@ -35,6 +35,8 @@
  * @usage
  *   const r = await decideSuggestion({ storage, config }, caller, { orgId, id, decision: 'approve' });
  * @version-history
+ *   2026-12-28 — listSuggestions: a private organism answers a caller with no relation to it as a missing one
+ *     (security review portion 87).
  *   2026-12-26 — applySpaces reads the workspace's holder itself (security review portion 59).
  *   2026-12-25 — A suggestion is decided once: the decision is taken before the change runs and given back
  *     when the change is refused, and further steps join only the suggestion that was read (security
@@ -66,7 +68,7 @@ import { findWorkspaceRegistration } from '../../place/meta-read.js';
 import { noticeDeciders, noticeRequester, ownerNameOf, MEMBER_CHANGE_ACTIONS, isMemberChangeAction } from './suggestion-notices.js';
 import {
     refusal, isRefusal, nowOf, workspaceStanding, refuseUnlessMayChange, validateSpaceRequest, applySpaces,
-    resolveDocumentSpace, writeSections,
+    resolveDocumentSpace, writeSections, organismHiddenFrom, ORGANISM_ID_UNKNOWN,
     type ChangeCaller, type ChangeDeps, type ChangeRefusal, type WorkspaceStanding, type SpaceRequest,
 } from './change-core.js';
 import { applySectionOps, summarizeSectionOps, validateSectionOps, MAX_SECTION_OPS, type SectionOp, type Section } from './sections.js';
@@ -295,8 +297,8 @@ export async function listSuggestions(
     const { orgId, ws } = args;
     const status = args.status ?? 'pending';
     const organism = await storage.getOrganism(orgId);
-    if (!organism) return refusal(404, 'NOT_FOUND', 'Organism not found. Check the id with aimeat_organism_list.');
     const membership = await storage.getMembership(orgId, caller.owner);
+    if (!organism || await organismHiddenFrom(storage, orgId, caller, membership)) return refusal(404, 'NOT_FOUND', ORGANISM_ID_UNKNOWN);
     if (!membership || membership.status !== 'active' || attachedAsParticipant(organism, caller.principal, membership)) {
         return refusal(403, 'ACCESS_DENIED', 'You are not an active member of this organism. Join it first.');
     }

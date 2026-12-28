@@ -32,6 +32,7 @@
  *   const out = await publishAgentOffers({ storage, config }, caller, 'trader', offers);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-28 — Another account's hidden agent answers as a missing one (security review portion 87).
  *   2026-12-16 — PUT /v1/agents/:name/offers (routes/agents/offers.ts) publishes through
  *     publishAgentOffers, so both surfaces share this sequence and the second copy the v1.0.0 line
  *     names is gone (security review portion 18, F-7094b52d45).
@@ -50,6 +51,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { buildGAII } from '../../utils/gaii.js';
 import { OffersDocSchema, type Offer } from '../../models/offer-schemas.js';
 import { writeMemoryRecord, type MemoryWriteResult } from '../memory/write.js';
+import { knownAgent } from '../known/agent.js';
 import { emitChange } from '../event-bus.js';
 
 export interface OffersWriteDeps {
@@ -127,7 +129,8 @@ export function offersKeyFor(agentName: string): string {
 /**
  * Resolve what a caller named into one of their OWN agents. A bare name is built into a GAII under
  * the caller's owner; a full GAII is taken as given and then has to survive the same-owner check,
- * which is what stops a caller publishing into somebody else's agent.
+ * which is what stops a caller publishing into somebody else's agent. An agent hidden from the caller's
+ * account answers as one that is not there (services/known/agent.ts).
  */
 async function resolveOwnAgent(
     deps: OffersWriteDeps,
@@ -135,7 +138,7 @@ async function resolveOwnAgent(
     identifier: string,
 ): Promise<{ ok: true; gaii: string; name: string } | OffersWriteRefusal> {
     const gaii = identifier.includes('#') ? identifier : buildGAII(identifier, callerOwner, deps.config.nodeId);
-    const agent = await deps.storage.getAgent(gaii);
+    const agent = await knownAgent(deps, callerOwner, gaii);
     if (!agent) {
         return { ok: false, status: 404, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
     }

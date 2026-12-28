@@ -10,6 +10,8 @@
  *   - flagsRouter(config, storage): POST /v1/flags plus flag listing/review routes
  *
  * @version-history
+ *   2026-12-28 — The summary's `hidden` counts the flags that count in the organism (moderation/flags.ts
+ *     countedIn; security review portion 87).
  *   2026-12-28 — POST /v1/flags runs services/content-review/report.ts, which keeps whether the reporter could read
  *     the target; the summary of a message answers as for a target nobody reported (security review portion 85, A-9 and A-8).
  *   2026-12-28 — The summary finds the reports on an extension or a cortex by any of its names (security review portion 85, H-2).
@@ -48,6 +50,7 @@ import { FlagCreateSchema, validateBody } from '../models/schemas.js';
 import {
     FLAG_TARGET_TYPES,
     resolveOrganismForFlag,
+    countedIn,
     countingFlags,
     hiddenByFlags,
 } from '../services/moderation/flags.js';
@@ -118,7 +121,7 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
         const autoHideThreshold = organism
             ? organism.moderationConfig.autoHideThreshold
             : config.autoHideThreshold;
-        const hidden = hiddenByFlags(raised, autoHideThreshold, config.nodeId);
+        const hidden = hiddenByFlags(countedIn(organism, raised), autoHideThreshold, config.nodeId);
 
         res.json(success(config.nodeId, { ...summary, targetId, hidden }));
     });

@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — The icon or the screenshot of an app does not make its record public while the app's settings
+ *     keep it from everybody (security review portion 87).
  *   2026-12-28 — The same for a decided file, and for the parts of a decided skill, knowledge package, data
  *     package or organism (security review portion 85, H-6).
  *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
@@ -112,6 +114,19 @@ function toRecord(r: Selectable<AiProvenanceRow>): AiProvenanceRecordRow {
 }
 
 /**
+ * A picture of an app that is not everybody's, by the app's newest version: both pictures of an app the operator
+ * hid or only its owner opens, and the screenshot of one that opens for signed-in accounts or for one organism
+ * while its owner does not show it to everybody (services/stored-files/withheld-file.ts visibilityNow).
+ */
+const LIMITED_APP_PICTURE = sql`(sf."key" LIKE 'apps/icons/%' OR sf."key" LIKE 'apps/screenshots/%')
+             AND COALESCE((SELECT oa."operatorHidden" OR COALESCE(oa."access", '') = 'owner'
+                    OR (sf."key" LIKE 'apps/screenshots/%' AND (COALESCE(oa."access", '') = 'signed-in' OR COALESCE(oa."access", '') LIKE 'organism:%')
+                        AND COALESCE(oa."manifest"->>'screenshotPublic', '') <> 'true')
+                  FROM "App" oa WHERE oa."ownerName" = split_part(regexp_replace(sf."ownerGaii", '^.*#', ''), '@', 1)
+                  AND oa."filename" = regexp_replace(sf."key", '^apps/(icons|screenshots)/', '')
+                  ORDER BY oa."versionNumber" DESC LIMIT 1), false)`;
+
+/**
  * "Is this record's subject readable by an anonymous visitor right now?" — as a SQL fragment, so the
  * answer is computed against live rows rather than a flag someone has to remember to flip.
  *
@@ -119,7 +134,9 @@ function toRecord(r: Selectable<AiProvenanceRow>): AiProvenanceRecordRow {
  * (all memory-backed). An app counts when it is actually served to anyone who asks: not parked, not
  * operator-hidden, and not behind an access code. A board post counts when its BOARD is public —
  * the visibility lives one table up, which is why this clause is the only one that joins. A stored
- * file counts when it is public: GET /v1/pub serves it to anyone, and its delete is physical.
+ * file counts when it is public: GET /v1/pub serves it to anyone, and its delete is physical. An app's icon and
+ * screenshot are stored as public and served by the app's own settings, so one that is not everybody's counts
+ * for none.
  *
  * An item this node withholds (withheld-links.ts) counts for none of these; `off` adds nothing to the
  * statement on a node that hides nobody.
@@ -153,7 +170,8 @@ const publiclyLinked = (idColumn: string) => {
   OR EXISTS (SELECT 1 FROM "BoardPost" bp JOIN "Board" b ON b."boardId" = bp."boardId"
              WHERE bp."aiProvenanceId" = ${sql.raw(idColumn)} AND b."visibility" = 'public'${ofOpen('bp."authorGaii"')}${ofOpen('b."ownerGaii"')}${out('bp."postId"', off.posts)})
   OR EXISTS (SELECT 1 FROM "StorageFile" sf WHERE sf."aiProvenanceId" = ${sql.raw(idColumn)}
-             AND sf."visibility" = 'public'${ofOpen('sf."ownerGaii"')}${out(`(regexp_replace(sf."ownerGaii", '^.*#', '') || '::' || sf."key")`, off.files)}${out(`(sf."ownerGaii" || '::' || sf."key")`, off.fileIds)}${outUnder(`(sf."ownerGaii" || '::' || sf."key")`, off.filesUnder)})
+             AND sf."visibility" = 'public'${ofOpen('sf."ownerGaii"')}${out(`(regexp_replace(sf."ownerGaii", '^.*#', '') || '::' || sf."key")`, off.files)}${out(`(sf."ownerGaii" || '::' || sf."key")`, off.fileIds)}${outUnder(`(sf."ownerGaii" || '::' || sf."key")`, off.filesUnder)}
+             AND NOT (${LIMITED_APP_PICTURE}))
 )${out(idColumn, off.records)})`;
 };
 

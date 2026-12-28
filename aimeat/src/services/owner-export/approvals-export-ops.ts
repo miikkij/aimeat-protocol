@@ -39,6 +39,8 @@
  * @structure ApprovalsTarget · ApprovalsExportDeps · approvalsExportOverview · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
  * @usage const out = await startApprovalsExport(deps, caller, { reach: 'own', owner: caller.owner }, {});
  * @version-history
+ *   2026-12-28 — The export of a private organism answers a caller with no relation to it as that of a missing
+ *     one (security review portion 87).
  *   2026-12-23 — A removal looks in every export folder that was in use (security review portion 50,
  *     F-34e806e9c1).
  *   2026-12-23 — The state answers workflow_answers_from with a note (coherence review of portion 39, C6).
@@ -55,7 +57,8 @@ import { toLocale } from '../../i18n.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { complianceRefusal } from '../compliance/access.js';
 import { organismForManager } from '../organism-read/manager.js';
-import { archivePrefix } from '../workspace/operations/decision-archive.js';
+import { knownOrganism } from '../place/known-to.js';
+import { archivePrefix } from'../workspace/operations/decision-archive.js';
 import { generateDownloadToken } from '../stored-files/download-token.js';
 import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -105,7 +108,9 @@ async function refusalFor(deps: ApprovalsExportDeps, c: CallerContext, t: Approv
   }
   const gate = await organismForManager(deps.storage, t.organism, { owner: c.owner });
   if (gate.ok) return null;
-  return gate.code === 'NOT_FOUND'
+  // aimeat_trail_list answers an organism by this rule and not by the MCP organism gate, so a private organism
+  // the caller has no relation to is a missing one here.
+  return gate.code === 'NOT_FOUND' || !(await knownOrganism(deps.storage, t.organism, { principal: c.principal, owner: c.owner }))
     ? refuse(404, 'NOT_FOUND', 'Organism not found')
     : refuse(403, 'ACCESS_DENIED', 'Only an owner or an admin of the organism gets its approvals export.');
 }
