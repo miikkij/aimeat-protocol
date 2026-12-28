@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-28 — A move of files back to the node asks the storage quota (Jouni, 2026-12-28).
  *   2026-12-26 — The person's view of the home: the field \`view\` of their \`home.prefs\`.
  *   2026-12-26 — Report subscriptions: an organism admin who is not an owner takes the report for themselves only
  *     (security review U5, decision 1).
@@ -366,7 +367,8 @@ save a file, \`store\` on \`aimeat_storage_upload\` puts it in a store you name:
 to their default. A store takes only the files it is for (its \`takes\`: by default 1 MB and up, and every
 video and sound); a smaller file of another kind stays in the node's database, and the upload's answer
 says \`store: "database"\`. \`takes: { min_mb, kinds }\` on \`aimeat_file_store_set\` changes it, when your
-owner asks. \`aimeat_file_store_move\` moves their files to a store or back to the node, and
+owner asks. \`aimeat_file_store_move\` moves their files to a store or back to the node (a file
+their storage quota has no room for stays in their store, named in \`over_quota\`), and
 \`aimeat_file_store_remove\` disconnects a store once nothing is left in it.
 Ask your owner before you connect or disconnect anything. Each store's \`browser_access\` says whether
 apps in their browser can send files straight to it; when they cannot, its \`rule\` is the CORS rule to

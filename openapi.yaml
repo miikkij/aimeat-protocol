@@ -56227,7 +56227,9 @@ paths:
         while `remaining` is above 0. The node takes from a person's own store what an upload could
         bring it: into its database a file up to quota.storage_max_file_size_mb, into a store of its own
         one up to quota.storage_max_chunked_file_size_gb. A larger file stays where it is, `too_large`
-        names it, and `remaining` leaves it out. Needs `storage:write`.
+        names it, and `remaining` leaves it out. A file from a person's own store counts toward their
+        storage quota on the node, so one the quota has no room for stays too, `over_quota` names it with
+        the bytes that were free (`max_bytes`), and `remaining` leaves it out. Needs `storage:write`.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -56243,7 +56245,7 @@ paths:
                 direction: { type: string, enum: [own, home] }
                 limit: { type: integer, minimum: 1, maximum: 200 }
       responses:
-        '200': { description: 'to, moved, skipped, failed, remaining, and too_large: { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large' }
+        '200': { description: 'to, moved, skipped, failed, remaining, too_large: { count, files: [{ key, size, store, max_bytes }] } with the first 200 files that stay because the destination takes no file that large, and over_quota in the same shape with those the storage quota has no room for' }
         '400': { description: "No target, or a malformed one" }
         '403': { description: A node store not open to everyone }
         '404': { description: No such store }

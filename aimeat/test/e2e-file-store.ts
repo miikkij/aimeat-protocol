@@ -20,6 +20,8 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store.ts
  * @version-history
+ *   2026-12-28 — B's move home asks the storage quota: a file over it stays in the bucket and is named, and
+ *     moves once the quota has room (Jouni, 2026-12-28).
  *   2026-12-27 — Content classes are off on the suite's node: the text the node keeps of a file came to a
  *     store before or after a move, by chance, and was one file more than a test counted.
  *   2026-12-27 — The operator's move into the database keeps a file above the upload limit in its store
@@ -307,8 +309,20 @@ async function main() {
             assert(nothing.status === 404, `the refused file: ${nothing.status}`);
             const blocked = await call('/v1/file-store', { token: B.token, method: 'DELETE' });
             assert(blocked.status === 409 && blocked.body.error?.code === 'FILES_IN_STORE', `disconnect with files: ${blocked.status}`);
-            const home = await call('/v1/file-store/move', { token: B.token, body: { direction: 'home' } });
-            assert(home.status === 200 && home.body.data.moved >= 1 && home.body.data.remaining === 0, JSON.stringify(home.body));
+            // On the node the file counts toward B's quota, so over it the file stays in the bucket, named and readable.
+            const stays = await call('/v1/file-store/move', { token: B.token, body: { direction: 'home' } });
+            assert(stays.status === 200 && stays.body.data.remaining === 0 && stays.body.data.over_quota.count === 1
+                && stays.body.data.over_quota.files[0].key === 'archive/big.txt', JSON.stringify(stays.body));
+            assert(holding(OWN_BUCKET, big).length === 1, 'the file over the quota left the bucket');
+            const kept = await fetch(`${BASE}/v1/storage/archive/big.txt`, { headers: { Authorization: `Bearer ${B.token}` } });
+            assert(kept.status === 200 && (await kept.text()).length === big.length, `read of the file that stayed ${kept.status}`);
+            assert((await setConfig('quota.storage_mb', 10)).status === 200, 'quota 10');
+            try {
+                const home = await call('/v1/file-store/move', { token: B.token, body: { direction: 'home' } });
+                assert(home.status === 200 && home.body.data.moved >= 1 && home.body.data.remaining === 0 && home.body.data.over_quota.count === 0, JSON.stringify(home.body));
+            } finally {
+                await setConfig('quota.storage_mb', 1);
+            }
             const read = await fetch(`${BASE}/v1/storage/archive/big.txt`, { headers: { Authorization: `Bearer ${B.token}` } });
             assert(read.status === 200 && (await read.text()).length === big.length, `read after moving home ${read.status}`);
             const off = await call('/v1/file-store', { token: B.token, method: 'DELETE' });

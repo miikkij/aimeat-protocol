@@ -15,6 +15,7 @@
  *   notTakingWords · storeNeedsLook · newFilesNeedPerson · destinations
  * @usage html`<${PlacesSection} v=${v} moving=${moving} onMove=${moveAll} onStop=${stop} />`
  * @version-history
+ *   v1.4.0 — 2026-12-28 — A move lists the files the storage quota has no room for (security review portion 87).
  *   v1.3.0 — 2026-12-26 — A move lists the files that stayed because the destination takes no file that
  *     large, each with its size and the limit (security review, decision U3-14).
  *   v1.2.1 — 2026-11-27 — With no store and no file the line says so; it said "your 0 files (0 B)".
@@ -95,7 +96,7 @@ function destinations(v, except) {
   ];
 }
 
-/** The state of a move that runs or ran: progress, the refusal, the files that failed and the ones too large for the destination. */
+/** The state of a move that runs or ran: progress, the refusal, the files that failed, the ones too large for the destination and the ones over the storage quota. */
 function MoveProgress({ moving }) {
   if (!moving) return null;
   const running = moving.running;
@@ -114,6 +115,12 @@ function MoveProgress({ moving }) {
       <${List} cols="name" dense>
         ${moving.tooLarge.files.map((f, i) => html`
           <${Row} key=${i}><${Name} code desc=${S('move.tooLargeFile', { size: fileSize(f.size), max: fileSize(f.max_bytes) })}>${f.key}<//><//>`)}
+      <//>` : null}
+    ${moving.overQuota?.count ? html`
+      <${Note} kind="message">${S('move.overQuota', { n: num(moving.overQuota.count) })}<//>
+      <${List} cols="name" dense>
+        ${moving.overQuota.files.map((f, i) => html`
+          <${Row} key=${i}><${Name} code desc=${S('move.overQuotaFile', { size: fileSize(f.size), free: fileSize(f.max_bytes) })}>${f.key}<//><//>`)}
       <//>` : null}`;
 }
 

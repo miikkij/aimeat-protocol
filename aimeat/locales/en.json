@@ -29093,7 +29093,9 @@
         "done": "{moved} files moved. {remaining} left.",
         "failedCount": "{n} files could not be moved. They stay where they were, and you can still open them. Try again later.",
         "tooLarge": "{n} files stayed where they were, because they are larger than this server accepts. You can still open them. To empty the store, move them to another store or delete them.",
-        "tooLargeFile": "Size: {size}, limit: {max}"
+        "tooLargeFile": "Size: {size}, limit: {max}",
+        "overQuota": "{n} files stayed where they were, because your storage quota on this server has no room for them. You can still open them. To move them too, delete files you do not need from this server, or ask an operator for a larger quota.",
+        "overQuotaFile": "Size: {size}, free: {free}"
       },
       "connect": {
         "title": "Connect a store",

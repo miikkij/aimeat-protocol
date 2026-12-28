@@ -16,6 +16,8 @@
  *   removeOwnerFileStore · moveOwnerFiles · decideOwnerFileStore · FILE_STORE_DOMAIN · placeOf (re-export)
  * @usage const r = await connectOwnerFileStore(ctx, { account: 'alice', actor: principal, operator: false }, body);
  * @version-history
+ *   v1.5.0 — 2026-12-28 — A move from a person's own store to the node asks the storage quota, and
+ *     `over_quota` names the files that stayed (security review portion 87).
  *   v1.4.0 — 2026-12-26 — A move back to the node holds the size limit of an upload, and `too_large` names
  *     the files that stayed (security review, decision U3-14).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
@@ -46,6 +48,7 @@ import { checkOf, probeStore, type FileStoreResult } from './file-store-admin.js
 import { readNodeStores } from './node-file-stores.js';
 import { placeKey, placeOf, readStoreInput, sameTarget, storeNameProblem, whereOf } from './store-target.js';
 import { browserAccessView, checkBrowserAccess } from './internal/browser-access.js';
+import { quotaRooms } from './internal/quota-room.js';
 import { databaseFileMaxBytes, directFileMaxBytes } from './file-limits.js';
 import {
   approvalOf, defaultEntry, entryNamed, LEGACY_STORE_NAME, ownerEntryStoreId, ownerMayUse, ownerStoreMode, ownerStoreSpec,
@@ -60,10 +63,10 @@ const PROFILE_PAGE = '/v1/profile?tab=storage';
 export const FILE_STORE_DOMAIN = 'file-store';
 const ADMIN_PAGE = '/v1/admin?tab=file-stores';
 const MOVE_LIMIT_MAX = 200;
-/** How many files a move names in `too_large`; `count` is all of them. */
+/** How many files a move names in `too_large` and in `over_quota`; `count` is all of them. */
 const TOO_LARGE_SHOWN = 200;
 
-/** The files a move left where they are, because the destination takes no file that large. */
+/** The files a move left where they are, because the destination takes no file that large or the quota has no room. */
 export interface MoveTooLarge { count: number; files: { key: string; size: number; store: string; max_bytes: number }[] }
 
 const fail = (status: number, code: string, message: string) => ({ ok: false as const, status, code, message });
@@ -283,13 +286,15 @@ export async function removeOwnerFileStore(ctx: FileStoreCtx, account: string, g
  *
  * The node takes from a person's own store what an upload could bring it (file-limits.ts): into its
  * database a file up to the per-file limit, into a store of its own one up to the large-file limit. A
- * larger file stays where it is, and `too_large` names it with its size, its store and the limit.
+ * larger file stays where it is, and `too_large` names it with its size, its store and the limit. A file
+ * the storage quota of its account has no room for stays too, and `over_quota` names it with the bytes that
+ * were free: a file in a person's own store did not count toward that quota, and one on the node does.
  * `remaining` counts the files a further call may still move, so those are not in it.
  */
 export async function moveOwnerFiles(
   ctx: FileStoreCtx, who: { account: string; operator: boolean },
   body: { to?: unknown; from?: unknown; direction?: unknown; limit?: unknown },
-): Promise<FileStoreResult<{ to: string; moved: number; skipped: number; failed: { key: string; error: string }[]; too_large: MoveTooLarge; remaining: number }>> {
+): Promise<FileStoreResult<{ to: string; moved: number; skipped: number; failed: { key: string; error: string }[]; too_large: MoveTooLarge; over_quota: MoveTooLarge; remaining: number }>> {
   const rec = await readOwnerStores(ctx, who.account);
   let to = str(body.to, 100);
   if (!to && body.direction === 'home') to = 'home';
@@ -327,10 +332,17 @@ export async function moveOwnerFiles(
     if (dest === null) return storeId === null ? null : databaseMax;
     return storeId !== null && ownIds.has(storeId) && !ownIds.has(dest.storeId) ? storeMax : null;
   };
+  /** A file that comes from the person's own store to the node counts toward their storage quota from then on. */
+  const asksQuota = (file: StorageFileRecord, storeId: string | null): boolean => {
+    const dest = destOf(file);
+    return storeId !== null && ownIds.has(storeId) && !(dest && ownIds.has(dest.storeId));
+  };
+  const rooms = quotaRooms(ctx);
   const tooLarge: MoveTooLarge = { count: 0, files: [] };
-  const stays = ({ file, storeId }: { file: StorageFileRecord; storeId: string | null }, max: number) => {
-    tooLarge.count++;
-    if (tooLarge.files.length < TOO_LARGE_SHOWN) tooLarge.files.push({ key: file.key, size: file.size, store: choiceIdOf(storeId), max_bytes: max });
+  const overQuota: MoveTooLarge = { count: 0, files: [] };
+  const stays = ({ file, storeId }: { file: StorageFileRecord; storeId: string | null }, max: number, why = tooLarge) => {
+    why.count++;
+    if (why.files.length < TOO_LARGE_SHOWN) why.files.push({ key: file.key, size: file.size, store: choiceIdOf(storeId), max_bytes: max });
   };
   // A file over the limit takes no place in the batch, so a caller that repeats the call reaches every other file.
   const movable = candidates.filter(f => {
@@ -347,16 +359,20 @@ export async function moveOwnerFiles(
     const { file } = f;
     try {
       const dest = destOf(file);
-      const out = await relocateStorageFile(ctx.storage, file.ownerGaii, file.key, dest, { maxDatabaseBytes: databaseMax });
-      if (out === 'moved') moved++;
-      else if (out === 'too-large') { over++; stays(f, databaseMax); }
+      const asked = asksQuota(file, f.storeId);
+      const room = asked ? Math.max(0, await rooms.of(file.ownerGaii)) : Infinity;
+      // Like a file over the limit it takes no place in the batch, and a smaller one after it may still move.
+      if (file.size > room) { over++; stays(f, room, overQuota); continue; }
+      const out = await relocateStorageFile(ctx.storage, file.ownerGaii, file.key, dest, { maxDatabaseBytes: Math.min(databaseMax, room) });
+      if (out === 'moved') { moved++; if (asked) rooms.took(file.ownerGaii, file.size); }
+      else if (out === 'too-large') { over++; if (room < databaseMax) stays(f, room, overQuota); else stays(f, databaseMax); }
       else skipped++;
     } catch (err) {
       failed.push({ key: file.key, error: err instanceof Error ? err.message : String(err) });
     }
   }
   if (moved > 0) emitChange(FILE_STORE_DOMAIN);
-  return { ok: true, data: { to: to === 'home' ? choiceIdOf(target?.storeId) : to, moved, skipped, failed, too_large: tooLarge, remaining: Math.max(0, movable.length - moved - skipped - over) } };
+  return { ok: true, data: { to: to === 'home' ? choiceIdOf(target?.storeId) : to, moved, skipped, failed, too_large: tooLarge, over_quota: overQuota, remaining: Math.max(0, movable.length - moved - skipped - over) } };
 }
 
 /** An operator's answer: approve or decline a request, or revoke an approval (the stores stop taking files). */
