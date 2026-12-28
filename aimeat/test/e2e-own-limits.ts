@@ -14,6 +14,7 @@
  *   loopback: no money moves and no outside service is reached.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-own-limits
  * @version-history
+ *   v1.0.1 — 2026-12-28 — The refusal of the two tools is asked per surface: the CLI lane answers with the REST route's code.
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 6).
  */
 import { bootNode, type BootedNode } from './helpers/boot-node.js';
@@ -22,6 +23,7 @@ import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent } from './helpers/mcp-session.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
+import { onSurface } from './helpers/surface.js';
 import { NODE_MODE_DEFAULTS } from '../src/config/node-mode.js';
 import { ANCHOR_TAG } from '../src/services/agent-record/anchor.js';
 
@@ -131,7 +133,8 @@ await test('only the operator reads or sets them: not the person, not their agen
     }
     for (const [tool, args] of [['aimeat_admin_account_limits', { name: alice.name }], ['aimeat_admin_account_limits_set', { name: alice.name, limits: { agents: 1000 } }]] as const) {
         const r = await callTool(mcp, tool, args);
-        assert(r.isError && /FORBIDDEN|SCOPE_DENIED|not found/i.test(r.text), `${tool}: ${r.text.slice(0, 200)}`);
+        // The CLI handler calls the REST route, so its refusal is that route's own code.
+        assert(r.isError && onSurface({ mcp: /FORBIDDEN|SCOPE_DENIED|not found/i, cli: /^ACCESS_DENIED: Node operator required/ }).test(r.text), `${tool}: ${r.text.slice(0, 200)}`);
     }
     assert((await limitsOf(alice)).agents.own === null, 'nothing was set');
     // The record is not reachable as her own memory either.
