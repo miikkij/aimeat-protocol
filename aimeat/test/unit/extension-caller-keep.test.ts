@@ -15,6 +15,8 @@
  *   Runs SQLite always and PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-caller-keep.test.ts
  * @version-history
+ *   2026-12-28 — The ecosystem app that called only an action that reads gets only the read word, and one that
+ *     called the publishing action keeps the write words: a caller gets what its action asks (Jouni, 2026-12-28).
  *   2026-12-26 — The app recorded as a caller has the sign-in its call needed.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -163,11 +165,11 @@ describe.each(names)('the callers of an extension that reads files or publishes 
     await agent('newer', ['ext:invoke'], bob, AFTER); await called(gaii('newer'), 'extension', `${reader}/fetch`, { ts: AFTER });
     await agent('before-records', ['ext:invoke'], bob, LONG_AGO);
     await agent('before-records-carol', ['ext:invoke'], carol, LONG_AGO);
-    for (const [app, status] of [['radio', 'active'], ['waiting', 'pending']] as const) {
+    for (const [app, status, action] of [['radio', 'active', 'fetch'], ['press', 'active', 'release'], ['waiting', 'pending', 'fetch']] as const) {
       await storage.createEcosystemApp({
         app, owner: bob, geai: geai(app), publicKey: 'pk', scopes: ['ext:invoke'], status, morselBalance: 0, createdAt: MADE, updatedAt: MADE, lastSeen: MADE,
       } as never);
-      await called(geai(app), 'http', `${bobs}/fetch`);
+      await called(geai(app), 'http', `${bobs}/${action}`);
     }
     const pat = (id: string, over: Record<string, unknown> = {}) => storage.createPat({
       id: `${id}-${t}`, tokenHash: `${id}-${t}`, label: id, owner: bob, scopes: ['ext:invoke'], grantOwner: false, grantOperator: false, readOwnerData: false,
@@ -213,7 +215,9 @@ describe.each(names)('the callers of an extension that reads files or publishes 
   });
 
   it('gives an ecosystem app the read word in its owner\'s extension too, and an access token its words', async () => {
-    expect((await storage.getEcosystemApp(geai('radio')))!.scopes.slice().sort()).toEqual(['ext:invoke', 'memory:write', 'storage:read', 'storage:write']);
+    expect((await storage.getEcosystemApp(geai('radio')))!.scopes.slice().sort()).toEqual(['ext:invoke', 'storage:read']);
+    // It called the action that publishes, so it keeps the write words too.
+    expect((await storage.getEcosystemApp(geai('press')))!.scopes.slice().sort()).toEqual(['ext:invoke', ...PUBLISH_WORDS]);
     expect((await storage.getEcosystemApp(geai('waiting')))!.scopes).toEqual(['ext:invoke']);
     const scopes = async (id: string) => (await storage.getPatById(`${id}-${t}`))!.scopes.slice().sort();
     expect(await scopes('script')).toEqual(['ext:invoke', ...PUBLISH_WORDS]);

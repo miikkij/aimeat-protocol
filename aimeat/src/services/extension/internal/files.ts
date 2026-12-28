@@ -49,6 +49,8 @@
  *     readerGaii: installer.gaii, readerOwner: installer.owner,
  *     readerRoles: installer.roles, readerScopes: installer.scopes });
  * @version-history
+ *   2026-12-28 — read() of a closed account's file that an organism shows goes on for its members (security
+ *     review portion 85, B-4).
  *   2026-12-27 — read() of a closed account's public file answers null, as for a missing one (consumer accounts phase 5).
  *   2026-12-25 — `readScopeAsk`: read() of a file that is not public is refused with SCOPE_DENIED when the
  *     caller does not hold storage:read, the word GET /v1/pub asks (./caller-scope-ask.ts says when).
@@ -115,7 +117,7 @@ import { ClassificationError } from '../../classification/labels.js';
 import { fileCopyTargets, storedFileShownTo } from '../../datapackage-record/source-labels.js';
 import type { LabelTrail } from '../../datapackage/label-trail.js';
 import type { ReadTrail } from '../../datapackage/read-trail.js';
-import { readTierOf } from '../../stored-files/withheld-file.js';
+import { guardTierOf, readTierOf } from '../../stored-files/withheld-file.js';
 
 /** The warning a classified file carries when an AI caller is shown it (reader.show). */
 export interface ExtensionFileWarning { label: string; name: string; says: string }
@@ -260,14 +262,14 @@ export function makeExtensionFiles(deps: {
             // The extension reads AS THE READER. A capability must never become a way to see a file
             // the principal behind the run could not open themselves. On an attended call that is
             // the caller; with nobody present it is the principal that installed the extension.
-            // A closed account's public file is read as a private one: a share or a consent still opens it.
-            const tier = readTierOf(gaii, key, file.visibility, readerOwner);
-            const withheld = tier !== file.visibility;
+            // A closed account's public file is read as a private one: a share, a consent or the organism
+            // that shows it still opens it.
+            const withheld = readTierOf(gaii, key, file.visibility, readerOwner) !== file.visibility;
             const decision = await authorizeRead(storage, config, {
                 ownerGaii: gaii,
                 accessorGaii: readerGaii,
                 resourceKey: `storage:${key}`,
-                visibility: tier,
+                visibility: guardTierOf(gaii, key, file.visibility, readerOwner),
                 ...(withheld ? { noAudit: true } : {}),
                 groupId: file.groupId,
                 workspaceRef: file.workspaceRef,

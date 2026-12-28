@@ -33,6 +33,9 @@
  *   - A plain name written in code (an app, a capability) is read for the code's owner (NameContext):
  *     the bare record first, except in code created after the owner took the name under their own.
  *     `nameSince` on the record is that moment; a record without it is from before and never comes first.
+ *   - With 'own' and no bare record, code reaches its owner's record whenever the owner took the name,
+ *     and its visitor's only when the owner has none (Jouni, 2026-12-28). A copied or moved app still
+ *     reaches first what it was written against.
  * @structure SYSTEM_NAMESPACE · splitComponentAddress · isNamespacedName · namespacedName ·
  *   shortNameOf · findExtension · findCortex · cortexAnsweringPlain · cortexMeantInPage · ownComponent · Installer · installNameFor ·
  *   releaseBareName · isLegacyExtensionHead · extensionCallTarget · ownExtensionFileKey ·
@@ -41,6 +44,7 @@
  *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-28 — With names set to 'own' an app's plain name reaches its owner's record before its visitor's (findForCode).
  *   2026-12-28 — The order of the holders of one short name moved to storage/types/component-versions.ts
  *     (byNameTaken), which the erasure of an account asks too. Same order.
  *     cortexAnsweringPlain: whose cortex a plain address reaches, also without one record (F-3).
@@ -232,7 +236,8 @@ async function authorsOwn<T extends Named>(look: NameLook<T>, code: NameContext,
  * A plain name written in code. The bare record first, as for a caller, with one addition: in code
  * created after its owner took the name under their own, it means the owner's own. Code older than that
  * is answered as if the owner had none, so an install moves nothing that was published before it. An app
- * that moved to another account goes on meaning its author's by the same dates.
+ * that moved to another account goes on meaning its author's by the same dates. With the setting at 'own'
+ * and no bare record, the owner's comes before the visitor's whatever its date (Jouni, 2026-12-28).
  */
 async function findForCode<T extends Named>(look: NameLook<T>, code: NameContext): Promise<T | null> {
   const bare = await look.get(look.address);
@@ -248,6 +253,8 @@ async function findForCode<T extends Named>(look: NameLook<T>, code: NameContext
     if (theirs && (!theirs.nameSince || isAfter(origin!.createdAt, theirs.nameSince))) return theirs;
     elsewhere ??= theirs;
   }
+  // Under 'own' a plain name is its writer's: whoever visits, the owner's record comes before anybody else's.
+  if (own && componentNaming() === 'own') return own;
   // The visitor's own, where the app has none: what every signed-in app call reached before.
   const visitors = code.visitor === code.owner ? null : await ownRecord(look, code.visitor);
   if (visitors && !visitors.nameSince) return visitors;
@@ -537,14 +544,19 @@ async function newPlace(
   const nameSince = reclaimed ? undefined : kept && holds(kept.holder, by.owner) ? kept.nameSince : new Date().toISOString();
   return {
     existing: null, name, shortName, ...(nameSince ? { nameSince } : {}),
-    notice: name === shortName ? null : ownNameNotice(name, shortName),
+    notice: name === shortName ? null : ownNameNotice(name, shortName, kind),
   };
 }
 
 /** The sentence an install answers when it was stored as `<owner>/<name>`: how to reach it, and what older apps do. */
-export function ownNameNotice(name: string, shortName: string): string {
-  return `Stored as "${name}", because the plain name "${shortName}" is not free for your account. "${name}" always reaches it. `
-    + `Inside an app you publish from now on, "${shortName}" means yours too; an app you published before goes on reaching what it reached until you write "${name}" in it.`;
+export function ownNameNotice(name: string, shortName: string, kind: ComponentKind): string {
+  const stored = `Stored as "${name}", because the plain name "${shortName}" is not free for your account. "${name}" always reaches it. `;
+  // An older app reaches it by the plain name there too (findForCode); a cortex file is served without that rule.
+  if (kind === 'extension' && componentNaming() === 'own') {
+    return `${stored}Inside your apps "${shortName}" means yours too. Only where an extension holds the plain name "${shortName}", or in an app copied from another account, `
+      + `an app you published before goes on reaching what it reached until you write "${name}" in it.`;
+  }
+  return `${stored}Inside an app you publish from now on, "${shortName}" means yours too; an app you published before goes on reaching what it reached until you write "${name}" in it.`;
 }
 
 /**

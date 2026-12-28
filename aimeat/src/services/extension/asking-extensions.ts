@@ -6,7 +6,7 @@
  *   calling credential a permission word for, and which principals called them, read once by the
  *   once-only step services/scope-keep/caller-scope-keep.ts.
  *
- *   WHAT A SCRIPT ASKS is read from its text: ctx.files.read, ctx.datapackage.open / rows and
+ *   WHAT A SCRIPT ASKS is read from its text without its comments: ctx.files.read, ctx.datapackage.open / rows and
  *   ctx.datapackage.publish / fail, also when `ctx.files` or `ctx.datapackage` is held in a variable first.
  *   A call pinned to a kept version (`name@1.2.0`) is read from that version's scripts.
  *
@@ -20,6 +20,9 @@
  *     `http`       every REST call since the node records them (middleware/trail-recorder.ts), by the name
  *                  as called; a hosted app's is recorded under the person and does not name the app;
  *     `mcp`        aimeat_extension_invoke, without the name of the extension.
+ *   THE ACTION COUNTS, NOT THE EXTENSION (Jouni, 2026-12-28): a row that names an action asks what that
+ *   action's script asks now, and nothing when it asks nothing. A row whose action this version does not
+ *   have, and a use without a name (below), are read as the whole extension.
  *   THE `extension` ROW IS THE CONTRACT DECISION (services/metered/access.ts). `ok` is a call a contract
  *   settled. A free call has no contract, so its row says refused / no_right, as does a call the paywall then
  *   answered with 402. Such a row counts when the call it belongs to succeeded: an `http` or `mcp` row of the
@@ -31,11 +34,13 @@
  *   everybody, because a call of any other extension has its own `extension` row.
  * @structure ScriptAsks · AskingExtension · AskingExtensions · readAskingExtensions(storage) ·
  *   PrincipalCalls · eachUsageCall(storage, ghii, wants, cutoff, visit, takes?) ·
- *   extensionCallsOf(storage, account, asking, cutoff, recordedSince) · restCallsRecordedSince(storage)
+ *   addAsking(found, key, e) · extensionCallsOf(storage, account, asking, cutoff, recordedSince) · restCallsRecordedSince(storage)
  * @usage
  *   const asking = await readAskingExtensions(storage, config.nodeId);
  *   const calls = await extensionCallsOf(storage, { name: 'alice', ghii: 'alice@node' }, asking, cutoff, since);
  * @version-history
+ *   v1.3.0 — 2026-12-28 — A recorded call asks what its own action asks, and a comment asks for nothing
+ *     (security review portion 86, G-3).
  *   v1.2.0 — 2026-12-26 — A free call of another account's extension is found: its row says refused / no_right,
  *     and only rows that said ok were read, so its caller lost the use.
  *   v1.1.0 — 2026-12-25 — What each action asks by itself (asksOf), and eachUsageCall, for the AI functions
@@ -48,6 +53,7 @@ import { heldBy, namespacedName, shortNameOf, splitComponentAddress } from '../c
 import { splitPinnedName } from '../component-address/versions.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { withoutJsComments } from '../../utils/js-comments.js';
 import { resolveGatedAppRef } from '../extension-access/members-only.js';
 import { getCarryPlan } from '../app-members/members.js';
 import { readUsageRollup } from '../usage/usage-read.js';
@@ -88,7 +94,7 @@ function uses(script: string, api: string, methods: string): boolean {
 }
 
 function scriptAsks(actions: ReadonlyArray<{ scriptContent?: string }>): ScriptAsks {
-    const scripts = actions.map(a => a.scriptContent ?? '');
+    const scripts = actions.map(a => withoutJsComments(a.scriptContent ?? ''));
     return {
         file: scripts.some(s => uses(s, 'files', 'read')),
         packageRead: scripts.some(s => uses(s, 'datapackage', 'open|rows')),
@@ -173,7 +179,7 @@ export async function readAskingExtensions(storage: Storage, nodeId: string): Pr
     };
 }
 
-/** What one principal called: the extensions by stored name, and whether a call without a name was among them. */
+/** What one principal called: the extensions by stored name, each with what the called actions ask, and whether a call without a name was among them. */
 export interface PrincipalCalls { named: Map<string, AskingExtension>; unnamed: boolean }
 
 const MCP_INVOKE = 'aimeat_extension_invoke';
@@ -186,12 +192,32 @@ function isExtensionCall(r: { surface: string; coordinate: string }): boolean {
         || (r.surface === 'mcp' && r.coordinate === MCP_INVOKE);
 }
 
-/** The addresses a row can name: `<ext>/<action>`, `<ext>/<instance>/<action>`, with `<ext>` possibly `<owner>/<name>`. */
-function addressesIn(row: UsageCallRecord): string[] {
-    if (row.surface === 'extension') return [row.coordinate.slice(0, Math.max(0, row.coordinate.lastIndexOf('/')))];
+/** What a row names: `<ext>/<action>`, `<ext>/<instance>/<action>`, with `<ext>` possibly `<owner>/<name>`; every extension it can mean. */
+function namedIn(row: UsageCallRecord): { addresses: string[]; action: string } {
+    if (row.surface === 'extension') {
+        const slash = row.coordinate.lastIndexOf('/');
+        return { addresses: [row.coordinate.slice(0, Math.max(0, slash))], action: row.coordinate.slice(slash + 1) };
+    }
     const target = (row.meta as { target?: unknown } | undefined)?.target;
     const parts = typeof target === 'string' ? target.split('/') : [];
-    return parts.length >= 3 ? [`${parts[0]}/${parts[1]}`, parts[0]] : parts.length === 2 ? [parts[0]] : [];
+    const addresses = parts.length >= 3 ? [`${parts[0]}/${parts[1]}`, parts[0]!] : parts.length === 2 ? [parts[0]!] : [];
+    return { addresses, action: parts.at(-1) ?? '' };
+}
+
+/**
+ * The extension with what this one action of it asks, or null when that is nothing. An action this version
+ * does not have says nothing about what the call used, so the whole extension stays.
+ */
+function askingAction(e: AskingExtension, action: string): AskingExtension | null {
+    if (!e.actionIds.includes(action)) return e;
+    const asks = e.asksOf.get(action);
+    return asks ? { ...e, asks } : null;
+}
+
+/** Add one used extension to those already found, with what every use of it asks together. */
+export function addAsking(found: Map<string, AskingExtension>, key: string, e: AskingExtension): void {
+    const { file, packageRead, publish } = found.get(key)?.asks ?? e.asks;
+    found.set(key, { ...e, asks: { file: file || e.asks.file, packageRead: packageRead || e.asks.packageRead, publish: publish || e.asks.publish } });
 }
 
 /**
@@ -253,10 +279,13 @@ export async function extensionCallsOf(
     const take = async (row: UsageCallRecord): Promise<void> => {
         const calls = out.get(row.actorGaii) ?? { named: new Map<string, AskingExtension>(), unnamed: false };
         out.set(row.actorGaii, calls);
-        const addresses = addressesIn(row);
+        const { addresses, action } = namedIn(row);
         if (!addresses.length) { calls.unnamed = true; return; }
         for (const address of addresses) {
-            for (const e of await asking.resolve(address, account.name)) calls.named.set(`${e.name}|${splitPinnedName(address).version ?? ''}`, e);
+            for (const e of await asking.resolve(address, account.name)) {
+                const used = askingAction(e, action);
+                if (used) addAsking(calls.named, `${e.name}|${splitPinnedName(address).version ?? ''}`, used);
+            }
         }
     };
     let waiting: UsageCallRecord[] = [];

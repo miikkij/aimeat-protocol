@@ -10,6 +10,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/component-name-levels.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-28 — Under 'own' an app reaches its owner's record before its visitor's.
  *   v1.1.0 — 2026-12-26 — One account does not hold one cortex under its plain and its full name.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -257,5 +258,29 @@ describe('several accounts under one name, with no plain record', () => {
         await storage.createExtension(ext(`${ann}/${n}`, ann));
         expect(await reach(storage, n, cid), `${at}: a record from before goes on answering`).toBe(`${ann}/${n}`);
         expect(await extensionHoldersOf(storage, n), at).toEqual([`${ann}/${n}`]);
+    }));
+
+    it('own: an app reaches its owner\'s record before its visitor\'s, also when the owner took the name after the app', () => each(async ({ storage, at, op, ann, bea, cid, n }) => {
+        useComponentNaming(() => 'own');
+        const inAnnsApp = (visitor: string): NameContext => ({ ...writtenByOwner(ann, day(1)), visitor });
+        await storage.createExtension(ext(`${bea}/${n}`, bea, day(2)));
+        expect(await reach(storage, n, inAnnsApp(bea)), `${at}: the owner has none, so the visitor's own`).toBe(`${bea}/${n}`);
+        await storage.createExtension(ext(`${cid}/${n}`, cid));
+        expect(await reach(storage, n, inAnnsApp(cid)), `${at}: the same for a record from before`).toBe(`${cid}/${n}`);
+        await storage.createExtension(ext(`${ann}/${n}`, ann, day(3)));
+        for (const visitor of [bea, cid, ann]) expect(await reach(storage, n, inAnnsApp(visitor)), at).toBe(`${ann}/${n}`);
+        useComponentNaming(() => 'shared');
+        expect(await reach(storage, n, inAnnsApp(cid)), `${at}: shared moves nothing published before it`).toBe(`${cid}/${n}`);
+        useComponentNaming(() => 'own');
+        await storage.createExtension(ext(n, op));
+        expect(await reach(storage, n, inAnnsApp(bea)), `${at}: the platform's still answers the older app`).toBe(n);
+    }));
+
+    it('own: a copied app goes on reaching what it was written against', () => each(async ({ storage, at, ann, bea, cid, n }) => {
+        useComponentNaming(() => 'own');
+        await storage.createExtension(ext(`${bea}/${n}`, bea, day(1)));
+        await storage.createExtension(ext(`${ann}/${n}`, ann, day(4)));
+        const copy: NameContext = { ...writtenByOwner(ann, day(2)), visitor: cid, origin: () => Promise.resolve({ accounts: [bea], createdAt: day(2) }) };
+        expect(await reach(storage, n, copy), at).toBe(`${bea}/${n}`);
     }));
 });

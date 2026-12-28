@@ -32,6 +32,12 @@
  *   account, as services/app/rest-scope-keep-working-migration.ts takes every principal from before its
  *   gates. Anonymous mode's shared agent gets nothing.
  *
+ *   ONLY WHAT THE USE NEEDED (Jouni, 2026-12-28). A recorded call that names its action, of a principal or of
+ *   an app, gives the words that action's script asks for; a call that names none, and an app found by its
+ *   code alone, are read as the whole extension. Comments ask for nothing. A word the account's history says
+ *   the principal was given before, and that is not on its list now, was taken away and is not given again
+ *   (./words-had.ts says which history tells it).
+ *
  *   AI FUNCTIONS whose body is an extension action (services/ai-functions/caller-words-keep.ts). A stored
  *   version that runs in its owner's name gets the words beside its definition. A principal recorded as
  *   having run a function that runs as its caller gets them as above, without ext:invoke, which running a
@@ -48,6 +54,8 @@
  * @usage
  *   await keepExtensionCallersOnce(storage, config, { existedBefore: before });   // once-only-keep-steps.ts
  * @version-history
+ *   v1.4.0 — 2026-12-28 — A recorded call gives the words of the action it used, and a word taken away earlier
+ *     stays off (security review portion 86, G-3).
  *   v1.3.0 — 2026-12-28 — An app and a grant without ext:invoke get no word, and a word taken off a principal
  *     after an unfinished run is not given again (security review portion 86).
  *   v1.2.0 — 2026-12-26 — A recorded app is the one the person signed in to, not every app of its file name; what
@@ -71,9 +79,10 @@ import { updateRecord } from '../record-cas.js';
 import { changeScopeList, type ScopeListTarget } from '../scope/list-swap.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import {
-    extensionCallsOf, readAskingExtensions, restCallsRecordedSince,
+    addAsking, extensionCallsOf, readAskingExtensions, restCallsRecordedSince,
     type AskingExtension, type AskingExtensions, type PrincipalCalls,
 } from '../extension/asking-extensions.js';
+import { wordsHadBefore, type WordsHad } from './words-had.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const EXTENSION_CALLER_KEEP_KEY = 'migrations.extension-caller-scopes.keep';
@@ -250,20 +259,28 @@ async function keepPrincipals(
             signedInTo ??= new Set((await storage.listAppGrantsByOwner(owner)).map(g => g.app));
             for (const [key, e] of called.named) {
                 const app = appThatCalled(signedInTo, slug, e);
-                if (app) appCalls.set(app, new Map([...(appCalls.get(app) ?? []), [key, e]]));
+                if (!app) continue;
+                const byApp = appCalls.get(app) ?? new Map<string, AskingExtension>();
+                addAsking(byApp, key, e);
+                appCalls.set(app, byApp);
             }
         }
+        let had: WordsHad | undefined;
         for (const c of candidates) {
             const unrecorded = (c.createdAt ?? '').slice(0, 10) < recordedSince;
             const reached = await reachedBy(asking, calls.get(c.principal), owner, unrecorded);
             const byFunction = functionCalls.get(c.principal) ?? [];
             if (!reached.length && !byFunction.length) continue;
-            // A word an unfinished run gave and the list lacks now was taken away since: it is not given twice.
-            const given = progress.givenBefore(c.into, c.target.id);
+            // Calling an extension asks ext:invoke; running an AI function does not.
+            const lacks = (held: readonly string[]): string[] =>
+                wordsAskedOf(c, held, scopeIsCovered(held, CALL_SCOPE) ? [...reached, ...byFunction] : byFunction);
+            if (!lacks(c.scopes ?? []).length) continue;
+            // A word it was given before, by an unfinished run or as the account's history says, and lacks now
+            // was taken away since: it is not given twice.
+            had ??= await wordsHadBefore(storage, nodeId, account.ghii);
+            const given = [...progress.givenBefore(c.into, c.target.id), ...had(c.target.id, c.createdAt)];
             const changed = await changeScopeList(storage, c.target, c.scopes, held => {
-                // Calling an extension asks ext:invoke; running an AI function does not.
-                const missing = wordsAskedOf(c, held, scopeIsCovered(held, CALL_SCOPE) ? [...reached, ...byFunction] : byFunction)
-                    .filter(w => !given.includes(w));
+                const missing = lacks(held).filter(w => !scopeIsCovered(given, w));
                 return missing.length ? [...held, ...missing] : null;
             });
             if (changed) await progress.note(c.into, { id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
