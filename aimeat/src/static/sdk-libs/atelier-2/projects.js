@@ -105,7 +105,7 @@ export function projectHub(model, kind, opts) {
   }
 
   async function invitations(/** @type {any[]} */ orgs) {
-    const r = await ns().auth.getSession().fetch('/v1/notifications?limit=30');
+    const r = await ns().auth.getSession().fetch('/v1/notifications');
     return ((r.data || {}).notifications || []).filter(function (/** @type {any} */ n) {
       return n.type === 'organism_invitation' && !n.read && !orgs.some(function (o) { return JSON.stringify(n.actions || []).includes(o.id); });
     }).map(function (/** @type {any} */ n) {

@@ -8,7 +8,7 @@
  *   owner, their AI and a builder of another account; an app of the first Atelier is never asked for one.
  * @usage pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-app-data-model
  * @version-history
- *   v1.2.0 — 2026-12-28 — The rule is of an app made with Atelier 2 alone.
+ *   v1.2.0 — 2026-12-28 — The rule is of an app made with Atelier 2 alone; Atelier 2's library, specification and skill are served.
  *   v1.1.0 — 2026-12-27 — A new app without a model: the warning, the refusal, the reason and who reads it
  *     (wish-uusi-atelier-sovellus-tarvitsee-tietomallin-tai-kirjoitetun-).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -267,6 +267,30 @@ await test('an app that takes a model instead is not asked again, and one that k
     assert(off.status === 200, 'the setting is written');
     const now = await json('/v1/admin/config', { headers: auth(owner.token) });
     assert(now.body.data.schema['apps.owed_on_publish'].value === 'warn', 'the setting reads back as warn');
+});
+
+await test('GET /v1/libs/aimeat-atelier-2.js — the second Atelier has its own library, stylesheet and catalogue row', async () => {
+    const [two, one, css, cat] = await Promise.all([
+        fetch(`${BASE}/v1/libs/aimeat-atelier-2.js`), fetch(`${BASE}/v1/libs/aimeat-atelier.js`), fetch(`${BASE}/lib/aimeat-atelier-2.css`), fetch(`${BASE}/v1/libs`)]);
+    assert(two.ok && css.ok, `served: ${two.status} and ${css.status}`);
+    const [src, first] = [await two.text(), await one.text()];
+    for (const name of ['modelApp', 'projectsPage', 'aiPage', 'eventsOf', 'records']) assert(new RegExp(`function ${name}\\d*\\(`).test(src), `the second one has ${name}()`);
+    // A published app that calls the first form of modelApp() from the first library goes on working.
+    assert(/function modelApp\d*\(/.test(first) && !/function projectsPage\d*\(/.test(first), 'the first one keeps modelApp() for the apps that call it, and has none of what is new');
+    const row = ((await cat.json() as any).libraries ?? []).find((l: any) => l.name === 'aimeat-atelier-2');
+    assert(row?.include?.includes('/lib/aimeat-atelier-2.css') && row.requires?.includes('aimeat-data'), `the catalogue row: ${JSON.stringify(row)?.slice(0, 300)}`);
+});
+
+await test('the Atelier 2 specification and its skill are public, and every section the list names is served', async () => {
+    const start = await fetch(BASE + '/v1/prompts/build-app-atelier-2?format=txt');
+    const text = await start.text();
+    assert(start.status === 200 && text.includes('modelApp') && text.length < 20_000, `one short text: ${start.status}, ${text.length} characters`);
+    const list = (await (await fetch(BASE + '/v1/prompts/build-app-atelier-2/sections')).json() as any).data;
+    assert(String(list.spec_token).startsWith('atelier2-'), `its own token: ${list.spec_token}`);
+    for (const s of list.sections) assert((await fetch(`${BASE}/v1/prompts/build-app-atelier-2/sections/${s.id}`)).status === 200, `section ${s.id} is not served`);
+    assert((await fetch(BASE + '/v1/prompts/build-app-atelier-2/sections/no-such')).status === 404, 'an unknown section is a 404');
+    const skill = await fetch(BASE + '/.well-known/agent-skills/aimeat-app-builder-atelier-2/SKILL.md');
+    assert(skill.status === 200 && (await skill.text()).includes('build-app-atelier-2'), `the skill: ${skill.status}`);
 });
 
 finish();

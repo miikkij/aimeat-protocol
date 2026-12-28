@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:1d0fb8b926ccae7bbe3fc8b0"
+      "digest": "sha256:ca2e58805ea1ff3bec35427b"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-28",
@@ -226,7 +226,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:a96df56e7a8cd64bd42b5946"
+      "digest": "sha256:dd8d466d1cb732ad7e14395e"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-28",
@@ -238,10 +238,10 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:4594e4fbc690e3cfcf9a64c9"
+      "digest": "sha256:79e65df957044339908d7075"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -257,7 +257,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:63a59ebdd56c24cc0852e327"
+      "digest": "sha256:c5afe2989c6bad8516d0bbf9"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-28",
@@ -850,7 +850,7 @@
       "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "a122ff3a3ecf84ad",
-      "aimeat/src/routes/bootstrap.ts": "23eb5757615d284e",
+      "aimeat/src/routes/bootstrap.ts": "72603004fd771ab3",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/mcp/tasks-extension.ts": "ef9e3abaac54ea08",
       "aimeat/src/routes/mcp-servers.ts": "fc3b56ef8a807d0c",
@@ -1144,7 +1144,7 @@
       "aimeat/src/services/app/config.ts": "00823af8cabf6f0f",
       "aimeat/src/routes/apps/read.ts": "95f4643e82ff56e6",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "25875b7b39b0afc7",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9dff52c4eb9ac385",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "462a90d7a769bd3d",
       "aimeat/src/services/app/fork-gate.ts": "dc6b260b9f9cea81",
       "aimeat/src/services/design-book/grown-genre.ts": "65c402dc6aee0725",
       "aimeat/src/services/app/lineage.ts": "3851d983b4f1b678",
@@ -1162,12 +1162,13 @@
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "36ba531ec0c4df8a",
-      "aimeat/src/data/library-packs/guide-openings.ts": "aa2c126b3212fb4e",
+      "aimeat/src/data/library-packs/guide-openings.ts": "be73a08930d0e851",
       "aimeat/src/data/library-packs/guide-sections.ts": "146c8dcb28198c77",
       "aimeat/src/data/library-packs/guide.ts": "88f892f126723aa3",
       "aimeat/src/data/library-packs/proof-ledger.ts": "d6205d1fc6e190e8",
       "aimeat/src/data/library-packs/sdk-ai.ts": "f83e04f8f3df4869",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "b66144144dbcb68a",
+      "aimeat/src/data/library-packs/sdk-atelier-2.ts": "d586043aea37d615",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "b24f94381506e27e",
       "aimeat/src/data/library-packs/sdk-datafile.ts": "faaeed20733de0e9",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
@@ -1182,12 +1183,12 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "07dbf85a682cc9e9",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "0e37e9c933f819e8",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "93dbbbed2068987f",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",
-      "aimeat/src/data/library-packs/sdk.ts": "cec4e2de0c259657",
-      "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
+      "aimeat/src/data/library-packs/sdk.ts": "4b4926c6fab1c2b5",
+      "aimeat/src/data/library-packs/translations.ts": "f57375b58c645068",
       "aimeat/src/data/library-packs/types.ts": "774f237bada7d4ed",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
       "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
@@ -1202,7 +1203,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "5b72527200cb3f78",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "13d828d52a0c7cd9",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",

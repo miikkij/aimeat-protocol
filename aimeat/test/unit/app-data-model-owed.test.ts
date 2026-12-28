@@ -170,11 +170,10 @@ describe('an app whose data only its extension could keep', () => {
     const storage = over(await setup(), script);
     expect(missing(await publish(storage, calls))).toEqual(refused ? ['data_model'] : []);
   });
-  it('reads a long script that ends in the middle in no time', async () => {
-    const storage = over(await setup(), 'export default async () => 1 // {' + ' files'.repeat(40_000));
-    const start = performance.now();
+  // A reading whose time grows with the square of the length needs minutes here, and the test's own limit ends it.
+  it('reads a long script that ends in the middle', async () => {
+    const storage = over(await setup(), 'export default async () => 1 // {' + ' files'.repeat(300_000));
     expect(await modelGap(storage, calls)).toBeNull();
-    expect(performance.now() - start).toBeLessThan(1000);
   });
   it('an extension the page does not name in a readable way counts as one that stores', async () => {
     const storage = over(await setup(), 'export default async () => 1');

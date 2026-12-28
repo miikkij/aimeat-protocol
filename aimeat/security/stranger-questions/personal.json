@@ -7,6 +7,7 @@
     "GET /v1/help/prompt/{reader}": { "class": "public", "why": "One of the node's own help texts, by the kind of reader: a fixed list in the code." },
     "GET /v1/portal/prompt/{platformId}": { "class": "public", "why": "The node's own prompt for one AI platform, from a fixed list of platforms." },
     "GET /v1/portal/prompts/{promptId}": { "class": "public", "why": "A prompt package of the node. The owner query is only a name written into the text; nothing is looked up with it." },
+    "GET /v1/prompts/build-app-atelier-2/sections/{id}": { "class": "public", "why": "One part of the node's Atelier 2 build specification, by its id in a fixed list." },
     "GET /v1/prompts/build-app-atelier/sections/{id}": { "class": "public", "why": "One part of the node's build specification, by its id in a fixed list." },
     "GET /v1/prompts/build-app/sections/{id}": { "class": "public", "why": "The address of a part of the retired specification, answered with the part that replaced it." },
     "GET /v1/prompts/build-cortex": { "class": "public", "why": "The node's guide for a cortex. The owner query is only a name written into the text; nothing is looked up with it." },

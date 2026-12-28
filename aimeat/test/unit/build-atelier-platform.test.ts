@@ -7,6 +7,7 @@
  *   retired Classic track or its tiers, part `start` names the index, and the parts still rebuild
  *   the full text because the platform sections are not in it.
  * @version-history
+ *   v1.2.1 — 2026-12-28 — The paste delivery leaves out the pointer to Atelier 2, which an AI without a connection cannot open.
  *   v1.2.0 — 2026-12-08 — `row-spaces` covers a large register and `server-side` sends data volume to it.
  *   v1.1.1 — 2026-11-28 — A part is held to HARD_PART_CHARS; MAX_PART_CHARS is the recommended size.
  *   v1.1.0 — 2026-11-19 — `other-owners` and the pointer the served `group` and `row-spaces` end with.
@@ -79,7 +80,11 @@ describe('Atelier platform sections', () => {
     const paste = buildAtelierPrompt(config, { mode: 'new', delivery: 'paste' }).full;
     expect(paste.startsWith('## Before you start: you are not connected')).toBe(true);
     expect(paste).toContain('## When the app is ready');
-    expect(paste).toContain(full);
+    // The first paragraph sends a new app that keeps records to Atelier 2 by address, which this AI cannot open.
+    const pointer = /\*\*A NEW app that keeps records[\s\S]*?made with it\.\n\n/;
+    expect(full).toMatch(pointer);
+    expect(paste).toContain(full.replace(pointer, ''));
+    expect(paste).not.toContain('build-app-atelier-2');
     expect(buildAtelierPrompt(config, { mode: 'new' }).full).toBe(full);
   });
 

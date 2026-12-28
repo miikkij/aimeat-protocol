@@ -1,25 +1,25 @@
 /**
- * @file src/routes/prompts-atelier-2.ts
+ * @file src/routes/prompts/atelier-2.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description GET /v1/prompts/build-app-atelier-2: the build specification of Atelier 2, for a new app that
  *   keeps records. The bare address answers its first part, which is the whole text a builder reads before the
  *   app is open; the other sections are read one at a time.
  *
- *   A module of its own beside prompts-atelier.ts, because the two specifications change apart.
+ *   A module of its own beside ../prompts-atelier.ts, because the two specifications change apart.
  * @structure registerAtelier2Prompt(router, config, storage)
  * @usage registerAtelier2Prompt(router, config, storage);   // BEFORE /v1/prompts/:tier
  * @version-history
  *   v1.0.0 — 2026-12-28 — Initial.
  */
 import type { Request, Response, Router } from 'express';
-import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
-import { success, error } from '../middleware/envelope.js';
-import { sendPlainText } from '../middleware/plain-text.js';
-import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { resolveIdentity } from '../utils/gaii.js';
-import { ATELIER_2_SECTIONS, atelier2Piece, atelier2PieceIds, buildAtelier2SpecToken } from '../services/builder/atelier-2-prompt.js';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { success, error } from '../../middleware/envelope.js';
+import { sendPlainText } from '../../middleware/plain-text.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
+import { resolveIdentity } from '../../utils/gaii.js';
+import { ATELIER_2_SECTIONS, atelier2Piece, atelier2PieceIds, buildAtelier2SpecToken } from '../../services/builder/atelier-2-prompt.js';
 
 /** Public, as the first specification is: build guidance, not a secret. ?format=txt answers plain text. */
 export function registerAtelier2Prompt(router: Router, config: AimeatConfig, storage: Storage): void {

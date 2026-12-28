@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:a1949d07fbd673ac45b24bb9"
+      "digest": "sha256:6a6d3bc8be8aeca6eaec1da7"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-27",
@@ -290,14 +290,23 @@
       "digest": "sha256:c4588d923b4f473c94863175"
     },
     "node:aimeat-app-builder": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/builder/internal/app-layers.ts",
         "aimeat/src/services/node/templates.ts",
         "aimeat/src/services/app/internal/spec-gate.ts"
       ],
-      "digest": "sha256:61b89bdbbe76f11644539941",
+      "digest": "sha256:5185f6409d8135b175278cd4",
       "note": "The skill points at the build specification rather than repeating it, so it watches the doors to the specification and not the specification's text."
+    },
+    "node:aimeat-app-builder-atelier-2": {
+      "reviewedOn": "2026-12-28",
+      "watches": [
+        "aimeat/src/services/builder/atelier-2-prompt.ts",
+        "aimeat/src/services/builder/internal/atelier-2-start.ts",
+        "aimeat/src/static/sdk-libs/atelier-2/model-app.js"
+      ],
+      "digest": "sha256:c8845baa312d0189e429b344"
     },
     "node:aimeat-app-builder-atelier": {
       "reviewedOn": "2026-12-28",
@@ -307,7 +316,7 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:3005b738fdc68a6287029194"
+      "digest": "sha256:eb81aff6be52fed938d47613"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-12-26",
@@ -445,7 +454,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:c9a599f75ce09392bb63b012"
+      "digest": "sha256:81de183178710c05defe9876"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -716,7 +725,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:c9bab54d895ecd0ce37af89e",
+      "digest": "sha256:ac782cb18311318db1dbee96",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -768,13 +777,13 @@
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:312c82e3c9d3e78ff730a282"
+      "digest": "sha256:e6906dad7bd3b9f9a0dd3fc3"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-26",
@@ -926,12 +935,12 @@
     "node:aimeat-app-builder": {
       "aimeat/src/services/builder/internal/app-layers.ts": "9226b61729421e66",
       "aimeat/src/services/node/templates.ts": "09267eb5c518ab0c",
-      "aimeat/src/services/app/internal/spec-gate.ts": "cf6263b4eabd08ae"
+      "aimeat/src/services/app/internal/spec-gate.ts": "31594ce52d59fb6e"
     },
     "node:aimeat-app-builder-atelier": {
-      "aimeat/src/services/builder/atelier-prompt.ts": "f1472ccd7b44a233",
-      "aimeat/src/services/builder/atelier-layers.ts": "e1a891c70c7c5257",
-      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "4868a84325bb9482",
+      "aimeat/src/services/builder/atelier-prompt.ts": "de99e1ce61fcbb8c",
+      "aimeat/src/services/builder/atelier-layers.ts": "82aeda73463b0970",
+      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "be9d0a2d821618c7",
       "aimeat/src/services/design-book/component.ts": "3856cefaebc8fe86"
     },
     "node:aimeat-phaser": {
@@ -1004,7 +1013,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "2df8e23d6c00155e",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "5b72527200cb3f78"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "13d828d52a0c7cd9"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1047,13 +1056,13 @@
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/internal/app-layers.ts": "9226b61729421e66",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
-      "aimeat/src/services/builder/atelier-prompt.ts": "f1472ccd7b44a233",
+      "aimeat/src/services/builder/atelier-prompt.ts": "de99e1ce61fcbb8c",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
-      "aimeat/src/services/app/publish.ts": "2122b9790c20e1f9",
+      "aimeat/src/services/app/publish.ts": "46a025f67204c826",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
-      "aimeat/src/services/builder/internal/data-map-step.ts": "ab30187ee5a9d700"
+      "aimeat/src/services/builder/internal/data-map-step.ts": "c4027c536bee9c64"
     },
     "project:aimeat-design-language": {
       "aimeat/public/css/theme.css": "06d5c0fcc4cbc770",
@@ -1076,7 +1085,7 @@
       "aimeat/src/mcp/ai-image.ts": "70ca5265072e196c"
     },
     "project:aimeat-library-authoring": {
-      "aimeat/scripts/build-sdk-libs.ts": "abf70204f71bf553",
+      "aimeat/scripts/build-sdk-libs.ts": "29398e5570c211c3",
       ".githooks/pre-commit": "94ec1da55657aa10",
       "aimeat/src/services/builder/extension-prompt.ts": "e6da19066bee9a94"
     },
@@ -1264,7 +1273,7 @@
     },
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "495607b7cbaee5c2",
-      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9dff52c4eb9ac385",
+      "aimeat/src/tool-catalog/definitions/apps-publish.ts": "462a90d7a769bd3d",
       "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
       "aimeat/public/views/appcat.js": "900852b443a349ff"
     },
@@ -1419,6 +1428,11 @@
       "aimeat/src/services/team-record/proposals-store.ts": "60a6575f3158bc11",
       "aimeat/src/services/team/start-message.ts": "88e46caeb676ce79",
       "aimeat/src/services/team-record/start-store.ts": "952b3242528f6ae8"
+    },
+    "node:aimeat-app-builder-atelier-2": {
+      "aimeat/src/services/builder/atelier-2-prompt.ts": "e882581db86e2756",
+      "aimeat/src/services/builder/internal/atelier-2-start.ts": "6284fdad63a9f3bc",
+      "aimeat/src/static/sdk-libs/atelier-2/model-app.js": "e80c5aeedfb207d0"
     }
   }
 }

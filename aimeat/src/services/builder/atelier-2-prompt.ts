@@ -29,12 +29,12 @@ import { kitComponent, kitComponentNames, kitIndex } from './internal/atelier-ki
 const TIER = 'build-app-atelier-2';
 
 /** The sections of this generation's own, with the moment each is for. */
-const OWN: Array<{ id: string; when: string; text: () => string }> = [
-  { id: 'details', when: 'The data model in detail: a word of the block, or a component you call yourself inside a page.', text: () => ATELIER_DATA_MODEL_SECTION },
-  { id: 'kit', when: 'Every component on a line. `kit-<name>` is one whole: its call, options and parts.', text: () => kitIndex(2, TIER) },
-  { id: 'interview', when: 'The owner wants to be asked first: what to ask, and how designs are offered.', text: () => INTERVIEW_STEP_SECTION },
-  { id: 'own-pages', when: 'A page `modelApp()` does not make: the ready part for each job.', text: () => OWN_PAGES_SECTION },
-  { id: 'build-notes', when: 'Finishing: why the app is made as it is, written down.', text: () => BUILD_NOTES_SECTION },
+const OWN: Array<{ id: string; when: string; body: () => string }> = [
+  { id: 'details', when: 'The data model in detail: a word of the block, or a component you call yourself inside a page.', body: () => ATELIER_DATA_MODEL_SECTION },
+  { id: 'kit', when: 'Every component on a line. `kit-<name>` is one whole: its call, options and parts.', body: () => kitIndex(2, TIER) },
+  { id: 'interview', when: 'The owner wants to be asked first: what to ask, and how designs are offered.', body: () => INTERVIEW_STEP_SECTION },
+  { id: 'own-pages', when: 'A page `modelApp()` does not make: the ready part for each job.', body: () => OWN_PAGES_SECTION },
+  { id: 'build-notes', when: 'Finishing: why the app is made as it is, written down.', body: () => BUILD_NOTES_SECTION },
 ];
 
 /** The sections both generations read, in the order the first part lists them. */
@@ -53,15 +53,12 @@ const SHARED_NOTE = 'This section is shared with the first Atelier specification
 
 const NOT_SHARED = new Set(['start', 'patterns']);
 
-const digestOf = new Map<string, string>();
+/** The digest of what this specification says of its own: both texts are constants of the code. */
+const SPEC_TOKEN = 'atelier2-' + createHash('sha256').update(ATELIER_2_START + ATELIER_DATA_MODEL_SECTION, 'utf8').digest('hex').slice(0, 12);
 
 /** The digest of what this specification says of its own, for the publish to know which guide a build read. */
 export function buildAtelier2SpecToken(): string {
-  const known = digestOf.get(TIER);
-  if (known) return known;
-  const token = 'atelier2-' + createHash('sha256').update(ATELIER_2_START + ATELIER_DATA_MODEL_SECTION, 'utf8').digest('hex').slice(0, 12);
-  digestOf.set(TIER, token);
-  return token;
+  return SPEC_TOKEN;
 }
 
 /** Every id atelier2Piece answers to. */
@@ -83,7 +80,7 @@ export async function atelier2Piece(asked: string, config: AimeatConfig, storage
   const id = asked.replace(/^lib-aimeat-/, 'lib-');
   if (id === 'start') return { id, text: startText() };
   const own = OWN.find((s) => s.id === id);
-  if (own) return { id, text: own.text() };
+  if (own) return { id, text: own.body() };
   if (NOT_SHARED.has(id)) return null;
   if (id.startsWith('kit-')) {
     const text = kitComponent(id.slice('kit-'.length), 2);

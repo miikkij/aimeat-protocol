@@ -25,6 +25,7 @@
  * @structure APP_BUILDER_SKILL_ENTRY
  * @usage import { APP_BUILDER_SKILL_ENTRY } from './builtin-skills.app-builder.js';
  * @version-history
+ *   v2.1.0 — 2026-12-28 — A new app that keeps records is sent to node:aimeat-app-builder-atelier-2.
  *   v2.0.0 — 2026-11-19 — RETIRED with the Classic track (decision-atelier-is-the-only-app-build-
  *     guide-classic-and-t1-t2-t3-are). The skill keeps its name, because prompts and models ask for
  *     it, and says only where to go: node:aimeat-app-builder-atelier, the platform sections, and
@@ -91,7 +92,7 @@ export const APP_BUILDER_SKILL_ENTRY: BuiltinSkill =
     visibility: 'public',
     skillMd: `---
 name: aimeat-app-builder
-description: Retired, so load aimeat-app-builder-atelier instead, for every app, game or tool, new or changed. The Classic build track this skill described was retired on 2026-11-19, and this skill only says where to go and how an app built on Classic moves.
+description: Retired, so load aimeat-app-builder-atelier-2 for a new app that keeps records, and aimeat-app-builder-atelier for every other app, game or tool, new or changed. The Classic build track this skill described was retired on 2026-11-19, and this skill only says where to go and how an app built on Classic moves.
 license: MIT
 metadata:
   audience: agent
@@ -100,11 +101,13 @@ metadata:
 # The Classic track is retired: build with Atelier
 
 The Classic build track (daisyUI pages, a hand-written sign-in, the T1/T2/T3 shells
-\`shell-pure-client\`, \`shell-cortex\` and \`shell-extension\`) was retired on 2026-11-19. There is
-one build guide on this node now.
+\`shell-pure-client\`, \`shell-cortex\` and \`shell-extension\`) was retired on 2026-11-19.
 
-**Load \`node:aimeat-app-builder-atelier\` (\`aimeat_skill_get\`) and follow it.** It is the guide for
-a new app and for changing an existing one, whatever the app was built with. Its specification is
+**A new app that keeps records** (tasks, bookings, customers, a team's shared work) is made with
+\`node:aimeat-app-builder-atelier-2\` (\`aimeat_skill_get\`): one short text and a working app to start from.
+
+**For every other app, load \`node:aimeat-app-builder-atelier\` and follow it.** It is the guide for a
+game, a page that keeps nothing, and for changing an existing app built with it or with Classic. Its specification is
 \`aimeat_handbook_get { tier: "build-app-atelier" }\` in parts (over HTTP
 \`GET /v1/prompts/build-app-atelier\`), and its part \`platform\` lists what only some apps need: a
 team sharing data, files, AI, anonymous intake, people without an account, server-side work.

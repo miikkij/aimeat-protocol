@@ -83,7 +83,7 @@ import { registerIntentPoolPrompt } from './prompts-intent-pool.js';
 import { registerHomeIdeasPrompt } from './prompts-home-ideas.js';
 import { registerOpenItemsPrompt } from './prompts-open-items.js';
 import { registerAtelierPrompt } from './prompts-atelier.js';
-import { registerAtelier2Prompt } from './prompts-atelier-2.js';
+import { registerAtelier2Prompt } from './prompts/atelier-2.js';
 import { registerFeaturesPrompt } from './prompts-features.js';
 import { registerPlacesPrompt } from './prompts-places.js';
 import { registerToursPrompt } from './help/tours.js';

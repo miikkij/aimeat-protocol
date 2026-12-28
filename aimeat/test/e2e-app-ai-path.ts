@@ -59,6 +59,8 @@ await test('setup: an owner', async () => {
 await test('an app with no bound skill and no tools is told no AI can work in it, and where app tools are', async () => {
     const s = await publish(page(file));
     assert(s.ai_path_tools_count === 0, `no tools counted: ${JSON.stringify(s.ai_path_tools_count)}`);
+    const kept = await json(`/v1/apps/${ownerName}/${file}/versions`, owner);
+    assert(kept.status === 200 && kept.body.data.versions.length === 1, `the first version is kept: ${kept.status} ${kept.body?.data?.versions?.length}`);
     assert(/No bound skill/.test(String(s.ai_path)) && String(s.ai_path).includes('build-app-atelier/app-tools'), `the line: ${JSON.stringify(s.ai_path)}`);
 });
 
@@ -67,6 +69,8 @@ await test('a tool manifest is counted on the next publish', async () => {
     const w = await json('/v1/memory', owner, { method: 'POST', body: JSON.stringify({ key: `apps.${file}.tools`, visibility: 'public', value: { version: 1, tools: [tool] } }) });
     assert(w.status === 201, `tool manifest ${w.status} ${JSON.stringify(w.body?.error)}`);
     const s = await publish(page(file));
+    const kept = await json(`/v1/apps/${ownerName}/${file}/versions`, owner);
+    assert(kept.status === 200 && kept.body.data.versions.length === 2, `the second version is kept: ${kept.status} ${kept.body?.data?.versions?.length}`);
     assert(s.ai_path_tools_count === 1 && /1 app tool\(s\)/.test(String(s.ai_path)), `the tool is counted: ${JSON.stringify(s.ai_path)}`);
 });
 

@@ -265,10 +265,8 @@ metadata:
 
 **Is the app new, and does it keep records** (tasks, projects, bookings, customers, notes, a team's shared work)? Then stop here and load \`node:aimeat-app-builder-atelier-2\`: it starts from a working app made from a data model. This skill is for a game, a page that keeps nothing, and every app already made with it.
 
-An Atelier app is still a **single self-contained HTML file** the node hosts — but its head is
-eight lines and its UI is calls into the served component kit (\`AIMEAT.atelier\`), so the file
-contains your app's logic and almost nothing else. The boilerplate every app used to copy — theme
-restore, login boot, mobile guards, designed loading/empty/error states, accessibility wiring,
+An Atelier app is still a **single self-contained HTML file** the node hosts — but its head is eight lines and its UI is calls into the served component kit (\`AIMEAT.atelier\`), so the file
+contains your app's logic and almost nothing else. The boilerplate every app used to copy — theme restore, login boot, mobile guards, designed loading/empty/error states, accessibility wiring,
 motion — is in the kit and is served to your app by the node.
 
 **This track has its own spec. Fetch it first and follow it exactly:**

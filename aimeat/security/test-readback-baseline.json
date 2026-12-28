@@ -400,13 +400,6 @@
         "write-no-readback :: POST /v1/apps": 2
       }
     },
-    "e2e-app-ai-path": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/apps (2), POST /v1/memory.",
-      "rows": {
-        "write-no-readback :: POST /v1/apps": 1,
-        "write-no-readback :: POST /v1/memory": 1
-      }
-    },
     "e2e-app-config": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/apps (2); W-answer: PATCH /v1/packages/{groupId}/versions/{version}, POST /v1/packages/{groupId}/install.",
       "rows": {

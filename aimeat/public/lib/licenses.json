@@ -713,6 +713,7 @@
       "licenseFile": "../../../LICENSE",
       "files": [
         "aimeat-atelier.css",
+        "aimeat-atelier-2.css",
         "aimeat-atelier/**",
         "aimeat-boot.js",
         "aimeat-daisyui-bridge.css",
