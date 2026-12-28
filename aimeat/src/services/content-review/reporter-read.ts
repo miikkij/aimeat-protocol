@@ -24,6 +24,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ContentLabelTarget, Storage } from '../../storage/interface.js';
 import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
+import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { authorizeRead, canReadWorkspaceRecords, decideWorkspaceRead } from '../access-guard.js';
@@ -33,7 +34,9 @@ import { appIsPaced } from '../app-record/pacing.js';
 import { effectiveDevLevel } from '../app-rights/dev-grant.js';
 import { hasLicenseUnderAnyName } from '../app-rights/former-names.js';
 import { boardVisibleToCaller } from '../boards/write.js';
-import { agentSessionCaller } from '../caller-context.js';
+import { SPACE_FILE_PREFIX, SPACE_KEY_PREFIX } from '../app-space-record/prefixes.js';
+import { decideAppSpace } from '../app-space/access.js';
+import { agentSessionCaller, callerFromAuth } from '../caller-context.js';
 import { audienceCheck } from '../classification/audience.js';
 import { labelById } from '../classification/defaults.js';
 import { effectiveLabels } from '../classification/effective.js';
@@ -45,6 +48,8 @@ import { seesAction } from '../cortex/action-reach.js';
 import { canSeeCortex } from '../cortex/lifecycle.js';
 import { datapackageReadable } from '../datapackage-record/audience.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { contractReadOf, contractReadOfFile } from '../datapackage/contract-read.js';
+import { packageFileVerdict } from '../datapackage/file-read.js';
 import { agentHiddenFrom } from '../known/agent.js';
 import { knowledgeAudienceAllows, packageAudienceOf } from '../knowledge-record/audience.js';
 import { findPackageCopy } from '../knowledge-record/package-copy.js';
@@ -102,6 +107,22 @@ async function readsPlaceRecord({ storage, config }: Deps, who: Reader, key: str
     return (await decideWorkspaceRead(storage, config, organism, who.auth.sub, who.owner, who.gaii, null, { manRec })).canRead;
 }
 
+/** A key or a file of an app's own space, by the space's own gate. An operator's reading for moderation is not the reporter's own. */
+async function readsAppSpace(deps: Deps, who: Reader, ownerGaii: string, kind: 'keys' | 'files', key: string): Promise<boolean> {
+    const space = parseAppSpaceOwner(ownerGaii);
+    const prefix = kind === 'keys' ? SPACE_KEY_PREFIX : SPACE_FILE_PREFIX;
+    if (!space || !key.startsWith(prefix)) return false;
+    const caller = callerFromAuth(who.auth, deps.config.nodeId, deps.storage);
+    const read = await decideAppSpace(deps, { caller, ...space, act: 'read', part: { kind, path: key.slice(prefix.length) } });
+    return read.ok && !read.operatorRead;
+}
+
+/** A file of a data package is read on the package's audience, or on a contract that covers the version. */
+async function readsPackageFile(deps: Deps, who: Reader, ownerGaii: string, key: string): Promise<boolean> {
+    return (await packageFileVerdict(deps.storage, ownerGaii, key, who.auth, deps.config.nodeId)).kind === 'open'
+        || !!(await contractReadOfFile(deps, who.auth, ownerGaii, key))?.ok;
+}
+
 const readsMemory: Gate = async (deps, who, id) => {
     const at = split(id);
     const rec = at ? await deps.storage.getMemory(at[0], at[1]) : null;
@@ -109,7 +130,7 @@ const readsMemory: Gate = async (deps, who, id) => {
     const opened = (await authorizeRead(deps.storage, deps.config, {
         ownerGaii: rec.ownerGaii, accessorGaii: who.gaii, resourceKey: rec.key, visibility: rec.visibility, groupId: rec.groupId, workspaceRef: rec.workspaceRef,
         accessorSub: who.auth.sub, accessorOwner: who.owner, action: 'read', noAudit: true,
-    })).allowed || await readsPlaceRecord(deps, who, rec.key);
+    })).allowed || await readsPlaceRecord(deps, who, rec.key) || await readsAppSpace(deps, who, rec.ownerGaii, 'keys', rec.key);
     return opened && labelAdmits(deps, who, memoryTarget(rec.ownerGaii, rec.key));
 };
 
@@ -120,11 +141,11 @@ const GATES: Partial<Record<TargetType, Gate>> = {
         const at = split(id);
         const file = at ? await deps.storage.getStorageFile(at[0], at[1]) : null;
         if (!file) return false;
-        const read = await authorizeRead(deps.storage, deps.config, {
+        const opened = (await authorizeRead(deps.storage, deps.config, {
             ownerGaii: file.ownerGaii, accessorGaii: who.gaii, resourceKey: `storage:${file.key}`, visibility: file.visibility, groupId: file.groupId,
             workspaceRef: file.workspaceRef, accessorSub: who.auth.sub, accessorOwner: who.owner, action: 'read', noAudit: true,
-        });
-        return read.allowed && labelAdmits(deps, who, fileTarget(file.ownerGaii, file.key, file.workspaceRef));
+        })).allowed || await readsPackageFile(deps, who, file.ownerGaii, file.key) || await readsAppSpace(deps, who, file.ownerGaii, 'files', file.key);
+        return opened && labelAdmits(deps, who, fileTarget(file.ownerGaii, file.key, file.workspaceRef));
     },
     async app({ storage, config }, who, id) {
         const slash = id.indexOf('/');
@@ -157,7 +178,8 @@ const GATES: Partial<Record<TargetType, Gate>> = {
     async data_package({ storage, config }, who, id) {
         const at = split(id);
         const pkg = at ? await trustedPackageOf(storage, config.nodeId, at[0], at[1]) : null;
-        return !!at && !!pkg && datapackageReadable(storage, at[0], pkg.trusted.visibility, who.auth);
+        return !!at && !!pkg && (await datapackageReadable(storage, at[0], pkg.trusted.visibility, who.auth)
+            || !!(await contractReadOf({ storage, config }, who.auth, { owner: localAccountName(at[0]), name: at[1] }))?.ok);
     },
     async knowledge(deps, who, id) {
         const at = split(id);
