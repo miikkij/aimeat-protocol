@@ -33,6 +33,7 @@
  * @structure DATA_WRITE_WORDS · mayKeepData(html) · modelGap(storage, html) · onlyRead(model) · DATA_MODEL_HOW · DATA_MODEL_WRITTEN_HOW · dataModelFindings(input)
  * @usage const gap = await modelGap(storage, html); if (gap) …
  * @version-history
+ *   v3.0.1 — 2026-12-28 — An extension's code is read in time that grows with its length alone.
  *   v3.0.0 — 2026-12-28 — The rule holds for Atelier 2 alone.
  *   v2.1.0 — 2026-12-28 — A model that is only read, on a page that saves, is a gap (`idle`), and
  *     AIMEAT.atelier.modelApp() takes the model into use (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
@@ -78,7 +79,14 @@ export function onlyRead(model: AppModel): boolean {
 }
 
 /** An extension's code that stores: a write on its memory, a workspace or files, or one of these under another name. */
-const EXTENSION_STORES = /\b(?:memory|workspace|files)\s*\??\.\s*(?:set|write|writeDoc|publish|publishRecords|appendRows|createWorkspace)\b|=\s*ctx\s*\.\s*(?:memory|workspace|files)\b(?!\s*\??\.)|\{[^{}]*\b(?:memory|workspace|files)\b[^{}]*\}\s*=\s*ctx\b/;
+const EXTENSION_STORES = /\b(?:memory|workspace|files)\s*\??\.\s*(?:set|write|writeDoc|publish|publishRecords|appendRows|createWorkspace)\b|=\s*ctx\s*\.\s*(?:memory|workspace|files)\b(?!\s*\??\.)/;
+
+/** What an extension's code takes out of `ctx` in one line: `const { memory: m } = ctx`. */
+const TAKEN_FROM_CTX = /\{([^{}]*)\}\s*=\s*ctx\b/g;
+const A_STORE = /\b(?:memory|workspace|files)\b/;
+
+/** Whether an extension's code stores. The two steps of the second question keep it fast on a script of any length. */
+const codeStores = (code: string): boolean => EXTENSION_STORES.test(code) || [...code.matchAll(TAKEN_FROM_CTX)].some((m) => A_STORE.test(m[1]!));
 
 /**
  * Whether an extension the page names stores anything. An extension the page names in a way this
@@ -91,7 +99,7 @@ async function extensionStores(storage: Storage, html: string): Promise<boolean>
   });
   if (!named.length) return true;
   const found = await Promise.all(named.map((name) => storage.getExtension(name)));
-  return found.some((e) => !e || e.actions.some((a) => EXTENSION_STORES.test(a.scriptContent)));
+  return found.some((e) => !e || e.actions.some((a) => codeStores(a.scriptContent)));
 }
 
 /**

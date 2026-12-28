@@ -170,6 +170,12 @@ describe('an app whose data only its extension could keep', () => {
     const storage = over(await setup(), script);
     expect(missing(await publish(storage, calls))).toEqual(refused ? ['data_model'] : []);
   });
+  it('reads a long script that ends in the middle in no time', async () => {
+    const storage = over(await setup(), 'export default async () => 1 // {' + ' files'.repeat(40_000));
+    const start = performance.now();
+    expect(await modelGap(storage, calls)).toBeNull();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
   it('an extension the page does not name in a readable way counts as one that stores', async () => {
     const storage = over(await setup(), 'export default async () => 1');
     expect(missing(await publish(storage, page({ scopes: 'ext:invoke', code: 'AIMEAT.data.action("board-" + x, "run");' })))).toEqual(['data_model']);
