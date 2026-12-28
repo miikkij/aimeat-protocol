@@ -5,9 +5,11 @@
  * @description Check documentation coverage, local links, backtick repository paths, asset syntax
  *   and package help parity, and report catalog rows checked before their source last changed.
  * @structure Git file inventory, catalog validation, links, backtick paths and data syntax,
- *   duplicate check, catalog staleness report (a warning, never a failure).
+ *   duplicate check, the root README's own rules, catalog staleness report (a warning, never a failure).
  * @usage pnpm check:docs
  * @version-history
+ *   v1.7.0 - 2026-12-28 - The root README.md is in the inventory and the catalog, and its absolute
+ *     links, pictures, Node version and named areas are checked (scripts/lib/readme-rules.mjs).
  *   v1.6.0 - 2026-12-11 - A maintained document that names an earlier Core edition must say it is
  *     earlier; the newest docs/AIMEAT-Core-YYYY-MM.md is the current one.
  *   v1.5.0 - 2026-11-15 - A held row's holder must name the file: its path, its file name, or a
@@ -37,6 +39,7 @@ import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import { backtickPathProblems, catalogRows, holderNamesDoc, staleCatalogRows } from './lib/doc-rules.mjs';
+import { readmeProblems } from './lib/readme-rules.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = path => readFileSync(resolve(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
@@ -59,7 +62,7 @@ function isIgnored(path) {
 }
 const statuses = new Set(['maintained', 'runtime', 'reference', 'historical', 'entry']);
 const files = [...new Set(execFileSync('git', [
-  'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'docs', 'aimeat/docs',
+  'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'docs', 'aimeat/docs', 'README.md',
 ], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean))]
   .filter(path => existsSync(resolve(ROOT, path))).sort();
 // The Core editions are docs/AIMEAT-Core-YYYY-MM.md; the newest is the current one.
@@ -172,6 +175,12 @@ for (const file of ['AIMEAT_Help_Prompt.md', 'AIMEAT_Help_Prompt_Person.md']) {
     errors.push(`${file} differs between docs/ and aimeat/docs/. Update both copies together.`);
   }
 }
+// The README is the first page a reader sees, and its absolute links are read by no check above.
+const nodeVersion = JSON.parse(read('aimeat/package.json')).engines.node.replace(/^[^\d]*/, '');
+for (const problem of readmeProblems({ content: read('README.md'), tracked: trackedFiles(), read, nodeVersion })) {
+  errors.push(`README.md ${problem}`);
+}
+
 // A row that says when it was checked, against a source file that changed after that day, is a guide
 // someone should read again. Reported and counted; a changed source often leaves its guide true.
 const lastChange = path => execFileSync('git', ['log', '-1', '--format=%cs', '--', path], { cwd: ROOT, encoding: 'utf8' }).trim() || null;

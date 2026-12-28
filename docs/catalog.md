@@ -35,6 +35,7 @@ file a folder it loads whole). A historical file needs neither.
 
 | File | Status | Purpose and validity | Check against |
 |---|---|---|---|
+| [README.md](../README.md) | entry | The first page on GitHub and npm: what AIMEAT is, three ways to start, what it does; check:docs also holds its absolute links, pictures and Node version, and asks when the feature list gets a new area; read it against each new release; checked 2026-12-28 | `aimeat/package.json` |
 | [aimeat/docs/AIMEAT_Help_Prompt.md](../aimeat/docs/AIMEAT_Help_Prompt.md) | runtime | Served help prompt; root and packaged copies must agree; held by check:prompt-refs (every route and tool it names exists) and check:docs (the copies agree) | `aimeat/scripts/check-prompt-refs.ts` |
 | [aimeat/docs/AIMEAT_Help_Prompt_Person.md](../aimeat/docs/AIMEAT_Help_Prompt_Person.md) | runtime | Served person help prompt; root and packaged copies must agree; held by check:prompt-refs and check:docs (the copies agree) | `aimeat/scripts/check-prompt-refs.ts` |
 | [aimeat/docs/README.md](../aimeat/docs/README.md) | entry | What the package's docs/ folder contains and why AI guidance is a built-in skill instead; checked 2026-12-28 | `aimeat/scripts/copy-dist-assets.mjs` |

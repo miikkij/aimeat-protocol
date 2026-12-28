@@ -72,8 +72,15 @@ so does a row that is both dated and held.
 `aimeat/public`) that links a repository `docs/` file the node does not serve. A source
 comment may cite one; a string an AI or a person receives may not.
 
+The root `README.md` has rules of its own, in `aimeat/scripts/lib/readme-rules.mjs`, because it links
+with absolute URLs. A link or a picture of this repository must name a tracked file and an existing
+heading, every file in `assets/screenshots/` must be shown, and the Node.js version must be the one
+`aimeat/package.json` asks for. A new area in the feature list fails the check until the README links
+it or `LEFT_OUT_SECTIONS` names it with the reason. The README's catalog row names `aimeat/package.json`
+as its source, so a release after the date is a warning: read the README, then move the date.
+
 It does not contact external URLs, run example integrations, verify Markdown
-heading anchors, certify security or legal compliance, or prove that every prose
+heading anchors in other files, certify security or legal compliance, or prove that every prose
 statement matches code. A passing check is a structural check, not a content review.
 
 ## Review triggers
