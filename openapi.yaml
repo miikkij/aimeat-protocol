@@ -69737,6 +69737,11 @@ paths:
         immediately. For approval-based organisms, a join request is created
         for admin review. For invite-only organisms, returns 403.
 
+        An outsider's account (an email invitation with `external_days`) is held
+        to the organisms it was invited to: an open organism answers 403
+        EXTERNAL_ACCOUNT, and an approval-based one takes the request, which an
+        owner or admin decides.
+
         An app session (an app grant's token) joins its own signed-in person
         when it holds organism:join and the organism names the app in
         join_apps (PUT /v1/organisms/{id}). The app is read from the session
@@ -82287,10 +82292,11 @@ paths:
                   maximum: 365
                   description: >-
                     The person is an outsider for this many days (federation phase D.1): they list only
-                    the organisms they are a member of, make none of their own (403 EXTERNAL_ACCOUNT), and
-                    their account closes after the last day; what they wrote stays. Only an account made for
-                    this invitation becomes an outsider: an account that was here before it was sent, or that
-                    the person made some other way meanwhile, joins as before.
+                    the organisms they are a member of, make none of their own and join no open one without
+                    an invitation (403 EXTERNAL_ACCOUNT), and their account closes after the last day; what
+                    they wrote stays. Only an account made for this invitation becomes an outsider: an
+                    account that was here before it was sent, or that the person made some other way
+                    meanwhile, joins as before.
                 dry_run:
                   type: boolean
                   description: >-

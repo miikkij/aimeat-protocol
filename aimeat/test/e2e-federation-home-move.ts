@@ -25,6 +25,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-home-move
  * @version-history
+ *   2026-12-28 — An agent with account:security and an owner access token take no step of a move (Core FED-43).
  *   2026-12-25 — She confirms after the notice of her team's creation has gone out: the last step passed only
  *     when that notice was still on its way, and was red on PostgreSQL in the nightly sweep.
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
@@ -232,9 +233,31 @@ try {
     const keyAfter = (await H.json('/v1/identity', { headers: auth(alice.token) })).body.data;
     assert(keyAfter.move_key === false, `the refused move-key call made no key: ${JSON.stringify(keyAfter).slice(0, 200)}`);
     const mcp = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent'), 'aimeat_account_move', { action: 'confirm' });
-    assert(mcp.isError && (onSurface({ mcp: ['OWNER_IN_PERSON', '/v1/profile?tab=access'], cli: ['ACCESS_DENIED: This changes how the account is signed into'] })).every(s => mcp.text.includes(s)), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
+    assert(mcp.isError && (onSurface({ mcp: ['OWNER_IN_PERSON', '/v1/profile?tab=access'], cli: ['OWNER_IN_PERSON', '/v1/profile?tab=access'] })).every(s => mcp.text.includes(s)), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
     const status = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent2'), 'aimeat_account_move', { action: 'status' });
     assert(!status.isError && status.data.move.move_out.state === 'waiting', `the move still waits: ${status.text.slice(0, 300)}`);
+  });
+
+  await test('a refusal: an agent with account:security and her owner access token take no step of the move, on REST or on MCP', async () => {
+    const trusted = await makeAgent(H.baseUrl, alice, ['memory:read', 'account:security'], `hmtrust${stamp}`.slice(0, 30));
+    const steps: Array<[string, unknown]> = [
+      ['/v1/identity/move', {}], ['/v1/identity/move/confirm', {}], ['/v1/identity/move/cancel', {}],
+      ['/v1/identity/move/arrived', {}], ['/v1/identity/move-key', {}], ['/v1/identity/move/with-key', { move_key: 'x' }],
+    ];
+    for (const [who, token] of [['the agent', trusted.token], ['the access token', alicePat]] as const) {
+      for (const [path, body] of steps) {
+        const r = await H.json(path, { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
+        assert(r.status === 403 && r.body.error?.code === 'OWNER_IN_PERSON', `${who} is refused ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      }
+    }
+    // The MCP endpoint opens no session with an owner access token, so the agent is the one to ask there.
+    const mcp = await callTool(await openSession(H.baseUrl, trusted.token, 'hm-trusted'), 'aimeat_account_move', { action: 'confirm' });
+    assert(mcp.isError && mcp.text.includes('OWNER_IN_PERSON') && mcp.text.includes('/v1/profile?tab=access'), `the agent is refused on MCP: ${mcp.text.slice(0, 300)}`);
+    // Nothing changed: the move waits for her, no move key was made, and her password still opens the account.
+    const after = (await H.json('/v1/identity', { headers: auth(alice.token) })).body.data;
+    assert(after.move.move_out?.state === 'waiting' && after.move_key === false, `the move waits and there is no key: ${JSON.stringify(after).slice(0, 300)}`);
+    const login = await H.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: alice.name, password: OWNER_PASSWORD }) });
+    assert(login.status === 200, `H still opens her account: ${login.status} ${JSON.stringify(login.body?.error)}`);
   });
 
   await test('on H she confirms; H no longer opens her account with her password, and names her new home', async () => {

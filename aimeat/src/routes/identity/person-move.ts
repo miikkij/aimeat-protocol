@@ -14,8 +14,8 @@
  *     POST /v1/identity/move-key        on their home: make the move key, answered once
  *     POST /v1/identity/move/with-key   on the new home, without the old one: move with the move key (move-key.ts)
  *   A move and a move key change where the account is and who may move it, so they take the person
- *   in person, as two-step sign-in does (requireOwnerPrincipal); their AI reads the state and gives
- *   them the page.
+ *   signed in themselves, never an agent or a token (Core FED-43; services/identity/in-person.ts);
+ *   their AI reads the state and gives them the page.
  *
  *   NODE TO NODE (credential 'person-move', a request signed by an active peer):
  *     POST /v1/federation/person/move-request    the new home asks
@@ -27,11 +27,13 @@
  * @structure personMoveRouter(config, storage, peers)
  * @usage app.use(personMoveRouter(config, storage, peers));
  * @version-history
+ *   2026-12-28 — The six acts of the person take their own session only, 403 OWNER_IN_PERSON, as
+ *     openapi.yaml says; an agent and an access token were not refused in every case (Core FED-43).
  *   2026-12-24 — /move/with-key passes the calling session, which stays (security review portion 53).
  *   v1.1.0 — 2026-12-14 — POST /v1/identity/move/with-key (federation phase 4, 4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -49,6 +51,7 @@ import { receivePersonMoved } from '../../services/federation-accounts/moved-not
 import { createMoveKey, PersonStoreError } from '../../services/identity-record/person-store.js';
 import type { MoveKind } from '../../services/identity-record/move-wire.js';
 import { moveWithKey } from '../../services/identity/move-key.js';
+import { movePersonRefusal } from '../../services/identity/in-person.js';
 import { KeyMoveAgentsSchema, PersonLogSchema } from '../../models/person-move.js';
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
@@ -96,35 +99,44 @@ export function personMoveRouter(config: AimeatConfig, storage: Storage, peers: 
     res.json(success(config.nodeId, data));
   };
 
+  // Every act of the person asks this first. A caller who is nobody goes on to requireOwnerPrincipal,
+  // which answers them 401.
+  const inPerson = (req: Request, res: Response, next: NextFunction) => {
+    const caller = callerOf(req, config.nodeId, storage);
+    const no = caller.anonymous ? null : movePersonRefusal(config, caller);
+    if (no) { answer(res, no); return; }
+    next();
+  };
+
   router.get('/v1/identity/move', requireAuth(), requireScope('memory:read'), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
     if (caller.visitor || caller.anonymous) { res.status(403).json(error(config.nodeId, 'NOT_YOUR_HOME', 'Your moves are kept by your home node.')); return; }
     res.json(success(config.nodeId, await moveStatus(deps, caller.ownerGhii)));
   });
 
-  router.post('/v1/identity/move', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(EmptyBody, config.nodeId), async (req, res) => {
     answer(res, await startMoveIn(deps, callerOf(req, config.nodeId, storage).ownerGhii));
   });
 
-  router.post('/v1/identity/move/confirm', requireAuth(), requireOwnerPrincipal(), validateBody(ConfirmBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move/confirm', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(ConfirmBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof ConfirmBody>;
     answer(res, await confirmMoveOut(deps, callerOf(req, config.nodeId, storage).ownerGhii, b));
   });
 
-  router.post('/v1/identity/move/cancel', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move/cancel', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(EmptyBody, config.nodeId), async (req, res) => {
     answer(res, await cancelMoveOut(deps, callerOf(req, config.nodeId, storage).ownerGhii));
   });
 
-  router.post('/v1/identity/move/arrived', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move/arrived', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(EmptyBody, config.nodeId), async (req, res) => {
     answer(res, await confirmArrived(deps, callerOf(req, config.nodeId, storage).ownerGhii));
   });
 
-  router.post('/v1/identity/move/with-key', requireAuth(), requireOwnerPrincipal(), validateBody(WithKeyBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move/with-key', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(WithKeyBody, config.nodeId), async (req, res) => {
     const b = req.body as z.infer<typeof WithKeyBody>;
     answer(res, await moveWithKey(deps, callerOf(req, config.nodeId, storage).ownerGhii, b, req.auth!.sessionId));
   });
 
-  router.post('/v1/identity/move-key', requireAuth(), requireOwnerPrincipal(), validateBody(EmptyBody, config.nodeId), async (req, res) => {
+  router.post('/v1/identity/move-key', requireAuth(), inPerson, requireOwnerPrincipal(),validateBody(EmptyBody, config.nodeId), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
     try {
       const made = await createMoveKey(storage, config, caller.ownerGhii);

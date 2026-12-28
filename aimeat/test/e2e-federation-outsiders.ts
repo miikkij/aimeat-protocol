@@ -18,6 +18,7 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-outsiders
  * @version-history
+ *   2026-12-28 — An outsider does not join an open organism without an invitation, on REST or MCP (Core FED-57).
  *   2026-12-17 — Outsider days mark only an account made for the invitation; a member account that was here before is not
  *     marked, and a later invitation lengthens an outsider's days.
  *   2026-12-17 — A Google invitation on a node with no Google sign-in is refused when it is made (SIGN_IN_NOT_OFFERED);
@@ -33,7 +34,7 @@ import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
 import { findMemberAccount } from '../src/services/member-account/lookup.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
-import { registerOwner } from './helpers/owner-login.js';
+import { ownerToken, registerOwner } from './helpers/owner-login.js';
 import { randomBytes } from 'node:crypto';
 import { hashInviteToken } from '../src/services/invitations.js';
 import { isExternalAccount, externalMarkOf } from '../src/services/account/external.js';
@@ -136,6 +137,31 @@ try {
         expectRefusal(await C.json('/v1/publications/following', { method: 'POST', headers: auth(ext), body: JSON.stringify({ publisher_url: P.baseUrl, publication: 'manual', credential: [{ text: '{}', signature: 'x' }] }) }), 403, 'EXTERNAL_ACCOUNT');
         const follows = await C.json('/v1/publications/following', { headers: auth(ext) });
         assert(follows.status === 200 && (follows.body.data.following as unknown[]).length === 0, `nothing is followed: ${JSON.stringify(follows.body?.data)}`);
+    });
+
+    await test('D.1: an outsider does not join an open organism they were not invited to, by themselves or through their agent; they may ask one that decides, and others join as before', async () => {
+        const make = async (name: string, join_policy: string): Promise<string> => {
+            const r = await C.json('/v1/organisms', { method: 'POST', headers: auth(C.ownerToken), body: JSON.stringify({ name: `${name} ${stamp}`, description: 'x', type: 'team', visibility: 'public', join_policy }) });
+            assert(r.status === 201 && r.body.data.organism.joinPolicy === join_policy, `${name}: ${r.status} ${JSON.stringify(r.body?.data?.organism ?? r.body?.error).slice(0, 300)}`);
+            return r.body.data.organism.id as string;
+        };
+        const openOrg = await make('Open', 'open');
+        const askOrg = await make('Ask', 'approval_required');
+        const name = `ext1${stamp}`;
+        const ext = await ownerToken(C.baseUrl, name, `Pw-${stamp}-strong!A1`);
+        const join = (id: string, token: string) => C.json(`/v1/organisms/${id}/join`, { method: 'POST', headers: auth(token), body: '{}' });
+        expectRefusal(await join(openOrg, ext), 403, 'EXTERNAL_ACCOUNT');
+        const agent = await makeAgent(C.baseUrl, { name, token: ext }, ['organism:read', 'organism:write', 'social:write'], `extbot${stamp}`.slice(0, 30));
+        const mcp = await callTool(await openSession(C.baseUrl, agent.token, 'ext-agent'), 'aimeat_organism_join', { organism_id: openOrg });
+        assert(mcp.isError && /EXTERNAL_ACCOUNT|outsider/.test(mcp.text), `their agent is refused: ${mcp.text.slice(0, 300)}`);
+        const membersOf = async (id: string) => JSON.stringify((await C.json(`/v1/organisms/${id}/members`, { headers: auth(C.ownerToken) })).body);
+        assert(!(await membersOf(openOrg)).includes(name), 'the outsider is not a member of the open organism');
+        // One of its owners decides a request, so an outsider may ask.
+        const asked = await join(askOrg, ext);
+        assert(asked.status === 202 && asked.body.data.status === 'pending', `a request waits for an owner: ${asked.status} ${JSON.stringify(asked.body?.error)}`);
+        const greta = await registerOwner(C.baseUrl, `outgreta${stamp}`);
+        const joined = await join(openOrg, greta.token);
+        assert(joined.status === 201 && (await membersOf(openOrg)).includes(greta.name), `a person who is no outsider joins: ${joined.status} ${JSON.stringify(joined.body?.error)}`);
     });
 
     await test('D.1: a Google invitation on a node with no Google sign-in is refused when it is made, and nothing is sent', async () => {

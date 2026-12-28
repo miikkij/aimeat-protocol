@@ -32,6 +32,7 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-28 — An outsider does not join an open organism without an invitation, EXTERNAL_ACCOUNT (Core FED-57).
  *   2026-12-28 — A shape's level stays private where the node's organism default is private, and a create
  *     or a raise to `listed` asks the publish gate as `public` does (security review portion 87).
  *   2026-12-26 — A location has a size: each place name at most a name's length and the whole at most 1000
@@ -696,6 +697,11 @@ export async function joinOrganism(
   const now = new Date().toISOString();
 
   if (organism.joinPolicy === 'open') {
+    // An outsider is held to the organisms they were invited to (Core FED-57). A request below stays
+    // open to them: an owner of the organism decides it, as they decide an invitation.
+    if (await isExternalAccount(storage, joinerOwner)) {
+      return refuse(403, 'EXTERNAL_ACCOUNT', 'An outsider\'s account works in the organisms it was invited to. Ask an owner of this organism for an invitation.');
+    }
     // Seated in the member-list order, where the block, the invitation and the member limit are asked
     // again: two joins at once took the last place together (organism-seat/seat-member.ts).
     const seated = await inMemberListOrder(storage, config, id, async () => {

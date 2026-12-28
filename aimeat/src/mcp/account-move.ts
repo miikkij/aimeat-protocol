@@ -5,12 +5,13 @@
  * @description aimeat_account_move on the node MCP: the person's persistent identifier, their home,
  *   and moving it (federation phase 4). "status" calls services/identity/person-status.ts, the
  *   function GET /v1/identity calls. The other actions change where the account is and who may move
- *   it, so the person does them in person, as the REST routes ask (requireOwnerPrincipal): a call in
- *   person runs the same service function as the route, and an agent's call is answered with the
- *   page where the person presses it.
+ *   it, so the person does them signed in themselves, as the REST routes ask (one question,
+ *   services/identity/in-person.ts): a call in person runs the same service function as the route,
+ *   and the call of an agent or an access token is answered with the page where the person presses it.
  * @structure registerAccountMoveTools(mcp, storage, config, peers, caller)
  * @usage registerAccountMoveTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-28 — An owner-level access token is answered with the page too (Core FED-43).
  *   v1.1.0 — 2026-12-14 — The home move actions (federation phase 4, 4.2).
  *   v1.0.0 — 2026-12-14 — Initial: action "status" (federation phase 4, 4.1).
  */
@@ -28,6 +29,7 @@ import { cancelMoveOut, confirmMoveOut } from '../services/identity/move-home.js
 import { confirmArrived, startMoveIn } from '../services/identity/move-new.js';
 import { createMoveKey, PersonStoreError } from '../services/identity-record/person-store.js';
 import { moveWithKey, type KeyMoveInput } from '../services/identity/move-key.js';
+import { movePersonRefusal } from '../services/identity/in-person.js';
 
 type Out = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; message: string };
 
@@ -36,7 +38,6 @@ export function registerAccountMoveTools(
 ): void {
   const deps = { storage, config, peers: peers ?? new Map<string, PeerInfo>() };
   const ok = (data: Record<string, unknown>) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
-  const page = `${config.baseUrl.replace(/\/+$/, '')}/v1/profile?tab=access#ac-signin`;
   const asData = (out: { ok: true } & Record<string, unknown> | { ok: false; code: string; message: string }): Out => {
     if (!out.ok) return { ok: false, code: out.code, message: out.message };
     const data: Record<string, unknown> = { ...out };
@@ -52,9 +53,8 @@ export function registerAccountMoveTools(
     if (!['start', 'confirm', 'cancel', 'arrived', 'move_key', 'with_key'].includes(String(a.action))) {
       return { ok: false, code: 'INVALID_INPUT', message: 'action is status, start, confirm, cancel, arrived, move_key or with_key.' };
     }
-    if (!c.inPerson) {
-      return { ok: false, code: 'OWNER_IN_PERSON', message: `The person does this in person: give them ${page}, where they press it. "status" shows how it stands.` };
-    }
+    const no = movePersonRefusal(config, c);
+    if (no) return { ok: false, code: no.code, message: no.message };
     if (a.action === 'start') return asData(await startMoveIn(deps, c.ownerGhii));
     if (a.action === 'confirm') return asData(await confirmMoveOut(deps, c.ownerGhii, { request_id: a.request_id as string | undefined, move_key: a.move_key as string | undefined }));
     if (a.action === 'cancel') return asData(await cancelMoveOut(deps, c.ownerGhii));
