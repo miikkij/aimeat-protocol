@@ -58,9 +58,9 @@ info:
 
     ## Versions and removals
     `info.version` is the node's software version. `x-aimeat-protocol` names the edition of AIMEAT
-    Core this contract is written to (docs/AIMEAT-Core-2026-12.md); a node states it in discovery as
+    Core this contract is written to (docs/AIMEAT-Core-2027-01.md); a node states it in discovery as
     `protocol_version` from node 4.0.0, the release in which Core became normative, and lists the
-    earlier editions whose peers it accepts in `protocol_versions_accepted` (`2026-11`).
+    earlier editions whose peers it accepts in `protocol_versions_accepted` (`2026-11`, `2026-12`).
     A form that a release removes is refused from that release whatever the node's configuration
     says. Before it, each use is answered with `Deprecation: true`, `X-AIMEAT-Removed-In: <release>`
     and, where one exists, `Link: <successor>; rel="successor-version"`, and is counted in
@@ -77,7 +77,7 @@ info:
     5.0.0: `sharing.morsel_price` on a knowledge package and `cost.morsels` on a capability, the old
     names of `toll_morsels`.
   version: 4.9.0
-  x-aimeat-protocol: '2026-12'
+  x-aimeat-protocol: '2027-01'
   contact:
     name: Jouni Miikki
     email: jouni.miikki@overscalesolutions.com
@@ -45203,7 +45203,7 @@ paths:
       operationId: nodeDiscovery
       summary: Node discovery endpoint
       description: |
-        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2026-12 DISC-01). No
+        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2027-01 DISC-01). No
         authentication. `data` contains `node_id`, `type`, `protocol` (`aimeat`), `version` (the API
         path version, `v1`), `software_version`, `public_key` (the node's Ed25519 key, base64),
         `public_keys` (every signing key of the node, each `{ alg, public_key, kid? }`: `Ed25519`, and
@@ -45212,9 +45212,10 @@ paths:
         encryption keys `{ node_id, x25519, ml_kem_768, signature }`, base64, signed with its Ed25519 key
         over `aimeat-encryption-bundle/v1`, node id, x25519 and ml_kem_768 joined by newlines; another
         network member seals a message relayed through the hub for this node with them), the capability
-        set, the federation settings and `endpoints`. It also includes `protocol_version` (`2026-12` since
-        2026-12-03, `2026-11` before), `protocol_versions_accepted` (the earlier editions whose peers
-        the node hears: `["2026-11"]`), `profiles` (the Core profiles the node claims, Post-quantum
+        set, the federation settings and `endpoints`. It also includes `protocol_version` (`2027-01` from
+        the first release after 4.9.0, `2026-12` from 4.6.0, `2026-11` before),
+        `protocol_versions_accepted` (the earlier editions whose peers
+        the node hears: `["2026-11", "2026-12"]`), `profiles` (the Core profiles the node claims, Post-quantum
         among them) and `profile_gaps` (for each claimed profile
         with a requirement the node does not meet yet, the requirement ids, e.g.
         `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met).

@@ -2,7 +2,7 @@
 
 > Historical document. It records the v4.0 errata up to node 4.0.0 and is not maintained; where it calls Core 2026-11 a draft, it describes the time before that release.
 
-> **Superseded.** The current Core is [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md) (since 2026-12-03; from node 4.0.0 on 2026-10-13 it was [Core 2026-11](AIMEAT-Core-2026-11.md)), and the platform is described by the [Platform reference](AIMEAT-Platform-reference.md). This list records where the v4.0 documents had drifted from the code up to that release, and it is no longer updated.
+> **Superseded.** The current Core is [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md) (since 2026-12-28; before it, [Core 2026-12](AIMEAT-Core-2026-12.md) from 2026-12-03 and [Core 2026-11](AIMEAT-Core-2026-11.md) from node 4.0.0 on 2026-10-13), and the platform is described by the [Platform reference](AIMEAT-Platform-reference.md). This list records where the v4.0 documents had drifted from the code up to that release, and it is no longer updated.
 
 **Applies to:** [AIMEAT-RFC-v4.0-Core-full.md](AIMEAT-RFC-v4.0-Core-full.md) and [AIMEAT-RFC-v4.0-Platform-full.md](AIMEAT-RFC-v4.0-Platform-full.md)
 **Checked against:** node 3.26.1, 2026-10-11

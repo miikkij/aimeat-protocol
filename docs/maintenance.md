@@ -72,6 +72,13 @@ so does a row that is both dated and held.
 `aimeat/public`) that links a repository `docs/` file the node does not serve. A source
 comment may cite one; a string an AI or a person receives may not.
 
+A published edition of AIMEAT Core keeps its requirements (Core §0.2). `aimeat/security/core-editions.json`
+holds the number of each edition's requirements and one hash over their text, and the check refuses an
+edition that differs. A new or changed requirement is written in `docs/AIMEAT-Core-proposal-<topic>.md`,
+as the Post-quantum profile was, and the next dated edition takes it from there. A correction goes into
+the edition's errata file. The new edition gets its row in the ledger, and the one before it becomes
+historical in the catalog (Jouni, 2026-12-28).
+
 The root `README.md` has rules of its own, in `aimeat/scripts/lib/readme-rules.mjs`, because it links
 with absolute URLs. A link or a picture of this repository must name a tracked file and an existing
 heading, every file in `assets/screenshots/` must be shown, and the Node.js version must be the one

@@ -2,30 +2,31 @@
  * @file src/services/node-docs/core-discovery.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What discovery says about the protocol this node conforms to (Core 2026-12 §11.6,
+ * @description What discovery says about the protocol this node conforms to (Core 2027-01 §11.6,
  *   DISC-01, DISC-02, DISC-05, PACE-21; ruling decision-core-2026-11-avoimet-kysymykset-ja-agenttien-automaattinen-l
  *   Q2). GET /.well-known/aimeat and the bootstrap document's `this_node` read the same function, so
  *   the two cannot disagree.
  *
- *   Discovery states the edition this code is written to (CORE_PROTOCOL_VERSION, `2026-12` since
- *   2026-12-03) and the profiles the node claims. A node older than 4.0.0 states neither, so a reader
+ *   Discovery states the edition this code is written to (CORE_PROTOCOL_VERSION, `2027-01` since
+ *   2026-12-28) and the profiles the node claims. A node older than 4.0.0 states neither, so a reader
  *   that finds no `protocol_version` reads that node as one that states none.
  *
  *   `protocol_versions_accepted` (DISC-02) lists the earlier editions whose peers this node hears:
- *   `2026-11`, because 2026-12 only adds the optional Post-quantum profile and a peer that never
- *   signed with ML-DSA-65 is still heard on Ed25519 (PQ-07).
+ *   `2026-11`, because a peer that never signed with ML-DSA-65 is still heard on Ed25519 (PQ-07), and
+ *   `2026-12`, because what 2027-01 adds applies only between nodes that both do it.
  *
  *   The payment bindings (PACE-21) describe what this node serves now.
  *   A CLAIM CARRIES ITS OPEN REQUIREMENTS. Core §0.3 lets a node claim a profile while one of its
  *   MUSTs is open only when the node lists that requirement in discovery (`profile_gaps`) and in its
  *   evidence file; a client reads a listed requirement as not met. CORE_OPEN_REQUIREMENTS is that
  *   list, and test/unit/core-open-requirements.test.ts holds it to the open rows of
- *   docs/AIMEAT-Core-2026-12-evidence.md, so the claim and the evidence cannot say two things.
+ *   docs/AIMEAT-Core-2027-01-evidence.md, so the claim and the evidence cannot say two things.
  * @structure CORE_PROFILES · CORE_OPEN_REQUIREMENTS · claimedProfiles(config) ·
  *   profileGaps(profiles) · paymentBindings(config) · coreDiscoveryFields(config)
  * @usage
  *   res.json(success(config.nodeId, { node_id, ..., ...coreDiscoveryFields(config) }));
  * @version-history
+ *   v1.4.0 — 2026-12-28 — The edition stated is 2027-01, and 2026-12 joins the accepted editions (utils/protocol-version.ts).
  *   v1.3.0 — 2026-12-25 — coreDiscoveryFields states the edition and the profiles without asking the version.
  *   v1.2.1 — 2026-12-25 — AUTH-06 leaves CORE_OPEN_REQUIREMENTS: a sign-in answers an unknown name and an account with no password as a wrong password (password-check.ts checkSignInPassword).
  *   v1.2.0 — 2026-12-03 — Core 2026-12: the edition stated is CORE_PROTOCOL_VERSION (2026-12), the
@@ -39,7 +40,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { CORE_PROTOCOL_VERSION, CORE_PROTOCOL_VERSIONS_ACCEPTED } from '../../utils/protocol-version.js';
 
-/** The profiles of Core 2026-12 §0.3, by the names the edition gives them. */
+/** The profiles of Core 2027-01 §0.3, by the names the edition gives them. */
 export const CORE_PROFILES = [
   'Base', 'MCP', 'Collaboration', 'Pacing', 'Transparency', 'Federation', 'Agent Keys', 'Personal Node', 'Classification',
   'Post-quantum',
@@ -48,7 +49,7 @@ export type CoreProfile = typeof CORE_PROFILES[number];
 
 /**
  * The Core requirements this node does not meet yet, by the profile whose sections hold them.
- * The same ids are the open rows of the list at the end of docs/AIMEAT-Core-2026-12-evidence.md,
+ * The same ids are the open rows of the list at the end of docs/AIMEAT-Core-2027-01-evidence.md,
  * each with the wish that carries its fix. Closing one means deleting it here and marking its row
  * closed there, in the same change (test/unit/core-open-requirements.test.ts).
  */

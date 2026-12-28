@@ -185,7 +185,7 @@ Every knob has a safe public default. All are documented in `.env.example`.
 
 | Variable | Values | What it governs |
 |---|---|---|
-| `AIMEAT_AI_PROVENANCE` | `true` (default) · `false` | Whether records are minted at all. `false` is a local-dev convenience, **not** a compliance option: a node that generates and publishes owes the marking whether or not it kept a record. Since 4.0.0 a node on the `public` security profile records provenance whatever this says; only a local node can switch it off (`aimeat/src/config/ai-label.ts`, Core 2026-12 PROV-07). |
+| `AIMEAT_AI_PROVENANCE` | `true` (default) · `false` | Whether records are minted at all. `false` is a local-dev convenience, **not** a compliance option: a node that generates and publishes owes the marking whether or not it kept a record. Since 4.0.0 a node on the `public` security profile records provenance whatever this says; only a local node can switch it off (`aimeat/src/config/ai-label.ts`, Core 2027-01 PROV-07). |
 | `AIMEAT_AI_PROVENANCE_DETAIL` | `full` (default) · `minimal` | What a **public** surface *serves*. It never reduces what is stored, and the owner always sees the whole record. `minimal` serves the four required fields plus the disclosure block, for when a pipeline name or a source list would reveal something commercial. |
 | `AIMEAT_AI_LABEL_PUBLIC` | `strict` (default) · `light` · `off` | How eagerly a **visible** label is shown. Presentation only: the record, the headers and the machine planes are unaffected. `off` is refused on a node on the `public` security profile and becomes `strict`; an unknown value is `strict` too. |
 | `AIMEAT_AI_COP_SECTIONS` | empty (default) · `2` · `1,2` | Which sections of the Code of Practice **your organisation** signed. Empty means the statement reports you as not a signatory. Set it only once the AI Office has confirmed your signature: it is a public compliance claim, not a feature flag. |
@@ -293,5 +293,5 @@ AIMEAT_AI_COP_SIGNED_ON="2026-08-01"
 ## See also
 
 - `GET /v1/ai-transparency`: the live, machine-readable statement for a running node
-- [AIMEAT Core 2026-12 §10](AIMEAT-Core-2026-12.md) (unchanged from 2026-11): the normative description of the record, its carriers, detection and the posture, normative since node 4.0.0 (before it, [RFC v4.0 Platform §3.6](AIMEAT-RFC-v4.0-Platform-full.md))
+- [AIMEAT Core 2027-01 §10](AIMEAT-Core-2027-01.md) (unchanged since 2026-11): the normative description of the record, its carriers, detection and the posture, normative since node 4.0.0 (before it, [RFC v4.0 Platform §3.6](AIMEAT-RFC-v4.0-Platform-full.md))
 - [`openapi.yaml`](../openapi.yaml): the canonical API contract

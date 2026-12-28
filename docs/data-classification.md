@@ -4,7 +4,7 @@ Three optional features an operator turns on when the node's people or the law n
 decide what an AI may read and what may leave a group, a register of how the node uses AI with the
 records of processing beside it, and a cookie consent banner. All three are off on a new node. This page describes them as implemented.
 Classification is also the optional profile Classification of the protocol
-([AIMEAT Core 2026-12, §5.6](AIMEAT-Core-2026-12.md)), which states what every node that claims it
+([AIMEAT Core 2027-01, §5.6](AIMEAT-Core-2027-01.md)), which states what every node that claims it
 must do; this page describes how this node does it.
 
 ## Data classification

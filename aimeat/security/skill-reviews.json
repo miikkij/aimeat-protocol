@@ -793,7 +793,7 @@
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:e863f2b822e6db099ad209c9",
+      "digest": "sha256:1c347eeb4230d2e1df3a8a38",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
@@ -881,12 +881,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:29da63f7b7300250a4e175c1",
+      "digest": "sha256:41fcc23951a28c45b826f234",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -1092,7 +1092,7 @@
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "a9d50b6677447921",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "43404ab929709a72",
-      "docs/known_gaps.md": "7a3e173d9a4ad100",
+      "docs/known_gaps.md": "8e266456582a65b1",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
@@ -1302,7 +1302,7 @@
     },
     "agent:note-writer": {
       "docs/pitfalls.md": "bfa6f9d573424b28",
-      ".claude/skills/aimeat-organism-records/SKILL.md": "1cd283ffde624a1d"
+      ".claude/skills/aimeat-organism-records/SKILL.md": "c5638f56721da9f9"
     },
     "agent:ui-conformance": {
       "aimeat/scripts/sandbox.ts": "b47c20c30139a021"

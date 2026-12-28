@@ -20,9 +20,9 @@ already hold `aimeat_*` tools against a running node, skip to Step 6 and Step 7.
 
 ## What this repository is (read first, then act)
 
-**aimeat-protocol** holds the **AIMEAT protocol** (`docs/AIMEAT-Core-2026-12.md`, current since
-2026-12-03: Core 2026-11 with the optional Post-quantum profile added, with its conformance evidence
-`docs/AIMEAT-Core-2026-12-evidence.md`; the
+**aimeat-protocol** holds the **AIMEAT protocol** (`docs/AIMEAT-Core-2027-01.md`, current since
+2026-12-28, with its conformance evidence
+`docs/AIMEAT-Core-2027-01-evidence.md`; the
 `docs/AIMEAT-Platform-reference.md`; the superseded v4.0 documents `docs/AIMEAT-RFC-v4.0-Core-full.md`
 and `docs/AIMEAT-RFC-v4.0-Platform-full.md` with `docs/AIMEAT-RFC-v4.0-errata.md`, kept as history; and
 the API contract `openapi.yaml`) and its **reference node** in `aimeat/`, a Node.js 24, TypeScript and

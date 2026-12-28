@@ -13,8 +13,8 @@
 
 | Question | Where it is answered |
 |---|---|
-| What a node MUST do with consent | [AIMEAT Core 2026-12, §5.4 Consent](AIMEAT-Core-2026-12.md#54-consent) |
-| What a node MUST do with visibility | [AIMEAT Core 2026-12, §6.3 Visibility](AIMEAT-Core-2026-12.md#63-visibility) |
+| What a node MUST do with consent | [AIMEAT Core 2027-01, §5.4 Consent](AIMEAT-Core-2027-01.md#54-consent) |
+| What a node MUST do with visibility | [AIMEAT Core 2027-01, §6.3 Visibility](AIMEAT-Core-2027-01.md#63-visibility) |
 | Who may reach what, and the boundary between owners and between nodes | [IT adoption 07 Security](it-adoption/07-security.md#the-security-model-in-brief), and its [federation default state](it-adoption/07-security.md#federation-default-state) |
 | Which data the node keeps, how it is classified, and what leaves the node | [IT adoption 05 Data protection](it-adoption/05-data-protection.md#where-the-data-is-and-what-leaves) |
 | What is sent between nodes, and what federation does not copy | [IT adoption 18 Scope and deployment patterns](it-adoption/18-scope-and-deployment-patterns.md#many-nodes) and the [federation guide](operations/federation.md) |

@@ -4,7 +4,7 @@ How an operator connects a node to other AIMEAT nodes, what each level of peerin
 request between nodes contains, what to watch, and how to remove a peer. The routes and their bodies
 are in [openapi.yaml](../../openapi.yaml); the catalogue and memory exchange between cross-federation peers (formerly genesis peers) is
 in [cross-federation](../aimeat-cross-federation.md); the protocol is in the
-[Core specification](../AIMEAT-Core-2026-12.md), §9.
+[Core specification](../AIMEAT-Core-2027-01.md), §9.
 
 ## What federation gives
 

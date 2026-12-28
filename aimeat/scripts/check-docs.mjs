@@ -5,9 +5,11 @@
  * @description Check documentation coverage, local links, backtick repository paths, asset syntax
  *   and package help parity, and report catalog rows checked before their source last changed.
  * @structure Git file inventory, catalog validation, links, backtick paths and data syntax,
- *   duplicate check, the root README's own rules, catalog staleness report (a warning, never a failure).
+ *   duplicate check, the root README's own rules, the published Core editions, catalog staleness report (a warning, never a failure).
  * @usage pnpm check:docs
  * @version-history
+ *   v1.8.0 - 2026-12-28 - A published Core edition keeps its requirements: security/core-editions.json
+ *     holds their number and hash (scripts/lib/core-editions.mjs).
  *   v1.7.0 - 2026-12-28 - The root README.md is in the inventory and the catalog, and its absolute
  *     links, pictures, Node version and named areas are checked (scripts/lib/readme-rules.mjs).
  *   v1.6.0 - 2026-12-11 - A maintained document that names an earlier Core edition must say it is
@@ -40,6 +42,7 @@ import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
 import { backtickPathProblems, catalogRows, holderNamesDoc, staleCatalogRows } from './lib/doc-rules.mjs';
 import { readmeProblems } from './lib/readme-rules.mjs';
+import { CORE_LEDGER, coreEditionProblems } from './lib/core-editions.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const read = path => readFileSync(resolve(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
@@ -70,6 +73,7 @@ const CORE_EDITIONS = files.map(path => /^docs\/AIMEAT-Core-(\d{4}-\d{2})\.md$/.
 const CURRENT_CORE = CORE_EDITIONS.at(-1);
 const OLDER_CORE = CORE_EDITIONS.slice(0, -1);
 const EARLIER_WORD = /\b(superseded|historical|history|earlier|older|previous|replaced|accepted|before|errata|erratum|evidence|until|was|were|since)\b/i;
+errors.push(...coreEditionProblems({ files, read, ledger: JSON.parse(read(CORE_LEDGER)) }));
 const catalog = new Map();
 // Every row says how it stays true, in one of two ways. "checked YYYY-MM-DD" names the day someone
 // read the file against its source; a source that changed after that day is a warning below. "held

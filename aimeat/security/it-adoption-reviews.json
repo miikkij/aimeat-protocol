@@ -22,7 +22,7 @@
         "docs/coding-guidelines/environment-configs.md",
         "LICENSE"
       ],
-      "digest": "sha256:69e12dd48205220f6aa35e41"
+      "digest": "sha256:90a60d359c5a3937e192422c"
     },
     "02-architecture.md": {
       "reviewedOn": "2026-12-28",
@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent-messages/outbound-secrets.ts"
       ],
-      "digest": "sha256:9a9662c2d1b434b62097c0eb"
+      "digest": "sha256:c8b67d9f0931dd90128d09cf"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-27",
@@ -227,12 +227,12 @@
       "digest": "sha256:7be4bae1b7f3bc2717c91a40"
     },
     "12-updates-releases.md": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:520b6fe440bb06737c558f75"
+      "digest": "sha256:0c9705d49ec18adebbf02f54"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-28",
@@ -296,7 +296,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/core-jobs/job-seeding.ts"
       ],
-      "digest": "sha256:0090ca01bafae9d1e5de570b"
+      "digest": "sha256:e33401f0e79956b3e2d2c0f1"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-28",
@@ -341,7 +341,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:8a51c9af4869079242d2c32b"
+      "digest": "sha256:0b9fa5f3d4f755640c5f9b78"
     },
     "README.md": {
       "reviewedOn": "2026-12-28",
@@ -422,7 +422,7 @@
     },
     "01-overview.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/coding-guidelines/environment-configs.md": "d49ceb2befaac7ed",
+      "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
       "LICENSE": "125eb0733ed6fbb1"
     },
     "02-architecture.md": {
@@ -513,7 +513,7 @@
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
       "aimeat/src/services/classification/levels.ts": "e4301d13c62873bf",
-      "docs/data-classification.md": "a85361d594747056",
+      "docs/data-classification.md": "dc38f1b77d78f5a2",
       "aimeat/src/services/connections/drive-files.ts": "5a01e417b46c4bca",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/internal/export-records.ts": "67fb42ff3b32efa6",
@@ -607,7 +607,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "39943e079c228233"
+      "docs/operations/upgrading.md": "dcde4ab03ea9b629"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
@@ -644,7 +644,7 @@
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
     },
     "16-known-limitations.md": {
-      "docs/known_gaps.md": "7a3e173d9a4ad100",
+      "docs/known_gaps.md": "8e266456582a65b1",
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/services/operator-record/access-audit.ts": "59c2792b9bf81529",
       "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
@@ -702,8 +702,8 @@
       "aimeat/src/services/config/apply.ts": "d28aefaaf61a485e",
       "aimeat/src/services/operator-record/access-audit.ts": "59c2792b9bf81529",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
-      "docs/operations/federation.md": "432948d204a263f1",
-      "docs/coding-guidelines/environment-configs.md": "d49ceb2befaac7ed",
+      "docs/operations/federation.md": "3eb15f569f0eb10f",
+      "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
       "aimeat/security/process-local-baseline.json": "8c274a689ad623a6",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
