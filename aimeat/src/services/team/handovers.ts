@@ -22,6 +22,8 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · workOf · sentItem · takenTitle · receiversOf · senderIsThere · teamHandoverPath
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A notice leaves out the title, the reason and the answer when the place they are in
+ *     is not open to every AI, or their label keeps them from one (Jouni, 2026-12-28).
  *   v1.1.0 — 2026-12-28 — What became of a work is told to whoever sent it while they are in the team, else to
  *     its leads, and in words only to somebody who may read the work. New work has an id made of the ask, so an
  *     agent's sending goes on after its approval. A return, the team's intake and taking back a work whose item
@@ -49,6 +51,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter } from '../account/limits.js';
+import { everyAiMayRead } from '../ai-permission/in-short.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
@@ -62,7 +65,7 @@ import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { keepLabel } from './internal/copy-label.js';
 import { freeId, recordStored } from './internal/free-id.js';
-import { identityOf, matterById, mayReadPlace, type TeamMatter } from './internal/matters-read.js';
+import { HIDDEN, identityOf, matterById, mayReadPlace, nameableTo, type TeamMatter } from './internal/matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { readTeamRecord, teamDisplayName, teamRecordKey, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from '../team-record/record.js';
@@ -184,12 +187,10 @@ export async function receiversOf(storage: Storage, organism: OrganismRecord, te
   return named.length ? named : organismOwners(organism);
 }
 
-/** Words a notice leaves out for somebody who may not read the work. */
-const HIDDEN = '…';
-
 /**
- * The people of `to`, members of `home`, who may read the work it is about; the others hear that there is
- * work, without its title. An item that is gone is withheld from nobody who may read its place.
+ * The people of `to`, members of `home`, who may read the work it is about, and whose AI may too, because it
+ * reads their notices; the others hear that there is work, without its title. An item that is gone is
+ * withheld from nobody who may read its place, unless the rule of that place leaves some AI out.
  */
 async function tellReaders(deps: Deps, caller: CallerContext, to: string[], home: { orgId: string; team: TeamRecord }, place: { orgId: string; team: TeamRecord; item: string }, title: string, send: (to: string[], title: string, reads: boolean) => Promise<void>): Promise<void> {
   const may: string[] = [], not: string[] = [];
@@ -199,7 +200,9 @@ async function tellReaders(deps: Deps, caller: CallerContext, to: string[], home
     const reader = readerFor(deps, { sub: account, owner: account, roles: ['owner'] });
     const got = await mayReadPlace(deps, { sub: ghii, ownerName: account, accessorGaii: ghii }, home.orgId, home.team.workspaces.shared)
       ? await matterById(deps, reader, itemsPrefix(place.orgId, place.team), place.item) : null;
-    (got && (got.shown || !got.stored) ? may : not).push(account);
+    const names = got?.shown?.rec ? (await nameableTo(deps, account, [got.shown.rec])).length > 0
+      : !!got && !got.stored && await everyAiMayRead(deps.storage, deps.config, place.orgId, place.team.workspaces.shared);
+    (names ? may : not).push(account);
   }
   await send(may, title, true);
   await send(not, HIDDEN, false);
@@ -229,8 +232,12 @@ async function tellSenders(
   const [organism, team] = await Promise.all([storage.getOrganism(entry.organism_id), readTeamRecord(storage, entry.organism_id)]);
   if (!organism || !team) return;
   const place = { orgId: organism.id, team };
+  // The receiving team's own words follow the rule of its shared knowledge.
+  const theirs = work.said ? await readTeamRecord(storage, org) : null;
+  const saidOpen = !work.said || (!!theirs && await everyAiMayRead(storage, deps.config, org, theirs.workspaces.shared));
   await tellReaders(deps, caller, await senderIsThere(storage, entry) ? [entry.by] : organismOwners(organism), place, { ...place, item: entry.item }, work.title || HIDDEN, (to, title, reads) => {
-    const n = words(title, reads ? work.said ?? '' : HIDDEN);
+    // Work finished with no answer says so to everybody: a withheld answer would send them to look for one.
+    const n = words(title, !work.said ? '' : reads && saidOpen ? work.said : HIDDEN);
     return tell(deps, caller, to, organism.id, key, n.vars, { org: organism.id, to: org }, n.title, n.body);
   });
 }

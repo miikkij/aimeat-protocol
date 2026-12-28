@@ -21,6 +21,7 @@
  *     - An AI does the same: over MCP and the CLI at home.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-home-account
  * @version-history
+ *   2026-12-28 — 14b: a password change and signing out everywhere end the permission too.
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
  */
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
@@ -312,6 +313,32 @@ try {
     await until('H hears it ended', async () => (await accountLink())?.ended_why === 'ended_there');
     expectRefusal(await call('aimeat_organism_list', {}), 403, 'HOME_ACCOUNT_NOT_CONNECTED');
     assert((await computer())?.connected === true, 'the computer is still joined');
+  });
+
+  await test('14b. A new password ends it, and so does signing out everywhere: she is told, the computer stays joined, and she allows it again', async () => {
+    const told = async () => ((await O.json('/v1/notifications?limit=100', { headers: auth(alice.token) })).body.data.notifications as any[]).filter(n => n.type === 'home_account_ended');
+    const ended = async (by: string, times: number) => {
+      expectRefusal(await call('aimeat_organism_list', {}), 403, 'HOME_ACCOUNT_NOT_CONNECTED');
+      await until(`H hears it ended by ${by}`, async () => (await accountLink())?.ended_why === 'ended_there');
+      const c = await computer();
+      assert(c?.connected === true && c.account === null, `the computer after ${by}: ${JSON.stringify(c).slice(0, 300)}`);
+      const notices = await told();
+      assert(notices.length === times && JSON.stringify(notices[0]).includes('Alice\'s laptop'), `she is told of ${by}: ${JSON.stringify(notices).slice(0, 400)}`);
+    };
+    await connectAccount();
+    const wrong = await O.json('/v1/ghii/password/change', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ current_password: 'Not-Her-Passw0rd', new_password: 'Another-Passw0rd-1' }) });
+    assert(wrong.status === 401 && (await call('aimeat_organism_list', {})).status === 200, `a refused change ends nothing: ${show(wrong)}`);
+    const next = `${alice.password}-2`;
+    const changed = await O.json('/v1/ghii/password/change', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ current_password: alice.password, new_password: next }) });
+    assert(changed.status === 200, `change: ${show(changed)}`);
+    alice.password = next;
+    await ended('the new password', 1);
+    await connectAccount();
+    assert((await call('aimeat_organism_list', {})).status === 200, 'allowed again, it works');
+    const out = await O.json('/v1/auth/sessions', { method: 'DELETE', headers: auth(alice.token) });
+    assert(out.status === 200, `sign out everywhere: ${show(out)}`);
+    alice.token = await ownerToken(O.baseUrl, alice.name, alice.password);
+    await ended('signing out everywhere', 2);
   });
 
   await test('15. The computer removed ends it too; joined again, the old permission is not there', async () => {

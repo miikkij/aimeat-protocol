@@ -10,6 +10,8 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-28 — DELETE /v1/auth/sessions also ends the permission of the person's home computers to act in
+ *     the account (services/owner/own-computers.ts; Jouni, 2026-12-28).
  *   2026-12-26 — POST /v1/auth/token: with visibility.hide_unlisted_agents on, a wrong signature for an
  *     agent hidden from the caller answers AGENT_NOT_FOUND, as for no agent.
  *   2026-12-25 — The owner branch of POST /v1/auth/token holds only its 410 answer: the owner-key sign-in
@@ -137,7 +139,7 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { loginTarpit } from '../middleware/login-tarpit.js';
 import { readRefreshCookie, refreshOwnerSession, hashToken, clearRefreshCookie, endPersonSessions } from '../services/owner/session.js';
 import { tellOwnerTokensKept } from '../services/owner/tokens-kept-notice.js';
-import { forgetAllComputers } from '../services/backup-computers/ops.js';
+import { endOwnComputers } from '../services/owner/own-computers.js';
 import { resolvePat, PAT_PREFIX } from '../services/owner/access-token.js';
 import { parseGAII, isExternalPrincipal, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
 import { createSecurityTabService } from '../services/db/security-tab-db-service.js';
@@ -760,8 +762,8 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
   router.delete('/v1/auth/sessions', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const owner = req.auth!.owner;
     const count = await endPersonSessions(storage, owner);
-    // A computer approved to back up the account is one of the person's own devices too.
-    await forgetAllComputers({ storage, config }, `${owner}@${config.nodeId}`);
+    // A computer that backs up the account, or acts in it, is one of the person's own devices too.
+    await endOwnComputers({ storage, config }, `${owner}@${config.nodeId}`);
     clearRefreshCookie(req, res); // the caller's own device is included in "all"
     // The person's own Full and operator access tokens keep working (programs run on them); the
     // person is told which ones still act as them (secaudit2026oct26).

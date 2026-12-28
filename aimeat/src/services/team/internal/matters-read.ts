@@ -11,8 +11,9 @@
  *   connection (prompt.ts), the proposals (proposals.ts) and the message that starts the work
  *   (start-message.ts).
  * @structure TeamMatter · ReadMatter · isOpenMatter · sameAccount · latestRecords · withoutHeld · matterById ·
- *   forAiOf · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
+ *   forAiOf · HIDDEN · nameableTo · identityOf · mayReadPlace · TeamMatters · teamMatters
  * @version-history
+ *   v1.5.0 — 2026-12-28 — nameableTo asks the permission to use AI of the record's place too (Jouni, 2026-12-28).
  *   v1.4.2 — 2026-12-26 — labelledForAi is a part of forAiOf only: the copied prompt asks forAiOf too.
  *   v1.4.1 — 2026-12-26 — labelledForAi: the label's part of forAiOf, for the copied prompt; teamMatters says
  *     how many matters were held from its reader.
@@ -28,11 +29,14 @@ import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 import { canReadWorkspace } from '../../access-guard.js';
+import { everyAiMayRead } from '../../ai-permission/in-short.js';
 import type { CallerContext } from '../../caller-context.js';
+import { containersOf } from '../../classification/containers.js';
 import { labelById } from '../../classification/defaults.js';
 import { effectiveLabels } from '../../classification/effective.js';
 import { memoryTarget, targetId } from '../../classification/labels.js';
 import { refusesExternalAi } from '../../classification/levels.js';
+import { scopeOrganism } from '../../classification/policy.js';
 import { activePolicies, readerFor, type ContentReader } from '../../classification/reader.js';
 import { loadWorkspaceContent } from '../../workspace-read/content.js';
 import { riskReaderOfContent } from '../../content/risk-read.js';
@@ -108,11 +112,28 @@ async function labelledForAi(deps: { storage: Storage; config: AimeatConfig }, r
   return new Set(rest.map(r => r.rec).filter(r => !hidden.has(r)));
 }
 
-/** The records a notice to this person may name: the ones they may read, and an AI of theirs too, because it reads their notices. */
+/** What a notice says in place of words that this person, or an AI of theirs, does not get. */
+export const HIDDEN = '…';
+
+/**
+ * The records a notice to this person may name: the ones they may read, and an AI of theirs too, because it
+ * reads their notices. Whichever AI that is: a record of a place whose rule leaves some AI out is not named.
+ */
 export async function nameableTo(deps: { storage: Storage; config: AimeatConfig }, account: string, records: readonly MemoryRecord[]): Promise<MemoryRecord[]> {
   const shown = await readerFor(deps, { sub: account, owner: account, roles: ['owner'] }).show(records, r => memoryTarget(r.ownerGaii, r.key));
   const free = await forAiOf(deps, account, shown);
-  return shown.filter(r => free.has(r));
+  const open = new Map<string, boolean>();
+  const named: MemoryRecord[] = [];
+  for (const r of shown) {
+    if (!free.has(r)) continue;
+    const target = memoryTarget(r.ownerGaii, r.key);
+    const orgId = scopeOrganism(target.scope);
+    const ws = containersOf(target).find(c => c.from === 'workspace')?.target.key ?? null;
+    const place = `${orgId} ${ws}`;
+    if (!open.has(place)) open.set(place, !orgId || await everyAiMayRead(deps.storage, deps.config, orgId, ws));
+    if (open.get(place)) named.push(r);
+  }
+  return named;
 }
 
 /**

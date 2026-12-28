@@ -5,8 +5,9 @@
  * @description The permission of a home computer to act in the account that joined it, at the AIMEAT it
  *   joined. The person gives it on a page here, signed in themselves; it is kept with the computer's own
  *   record (`access` in home.computer.<id>), so the removal of the computer and the erasure of the account
- *   end it too. A home move ends it as well (endEveryHomeAccount, from owner/lifecycle.ts); a closed
- *   account keeps it, refused while the account is closed.
+ *   end it too. So do a home move (endEveryHomeAccount, from owner/lifecycle.ts) and the acts that end the
+ *   person's own sign-ins: a password reset, a password change and "sign out everywhere"
+ *   (owner/own-computers.ts). A closed account keeps it, refused while the account is closed.
  *
  *   ONE HOME ACCOUNT. The permission names one account on the computer and when it was made; another
  *   user of the same computer, and a later account of the same name, get nothing. It is given only for
@@ -18,6 +19,8 @@
  *   endEveryHomeAccount · accountAskRefusal · answerAccountAsk · noteHomeAccountUse
  * @usage const home = await homeAccountFor(deps, peer, { ghii, created_at, tool });
  * @version-history
+ *   2026-12-28 — A password reset, a password change and "sign out everywhere" call endEveryHomeAccount too
+ *     (owner/own-computers.ts; Jouni, 2026-12-28).
  *   2026-12-26 — answerAccountAsk names the organisms only while the permission may be used (security
  *     review, portion 80).
  *   2026-12-25 — endEveryHomeAccount: a home move ends the permission of every home computer (security
@@ -171,9 +174,9 @@ export async function endHomeAccount(deps: HubDeps, c: CallerContext, id: string
 }
 
 /**
- * End the permission of every home computer of the account: a home move does, as it ends the approved
- * backup computers. The computers stay joined, and the person may allow each one again. Answers the
- * names of the computers whose permission held until now.
+ * End the permission of every home computer of the account: a home move and the acts that end the person's
+ * own sign-ins do, as they end the approved backup computers. The computers stay joined, and the person may
+ * allow each one again. Answers the names of the computers whose permission held until now.
  */
 export async function endEveryHomeAccount(deps: Pick<HubDeps, 'storage'>, ownerGhii: string): Promise<string[]> {
   const ended: string[] = [];

@@ -12,6 +12,7 @@
  *   work is read in h04 (sent), h05 (returned), h06 (sent again), h08 (taken) and h10 (no AI permission).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-handovers
  * @version-history
+ *   2026-12-28 — h10b: a notice leaves out the title and the reason of a team that lets no AI have its material.
  *   v1.1.0 — 2026-12-26 — The team's prompt names incoming and returned work that waits for the person, and
  *     leaves the title out when the sending team's AI permission does not allow it.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -228,6 +229,29 @@ await test('h10 new work that is withdrawn is the sending team\'s own open matte
     assert(!r.isError && r.data.withdrawn === true, `withdraw: ${r.text.slice(0, 300)}`);
     assert((await promptOf(sales, alice)).includes('Maintenance of the shop'), 'it is not among Alice\'s open matters');
     assert(!(await view(delivery, bob)).incoming.some((x: any) => x.id === sent.data.id) && (await homeOf(carol)).length === 0, 'it still waits in the other team');
+});
+
+await test('h10b a notice says that work waits, and names it only when every AI may have the material', async () => {
+    const permission = (org: string, who: RegisteredOwner, body: unknown) => json(`/v1/organisms/${org}/ai-permission`, { method: 'POST', headers: auth(who.token), body: JSON.stringify(body) });
+    const notices = async (who: RegisteredOwner, type: string) => ((await json('/v1/notifications?limit=100', { headers: auth(who.token) })).body.data.notifications as any[]).filter(n => n.type === type);
+    const [before, back] = [(await notices(carol, 'team_work_sent')).length, (await notices(alice, 'team_work_returned')).length];
+    const round = async (title: string, reason: string) => {
+        const sent = await post(sales, '', alice, { to: delivery, title, text: 'For the pier', checks: checks('met') });
+        assert(sent.status === 200, `send ${title}: ${code(sent)}`);
+        const r = await post(delivery, `/${sent.body.data.id}`, carol, { action: 'return', reason });
+        assert(r.status === 200, `return ${title}: ${code(r)}`);
+        const [told, heard] = [await notices(carol, 'team_work_sent'), await notices(alice, 'team_work_returned')];
+        assert((await post(sales, `/${sent.body.data.id}`, alice, { action: 'withdraw' })).status === 200, `withdraw ${title}`);
+        return { told, heard };
+    };
+    assert((await permission(sales, alice, { action: 'set', allow: 'none' })).status === 200, 'the sending team lets no AI have it');
+    const closed = await round(`Kiosk ${stamp}`, `Who is Pekka ${stamp}?`);
+    assert((await permission(sales, alice, { action: 'clear' })).status === 200, 'the rule is taken away');
+    assert(closed.told.length === before + 1 && closed.heard.length === back + 1, `both are told: ${closed.told.length}, ${closed.heard.length}`);
+    assert(closed.told.concat(closed.heard).every(n => String(n.link).includes('#team-handovers')), 'each notice has its link');
+    assert(!JSON.stringify([closed.told, closed.heard]).includes(`Kiosk ${stamp}`) && !JSON.stringify(closed.heard).includes(`Pekka ${stamp}`), `a notice names the work: ${JSON.stringify([closed.told[0], closed.heard[0]])}`);
+    const open = await round(`Sauna ${stamp}`, `Who is Maija ${stamp}?`);
+    assert(JSON.stringify(open.told).includes(`Sauna ${stamp}`) && JSON.stringify(open.heard).includes(`Maija ${stamp}`), `with no rule the words are there: ${JSON.stringify([open.told[0], open.heard[0]])}`);
 });
 
 await test('h11 when the receiving team is deleted, work it had not finished comes back to the sender', async () => {

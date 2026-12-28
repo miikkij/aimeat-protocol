@@ -6,6 +6,8 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — A password reset and a password change also end the permission of the person's home
+ *     computers to act in the account (services/owner/own-computers.ts; Jouni, 2026-12-28).
  *   2026-12-25 — A reset code and an address code are stored only while the account stands (security review
  *     portion 58, C1).
  *   2026-12-25 — The proven address is linked in address books only while the account it was read for stands
@@ -121,7 +123,7 @@ import { recoveryAddressIs, provenRecoveryAddress, invitedRecoveryAddress, accou
 import { emailHashOf } from '../../services/owner/provisioning.js';
 import { tellOwnerTokensKept } from '../../services/owner/tokens-kept-notice.js';
 import { noteFirstPassword } from '../../services/owner/erasure-confirmation.js';
-import { forgetAllComputers } from '../../services/backup-computers/ops.js';
+import { endOwnComputers } from '../../services/owner/own-computers.js';
 import { passwordSignInRefusal, newPasswordRefusal, hasIdentityProviderLink } from '../../services/sign-in/sign-in-policy.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { checkEmailCode } from '../../services/email/code-check.js';
@@ -589,8 +591,9 @@ export function registerRecoveryRoutes(
         // ...and every sign-in session the person had ends, or whoever held one keeps the account
         // through the reset. Agents keep theirs (secaudit2026oct22).
         await endPersonSessionsAfterPasswordChange(storage, username);
-        // So does every computer approved to back up the account: its key gives out the whole account.
-        await forgetAllComputers({ storage, config }, ghii);
+        // So does what the person's computers may do in the account: a backup key gives out all of it, and
+        // a home computer acts in it. Whoever had the account could have allowed one.
+        await endOwnComputers({ storage, config }, ghii);
         // The person's own Full and operator access tokens keep working (programs run on them); the
         // person is told which ones still act as them (secaudit2026oct26).
         void tellOwnerTokensKept(storage, config, username);
@@ -687,7 +690,7 @@ export function registerRecoveryRoutes(
         // The person's other sign-in sessions end; the one the change was made from stays, and
         // agents keep theirs (secaudit2026oct22).
         await endPersonSessionsAfterPasswordChange(storage, ownerName, req.auth!.sessionId);
-        await forgetAllComputers({ storage, config }, ghii);
+        await endOwnComputers({ storage, config }, ghii);
         void tellOwnerTokensKept(storage, config, ownerName);
         // `set` is the first password on an account made through Google or Entra sign-in: a new way in,
         // which the person must be able to see even though no current password was asked for.

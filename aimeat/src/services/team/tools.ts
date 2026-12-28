@@ -13,6 +13,7 @@
  *   them, as in the app list (services/content/app-words-risk.ts). No app is left out for its marks.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   2026-12-28 — An unlisted app that a team uses is no candidate of the teams around it (Jouni, 2026-12-28).
  *   2026-12-28 — The lists carry the content risk marks of other accounts' apps (security review portion 88, F-4).
  *   2026-12-28 — An app opened to the team stays in its tools when its maker's account closes (security review
  *     portion 85, C-4).
@@ -26,6 +27,7 @@
  */
 import type { AppSummaryRecord, Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
+import { appListingOf } from '../../storage/types/apps.js';
 import type { AimeatConfig } from '../../config.js';
 import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
@@ -201,6 +203,10 @@ async function candidatesFor(deps: Deps, caller: CallerContext, orgId: string, i
     storage.listAppsOfOrganism(orgId, { limit: MAX_CANDIDATES }),
   ]);
   const named = await appSummaries(storage, [...[...near.values()].map(u => u.app), ...bound]);
+  // The use of a team around names an app to the others only when its maker lists it; an unlisted one is found
+  // by its address, and by the team it belongs to. The caller's own come from `mine`.
+  const ofTeam = new Set(bound.map(b => useKey(b.ownerGhii, b.filename)));
+  for (const [key, a] of named) if (appListingOf(a) === 'unlisted' && !ofTeam.has(key)) named.delete(key);
   // The same three fields the storage search reads, for the rows that come by their id.
   const matches = (a: AppSummaryRecord) => !q || [a.filename, a.manifest.name, a.manifest.description].some(v => typeof v === 'string' && v.toLowerCase().includes(q));
   const rows = new Map([...[...named.values()].filter(matches), ...opened.apps, ...mine.apps].filter(a => opensForTeam(a, orgId)).map(a => [refOf(a), a]));

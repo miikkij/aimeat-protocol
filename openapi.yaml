@@ -64760,6 +64760,10 @@ paths:
         Google sign-in), `current_password` is not required and this sets the initial
         password — enabling username + password sign-in alongside the OAuth provider.
         Callers can detect this case via the `has_password` field on `GET /v1/ghii/me`.
+
+        The change ends the account holder's other sign-in sessions, the approval of every computer that
+        backs up the account, and the permission of every home computer to act in it; the home computers
+        stay joined.
       tags: [GHII]
       security:
         - BearerAuth: []
@@ -81129,7 +81133,8 @@ paths:
         team uses the app, `team` from the first one on, `everyone` when a unit took it into use for all its teams) and
         `teams`, how many use it. An app the caller cannot open is not named, only counted in `not_open_to_you`.
         `candidates` are apps the whole team can open and does not use yet, the ones used by the most teams of the
-        same unit first; `more_candidates` is true when there are more than listed, and `q` finds them. For an
+        same unit first; `more_candidates` is true when there are more than listed, and `q` finds them. An unlisted
+        app that another team uses is not among them. For an
         AI reader an app of another account has `content_risk` (ContentRisk) when its name or description has
         risk marks, in `tools` and in `candidates`, and the answer has `content_risk_warning` when the reader's
         setting warns. The MCP twin is aimeat_team_tools, which lists 20.
@@ -110997,7 +111002,7 @@ paths:
       operationId: deleteAuthSessions
       tags: [Auth]
       summary: Revoke all of the authenticated owner's sessions
-      description: Requires authentication. Revokes every session for the owner (including the caller's own device) and clears the refresh cookie. The browsers the owner registered for notifications on the node's own pages stop receiving them; an app's own registration stays with the app.
+      description: Requires authentication. Revokes every session for the owner (including the caller's own device) and clears the refresh cookie. The approval of every computer that backs up the account and the permission of every home computer to act in it end too; the home computers stay joined. The browsers the owner registered for notifications on the node's own pages stop receiving them; an app's own registration stays with the app.
       security:
         - BearerAuth: []
       responses:
@@ -113768,7 +113773,9 @@ paths:
         token the request sends (429 RATE_LIMITED). `username` is resolved as in the reset request, so
         the email address the code was asked with finds it; a value that names no account answers 400
         INVALID_CODE. A deactivated account answers 403 ACCOUNT_DISABLED after the right code, and its
-        password is not changed (since 2026-12-15).
+        password is not changed (since 2026-12-15). A reset ends the account holder's sign-in sessions, the
+        approval of every computer that backs up the account, and the permission of every home computer to act
+        in it; the home computers stay joined.
       requestBody:
         required: true
         content:

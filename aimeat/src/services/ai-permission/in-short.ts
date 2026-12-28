@@ -8,8 +8,11 @@
  *   - chatRule(): a prompt a person copies into an AI of their own. The node cannot see which AI gets it,
  *     so the prompt is made only when some AI outside this node may have the material, and it names the
  *     programs when only some may. The strictest of the places it is made from decides.
- * @structure PermissionLine · permissionLine · ChatRule · chatRule · chatRefusal · chatLimit
+ *   - everyAiMayRead(): a notice. Whichever AI a person uses reads their notices, so words of a place go
+ *     into one only when no AI is left out there.
+ * @structure PermissionLine · permissionLine · ChatRule · chatRule · everyAiMayRead · chatRefusal · chatLimit
  * @version-history
+ *   v1.2.0 — 2026-12-28 — everyAiMayRead (Jouni, 2026-12-28).
  *   v1.1.0 — 2026-12-28 — permissionLine names a workspace only to a reader who may read it, and gives a reader
  *     outside the organism the number (security review portion 88).
  *   v1.0.1 — 2026-12-26 — chatRule: a rule for "claude" and one for "claude-code" meet in "claude-code", as in the reader.
@@ -72,6 +75,12 @@ export async function chatRule(
     if (programs && !programs.length) return { refused: { given_by: live.rule.given_by, until: live.rule.until, ended: live.ended }, programs };
   }
   return { refused: null, programs };
+}
+
+/** Whether the rule of this place leaves no AI out: there is none, or it lets in every AI and this node takes in any. An ended rule lets in none. */
+export async function everyAiMayRead(storage: Storage, config: Pick<AimeatConfig, 'approvedClients'>, orgId: string, ws: string | null): Promise<boolean> {
+  const live = ruleAt(await readAiPermission(storage, orgId), ws);
+  return !live || (live.allow === 'approved' && !config.approvedClients);
 }
 
 const WORDS: Record<TeamLang, { refused: (giver: string) => string; ended: (day: string, giver: string) => string; next: string; only: (programs: string) => string }> = {

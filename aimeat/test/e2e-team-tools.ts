@@ -10,6 +10,7 @@
  * @structure w01..w09 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-tools
  * @version-history
+ *   2026-12-28 — w06c: an unlisted app of one team is not suggested to the other teams.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
@@ -133,6 +134,26 @@ await test('w06b an AI looks for one of the maker\'s apps by a word, over MCP an
     const viaCli = (await cli({ organism_id: project, q: 'crane' })).data;
     assert(sameJson(names(viaCli), names(r.data)), `CLI: ${JSON.stringify(viaCli).slice(0, 300)}`);
     assert(names(await view(project, carol)).includes(`Lunch list ${stamp}`), 'without a word the page gets them all');
+});
+
+await test('w06c an unlisted app of one team is not suggested to the other teams, and its address still opens it to them', async () => {
+    const plan = `plan${stamp}.html`;
+    const list = (listing: string) => json(`/v1/apps/${plan}`, { method: 'PATCH', headers: auth(carol.token), body: JSON.stringify({ listing }) });
+    await publish(carol, plan, `Quay plan ${stamp}`, 'The plan of the quay');
+    assert((await post(project, carol, { action: 'add', app: `${carol.name}/${plan}` })).status === 200, 'the project takes it into use');
+    const suggested = async () => {
+        const page = (await view(shop, alice)).candidates.map((c: any) => c.app);
+        const ai = await callTool(aliceAi, 'aimeat_team_tools', { organism_id: shop, q: 'quay plan' });
+        assert(!ai.isError, `Alice's AI reads: ${ai.text.slice(0, 200)}`);
+        return [page.includes(`${carol.name}/${plan}`), ai.data.candidates.length > 0].join();
+    };
+    assert(await suggested() === 'true,true', 'a listed app is suggested');
+    assert((await list('unlisted')).status === 200, 'Carol takes it off the lists');
+    assert(await suggested() === 'false,false', 'an unlisted app is suggested to another team');
+    assert((await view(project, alice)).tools.some((t: any) => t.app === `${carol.name}/${plan}`), 'the team that uses it has it');
+    const byAddress = await post(shop, alice, { action: 'add', app: `${carol.name}/${plan}` });
+    assert(byAddress.status === 200 && (await view(shop, alice)).tools.some((t: any) => t.app === `${carol.name}/${plan}`), `by its address: ${code(byAddress)}`);
+    for (const [org, who] of [[shop, alice], [project, carol]] as const) assert((await post(org, who, { action: 'remove', app: `${carol.name}/${plan}` })).status === 200, 'out of use');
 });
 
 await test('w07 refusals: an outsider, a member for everyone, an app that is not open, an agent without the word, no token', async () => {

@@ -16,6 +16,8 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   2026-12-28 — The notice of a taken or answered blocker leaves out the title and the answer when the place
+ *     they are in is not open to every AI (Jouni, 2026-12-28).
  *   2026-12-28 — A changed answer keeps its record id when the same call is made again, so an agent's answer
  *     goes on after its approval (security review portion 88).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
@@ -29,6 +31,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { everyAiMayRead } from '../ai-permission/in-short.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor } from '../classification/reader.js';
 import { keepLabel } from './internal/copy-label.js';
@@ -37,7 +40,7 @@ import { notify } from '../notify.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { freeId, recordStored } from './internal/free-id.js';
-import { nameableTo } from './internal/matters-read.js';
+import { HIDDEN, nameableTo } from './internal/matters-read.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { teamDisplayName, updateTeamRecord, type TeamRecord } from '../team-record/record.js';
 import { activeLink, leadsOf, requireLead, teamUnitPath } from './unit-links.js';
@@ -111,13 +114,17 @@ export async function takeBlocker(deps: Deps, caller: CallerContext, unitId: str
   const inTeam = !!owner && (await storage.getMembership(teamId, owner))?.status === 'active';
   const key = answer ? 'team_blocker_answered' : 'team_blocker_taken';
   const title = str(matter.value.title);
+  // An AI of theirs reads the notice: the title follows the team's own record, and the answer the unit's place too.
+  const answerOpen = await everyAiMayRead(storage, config, unitId, unit.workspaces.shared);
   for (const to of inTeam ? [`${owner}@${config.nodeId}`] : leadsOf(link.teamOrg, config)) {
     if (to === caller.ownerGhii) continue;
+    const names = !!matter.rec && (await nameableTo(deps, localAccountOf(to) ?? to, [matter.rec])).length > 0;
+    const words = { title: names ? title : HIDDEN, answer: !answer || (names && answerOpen) ? answer : HIDDEN };
     await notify(storage, to, {
       type: key, link: teamUnitPath(teamId), existingAccountOnly: true, wordsBy: caller.ownerGhii,
-      title: answer ? `Answered: ${title}` : `${who} takes forward: ${title}`,
-      body: answer ? `${unitName}: ${answer}` : `The unit ${unitName} has it. You see the answer on your team's page.`,
-      i18n: { key, vars: { who, title, answer }, orgVars: { org: teamId, unit: unitId } },
+      title: answer ? `Answered: ${words.title}` : `${who} takes forward: ${words.title}`,
+      body: answer ? `${unitName}: ${words.answer}` : `The unit ${unitName} has it. You see the answer on your team's page.`,
+      i18n: { key, vars: { who, ...words }, orgVars: { org: teamId, unit: unitId } },
     });
   }
   return { team: teamName, title, who, answer, record: id };
