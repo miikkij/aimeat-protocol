@@ -24,7 +24,7 @@
  *     - A direct add is kept on the row (`addedDirectly`), because the person was not asked. While the
  *       message limits are on, such a membership does not count as their acceptance of messages from the
  *       account that added them (contact/internal/shared-organism.ts; Jouni, 2026-12-28). An invitation
- *       the person accepts later takes the mark off.
+ *       the person accepts later takes the mark off, and a person whose own join request waits gets none.
  *
  *   The caller holds the organism's member-list lock (member-list-lock.ts), which the member removal
  *   takes too, so a block or a removal is before or after a seat and never in between.
@@ -96,7 +96,9 @@ export async function seatMember(storage: Storage, input: SeatInput): Promise<Se
   if (full) return { ok: false, code: 'FULL', full };
 
   let membership: OrganismMembershipRecord;
-  const addedDirectly = input.addedDirectly === true;
+  // A person who waits for an answer to their own join request asked to be here, whoever lets them in and how.
+  const addedDirectly = input.addedDirectly === true && row?.status !== 'active'
+    && !(await storage.listJoinRequests(organismId, { status: 'pending' })).some(r => r.ghii === member);
   if (row?.status === 'active') {
     const change: Partial<OrganismMembershipRecord> = {
       ...(role === 'admin' && row.role === 'member' ? { role } : {}),
