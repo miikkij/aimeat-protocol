@@ -7,6 +7,7 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-28 -- A contact's origin may be written as 'claimed' (security review portion 85, D-4).
  *   2026-12-26 -- deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 -- eraseNamedPlaces takes the name out of other people's records too, and the erasure's
  *     pseudonym for it (security review portion 59, C3).
@@ -49,7 +50,7 @@
  *   v1.0.0 -- 2026-06-16 -- Initial creation for user-to-user messaging (layer 1: storage).
  */
 
-import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../interface.js';
+import type { DirectMessageRecord, ContactConsentRecord, ContactOriginWrite, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../interface.js';
 import type { AccountHold } from '../account-hold.js';
 
 /** One row of the conversations list — the per-thread summary {@link DirectMessageRepository.listConversations}
@@ -281,15 +282,15 @@ export interface DirectMessageRepository {
   /** Upsert a contact's state. `origin` marks an explicit address-book save ('saved'); when
    *  omitted an EXISTING row keeps its origin (the DM gate must never downgrade a saved contact)
    *  and a new row defaults to 'message'. */
-  setContactState(ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
+  setContactState(ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactOriginWrite): Promise<ContactConsentRecord>;
   /**
    * setContactState for a write that follows from a message or a save rather than from the owner's
    * decision about a block: a blocked contact stays blocked and an accepted one is not set back to
    * pending, decided on the stored row in the write itself. Answers the row as it is afterwards.
    */
-  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
+  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactOriginWrite): Promise<ContactConsentRecord>;
   /** The same under an account hold, which settles the state: null when it settled on nothing. */
-  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId: string | undefined, origin: ContactConsentRecord['origin'] | undefined, hold: AccountHold<'accepted' | 'pending'> | undefined): Promise<ContactConsentRecord | null>;
+  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId: string | undefined, origin: ContactOriginWrite | undefined, hold: AccountHold<'accepted' | 'pending'> | undefined): Promise<ContactConsentRecord | null>;
   listContacts(ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]>;
   /** The accepted contacts of every account, at most `limit` (default 200, at most 1000), in a fixed
    *  order after the row `after` names. For work over the whole node at start, never for a caller's read. */

@@ -8,6 +8,7 @@
  * @structure deserialize helpers + message CRUD/list + contact-consent CRUD; all keyed by ownerGhii.
  * @usage import * as directMessageRepo from './repos/direct-message.js'; (wired in sqlite/index.ts)
  * @version-history
+ *   2026-12-28 -- The contact origin 'claimed' reads as firstMessageUnstored (security review portion 85, D-4).
  *   2026-12-26 -- deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 -- The two retry lists moved to repos/direct-message-retry.ts. markMessageRead leaves the
  *     delivery state of the sender's own copy; listConversationsInvitingMailbox matches the exact name in
@@ -46,7 +47,7 @@
  */
 
 import type Database from 'better-sqlite3';
-import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
+import type { DirectMessageRecord, ContactConsentRecord, ContactOriginWrite, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
 import type { ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 
 // ── Helpers ──
@@ -106,6 +107,7 @@ function deserializeContact(row: Record<string, unknown>): ContactConsentRecord 
   };
   if (row.firstMessageId) record.firstMessageId = row.firstMessageId as string;
   record.origin = (row.origin === 'saved' ? 'saved' : 'message');
+  if (row.origin === 'claimed') record.firstMessageUnstored = true;
   return record;
 }
 
@@ -746,7 +748,7 @@ export function setContactState(
   contactId: string,
   state: ContactConsentRecord['state'],
   firstMessageId?: string,
-  origin?: ContactConsentRecord['origin'],
+  origin?: ContactOriginWrite,
 ): ContactConsentRecord {
   const now = new Date().toISOString();
   const existing = getContact(db, ownerGhii, contactId);
@@ -769,7 +771,7 @@ export function settleContactState(
   contactId: string,
   state: 'accepted' | 'pending',
   firstMessageId?: string,
-  origin?: ContactConsentRecord['origin'],
+  origin?: ContactOriginWrite,
 ): ContactConsentRecord {
   const now = new Date().toISOString();
   db.prepare(`INSERT INTO contact_consents (ownerGhii, contactId, state, firstMessageId, origin, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?)

@@ -8,6 +8,7 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — A contact's origin may be written as 'claimed' (security review portion 85, D-4).
  *   2026-12-26 — deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
  *     (security review portion 59, C3).
@@ -33,7 +34,7 @@
  *   v1.2.0 — 2026-10-26 — listDirectMessageCopies and the message reactions (add, remove, list).
  */
 import type {
-  DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats,
+  DirectMessageRecord, ContactConsentRecord, ContactOriginWrite, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats,
   MessageReactionRecord,
 } from '../../../interface.js';
 import type { AttachmentsChange, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
@@ -236,11 +237,11 @@ export const directMessageMethods = {
     return directMessageRepo.listAcceptedContacts(this.db, opts);
   },
 
-  async setContactState(this: SqliteStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
+  async setContactState(this: SqliteStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactOriginWrite): Promise<ContactConsentRecord> {
     return directMessageRepo.setContactState(this.db, ownerGhii, contactId, state, firstMessageId, origin);
   },
 
-  async settleContactState(this: SqliteStorage, ownerGhii: string, contactId: string, wanted: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin'], hold?: AccountHold<'accepted' | 'pending'>): Promise<ContactConsentRecord | null> {
+  async settleContactState(this: SqliteStorage, ownerGhii: string, contactId: string, wanted: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactOriginWrite, hold?: AccountHold<'accepted' | 'pending'>): Promise<ContactConsentRecord | null> {
     return writeHeld(this, wanted, hold, state => directMessageRepo.settleContactState(this.db, ownerGhii, contactId, state, firstMessageId, origin));
   },
 

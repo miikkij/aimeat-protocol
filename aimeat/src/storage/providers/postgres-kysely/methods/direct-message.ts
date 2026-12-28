@@ -9,6 +9,7 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-28 — The contact origin 'claimed' reads as firstMessageUnstored (security review portion 85, D-4).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — deleteContact takes `asRead` (security review portion 77).
  *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
@@ -53,7 +54,7 @@
  */
 import { sql } from 'kysely';
 import type { Kysely, RawBuilder, Selectable } from 'kysely';
-import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
+import type { DirectMessageRecord, ContactConsentRecord, ContactOriginWrite, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
 import type { AttachmentsChange, ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import { retryTurn } from '../../../retry-turns.js';
 import { erasedPartyPseudonym } from '../../../erased-party.js';
@@ -143,6 +144,7 @@ function toContactRecord(r: Selectable<ContactConsent>): ContactConsentRecord {
     updatedAt: iso(r.updatedAt),
   };
   if (r.firstMessageId) record.firstMessageId = r.firstMessageId;
+  if (r.origin === 'claimed') record.firstMessageUnstored = true;
   return record;
 }
 
@@ -706,7 +708,7 @@ export const directMessageMethods = {
     return (await q.orderBy('id', 'asc').limit(Math.min(Math.max(1, opts.limit ?? 200), 1000)).execute()).map(toContactRecord);
   },
 
-  async setContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
+  async setContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, state: ContactConsentRecord['state'], firstMessageId?: string, origin?: ContactOriginWrite): Promise<ContactConsentRecord> {
     const now = new Date();
     const id = contactDocId(ownerGhii, contactId);
     // Omitted origin keeps an existing row's origin — the DM gate must never downgrade a saved contact.
@@ -718,7 +720,7 @@ export const directMessageMethods = {
     return toContactRecord(rows[0]);
   },
 
-  async settleContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, wanted: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin'], hold?: AccountHold<'accepted' | 'pending'>): Promise<ContactConsentRecord | null> {
+  async settleContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, wanted: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactOriginWrite, hold?: AccountHold<'accepted' | 'pending'>): Promise<ContactConsentRecord | null> {
     return writeHeld(this, wanted, hold, async state => {
       const now = new Date();
       const id = contactDocId(ownerGhii, contactId);

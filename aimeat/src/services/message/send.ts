@@ -128,7 +128,7 @@ import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../
 import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
 import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
-import { awaitingAcceptanceWords, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople, withFirstMessage, type FirstMessageClaim } from './account-limits.js';
+import { awaitingAcceptanceWords, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople, withFirstMessage, type FirstMessagePlace } from './account-limits.js';
 import { boundConversationId } from './internal/thread-binding.js';
 import { movedAddress } from '../identity-record/move-store.js';
 import { logger } from '../../utils/logger.js';
@@ -334,11 +334,11 @@ export type SendMessageResult =
  * returns a structured result the caller maps to HTTP or ignores.
  */
 export function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInput): Promise<SendMessageResult> {
-  return withFirstMessage(ctx, claim => sendClaiming(ctx, input, claim));
+  return withFirstMessage(ctx, first => sendInPlace(ctx, input, first));
 }
 
-/** The send itself; `claim` takes the place of a first message (account-limits.ts). */
-async function sendClaiming(ctx: DeliveryCtx, input: SendMessageInput, claim: FirstMessageClaim): Promise<SendMessageResult> {
+/** The send itself; `first` takes the place of a first message and stores it there (account-limits.ts). */
+async function sendInPlace(ctx: DeliveryCtx, input: SendMessageInput, first: FirstMessagePlace): Promise<SendMessageResult> {
   const { config, storage } = ctx;
   const { senderGhii, recipientGhii, body, replyToId, subject, interactive, broadcastId, respondable, kind, aiProvenanceId } = input;
   // Which agent sent this in the sender's name: on every copy written below, and in the payload.
@@ -477,7 +477,7 @@ async function sendClaiming(ctx: DeliveryCtx, input: SendMessageInput, claim: Fi
       if (full) return { ok: false, code: 'RATE_LIMITED', reason: full.message, retryAfterSec: full.retryAfterSec };
     }
     if (oneUntilAccepted && isLocal && standing === 'new') {
-      const place = await claim({ senderGhii, recipientGhii, messageId: id, marks: { mailbox: mailboxMark, sender: senderMark } });
+      const place = await first.claim({ senderGhii, recipientGhii, messageId: id, marks: { mailbox: mailboxMark, sender: senderMark } });
       if (place === 'refused') return awaiting();
       if (place === 'gone') return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
     }
@@ -548,12 +548,12 @@ async function sendClaiming(ctx: DeliveryCtx, input: SendMessageInput, claim: Fi
 
     // Recipient's inbound copy. recipientGhii names the agent/eco the thread is with; ownerGhii is the
     // mailbox it lands in (the owner, or the agent itself for your own agent — see above).
-    const arrived = await storage.createDirectMessage({
+    const arrived = await first.store(() => storage.createDirectMessage({
       id, ownerGhii: inboundOwner, conversationId: recipientThread, subject, senderGhii, recipientGhii,
       body, attachments, interactive, broadcastId, respondable, kind, status: 'delivered', direction: 'inbound',
       replyToId, origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
       createdAt: now, deliveredAt: now,
-    }, whileAccountStands(storage, inboundOwner, mailboxMark));
+    }, whileAccountStands(storage, inboundOwner, mailboxMark)));
     if (!arrived) return recipientGone();
     // A shared write into another person's inbox: its content risk marks are written beside it, off
     // this call (content/risk-intake.ts; a message to one's own agent is not a shared write).

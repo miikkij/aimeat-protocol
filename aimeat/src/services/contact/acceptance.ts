@@ -22,6 +22,8 @@
  *   const why = await acceptedAlready({ storage, config }, deliveryGhii, senderGhii);   // null: no
  *   const state = await settleFirstContact({ storage, config }, { mailboxGhii, senderGhii, messageId, marks });   // null: the mailbox is gone
  * @version-history
+ *   2026-12-28 — settleFirstContact takes `unstored`: the contact says that its first message is not in the
+ *     mailbox yet (security review portion 85, D-4).
  *   2026-12-24 — settleFirstContact takes the marks of both accounts: nothing is stored for a mailbox
  *     erased meanwhile, and a sender erased meanwhile is not accepted (security review, item 51.4a).
  *   2026-12-22 — A block made while a first contact is settled is not written over (settleContactState;
@@ -70,6 +72,8 @@ export async function settleFirstContact(deps: Deps, input: {
   messageId: string;
   marks?: { mailbox: string | null; sender: string | null };
   callerAccepts?: () => boolean | Promise<boolean>;
+  /** The message takes its place before it is stored; the caller notes the store (message/account-limits.ts). */
+  unstored?: boolean;
 }): Promise<ContactConsentRecord['state'] | null> {
   const { mailboxGhii, senderGhii, messageId } = input;
   const { storage } = deps;
@@ -81,7 +85,7 @@ export async function settleFirstContact(deps: Deps, input: {
     return state === 'accepted' && await accountMark(storage, senderGhii) !== marks.sender ? 'pending' : state;
   });
   const settle = async (state: 'accepted' | 'pending', firstMessageId?: string) =>
-    (await storage.settleContactState(mailboxGhii, senderGhii, state, firstMessageId, undefined, stands))?.state ?? null;
+    (await storage.settleContactState(mailboxGhii, senderGhii, state, firstMessageId, firstMessageId && input.unstored ? 'claimed' : undefined, stands))?.state ?? null;
   if (contact) {
     if (!(await acceptedAlready(deps, mailboxGhii, senderGhii))) return contact.state;
     return settle('accepted');

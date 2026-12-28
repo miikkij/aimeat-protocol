@@ -13,6 +13,8 @@
  *   payload → message → reaction → conversation → delivery log → contact consent.
  * @usage import type { DirectMessageRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-28 — ContactConsentRecord.firstMessageUnstored and ContactOriginWrite. The origin column is free
+ *     text on both providers, so no migration (security review portion 85, D-4).
  *   v1.4.0 — 2026-12-12 — DirectMessageRecord.kind gains 'app-feedback' and 'app-feedback-status'
  *     (services/app/feedback-notice.ts). The column is free text on both providers, so no migration.
  *   v1.3.0 — 2026-10-26 — MessageReactionRecord and MessageReactionSummary: acknowledgement marks on a
@@ -342,6 +344,12 @@ export interface ContactConsentRecord {
   origin?: 'message' | 'saved';
   /** The request message that opened the relationship, if any. */
   firstMessageId?: string;
+  /** That message holds its place and is not in the mailbox yet: stored as the origin 'claimed'
+   *  (ContactOriginWrite), and gone for good once the message was stored. */
+  firstMessageUnstored?: true;
   createdAt: string;
   updatedAt: string;
 }
+
+/** What a write may store as a contact's origin. 'claimed' reads back as 'message' with firstMessageUnstored. */
+export type ContactOriginWrite = 'message' | 'saved' | 'claimed';

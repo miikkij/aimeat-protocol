@@ -54,7 +54,7 @@ import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
-import { awaitingAcceptanceWords, withFirstMessage, type FirstMessageClaim } from './account-limits.js';
+import { awaitingAcceptanceWords, withFirstMessage, type FirstMessagePlace } from './account-limits.js';
 import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
 import { whileAccountStands } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
@@ -101,14 +101,14 @@ export interface IntakeAnswer { status: number; body: unknown }
  * `sourceNode` is the node whose signature the caller verified, never a field of the message.
  */
 export function receiveFederatedMessage(deps: IntakeDeps, input: IntakeInput): Promise<IntakeAnswer> {
-    return withFirstMessage(deps, claim => intake(deps, input, claim));
+    return withFirstMessage(deps, first => intake(deps, input, first));
 }
 
 interface IntakeDeps { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }
 interface IntakeInput { sourceNode: string; message: FederatedWireMessage; peer: Pick<PeerInfo, 'nodeId' | 'status' | 'supportUpstream'> | null }
 
-/** The intake itself; `claim` takes the place of a first message (account-limits.ts). */
-async function intake(deps: IntakeDeps, input: IntakeInput, claim: FirstMessageClaim): Promise<IntakeAnswer> {
+/** The intake itself; `first` takes the place of a first message and stores it there (account-limits.ts). */
+async function intake(deps: IntakeDeps, input: IntakeInput, first: FirstMessagePlace): Promise<IntakeAnswer> {
     const { config, storage, peers } = deps;
     const { sourceNode, peer } = input;
     // The optional fields in the shape a message written here has (inbound-fields.ts).
@@ -255,7 +255,7 @@ async function intake(deps: IntakeDeps, input: IntakeInput, claim: FirstMessageC
     // Refused before anything is stored. A message that arrived already is answered as before when the
     // sending node repeats it, so its copy is looked up first.
     if (oneUntilAccepted && !await storage.getDirectMessage(message.id, deliveryGhii)) {
-        const place = await claim({
+        const place = await first.claim({
             senderGhii: String(message.senderGhii), recipientGhii, mailboxGhii: deliveryGhii, messageId: message.id, marks, alsoAccepted: answersThisSide,
         });
         if (place === 'refused') return blocked();
@@ -296,7 +296,7 @@ async function intake(deps: IntakeDeps, input: IntakeInput, claim: FirstMessageC
             })
             : conversationIdFor(message.senderGhii, recipientGhii);
         const attachments = normalizeInboundAttachments(message.attachments, message.senderGhii, sourceNode);
-        const stored = await storage.createDirectMessage({
+        const stored = await first.store(() => storage.createDirectMessage({
             id: message.id,
             ownerGhii: deliveryGhii,
             conversationId,
@@ -316,7 +316,7 @@ async function intake(deps: IntakeDeps, input: IntakeInput, claim: FirstMessageC
             ...sentBy,
             createdAt: message.createdAt ?? now,
             deliveredAt: now,
-        }, whileAccountStands(storage, deliveryGhii, mailboxMark));
+        }, whileAccountStands(storage, deliveryGhii, mailboxMark)));
         if (!stored) return noRecipient();
         // A message from another node is content from outside: its risk marks are written beside it.
         contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: deliveryGhii, id: message.id },
