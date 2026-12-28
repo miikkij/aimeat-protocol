@@ -9,6 +9,8 @@
  * @structure HomeAccess · HomeComputer · homeComputers(storage) · liveAccess · accessView · homeComputerOfPeer(storage, peer, origins?)
  * @usage const mine = await homeComputers(storage).list(ownerGhii);
  * @version-history
+ *   2026-12-28 — Also for an account on a node whose id is a single word (`localhost`): a password change, a
+ *     password reset and "sign out everywhere" there did their work and then answered 500.
  *   2026-12-26 — homeComputerOfPeer reads the one origin it needs (security review, portion 80).
  *   2026-12-24 — The permission of a home account to act in the account (`access`), and when it ends.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
@@ -49,9 +51,9 @@ const parse = (v: unknown): HomeComputer | null => {
   return c && typeof c === 'object' && [c.id, c.name, c.node_id, c.approved_at].every(x => typeof x === 'string') ? c as HomeComputer : null;
 };
 
-/** The records of joined home computers. */
+/** The records of joined home computers. In the `svc:` namespace on every node (null), also one whose id is a single word. */
 export function homeComputers(storage: Storage): ServiceRecords<HomeComputer> {
-  return serviceRecords<HomeComputer>(storage, 'home.computer.', { parse });
+  return serviceRecords<HomeComputer>(storage, 'home.computer.', { parse, ownNamespaceWithoutServiceOne: null });
 }
 
 const accessEndsAt = (a: HomeAccess): number => Date.parse(a.used_at ?? a.allowed_at) + HOME_ACCOUNT_IDLE_DAYS * 86_400_000;
