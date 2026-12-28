@@ -17,9 +17,13 @@
  *   already left (an application's files on a Central, an account in another system) (`outside`).
  *   The erasure does not reach it: this node does not read or delete data there; the plan says so,
  *   so the person deletes it there.
- * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
+ * @structure ErasureChoice · otherUsersOf · readErasureChoices · receiverName · appsNotHeld · OutsideRow ·
+ *   outsideOf · erasurePlanOf
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   2026-12-28 — receiverName: the account a `give` names may be written with this server's id, and an address
+ *     of another server stays whole; appsNotHeld: the chosen file names the account has no app of, which the
+ *     plan leaves out (security review portion 88).
  *   2026-12-28 — An app a moderator decided against is deleted with the account also when its owner chose
  *     somebody to give it to (security review portion 85, D-3).
  *   2026-12-27 — One choice for every app (`apps: "delete"`), and an app a moderator decided against is deleted when nobody chose (consumer accounts phase 5).
@@ -46,6 +50,7 @@ import { readAppDataMap } from '../../data-map/data-map-store.js';
 import type { DataMap } from '../../data-map-record/data-map-types.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
 import { standingDecision } from '../../moderation/standing.js';
+import { readAccountName } from '../../../utils/login-identifier.js';
 
 /** One app's choice: delete it, leave it to the operator, or give it to a named account. */
 export type ErasureChoice = 'delete' | 'operator' | { give: string };
@@ -87,6 +92,24 @@ export function readErasureChoices(raw: unknown): Record<string, ErasureChoice> 
     if (v === 'delete' || v === 'operator') out[file] = v;
     else if (v && typeof v === 'object' && typeof (v as { give?: unknown }).give === 'string' && (v as { give: string }).give.trim()) out[file] = { give: (v as { give: string }).give.trim() };
     else return `apps["${file}"] is "delete", "operator" or { "give": "<account>" }.`;
+  }
+  return out;
+}
+
+/**
+ * The account name a `give` names on this server: `bob` for `bob` and `bob@<this node>`. An address of
+ * another server and an email address stay as they were written, and no account here has such a name.
+ */
+export function receiverName(give: string, nodeId: string): string {
+  const { name, remoteNode } = readAccountName(give, nodeId);
+  return remoteNode ? give : name;
+}
+
+/** The file names a choice was made for that are no app of this account. The plan has no row for them. */
+export async function appsNotHeld(storage: Storage, ownerGhii: string, choices: Record<string, ErasureChoice>): Promise<string[]> {
+  const out: string[] = [];
+  for (const file of Object.keys(choices)) {
+    if (file !== EVERY_APP && !(await storage.getAppIdentityByApp(ownerGhii, file))) out.push(file);
   }
   return out;
 }
@@ -187,7 +210,8 @@ export async function erasurePlanOf(
       if (chosen === 'delete' || chosen === 'operator') {
         out.push({ app_id: app.appId, filename: app.filename, will: chosen, chosen: true, other_users: other, ...extra, why: 'You chose it.' });
       } else if (chosen && typeof chosen === 'object') {
-        out.push({ app_id: app.appId, filename: app.filename, will: 'give', give_to: chosen.give, chosen: true, other_users: other, ...extra, why: `You chose to give it to ${chosen.give}; the operator holds it until they accept.` });
+        const to = receiverName(chosen.give, deps.config.nodeId);
+        out.push({ app_id: app.appId, filename: app.filename, will: 'give', give_to: to, chosen: true, other_users: other, ...extra, why: `You chose to give it to ${to}; the operator holds it until they accept.` });
       } else if (decidedAgainst) {
         out.push({ app_id: app.appId, filename: app.filename, will: 'delete', chosen: false, other_users: other, ...extra, why: 'A moderator of this node decided against it, so it is deleted with the account.' });
       } else if (other.any) {

@@ -13,6 +13,8 @@
  *   secDeleteAccount(ctx, num)
  * @usage const del = useDeleteAccount({ … }); … ${secDeleteAccount(ctx, '07')}
  * @version-history
+ *   2026-12-28 -- Who gets an app is sent as it was chosen or typed, and the question names them; a live event
+ *     reads the section again one read at a time, with a pause between them (security review portion 88).
  *   2026-12-27 -- What stays names the privacy proofs (security review portion 72, item 7).
  *   2026-12-26 -- What stays names the reserved username, on a server that protects account names.
  *   v1.2.0 — 2026-12-26 — What this browser kept under the person's name goes with the account, their
@@ -23,13 +25,14 @@
  */
 import { h } from 'preact';
 import htm from 'htm';
-import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'preact/hooks';
 import { apiGet, apiDelete } from '/js/api.js';
 import { logout } from '/js/services/auth.js';
 import { leaveBrowser, personOf } from '/js/leave-browser.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
+import { pacedReload } from '/js/paced-reload.js';
 import { Section } from '/components/Section.js';
 import { Facts } from '/components/Facts.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
@@ -40,6 +43,7 @@ import { TextField } from '/components/TextField.js';
 import { Check } from '/components/Check.js';
 import { Select } from '/components/Select.js';
 import { ContactPicker } from '/components/ContactPicker.js';
+import { appChoices, oneAtATime } from './deletion-choices.js';
 import { staysAfterErasure } from './stays.js';
 import { x, n, foldOf } from './frame.js';
 
@@ -47,6 +51,8 @@ const html = htm.bind(h);
 const d = (key, vars) => x('del.' + key, vars);
 /** The rows of the app list before "show all": an account can have a hundred apps. */
 const FIRST_APPS = 8;
+/** Live events: each read measures the whole account, and most events are about somebody else's change. */
+const REREAD = { waitMs: 1000, pauseMs: 30_000 };
 const EMPTY = { password: '', code: '', backup: false, exported: false, duty: false };
 /** The kinds of ERASURE_STAYS (services/owner/erasure-preview.ts), each with words under dwpage.del.kept. */
 const STAYS = new Set(['records_of_others', 'signed_documents', 'privacy_proofs', 'messages', 'outside', 'request_line', 'name_reserved']);
@@ -62,17 +68,22 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
   const owner = session?.owner;
   const path = '/v1/owners/' + encodeURIComponent(owner || '');
 
-  const load = useCallback(async () => {
+  const readPlan = useCallback(async () => {
     if (federated || !owner || !open) return;
     try {
       setPlan((await apiGet(path + '/erasure'))?.data || null);
       setFailed(false);
     } catch (err) { swallowed('data-wallet: what a deletion does', err); setFailed(true); }
   }, [federated, owner, open, path]);
-  useEffect(() => { load(); }, [load]);
   const ref = useRef(null);
-  ref.current = load;
-  useEffect(() => onLiveUpdate(['apps', 'organisms', 'agents', 'ghii'], () => ref.current()), []);
+  ref.current = readPlan;
+  const { load, waiting } = useMemo(() => oneAtATime(() => ref.current()), []);
+  useEffect(() => { load(); }, [load, readPlan]);
+  useEffect(() => {
+    const reload = pacedReload(load, REREAD);
+    const off = onLiveUpdate(['apps', 'organisms', 'agents', 'ghii'], () => { if (!waiting()) reload.soon(); });
+    return () => { off(); reload.stop(); };
+  }, [load, waiting]);
 
   const setForm = (patch) => { setMsg(''); setFormState((f) => ({ ...f, ...patch })); };
   const choose = (file, patch) => { setMsg(''); setChoices((c) => ({ ...c, [file]: { ...c[file], ...patch } })); };
@@ -93,8 +104,8 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
       setMsg(refusalMessage(err, d('failed')));
       setFormState((f) => ({ ...f, password: '', code: '' }));
       setBusy(false);
-      // The ten minutes of a fresh sign-in ran out, or the way to confirm changed: read it again.
-      if (['SIGN_IN_AGAIN', 'CONFIRMATION_REQUIRED'].includes(refusalCode(err))) load();
+      // The ten minutes of a fresh sign-in ran out, the way to confirm changed, or an app is gone: read it again.
+      if (['SIGN_IN_AGAIN', 'CONFIRMATION_REQUIRED', 'APP_NOT_FOUND'].includes(refusalCode(err))) load();
       return;
     }
     // First the page that says it, then the sign-out: the end of the session closes this tab.
@@ -104,14 +115,10 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
   };
 
   const ask = () => {
-    const apps = {};
-    for (const [file, c] of Object.entries(choices)) {
-      if (!c.will) continue;
-      const to = (c.to || '').trim().split('@')[0];
-      if (c.will === 'give' && !to) { setMsg(d('giveMissing', { app: file })); return; }
-      apps[file] = c.will === 'give' ? { give: to } : c.will;
-    }
-    confirm(d('ask', { name: owner }), () => erase(apps), { danger: true, title: d('title'), confirmLabel: d('title') });
+    const { apps, gives, missing } = appChoices(plan.apps, choices);
+    if (missing) { setMsg(d('giveMissing', { app: missing })); return; }
+    const question = [d('ask', { name: owner }), ...gives.map((g) => `${d('giveToFor', { app: g.app })}: ${g.to}.`)].join(' ');
+    confirm(question, () => erase(apps), { danger: true, title: d('title'), confirmLabel: d('title') });
   };
 
   /** A fresh sign-in confirms an account with no password: sign out, and come back to this section. */
@@ -155,7 +162,7 @@ function appRow(del, a) {
   return html`
     <${Row} key=${a.app_id} below=${will === 'give' ? html`
       <${Field} label=${d('giveTo')} hint=${d('giveHint')}>
-        <${ContactPicker} value=${c.to || ''} kinds=${['ghii']} excludeIds=${[del.owner]} label=${d('giveToFor', { app: a.filename })}
+        <${ContactPicker} value=${c.to || ''} valueMode="full" kinds=${['ghii']} excludeIds=${[del.owner]} label=${d('giveToFor', { app: a.filename })}
           onChange=${(to) => del.choose(a.filename, { to })} />
       <//>` : null}>
       <${Name}>${a.filename}<//>

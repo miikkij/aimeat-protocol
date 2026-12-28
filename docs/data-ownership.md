@@ -164,7 +164,8 @@ The person does it on the Data Wallet page, section "Delete my account". The pag
 what happens to each app, which organisms get a new owner and what stays, and it offers the data export
 (`GET /v1/owners/{name}/erasure`, `aimeat/src/services/owner/erasure-preview.ts`). The person then
 confirms with the password, and also with a two-step code or a backup code when two-step sign-in is on.
-An account that has no password signs in again, at most 10 minutes before the deletion. The server
+An account that has no password signs in again, at most 10 minutes before the deletion, and so does an
+account whose home is on another server, through that server. The server
 asks for the confirmation on the route itself, and a session cannot make its own: turning on two-step
 sign-in never replaces the password, and a first password counts only after a new sign-in
 (`aimeat/src/services/owner/erasure-confirmation.ts`). In chat, the MCP tool `aimeat_account_delete`
@@ -177,7 +178,7 @@ deleted, each app is handed on or deleted by the person's choice per app, or by 
 that someone else opened signed in within 90 days, or that holds a grant, a roster membership or a
 registration, goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty, or the
 name of an account that is not an active operator, means the oldest active operator account); the rest
-are deleted. The person may also name an account to give an app to,
+are deleted. The person may also name an account on this server to give an app to,
 which takes it when it accepts. An app bound to an organism goes to the organism's oldest owner
 instead. While an app is in custody its paid calls, sales and AI use are refused (423
 `APP_IN_CUSTODY`) until it is given to someone. `aimeat_owner_erasure_plan` answers, before the

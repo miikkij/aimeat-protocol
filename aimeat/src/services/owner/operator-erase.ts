@@ -20,6 +20,9 @@
  * @structure eraseOwnerByOperator(storage, config, target, by, actorGaii, opts?) → OperatorEraseResult
  * @usage const r = await eraseOwnerByOperator(storage, config, 'alice', 'operator-bob', 'operator-bob@node');
  * @version-history
+ *   2026-12-28 — A choice for a file name that is no app of the account (APP_NOT_FOUND) and a receiver no
+ *     account here has the name of (APP_RECEIVER_NOT_FOUND) are refused before anything is written
+ *     (security review portion 88).
  *   2026-12-25 — The answer names the providers that did not end the node's access to a connected account
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — The last active operator is not erased: 409 CONFLICT (operators.ts keepAnotherOperator;
@@ -35,7 +38,8 @@ import type { AimeatConfig } from '../../config.js';
 import { eraseOwner } from './erasure.js';
 import { LastOperatorError } from '../operators.js';
 import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
-import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
+import { appsNotHeld, type ErasureChoice } from '../app/transfer/erasure-plan.js';
+import { unknownReceivers } from './erasure-confirmation.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { announceOperatorServices } from '../operator-services-record/events.js';
 import { withoutAccounts } from '../connections/end-at-provider.js';
@@ -69,6 +73,18 @@ export async function eraseOwnerByOperator(
     };
   }
 
+  // A mistyped file name would leave its app to the default, which can be deletion, and a receiver nobody
+  // here has the name of would leave it with an operator. Both are refused, as in the person's own route.
+  const choices = opts.apps ?? {};
+  const missing = await appsNotHeld(storage, `${target}@${config.nodeId}`, choices);
+  if (missing.length) {
+    return { ok: false, status: 400, code: 'APP_NOT_FOUND', message: `This account has no app named ${missing.join(', ')}. Nothing was deleted.`, details: { apps: missing } };
+  }
+  const unknown = await unknownReceivers({ storage, config }, choices, target);
+  if (unknown.length) {
+    return { ok: false, status: 400, code: 'APP_RECEIVER_NOT_FOUND', message: `An app cannot be given to ${unknown.join(', ')}: no other account here has that name. Nothing was deleted.`, details: { accounts: unknown } };
+  }
+
   // The trail is written before the erase, as the person's own route does: the usage row and the
   // log line outlive the account, and a failed erase still shows that the operator asked.
   await recordOperatorAction(storage, config, {
@@ -77,7 +93,7 @@ export async function eraseOwnerByOperator(
   });
 
   try {
-    const { agentsDeleted, deletionLog, accessLeft } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null, keepAnOperator: true });
+    const { agentsDeleted, deletionLog, accessLeft } = await eraseOwner(storage, config.nodeId, target, config, { apps: choices, legalConsent: null, keepAnOperator: true });
     await announceOperatorServices(storage, config);
     return { ok: true, agentsDeleted, deletionLog, accessLeft: withoutAccounts(accessLeft) };
   } catch (err) {

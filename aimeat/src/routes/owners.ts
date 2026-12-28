@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-28 — DELETE /v1/owners/:name refuses a choice for a file name that is no app of the account
+ *     (APP_NOT_FOUND), and takes a receiver written with this server's id (security review portion 88).
  *   2026-12-28 — With visibility.hide_accounts_from_strangers on, the public profile and the trust route answer a
  *     stranger as for a name nobody has (services/known/account.ts; security review portion 87).
  *   2026-12-27 — GET /v1/owners/:name and the trust route answer for a closed account as for a name nobody
@@ -84,7 +86,7 @@
  *     (boards+posts+flags loaded once; per-agent getGHIIByOwner re-fetch dropped) — was O(agents×boards)
  */
 import { Router } from 'express';
-import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
+import { appsNotHeld, readErasureChoices } from '../services/app/transfer/erasure-plan.js';
 import { appsMissingLegalConsent, LegalRecordsConsentRequired } from '../services/app/transfer/erasure-apps.js';
 import type { AimeatConfig } from '../config.js';
 import type { AgentRecord, Storage } from '../storage/interface.js';
@@ -407,6 +409,12 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', choices));
       return;
     }
+    // A mistyped file name would leave its app to the default, which can be deletion.
+    const missingApps = await appsNotHeld(storage, `${name}@${config.nodeId}`, choices);
+    if (missingApps.length) {
+      res.status(400).json(error(config.nodeId, 'APP_NOT_FOUND', `This account has no app named ${missingApps.join(', ')}. Nothing was deleted.`, 400, { apps: missingApps }));
+      return;
+    }
     // `accessLeft`: with the accounts for the person, without them for an operator (connections/end-at-provider.ts).
     const answer = (agentsDeleted: number, deletionLog: string[], accessLeft: Array<Partial<AccessLeft>>): void => {
       res.json(success(config.nodeId, {
@@ -430,7 +438,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     // Before the confirmation, so a mistyped name does not spend a code.
-    const unknown = await unknownReceivers(storage, choices, name);
+    const unknown = await unknownReceivers({ storage, config }, choices, name);
     if (unknown.length) {
       res.status(400).json(error(config.nodeId, 'APP_RECEIVER_NOT_FOUND', `An app cannot be given to ${unknown.join(', ')}: no other account here has that name. Nothing was deleted.`, 400, { accounts: unknown }));
       return;

@@ -14,6 +14,10 @@
  *     session made from an access token have no sign-in of their own;
  *   - and, with either, a code of the authenticator app or one backup code when two-step sign-in is on.
  *
+ *   AN ACCOUNT WHOSE HOME IS ANOTHER SERVER signs in there, and it has a recent sign-in here through it.
+ *   The person who moved their home away still has the password and the two-step setup of their time here
+ *   on the row; neither signs them in or can be reset here, so neither is asked.
+ *
  *   A PROOF THE SESSION MADE ITSELF IS NO PROOF. Whoever holds a session can turn on two-step sign-in
  *   and can set the first password of an account that has none, with nothing else asked. So a code never
  *   stands in for the password, and a first password (noteFirstPassword) counts only in a session signed
@@ -30,6 +34,9 @@
  * @usage const c = await confirmErasure({ storage, config }, caller, req.auth.sessionId, name, req.body);
  *   if (!c.ok) return refuse(c);
  * @version-history
+ *   2026-12-28 — An account whose home is another server confirms with a recent sign-in, not with the password
+ *     of its time here; unknownReceivers reads a receiver written with this server's id (security review
+ *     portion 88).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -40,7 +47,8 @@ import { twoStepArmed } from '../account-facts/two-step.js';
 import { passwordWayInRefusal } from '../sign-in/sign-in-policy.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { serviceRecords } from '../service-records.js';
-import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
+import { signInAtHomeSentence, signInHomeOf } from './sign-in-refusal.js';
+import { receiverName, type ErasureChoice } from '../app/transfer/erasure-plan.js';
 
 /** How old the sign-in may be that confirms the erasure of an account with no password. */
 export const RECENT_SIGN_IN_MINUTES = 10;
@@ -103,10 +111,13 @@ async function signedInAt(storage: Storage, caller: CallerContext, sessionId: st
 export async function confirmationFor(deps: Deps, caller: CallerContext, sessionId: string | undefined, name: string): Promise<ConfirmationNeeded> {
   const { storage, config } = deps;
   const rec = await storage.getGHIIByOwner(name);
-  const two_step = twoStepArmed(rec);
+  const owner = await storage.getOwner(name);
+  const elsewhere = signInHomeOf(owner) !== null;
+  const two_step = !elsewhere && twoStepArmed(rec);
   const signedIn = await signedInAt(storage, caller, sessionId);
-  // A password the sign-in policy does not take any more is one the person may not remember having.
-  if (rec?.passwordHash && !passwordWayInRefusal(config, await storage.getOwner(name))) {
+  // A password that does not sign in here any more (the sign-in policy, a home on another server) is one
+  // the person may not remember having.
+  if (!elsewhere && rec?.passwordHash && !passwordWayInRefusal(config, owner)) {
     const first = await securityRecords(storage).get(rec.ghii, FIRST_PASSWORD);
     if (!first || (signedIn !== null && signedIn > Date.parse(first.at))) return { with: 'password', two_step };
   }
@@ -117,10 +128,13 @@ export async function confirmationFor(deps: Deps, caller: CallerContext, session
  * The accounts an app was given to (`apps: { file: { give } }`) that are not on this server, or are the
  * account being erased. Read before anything is erased: afterwards nobody is left to correct a typo.
  */
-export async function unknownReceivers(storage: Storage, choices: Record<string, ErasureChoice>, name: string): Promise<string[]> {
-  const names = new Set(Object.values(choices).flatMap(c => (typeof c === 'object' ? [c.give] : [])));
+export async function unknownReceivers(deps: Deps, choices: Record<string, ErasureChoice>, name: string): Promise<string[]> {
+  const written = new Set(Object.values(choices).flatMap(c => (typeof c === 'object' ? [c.give] : [])));
   const out: string[] = [];
-  for (const to of names) if (to === name || !(await storage.getOwner(to))) out.push(to);
+  for (const give of written) {
+    const to = receiverName(give, deps.config.nodeId);
+    if (to === name || !(await deps.storage.getOwner(to))) out.push(give);
+  }
   return out;
 }
 
@@ -148,6 +162,10 @@ export async function confirmErasure(
 
   const byPassword = need.with === 'password';
   if (!byPassword && !need.recent) {
+    const home = signInHomeOf(await storage.getOwner(name));
+    if (home && caller.inPerson && caller.via === 'session') {
+      return refuse('SIGN_IN_AGAIN', `${signInAtHomeSentence(home)} Delete the account within ${RECENT_SIGN_IN_MINUTES} minutes of it.`);
+    }
     return !caller.inPerson || caller.via !== 'session'
       ? refuse('OWNER_IN_PERSON', 'This account has no password that confirms it, so only the person can delete it, signed in themselves, on the Data Wallet page.')
       : refuse('SIGN_IN_AGAIN', `This account has no password from before this sign-in. Sign in again, and delete the account within ${RECENT_SIGN_IN_MINUTES} minutes of it.`);

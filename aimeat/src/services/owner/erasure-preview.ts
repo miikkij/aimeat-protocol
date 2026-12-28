@@ -12,6 +12,7 @@
  * @structure ERASURE_STAYS · organismsAtErasure · erasurePreviewFor
  * @usage const out = await erasurePreviewFor({ storage, config }, caller, name, sessionId);
  * @version-history
+ *   2026-12-28 — The rows in shared places are read once for both counts (security review portion 88).
  *   2026-12-27 — A privacy proof and the name in it are among what stays (security review portion 72, item 7).
  *   2026-12-26 — On a node that protects account names, the reserved name is among what stays.
  *   2026-12-25 — The outside apps' records and files are counted by the export's own measure (security
@@ -27,7 +28,7 @@ import { listOperatorGhiis } from '../operators.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { readExportJob } from '../export-files/job-store.js';
 import { exportPrincipals, measureExport } from '../owner-export/parts.js';
-import { countPlaceContent, countRowsThatStay, departingIdentities } from '../workspace/place-held.js';
+import { countPlaceContent, countRowsThatStay, departingIdentities, placeRowsOf } from '../workspace/place-held.js';
 import { confirmationFor, RECENT_SIGN_IN_MINUTES } from './erasure-confirmation.js';
 import { nextPersonOf } from './internal/erasure-organisms.js';
 
@@ -97,6 +98,7 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
   for (const id of who.identities) {
     if (principals && id !== principals.ghii && !principals.agents.includes(id) && !principals.apps?.includes(id)) records += (await storage.getMemoryTotals(id)).keys;
   }
+  const inPlaces = await placeRowsOf(deps, who);
   const organisms = await organismsAtErasure(storage, name, ghii);
   const job = await readExportJob(storage, ghii);
   const confirm = await confirmationFor(deps, caller, sessionId, name);
@@ -109,7 +111,7 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
       owner: name,
       immediate: true,
       goes: {
-        memory_records: Math.max(0, records - await countRowsThatStay(deps, who)),
+        memory_records: Math.max(0, records - await countRowsThatStay(deps, inPlaces)),
         files: (sizes?.files.count ?? 0) + (sizes?.files_own_store.count ?? 0),
         agents: principals?.agents.length ?? (await storage.getAgentsByOwner(name)).length,
         organism_memberships: organisms.member_of,
@@ -119,7 +121,7 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
       legal_records: config.appLegalRecords,
       organisms_handed_on: organisms.handed_on,
       stays: {
-        places: await countPlaceContent(deps, who),
+        places: await countPlaceContent(deps, who, inPlaces),
         places_what: 'What this account wrote into the workspaces of shared places stays there, with "former member" in place of the name, and so do the files it uses, which goes.files still counts. Delete beforehand what should go.',
         other: config.protectAccountNames ? [...ERASURE_STAYS, NAME_STAYS] : ERASURE_STAYS,
       },

@@ -35,13 +35,15 @@
  *   rights through a workspace the organism now holds.
  * @structure Departing · departingIdentities · placeKeyOf · scrubIdentities · movePlaceContent ·
  *   reassignToOrganism · organismMetaCounts · placeKeepsDemotedMeta · placeKeepsDepartedContent ·
- *   placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent · countRowsThatStay ·
- *   managesPlaceHeld
+ *   placeKeepsRemovedAgentContent · scrubPlaceWriter · placeRowsOf · countPlaceContent ·
+ *   countRowsThatStay · managesPlaceHeld
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-28 — placeRowsOf: the two counts of an erasure's preview take the rows from one read (security
+ *     review portion 88).
  *   2026-12-27 — organismMetaCounts reads an archived organism's records too: its team record, README and gates
  *     went with the account or the role that held them (security review portion 80).
  *   2026-12-27 — An erasure reaches the organism's records in the bin (scrubPlaceWriter) and every kept version of a
@@ -609,15 +611,19 @@ export interface PlaceCounts {
   comments: number;
 }
 
+/** The rows both counts below work on. A caller that asks both reads them once and passes them on. */
+export function placeRowsOf(deps: Deps, who: Departing): Promise<Map<string, HeldRow[]>> {
+  return heldRows(deps.storage, who, null);
+}
+
 /**
  * What of this account's writing stays in each organism at an erasure, counted the way the move
  * decides: for the page and the tool answer a person reads before they confirm.
  */
-export async function countPlaceContent(deps: Deps, who: Departing): Promise<PlaceCounts[]> {
+export async function countPlaceContent(deps: Deps, who: Departing, read?: Map<string, HeldRow[]>): Promise<PlaceCounts[]> {
   const { storage, config } = deps;
-  const byOrg = await heldRows(storage, who, null);
   const out: PlaceCounts[] = [];
-  for (const [orgId, rows] of byOrg) {
+  for (const [orgId, rows] of read ?? await placeRowsOf(deps, who)) {
     const organism = await storage.getOrganism(orgId);
     if (!organism) continue;
     const regs = await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId });
@@ -659,10 +665,10 @@ export async function countPlaceContent(deps: Deps, who: Departing): Promise<Pla
  * How many of this account's memory rows stay at an erasure, as the move decides it: the rows each
  * organism takes, and a registry record whose entries the organism takes. The rest go.
  */
-export async function countRowsThatStay(deps: Deps, who: Departing): Promise<number> {
+export async function countRowsThatStay(deps: Deps, read: Map<string, HeldRow[]>): Promise<number> {
   const { storage, config } = deps;
   let n = 0;
-  for (const [orgId, rows] of await heldRows(storage, who, null)) {
+  for (const [orgId, rows] of read) {
     if (!(await storage.getOrganism(orgId))) continue;
     n += (await rowsThatMove(deps, orgId, rows)).length;
     const registries = rows.filter(r => r.meta.key === registryKeyOf(orgId));
