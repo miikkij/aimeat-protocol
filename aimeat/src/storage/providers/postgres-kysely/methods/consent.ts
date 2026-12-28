@@ -7,6 +7,7 @@
  *   recipient/pattern matchers (services/consent + pattern-utils + gaii) so access decisions are
  *   identical across backends. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   2026-12-28 — listConsentAudit takes `action` and `limit` (security review portion 86).
  *   2026-12-26 — An audit entry keeps its own id, as on SQLite: the row got another one, so a reader could
  *     not tell a waiting entry from its stored row, and a repeated write made a second row. An id that is
  *     stored already stays one row (security review portion 72).
@@ -23,6 +24,7 @@
  */
 import { sql, type Selectable } from 'kysely';
 import type { ConsentAuditEntry, ConsentFacet, ConsentFacetQuery, ConsentRecord } from '../../../interface.js';
+import type { ConsentAuditFilter } from '../../../repositories/consent.repository.js';
 import { matchesRecipient } from '../../../consent-recipient.js';
 import { parseGaiiLoose } from '../../../../utils/gaii.js';
 import { consentReachOf } from '../../../../utils/consent-reach.js';
@@ -154,7 +156,7 @@ export const consentMethods = {
       .groupBy('consentId').execute();
     return rows.map(r => ({ consentId: r.consentId, reads: Number(r.reads), lastAt: iso(r.lastAt as Date) }));
   },
-  async listConsentAudit(this: PostgresKyselyStorage, ownerGaii: string | readonly string[], opts?: { days?: number; consentId?: string; accessorGaii?: string }): Promise<ConsentAuditEntry[]> {
+  async listConsentAudit(this: PostgresKyselyStorage, ownerGaii: string | readonly string[], opts?: ConsentAuditFilter & { limit?: number }): Promise<ConsentAuditEntry[]> {
     // One identity, or several in one IN query (the account and its agents).
     const owners = typeof ownerGaii === 'string' ? [ownerGaii] : [...ownerGaii];
     if (owners.length === 0) return [];
@@ -162,7 +164,10 @@ export const consentMethods = {
     if (opts?.days) q = q.where('timestamp', '>=', new Date(Date.now() - opts.days * 86400000));
     if (opts?.consentId) q = q.where('consentId', '=', opts.consentId);
     if (opts?.accessorGaii) q = q.where('accessorGaii', '=', opts.accessorGaii);
-    const rows = await q.orderBy('timestamp', 'desc').execute();
+    if (opts?.action) q = q.where('action', '=', opts.action);
+    q = q.orderBy('timestamp', 'desc');
+    if (opts?.limit) q = q.limit(Math.max(1, Math.floor(opts.limit)));
+    const rows = await q.execute();
     return rows.map(r => ({ id: r.id, consentId: r.consentId, ownerGaii: r.ownerGaii, accessorGaii: r.accessorGaii, memoryKey: r.memoryKey, action: r.action as ConsentAuditEntry['action'], timestamp: iso(r.timestamp), allowed: r.allowed }));
   },
 };

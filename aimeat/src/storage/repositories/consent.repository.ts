@@ -8,11 +8,13 @@
  *
  * @structure
  *   - ConsentRepository: the interface all backends implement
+ *   - ConsentAuditFilter: which rows of the audit trail a reader asks for
  *   - Grants: create/get/list/update/delete + findMatchingConsents + expireStaleConsents
  *   - Node-wide: consentFacets — SQL-side counts, operator-gated by the caller
  *   - Audit: addConsentAuditEntry, listConsentAudit, pruneConsentAudit
  *
  * @version-history
+ *   2026-12-28 — listConsentAudit takes `action` and `limit` (security review portion 86).
  *   v1.4.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
  *   v1.3.0 — 2026-11-19 — listConsentAudit takes several identities too, so the Data Wallet reads the
  *     trail of the account and its agents in one query (feature audit 2026-11-19, 1.4).
@@ -25,6 +27,14 @@
  *   v1.1.0 — 2026-07-16 — listConsentsForAgents batch primitive (collapses directory/matching N+1)
  */
 import type { ConsentRecord, ConsentAuditEntry, ConsentFacet, ConsentFacetQuery } from '../interface.js';
+
+/** Which rows of the audit trail a reader asks for; an absent field asks for every value. */
+export interface ConsentAuditFilter {
+  days?: number;
+  consentId?: string;
+  accessorGaii?: string;
+  action?: ConsentAuditEntry['action'];
+}
 
 export interface ConsentRepository {
   createConsent(record: ConsentRecord): Promise<ConsentRecord>;
@@ -63,13 +73,9 @@ export interface ConsentRepository {
   addConsentAuditEntry(entry: ConsentAuditEntry): Promise<ConsentAuditEntry>;
   /**
    * The audit rows of one identity, or of several in one query (the account and its agents, for the
-   * Data Wallet), newest first.
+   * Data Wallet), newest first. `limit` answers that many of the newest; without it, all of them.
    */
-  listConsentAudit(ownerGaii: string | readonly string[], opts?: {
-    days?: number;
-    consentId?: string;
-    accessorGaii?: string;
-  }): Promise<ConsentAuditEntry[]>;
+  listConsentAudit(ownerGaii: string | readonly string[], opts?: ConsentAuditFilter & { limit?: number }): Promise<ConsentAuditEntry[]>;
   /**
    * How many allowed reads the trail holds for each of these consents of one identity, and the newest,
    * counted in SQL. A consent with none is left out. For the extension permissions page, which shows

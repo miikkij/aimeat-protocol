@@ -26,11 +26,17 @@
  *   THE HOST FUNCTIONS STAY HERE. The thread holds the engine and its bounds (host-bridge.ts) and sends
  *   each admitted call as a message; the capability runs in the node's thread, in the async context of
  *   the run, so what it reads from AsyncLocalStorage (the request, the purchase chain) is the run's own.
+ *
+ *   AN ANSWER IS HELD UNTIL THE THREAD HAS IT. The thread reads a posted answer when the guest's code is
+ *   not running, and says so (`took`). What the run's calls hold in the node until then is bounded
+ *   (internal/answer-gate.ts): calls past the bound wait, and the wait ends with the run or its thread.
  * @structure SandboxJob · ToThread · FromThread · LogLevel · SandboxHost · PING_MS · OVERRUN_PINGS · IDLE_THREADS ·
  *   runInThread(job, host, signal, stopReason)
  * @usage
  *   const resultJson = await runInThread(job, { call, log, finished, overrun }, signal, stopReason);
  * @version-history
+ *   2026-12-28 — The thread says when it has an answer (`took`), and what a run holds in the node until then
+ *     is bounded (security review portion 86).
  *   2026-12-22 — Initial: the sandbox left the node's own thread.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -38,6 +44,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { SHARE_ENV, Worker } from 'node:worker_threads';
 import { logger } from '../../utils/logger.js';
+import { createAnswerGate, type AnswerPlace } from './internal/answer-gate.js';
 
 /** What the thread needs to run one action; structured-clone serializable. */
 export interface SandboxJob {
@@ -63,6 +70,8 @@ export type FromThread =
     | { t: 'started' }
     | { t: 'pong' }
     | { t: 'call'; id: number; name: string; args: string[] }
+    // The thread has read the answer of that call, so the node no longer holds it.
+    | { t: 'took'; id: number }
     | { t: 'log'; level: LogLevel; line: string; data?: Record<string, unknown> }
     | { t: 'finished' }
     | { t: 'teardown-failed'; message: string }
@@ -72,8 +81,11 @@ export type FromThread =
 
 /** What the node does for the run. */
 export interface SandboxHost {
-    /** Run one host function. Its answer crosses as JSON; a rejection reaches the script as the message. */
-    call(name: string, args: string[]): Promise<unknown>;
+    /**
+     * Run one host function. Its answer crosses as JSON; a rejection reaches the script as the message.
+     * `taken` resolves when the thread has the answer, or when the run has ended.
+     */
+    call(name: string, args: string[], taken: Promise<void>): Promise<unknown>;
     log(level: LogLevel, line: string, data?: Record<string, unknown>): void;
     /** The script has ended. Host calls it did not wait for are still answered, so cancel their I/O here. */
     finished(): void;
@@ -149,6 +161,8 @@ export function runInThread(job: SandboxJob, host: SandboxHost, signal: AbortSig
         const end = (reusable: boolean, settle: () => void): void => {
             if (ended) return;
             ended = true;
+            // The thread takes no more answers, so nothing waits for that any longer.
+            answers.end();
             clearTimeout(limit);
             clearInterval(pings);
             signal.removeEventListener('abort', onAbort);
@@ -170,12 +184,21 @@ export function runInThread(job: SandboxJob, host: SandboxHost, signal: AbortSig
             post({ t: 'ping' });
         };
 
+        const answers = createAnswerGate();
+        /** The calls whose answer the thread has not taken, by id. */
+        const places = new Map<number, AnswerPlace>();
         const answer = async (id: number, name: string, args: string[]): Promise<void> => {
+            const place = await answers.start(name);
+            if (!place) return;
+            places.set(id, place);
+            let said: { json: string } | { error: string };
             try {
-                post({ t: 'answer', id, json: JSON.stringify((await host.call(name, args)) ?? null) });
+                said = { json: JSON.stringify((await host.call(name, args, place.taken)) ?? null) };
             } catch (err) {
-                post({ t: 'answer', id, error: err instanceof Error ? err.message : String(err) });
+                said = { error: err instanceof Error ? err.message : String(err) };
             }
+            place.posted('json' in said ? said.json.length : said.error.length);
+            post({ t: 'answer', id, ...said });
         };
 
         const onMessage = (m: FromThread): void => {
@@ -187,6 +210,7 @@ export function runInThread(job: SandboxJob, host: SandboxHost, signal: AbortSig
                     return;
                 case 'pong': unanswered = 0; return;
                 case 'call': void answer(m.id, m.name, m.args); return;
+                case 'took': places.get(m.id)?.took(); places.delete(m.id); return;
                 case 'log': host.log(m.level, m.line, m.data); return;
                 case 'finished': host.finished(); return;
                 case 'teardown-failed':

@@ -28,6 +28,8 @@
  * @usage
  *   import { bufferConsentAudit } from './audit-buffer.js';
  * @version-history
+ *   2026-12-28 -- The trail is read with `action` and `limit`, and an entry the storage refuses for its
+ *     content leaves the queue with a warning (security review portion 86).
  *   2026-12-26 -- An entry stays readable while it is being written: the batch left the queue before it was
  *     stored, so the trail and the export did not show it in that time. One function merges it with the
  *     stored rows for every reader (security review portion 72).
@@ -45,6 +47,7 @@
  *   v1.0.0 -- 2026-06-21 -- Initial: batched off-request-path consent-audit writes.
  */
 import type { Storage, ConsentAuditEntry } from '../../storage/interface.js';
+import type { ConsentAuditFilter } from '../../storage/repositories/consent.repository.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
 
@@ -146,13 +149,14 @@ export function pendingConsentAuditCount(): number {
  */
 export function getPendingConsentAudit(
   ownerGaii: string,
-  opts?: { days?: number; consentId?: string; accessorGaii?: string },
+  opts?: ConsentAuditFilter,
 ): ConsentAuditEntry[] {
   const cutoff = opts?.days ? Date.now() - opts.days * 86400000 : null;
   const asked = (e: ConsentAuditEntry): boolean =>
     e.ownerGaii === ownerGaii &&
     (!opts?.consentId || e.consentId === opts.consentId) &&
     (!opts?.accessorGaii || e.accessorGaii === opts.accessorGaii) &&
+    (!opts?.action || e.action === opts.action) &&
     (cutoff === null || new Date(e.timestamp).getTime() >= cutoff);
   return [...[...writing].filter(asked), ...queue.filter(asked)];
 }
@@ -161,25 +165,38 @@ export function getPendingConsentAudit(
  * The audit trail of one or several identities, newest first: the entries not stored yet ahead of the
  * stored rows, which one query reads whatever the number of identities. The waiting entries are taken
  * BEFORE the storage is read, so an entry that is stored between the two is in at least one of them, and
- * one that is in both is shown once.
+ * one that is in both is shown once. `limit` answers that many of the newest, and the storage reads no
+ * more rows than that.
  */
 export async function storedAndPendingConsentAudit(
   storage: Pick<Storage, 'listConsentAudit'>,
   holders: readonly string[],
-  opts: { days?: number; consentId?: string; accessorGaii?: string } = {},
+  opts: ConsentAuditFilter & { limit?: number } = {},
 ): Promise<ConsentAuditEntry[]> {
   const pending = holders.flatMap(h => getPendingConsentAudit(h, opts))
     .sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
   const stored = await storage.listConsentAudit(holders.length === 1 ? holders[0]! : holders, opts);
   if (pending.length === 0) return stored;
   const ids = new Set(stored.map(e => e.id));
-  return [...pending.filter(e => !ids.has(e.id)), ...stored];
+  const all = [...pending.filter(e => !ids.has(e.id)), ...stored];
+  return opts.limit ? all.slice(0, opts.limit) : all;
+}
+
+/**
+ * Whether the storage refused the entry for what it holds, so every later write of it is refused too:
+ * a PostgreSQL error of class 22 (a value the column does not take, a NUL among them) or 54 (a row past
+ * the index's size), or SQLite's answer for a value of the wrong type or size.
+ */
+function refusedForContent(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && (/^(?:22|54)[0-9A-Z]{3}$/.test(code) || code === 'SQLITE_TOOBIG' || code === 'SQLITE_MISMATCH');
 }
 
 /**
  * Write queued entries to storage. Snapshot-and-clear first so new entries accumulate for the
  * next window. Entries that fail to write are returned to the queue (audit denials/mutations
- * matter more than perfect timing), bounded by MAX_QUEUE.
+ * matter more than perfect timing), bounded by MAX_QUEUE. An entry the storage can never take
+ * (refusedForContent) is dropped with a warning: kept, it would be written again on every flush.
  */
 export async function flushConsentAudit(): Promise<void> {
   if (!storageRef || flushing || queue.length === 0) return;
@@ -198,6 +215,11 @@ export async function flushConsentAudit(): Promise<void> {
           await storage.addConsentAuditEntry(entry);
           writing.delete(entry);
         } catch (err) {
+          if (refusedForContent(err)) {
+            writing.delete(entry);
+            logger.warn('consent-audit flush: the storage cannot keep an entry; it is dropped', { consentId: entry.consentId, action: entry.action, code: (err as { code: string }).code });
+            continue;
+          }
           failed.push(entry);
           if (failed.length === 1) logger.warn('consent-audit flush: write failed, will retry next window', { error: String(err) });
         }

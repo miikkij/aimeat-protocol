@@ -6,6 +6,8 @@
  *   handler hands the factory (mcp/modern-endpoint.ts), and the contact-record throttle a stateless
  *   request needs (services/mcp/agent-admission.ts), plus the admission refusals both eras share.
  * @version-history
+ *   2026-12-28 -- The storage double answers getMemoryForOwners too, which the owner scope reads one
+ *     key with; no assertion changed.
  *   v1.1.0 -- 2026-11-01 -- The first-MCP-call marker and the hello_mcp proof leave out the place's own
  *     chat and the basic agents (services/node-resident-agent.ts).
  *   v1.0.0 -- 2026-10-20 -- Initial (MCP SDK v2 migration step 5).
@@ -100,6 +102,7 @@ describe('hasHelloMcpProof', () => {
         ],
         getEcosystemAppsByOwner: async () => [],
         listMemoryForOwners: async (ids: string[]) => rows.filter(r => ids.includes(r.ownerGaii)),
+        getMemoryForOwners: async (ids: string[], key: string) => rows.filter(r => ids.includes(r.ownerGaii) && r.key === key),
     }) as unknown as Storage;
 
     it('does not take the proof key from the place\'s own chat or a basic agent', async () => {

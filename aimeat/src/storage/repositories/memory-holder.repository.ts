@@ -17,6 +17,7 @@
  * @structure MemoryHolderRepository · TaggedKeysPage · BinnedMemoryRow
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.4.0 — 2026-12-27 — rewriteBinnedMemory: an erased account's name leaves a record in the bin, and the
  *     record stays there (security review portion 80).
  *   v1.3.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
@@ -102,5 +103,5 @@ export interface MemoryHolderRepository {
   rewriteBinnedMemory(record: MemoryRecord): Promise<boolean>;
 }
 
-/** One record in the bin, without its value. */
-export interface BinnedMemoryRow { key: string; byteSize: number; createdAt: string; deletedAt: string }
+/** One record in the bin, without its value. `deletedBy` is the principal that deleted it, null when none was named. */
+export interface BinnedMemoryRow { key: string; byteSize: number; createdAt: string; deletedAt: string; deletedBy: string | null }

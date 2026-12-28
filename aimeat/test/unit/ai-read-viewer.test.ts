@@ -7,6 +7,8 @@
  *   this file covers the callers it cannot reach cheaply: another account's caller, a sibling agent
  *   that did not write the code, an app grant, a personal access token, a visitor.
  * @version-history
+ *   2026-12-28 -- The storage double answers getMemoryForOwners too, which the owner scope reads one
+ *     key with; no assertion changed.
  *   v1.0.0 -- 2026-10-22 -- Initial (secaudit 2026-10, r49, v75).
  */
 import { describe, it, expect } from 'vitest';
@@ -86,6 +88,7 @@ describe('readAiRecords with a viewer', () => {
         getAgentsByOwner: async () => [{ gaii: AGENT }, { gaii: SIBLING }],
         getEcosystemAppsByOwner: async () => [],
         listMemoryForOwners: async (ids: string[], o: { prefix?: string }) => rows.filter(r => ids.includes(r.ownerGaii) && r.key.startsWith(o.prefix ?? '')),
+        getMemoryForOwners: async (ids: string[], k: string) => rows.filter(r => ids.includes(r.ownerGaii) && r.key === k),
     } as unknown as Storage;
     const config = { nodeId: NODE } as AimeatConfig;
     // Classification off: the reader lets everything through, so only the viewer decides.

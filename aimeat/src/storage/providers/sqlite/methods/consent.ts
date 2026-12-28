@@ -11,6 +11,7 @@
  * @structure consentMethods
  * @usage Object.assign(SqliteStorage.prototype, consentMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — listConsentAudit takes `action` and `limit` (security review portion 86).
  *   2026-12-26 — An audit entry whose id is stored already stays one row and is no error, so a repeated
  *     write of the buffer ends (security review portion 72).
  *   2026-12-25 — updateConsent reads the row it writes with no await between them, and keeps a field sent
@@ -26,6 +27,7 @@
  *     audit 2026-11-19, 1.4).
  */
 import type { ConsentRecord, ConsentAuditEntry, ConsentFacet, ConsentFacetQuery } from '../../../interface.js';
+import type { ConsentAuditFilter } from '../../../repositories/consent.repository.js';
 import type { SqliteStorage } from '../index.js';
 import { consentMatchPattern } from '../../../pattern-utils.js';
 import { matchesRecipient } from '../../../consent-recipient.js';
@@ -192,11 +194,7 @@ export const consentMethods = {
     return rows.map(r => ({ consentId: r.consentId, reads: Number(r.reads), lastAt: r.lastAt }));
   },
 
-  async listConsentAudit(this: SqliteStorage, ownerGaii: string | readonly string[], opts?: {
-    days?: number;
-    consentId?: string;
-    accessorGaii?: string;
-  }): Promise<ConsentAuditEntry[]> {
+  async listConsentAudit(this: SqliteStorage, ownerGaii: string | readonly string[], opts?: ConsentAuditFilter & { limit?: number }): Promise<ConsentAuditEntry[]> {
     // One identity, or several in one IN query (the account and its agents).
     const owners = typeof ownerGaii === 'string' ? [ownerGaii] : [...ownerGaii];
     if (owners.length === 0) return [];
@@ -210,9 +208,11 @@ export const consentMethods = {
     }
     if (opts?.consentId) { sql += ' AND consentId = ?'; params.push(opts.consentId); }
     if (opts?.accessorGaii) { sql += ' AND accessorGaii = ?'; params.push(opts.accessorGaii); }
+    if (opts?.action) { sql += ' AND action = ?'; params.push(opts.action); }
     // Newest first, which is what the Postgres twin has always returned. An audit trail whose order
     // depends on which backend answered is one nobody can read twice and compare. Review item 5.6.
     sql += ' ORDER BY timestamp DESC';
+    if (opts?.limit) { sql += ' LIMIT ?'; params.push(Math.max(1, Math.floor(opts.limit))); }
 
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     return rows.map(r => ({

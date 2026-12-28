@@ -4,6 +4,7 @@
  *   in memory (no synchronous storage write), flushed in batches, retried on failure, exposed
  *   to the audit endpoint as pending, and bounded so a wedged DB can't grow memory unbounded.
  * @version-history
+ *   2026-12-28 -- An entry the storage refuses for its content (security review portion 86).
  *   v1.0.0 -- 2026-06-21 -- Initial coverage for the buffered consent-audit writer.
  */
 import { describe, it, expect } from 'vitest';
@@ -84,6 +85,50 @@ describe('consent-audit-buffer', () => {
 
     await flushConsentAudit(); // second attempt succeeds
     expect(written.some(e => e.memoryKey === 'retryme')).toBe(true);
+  });
+});
+
+// Red before an entry the storage can never take left the queue: it was written again on every flush.
+describe('consent-audit-buffer, an entry the storage refuses for its content', () => {
+  /** A storage that refuses one memory key with `code`, as a database refuses a value a column does not take. */
+  function refusing(memoryKey: string, code: string): { storage: Storage; written: string[]; tries: () => number } {
+    const written: string[] = [];
+    let tries = 0;
+    const storage = {
+      async addConsentAuditEntry(e: ConsentAuditEntry) {
+        if (e.memoryKey === memoryKey) { tries++; throw Object.assign(new Error('refused'), { code }); }
+        written.push(e.memoryKey);
+        return e;
+      },
+    } as unknown as Storage;
+    return { storage, written, tries: () => tries };
+  }
+
+  it.each(['22021', '54000', 'SQLITE_TOOBIG'])('drops it after one try and writes the others (%s)', async (code) => {
+    const { storage, written, tries } = refusing('never', code);
+    initConsentAuditBuffer(storage);
+    await flushConsentAudit();
+    written.length = 0;
+    const owner = `o#x@n-${Date.now()}-refused-${code}`;
+    bufferConsentAudit(entry(owner, { memoryKey: 'never' }));
+    bufferConsentAudit(entry(owner, { memoryKey: 'notes.a' }));
+    await flushConsentAudit();
+    await flushConsentAudit();
+    expect(tries()).toBe(1);
+    expect(written).toEqual(['notes.a']);
+    expect(getPendingConsentAudit(owner)).toEqual([]);
+  });
+
+  it('USE KEPT: an entry refused for a lost connection waits and is written later', async () => {
+    const owner = `o#x@n-${Date.now()}-later`;
+    initConsentAuditBuffer(refusing('notes.a', '08006').storage);
+    bufferConsentAudit(entry(owner, { memoryKey: 'notes.a' }));
+    await flushConsentAudit();
+    expect(getPendingConsentAudit(owner)).toHaveLength(1);
+    const { storage, written } = makeStorage();
+    initConsentAuditBuffer(storage);
+    await flushConsentAudit();
+    expect(written.filter(e => e.ownerGaii === owner)).toHaveLength(1);
   });
 });
 

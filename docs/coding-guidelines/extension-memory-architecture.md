@@ -128,7 +128,10 @@ ctx.person.status()                          → { allowed, allow_url, areas }; 
 - **The trail.** Each `read` and `readFile` is one row of the person's consent audit, with the extension,
   the action, the key and the time. The Data Wallet shows the last use and how much the space holds.
 - **Limits.** `extensions.person_max_keys` and `extensions.person_max_kb` (200 records and 1024 kB of one
-  extension about one person by default), inside the person's own memory limits.
+  extension about one person by default), inside the person's own memory limits. What the extension deletes
+  from the space goes to the person's memory bin, and the same two limits hold there: past them the oldest
+  records it deleted are removed for good. A record the person deleted does not count and is not removed.
+  `read` and `readFile` take a key of 1 to 2704 characters (`INVALID_KEY`).
 - **Withdrawal and uninstall.** A withdrawal stops the next call and deletes nothing. The person deletes
   the space as a separate choice, also after the extension is gone.
 

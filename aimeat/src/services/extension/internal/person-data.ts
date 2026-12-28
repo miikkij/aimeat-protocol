@@ -29,12 +29,16 @@
  * @structure PersonCaller · AttachPersonArgs · attachExtensionPerson (ExtensionPersonApi is in ./person-bridge.ts)
  * @usage person: attachExtensionPerson({ config, storage, ext, actionId, caller, purchased, trail }),
  * @version-history
+ *   2026-12-28 — read() and readFile() take a key that can exist (INVALID_KEY); what the extension deletes from
+ *     its space stays restorable up to the space's own limits; a refused call stores its question only while
+ *     the person's account stands (security review portion 86).
  *   v1.0.1 — 2026-12-26 — The question a purchased run leaves names the buying extension by its stored name.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { ExtensionRecord, MemoryRecord, Storage } from '../../../storage/interface.js';
 import { localAccountOf, parseGEAI } from '../../../utils/gaii.js';
+import { AccountGoneError, accountsNow } from '../../account/late-write.js';
 import { callerFromAuth } from '../../caller-context.js';
 import { auditDataAccess } from '../../consent-audit/audit.js';
 import { memoryTarget } from '../../classification/label-rows.js';
@@ -46,12 +50,13 @@ import { deleteMemoryRecord } from '../../memory-bin/bin.js';
 import { writeMemoryRecord } from '../../memory/write.js';
 import { getOwnerScopeMemory } from '../../owner-scope/memory.js';
 import { hiddenOwnerRecordRefusal, ownerScopeViewAdmitting, readsAsOwner } from '../../owner-scope/scope-read.js';
+import { afterBinnedDropped, keepBinnedWithin } from '../../quota/bin-room.js';
 import { withKeyLock } from '../../signals/signal-service.js';
 import { missingWordText } from './caller-scope-ask.js';
 import { makeExtensionFiles } from './files.js';
 import type { ExtensionPersonApi } from '../../extension-record/person-bridge.js';
-import { areaCovers, areaId, areasOf, mayReadKey, personDataOf } from '../person-data-declaration.js';
-import { extensionAllowUrl, installOf, permissionFor, personAccessor, recordPersonAsk, type ExtensionInstall } from '../person-permission.js';
+import { READ_KEY_MAX, areaCovers, areaId, areasOf, isReadKey, mayReadKey, personDataOf } from '../person-data-declaration.js';
+import { extensionAllowUrl, installOf, permissionFor, personAccessor, recordPersonAsk, type ExtensionInstall, type PersonAsk } from '../person-permission.js';
 import { SPACE_KEY_RE, spaceRoot } from '../../extension-record/person-space-key.js';
 import type { ReadTrail } from '../../datapackage/read-trail.js';
 
@@ -71,6 +76,7 @@ export interface AttachPersonArgs {
 }
 
 const refuse = (code: string, message: string): Error => new Error(`${code}: ${message}`);
+const KEY_TEXT = `1 to ${READ_KEY_MAX} characters, without a NUL and without half a surrogate pair`;
 
 /** ctx.person for this run, or undefined when the extension declared nothing or nobody's account is behind the run. */
 export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonApi | undefined {
@@ -88,6 +94,10 @@ export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonAp
     const reader = readerForCaller({ storage, config }, purchased
         ? { gaii: ghii, owner: ownerName, roles: ['operator'], scopes: [] }
         : { gaii: caller.gaii, owner: ownerName, roles: [...caller.roles], scopes: [...caller.scopes] });
+
+    // The person's account as the run starts, for the one record a refused call stores. A read that
+    // failed is thrown there (notAllowed), not here, where nothing awaits it.
+    const accounts = accountsNow(storage, ghii).then(held => () => held, (err: unknown) => () => { throw err; });
 
     let installOnce: Promise<ExtensionInstall> | undefined;
     const install = (): Promise<ExtensionInstall> => (installOnce ??= installOf(storage, ext));
@@ -107,10 +117,14 @@ export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonAp
     /** Refuse for a missing permission: keep what asked, so the page says it, and name the address. */
     const notAllowed = async (what: string): Promise<Error> => {
         const { installer, installedAt } = await install();
-        await recordPersonAsk(storage, ghii, {
+        const ask: PersonAsk = {
             extension: ext.name, installer, installedAt, action: actionId, via: purchased ? 'purchase' : 'call',
             ...(purchased ? { buyer: await buyerName() } : {}),
             at: new Date().toISOString(),
+        };
+        // An account that is gone by now has nobody to ask: the call is refused and nothing is kept.
+        await (await accounts)().write(() => recordPersonAsk(storage, ghii, ask)).catch((err: unknown) => {
+            if (!(err instanceof AccountGoneError)) throw err;
         });
         return refuse('PERSON_PERMISSION', `${ownerName} has not allowed the extension ${ext.name} ${what}. ${ownerName} sees what it asks for and why, and allows it, at ${allowUrl} . Nothing was read or stored.`);
     };
@@ -235,13 +249,19 @@ export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonAp
                 .map(m => ({ key: m.key.slice(root.length), version: m.version, updatedAt: m.updatedAt }));
         },
         delete: async (key) => {
-            const full = `${await space()}${spaceKey(key)}`;
-            const out = await deleteMemoryRecord({ storage, config }, { caller: `ext:${ext.name}`, ownerName, key: full, onlyIn: ghii, roles: [], scopes: [] });
-            if (!out.ok && out.code !== 'NOT_FOUND') throw refuse(out.code, out.message);
-            return out.ok;
+            const root = await space();
+            const full = `${root}${spaceKey(key)}`;
+            const deleter = `ext:${ext.name}`;
+            return withKeyLock(`ext-person:${ghii}:${root}`, async () => {
+                const out = await deleteMemoryRecord({ storage, config }, { caller: deleter, ownerName, key: full, onlyIn: ghii, roles: [], scopes: [] });
+                if (!out.ok && out.code !== 'NOT_FOUND') throw refuse(out.code, out.message);
+                // The person can restore what the extension deleted, up to the size the space itself may have.
+                if (out.ok) await afterBinnedDropped({ storage, config }, ghii, await keepBinnedWithin(storage, ghii, root, deleter, { maxKeys: config.extensionPersonMaxKeys, maxBytes: config.extensionPersonMaxKb * 1024 }));
+                return out.ok;
+            });
         },
         read: async (key) => {
-            if (typeof key !== 'string' || !key) throw refuse('INVALID_KEY', 'read() takes the exact key of one record of the person\'s memory.');
+            if (typeof key !== 'string' || !isReadKey(key)) throw refuse('INVALID_KEY', `read() takes the exact key of one record of the person's memory: ${KEY_TEXT}.`);
             const consentId = await mayRead('memory', key);
             const found = await getOwnerScopeMemory(storage, config.nodeId, ownerName, key);
             const live = found && !(found.ttlHours && found.ttlHours > 0 && Date.now() > Date.parse(found.createdAt) + found.ttlHours * 3_600_000) ? found : null;
@@ -255,7 +275,7 @@ export function attachExtensionPerson(args: AttachPersonArgs): ExtensionPersonAp
         },
         readFile: async (ref) => {
             const { gaii, key } = parseFileRef(String(ref || ''), ghii);
-            if (!key) throw refuse('INVALID_KEY', 'readFile() takes the key of one file of the person\'s own.');
+            if (!isReadKey(key)) throw refuse('INVALID_KEY', `readFile() takes the key of one file of the person's own: ${KEY_TEXT}.`);
             if (gaii !== ghii) throw refuse('PERSON_DATA_UNDECLARED', `readFile() reads the files of ${ghii}, the person this action runs for. Give the key without an account.`);
             const consentId = await mayRead('file', key);
             const file = await files.read(`${ghii}/${key}`);

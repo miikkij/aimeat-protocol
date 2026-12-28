@@ -18,6 +18,7 @@
  *   const gate = createHostByteGate();   // one per run
  *   const release = await gate.acquire(hostCallWeight('__files_write', [12, 11_000_000, 2]));
  * @version-history
+ *   2026-12-28 — The comment on the weight names where the other answers are bounded (answer-gate.ts).
  *   2026-12-26 — ctx.person.readFile weighs what ctx.files.read weighs.
  *   2026-12-22 — Initial: moved from host-bounds.ts, whose other imports the sandbox thread does not
  *     need. acquire() takes no signal: a run that is stopped ends with its thread.
@@ -45,7 +46,7 @@ export interface HostByteGate {
 /**
  * The weight of one host call: the characters of its arguments, doubled for a file write (the host
  * copy and the decoded buffer live together), plus the answer of a file read. Every other answer is
- * either small or bounded by its own gate (ctx.fetch, ctx.memory.search).
+ * bounded in the node's thread (answer-gate.ts), and ctx.fetch by its own slots (host-bounds.ts).
  */
 export function hostCallWeight(name: string, argChars: readonly number[]): number {
     const args = argChars.reduce((sum, n) => sum + n, 0);

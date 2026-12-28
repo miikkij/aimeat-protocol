@@ -24,10 +24,15 @@
  *
  *   A CHECKOUT OF TODAY STAYS, removed or not: the size a full account may open in a day is counted from
  *   it (services/quota/purchase-records.ts).
- * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · afterBinnedDropped
+ *   AN EXTENSION'S SPACE IN A PERSON'S MEMORY HAS A BIN OF ITS OWN SIZE. What the extension deleted there
+ *   stays restorable up to the space's own limits (keepBinnedWithin), so an extension that writes and
+ *   deletes in turn does not use the room of the person's bin.
+ * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · keepBinnedWithin · afterBinnedDropped
  * @usage const { keys } = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
  *   await afterBinnedDropped(deps, holder, keys);                          // after it committed
  * @version-history
+ *   2026-12-28 — keepBinnedWithin: what one writer deleted under one prefix, held to that prefix's limits
+ *     (security review portion 86).
  *   v1.2.0 — 2026-12-27 — dropOldestBinned answers the bytes that went too: an account counted together has
  *     several bins, asked one after the other (services/quota/room.ts; consumer accounts phase 5).
  *   v1.1.0 — 2026-12-22 — dropOldestBinned reads on past the records that stay (change-prover).
@@ -80,6 +85,36 @@ export async function dropOldestBinned(storage: Storage, holder: string, bytes: 
     stay += rows.length - keys.length;
   }
   return { keys: gone, bytes: bytes - left };
+}
+
+/**
+ * Hold what `deletedBy` deleted under `prefix` to `maxKeys` records and `maxBytes` bytes: the oldest past
+ * them are removed for good, and the newest always stays. 0 is no limit. A record someone else deleted
+ * there, the account holder first of all, neither counts nor goes. Answers the keys that went.
+ */
+export async function keepBinnedWithin(
+  storage: Storage, holder: string, prefix: string, deletedBy: string, limits: { maxKeys: number; maxBytes: number },
+): Promise<string[]> {
+  const { maxKeys, maxBytes } = limits;
+  if (maxKeys <= 0 && maxBytes <= 0) return [];
+  const theirs: Array<{ key: string; byteSize: number }> = [];
+  for (let skip = 0; ; skip += PASS) {
+    const rows = await storage.listBinnedMemory(holder, { limit: PASS, prefix, skip });
+    theirs.push(...rows.filter(r => r.deletedBy === deletedBy));
+    if (rows.length < PASS) break;
+  }
+  let bytes = 0;
+  // From the newest back to the first one that does not fit; it and everything older go.
+  let first = theirs.length;
+  while (first > 0) {
+    bytes += theirs[first - 1]!.byteSize;
+    const kept = theirs.length - first + 1;
+    if (kept > 1 && ((maxKeys > 0 && kept > maxKeys) || (maxBytes > 0 && bytes > maxBytes))) break;
+    first--;
+  }
+  const gone = theirs.slice(0, first).map(r => r.key);
+  if (gone.length) await storage.purgeBinnedMemory(holder, gone);
+  return gone;
 }
 
 /** What follows once the removal is committed: the comments of ended documents, and a line in the log. */

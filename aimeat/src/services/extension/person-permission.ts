@@ -29,6 +29,9 @@
  *   const install = await installOf(storage, ext);
  *   const held = await permissionFor(storage, ghii, ext.name, install);   // { consent, areas } | null
  * @version-history
+ *   2026-12-28 — The list and the detail show an extension of a closed account the same way, and one that is
+ *     not installed with the permission that stands; the latest reads are asked from the storage by number
+ *     (security review portion 86).
  *   2026-12-27 — personExtensionView shows nothing of a closed account's extension (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — An address names the extension stored under it before anything a plain name can
  *     mean (resolveName), and a permission is stored only while both accounts stand (accountsNow).
@@ -43,8 +46,7 @@ import { accountsNow } from '../account/late-write.js';
 import { findExtension, isNamespacedName } from '../component-address/address.js';
 import { contentWithheld } from '../../storage/withheld.js';
 import { consentGranted, revokeConsent } from '../consent/write.js';
-import { consentAuditOf } from '../consent/consent-read.js';
-import { getPendingConsentAudit } from '../consent-audit/audit-buffer.js';
+import { getPendingConsentAudit, storedAndPendingConsentAudit } from '../consent-audit/audit-buffer.js';
 import { COLLECTION_METHOD_KEY } from '../consent-audit/mydata-receipt.js';
 import { deleteMemoryRecord } from '../memory-bin/bin.js';
 import { serviceRecords } from '../service-records.js';
@@ -176,9 +178,11 @@ async function viewOf(
 ): Promise<PersonExtensionView & { asked: string | null }> {
     const consents = all.mine.filter(c => c.recipient === recipientOf(name)).sort((a, b) => Date.parse(b.grantedAt) - Date.parse(a.grantedAt));
     const install = ext ? await installOf(deps.storage, ext) : null;
-    const held = install ? consents.find(c => c.status === 'active' && isFor(c, install)) : undefined;
+    // Without an installed extension the permission that stands is the newest one, and what it allows is
+    // read from the record itself: the person sees it, and withdraws it, until they have.
+    const held = consents.find(c => c.status === 'active' && (!install || isFor(c, install)));
     const allowed = held ? metaOf(held)!.areas : [];
-    const declared = areasOf(personDataOf(ext?.config));
+    const declared = ext ? areasOf(personDataOf(ext.config)) : allowed;
     const areas = declared.map(a => {
         const before = allowed.find(x => areaId(x) === areaId(a));
         return {
@@ -216,12 +220,19 @@ async function viewOf(
     };
 }
 
+/**
+ * The installed extension as this person may see it. A closed account's extension, or one decided against,
+ * is read as one no longer installed: what the person holds of it stays theirs. Its installer sees it.
+ */
+const shownTo = (ghii: string, ext: ExtensionRecord | null): ExtensionRecord | null =>
+    (ext && ext.installedBy !== localAccountName(ghii) && contentWithheld(ext.installedBy, 'extension', ext.name) ? null : ext);
+
 /** Every extension that asked, was allowed, or has records in this account, by name. */
 export async function personExtensionsOf(deps: PersonPermissionDeps, ghii: string): Promise<PersonExtensionView[]> {
     const all = await collect(deps, ghii);
     const names = [...new Set([...all.mine.map(c => metaOf(c)!.extension), ...all.spaces.keys(), ...all.asked.map(a => a.extension)])].sort();
     return Promise.all(names.map(async name => {
-        const { asked: _digest, ...view } = await viewOf(deps, name, await deps.storage.getExtension(name), all);
+        const { asked: _digest, ...view } = await viewOf(deps, name, shownTo(ghii, await deps.storage.getExtension(name)), all);
         void _digest;
         return view;
     }));
@@ -259,16 +270,15 @@ async function resolveName(
 /** One extension as the allow page and the Data Wallet show it. Not found: nothing is installed and the account holds nothing of it. */
 export async function personExtensionView(deps: PersonPermissionDeps, ghii: string, address: string): Promise<PersonResult<PersonExtensionDetail>> {
     const meant = await resolveName(deps, ghii, address, true);
-    // A closed account's extension, or one decided against, is read as one no longer installed: what the person holds of it stays theirs.
-    const ext = meant.ext && meant.ext.installedBy !== localAccountName(ghii) && contentWithheld(meant.ext.installedBy, 'extension', meant.ext.name) ? null : meant.ext;
+    const ext = shownTo(ghii, meant.ext);
     const name = meant.name;
     const all = await collect(deps, ghii, name);
     if (!ext && !all.mine.length && !all.spaces.size) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `No extension "${address}" is installed here, and your account holds nothing of one with that name.` };
     }
     const view = await viewOf(deps, name, ext, all);
-    const trail = (await Promise.all(all.mine.slice(0, 5).map(c => consentAuditOf(deps.storage, [ghii], { consentId: c.id })))).flat()
-        .filter(e => e.action === 'read').sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1)).slice(0, RECENT_READS);
+    const trail = (await Promise.all(all.mine.slice(0, 5).map(c => storedAndPendingConsentAudit(deps.storage, [ghii], { consentId: c.id, action: 'read', limit: RECENT_READS })))).flat()
+        .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1)).slice(0, RECENT_READS);
     const metas = await deps.storage.listMemoryMeta(ghii, { prefix: spaceRoot(name, '').slice(0, -1) });
     return {
         ok: true, value: {

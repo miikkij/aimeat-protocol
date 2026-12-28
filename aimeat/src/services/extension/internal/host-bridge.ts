@@ -8,7 +8,8 @@
  *   It runs in the sandbox thread (sandbox-thread-entry.ts), so a call past a bound never reaches the node.
  *
  *   EVERY HOST CALL, THE LOG INCLUDED, PASSES THREE THINGS (security review portion 26, coherence Q1):
- *   - an undefined or null argument is refused, naming the ctx method and the position;
+ *   - an undefined or null argument is refused, naming the ctx method and the position, and so is an
+ *     object: only text, a number and a boolean are copied, so every copy is weighed first;
  *   - the call budget: maxApiCalls for every call, and for ctx.log a line budget of its own, past which
  *     a line is dropped and the run goes on (F-ecca487478, F-0f35dec821);
  *   - the run's byte gate (host-byte-gate.ts createHostByteGate): a call is weighed by its argument
@@ -19,6 +20,8 @@
  *   registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget)
  * @usage registerAsyncHostFn(vm, '__memory_get', (key) => callHost('__memory_get', [key]), bridge);
  * @version-history
+ *   2026-12-28 — An object argument is refused here, and a number or a boolean has a weight: the prelude
+ *     makes every other value a string, in the guest (security review portion 86).
  *   2026-12-26 — The names of the ctx.person calls (person-bridge.ts).
  *   2026-12-22 — A host function answers JSON text, because it runs in the node's thread; the run's stop
  *     moved to run-deadline.ts, and a stopped run ends with its thread.
@@ -98,9 +101,14 @@ export interface LogBudget { used: number; max: number; onFirstDrop: () => void 
 const LOG_MSG_MAX_CHARS = 2000;
 const LOG_DATA_MAX_CHARS = 4000;
 
-/** The length of a guest string without copying it to the host; 0 for anything else. */
+/** The types an argument may have here. The prelude (runtime.ts __call) makes every other value a string first. */
+const CROSSES_AS_TEXT = new Set(['string', 'number', 'boolean']);
+/** More than the characters of any number or boolean as text. */
+const SCALAR_CHARS = 32;
+
+/** The length of a guest string without copying it to the host; a number or a boolean weighs SCALAR_CHARS. */
 function guestChars(vm: QuickJSContext, h: QuickJSHandle): number {
-    if (vm.typeof(h) !== 'string') return 0;
+    if (vm.typeof(h) !== 'string') return SCALAR_CHARS;
     const len = vm.getProp(h, 'length');
     try { return vm.getNumber(len); } finally { len.dispose(); }
 }
@@ -127,12 +135,17 @@ export function registerAsyncHostFn(
         // guest wrapper before it gets here, so a raw undefined or null at this point is always a
         // value the script meant to pass and did not have. Refused before the budget is counted: no
         // host work happens for it.
-        const bad = argHandles.findIndex(h => vm.typeof(h) === 'undefined' || vm.sameValue(h, vm.null));
+        //
+        // An object is refused too: getString() on one runs the script's own toString inside the host's
+        // conversion, and its length is not known before that. The prelude sends no object, so one gets
+        // here only from a script that replaced a built-in function the prelude uses.
+        const bad = argHandles.findIndex(h => !CROSSES_AS_TEXT.has(vm.typeof(h)));
         if (bad !== -1) {
             const refusal = newGuestPromise(vm);
-            const what = vm.typeof(argHandles[bad]) === 'undefined' ? 'undefined' : 'null';
-            refusal.reject(vm.newString(`${GUEST_CALL_NAMES[name] ?? name}: argument ${bad + 1} is ${what}. `
-                + 'Check the value before the call and throw with your own message when it is missing.'));
+            const type = vm.typeof(argHandles[bad]);
+            const missing = type === 'undefined' || vm.sameValue(argHandles[bad], vm.null);
+            refusal.reject(vm.newString(`${GUEST_CALL_NAMES[name] ?? name}: argument ${bad + 1} is ${missing ? (type === 'undefined' ? 'undefined' : 'null') : `of type ${type}`}. `
+                + (missing ? 'Check the value before the call and throw with your own message when it is missing.' : 'Give it as text.')));
             refusal.settled.then(() => drainJobs(vm));
             return refusal.handle;
         }

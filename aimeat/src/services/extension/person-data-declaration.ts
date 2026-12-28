@@ -23,15 +23,20 @@
  *   coversForbiddenKey() decides it from the literal text before the first wildcard, so a pattern that
  *   only could match such a key is refused too; mayReadKey() asks the same of the exact key at run time.
  *
+ *   WHICH TEXT IS A KEY. isReadKey() answers it before a pattern is matched: at most READ_KEY_MAX
+ *   characters, and only text the storage keeps as it was sent.
+ *
  *   A leaf module: it reads key lists and strings, and no storage.
- * @structure PERSON_DATA_KEY · PersonArea · PersonDataDeclaration · parsePersonData() · personDataOf() ·
- *   areasOf() · areaId() · mayReadKey() · areaCovers()
+ * @structure PERSON_DATA_KEY · READ_KEY_MAX · PersonArea · PersonDataDeclaration · parsePersonData() ·
+ *   personDataOf() · areasOf() · areaId() · isReadKey() · mayReadKey() · areaCovers()
  * @usage
  *   const parsed = parsePersonData(manifest.person_data);   // { ok, decl } | { ok: false, message }
  *   const decl = personDataOf(ext.config);                    // PersonDataDeclaration | null
  * @version-history
+ *   2026-12-28 — READ_KEY_MAX and isReadKey: a script names a key that can exist (security review portion 86).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-25).
  */
+import { isStorableText } from '../../models/input-limits.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
 import {
     RESERVED_OWNER_KEY_PREFIXES, SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES, SERVICE_OWNED_KEYS,
@@ -77,6 +82,18 @@ function coversForbiddenKey(pattern: string): boolean {
     const head = pattern.slice(0, star);
     return FORBIDDEN_PREFIXES.some(p => head.startsWith(p) || p.startsWith(head))
         || FORBIDDEN_KEYS.some(k => consentMatchPattern(pattern, k));
+}
+
+/**
+ * The longest key a script may ask for, in characters: the most bytes PostgreSQL keeps in one entry of
+ * a B-tree index (2704), and every memory record and every file is indexed by its key. The routes and
+ * tools that write keys set no single lower limit, so a lower number here could refuse a stored key.
+ */
+export const READ_KEY_MAX = 2704;
+
+/** Can this text be the key of a stored record or file? A NUL or half a surrogate pair is in none. */
+export function isReadKey(key: string): boolean {
+    return key.length > 0 && key.length <= READ_KEY_MAX && isStorableText(key);
 }
 
 /** May an extension read this exact memory key of a person at all? */

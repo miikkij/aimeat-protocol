@@ -13,6 +13,8 @@
  *   per-answer ceiling, at least one), and a call past the slots waits for one to free. The wait ends
  *   with the run's own deadline or teardown signal. With the defaults and the 4 MB ceiling a run has
  *   32 fetches in flight; with the 32 MB ceiling, 4. A budget of 0 is no limit: every call starts at once.
+ *   A fetch is in flight until the sandbox has its answer: a busy script takes none, and the node holds them.
+ *   The answers of the other host calls have their bound in answer-gate.ts.
  *
  *   A PUBLIC READ BY OWNER NAME LOADS ONE ROW. ctx.memory.getPublic with a bare owner name resolves
  *   through that owner's agents; it listed every record of every agent under the key as a prefix,
@@ -25,6 +27,7 @@
  * @usage const gate = createFetchGate(deps.capabilities.fetchMaxBytes, config.extensionFetchInflightMb);
  *   ctx.fetch = withFetchGate(gate, async (url, opts, host) => { ... });
  * @version-history
+ *   2026-12-28 — A fetch holds its slot until the sandbox has the answer (security review portion 86).
  *   2026-12-22 — The byte gate moved to host-byte-gate.ts, which the sandbox thread loads.
  *   2026-12-18 — createHostByteGate and hostCallWeight: one in-flight bound per run on what every host
  *     call copies out of the sandbox and reads into its answer (F-54b5ef2397).
@@ -86,14 +89,28 @@ function once(fn: () => void): () => void {
     return () => { if (!done) { done = true; fn(); } };
 }
 
-/** `fetch` behind `gate`: the slot is held from the request until the answer has been read. */
-export function withFetchGate<F extends (url: string, opts?: never, host?: { signal?: AbortSignal }) => Promise<unknown>>(
+/** What the runtime gives a fetch: its stop, and `taken`, which resolves when the sandbox has the answer or the run has ended. */
+interface FetchHost { signal?: AbortSignal; taken?: Promise<void> }
+
+/**
+ * `fetch` behind `gate`: the slot is held from the request until the sandbox has taken the answer
+ * (`host.taken`), or until the answer has been read when no sandbox waits for it. A failed fetch holds
+ * no answer and frees its slot at once.
+ */
+export function withFetchGate<F extends (url: string, opts?: never, host?: FetchHost) => Promise<unknown>>(
     gate: FetchGate, fetch: F,
 ): F {
-    const call = fetch as unknown as (url: string, opts: unknown, host?: { signal?: AbortSignal }) => Promise<unknown>;
-    return (async (url: string, opts: unknown, host?: { signal?: AbortSignal }) => {
+    const call = fetch as unknown as (url: string, opts: unknown, host?: FetchHost) => Promise<unknown>;
+    return (async (url: string, opts: unknown, host?: FetchHost) => {
         const release = await gate.acquire(host?.signal);
-        try { return await call(url, opts, host); } finally { release(); }
+        try {
+            const answer = await call(url, opts, host);
+            if (host?.taken) void host.taken.then(release); else release();
+            return answer;
+        } catch (err) {
+            release();
+            throw err;
+        }
     }) as unknown as F;
 }
 

@@ -6,6 +6,7 @@
  * @structure MemoryWriteResult · WorkspaceCreateSpec · ExtensionCtx
  * @usage import { MemoryWriteResult } from '../extension-record/ctx-contract.js';
  * @version-history
+ *   2026-12-28 — ctx.fetch's host argument carries `taken` (security review portion 86).
  *   v1.0.0 — 2026-12-27 — Moved from extension/ctx-contract.ts unchanged (folder boundaries, phase 4).
  */
 import type { ExtensionPersonApi } from './person-bridge.js';
@@ -160,7 +161,8 @@ export interface ExtensionCtx {
      *
      * `host` is a THIRD argument the guest cannot supply: the VM bridge crosses JSON, so a script
      * can pass an object shaped like an AbortSignal and never a real one. The sandbox road uses it
-     * to hand over the per-run deadline (min(timeout_ms, 30s)) and the teardown signal, which is why
+     * to hand over the per-run deadline (min(timeout_ms, 30s)) and the teardown signal, and `taken`,
+     * which resolves when the sandbox has the answer (the in-flight slot is held until then). That is why
      * this argument exists at all — without it the runtime had to write its own fetch, and did, and
      * the two drifted: the copy in extension-runtime.ts threw on a charset it could not name where
      * this one falls back with a warning, and it never honoured `strictCharset`.
@@ -185,7 +187,7 @@ export interface ExtensionCtx {
      * exact request, valid 60 seconds (services/extension/caller-attestation.ts). The script never
      * sees the claim, and may not write that header itself. https only, or http to localhost.
      */
-    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; gunzip?: boolean; timeoutMs?: number; responseType?: 'text' | 'base64'; attest?: boolean }, host?: { signal?: AbortSignal }): Promise<{ status: number; ok: boolean; text: string; headers: Record<string, string>; base64?: string }>;
+    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; gunzip?: boolean; timeoutMs?: number; responseType?: 'text' | 'base64'; attest?: boolean }, host?: { signal?: AbortSignal; taken?: Promise<void> }): Promise<{ status: number; ok: boolean; text: string; headers: Record<string, string>; base64?: string }>;
     /** Stored FILES, by reference. Optional the way notify/email are: a road that cannot offer it
      *  simply does not, and the guest sees undefined.
      *

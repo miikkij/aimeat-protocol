@@ -17,6 +17,8 @@
  *       paths); on a closed node the signed-in level counts as public
  * @usage import { listOwnerScopeMemory, getOwnerScopeMemory } from './memory.js';
  * @version-history
+ *   2026-12-28 — getOwnerScopeMemory and getOwnerScopePublicMemory read the exact key; they loaded the
+ *     value of every key it starts (security review portion 86).
  *   v1.7.0 — 2026-12-07 — getOwnerScopePublicMemory takes the node's content access and, on a closed
  *     node, serves the 'members' copy a public write was stored as: the agent face check at publish
  *     could otherwise never be met there.
@@ -121,15 +123,16 @@ export async function getOwnerScopeMemory(
   if (ghii) return ghii;
   // Not under the owner's GHII — look across every agent + ecosystem app in ONE query. Previously this
   // was one getMemory PER identity (an owner with ~60 agents = ~60 serial round-trips just to read one
-  // key that isn't there). `prefix: key` + an exact-key filter finds the key wherever it lives; GHII was
-  // already checked, so agents/eco keep their listing-order precedence.
+  // key that isn't there). It asks for the exact key, so no value of a longer key is loaded; GHII was
+  // already checked, so agents/eco keep their listing-order precedence. An archived copy is left out, as
+  // a listing leaves it out.
   // Both lists through the request's read scope, so a composite (the home state, the journey) that
   // asks for several keys reads them once.
   const [allAgents, ecoApps] = await Promise.all([loadOwnerAgents(storage, ownerName), loadOwnerEcoApps(storage, ownerName)]);
   const agents = allAgents.filter(a => !opts?.skipAgent?.(a));
   const others = [...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai)];
   if (!others.length) return null;
-  const rows = (await storage.listMemoryForOwners(others, { prefix: key })).filter(r => r.key === key);
+  const rows = (await storage.getMemoryForOwners(others, key)).filter(r => !r.archived);
   if (!rows.length) return null;
   const priority = new Map(others.map((id, i) => [id, i]));
   rows.sort((a, b) => (priority.get(a.ownerGaii) ?? others.length) - (priority.get(b.ownerGaii) ?? others.length));
@@ -158,9 +161,7 @@ export async function getOwnerScopePublicMemory(
   const ecoApps = await storage.getEcosystemAppsByOwner(ownerName);
   const identities = [ownerGhii, ...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai)];
   const levels = publicLevelsServed(access);
-  const rows = (await Promise.all(levels.map(visibility => storage.listMemoryForOwners(identities, { prefix: key, visibility }))))
-    .flat()
-    .filter(r => r.key === key);
+  const rows = (await storage.getMemoryForOwners(identities, key)).filter(r => !r.archived && levels.includes(r.visibility));
   if (!rows.length) return null;
   const priority = new Map(identities.map((id, i) => [id, i]));
   const rank = (r: MemoryRecord): number => (priority.get(r.ownerGaii) ?? identities.length) * levels.length + levels.indexOf(r.visibility);

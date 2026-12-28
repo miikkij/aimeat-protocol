@@ -12,8 +12,10 @@
  *   engine itself runs in a worker thread: sandbox-thread.ts (the node's side) and
  *   sandbox-thread-entry.ts (the thread's side).
  * @structure transformScript · buildSandboxScript · isEngineAbort · executeExtensionAction(script, ctx, input, limits, opts?) ·
- *   hostFunctions(ctx, limits, teardown, signal)
+ *   hostFetch(ctx, limits, teardown, signal) · hostFunctions(ctx, fetchForGuest)
  * @version-history
+ *   2026-12-28 — An argument that is not a string becomes one in the guest, before the bridge weighs it; a
+ *     fetch is told when the sandbox has its answer, and holds its slot until then (security review portion 86).
  *   2026-12-26 — transformScript reads a comment as a comment: the statement end it adds is on a line of
  *     its own, and `export default` named in a comment or a string is not rewritten.
  *   2026-12-26 — ctx.person: its guest object and host functions come from person-bridge.ts.
@@ -181,7 +183,14 @@ const __aimeatCtx = (() => {
     for (const name of ${JSON.stringify(HOST_GLOBALS)}) { __host[name] = globalThis[name]; delete globalThis[name]; }
     const { ${HOST_GLOBALS.join(', ')} } = __host;
 
+    // An argument that is not a string becomes one HERE, in the guest: a toString of the script's own
+    // runs under the run's time limit, and the bridge weighs the text it copies (host-bridge.ts). An
+    // undefined or null goes as it is, for the bridge to refuse.
     async function __call(fn, args) {
+        for (let i = 0; i < args.length; i++) {
+            const a = args[i];
+            if (typeof a !== 'string' && a !== undefined && a !== null) args[i] = \`\${a}\`;
+        }
         const raw = await fn(...args);
         return JSON.parse(raw);
     }
@@ -365,7 +374,8 @@ export async function executeExtensionAction(
     // Aborted when the script ends, to cancel any in-flight host I/O (e.g. slow fetches) so the
     // teardown does not wait for the network.
     const teardown = new AbortController();
-    const hostFns = hostFunctions(ctx, limits, teardown.signal, signal);
+    const fetchForGuest = hostFetch(ctx, limits, teardown.signal, signal);
+    const hostFns = hostFunctions(ctx, fetchForGuest);
 
     try {
         const resultJson = await runInThread({
@@ -384,7 +394,8 @@ export async function executeExtensionAction(
             hostFns: Object.fromEntries(Object.entries(hostFns).map(([name, fn]) => [name, fn !== null])),
             memoryMb: limits.memoryMb, timeoutMs: limits.timeoutMs, maxApiCalls: limits.maxApiCalls,
         }, {
-            call: (name, args) => withRunStop(CARRIES_RUN_STOP.has(name) ? signal : undefined, () => hostFns[name]!(...args)),
+            call: (name, args, taken) => withRunStop(CARRIES_RUN_STOP.has(name) ? signal : undefined,
+                () => (name === '__fetch' ? fetchForGuest(args[0]!, args[1]!, taken) : hostFns[name]!(...args))),
             log: (level, line, data) => ctx.log[level](line, data),
             finished: () => teardown.abort(),
             overrun: () => overrun.abort(),
@@ -397,14 +408,40 @@ export async function executeExtensionAction(
 
 /** A host function: string arguments in, a JSON-serializable answer out. */
 type HostFn = (...args: string[]) => Promise<unknown>;
+/** ctx.fetch for the guest. `taken` resolves when the sandbox has the answer (host-bounds.ts withFetchGate). */
+type HostFetch = (url: string, optsJson: string, taken?: Promise<void>) => Promise<unknown>;
+
+function hostFetch(ctx: ExtensionCtx, limits: ExtensionLimits, teardown: AbortSignal, signal: AbortSignal): HostFetch {
+    return async (url, optsJson, taken) => {
+        const opts = JSON.parse(optsJson || '{}') as {
+            method?: string; headers?: Record<string, string>; body?: string; responseType?: 'text' | 'base64';
+        };
+        // ctx.fetch, not a second copy of it. This bridge used to call safeFetch itself and
+        // decode the body itself, which made buildExtensionCtx's fetch dead code and the two
+        // drifted where you would expect: the copy here threw on a charset it could not name
+        // (where the builder falls back with a warning), never honoured `strictCharset`, and
+        // could never have resolved a {{secret:NAME}} placeholder — the vault would have had
+        // to be implemented twice, once for a road nothing calls.
+        //
+        // The host argument is what the copy existed for: the run's own deadline
+        // (min(timeout_ms, 30s), which the manifest documents as BOTH ceilings) and the
+        // teardown signal, so a fetch cannot outlive the VM that started it. The guest
+        // cannot supply it — the bridge crosses JSON, and a signal does not.
+        // The caller's own signal joins them when it has one (System 2 plan V6).
+        return ctx.fetch(url, opts, {
+            signal: AbortSignal.any([
+                teardown, AbortSignal.timeout(Math.min(limits.timeoutMs, 30_000)), signal,
+            ]),
+            ...(taken ? { taken } : {}),
+        });
+    };
+}
 
 /**
  * Every host function of one run, by the name the bridge gives it in the guest; null when this run
  * does not have the capability. They run in the node's thread (sandbox-thread.ts).
  */
-function hostFunctions(
-    ctx: ExtensionCtx, limits: ExtensionLimits, teardown: AbortSignal, signal: AbortSignal,
-): Record<string, HostFn | null> {
+function hostFunctions(ctx: ExtensionCtx, fetchForGuest: HostFetch): Record<string, HostFn | null> {
     const table: Record<string, HostFn | null> = {};
     const host = (name: string, fn: HostFn | null): void => { table[name] = fn; };
 
@@ -439,29 +476,7 @@ function hostFunctions(
         async (namespace, key) => ctx.memory.getPublic(namespace, key));
 
     // ── Fetch API ─────────────────────────────────────────
-    host('__fetch',
-        async (url, optsJson) => {
-            const opts = JSON.parse(optsJson || '{}') as {
-                method?: string; headers?: Record<string, string>; body?: string; responseType?: 'text' | 'base64';
-            };
-            // ctx.fetch, not a second copy of it. This bridge used to call safeFetch itself and
-            // decode the body itself, which made buildExtensionCtx's fetch dead code and the two
-            // drifted where you would expect: the copy here threw on a charset it could not name
-            // (where the builder falls back with a warning), never honoured `strictCharset`, and
-            // could never have resolved a {{secret:NAME}} placeholder — the vault would have had
-            // to be implemented twice, once for a road nothing calls.
-            //
-            // The host argument is what the copy existed for: the run's own deadline
-            // (min(timeout_ms, 30s), which the manifest documents as BOTH ceilings) and the
-            // teardown signal, so a fetch cannot outlive the VM that started it. The guest
-            // cannot supply it — the bridge crosses JSON, and a signal does not.
-            // The caller's own signal joins them when it has one (System 2 plan V6).
-            return ctx.fetch(url, opts, {
-                signal: AbortSignal.any([
-                    teardown, AbortSignal.timeout(Math.min(limits.timeoutMs, 30_000)), signal,
-                ]),
-            });
-        });
+    host('__fetch', async (url, optsJson) => fetchForGuest(url, optsJson));
 
     // ── Files API ─────────────────────────────────────────
     // A capability that works on bytes takes a REFERENCE and answers with one. Both sides are

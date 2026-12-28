@@ -15,6 +15,7 @@
  * @structure KEEP_MAX_BYTES · setStringGlobal · callHost(name, args) · runGuest(job) · the message handler
  * @usage new Worker(new URL('./sandbox-thread-entry.js', import.meta.url))
  * @version-history
+ *   2026-12-28 — Each answer is acknowledged to the node (`took`; internal/answer-gate.ts).
  *   2026-12-22 — Initial: the engine part of runtime.ts, moved into a thread of its own.
  */
 import { parentPort } from 'node:worker_threads';
@@ -130,6 +131,8 @@ async function runGuest(job: SandboxJob, after: { reusable: boolean }): Promise<
 port.on('message', (m: ToThread) => {
     if (m.t === 'ping') { post({ t: 'pong' }); return; }
     if (m.t === 'answer') {
+        // Said first: the node holds the answer, and the places of the calls behind it, until it is told.
+        post({ t: 'took', id: m.id });
         const call = pending.get(m.id);
         pending.delete(m.id);
         if (m.json !== undefined) call?.resolve(m.json); else call?.reject(new Error(m.error ?? 'the host call failed'));
