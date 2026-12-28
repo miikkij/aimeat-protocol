@@ -1,6 +1,6 @@
 {
   "productName": "AIMEAT Personal Node",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "identifier": "com.overscale.aimeat-desktop",
   "build": {
     "frontendDist": "../src"
