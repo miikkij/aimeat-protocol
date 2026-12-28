@@ -10,6 +10,8 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-28 — An app that only its owner's closed account hides is named and listed for the organism it
+ *     is opened to (closedAppOf, keptForMembers; security review portion 85, C-4).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-27 — findClosedApps names a closed account's name without an app row too (consumer accounts phase 5).
  *   2026-12-27 — An app of a closed account, or one a moderator decided against, reads as operator-hidden
@@ -84,7 +86,7 @@ import type { App, AppDraft, AppFork } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, lockAppWrites } from '../helpers.js';
 import { storedAppManifest } from '../../../app-manifest-shape.js';
-import { appWithheld } from '../../../withheld-state.js';
+import { appKeptFor, appWithheld, closedAppOf } from '../../../withheld-state.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -224,7 +226,9 @@ async function finishAppListing<T extends AppSummaryRecord>(
   // (includeCommunity) lets it through as well.
   if (!opts?.ownerGaii && !opts?.adminView) {
     apps = apps.filter(a => !a.parked || (opts?.viewerGhii && (a.ownerGaii === opts.viewerGhii || (opts.includeCommunity && a.community))));
-    apps = apps.filter(a => !a.operatorHidden || (opts?.viewerGhii && a.ownerGaii === opts.viewerGhii));
+    // `withheld` says that the row stores no hide of an operator, so its owner's closed account is the only one.
+    const keptForReader = (a: T): boolean => opts?.keptForMembers === true && a.withheld === true && appKeptFor(a) !== undefined;
+    apps = apps.filter(a => !a.operatorHidden || keptForReader(a) || (opts?.viewerGhii && a.ownerGaii === opts.viewerGhii));
     apps = apps.filter(a => !ownerOnlyLeftOut(a, opts));
     // An app opened to signed-in people or to one organism is listed to the readers that audience admits.
     if (opts?.audience) apps = apps.filter(a => appListedTo(a, opts.audience));
@@ -529,7 +533,7 @@ export const appMethods = {
         .where(eb => eb.or(chunk.map(p => eb.and([eb('a.ownerName', '=', p.ownerName), eb('a.filename', '=', p.filename)]))))
         .where(sql<boolean>`a."versionNumber" = (SELECT MAX(b."versionNumber") FROM "App" b WHERE b."ownerName" = a."ownerName" AND b."filename" = a."filename")`)
         .execute();
-      out.push(...rows.map(r => ({ ownerName: r.ownerName, filename: r.filename, operatorHidden: r.operatorHidden === true || appWithheld(r.ownerName, r.filename), ownerOnly: r.access === 'owner' }))
+      out.push(...rows.map(r => closedAppOf({ ownerName: r.ownerName, filename: r.filename, hidden: r.operatorHidden === true, access: r.access }))
         .filter(a => a.operatorHidden || a.ownerOnly));
       // A name with no app here (a tool manifest, a draft) is closed with its owner's account too.
       out.push(...withheld.filter(p => !rows.some(r => r.ownerName === p.ownerName && r.filename === p.filename))

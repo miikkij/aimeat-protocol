@@ -20,12 +20,18 @@
  *
  *   A REPLY FOLLOWS ITS POST. The reply list and the read of one reply ask the same of the post above
  *   as a read of that post asks: gone, hidden or kept from this reader there means the same here
- *   (security review portion 32, F-353e343968, F-9b0e5ccff8). createBoardReply asks it too.
+ *   (security review portion 32, F-353e343968, F-9b0e5ccff8). createBoardReply asks it too. One case is
+ *   read all the same: a person's own reply under a withheld post, for that person alone, with the post
+ *   above named as removed (`parentRemoved`; Jouni, 2026-12-28).
+ *
+ *   A CLOSED ACCOUNT'S BOARD is read by the accounts that wrote on it (author-keeps.ts).
  * @structure POSTS_PAGE · REPLIES_PAGE · boardPostsPage · boardPostForReader · boardRepliesPage · postForReader
  * @usage
  *   const page = await boardPostsPage({ storage, config }, { reader, viewer, auth: req.auth }, boardId, { category, cursor, limit });
  *   if ('missing' in page) …; if ('refusal' in page) refuse(page.refusal);
  * @version-history
+ *   2026-12-28 — An account that wrote on a closed account's public board reads it, and a person reads their
+ *     own reply under a withheld post (security review portion 85, B-3 and C-8).
  *   2026-12-27 — A withheld post answers as missing (consumer accounts phase 5).
  *   2026-12-25 — A closed board and a missing one are one answer to a caller with no relation to the
  *     board (known-to.ts), and one 401 to a signed-out one (consumer accounts phase 1, row 7).
@@ -42,6 +48,8 @@ import { readerFor } from '../classification/reader.js';
 import { boardReadRefusal, classifiedBoardPosts, type BoardReadRefusal } from './read-access.js';
 import { hiddenBoardPostIds, maySeeHiddenPost, postWithheld, withoutHiddenPosts } from './moderation.js';
 import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
+import { boardsKeptFor } from './author-keeps.js';
+import { isSameOwner } from '../../utils/gaii.js';
 import type { BoardSessionAuth } from './keeper.js';
 import { knowsBoard } from './known-to.js';
 
@@ -90,6 +98,7 @@ async function readableBoard(deps: Deps, who: BoardPostsCaller, boardId: string)
     // Signed out, a closed board and a missing one both ask for a sign-in; signed in, a board the
     // caller has no relation to answers as a missing one (known-to.ts).
     if (!who.reader && !(board && isOpenBoard(board))) return { refusal: SIGN_IN };
+    if (board && (await boardsKeptFor(deps.storage, [board], who.reader)).has(board.id)) return { board };
     if (!board || !(await knowsBoard(deps, board, { gaii: who.reader, auth: who.auth }, { denied: true }))) return { missing: true };
     const refusal = await boardReadRefusal(deps, who.reader, board, who.auth)
         ?? (isOpenBoard(board) ? null : await closedBoardScopeRefusal(deps, who.auth));
@@ -129,11 +138,12 @@ const TOO_DEEP: BoardReadRefusal = {
 /**
  * One post of a board the caller was admitted to, with the posts above it asked first: `missing` when it
  * or one above it is gone, withheld (moderation.ts) or kept from this reader, HIDDEN when flags have hidden one of them, and
- * THREAD_DEPTH when it has THREAD_DEPTH_MAX posts above it.
+ * THREAD_DEPTH when it has THREAD_DEPTH_MAX posts above it. With `ownReplyOf`, an account's own reply is
+ * read although a post above it is withheld, and `parentRemoved` says so.
  */
 export async function postForReader(
-    deps: Deps, who: Pick<BoardPostsCaller, 'viewer' | 'auth'>, board: BoardRecord, postId: string,
-): Promise<{ missing: true } | { refusal: BoardReadRefusal } | { post: BoardPostRecord }> {
+    deps: Deps, who: Pick<BoardPostsCaller, 'viewer' | 'auth'>, board: BoardRecord, postId: string, opts: { ownReplyOf?: string } = {},
+): Promise<{ missing: true } | { refusal: BoardReadRefusal } | { post: BoardPostRecord; parentRemoved?: true }> {
     const thread: BoardPostRecord[] = [];
     for (let id: string | undefined = postId; id; id = thread[thread.length - 1].replyTo) {
         if (thread.length === THREAD_DEPTH_MAX) return { refusal: TOO_DEEP };
@@ -147,29 +157,39 @@ export async function postForReader(
     // A post flags have hidden is refused to everyone but its author and the board's keeper, who are the
     // two who can appeal or remove it.
     const asked = thread.filter(p => !maySeeHiddenPost(p, board, who.viewer));
-    if (asked.some(p => postWithheld(p, board))) return { missing: true };
-    if ((await hiddenBoardPostIds(deps, asked.map(p => p.id))).size) return { refusal: HIDDEN };
-    return { post: thread[0] };
+    const withheld = asked.filter(p => postWithheld(p, board));
+    const own = !!opts.ownReplyOf && isSameOwner(thread[0].authorGaii, opts.ownReplyOf) && !withheld.includes(thread[0]);
+    if (withheld.length && !own) return { missing: true };
+    if ((await hiddenBoardPostIds(deps, asked.filter(p => !withheld.includes(p)).map(p => p.id))).size) return { refusal: HIDDEN };
+    return { post: thread[0], ...(withheld.length ? { parentRemoved: true as const } : {}) };
 }
 
-/** One post, or why not: `missing` says whether the board or the post is not there. */
+/**
+ * One post, or why not: `missing` says whether the board or the post is not there. `parentRemoved` stands
+ * on the caller's own reply to a withheld post.
+ */
 export async function boardPostForReader(
     deps: Deps, who: BoardPostsCaller, boardId: string, postId: string,
-): Promise<{ missing: 'board' | 'post' } | { refusal: BoardReadRefusal } | { board: BoardRecord; post: BoardPostRecord }> {
+): Promise<{ missing: 'board' | 'post' } | { refusal: BoardReadRefusal } | { board: BoardRecord; post: BoardPostRecord; parentRemoved?: true }> {
     const open = await readableBoard(deps, who, boardId);
     if ('missing' in open) return { missing: 'board' };
     if ('refusal' in open) return open;
-    const found = await postForReader(deps, who, open.board, postId);
+    const found = await postForReader(deps, who, open.board, postId, who.reader ? { ownReplyOf: who.reader } : {});
     if ('missing' in found) return { missing: 'post' };
-    return 'refusal' in found ? found : { board: open.board, post: found.post };
+    return 'refusal' in found ? found : { board: open.board, ...found };
 }
 
-/** One page of the replies under a post, oldest first. `cursor` is there when more replies follow. */
+/**
+ * One page of the replies under a post, oldest first. `cursor` is there when more replies follow. For the
+ * caller's own reply to a withheld post it answers that reply as `ownReply` and no replies: the thread
+ * stays closed, and this is the read of one post that the MCP and the CLI have.
+ */
 export async function boardRepliesPage(
     deps: Deps, who: BoardPostsCaller, boardId: string, postId: string, query: { cursor?: string; limit?: unknown },
-): Promise<{ missing: 'board' | 'post' } | { refusal: BoardReadRefusal } | { board: BoardRecord; replies: BoardPostRecord[]; cursor?: string }> {
+): Promise<{ missing: 'board' | 'post' } | { refusal: BoardReadRefusal } | { board: BoardRecord; replies: BoardPostRecord[]; cursor?: string; ownReply?: BoardPostRecord }> {
     const parent = await boardPostForReader(deps, who, boardId, postId);
     if (!('post' in parent)) return parent;
+    if (parent.parentRemoved) return { board: parent.board, replies: [], ownReply: parent.post };
     const limit = pageLimit(query.limit, REPLIES_PAGE);
     // One row more than the page says whether another page follows.
     const rows = await deps.storage.listReplies(boardId, postId, { ...(query.cursor ? { cursor: query.cursor } : {}), limit: limit + 1 });

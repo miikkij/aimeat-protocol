@@ -18,6 +18,8 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-28 — POST .../open answers a member of the organism an app of a closed account is opened to
+ *     (security review portion 85, C-4).
  *   2026-12-28 — POST .../open answers a licence holder of a closed account's app with its address and a grant
  *     (security review portion 85, B-8).
  *   2026-12-27 — With moderation.hide_closed_content the screenshot of a hidden app takes only a grant minted while it is hidden, and a buyer's licence
@@ -59,7 +61,7 @@ import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { answerAccessRequest, answerAccessRequestState, type AccessRequestTarget } from '../access-request.js';
 import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from '../../services/app-access/access.js';
-import { hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app-access/read-gate.js';
+import { hiddenFromMember, hiddenFromReader, signInGateOf, signInRefusalOf, type AppReader } from '../../services/app-access/read-gate.js';
 import { knowsApp } from '../../services/app-rights/stranger-gate.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { isNodeAccount } from '../../services/audience.js';
@@ -205,9 +207,10 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
     // A hidden app answers like a missing one, and a person the app's audience does not admit gets its
     // 403, both asked of the apex read's own gates (services/app-access/read-gate.ts). The caller holds no
     // opening grant here: this route is where one is made. The app of a closed account opens for a person who
-    // holds a licence for it, as on the apex read (services/app/bought-app.ts).
+    // holds a licence for it (services/app/bought-app.ts) and for a member of the organism it is opened to, as
+    // on the apex read.
     const reader = appReaderOf(req, canonicalOwner, operatorReads);
-    if (await hiddenFromReader(app, app.ownerName, reader)
+    if (await hiddenFromMember(storage, app, app.ownerName, reader)
       && !(await mayReadBoughtApp(storage, config.nodeId, app, req.auth, app.versionNumber))) { notFound(); return; }
     const gate = await signInGateOf(storage, config, app, app, reader);
     if (gate) {

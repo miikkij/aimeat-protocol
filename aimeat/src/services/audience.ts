@@ -28,6 +28,8 @@
  *   const a = parseAudience(app.access);          // { level: 'organism', organismId } | ...
  *   if (!(await audienceAllows(storage, a, req.auth))) → refuse
  * @version-history
+ *   2026-12-28 — isOrganismMember asks only for the two storage reads it uses, so the gates of an app can
+ *     call it (security review portion 85, C-4).
  *   v1.1.0 — 2026-11-01 — isNodeAccount refuses an outside party's reader (`party` set): members and
  *     organism:<id> never admit a party (plan doc-mvwxcas3dom3, D2.8).
  *   v1.0.3 — 2026-10-24 — Header only: the memory 'members' check did admit a visitor; corrected
@@ -91,7 +93,7 @@ export function isNodeAccount(auth: AudienceAuth | null | undefined): boolean {
  * agent the organism admits. False for an organism that does not exist.
  */
 export async function isOrganismMember(
-  storage: Storage, organismId: string, auth: AudienceAuth | null | undefined,
+  storage: Pick<Storage, 'getOrganism' | 'getMembership'>, organismId: string, auth: AudienceAuth | null | undefined,
   known?: OrganismRecord | null,
 ): Promise<boolean> {
   if (!isNodeAccount(auth)) return false;

@@ -8,6 +8,8 @@
  * @structure SUMMARY_COLUMNS (every AppRecord column except `data`) · runAppListing(self, selectClause, opts, deserialize)
  * @usage import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
  * @version-history
+ *   2026-12-28 — keptForMembers: the apps a closed account opened to one organism, for its members
+ *     (security review portion 85, C-4).
  *   2026-12-27 — A public listing leaves out the apps of a closed account and those a moderator decided
  *     against (../../../withheld-state.ts; consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens is left out for everybody else (ownerOnlyLeftOut).
@@ -31,9 +33,11 @@ import { withheldApps } from '../../../withheld-state.js';
 
 /** The rows of no closed account and with no decision against them, as two JSON lists (withheldParams). */
 const NOT_WITHHELD = `a.ownerName NOT IN (SELECT value FROM json_each(?)) AND a.ownerName || '/' || a.filename NOT IN (SELECT value FROM json_each(?))`;
-const withheldParams = (): [string, string] => {
+/** For the members of the organism `access` names, a closed account hides nothing it opened to them (withheld-state.ts appKeptFor). */
+const withheldParams = (opts: AppListOptions | undefined): [string, string] => {
   const { owners, apps } = withheldApps();
-  return [JSON.stringify(owners), JSON.stringify(apps)];
+  const kept = opts?.keptForMembers === true && opts.access?.startsWith('organism:') === true;
+  return [JSON.stringify(kept ? [] : owners), JSON.stringify(apps)];
 };
 
 /**
@@ -110,11 +114,11 @@ export async function runAppListing<T extends { manifest: AppManifest }>(
         : `(a.parked = 0 OR a.ownerGaii = ?)`);
       params.push(opts.viewerGhii);
       conditions.push(`((a.operatorHidden = 0 AND ${NOT_WITHHELD}) OR a.ownerGaii = ?)`);
-      params.push(...withheldParams(), opts.viewerGhii);
+      params.push(...withheldParams(opts), opts.viewerGhii);
     } else {
       conditions.push(`a.parked = 0`);
       conditions.push(`a.operatorHidden = 0`, NOT_WITHHELD);
-      params.push(...withheldParams());
+      params.push(...withheldParams(opts));
     }
     // An app only its owner opens is nobody else's listing, whatever its listing setting says and
     // whether or not the scan names an audience (the JS twin is ownerOnlyLeftOut).

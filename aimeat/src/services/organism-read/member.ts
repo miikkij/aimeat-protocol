@@ -15,6 +15,8 @@
  *   organismShownTo(storage, id, who) · organismRosterFor(storage, id, who, filter) · organismToJoin(storage, id, who)
  * @usage const gate = await organismMemberGate(storage, id, { sub: req.auth!.sub, owner: req.auth!.owner });
  * @version-history
+ *   2026-12-28 — organismRosterFor: outside the organism no row names a closed account as the one who invited
+ *     (security review portion 85, B-2).
  *   2026-12-27 — An organism of a closed account is there for its members only, and a closed member's row and
  *     name are left out for everybody outside it (place/withheld.ts, consumer accounts phase 5).
  *   2026-12-25 — organismToJoin: a private invite-only organism answers a person with no row in it as a
@@ -98,8 +100,9 @@ export async function organismRosterFor(
     const manages = !!who.owner && (isOrganismOwner(organism, who.owner) || organism.admins.includes(who.owner));
     const members = status === 'active' || manages || who.operatorInPerson ? listed : listed.filter(m => !!who.owner && m.ghii === who.owner);
     if (who.operatorInPerson || onRolls(organism, who.owner)) return { ok: true, organism, members };
-    // Outside the organism, a member whose account is closed is on no list and in no count.
-    return { ok: true, organism: organismAsSeenBy(organism, who.owner), members: members.filter(m => !ownerWithheld(m.ghii)) };
+    // Outside the organism, a member whose account is closed is on no list, in no count and named by no other row.
+    const shown = members.filter(m => !ownerWithheld(m.ghii)).map(m => (ownerWithheld(m.invitedBy) ? { ...m, invitedBy: undefined } : m));
+    return { ok: true, organism: organismAsSeenBy(organism, who.owner), members: shown };
 }
 
 /**

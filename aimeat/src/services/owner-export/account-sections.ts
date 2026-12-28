@@ -23,6 +23,9 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   2026-12-28 — The flags on the person's content leave out a report on a message they sent (security review
+ *     portion 85, A-8).
+ *   2026-12-28 — A membership somebody made by a direct add says `added_directly` (security review portion 85, D-1).
  *   2026-12-28 — An agent's `flags_against` is the view `flags_against_content` has (flagView), so a decision's
  *     reason and time are in both (security review portion 85, H-7).
  *   v1.5.2 — 2026-12-27 — `ghii_flags_filed` holds the reports of an identity of the person that has no entry
@@ -237,7 +240,8 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   for (const board of allBoards) postsByBoard.set(board.id, await storage.listPosts(board.id, { limit: 10000 }));
   const identities = [name, ...(ghii ? [ghii] : []), ...agentGaiis];
   const flagsFiled = await storage.listFlagsFiledBy(identities);
-  const flagsAgainst = await storage.listFlagsOnContentOf(identities);
+  // A message has one receiver, so a report on one would name its reporter to the sender (moderation/tell-owner.ts).
+  const flagsAgainst = (await storage.listFlagsOnContentOf(identities)).filter(f => f.targetType !== 'message');
 
   const agentEntry = async (agent: (typeof agents)[number]) => {
     const providerWork = await storage.listWorkByProvider(agent.gaii);
@@ -338,7 +342,7 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
     const seen = new Set(byGhii.map(m => m.organismId));
     for (const mem of [...byGhii, ...byName.filter(m => !seen.has(m.organismId))]) {
       const organism = await storage.getOrganism(mem.organismId);
-      memberships.push({ organism_id: mem.organismId, organism_name: organism?.name ?? null, role: mem.role, status: mem.status, joined_at: mem.joinedAt, invited_by: mem.invitedBy });
+      memberships.push({ organism_id: mem.organismId, organism_name: organism?.name ?? null, role: mem.role, status: mem.status, joined_at: mem.joinedAt, invited_by: mem.invitedBy, ...(mem.addedDirectly ? { added_directly: true } : {}) });
     }
   }
   yield ['organism_memberships', memberships];

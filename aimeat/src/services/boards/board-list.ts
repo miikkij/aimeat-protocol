@@ -10,10 +10,13 @@
  *   WHO. `gaii` is undefined for an unauthenticated caller or the shared anonymous principal (each
  *   surface works that out itself); such a caller sees public and system boards only. `auth` is the
  *   caller's session, which an organism board is decided on. An app or agent the person did not allow to
- *   read boards sees the open ones (read-scope.ts).
+ *   read boards sees the open ones (read-scope.ts). A closed account's public board is listed, without
+ *   that account's words, for an account that wrote on it (boards-read/author-keeps.ts).
  * @structure boardsVisibleTo(deps, who) → BoardRecord[]
  * @usage const boards = await boardsVisibleTo({ storage, config }, { gaii, auth: req.auth });
  * @version-history
+ *   2026-12-28 — An account that wrote on a closed account's public board finds it here (security review
+ *     portion 85, B-3).
  *   v1.1.0 — 2026-12-22 — The store selects the boards that can concern the caller, one organism is asked
  *     once for a listing, and a closed board asks social:read of an app or agent (security review
  *     portion 32: F-80bfd9c132, F-6e6b042596).
@@ -22,6 +25,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord } from '../../storage/interface.js';
+import { boardOfClosedAccount, boardsKeptFor } from '../boards-read/author-keeps.js';
 import { boardOrganismAudience } from '../boards-read/read-access.js';
 import { closedBoardScopeRefusal, isOpenBoard } from '../boards-read/read-scope.js';
 import type { BoardSessionAuth } from '../boards-read/keeper.js';
@@ -37,7 +41,11 @@ export async function boardsVisibleTo(
     const { storage } = deps;
     const gaii = who.gaii && !(await closedBoardScopeRefusal(deps, who.auth)) ? who.gaii : undefined;
     const boards = await storage.listBoards({ visibleTo: gaii ? { gaii } : {} });
-    if (!gaii) return boards.filter(isOpenBoard);
+    const kept = await boardsKeptFor(storage, boards, who.gaii);
+    /** The boards that `may` admits, and the ones the caller's own posts keep open to it. */
+    const answer = (may: (b: BoardRecord, i: number) => boolean): BoardRecord[] =>
+        boards.flatMap((b, i) => may(b, i) ? [b] : kept.has(b.id) ? [boardOfClosedAccount(b)] : []);
+    if (!gaii) return answer(isOpenBoard);
     // Several boards of one organism ask one membership question.
     const memberships = new Map<string, Promise<boolean>>();
     const seen = await Promise.all(boards.map(b => {
@@ -47,5 +55,5 @@ export async function boardsVisibleTo(
         memberships.set(b.visibility, known);
         return known;
     }));
-    return boards.filter((_, i) => seen[i]);
+    return answer((_, i) => seen[i]);
 }

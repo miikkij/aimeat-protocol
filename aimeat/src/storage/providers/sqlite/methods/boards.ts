@@ -8,6 +8,7 @@
  * @structure boardMethods
  * @usage Object.assign(SqliteStorage.prototype, boardMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — boardsWithPostsOf (security review portion 85, B-3).
  *   v1.1.2 — 2026-12-25 — createBoardSubscription replaces the identity's subscription on the board, as the
  *     PostgreSQL twin does (security review portion 61b, F-7cc6533253).
  *   v1.1.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
@@ -76,6 +77,17 @@ export const boardMethods = {
     const suffix = `#${ownerGhii}`;
     const row = this.db.prepare('SELECT COUNT(*) AS n FROM boards WHERE ownerGaii = ? OR substr(ownerGaii, -length(?)) = ?').get(ownerGhii, suffix, suffix) as { n: number };
     return Number(row.n);
+  },
+
+  async boardsWithPostsOf(this: SqliteStorage, ownerGhii: string, boardIds: readonly string[]): Promise<string[]> {
+    if (!boardIds.length) return [];
+    const suffix = `#${ownerGhii}`;
+    const rows = this.db.prepare(
+      `SELECT asked.value AS id FROM (SELECT DISTINCT value FROM json_each(?)) asked WHERE EXISTS (
+         SELECT 1 FROM board_posts p WHERE p.boardId = asked.value AND (p.authorGaii = ? OR substr(p.authorGaii, -length(?)) = ?)
+            AND (p.ttlExpiresAt IS NULL OR p.ttlExpiresAt > ?))`,
+    ).all(JSON.stringify(boardIds), ownerGhii, suffix, suffix, new Date().toISOString()) as { id: string }[];
+    return rows.map(r => r.id);
   },
 
   async updateBoardVisibility(this: SqliteStorage, id: string, visibility: string | undefined, federate?: boolean, onlyFrom?: string): Promise<BoardRecord | null> {

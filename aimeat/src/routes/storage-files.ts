@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-28 -- GET /v1/pub gives a closed account's file that an organism shows to the members who may
+ *     read the place (security review portion 85, B-4).
  *   2026-12-27 -- GET /v1/pub answers a closed account's public and members files, and a decided app's
  *     pictures, as missing; a share, a consent and a contract still open them (consumer accounts phase 5).
  *   2026-12-25 -- `ext/<name>/...` read from a published app is the file of the extension the app means
@@ -220,7 +222,7 @@ import { requireAuth, requireExternalPrincipal, requireScope, optionalAuth } fro
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { fileOpenRedirect } from '../middleware/file-open-redirect.js';
-import { authorizeRead } from '../services/access-guard.js';
+import { authorizeRead, PLACE_KEEPS } from '../services/access-guard.js';
 import { decodeStrictBase64 } from '../utils/base64.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
@@ -256,7 +258,7 @@ import { storageFilesListRouter, storePlaceOf } from './storage-files-list.js';
 import { storageDeleteRouter } from './storage-files-delete.js';
 import { partyPubReader } from './pub-party-read.js';
 import { riskForRead, fileRiskItem, heldFromReader } from '../services/content/risk-read.js';
-import { fileDecided, readTierOf } from '../services/stored-files/withheld-file.js';
+import { fileDecided, guardTierOf, readTierOf } from '../services/stored-files/withheld-file.js';
 
 export function storageFilesRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -755,7 +757,8 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
 
         // Consent layer off → preserve the legacy existence-hiding behavior. An 'organism:<id>' file is
         // decided by membership, not consent, so it goes on to the guard either way.
-        if (!config.consentEnabled && !viaMailbox && !isOrganismVisibilityWord(file.visibility)) { absent(); return; }
+        // So does a closed account's file, for the members of an organism that shows it (below).
+        if (!config.consentEnabled && !viaMailbox && !withheld && !isOrganismVisibilityWord(file.visibility)) { absent(); return; }
 
         // Same access decision + audit as memory, threading file.groupId (visibility:'group'),
         // file.workspaceRef + the accessor's sub/owner (visibility:'workspace' → canReadWorkspace).
@@ -775,7 +778,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             ownerGaii: gaii,
             accessorGaii,
             resourceKey: `storage:${key}`,
-            visibility: tier,
+            visibility: withheld ? guardTierOf(gaii, key, file.visibility, account) : tier,
             ...(withheld ? { noAudit: true } : {}),
             groupId: file.groupId,
             workspaceRef: file.workspaceRef,
@@ -790,11 +793,15 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // and 404 for one that does not told a stranger which files an account holds
         // (f-2026-11-26-public-memory-read-private-record-existence). The guard's audit row keeps the reason.
         if (!result.allowed) { absent(); return; }
+        const placeKeeps = result.reason === PLACE_KEEPS;
+        // Without the consent layer nothing else opens a closed account's file.
+        if (withheld && !placeKeeps && !viaMailbox && !config.consentEnabled) { absent(); return; }
         // A signed-in caller the guard admits, that is not the account holder in person, reads a file
         // that is not public only with storage:read, the word GET /v1/storage/{key} asks. An app grant
         // resolves to its owner's GHII, so authorizeRead answers `owner` for it, and an app granted one
-        // unrelated word read the owner's private files by key here (QA audit S3-03).
-        if (!isAnonymous && !callerOf(req, config.nodeId, storage).has('storage:read')) {
+        // unrelated word read the owner's private files by key here (QA audit S3-03). A public file that
+        // an organism keeps for its members asks no word, as before its account closed.
+        if (!isAnonymous && !(placeKeeps && file.visibility === 'public') && !callerOf(req, config.nodeId, storage).has('storage:read')) {
             denyScope403(req, res, ['storage:read'],
                 'Reading a file that is not public needs the "storage:read" scope. Ask the owner to grant it, or read only public files.');
             return;

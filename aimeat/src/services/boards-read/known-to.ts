@@ -13,6 +13,9 @@
  *   known caller meets the board's own refusals as before: the keeper's agent without a permission
  *   still reads which one it needs, and a reader whose board was narrowed still reads that.
  *
+ *   An account that wrote on the public board of a closed account goes on reading it: author-keeps.ts
+ *   answers that before this question, and only for a read (posts-page.ts).
+ *
  *   THE DENIAL ROW. A refused read of a board writes the consent-denial row its keeper can ask about
  *   (read-access.ts boardReadRefusal). A stranger no longer reaches that refusal, so a caller that is
  *   about to read or post passes `denied: true` and the row is written here. It goes to a buffer, so
@@ -22,6 +25,8 @@
  *   const board = await storage.getBoard(id);
  *   if (!board || !(await knowsBoard(deps, board, who))) return notFound();
  * @version-history
+ *   2026-12-28 — The header names the read author-keeps.ts admits before this one (security review
+ *     portion 85, B-3).
  *   2026-12-27 — A public board of a closed account the node withholds needs a relation too (consumer
  *     accounts phase 5).
  *   2026-12-25 — Initial (consumer accounts phase 1, row 7).

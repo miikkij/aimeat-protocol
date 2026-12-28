@@ -29,6 +29,8 @@
  * @structure appendSpaceRows · listSpaceRows · deleteSpaceRow · rowView
  * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
  * @version-history
+ *   2026-12-28 — A change in the rows of an app of a closed account is told to the members of the organism that
+ *     keeps it (security review portion 85, C-4).
  *   2026-12-26 — A removal refused to a stranger of an app kept from strangers answers as a missing app.
  *   v1.1.1 — 2026-12-25 — A new row gets its creation time and a time-ordered id at the write, so a space
  *     that drops its oldest rows never drops the row it just stored for one of the same millisecond.
@@ -46,6 +48,7 @@ import type { AppRowRecord } from '../../storage/types/app-rows.js';
 import { spaceRefusalFor } from './access.js';
 import { decideAppRows, type AppRowsAsk } from './internal/rows-access.js';
 import type { AppRowSpaceDecl } from '../data-map-record/app-space-rows.js';
+import { audienceWhileClosed } from '../data-map-record/app-space-parts.js';
 import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../place/row-space.js';
 import { checkRowBodies } from '../workspace-rows/row-schema.js';
 import { appSpaceUsage, checkAppSpaceQuota } from '../quota/app-space.js';
@@ -284,7 +287,7 @@ export async function appendSpaceRows(
     }
   }
   if (!out.ok) return out;
-  if (out.written) emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);
+  if (out.written) emitAppSpaceChange(app.appId, decl.name, side, audienceWhileClosed(decl.audience, d));
   return {
     ok: true, side, space: decl.name, written: out.written, kept: out.kept, row_ids: batch.map(r => r.rowId), dropped: out.dropped,
   };
@@ -336,6 +339,6 @@ export async function deleteSpaceRow(
   if (!own && !d.builder && !d.operator) return refused(refusal(403, 'ROW_NOT_YOURS', 'A row is removed by the person who wrote it, the app\'s builders or the operator.'));
   if (!own && !d.builder && d.operator) await recordSpaceOperatorRemove(deps.storage, app, ask.caller.principal, { side, space: decl.name, row_id: row.rowId });
   await deps.storage.deleteAppRow(app.appId, side, decl.name, row.rowId);
-  emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);
+  emitAppSpaceChange(app.appId, decl.name, side, audienceWhileClosed(decl.audience, d));
   return { ok: true, side, space: decl.name, row_id: row.rowId, removed: true };
 }

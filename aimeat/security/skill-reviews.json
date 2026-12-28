@@ -124,7 +124,7 @@
       "digest": "sha256:9fb2d9e67ff7eb3bf21865e3"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/situation/journey-state.ts",
@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:214a03312acf2200c4be3409"
+      "digest": "sha256:cf069e76b697c2f2ac7e5c4e"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-28",
@@ -326,7 +326,7 @@
       "digest": "sha256:a4d5eda255802310347e114a"
     },
     "node:aimeat-app-space": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/app-space/adopt.ts",
         "aimeat/src/services/app-space/internal/adopt-sources.ts",
@@ -335,7 +335,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:b60ad49755a5dc7c98fe0663"
+      "digest": "sha256:61cef94a75c94038c2e842ef"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-25",
@@ -567,7 +567,7 @@
       "digest": "sha256:6b634dda5377d845781a50b7"
     },
     "node:aimeat-html-page": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/page/html-page.ts",
         "aimeat/src/services/page/frame.ts",
@@ -575,7 +575,7 @@
         "aimeat/src/services/workspace/operations/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:a3000a24916a6846529f38df",
+      "digest": "sha256:4a2b18eb71f7e9dbf6bcf90d",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -1211,7 +1211,7 @@
       "aimeat/src/services/page/frame.ts": "055736ba13429209",
       "aimeat/src/services/workspace/share.ts": "2a5629d8e491919d",
       "aimeat/src/services/workspace/operations/opened.ts": "2ba6b23839b64312",
-      "aimeat/src/routes/page-host.ts": "66fc041d20b54a1c"
+      "aimeat/src/routes/page-host.ts": "aa586d7e0fe8ded0"
     },
     "node:agent-avatar": {
       "aimeat/src/services/agent/avatar.ts": "39ca3a019de0fa21",
@@ -1306,7 +1306,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/services/situation/journey-state.ts": "524b2e2fb0d987fc",
       "aimeat/src/services/ai-standing/view.ts": "ef3df22a33993c33",
-      "aimeat/src/services/app/organism-wall.ts": "b9c52b72cd81263f",
+      "aimeat/src/services/app/organism-wall.ts": "a34f140e02596162",
       "aimeat/public/views/goal-start.js": "9597d1a39886c391"
     },
     "node:aimeat-game-sounds": {
@@ -1365,7 +1365,7 @@
     "node:aimeat-app-space": {
       "aimeat/src/services/app-space/adopt.ts": "b53e952e52b37261",
       "aimeat/src/services/app-space/internal/adopt-sources.ts": "88f1504dc9a50246",
-      "aimeat/src/services/app-space/access.ts": "5122386d9df671d8",
+      "aimeat/src/services/app-space/access.ts": "5313cc0741e9ee91",
       "aimeat/src/services/quota/app-space.ts": "4604732c314aaf8c",
       "aimeat/src/tool-catalog/definitions/app-space.ts": "eba753dc90308a4d",
       "aimeat/src/static/sdk-libs/app-space/index.js": "7594da7cbec01d80"

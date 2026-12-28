@@ -12,14 +12,17 @@
  *   It is a leaf below storage because both layers ask it: the app rows of both providers read as
  *   operator-hidden while their owner's account is closed (every surface of an app obeys that mark
  *   already), and the services ask it for every other kind of content.
- * @structure setWithheldState · withheldReading · closedContentHidden · extensionMemoryWithheld · ownerNameClosed · targetWithheld · appWithheld · withheldApps ·
+ * @structure setWithheldState · withheldReading · closedContentHidden · extensionMemoryWithheld · ownerNameClosed · targetWithheld · appWithheld · appKeptFor · closedAppOf · withheldApps ·
  *   withheldForSql · withheldCapabilitySources · capabilitySourceWithheld
  * @usage if (appWithheld(row.ownerName, row.filename)) record.operatorHidden = true;
  * @version-history
+ *   v1.2.0 — 2026-12-28 — appKeptFor: an app opened to one organism stays its members' when its owner's
+ *     account closes (security review portion 85, C-4).
  *   v1.1.0 — 2026-12-28 — withheldReading(): a list made of the sets is kept until they are replaced
  *     (security review portion 85, B-7).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, rows 1 and 2).
  */
+import type { ClosedApp } from './types/app-gates.js';
 import { currentNodeId } from '../utils/gaii.js';
 
 // process-local: a copy each process reads again every few seconds (services/moderation/withheld.ts).
@@ -118,4 +121,22 @@ export function targetWithheld(targetType: string, targetId: string): boolean {
 /** Is this app kept from everyone but its owner and an operator, by either of the two? */
 export function appWithheld(ownerName: string, filename: string): boolean {
   return closedOwners.has(ownerName) || decided.has(keyOf('app', `${ownerName}/${filename}`));
+}
+
+/**
+ * The organism whose active members keep an app that only its owner's closed account hides
+ * (`organism:<id>`, the row's `access`), or undefined: content shared in an organism stays with it, as its
+ * records do. An app a moderator decided against is kept for nobody; whether an operator hid the row is
+ * the caller's to say, because that is stored on the row (Jouni, 2026-12-28).
+ */
+export function appKeptFor(app: { ownerName: string; filename: string; access?: string | null }): string | undefined {
+  return closedOwners.has(app.ownerName) && !targetWithheld('app', `${app.ownerName}/${app.filename}`) && app.access?.startsWith('organism:')
+    ? app.access : undefined;
+}
+
+/** One app row as findClosedApps answers it, for both providers: `hidden` is the operator's hide stored on the row. */
+export function closedAppOf(row: { ownerName: string; filename: string; hidden: boolean; access: string | null }): ClosedApp {
+  const { ownerName, filename, hidden, access } = row;
+  const keptFor = hidden ? undefined : appKeptFor(row);
+  return { ownerName, filename, operatorHidden: hidden || appWithheld(ownerName, filename), ownerOnly: access === 'owner', ...(keptFor ? { keptFor } : {}) };
 }

@@ -27,6 +27,8 @@
  *   const h = await fileHandleFor(storage, config, `${ownerGhii}/${key}`, { gaii: agentGaii });
  *   if (h.access !== 'granted') return refuse(h.reason);
  * @version-history
+ *   v1.6.1 — 2026-12-28 — A closed account's file that an organism shows resolves for its members
+ *     (security review portion 85, B-4).
  *   v1.6.0 — 2026-12-27 — A closed account's public and members files resolve as refused to other accounts
  *     without a share or a consent (consumer accounts phase 5).
  *   v1.5.0 — 2026-12-13 — resolveFileRef answers a caller of another account one 'denied' /
@@ -68,7 +70,7 @@ import { ownExtensionFileKey } from '../component-address/address.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { MailboxReader } from '../owner/mailbox-reads.js';
 import { mailboxAttachmentReadable } from '../mailbox/attachment-read.js';
-import { readTierOf } from '../stored-files/withheld-file.js';
+import { guardTierOf, readTierOf } from '../stored-files/withheld-file.js';
 
 /** A handle for one of the caller's OWN files may live an hour (parity with GET /v1/storage?mode=handle). */
 export const OWN_HANDLE_TTL_SECONDS = 3600;
@@ -212,14 +214,15 @@ async function resolveFileRefExact(
     // An attachment of a message the caller may read in its owner's name is read with the message;
     // every other file goes through the guard (mailbox/attachment-read.ts).
     const viaMailbox = !own && accessor.mailbox ? await mailboxAttachmentReadable(storage, accessor.mailbox, gaii, key) : false;
-    // A closed account's public file is read as a private one: a share or a consent still opens it.
-    const tier = readTierOf(gaii, key, file.visibility, accessor.owner ?? localAccountName(accessor.gaii));
+    // A closed account's public file is read as a private one: a share, a consent or the organism that
+    // shows it still opens it.
+    const reads = accessor.owner ?? localAccountName(accessor.gaii);
     const decision = viaMailbox ? { allowed: true, reason: 'mailbox_attachment' } : await authorizeRead(storage, config, {
         ownerGaii: gaii,
         accessorGaii: accessor.gaii,
         resourceKey: `storage:${key}`,
-        visibility: tier,
-        ...(tier !== file.visibility ? { noAudit: true } : {}),
+        visibility: guardTierOf(gaii, key, file.visibility, reads),
+        ...(readTierOf(gaii, key, file.visibility, reads) !== file.visibility ? { noAudit: true } : {}),
         groupId: file.groupId,
         workspaceRef: file.workspaceRef,
         accessorSub: accessor.sub,

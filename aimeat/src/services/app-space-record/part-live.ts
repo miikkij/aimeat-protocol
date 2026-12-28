@@ -18,6 +18,8 @@
  * @structure announceSpacePart(storage, at, kind, path) · announceStoredSpaceFile(storage, ownerGaii, key)
  * @usage await announceSpacePart(storage, { app, side }, 'keys', 'levels.one');
  * @version-history
+ *   2026-12-28 — A change in an app of a closed account is told to the members of the organism that keeps it
+ *     (security review portion 85, C-4).
  *   v1.2.0 — 2026-12-26 — The same for an app only its owner opens.
  *   v1.1.0 — 2026-12-22 — A part of an app the operator hid is announced to the builders' audience
  *     (security review portion 30, F-55b22dea49).
@@ -26,26 +28,29 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { parseAppSpaceOwner, type AppSpaceSide } from '../../utils/app-id.js';
-import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map-record/app-space-parts.js';
+import { audienceOfPart, audienceWhileClosed, type AppSpaceAudience, type AppSpaceParts } from '../data-map-record/app-space-parts.js';
 import { appDataMapKey, DATA_MAP_SPEC } from '../data-map-record/data-map-types.js';
 import { appDataMapId } from '../app-record/app-ref.js';
-import { appClosedNow } from '../app-access/access.js';
+import { appClosureOf } from '../app-access/access.js';
 import { emitAppSpacePartChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { SPACE_FILE_PREFIX } from './prefixes.js';
 
 /** The audience of one part on one side: the data map's on the live side, builders on the draft side
- *  and for a closed app (services/app-access/access.ts appClosedNow; live.ts then tells its owner alone). */
+ *  and for a closed app (services/app-access/access.ts appClosureOf; live.ts then tells its owner alone, and
+ *  the members of the organism that keeps the app: audienceWhileClosed). */
 async function audienceOf(
   storage: Storage, app: AppIdentityRow | null, side: AppSpaceSide, kind: 'keys' | 'files', path: string,
 ): Promise<AppSpaceAudience> {
-  if (side === 'draft' || !app || await appClosedNow(storage, app)) return 'builders';
+  if (side === 'draft' || !app) return 'builders';
+  const closure = await appClosureOf(storage, app);
+  if (closure && !closure.keptFor) return 'builders';
   // The map as data-map-store.ts readAppDataMap reads it, read here directly: that module imports the
   // person's memory write path, which reaches the file write, which imports this file (a cycle).
   const value = (await storage.getMemory(app.ownerGhii, appDataMapKey(appDataMapId(app.filename))))?.value as
     { spec?: unknown; space?: AppSpaceParts } | undefined;
   const space = value && typeof value === 'object' && value.spec === DATA_MAP_SPEC ? value.space ?? null : null;
-  return audienceOfPart(space, { kind, path });
+  return audienceWhileClosed(audienceOfPart(space, { kind, path }), { closed: closure !== null, kept: !!closure?.keptFor });
 }
 
 /** Tell the streams that read this key or file that it changed. `path` is without the space prefix. */

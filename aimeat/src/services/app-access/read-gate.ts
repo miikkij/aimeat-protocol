@@ -14,12 +14,14 @@
  *   mayPassAppCode() is the owner's pass past the app's access code and its raw-download protection,
  *   written once for the app read, the raw download, the catalogue's code column and the config read
  *   (REST and MCP).
- * @structure AppReader · hiddenFromReader() · signInGateOf() · signInRefusalOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · gatesRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
+ * @structure AppReader · hiddenFromReader() · hiddenFromMember() · signInGateOf() · signInRefusalOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · gatesRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
  * @usage
  *   const refusal = await gatesRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  *   const exempt = mayPassAppCode(callerOf(req, nodeId, storage), viewerOwner, app, req.auth?.app) || await operatorReads();
  * @version-history
+ *   2026-12-28 — hiddenFromMember(): the reads that open an app of a closed account for the members of the
+ *     organism it is opened to (security review portion 85, C-4).
  *   2026-12-26 — signInRefusalOf(): an app only its owner opens answers another account as a missing one.
  *   2026-12-26 — appReadRefusal() is in stranger-gate.ts, which asks the caller's relation to the app; both
  *     gates here are gatesRefusal(), which that file and boundAppRefusal() ask.
@@ -39,7 +41,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { appIsOwnerOnly, appNeedsSignIn, mayOpenApp } from './access.js';
+import { appIsOwnerOnly, appNeedsSignIn, keptForCaller, mayOpenApp } from './access.js';
+import { keptByOrganism, type HiddenApp } from '../app-record/access-facts.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { operatorOverride } from '../operator/override.js';
 import type { CallerContext } from '../caller-context.js';
@@ -72,6 +75,21 @@ export async function hiddenFromReader(current: Pick<AppRecord, 'operatorHidden'
   if (!current.operatorHidden) return false;
   const isOwner = reader.auth ? isSameAccount(await reader.viewerOwner(), appOwnerName) : false;
   return !isOwner && !(await reader.operatorReads());
+}
+
+/**
+ * hiddenFromReader() for the reads by which a person opens an app and the app works: an app opened to one
+ * organism that only its owner's closed account hides stays its members' (Jouni, 2026-12-28). Another account
+ * is answered as before. A caller who is no account of this node (a page before it sends its session, an
+ * opening grant) is not refused here: every caller of this function asks signInGateOf() next, and such an
+ * app always needs a sign-in.
+ */
+export async function hiddenFromMember(
+  storage: Storage, current: HiddenApp & Pick<AppRecord, 'operatorHidden' | 'access'>, appOwnerName: string, reader: AppReader,
+): Promise<boolean> {
+  if (current.operatorHidden && keptByOrganism(current)
+    && (!isNodeAccount(reader.auth) || await keptForCaller(storage, { keptFor: current.access }, reader.auth))) return false;
+  return hiddenFromReader(current, appOwnerName, reader);
 }
 
 /**

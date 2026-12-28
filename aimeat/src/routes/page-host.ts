@@ -33,7 +33,10 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
- *   2026-12-27 — The frame of a shared page ends when its organism or its author is kept from the public,
+ *   2026-12-28 — A page shared to the public shows no file of a closed account, and no page shows a file a
+ *     moderator decided against. A member's frame keeps the closed account's files (security review
+ *     portion 85, B-4).
+ *   2026-12-27 —The frame of a shared page ends when its organism or its author is kept from the public,
  *     or a moderator decided against the page (consumer accounts phase 5).
  *   v1.2.1 — 2026-12-22 — A refusal is readable in the frame that asked: it kept the node-wide
  *     X-Frame-Options, so the browser showed "refused to connect" and the reason was never seen.
@@ -71,6 +74,7 @@ import { memoryTarget } from '../services/classification/label-rows.js';
 import { decidedRecordOwner } from '../services/classification/decided.js';
 import { organismForPublicRead } from '../services/place/withheld.js';
 import { ownerWithheld } from '../storage/withheld.js';
+import { guardTierOf, readTierOf } from '../services/stored-files/withheld-file.js';
 import { logger } from '../utils/logger.js';
 
 /** Plain words for a refusal: the frame shows them in place of the page. */
@@ -104,9 +108,13 @@ function parseFileRef(ref: string): { owner?: string; key: string } | null {
  * agents is served; a file of anybody else only when its own visibility already lets this page's
  * readers see it: public, or bound to this workspace. A page never opens a file further than its
  * owner had.
+ *
+ * `toPublic` says the frame is a page shared outside its organism. Such a frame shows no file of a closed
+ * account; a member's frame does, because what an organism shows stays with its members while the
+ * account is closed (Jouni, 2026-12-28). A file a moderator decided against is shown in neither.
  */
 async function pageFile(
-    deps: { storage: Storage; config: AimeatConfig }, pageOwner: string, ref: string, c: PageFrameClaims, name: string,
+    deps: { storage: Storage; config: AimeatConfig }, pageOwner: string, ref: string, c: PageFrameClaims, name: string, toPublic: boolean,
 ): Promise<StorageFileRecord | null> {
     const { storage } = deps;
     const parsed = parseFileRef(ref);
@@ -118,6 +126,8 @@ async function pageFile(
     for (const owner of owners) {
         const file = await storage.getStorageFile(owner, parsed.key).catch(err => { logger.warn('page host: a page file could not be read', { error: String(err) }); return null; });
         if (!file) continue;
+        const tier = (toPublic ? readTierOf : guardTierOf)(owner, parsed.key, file.visibility, null);
+        if (tier !== file.visibility || (toPublic && ownerWithheld(owner))) return null;
         const refs = (file.workspaceRef ?? '').split(/\s+/).filter(Boolean);
         const openToReaders = file.visibility === 'public' || (file.visibility === 'workspace' && refs.includes(`${c.org}/${c.ws}`));
         // A file only the page's owner family may open is opened for the page when that family put the
@@ -258,7 +268,8 @@ export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
         }
         const files = rec.value.files && typeof rec.value.files === 'object' ? rec.value.files : {};
         const ref = pageFileNameOk(path) ? files[path] : undefined;
-        const file = typeof ref === 'string' ? await pageFile({ storage, config }, rec.ownerGaii, ref, claims, path) : null;
+        const toPublic = claims.k === 'pub' && share.access !== 'organism';
+        const file = typeof ref === 'string' ? await pageFile({ storage, config }, rec.ownerGaii, ref, claims, path, toPublic) : null;
         if (!file || !isServablePageFileType(file.mimeType)) { sendText(res, 404, 'Not found'); return; }
         // The page asks for its own files from an opaque origin (the sandbox), so no file can be
         // same-origin to it: with CORP same-origin the browser refused every picture, stylesheet and

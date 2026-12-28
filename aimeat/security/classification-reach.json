@@ -2908,6 +2908,12 @@
       },
       "why": "Written 2026-12-28 (security review portion 86), the node's own read: the record of the once-only step caller-scope-keep.ts under system@<node>, which names the apps and the scope words it gave, read once to correct them. Ids and scope words, no content, nothing shown to anyone."
     },
+    "src/services/scope-keep/words-had.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-28 (security review portion 86), the node's own read: the records of the once-only steps under system@<node>, which name the scope words a step gave a principal. Ids and scope words, no content, nothing shown to anyone."
+    },
     "src/services/scope-keep/caller-scope-keep.ts": {
       "reads": {
         "getMemory": 1
@@ -5471,6 +5477,13 @@
         "getStorageFile": 2
       },
       "why": "Written 2026-12-27, a moderator's reading: one record or file, opened by an operator or a moderator who judges it (services/content-review/decide.ts asks who may, and a private one is written on its owner's event list). A classification says who inside an organism may read; a report is judged on the content itself. Nothing goes to a model."
+    },
+    "src/services/content-review/reporter-read.ts": {
+      "reads": {
+        "getMemory": 3,
+        "getStorageFile": 1
+      },
+      "why": "Written 2026-12-28 (security review portion 85), the node's own read: whether the person who reports a record, a file, a skill or a package could read it, asked once when the report is made. Only the yes or no is stored on the report; no content is shown to anyone or sent to a model."
     },
     "src/services/knowledge/delete-package.ts": {
       "reads": {

@@ -8,6 +8,7 @@
  * @structure appSummaries · opensFor · appFromAddress
  * @usage const [apps, may] = [await appSummaries(storage, rows), await opensFor(storage, config, caller, app)];
  * @version-history
+ *   2026-12-28 — An app of a closed account stays open to its organism's members (security review portion 85, C-4).
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -16,6 +17,7 @@ import type { CallerContext } from '../caller-context.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import { mayOpenApp } from './access.js';
+import { keptByOrganism } from '../app-record/access-facts.js';
 import { appOwnerName, resolveOwnerAppRef } from '../app-record/app-ref.js';
 
 const PER_OWNER = 1000;
@@ -31,11 +33,12 @@ export async function appSummaries(storage: Storage, apps: readonly { ownerGhii:
   return out;
 }
 
-/** Whether this caller may open the app: its owner, or somebody its access admits while the operator has not hidden it. */
+/** Whether this caller may open the app: its owner, or somebody its access admits while nothing hides it. An app
+ *  that only its owner's closed account hides stays open to the members of the organism it is opened to. */
 export async function opensFor(storage: Storage, config: AimeatConfig, caller: CallerContext, app: AppSummaryRecord): Promise<boolean> {
   if (caller.anonymous || caller.visitor || !caller.owner) return false;
   if (isSameAccount(caller.owner, app.ownerName)) return true;
-  return !app.operatorHidden && mayOpenApp(storage, config, app, caller.auth);
+  return (!app.operatorHidden || keptByOrganism(app)) && mayOpenApp(storage, config, app, caller.auth);
 }
 
 /**

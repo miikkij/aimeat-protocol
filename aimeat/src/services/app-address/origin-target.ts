@@ -14,9 +14,11 @@
  *   The single-label rule is load-bearing in both families: `a.b.apps.example` must NOT resolve, or
  *   a nested subdomain could stand in for the app one level up.
  * @structure PORTFOLIO_TARGET_PREFIX · isPortfolioTarget · appOriginHostFamily · appOfRequestOrigin ·
- *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · appRecordForAuthorize
+ *   resolveAppOriginTarget · appAtRedirect · resolveFrameAppTarget · namedByFileOnly · appRecordForAuthorize
  * @usage const resolved = await resolveAppOriginTarget(config, storage, req.query.origin);
  * @version-history
+ *   2026-12-28 — An app of a closed account that an organism's members keep is a target they can sign in to
+ *     (security review portion 85, C-4).
  *   2026-12-27 — appRecordForAuthorize answers null for a hidden app with moderation.hide_closed_content on
  *     (consumer accounts phase 5).
  *   2026-12-26 — The company of an erased account is no principal (utils/company-served.ts, security
@@ -66,6 +68,7 @@ import { appIsOwnerOnly } from '../app-access/access.js';
 import { closedContentHidden } from '../../storage/withheld-state.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { appClosureOf } from '../app-access/access.js';
+import { keptByOrganism } from '../app-record/access-facts.js';
 
 /**
  * A grant target for a portfolio origin reads `portfolio:<username>`. An app target reads
@@ -249,7 +252,9 @@ export async function appAtRedirect(config: AimeatConfig, storage: Storage, redi
  * or, on a node one person uses, that person's own apps, which already hold that person's session.
  *
  * The target is the same `owner/filename` the app origin resolves to, so one app carries one grant
- * however it is reached. An app its operator hid resolves to nothing, as its address answers nothing.
+ * however it is reached. An app its operator hid resolves to nothing, as its address answers nothing. One that
+ * an organism's members keep while its owner's account is closed resolves with `ownerOnly`, so an answer names
+ * its file alone before the person is known; who may sign in is closedToGrantee's (../app/grant-standing.ts).
  * `config` is unused and kept for the shape resolveAppOriginTarget has, which callers pass alike.
  */
 export async function resolveFrameAppTarget(
@@ -258,21 +263,28 @@ export async function resolveFrameAppTarget(
   const slash = app.indexOf('/');
   if (slash <= 0 || slash === app.length - 1 || app.indexOf('/', slash + 1) >= 0) return { ok: false, error: 'unknown_app' };
   const record = await storage.getAppByOwnerName(app.slice(0, slash), app.slice(slash + 1));
-  if (!record || record.operatorHidden) return { ok: false, error: 'unknown_app' };
+  if (!record || (record.operatorHidden && !keptByOrganism(record))) return { ok: false, error: 'unknown_app' };
   return {
     ok: true, family: 'app',
     target: `${record.ownerName}/${record.filename}`,
     name: record.manifest?.name?.trim() || record.filename,
     owner: record.ownerName,
-    ...(appIsOwnerOnly(record) ? { ownerOnly: true as const } : {}),
+    ...(namedByFileOnly(record) ? { ownerOnly: true as const } : {}),
   };
+}
+
+/** Is this app named by its file alone to somebody the node does not know yet: only its owner opens it, or
+ *  only the members of an organism do because its owner's account is closed? */
+export function namedByFileOnly(app: { ownerName?: string; filename?: string; access?: string; withheld?: true }): boolean {
+  return appIsOwnerOnly(app) || (!!app.ownerName && !!app.filename && keptByOrganism({ ...app, ownerName: app.ownerName, filename: app.filename }));
 }
 
 /**
  * The record GET /v1/app-grants/authorize shows on the consent page for `app` ("owner/filename"):
  * the published app, or null when there is none, or when it is hidden and
- * moderation.hide_closed_content is on: nobody signs in to an app that its address does not serve, and the answer is the one a missing app gets. Without a published version the draft answers,
- * but only when `redirectUri` is on the app's draft origin and that origin's label is bound to `app`.
+ * moderation.hide_closed_content is on: nobody signs in to an app that its address does not serve, and the answer is the one a missing app gets.
+ * An app that an organism's members keep while its owner's account is closed is served to them, so it answers.
+ * Without a published version the draft answers, but only when `redirectUri` is on the app's draft origin and that origin's label is bound to `app`.
  *
  * An app with a draft and no published version runs only at its draft origin. Its sign-in reached
  * authorize there and got 404 APP_NOT_FOUND, because only the published record was read, so the owner
@@ -282,12 +294,12 @@ export async function resolveFrameAppTarget(
  */
 export async function appRecordForAuthorize(
   config: AimeatConfig, storage: Storage, app: string, redirectUri: string,
-): Promise<{ manifest?: AppManifest; access?: string } | null> {
+): Promise<{ manifest?: AppManifest; access?: string; ownerName?: string; filename?: string; withheld?: true } | null> {
   const slash = app.indexOf('/');
   const owner = app.slice(0, slash);
   const filename = app.slice(slash + 1);
   const published = await storage.getAppByOwnerName(owner, filename);
-  if (published) return published.operatorHidden && closedContentHidden() ? null : published;
+  if (published) return published.operatorHidden && closedContentHidden() && !keptByOrganism(published) ? null : published;
   // An app decided against, or of a closed account, answers the same way before it was ever published.
   if ((await appClosureOf(storage, { ownerName: localAccountName(owner), filename }))?.operatorHidden) return null;
   const family = appOriginHostFamily(config, new URL(redirectUri).hostname);

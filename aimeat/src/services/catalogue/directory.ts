@@ -13,6 +13,8 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-28 — An organism's row holds its owners: it is out of the answers when all of them are closed
+ *     (security review portion 85, C-3).
  *   2026-12-27 — No search and no count shows a closed account, or its organisms; the index keeps the row, so it
  *     is back when the account opens (standing(); consumer accounts phase 5).
  *   2026-12-26 — rebuildIndex() reads every organism, in pages; it had read the 20 newest. search() reads
@@ -208,11 +210,11 @@ interface ProfileRecords { interests?: MemoryRecord; location?: MemoryRecord }
  * A person's row also has what search() reads again before it serves them, kept beside the entries
  * because they are served and an agent's GAII is no part of them: the person, and the identity that
  * holds the federation consent putting them here (their own GHII, or the agent's GAII). An organism's row
- * has its id and creator, which say whether it is kept from the public.
+ * has its id and owners, which say whether it is kept from the public.
  */
 interface IndexedEntry {
   forAccounts: DirectoryEntry; forAnyone: DirectoryEntry; person?: ListedPerson; consentHolder?: string;
-  organism?: Pick<OrganismRecord, 'id' | 'creatorGhii'>;
+  organism?: Pick<OrganismRecord, 'id' | 'owners' | 'creatorGhii'>;
 }
 
 const forReader = (row: IndexedEntry, reader: DirectoryReader): DirectoryEntry => (reader.accountReader ? row.forAccounts : row.forAnyone);
@@ -304,10 +306,10 @@ function organismRow(org: OrganismRecord): IndexedEntry | null {
       ...(interests.length > 0 ? { 'schema:knowsAbout': interests } : {}),
     },
   };
-  return { forAccounts: entry, forAnyone: entry, organism: { id: org.id, creatorGhii: org.creatorGhii } };
+  return { forAccounts: entry, forAnyone: entry, organism: { id: org.id, owners: org.owners, creatorGhii: org.creatorGhii } };
 }
 
-/** Is the person's account, or the organism's creator's, closed, so that no answer shows the row? */
+/** Is the person's account closed, or the organism kept from the public, so that no answer shows the row? */
 const rowWithheld = (row: IndexedEntry): boolean =>
   (row.person ? ownerWithheld(row.person.ghii.ghii) : !!row.organism && organismWithheld(row.organism));
 

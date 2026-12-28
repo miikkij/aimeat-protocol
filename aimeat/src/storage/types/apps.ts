@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — AppListOptions.keptForMembers (security review portion 85, C-4).
  *   2026-12-27 — AppManifest gains `dataModelOwed`: the app was first published under the data model rule.
  *   2026-12-26 — ClosedApp moved to types/app-gates.ts, beside GatedApp (max-file-lines).
  *   2026-12-26 — SchemaRecord moved to types/schema-locks.ts (max-file-lines).
@@ -702,6 +703,9 @@ export interface AppListOptions {
    *  organism (services/app/organism-wall.ts). setAppAccess writes it on every version row, so the
    *  filter is applied before the latest version is picked. */
   access?: string;
+  /** With `access` `organism:<id>`, and only for a reader who is an active member of it: list the apps that
+   *  nothing but their owner's closed account hides too (withheld-state.ts appKeptFor). */
+  keptForMembers?: boolean;
   /**
    * Who reads a public listing, for the apps whose own `access` names an audience
    * (services/app/catalogue-page.ts listingAudienceOf). When set, an app opened to signed-in people is

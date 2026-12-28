@@ -11,6 +11,7 @@
  *   - BoardRepository: interface for board CRUD + visibility/members, posts CRUD, reactions, and subscriptions
  *
  * @version-history
+ *   2026-12-28 — boardsWithPostsOf (security review portion 85, B-3).
  *   2026-12-25 — holdBoardsOfAccount follows holdAccountForErasure (security review portion 58, C2; words only).
  *   v1.3.1 — 2026-12-25 — updatePostExpiry reaches the replies (security review portion 59, F-8134503f71).
  *   v1.3.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
@@ -40,6 +41,11 @@ export interface BoardRepository {
   listBoards(opts?: { visibility?: string; ownerGaii?: string; visibleTo?: { gaii?: string } }): Promise<BoardRecord[]>;
   /** How many boards an account keeps: the person's own and those of every agent and app of theirs. */
   countBoardsOfAccount(ownerGhii: string): Promise<number>;
+  /**
+   * The ids among `boardIds` with a live post or reply of this account on them: the person's own and those
+   * of every agent and app of theirs. At most `boardIds` come back, in no order.
+   */
+  boardsWithPostsOf(ownerGhii: string, boardIds: readonly string[]): Promise<string[]>;
   /**
    * Write the level, the federation flag, or both; an undefined one is left as the row has it, so a
    * change of one never writes back an older value of the other. An organism's board stays unfederated.

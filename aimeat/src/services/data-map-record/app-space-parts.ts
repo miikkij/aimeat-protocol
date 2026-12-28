@@ -10,9 +10,10 @@
  *   node), `members` (the app's roster), `builders` (the owner, the co-developers and the owner's
  *   agents). There is no team inside an app space: a team's data belongs in its organism.
  * @structure APP_SPACE_AUDIENCES · AppSpaceAudience · AppSpacePart · AppSpaceParts · audienceOfPart ·
- *   appSpacePartProblems
+ *   audienceWhileClosed · appSpacePartProblems
  * @usage const audience = audienceOfPart(map?.space, { kind: 'files', path: 'art/ship.png' });
  * @version-history
+ *   2026-12-28 — audienceWhileClosed (security review portion 85, C-4).
  *   v1.1.0 — 2026-12-08 — `parts` may be absent when the space declares only row spaces
  *     (app-space-rows.ts, phase 2).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -51,6 +52,17 @@ export function audienceOfPart(
     if (!best || p.prefix.length > best.prefix.length) best = p;
   }
   return best?.audience ?? 'builders';
+}
+
+/**
+ * The audience a change in a part of a closed app is told to (services/app-access/access.ts appClosureOf):
+ * the builders, whose streams live.ts then asks for the owner alone. An app that only its owner's closed
+ * account closes and that an organism's members keep (`kept`) tells the part's own audience, and a public
+ * part as a signed-in one, because a public change goes to every stream without a question.
+ */
+export function audienceWhileClosed(audience: AppSpaceAudience, at: { closed: boolean; kept?: boolean }): AppSpaceAudience {
+  if (!at.closed) return audience;
+  return !at.kept ? 'builders' : audience === 'public' ? 'signed-in' : audience;
 }
 
 /** What is wrong with a declared `space` field, one sentence each; empty when nothing is. */

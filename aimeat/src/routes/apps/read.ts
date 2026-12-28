@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-28 — The members of the organism an app is opened to open it while its owner's account is closed
+ *     (security review portion 85, C-4).
  *   2026-12-28 — The redirect to the app's address carries a grant for the app of a closed account whatever its
  *     pacing amount, because that address serves it by the grant only (security review portion 85, B-8).
  *   2026-12-27 — The forks list and the lineage carry the content risk marks of other accounts' apps for an AI.
@@ -227,7 +229,7 @@ import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { appIsPaced, appToll } from '../../services/app-record/pacing.js';
 import { appIsOwnerOnly, appNeedsSignIn } from '../../services/app-access/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
-import { hiddenFromReader, mayPassAppCode } from '../../services/app-access/read-gate.js';
+import { hiddenFromMember, mayPassAppCode } from '../../services/app-access/read-gate.js';
 import { keptFromStranger } from '../../services/app-rights/stranger-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app-record/app-ref.js';
@@ -565,8 +567,9 @@ export function registerReadRoutes(
         const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
             storage, config, req.auth, { ownerOf: appOwnerName, area: 'app', action: 'read', subject: filename }));
 
-        // The app of a closed account stays with the people who took it before (services/app/bought-app.ts).
-        if (await hiddenFromReader(current, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))
+        // The app of a closed account stays with the people who took it before (services/app/bought-app.ts) and
+        // with the members of the organism it is opened to (hiddenFromMember; the sign-in gate below asks nobody's).
+        if (await hiddenFromMember(storage, current, app.ownerName, appReaderOf(req, canonicalOwner, operatorReads))
             && !(await mayReadBoughtApp(storage, config.nodeId, current, req.auth, app.versionNumber))) {
             sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`));
             return;

@@ -9,12 +9,15 @@
  *   it was before.
  *
  *   A session-less app origin serves such an app only against a grant minted while the app is hidden
- *   (access-token.ts, the mark `hid`), which the apex gives to a licence holder. The licence decides, not the
+ *   (access-token.ts, the mark `hid`), which the apex gives to a licence holder, and to the members of the
+ *   organism the app is opened to (../app-access/read-gate.ts hiddenFromMember). The licence decides, not the
  *   app's pacing amount today: its owner may have made the app free after people took it.
  * @structure mayReadBoughtApp · resolveBoughtApp
  * @usage
  *   if (await hiddenFromReader(current, owner, reader) && !(await mayReadBoughtApp(storage, nodeId, current, auth, version))) → 404
  * @version-history
+ *   2026-12-28 — The header names the second holder of such a grant, a member of the organism the app is
+ *     opened to (security review portion 85, C-4).
  *   2026-12-28 — An app that has no pacing amount any more is served to its licence holders too;
  *     hiddenByClosureOnly moved to app-record/access-facts.ts (security review portion 85, B-8, B-1).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
@@ -34,7 +37,7 @@ export async function mayReadBoughtApp(
   return hasLicenseUnderAnyName(storage, ownerCoordinate(auth, nodeId), app.ownerGaii, app.filename, undefined, version);
 }
 
-/** The app of a closed account an app origin may serve, only ever against a buyer's grant, or null. */
+/** The app of a closed account an app origin may serve, only ever against a buyer's or a member's grant, or null. */
 export async function resolveBoughtApp(storage: Storage, target: string): Promise<AppRecord | null> {
   const app = await resolveAppTarget(storage, target);
   return app && hiddenByClosureOnly(app) ? app : null;

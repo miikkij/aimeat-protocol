@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — FlagRecord.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-27 — FlagRecord: every target type and reason the reports take, and reviewNote (migration 0207).
  *   2026-12-25 — ActionRecord.visibility: an action a private cortex made (migration 0190).
  *   2026-12-24 — WorkFederation.forget, WorkToForget and WorkForgetResult: an erased person's name in finished work
@@ -486,6 +487,11 @@ export interface FlagRecord {
   reviewedAs?: 'node' | 'organism';
   /** Whose content it was when the flag was made. Only the review reads it: a reporter is never told. */
   contentOwner?: string;
+  /**
+   * Could the reporter read the target when they reported it? Absent: nobody asked, as on an older flag. Only
+   * the review reads it (services/content-review/decide.ts): a reporter is never told.
+   */
+  reporterCouldRead?: boolean;
   createdAt: string;
 }
 

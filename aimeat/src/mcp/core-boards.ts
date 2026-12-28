@@ -12,6 +12,8 @@
  * @structure registerCoreBoardTools(mcp, deps, caller)
  * @usage registerCoreBoardTools(mcp, { storage, config, agentGaii }, caller);
  * @version-history
+ *   2026-12-28 — aimeat_board_read with post_id answers a person's own reply under a withheld post, with
+ *     parent_removed (security review portion 85, C-8).
  *   2026-12-22 — aimeat_board_read takes post_id (the replies under a post, in pages) and cursor, and its
  *     limit is held to 1-100; aimeat_board_post takes max_cost (security review portion 32,
  *     F-ea477821ed, F-c533ab8e8f, F-b74aa5bba3).
@@ -75,14 +77,18 @@ mcp.registerTool(
             const thread = await boardRepliesPage({ storage, config }, who, board_id, post_id, { cursor, limit });
             if ('missing' in thread) return { content: [{ type: 'text' as const, text: thread.missing === 'board' ? `Board not found: ${board_id}` : `Post not found: ${post_id}` }], isError: true };
             if ('refusal' in thread) return { content: [{ type: 'text' as const, text: `${thread.refusal.code}: ${thread.refusal.message}` }], isError: true };
-            const made = await readProvenanceMany(storage, config, thread.replies.map(p => p.aiProvenanceId));
-            const marks = await riskForRead({ storage, config }, caller(), boardRiskItems(thread.board, thread.replies));
+            // The caller's own reply under a withheld post comes as `post`, as on the route.
+            const shown = thread.ownReply ? [thread.ownReply] : thread.replies;
+            const made = await readProvenanceMany(storage, config, shown.map(p => p.aiProvenanceId));
+            const marks = await riskForRead({ storage, config }, caller(), boardRiskItems(thread.board, shown));
+            const items = shown.map((p, i) => withRisk({
+                id: p.id, author_gaii: p.authorGaii, body: p.body, reactions: p.reactions,
+                ttl_expires_at: p.ttlExpiresAt, created_at: p.createdAt, ...made(p.aiProvenanceId),
+            } as Record<string, unknown>, marks.items[i] ?? null, ['body']));
             return jsonContent(shapeResponse('aimeat_board_read', response_format, {
                 post_id,
-                replies: thread.replies.map((p, i) => withRisk({
-                    id: p.id, author_gaii: p.authorGaii, body: p.body, reactions: p.reactions,
-                    ttl_expires_at: p.ttlExpiresAt, created_at: p.createdAt, ...made(p.aiProvenanceId),
-                } as Record<string, unknown>, marks.items[i] ?? null, ['body'])),
+                ...(thread.ownReply ? { parent_removed: true, post: items[0] } : {}),
+                replies: thread.ownReply ? [] : items,
                 ...(thread.cursor ? { cursor: thread.cursor } : {}),
             }));
         }

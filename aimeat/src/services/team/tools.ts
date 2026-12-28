@@ -10,6 +10,8 @@
  *   that answers "not for you". A later change of who opens the app hides it from those it leaves out.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   2026-12-28 — An app opened to the team stays in its tools when its maker's account closes (security review
+ *     portion 85, C-4).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.2.0 — 2026-12-26 — A list reads only the apps it names and those of the teams around; the maker hears of
  *     one account's teams at most five times a day for one app; a lead ends what a lead took into use for all
@@ -24,7 +26,7 @@ import type { AimeatConfig } from '../../config.js';
 import { accountLimiter } from '../account/limits.js';
 import type { CallerContext } from '../caller-context.js';
 import { appFromAddress, appSummaries, opensFor } from '../app-access/open-to.js';
-import { appAccessOf } from '../app-record/access-facts.js';
+import { appAccessOf, keptByOrganism } from '../app-record/access-facts.js';
 import { resolveAppUrls } from '../app-address/urls.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
@@ -87,10 +89,12 @@ export const teamToolsPath = (orgId: string) => `/v1/profile?tab=organisms&org=$
 const refOf = (a: { ownerName: string; filename: string }) => `${a.ownerName}/${a.filename}`;
 const nameOf = (a: AppSummaryRecord) => a.manifest.name || a.filename;
 
-/** Whether everybody in the team can open the app: anyone, everybody with an account here, or this team. */
+/** Whether everybody in the team can open the app: anyone, everybody with an account here, or this team, which
+ *  keeps an app opened to it when nothing but its maker's closed account hides it. */
 function opensForTeam(app: AppSummaryRecord, orgId: string): boolean {
   const access = appAccessOf(app);
-  return !app.operatorHidden && (access === 'anyone' || access === 'signed-in' || access === `organism:${orgId}`);
+  if (access === `organism:${orgId}`) return !app.operatorHidden || keptByOrganism(app);
+  return !app.operatorHidden && (access === 'anyone' || access === 'signed-in');
 }
 
 /** Which candidates to list: those whose name, file name or description holds `q`, at most `limit` of them. */
@@ -166,7 +170,7 @@ async function candidatesFor(deps: Deps, caller: CallerContext, orgId: string, i
   const limit = Math.min(Math.max(Math.trunc(ask.limit ?? MAX_CANDIDATES) || MAX_CANDIDATES, 1), MAX_CANDIDATES);
   const search = q ? { q } : {};
   const [opened, mine, bound] = await Promise.all([
-    storage.listApps({ access: `organism:${orgId}`, viewerGhii: caller.ownerGhii, includeCommunity: true, limit: MAX_CANDIDATES, ...search }),
+    storage.listApps({ access: `organism:${orgId}`, viewerGhii: caller.ownerGhii, includeCommunity: true, keptForMembers: true, limit: MAX_CANDIDATES, ...search }),
     storage.listApps({ ownerGaii: caller.ownerGhii, viewerGhii: caller.ownerGhii, limit: MAX_CANDIDATES, ...search }),
     storage.listAppsOfOrganism(orgId, { limit: MAX_CANDIDATES }),
   ]);

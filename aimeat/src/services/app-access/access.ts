@@ -18,11 +18,13 @@
  *   that, because the operator pass writes a trail line (routes/apps/read.ts operatorReads).
  * @structure APP_ACCESS_VALUES · parseAppAccessInput · appAccessOf · appAccessLevelOf · openToAnswer · appAudience · appNeedsCodeOrPayment · appNeedsSignIn · mayOpenApp ·
  *   resolveAppTarget · resolveServableApp · appIsRestricted (which app an app origin serves, and whether it needs a grant) ·
- *   appIsOwnerOnly · ownerOnlyAppsAmong · appClosureOf · appClosedNow (whether the app is closed to everyone but its owner and
+ *   appIsOwnerOnly · ownerOnlyAppsAmong · appClosureOf · keptForCaller · appClosedNow (whether the app is closed to everyone but its owner and
  *   an operator, for what an app carries beside its page)
  * @usage
  *   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, req.auth))) → refuse
  * @version-history
+ *   2026-12-28 — keptForCaller: the members of the organism an app is opened to keep it when its owner's
+ *     account closes (security review portion 85, C-4).
  *   2026-12-27 — AppAccess moved to app-record/access-facts.ts (folder boundaries).
  *   2026-12-27 — appAccessOf, appNeedsCodeOrPayment, resolveAppTarget moved to
  *     app-record/access-facts.ts (folder boundaries).
@@ -45,7 +47,7 @@ import type { Storage, AppRecord } from '../../storage/interface.js';
 import type { ClosedApp } from '../../storage/types/app-gates.js';
 import type { AimeatConfig } from '../../config.js';
 import { signedInOnly, type ContentAccess } from '../../config/visibility.js';
-import { parseAudience, audienceAllows, type Audience, type AudienceAuth } from '../audience.js';
+import { parseAudience, audienceAllows, isOrganismMember, type Audience, type AudienceAuth } from '../audience.js';
 import { isAppOpenToInternet } from '../internet-opening/opening-registry.js';
 import { appAccessOf, appNeedsCodeOrPayment, resolveAppTarget, type AppAccess } from '../app-record/access-facts.js';
 
@@ -138,7 +140,9 @@ export async function resolveServableApp(storage: Storage, target: string): Prom
  * (services/app-space/) and its own users. Who still gets in is the caller's to say, as on the page:
  * the owner and an operator, and nobody else, who is answered as for an app that does not exist. The
  * reason matters to one caller only: a signed-out one, whom an app that is owner-only and not hidden
- * asks to sign in, because the owner's own page sends its first call without a session.
+ * asks to sign in, because the owner's own page sends its first call without a session. An app with
+ * `keptFor` has more people who still get in, the members of that organism (keptForCaller), and their
+ * signed-out page is asked to sign in for the same reason.
  *
  * A closed account does not hide its apps unless the node does so (moderation.hide_closed_content; then
  * storage/withheld-state.ts marks them): elsewhere the credentials end and the published pages stay
@@ -147,8 +151,19 @@ export async function resolveServableApp(storage: Storage, target: string): Prom
  */
 export async function appClosureOf(
   storage: Pick<Storage, 'findClosedApps'>, app: Pick<AppRecord, 'ownerName' | 'filename'>,
-): Promise<Pick<ClosedApp, 'operatorHidden' | 'ownerOnly'> | null> {
+): Promise<Pick<ClosedApp, 'operatorHidden' | 'ownerOnly' | 'keptFor'> | null> {
   return (await storage.findClosedApps([{ ownerName: app.ownerName, filename: app.filename }]))[0] ?? null;
+}
+
+/**
+ * Does this closure leave the app open to this caller? Only the owner's closed account closes the app, the
+ * app is opened to one organism, and the caller is an active member of it (Jouni, 2026-12-28).
+ */
+export async function keptForCaller(
+  storage: Pick<Storage, 'getOrganism' | 'getMembership'>, closure: Pick<ClosedApp, 'keptFor'> | null, auth: AudienceAuth | null | undefined,
+): Promise<boolean> {
+  const organismId = parseAudience(closure?.keptFor)?.organismId;
+  return !!organismId && isOrganismMember(storage, organismId, auth);
 }
 
 /** Which of one owner's named apps only the owner opens, in one read. */

@@ -17,6 +17,8 @@
  * @usage
  *   if (!(await mayViewApp(storage, config, viewer, app, 'detail'))) return notFound();
  * @version-history
+ *   2026-12-28 — The members of the organism an app is opened to see it while its owner's account is closed
+ *     (security review portion 85, C-4).
  *   2026-12-16 — The app's audience is asked (read-gate.ts signInGateOf), and readProgramMap calls this
  *     in place of its copy (security review portion 23, C3).
  *   2026-10-16 — Initial: aimeat_app_get answered a hidden, access-coded, unlisted or
@@ -27,6 +29,7 @@ import type { Storage } from '../../storage/interface.js';
 import { appListingOf, type AppRecord } from '../../storage/types/apps.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { accountAppReader, signInGateOf } from './read-gate.js';
+import { keptByOrganism } from '../app-record/access-facts.js';
 
 /** The caller asking, in the terms the rule needs. */
 export interface AppViewer {
@@ -44,7 +47,8 @@ export async function mayViewApp(
 ): Promise<boolean> {
     if (viewer?.member && viewer.ownerName === app.ownerName) return true;
     const listing = appListingOf(app);
-    const open = !app.operatorHidden && !app.accessCode;
+    // An app of a closed account stays described to the members of the organism it is opened to: the audience below says who.
+    const open = (!app.operatorHidden || keptByOrganism(app)) && !app.accessCode;
     const shown = open && (listing === 'listed' || (listing === 'community' && viewer?.member === true));
     // The app's audience, as the app read asks it (read-gate.ts signInGateOf): an app opened to one
     // organism or to signed-in people is described to the readers it admits (security review portion 23, C3).

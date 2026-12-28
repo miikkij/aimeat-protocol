@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-28 — aimeat_organism_member_add says that a direct add is no acceptance of messages where the
+ *     message limits are on (security review portion 85, D-1).
  *   2026-12-26 — aimeat_organism_update says an organism has at most 50 interests.
  *   2026-12-25 — aimeat_organism_invitations, aimeat_organism_invitation_respond and aimeat_workspace_list
  *     drop scopeEnforcedFrom: their words apply.
@@ -254,7 +256,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_organism_member_add',
-        description: 'DIRECTLY add an already-registered local owner to an organism as an ACTIVE member — no invitation round-trip. Creator/admin only. Applies the organism role and any per-workspace grants immediately; the new member is notified and can leave at any time. Use aimeat_organism_invite instead when the person should approve joining first.',
+        description: 'DIRECTLY add an already-registered local owner to an organism as an ACTIVE member — no invitation round-trip. Creator/admin only. Applies the organism role and any per-workspace grants immediately; the new member is notified and can leave at any time. Use aimeat_organism_invite instead when the person should approve joining first. Where the operator limits messages to new people, a person added directly has not accepted your messages: your first one waits as a request; an accepted invitation accepts them.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Add Organism Member', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

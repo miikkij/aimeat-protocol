@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-28 — findClosedApps names the organism that keeps an app of a closed account (closedAppOf;
+ *     security review portion 85, C-4).
  *   2026-12-27 — findClosedApps names a closed account's name without an app row too (consumer accounts phase 5).
  *   2026-12-27 — An app of a closed account, or one a moderator decided against, reads as operator-hidden
  *     (../../../withheld-state.ts; consumer accounts phase 5).
@@ -75,7 +77,7 @@ import type {
 import type { SqliteStorage } from '../index.js';
 import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
 import { storedAppManifest } from '../../../app-manifest-shape.js';
-import { appWithheld } from '../../../withheld-state.js';
+import { appWithheld, closedAppOf } from '../../../withheld-state.js';
 
 export const appMethods = {
 
@@ -174,7 +176,7 @@ export const appMethods = {
            AND (${chunk.map(() => '(a.ownerName = ? AND a.filename = ?)').join(' OR ')})
            AND a.versionNumber = (SELECT MAX(b.versionNumber) FROM apps b WHERE b.ownerName = a.ownerName AND b.filename = a.filename)`
       ).all(JSON.stringify(withheld.map(a => a.ownerName)), ...chunk.flatMap(a => [a.ownerName, a.filename])) as { ownerName: string; filename: string; operatorHidden: number; access: string | null }[];
-      out.push(...rows.map(r => ({ ownerName: String(r.ownerName), filename: String(r.filename), operatorHidden: !!r.operatorHidden || appWithheld(String(r.ownerName), String(r.filename)), ownerOnly: r.access === 'owner' }))
+      out.push(...rows.map(r => closedAppOf({ ownerName: String(r.ownerName), filename: String(r.filename), hidden: !!r.operatorHidden, access: r.access }))
         .filter(a => a.operatorHidden || a.ownerOnly));
       // A name with no app here (a tool manifest, a draft) is closed with its owner's account too.
       out.push(...withheld.filter(p => !rows.some(r => r.ownerName === p.ownerName && r.filename === p.filename))

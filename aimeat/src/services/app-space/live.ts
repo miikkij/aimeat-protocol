@@ -19,10 +19,12 @@
  *   The draft side: the builders who write it, and nobody else.
  *   An app the operator hid, and one only its owner opens: its owner, and nobody else. A change there
  *   is sent to the builders' audience whatever the part declares (part-live.ts, rows.ts), so a public
- *   one asks this too.
+ *   one asks this too. An app that only its owner's closed account closes and that is opened to one
+ *   organism: its owner, and that organism's active members as before.
  * @structure StreamHolder · appSpaceHearing(storage, holder) → (evt) => Promise<boolean>
  * @usage const hears = appSpaceHearing(storage, holder); if (await hears(evt.appSpace)) queue(evt.domain);
  * @version-history
+ *   2026-12-28 — The organism's members go on hearing an app of a closed account (security review portion 85, C-4).
  *   v1.3.0 — 2026-12-26 — The same for an app only its owner opens.
  *   v1.2.0 — 2026-12-22 — A stream hears nothing of an app the operator hid, its owner's excepted
  *     (security review portion 30, F-55b22dea49).
@@ -34,9 +36,9 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { AppSpaceAudience } from '../data-map-record/app-space-parts.js';
 import { effectiveDevLevel, mayAct } from '../app-rights/dev-grant.js';
 import { getMember } from '../app-members/members.js';
-import { appClosedNow } from '../app-access/access.js';
+import { appClosureOf, keptForCaller } from '../app-access/access.js';
 import { equalAppId } from '../app-record/record-keys.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 /** Who holds a stream, as the ticket froze it at mint time (routes/sse.ts). */
@@ -67,7 +69,8 @@ async function standingOf(storage: Storage, holder: StreamHolder, app: AppIdenti
   if (holder.kind === 'app' && !(holder.appClaim && equalAppId(holder.appClaim, `${app.ownerName}/${app.filename}`))) return PUBLIC_ONLY;
   if (holder.kind === 'agent' && !holder.memoryRead) return PUBLIC_ONLY;
   if (ownerGhiiOf(holder.principal) === app.ownerGhii) return { live: ALL, draft: true };
-  if (await appClosedNow(storage, app)) return NOTHING;
+  const closure = await appClosureOf(storage, app);
+  if (closure && !(await keptForCaller(storage, closure, { sub: holder.principal, owner: localAccountOf(holder.principal) ?? undefined }))) return NOTHING;
   const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal: holder.principal });
   if (dev) return { live: ALL, draft: mayAct(dev.level, 'draft') };
   const member = (await getMember(storage, `${app.ownerName}/${app.filename}`, holder.principal)) !== null;

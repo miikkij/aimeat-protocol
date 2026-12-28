@@ -29,6 +29,8 @@
  * @structure hearsPublicWorkspaceChange(storage, config, organismId, ws, publishedKey) · HEARING_TTL_MS
  * @usage if (await hearsPublicWorkspaceChange(storage, config, evt.organismId, ws, evt.publishedKey)) queue(evt.domain);
  * @version-history
+ *   2026-12-28 — The organism's owners are held, because it is kept from the public when all of them are closed
+ *     (security review portion 85, B-2).
  *   2026-12-27 — A stream hears nothing of an organism kept from the public (consumer accounts phase 5).
  *   2026-12-22 — The kept copy is an entry of services/cache.ts. Streams that asked at one moment each
  *     read for themselves, and an entry was never removed (security review portion 32, F-0d4cbbc33f).
@@ -48,7 +50,7 @@ import { cached } from '../cache.js';
 export const HEARING_TTL_MS = 30_000;
 
 type SpaceOf = { name: string; nsPrefix: string };
-type Known = { organism: Pick<OrganismRecord, 'id' | 'creatorGhii'> | null; share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
+type Known = { organism: Pick<OrganismRecord, 'id' | 'owners' | 'creatorGhii'> | null; share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
 
 /** The share and spaces of a followed workspace, kept HEARING_TTL_MS for every stream of this process. */
 function readWorkspace(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {

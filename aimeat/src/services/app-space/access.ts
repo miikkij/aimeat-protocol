@@ -20,12 +20,15 @@
  *   THE OPERATOR reads any part for moderation; the answer carries `operatorRead` and the route
  *   writes the entry in the app's audit log before it answers. The operator does not write.
  *
- *   AN APP THE OPERATOR HID (services/app-access/access.ts appClosedNow) keeps its space for its owner and
+ *   AN APP THE OPERATOR HID (services/app-access/access.ts appClosureOf) keeps its space for its owner and
  *   the operator, as it keeps its page; everybody else gets the answer of an app that does not exist,
  *   public parts included. The operator's read is a moderation read, whatever the part's audience.
  *   An app only its owner opens (access 'owner') keeps its space the same way, with one difference: a
  *   caller without a session gets 401 SIGN_IN_REQUIRED, because the owner's own page sends its first
  *   read without one (sdk-libs/_core/public-fetch.js).
+ *   An app opened to one organism that only its owner's closed account closes keeps its space for that
+ *   organism's active members as well, each part for the audience it had, and asks a caller without a
+ *   session to sign in (Jouni, 2026-12-28).
  *
  *   AN APP KEPT FROM STRANGERS (services/app-rights/stranger-gate.ts keptFromStranger: behind a code and in no
  *   list). Its declared parts answer as declared. Every refusal for a caller with no relation to it is
@@ -37,6 +40,8 @@
  *   AppSpaceDecision · builderRung · principalWritesSpace
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   2026-12-28 — The members of the organism an app is opened to keep its space when its owner's account closes
+ *     (security review portion 85, C-4).
  *   2026-12-26 — spaceRefusalFor: a refusal tells a stranger of an app kept from strangers nothing.
  *   v1.5.0 — 2026-12-26 — The space of an app only its owner opens is its owner's and the operator's.
  *   v1.4.0 — 2026-12-22 — spaceCaller: the app and whose token it is, once for the space, its rows and
@@ -55,7 +60,7 @@ import type { CallerContext } from '../caller-context.js';
 import { effectiveDevLevel, mayAct } from '../app-rights/dev-grant.js';
 import { equalAppId } from '../app-record/record-keys.js';
 import { getMember } from '../app-members/members.js';
-import { appClosedNow, appClosureOf } from '../app-access/access.js';
+import { appClosureOf, keptForCaller } from '../app-access/access.js';
 import { appKnownToCaller } from '../app-rights/stranger-gate.js';
 import { appDataMapId } from '../app-record/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
@@ -88,7 +93,7 @@ export type AppSpaceDecision =
     reads: readonly AppSpaceAudience[];
     /** The parts the data map declares, for a list to find each entry's audience. */
     space: AppSpaceParts | null;
-    /** The operator hid the app or only its owner opens it: the answer is for its owner or the operator, and no cache may share it. */
+    /** The app is closed (SpaceCaller.closed): the answer is for the one caller, and no cache may share it. */
     closed: boolean;
   }
   | { ok: false; status: number; code: string; message: string };
@@ -109,8 +114,10 @@ export interface SpaceCaller {
   ownApp: boolean;
   /** A token of another app, or an ecosystem app: a reader of public parts and nothing else. */
   outsider: boolean;
-  /** The app is closed (services/app-access/access.ts appClosureOf), and the caller is its owner or the operator. */
+  /** The app is closed (services/app-access/access.ts appClosureOf), and the caller is one of those it still lets in. */
   closed: boolean;
+  /** Only the owner's closed account closes the app, and the members of the organism it is opened to keep it. */
+  kept: boolean;
   /** The caller is let into a closed app as the operator, not as its owner. */
   moderating: boolean;
 }
@@ -138,16 +145,16 @@ export async function spaceCaller(
   let moderating = false;
   if (closure) {
     const known = !caller.anonymous && !caller.visitor;
-    if (!known || caller.ownerGhii !== app.ownerGhii) {
+    if (!known || (caller.ownerGhii !== app.ownerGhii && !(await keptForCaller(storage, closure, caller.auth)))) {
       moderating = known && await caller.operator();
       if (!moderating) {
-        return !closure.operatorHidden && caller.anonymous
+        return (!closure.operatorHidden || closure.keptFor) && caller.anonymous
           ? refuse(401, 'SIGN_IN_REQUIRED', 'Sign in to use this app.')
           : missing;
       }
     }
   }
-  return { ok: true, app, side, ownApp, outsider, closed: closure !== null, moderating };
+  return { ok: true, app, side, ownApp, outsider, closed: closure !== null, kept: !!closure?.keptFor, moderating };
 }
 
 /** The rung of a co-developer, or 'owner', or null for anyone who does not build this app. */
@@ -172,15 +179,18 @@ export const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): b
  * upload address minted for the space arrive (services/upload/principal.ts): a collaborator whose level
  * the owner lowered inside the address's hour stores nothing. The rungs are builderRung's, read from
  * the principal the token names; an ecosystem app and a principal of another node never write, and a
- * collaborator does not write the space of a closed app. The permission word an agent needs
+ * collaborator does not write the space of a closed app, except one who is a member of the organism that
+ * keeps the app of a closed account. The permission word an agent needs
  * is asked by the upload check itself.
  */
 export async function principalWritesSpace(
   storage: Storage, app: AppIdentityRow, principal: string, side: AppSpaceSide,
 ): Promise<boolean> {
-  if (isGEAI(principal) || localAccountOf(principal) === null) return false;
+  const owner = localAccountOf(principal);
+  if (isGEAI(principal) || owner === null) return false;
   if (ownerGhiiOf(principal) === app.ownerGhii) return true;
-  if (await appClosedNow(storage, app)) return false;
+  const closure = await appClosureOf(storage, app);
+  if (closure && !(await keptForCaller(storage, closure, { sub: principal, owner }))) return false;
   const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal });
   return writesSide(dev ? dev.level : null, side);
 }

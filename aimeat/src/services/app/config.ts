@@ -30,6 +30,8 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   2026-12-28 — The config of an app of a closed account answers the members of the organism it is opened to
+ *     (security review portion 85, C-4).
  *   2026-12-26 — An app only its owner opens answers another account as a missing app (read-gate.ts signInRefusalOf).
  *   2026-12-16 — getAppConfig asks the app read's sign-in gate (`reader.gate`): an app opened to
  *     signed-in people or to one organism answers 401 or 403 to a caller it does not admit, as the app
@@ -59,7 +61,8 @@ import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
 import { appCodeMatches, type AppCodeGuesser } from '../app-access/access-code.js';
 import { scriptBlockById } from '../../utils/html-blocks.js';
-import { signInGateOf, signInRefusalOf, type AppReader } from '../app-access/read-gate.js';
+import { hiddenFromMember, signInGateOf, signInRefusalOf, type AppReader } from '../app-access/read-gate.js';
+import { keptByOrganism } from '../app-record/access-facts.js';
 import type { AimeatConfig } from '../../config.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
@@ -301,7 +304,10 @@ export async function getAppConfig(
 ): Promise<AppConfigResult> {
     const app = await storage.getAppByOwnerName(ownerName, filename);
     const notFound: AppConfigResult = { ok: false, status: 404, code: 'NOT_FOUND', message: `No published app "${filename}" under "${ownerName}".` };
-    if (!app || (app.operatorHidden && !reader.ownerOrOperator)) return notFound;
+    // An app its organism's members keep while its owner's account is closed goes on to the sign-in gate below for
+    // them and for a page that has not sent its session yet (read-gate.ts hiddenFromMember).
+    if (!app || (app.operatorHidden && !reader.ownerOrOperator
+        && (!keptByOrganism(app) || await hiddenFromMember(storage, app, app.ownerName, reader.gate ?? NOBODY)))) return notFound;
     if (!reader.ownerOrOperator) {
         // An opening grant the apex minted for this app passes the gate, as on the app read.
         const gate: AppReader = {

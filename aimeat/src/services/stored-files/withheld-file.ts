@@ -10,9 +10,15 @@
  *   decision hides the app or the package. The read decision then goes on
  *   as for any private file: a share, a consent, a message or a contract still opens it, and a stranger
  *   gets the answer of a missing file. The account itself reads at the stored visibility.
- * @structure packageWithheld · fileDecided · readTierOf
+ *
+ *   What an organism shows stays with its members while the account is closed (Jouni, 2026-12-28): the
+ *   shared guard decides that (services/access-guard.ts keptByPlace), so it is asked with guardTierOf. A
+ *   decision against the file, its app or its package closes the file to the members too.
+ * @structure packageWithheld · fileDecided · readTierOf · guardTierOf
  * @usage const tier = readTierOf(ownerGaii, key, file.visibility, callerAccount);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — guardTierOf: a closed account's file goes to the guard at its stored visibility,
+ *     and a decided one as private (security review portion 85, B-4).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
  */
 import { localAccountOf } from '../../utils/gaii.js';
@@ -46,9 +52,26 @@ export function readTierOf(ownerGaii: string, key: string, visibility: string, r
   if (visibility !== 'public' && visibility !== 'members') return visibility;
   const account = localAccountOf(ownerGaii);
   if (!account || account === readerAccount) return visibility;
+  return contentWithheld(ownerGaii) || decided(account, ownerGaii, key) ? 'private' : visibility;
+}
+
+/**
+ * The visibility the shared guard is asked with (services/access-guard.ts authorizeRead). The guard knows
+ * a closed account itself and keeps its file for the members of the organism that shows it, so such a
+ * file goes to it as it is stored. It does not know a decision, so a decided file goes to it as private.
+ */
+export function guardTierOf(ownerGaii: string, key: string, visibility: string, readerAccount: string | null): string {
+  if (visibility !== 'public' && visibility !== 'members') return visibility;
+  const account = localAccountOf(ownerGaii);
+  if (!account || account === readerAccount) return visibility;
+  return decided(account, ownerGaii, key) ? 'private' : visibility;
+}
+
+/** Did a moderator decide against the file, the app it pictures or the data package it belongs to? */
+function decided(account: string, ownerGaii: string, key: string): boolean {
   const app = APP_PICTURE.exec(key)?.[1];
-  const withheld = contentWithheld(ownerGaii, 'file', `${ownerGaii}::${key}`)
+  const pkg = PACKAGE_FILE.exec(key)?.[1];
+  return contentWithheld(null, 'file', `${ownerGaii}::${key}`)
     || (!!app && contentWithheld(null, 'app', `${account}/${app}`))
-    || packageWithheld(ownerGaii, PACKAGE_FILE.exec(key)?.[1]);
-  return withheld ? 'private' : visibility;
+    || (!!pkg && contentWithheld(null, 'data_package', `${ownerGaii}::${pkg}`));
 }

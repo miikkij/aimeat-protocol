@@ -25,6 +25,8 @@
  * @structure decideAppRows(deps, ask) · AppRowsAct · AppRowsDecision
  * @usage const d = await decideAppRows({ storage }, { caller, appClaim, appId, space: 'scores', act: 'append' });
  * @version-history
+ *   2026-12-28 — `kept`: the rows of an app of a closed account that an organism's members keep (security
+ *     review portion 85, C-4).
  *   2026-12-26 — A refusal tells a stranger of an app kept from strangers nothing (access.ts spaceRefusalFor);
  *     the refusal of an undeclared space names the declared ones.
  *   v1.2.0 — 2026-12-22 — The app and whose token it is come from access.ts spaceCaller, which refuses
@@ -68,8 +70,10 @@ export type AppRowsDecision =
     person: string | null;
     /** The caller writes this side as a builder: removes any row, appends past the per-minute limit. */
     builder: boolean;
-    /** The operator hid the app: only its owner and the operator are here, and nobody else hears a change. */
+    /** The app is closed: only its owner and the operator are here, and nobody else hears a change, unless `kept`. */
     closed: boolean;
+    /** SpaceCaller.kept: the members of one organism are here too, and hear it. */
+    kept?: true;
     /** The caller is the operator acting for moderation; the act goes in the app's audit log. */
     operator?: true;
   }
@@ -86,7 +90,7 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
   const at = await spaceCaller(deps.storage, ask);
   if (!at.ok) return at;
   const decided = await decideFor(deps.storage, ask, at);
-  return decided.ok ? decided : spaceRefusalFor(deps.storage, at, ask, decided);
+  return decided.ok ? { ...decided, ...(at.kept ? { kept: true as const } : {}) } : spaceRefusalFor(deps.storage, at, ask, decided);
 }
 
 async function decideFor(storage: Storage, ask: AppRowsAsk, at: SpaceCaller): Promise<AppRowsDecision> {

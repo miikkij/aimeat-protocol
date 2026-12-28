@@ -12,6 +12,8 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-28 — The read of one post and of its replies answer a person's own reply under a withheld post,
+ *     with `parent_removed` (security review portion 85, C-8).
  *   2026-12-25 — GET /subscribers answers a board the caller has no relation to as a missing one
  *     (services/boards-read/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 -- GET /v1/boards gives a board's reader list (allowed_gaiis) to its keeper's person and
@@ -479,6 +481,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       tags: post.tags,
       reactions: post.reactions,
       reply_to: post.replyTo,
+      ...(read.parentRemoved ? { parent_removed: true } : {}),
       semantic: post.semantic,
       ttl_expires_at: post.ttlExpiresAt,
       created_at: post.createdAt,
@@ -506,21 +509,25 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
     const { replies } = read;
-    const provById = await loadServedProvenanceMany(storage, config, replies.map(p => p.aiProvenanceId));
-    const authors = await storage.boardAuthorStanding([...new Set(replies.map(p => p.authorGaii))]);
-    const rr = await riskOf(req, gaii, read.board, replies);
+    // The caller's own reply under a withheld post comes as `post`, and the thread under it stays closed.
+    const shown = read.ownReply ? [read.ownReply] : replies;
+    const provById = await loadServedProvenanceMany(storage, config, shown.map(p => p.aiProvenanceId));
+    const authors = await storage.boardAuthorStanding([...new Set(shown.map(p => p.authorGaii))]);
+    const rr = await riskOf(req, gaii, read.board, shown);
+    const items = shown.map((p, i) => withRisk({
+      id: p.id,
+      author_gaii: p.authorGaii,
+      body: p.body,
+      reactions: p.reactions,
+      ttl_expires_at: p.ttlExpiresAt,
+      created_at: p.createdAt,
+      ...provenanceItemBlock(p.aiProvenanceId ? provById.get(p.aiProvenanceId) : undefined),
+    } as Record<string, unknown>, rr.items[i] ?? null, ['body']));
     res.json(success(config.nodeId, {
       ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
       post_id: postId,
-      replies: replies.map((p, i) => withRisk({
-        id: p.id,
-        author_gaii: p.authorGaii,
-        body: p.body,
-        reactions: p.reactions,
-        ttl_expires_at: p.ttlExpiresAt,
-        created_at: p.createdAt,
-        ...provenanceItemBlock(p.aiProvenanceId ? provById.get(p.aiProvenanceId) : undefined),
-      } as Record<string, unknown>, rr.items[i] ?? null, ['body'])),
+      ...(read.ownReply ? { parent_removed: true, post: items[0] } : {}),
+      replies: read.ownReply ? [] : items,
       total: replies.length,
       cursor: read.cursor,
       authors,

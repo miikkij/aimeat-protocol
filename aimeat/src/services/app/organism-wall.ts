@@ -30,6 +30,8 @@
  * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
+ *   2026-12-28 — An app opened to the organism stays on its wall when its author's account closes (security
+ *     review portion 85, C-4).
  *   2026-12-26 — An app only its owner opens is on the wall for its owner alone.
  *   v1.2.0 — 2026-12-24 — `state` and `teams_using`: whether teams use the app (services/team-record/tools-store.ts).
  *   v1.1.1 — 2026-12-17 — An author's teams are named only in this organism and the organisms the
@@ -47,6 +49,7 @@ import { listTeamsOf } from '../team/status.js';
 import { teamDisplayName } from '../team-record/record.js';
 import { appUse, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
 import { appIsOwnerOnly } from '../app-access/access.js';
+import { keptByOrganism } from '../app-record/access-facts.js';
 import { resolveAppUrls } from '../app-address/urls.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale } from '../../i18n.js';
@@ -110,7 +113,8 @@ export async function organismWall(
   }
   const viewerGhii = who.owner ? (who.owner.includes('@') ? who.owner : `${who.owner}@${config.nodeId}`) : undefined;
   const { apps: opened } = await storage.listApps({
-    access: `organism:${organismId}`, viewerGhii, includeCommunity: true, limit: WALL_LIMIT,
+    // The reader is a member (the gate above), so the apps of a closed account that the organism keeps are here.
+    access: `organism:${organismId}`, viewerGhii, includeCommunity: true, keptForMembers: true, limit: WALL_LIMIT,
   });
   // The organism's own apps come first, whoever may open them; an operator's takedown leaves them out.
   const bound = await storage.listAppsOfOrganism(organismId, { limit: 200 });
@@ -120,7 +124,8 @@ export async function organismWall(
     const listed = opened.find(a => a.ownerGaii === b.ownerGhii && a.filename === b.filename);
     const rec = listed ?? await storage.getApp(b.ownerGhii, b.filename);
     // An app only its owner opens is on nobody else's list, the organism it belongs to included.
-    if (rec && !rec.operatorHidden && (!appIsOwnerOnly(rec) || rec.ownerGaii === viewerGhii)) own.push(rec);
+    // One that a closed account hides is here only when it is opened to this organism, so `opened` lists it.
+    if (rec && (!rec.operatorHidden || (keptByOrganism(rec) && rec.access === `organism:${organismId}`)) && (!appIsOwnerOnly(rec) || rec.ownerGaii === viewerGhii)) own.push(rec);
   }
   const apps = [...own, ...opened.filter(a => !boundByKey.has(`${a.ownerGaii} ${a.filename}`))];
   const day = new Date().toISOString().slice(0, 10);

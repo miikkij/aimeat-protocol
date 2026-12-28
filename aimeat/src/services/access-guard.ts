@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   2026-12-28 -- A withheld file that an organism shows stays open to the members who may read the place
+ *     (keptByPlace; security review portion 85, B-4).
  *   2026-12-27 -- A public or members record of a closed account the node withholds is read as a private one
  *     (moderation/withheld.ts; consumer accounts phase 5).
  *   v1.9.5 -- 2026-12-24 -- managesByMembership: the rule of isOrgManager for a caller that read all of
@@ -189,6 +191,7 @@ export async function authorizeRead(
   if (visibility === 'public' && !withheld) {
     return { allowed: true, reason: 'public_data' };
   }
+  if (withheld && await keptByPlace(storage, config, args, federated)) return { allowed: true, reason: PLACE_KEEPS };
 
   // A KEY-SPACE SHARE is checked before any tier is refused, because it is deliberately independent
   // of the tier. The owner shares `deliveries.abc.**` with a group; the records under it stay
@@ -234,17 +237,9 @@ export async function authorizeRead(
   // file/record authorizes identically to workspace content. canReadWorkspace is in this file (below),
   // because its own manifest gate asks authorizeRead in turn. Node-local.
   if (visibility === 'workspace') {
-    const refs = (args.workspaceRef || '').split(/\s+/).filter(Boolean);
+    const refs = workspaceRefsOf(args.workspaceRef);
     if (!refs.length) return { allowed: false, reason: 'workspace_unbound' };
-    for (const ref of refs) {
-      const slash = ref.indexOf('/');
-      if (slash < 1 || slash >= ref.length - 1) continue;
-      const organism = await storage.getOrganism(ref.slice(0, slash));
-      if (!organism) continue;
-      if (await canReadWorkspace(storage, config, organism, args.accessorSub, args.accessorOwner, accessorGaii, ref.slice(slash + 1))) {
-        return { allowed: true, reason: 'workspace_member' };
-      }
-    }
+    if (await readsOneWorkspace(storage, config, args, refs)) return { allowed: true, reason: 'workspace_member' };
     if (!args.noAudit) await auditDataAccess(storage, null, ownerGaii, accessorGaii, resourceKey, action, false);
     return { allowed: false, reason: 'workspace_denied' };
   }
@@ -260,8 +255,39 @@ export async function authorizeRead(
   return result;
 }
 
+/** The reason of a read that a closed account's file keeps because an organism shows the file. */
+export const PLACE_KEEPS = 'kept_by_place';
+
+const workspaceRefsOf = (ref: string | undefined): string[] => (ref || '').split(/\s+/).filter(Boolean);
+
+/** May the accessor read one of these workspaces ("<org>/<ws>")? */
+async function readsOneWorkspace(storage: Storage, config: AimeatConfig, args: AuthorizeReadArgs, refs: readonly string[]): Promise<boolean> {
+  for (const ref of refs) {
+    const slash = ref.indexOf('/');
+    if (slash < 1 || slash >= ref.length - 1) continue;
+    const organism = await storage.getOrganism(ref.slice(0, slash));
+    if (!organism) continue;
+    if (await canReadWorkspace(storage, config, organism, args.accessorSub, args.accessorOwner, args.accessorGaii, ref.slice(slash + 1))) return true;
+  }
+  return false;
+}
+
 /**
- * True when this owner is the organism's creator or an admin. Org managers get automatic read+write
+ * Does an organism keep this file of a closed account for the accessor? The members keep what they share
+ * among themselves (services/moderation/withheld.ts; Jouni, 2026-12-28): a file bound to a workspace the
+ * accessor may read, and a file under the organism's own keys (`organism.<id>.`), which is where the
+ * workspace editor stores a picture, by the rule of a record there (services/memory/record-read.ts).
+ * Files only: a record is decided by that service.
+ */
+async function keptByPlace(storage: Storage, config: AimeatConfig, args: AuthorizeReadArgs, federated: boolean): Promise<boolean> {
+  if (!args.resourceKey.startsWith('storage:') || !args.accessorGaii || args.accessorGaii === 'anonymous' || federated) return false;
+  if (await readsOneWorkspace(storage, config, args, workspaceRefsOf(args.workspaceRef))) return true;
+  const organismId = /^storage:organism\.([^.]+)\./.exec(args.resourceKey)?.[1];
+  return !!organismId && organismVisibilityAdmits(storage, `organism:${organismId}`, { identity: args.accessorGaii, federated }, args.ownerGaii);
+}
+
+/**
+ * True when this owner is the organism's creator or an admin.Org managers get automatic read+write
  * access to EVERY workspace under the organism — they already manage its access grants, invitations,
  * export and archive, so gating them out of the content itself was the illogical gap. Keyed on the
  * BARE owner name, exactly like every other membership check (organisms.ts / consent.ts). Never

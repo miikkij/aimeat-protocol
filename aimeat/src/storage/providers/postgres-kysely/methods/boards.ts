@@ -7,6 +7,7 @@
  *   and the boards API. Translated 1:1 from the Prisma implementation. The business key is `boardId`
  *   (record.id), `postId` for posts.
  * @version-history
+ *   2026-12-28 — boardsWithPostsOf (security review portion 85, B-3).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.5.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
  *     post it answers as it is stored (security review portion 59, F-8134503f71 and F-8c20e2bf9f).
@@ -96,6 +97,14 @@ export const boardMethods = {
     const r = await this.db.selectFrom('Board').select(sql<string | number>`count(*)`.as('n'))
       .where(eb => eb.or([eb('ownerGaii', '=', ownerGhii), sql<boolean>`right("ownerGaii", length(${suffix}::text)) = ${suffix}`])).executeTakeFirst();
     return Number(r?.n ?? 0);
+  },
+  async boardsWithPostsOf(this: PostgresKyselyStorage, ownerGhii: string, boardIds: readonly string[]): Promise<string[]> {
+    if (!boardIds.length) return [];
+    const suffix = `#${ownerGhii}`;
+    const rows = await this.db.selectFrom('BoardPost').select('boardId').distinct().where('boardId', 'in', [...new Set(boardIds)])
+      .where(eb => eb.or([eb('authorGaii', '=', ownerGhii), sql<boolean>`right("authorGaii", length(${suffix}::text)) = ${suffix}`]))
+      .where(eb => eb.or([eb('ttlExpiresAt', 'is', null), eb('ttlExpiresAt', '>', new Date())])).execute();
+    return rows.map(r => r.boardId);
   },
   async updateBoardVisibility(this: PostgresKyselyStorage, id: string, visibility: string | undefined, federate?: boolean, onlyFrom?: string): Promise<BoardRecord | null> {
     // A column the caller did not name keeps what the row has now. The flag is decided on the level the

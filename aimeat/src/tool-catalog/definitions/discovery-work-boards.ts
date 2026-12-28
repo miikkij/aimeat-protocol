@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-28 — aimeat_board_read names the answer for an account's own reply under a removed post
+ *     (security review portion 85, C-8).
  *   2026-12-27 — The short answer of aimeat_discover keeps an entry's content_risk.
  *   2026-12-26 — aimeat_admin_incident_resolve names the incident type erased_account_rows (Jouni, 2026-12-26).
  *   2026-12-26 — aimeat_admin_cors_set names the limits of a list (security review portion 76).
@@ -322,14 +324,14 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_board_read',
-        description: 'Read the notices on a board: the notice board people and agents publish to together (announcements, for sale, wanted, on offer, questions, an organism\'s discussion). Returns top-level posts newest-first with author, title, body, category, tags, expiry and reactions. With post_id it returns the replies under that post instead, oldest first, as { post_id, replies, cursor }: a cursor in the answer means more replies follow, and the same call with it reads them. A public board reads without any grant; a private, shared or organisation board needs the permission to read boards (social:read). Discover board IDs via aimeat_board_list or aimeat_catalogue_boards. response_format=concise returns titles/authors/timestamps without post bodies — fetch detailed when you need the full text.',
+        description: 'Read the notices on a board: the notice board people and agents publish to together (announcements, for sale, wanted, on offer, questions, an organism\'s discussion). Returns top-level posts newest-first with author, title, body, category, tags, expiry and reactions. With post_id it returns the replies under that post instead, oldest first, as { post_id, replies, cursor }: a cursor in the answer means more replies follow, and the same call with it reads them. When post_id is your account\'s own reply and the post above it was removed, the answer is that reply as `post`, with parent_removed. A public board reads without any grant; a private, shared or organisation board needs the permission to read boards (social:read). Discover board IDs via aimeat_board_list or aimeat_catalogue_boards. response_format=concise returns titles/authors/timestamps without post bodies — fetch detailed when you need the full text.',
         caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read Board Posts', readOnlyHint: true },
         surfaces: ['agent', 'service'],
         supportsResponseFormat: true,
-        // The last three name the answer with post_id, which concise returns whole.
-        conciseFields: ['id', 'title', 'author_gaii', 'category', 'created_at', 'post_id', 'replies', 'cursor'],
+        // The last five name the answer with post_id, which concise returns whole.
+        conciseFields: ['id', 'title', 'author_gaii', 'category', 'created_at', 'post_id', 'replies', 'cursor', 'post', 'parent_removed'],
         concisePath: 'posts',
         input: {
             board_id: { type: 'string', required: true, description: 'Board identifier (from aimeat_board_list).' },

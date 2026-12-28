@@ -14,6 +14,7 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-28 — findClosedApps answers `keptFor` (security review portion 85, C-4).
  *   2026-12-26 — findGatedApps: the apps that open for some people only, by their `access` or a code.
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: it names the apps only their owner opens
  *     (`access` 'owner') as well, with the reason.
@@ -163,7 +164,8 @@ export interface AppRepository {
     /**
      * Which of `apps` are closed to everyone but their owner and an operator, and why: those whose
      * newest version row (getAppByOwnerName) is hidden by an operator ('hidden') or has `access`
-     * 'owner' ('owner'), in one read and without the payload. The public app-tool scan asks it once
+     * 'owner' ('owner'), in one read and without the payload. `keptFor` names the organism whose active
+     * members keep an app that only its owner's closed account hides. The public app-tool scan asks it once
      * per scan, for the apps whose manifests it read, instead of reading each manifest's app record
      * whole.
      */

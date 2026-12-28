@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-28 — The consent request of an app of a closed account that an organism's members keep names its file
+ *     alone (security review portion 85, C-4).
  *   2026-12-26 — GET /v1/app-grants/request/:requestId/data-answer: the four answers about the app's data
  *     that the consent page shows (services/app/person-answer-read.ts).
  *   2026-12-26 — The silent bridge asks the owner of an app once after they ended its whole grant
@@ -189,8 +191,7 @@ import { resolveIdentity, localAccountName } from '../utils/gaii.js';
 import { issueJWT } from '../auth/jwt.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
 import { readRefreshCookie, checkRefreshSession } from '../services/owner/session.js';
-import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, appRecordForAuthorize, appAtRedirect } from '../services/app-address/origin-target.js';
-import { appIsOwnerOnly } from '../services/app-access/access.js';
+import { appOriginHostFamily, resolveAppOriginTarget, resolveFrameAppTarget, draftBaseLabel, namedByFileOnly, appRecordForAuthorize, appAtRedirect } from '../services/app-address/origin-target.js';
 import { servedDomain } from '../services/app-domains-record/registry.js';
 import { PORTFOLIO_GRANT_SCOPES, isPortfolioTarget, capPortfolioScopes } from '../services/app/grant-portfolio.js';
 import { portfolioReadHold } from '../services/portfolio/read-hold.js';
@@ -268,7 +269,7 @@ interface PendingRequest {
   appName: string;
   appIcon: string;      // manifest icon (emoji or URL); '' → consent page draws a monogram
   appDescription: string; // manifest description — the "what is this" line for a first-time visitor
-  ownerOnly?: boolean;  // only its owner opens the app: the display answer, which asks no session, names the file alone
+  ownerOnly?: boolean;  // origin-target.ts namedByFileOnly: the display answer, which asks no session, names the file alone
   appOrigin: string;    // origin of redirect_uri (shown to user, bound into the grant)
   scopes: string[];
   redirectUri: string;
@@ -507,7 +508,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     await pendingRequests.put(requestId, {
       requestId, app, appName: appRecord.manifest?.name || app.slice(slash + 1),
       appIcon: appRecord.manifest?.icon || '', appDescription: appRecord.manifest?.description || '',
-      ...(appIsOwnerOnly(appRecord) ? { ownerOnly: true } : {}),
+      ...(namedByFileOnly(appRecord) ? { ownerOnly: true } : {}),
       appOrigin: rd.origin, scopes: withAllowance(requested, await appAllowanceWords(storage, app)), redirectUri, state, codeChallenge,
       codeChallengeMethod: method === 'plain' ? 'plain' : 'S256', responseMode, manage, originBound, unpublished,
       packageApp, prompt: String(req.query.prompt ?? '') === 'create' ? 'create' : String(req.query.prompt ?? '') === 'key' ? 'key' : '',
