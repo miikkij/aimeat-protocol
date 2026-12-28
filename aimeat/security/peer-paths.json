@@ -231,6 +231,10 @@
       "count": 2,
       "why": "A storage-grant request goes only to a peer that takes messages (peerTakesMessages: active or degraded, messaging on), through safeFetch."
     },
+    "src/services/home-link/internal/known-names.ts": {
+      "count": 1,
+      "why": "nameHeldHere compares the key a home computer's signed join request proved with the pinned key of each peer, only to refuse the join when the operator stopped the peer with that key. Nothing is let in, sent or verified on the match (security review portion 88, 2026-12-28)."
+    },
     "src/services/federation-sync/catalogue-sync.ts": {
       "count": 2,
       "why": "Catalogue sync goes to peers sharing the catalogue, with validateOutboundUrl first."
@@ -300,8 +304,8 @@
       "why": "A customer node's signed request verified with its pinned key; a peer sharing no catalogue is heard only for what it holds an entitlement to. The second read hands back the key the signature verified with, only after that verification passed, so the repository serves only the grants bound to that same key (secaudit2026nov26)."
     },
     "src/services/packages/peer/package-pull.ts": {
-      "count": 6,
-      "why": "A pull goes to a peer sharing the catalogue, verified with its pinned key; an address given directly is read for its card through safeFetch (trust on first use, the caller's own decision). The refresh of an unpinned copy (an unverified ZIP import) reads the url and key of the federation peer its stored upstream names, through the same peer gate as a pull, never the archive's own source_url, and that key then pins the copy; a trust-on-first-use key never pins one (secaudit 2026-10-31 inv-26). The upstream check of such an unpinned copy (checkUpstream) reads only the url of the peer its upstream names, from this node's peers map, and sends the signed request there instead of to the archive's own source_url; the answer is not verified against that peer's key (signerChecked stays false), and with no such peer the request goes unsigned (security review portion 29, F-7ebfd4f5ed)."
+      "count": 7,
+      "why": "2026-12-28 (security review portion 88): peerOfPin compares the pinned key of a peer gatePeer('shareCatalogue') let through with the key the copy pinned, and only when they are equal is the copy refreshed or checked at that peer's url; the answer is still verified with the pinned key. A pull goes to a peer sharing the catalogue, verified with its pinned key; an address given directly is read for its card through safeFetch (trust on first use, the caller's own decision). The refresh of an unpinned copy (an unverified ZIP import) reads the url and key of the federation peer its stored upstream names, through the same peer gate as a pull, never the archive's own source_url, and that key then pins the copy; a trust-on-first-use key never pins one (secaudit 2026-10-31 inv-26). The upstream check of such an unpinned copy (checkUpstream) reads only the url of the peer its upstream names, from this node's peers map, and sends the signed request there instead of to the archive's own source_url; the answer is not verified against that peer's key (signerChecked stays false), and with no such peer the request goes unsigned (security review portion 29, F-7ebfd4f5ed)."
     },
     "src/services/packages/sale/package-grant-key-migration.ts": {
       "count": 4,

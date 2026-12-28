@@ -78,8 +78,11 @@ export async function nameHeldHere(
   deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'>; peers: ReadonlyMap<string, Pick<PeerInfo, 'publicKey' | 'status'>> }, nodeId: string, publicKey: string,
 ): Promise<'removed' | 'stopped' | 'accounts' | 'variant' | null> {
   const { storage, config, peers } = deps;
-  // The stored rows too: another process of the node may have written the stop a moment ago.
-  if ([...peers.values(), ...await storage.listFederationPeers()].some(p => p.publicKey === publicKey && OPERATOR_PARKED.has(p.status))) return 'stopped';
+  for (const [id, peer] of peers) {
+    if (peer.publicKey !== publicKey) continue;
+    // The stored row too: another process of the node may have written the stop a moment ago.
+    if (OPERATOR_PARKED.has(peer.status) || OPERATOR_PARKED.has((await storage.getFederationPeer(id))?.status ?? peer.status)) return 'stopped';
+  }
   const same = (id: string): boolean => fold(id) === fold(nodeId);
   const removedIds = (await storage.listPeeringRequests('revoked')).map(r => r.fromNodeId).filter((id): id is string => !!id && same(id));
   for (const id of new Set([nodeId, ...removedIds])) {

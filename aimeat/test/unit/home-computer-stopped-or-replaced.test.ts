@@ -74,7 +74,8 @@ describe('a home computer the operator stopped', () => {
     const keys = await generateKeyPair();
     await join('laptop', keys);
     await stop('laptop');
-    peers.clear();
+    // This process has not heard of the stop yet.
+    peers.get('laptop')!.status = 'active';
     expect(await join('laptop-two', keys)).toMatchObject(STOPPED);
   });
 

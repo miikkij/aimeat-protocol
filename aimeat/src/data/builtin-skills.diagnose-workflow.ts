@@ -7,6 +7,7 @@
  * @structure DIAGNOSE_WORKFLOW_SKILL_ENTRY
  * @usage import { DIAGNOSE_WORKFLOW_SKILL_ENTRY } from './builtin-skills.diagnose-workflow.js';
  * @version-history
+ *   v1.0.1 — 2026-12-28 — What CLASSIFIED on an ai step means (security review portion 89).
  *   v1.0.0 — 2026-12-27 — Moved out of builtin-skills.ts unchanged, which was at its line limit.
  */
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle
@@ -204,6 +205,10 @@ metadata:
    The run's ai steps ask the model as the run's \`aiCaller\`: the agent or app that started it, the
    saver for a trigger's run, or the owner for "Run as me". So the owner's model rules and daily cap
    for that agent or app apply, and they can refuse a step that the owner's own call would pass.
+   \`CLASSIFIED\` means a rule keeps the content of the step from every model that would have answered:
+   its classification, or a permission that allows only a model on the server's own machine. The fix
+   is a model the rule allows, or a step without that content; never ask for the rule to be widened
+   to get the run through.
 8. **An extension step that got null for an input field:** its \`input_from\` named a key that held no
    record when the step started. Usually the step that should write it is not in the step's \`after\`
    list, wrote a different key, or ran in a sandbox run under the run's key prefix; a classification

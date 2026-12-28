@@ -4919,6 +4919,18 @@
       },
       "why": "Reviewed 2026-12-24, the node's own read, when a receiving team is deleted: the sender's item that names the ended handover is written back as an open matter of its own team, and nothing of it is shown to anyone. The item a caller asks for is read in matters-read.ts."
     },
+    "src/services/team/internal/free-id.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-28, the node's own read: whether a key is taken, for the id of a new record. Only the number of rows is read, and nothing of them is shown to anyone."
+    },
+    "src/services/team/internal/share-withdrawal.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-28, the node's own read: whether a team's Decisions hold the withdrawal of a share already, and when the team got the share. The caller is an active member of that team, and only the id of the record their own call writes goes into the answer."
+    },
     "src/services/team/internal/matters-read.ts": {
       "reads": {
         "listAllMemory": 1

@@ -178,6 +178,8 @@ try {
     expectRefusal({ status: taken.status, body: taken }, 403, 'NOT_FORWARDED');
     const own = await callTool(aliceAi, 'aimeat_reuse', { action: 'find', where: ['nodes'] });
     assert(own.data.asked.map((a: any) => a.where).join() === X_ID, `her own agent on O searches X: ${own.text.slice(0, 500)}`);
+    const uses = await O.json('/v1/reuse/uses', { headers: auth(alice.token) });
+    assert(uses.status === 200 && uses.body.data.total === 0, `no receipt of the take in her account: ${show(uses)}`);
   });
 } finally {
   await Promise.all([K, O, X, H].map(n => stopNodeProcess(n)));

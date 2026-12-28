@@ -72058,7 +72058,7 @@ paths:
                                         programs: { type: array, items: { type: string } }
                                         given_by: { type: string }
                                         until: { type: [string, 'null'], description: The last day }
-                                        ended: { type: boolean, description: The last day has passed, so no AI gets the material }
+                                        ended: { type: boolean, description: "The last day has passed, so no AI gets the material" }
                                     here:
                                       type: [object, 'null']
                                       description: >-
