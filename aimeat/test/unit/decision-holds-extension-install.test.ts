@@ -160,7 +160,7 @@ describe("a package's parts", () => {
         expect(stored?.activationArtifacts.promptKeys).toEqual([]);
         expect(await node.storage.getCortexLibFile('kit-cortex', 'v.js')).toBeTruthy();
         // What the moderator's activation does once the decision is withdrawn.
-        const on = await activateCortex({ storage: node.storage, config: node.config }, { ownerName: 'alice', gaii: ghiiOf('alice'), isOperator: false }, 'kit-cortex');
+        const on = await activateCortex({ storage: node.storage, config: node.config }, { ownerName: 'alice', gaii: ghiiOf('alice'), identity: ghiiOf('alice'), isOperator: false }, 'kit-cortex');
         expect(on.ok, JSON.stringify(on)).toBe(true);
         const now = await node.storage.getCortexExtension('kit-cortex');
         expect(now?.status).toBe('active');

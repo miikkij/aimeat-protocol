@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.13.0 — 2026-12-28 — Two more members, the clauses that leave withheld items out of the question whether
+ *     an anonymous visitor reads a record (SQLite): they read a quoted JSON list with json_each, no table.
  *   v1.12.0 — 2026-12-26 — Ten more members (SQLite and Postgres): the erased name in the usage rows, event
  *     lines and app manifests of others, and the count of rows older erasures left; every table comes from
  *     a fixed list in storage/, never input.
@@ -67,6 +69,13 @@ const ALLOWED: Record<string, string> = {
         'The full-text search picks between memory_fts (live rows) and memory_archive_fts (archived '
         + 'ones), which is why the table is an argument. It names `m.deletedAt IS NULL` itself — the '
         + 'clause it was missing when a deleted record came back from a text search on 2026-09-03.',
+    'src/storage/providers/sqlite/methods/ai-provenance.ts:out':
+        'No table is chosen: the FROM is json_each over the node\'s own list of withheld items '
+        + '(storage/withheld-links.ts), written into the statement as quoted JSON text with its quotes '
+        + 'doubled, and the column is a literal in publiclyLinked(). Nothing comes from a request. Written 2026-12-28.',
+    'src/storage/providers/sqlite/methods/ai-provenance.ts:outUnder':
+        'As out() beside it, for the lists that name the start of a key: json_each over the node\'s own '
+        + 'withheld list, and a literal column. Written 2026-12-28.',
     'src/storage/providers/sqlite/repos/usage.ts:ids':
         'The visit-retention fold runs one statement on the hot usage table and on its archive, so the '
         + 'table is an argument typed as exactly those two names (usage_calls | usage_calls_archive), '

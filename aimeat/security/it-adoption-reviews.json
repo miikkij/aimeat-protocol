@@ -299,7 +299,7 @@
       "digest": "sha256:d6e02aafc73097c8d7a5f0f0"
     },
     "17-exit-plan.md": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "docs/data-ownership.md",
         "LICENSE",
@@ -307,10 +307,10 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:543e1acd9a01354665134c2b"
+      "digest": "sha256:ee320d0052fc53b31985755a"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -341,7 +341,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:a135edd8dcde9a5cd54a7b73"
+      "digest": "sha256:beff0543997b0228989407ea"
     },
     "README.md": {
       "reviewedOn": "2026-12-26",
@@ -662,7 +662,7 @@
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "c633d732f54a0330",
-      "aimeat/src/services/app/transfer/erasure-plan.ts": "eba2a443230b2b03"
+      "aimeat/src/services/app/transfer/erasure-plan.ts": "9e1483190170803f"
     },
     "README.md": {
       "docs/operations/README.md": "d568d0f656e124cd"
@@ -704,7 +704,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "9fd3f31072ad00f3",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
-      "aimeat/security/process-local-baseline.json": "ede8b9323829f4b8",
+      "aimeat/security/process-local-baseline.json": "8c274a689ad623a6",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

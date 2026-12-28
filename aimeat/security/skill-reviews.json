@@ -540,7 +540,7 @@
       "digest": "sha256:f6516d5c1c4ff5d8dcb620bd"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -552,7 +552,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:c0dd12086b772ba2cc1d0529"
+      "digest": "sha256:5278512854d1e69ae58a5414"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-28",
@@ -589,7 +589,7 @@
       "digest": "sha256:73bf8b7dfbf0387f9d5e971f"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -601,10 +601,10 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:7e2da132d5e1595e7ae377fd"
+      "digest": "sha256:b57db1e4025f66f9eea93956"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-28",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -618,7 +618,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:9348e0bb6a0e707e525e1aa3",
+      "digest": "sha256:625bc5794d48997b0621a877",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1152,7 +1152,7 @@
       "aimeat/src/services/builder/extension-prompt.ts": "e6da19066bee9a94",
       "aimeat/src/services/extension/ctx-contract.ts": "7743ff5d9117076e",
       "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
-      "aimeat/src/services/extension-record/ctx-contract.ts": "a46fbc08e6694df4",
+      "aimeat/src/services/extension-record/ctx-contract.ts": "e7bcd37f51ec946e",
       "aimeat/src/services/extension/manifest.ts": "3079f881361be562",
       "aimeat/src/services/extension-access/paywall.ts": "8afa9b3f83591428",
       "aimeat/src/routes/extensions/crud.ts": "15c273ecc14081bd",
@@ -1161,8 +1161,8 @@
     },
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "1cc7ad2f3e50dcc3",
-      "aimeat/src/routes/memory/key.ts": "21823dba68f23091",
-      "aimeat/src/services/memory-bin/bin.ts": "50e8ffe1b8206a46",
+      "aimeat/src/routes/memory/key.ts": "0fa6eb6e973f29b0",
+      "aimeat/src/services/memory-bin/bin.ts": "5d1a4663795c4a4d",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
       "aimeat/src/services/owner/erasure.ts": "5c08d3f8df4f1b8d",
@@ -1200,7 +1200,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "32b7060a134f1882",
       "aimeat/src/services/extension/ctx-contract.ts": "7743ff5d9117076e",
       "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
-      "aimeat/src/services/extension-record/ctx-contract.ts": "a46fbc08e6694df4",
+      "aimeat/src/services/extension-record/ctx-contract.ts": "e7bcd37f51ec946e",
       "aimeat/src/services/connect-tunnel/push.ts": "f99e5f9488bac23f",
       "aimeat/src/services/workspace-rows/row-service.ts": "0fd0a58877ad81d1",
       "aimeat/src/services/refinery/pipeline.ts": "63a91e58be98ef8e",

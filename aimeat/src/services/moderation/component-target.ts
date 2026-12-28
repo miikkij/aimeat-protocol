@@ -63,10 +63,10 @@ export async function targetNamed(storage: Storage, type: string, text: string, 
         const rec = type === 'extension' ? await findExtension(storage, address) : await findCortex(storage, address);
         return rec && seenBy(reader, type, rec) ? { id: rec.name, several: [], stored: rec.name === id } : { id, several: [], stored: false };
     }
-    const lean = { lean: true, nameEndsWith: `/${address}` } as const;
+    const nameEndsWith = `/${address}`;
     const [plain, listed] = type === 'extension'
-        ? await Promise.all([storage.getExtension(address), storage.listExtensions(lean)])
-        : await Promise.all([storage.getCortexExtension(address), storage.listCortexExtensions(lean)]);
+        ? await Promise.all([storage.getExtension(address), storage.listExtensions({ lean: true, nameEndsWith })])
+        : await Promise.all([storage.getCortexExtension(address), storage.listCortexExtensions({ lean: true, nameEndsWith })]);
     // The storage filters by the end of the name, so the short name is compared here.
     const found = [...(plain ? [plain] : []), ...listed.filter(r => shortNameOf(r.name) === address)].filter(r => seenBy(reader, type, r));
     if (found.length > 1) return { id, several: found.map(r => nameFieldsOf(r).full_name).sort(), stored: !!plain };

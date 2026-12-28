@@ -99,11 +99,8 @@ export async function repairExtensionCallerScopesOnce(storage: Storage, config: 
         const step = (await storage.getMemory(holder, EXTENSION_CALLER_KEEP_KEY))?.value as StepRecord | undefined;
         const ranAt = Date.parse(String(step?.at ?? ''));
         const given = step?.holding === CALL_SCOPE || Number.isNaN(ranAt) ? [] : givenApps(step);
-        if (given.length) {
-            const grants = (await storage.listAppGrants()).filter(g => !g.revoked);
-            const approvedSince = approvalsSince(storage, config.nodeId, ranAt);
-            for (const app of given) await repairApp(storage, config, app, grants, ranAt, approvedSince, result);
-        }
+        const approvedSince = approvalsSince(storage, config.nodeId, ranAt);
+        for (const app of given) await repairApp(storage, config, app, await grantsOf(storage, config.nodeId, app.id), ranAt, approvedSince, result);
         if (result.apps.length || result.undecided.length) await tellOperator(storage, config, result);
         await claim.finish({
             at: new Date().toISOString(), apps: result.apps, gone: result.gone,
@@ -120,6 +117,16 @@ export async function repairExtensionCallerScopesOnce(storage: Storage, config: 
             + `${result.undecided.length} sign-in(s) wait for the operator on the Security page`, { apps: result.apps.map(a => a.id) });
     }
     return result;
+}
+
+/** The live grants of one app. A grant may name the app's owner with the node (`alice@node/app.html`), so both forms are read. */
+async function grantsOf(storage: Storage, nodeId: string, appId: string): Promise<AppGrantRecord[]> {
+    const slash = appId.indexOf('/');
+    const lists = await Promise.all([
+        storage.listAppGrantsForApp(appId),
+        storage.listAppGrantsForApp(`${appId.slice(0, slash)}@${nodeId}${appId.slice(slash)}`),
+    ]);
+    return lists.flat();
 }
 
 function givenApps(step: StepRecord | undefined): Array<{ id: string; words: string[] }> {

@@ -121,7 +121,7 @@ describe.each(names)('an extension deletes in its own space (%s)', (which) => {
   const big = 'x'.repeat(1000 * 1024);
   const agentWrites = (s: TestStorage, p: People) => writeMemoryRecord({ storage: s, config },
     { principal: p.star, targetGaii: p.aliceGhii, scopes: ['memory:write', 'memory:write-as-owner'], roles: ['agent'] },
-    { key: 'agent.note', value: 'kept', visibility: 'private', ownerScoped: true });
+    { key: 'agent.note', value: 'kept', visibility: 'private', ownerScoped: true, pipeline: 'test' });
 
   it('and the person\'s agent still writes after many rounds of set and delete', async () => {
     const s = storageOf(which); const p = await people(s); const ext = await installed(s, p);
@@ -193,9 +193,10 @@ describe.each(names)('a key read across the person and their agents (%s)', (whic
   /** How many records with their values the storage hands out to a read over several identities. */
   function countValues(s: TestStorage): { of: () => number; restore: () => void } {
     let n = 0;
+    const reads = s as unknown as Record<'listMemoryForOwners' | 'getMemoryForOwners', (...a: unknown[]) => Promise<MemoryRecord[]>>;
     const spies = (['listMemoryForOwners', 'getMemoryForOwners'] as const).map(name => {
-      const real = (s[name] as (...a: unknown[]) => Promise<MemoryRecord[]>).bind(s);
-      return vi.spyOn(s, name as never).mockImplementation((async (...a: unknown[]) => { const rows = await real(...a); n += rows.length; return rows; }) as never);
+      const real = reads[name].bind(s);
+      return vi.spyOn(reads, name).mockImplementation(async (...a: unknown[]) => { const rows = await real(...a); n += rows.length; return rows; });
     });
     return { of: () => n, restore: () => spies.forEach(x => x.mockRestore()) };
   }
