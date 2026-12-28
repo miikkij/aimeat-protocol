@@ -18,6 +18,8 @@
  * @structure CHAT_LIST_MAX_CHARS · CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2026-12-28 — aimeat_handbook_get and aimeat_app_publish name the start of a new app that keeps records;
+ *     handbook_get's other words are fewer, because the set had reached 26 817 characters, over 26 800.
  *   2026-12-28 — aimeat_memory_read gets a short text: the notice about others' text, which it carries
  *     since today, took the start set to 26 835 characters, over 26 800.
  *   2026-12-24 — CHAT_LIST_MAX_CHARS: the limit is read by a unit test too, not by the E2E suite alone.
@@ -79,7 +81,7 @@ const PROVENANCE_FIELDS = { ai_provenance: ['level', 'model'] };
 /** The start tools whose own text is long enough to be worth a short version. */
 export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
     aimeat_app_publish: {
-        description: 'Publish an HTML app as the new live version and get its address. Build it from a genre (aimeat_app_template_get, e.g. "genre-workbench") and keep its script tags. Pass the whole page as `content`. Give the person `url` from the answer.',
+        description: 'Publish an HTML app as the new live version and get its address. Start from aimeat_app_template_get: "shell-records" when it keeps records, else a genre; keep its script tags. Give the person `url` from the answer.',
         params: {
             content: 'The whole HTML page.',
             ai_provenance: 'How it was made: { level: "ai-generated", model: your own model id }.',
@@ -115,7 +117,7 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
         description: 'List the apps published on this node, each with its `url`: give the person that address to open one. `search` finds by words, `own: true` keeps to the person\'s own. Paged: call again with offset += limit while `has_more` is true.',
     },
     aimeat_handbook_get: {
-        description: 'This node\'s guide. With no arguments: the guide for this chat and the node\'s skills, one line each. `tier: "build-app-atelier-2"` is how a new app that keeps records is built, `tier: "build-app-atelier"` every other app; `tier: "settings/concept.<word>"` explains one of this system\'s words.',
+        description: 'This node\'s guide. No arguments: the guide for this chat and the skills, one line each. `tier: "build-app-atelier-2"` builds a new app that keeps records, `tier: "build-app-atelier"` any other app; `tier: "settings/concept.<word>"` explains a word of this system.',
     },
     aimeat_connector_list: {
         description: 'The computers the person\'s agents run on: each one\'s name, whether it is connected now, and its agents. To the person say "computer" and its name, never its id.',
