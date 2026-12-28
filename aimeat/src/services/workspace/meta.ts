@@ -122,6 +122,8 @@
  *     the registry entry are written the same way (holder-write.ts), so a change beside the erasure of the
  *     creator goes into the organism's records. The rules are written on their stored version: two
  *     changes at once, one of each rule, lost one (security review portion 59).
+ *   v1.18.8 — 2026-12-28 — updateWorkspaceMeta writes an agent_policy sent with add_spaces together with
+ *     the new spaces, and asks the policy about both; the policy was left out without a word.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -567,7 +569,7 @@ export async function updateWorkspaceMeta(
     }
     : manifest;
   const heldAfter = replacement ? (name ? { ...replacement, name } : replacement)
-    : unionAfter?.added.length ? { ...stored, objectTypes: unionAfter.objectTypes, ...(name ? { name } : {}) }
+    : unionAfter?.added.length ? { ...(policyOnly ?? stored), objectTypes: unionAfter.objectTypes, ...(name ? { name } : {}) }
     : policyOnly ? (name ? { ...policyOnly, name } : policyOnly)
     : undefined;
   // The schemas that differ from the locked ones: a space's fields are its structure too, so a call
@@ -662,9 +664,10 @@ export async function updateWorkspaceMeta(
     if (!current || !Array.isArray(current.objectTypes)) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace has no manifest to extend.');
     const union = unionObjectTypes(current, addObjectTypes);
     added.push(...union.added); skipped.push(...union.skipped);
-    if (added.length) {
+    if (added.length || policyInput) {
+      // AI rules sent with the spaces are written in the same write, also when every space is there already.
       const extended = (on: Record<string, unknown>): Record<string, unknown> => ({
-        ...on, objectTypes: unionObjectTypes(on, addObjectTypes).objectTypes, id: orgId, status: (on.status as string) || 'active', ...(name ? { name } : {}),
+        ...(policyInput ? applyAgentPolicyInput(on, policyInput) : on), objectTypes: unionObjectTypes(on, addObjectTypes).objectTypes, id: orgId, status: (on.status as string) || 'active', ...(name ? { name } : {}),
       });
       const manifestValue = extended(current);
       // The same comparison as the full replacement above. The union joins object types and
@@ -674,7 +677,7 @@ export async function updateWorkspaceMeta(
       const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
       if (!valid.valid) throw new WorkspaceMetaError('INVALID_MANIFEST', 'Manifest rejected by schema: ' + JSON.stringify(valid.errors));
       await writeManifest((base) => (base === manRec ? manifestValue : extended((base?.value as Record<string, unknown> | undefined) ?? current)));
-      updated.push('manifest');
+      updated.push('manifest', ...(policyInput ? ['agent_policy'] : []));
       if (name) await syncRegistryName(name);
     } else if (name) {
       await syncRegistryName(name);

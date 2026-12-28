@@ -15,6 +15,9 @@
  *   was taken without a return, from three on, and the term that was missing most often.
  * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · waitingWork · handoverWaiting
  * @version-history
+ *   v1.2.0 — 2026-12-28 — The words of a return follow the receiving team's permission to use AI, as the copied
+ *     prompt has them. The sending team reads the title the work was taken with when its own item is gone.
+ *     Returned work of somebody who left the team waits for its leads (`waits_for_you`).
  *   v1.1.1 — 2026-12-26 — The sending team never reads the receiving team's own item, also when its own
  *     item is gone.
  *   v1.1.0 — 2026-12-26 — waitingWork: the entries that wait, for the prompt too (prompt-work.ts). Work has a
@@ -30,11 +33,15 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { chatLimit, chatRefusal, chatRule, permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
 import { teamLang } from '../../data/team-kit.js';
+import { externalAiFor } from '../classification/external-ai.js';
+import { memoryTarget } from '../classification/labels.js';
+import { permissionGate } from '../classification/permission-gate.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../place/owners.js';
-import { readItem, receiversOf, sentItem, takenItemId, teamHandoverPath, workOf } from './handovers.js';
-import { identityOf, isOpenMatter, mayReadPlace } from './internal/matters-read.js';
+import { readItem, receiversOf, senderIsThere, sentItem, takenItemId, takenTitle, teamHandoverPath, workOf } from './handovers.js';
+import { identityOf, isOpenMatter, matterById, mayReadPlace } from './internal/matters-read.js';
 import { teamOfCaller } from './proposals.js';
+import { itemsPrefix } from '../team-record/forget-handovers.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { readTeamRecord, teamDisplayName, type HandoverCheck, type IncomingWork, type TeamRecord } from '../team-record/record.js';
 import { listTeamsOf, MAX_TEAMS_LISTED } from './status.js';
@@ -70,7 +77,11 @@ export interface HandoverRow {
   who?: string;
   /** The latest return's reason, while it waits for the sender. */
   reason?: string;
+  /** In place of the reasons, for an AI that the permission of the team that wrote them bars: where the person reads them. */
+  reason_withheld?: string;
   answer?: string;
+  /** Work this team sent that came back, when the caller is the one who corrects it (waitsFor). */
+  waits_for_you?: true;
 }
 export interface Intake { takes: string; terms: { id: string; text: string }[]; receivers: string[] }
 export interface HandoverView {
@@ -97,14 +108,51 @@ const mayReadWork = (deps: Deps, caller: CallerContext, orgId: string, team: Tea
 /** The live entries first, the newest change first. */
 const listed = (entries: IncomingWork[]) => [...entries].sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || b.changed_at.localeCompare(a.changed_at)).slice(0, SHOWN);
 
-function rowOf(e: IncomingWork, other: { id: string; name: string }, item: Value | undefined, taken: Value | undefined): HandoverRow {
+/**
+ * The words of a return are the receiving team's own and are kept in its record, outside its items, so an AI
+ * gets them only where that team's permission to use AI on its shared knowledge lets it: the question the
+ * reader asks about an item there (classification/permission-gate.ts). A person reads them all.
+ */
+function reasonGate(deps: Deps, caller: CallerContext, reader: ContentReader): (receiver: string, there: TeamRecord, e: IncomingWork) => Promise<boolean> {
+  const who = { kind: reader.kind, principal: caller.principal };
+  const gate = permissionGate(deps, { ...who, account: caller.owner }, externalAiFor(deps, who));
+  const asked = new Map<string, Promise<boolean>>();
+  return (receiver, there, e) => {
+    if (!e.returns.length) return Promise.resolve(false);
+    if (!asked.has(receiver)) {
+      const target = memoryTarget(caller.ownerGhii, `${itemsPrefix(receiver, there)}${takenItemId(e.id)}`);
+      asked.set(receiver, gate.barred([target]).then(why => why[0] !== null));
+    }
+    return asked.get(receiver)!;
+  };
+}
+const withheldLine = (config: AimeatConfig, orgId: string) =>
+  `The permission to use AI on the receiving team's material does not let this AI read why the work came back. Your person reads it on the team's page: ${config.baseUrl.replace(/\/$/, '')}${teamHandoverPath(orgId)}`;
+
+/** Whether returned work waits for this person: whoever sent it, or a lead when that person has left the team. */
+const waitsFor = async (storage: Storage, organism: OrganismRecord, owner: string, e: IncomingWork): Promise<boolean> =>
+  e.state === 'returned' && (e.by === owner || (isOrganismOwner(organism, owner) && !await senderIsThere(storage, e)));
+
+/**
+ * What the sending team reads of its own work. When its item is gone, the title is the one the work was
+ * taken with, never the receiving team's own (`taken`); an item withheld from this reader gives none.
+ */
+async function sentWork(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, e: IncomingWork, taken: Value | undefined): Promise<{ value?: Value; title: string; gone: boolean }> {
+  const value = (await sentItem(deps, reader, orgId, team, e))?.value;
+  if (value) return { value, title: str(value.title), gone: false };
+  const gone = !!taken && !(await matterById(deps, reader, itemsPrefix(orgId, team), e.item)).stored;
+  return { title: gone ? takenTitle(taken) : '', gone };
+}
+
+/** `titled`: the title this reader gets. `withheld`: set when the reasons are kept from them. */
+function rowOf(e: IncomingWork, other: { id: string; name: string }, titled: string, item: Value | undefined, taken: Value | undefined, withheld: string | null): HandoverRow {
   const done = !!e.done_at || (e.state === 'taken' && taken?.status === 'done');
-  const title = str(item?.title) || str(taken?.title) || null;
+  const title = titled || null;
   return {
     id: e.id, state: done ? 'done' : e.state, organism_id: other.id, team: other.name, title,
     by: e.by, at: e.at, changed_at: e.changed_at, missing: missingIn(item), returned: e.returned ?? 0,
     ...(e.decided ? { who: str(taken?.owner) || e.decided.who } : {}),
-    ...(title && e.state === 'returned' && e.returns.length ? { reason: e.returns[e.returns.length - 1].reason } : {}),
+    ...(title && e.state === 'returned' && e.returns.length ? (withheld ? { reason_withheld: withheld } : { reason: e.returns[e.returns.length - 1].reason }) : {}),
     ...(str(taken?.answer) ? { answer: str(taken?.answer) } : {}),
   };
 }
@@ -159,15 +207,18 @@ export async function readHandovers(deps: Deps, caller: CallerContext, orgId: st
     return names.get(id)!;
   };
   const taken = (e: IncomingWork, there: TeamRecord, id: string) => (may && e.state === 'taken' ? readItem(deps, reader, id, there, takenItemId(e.id)) : null);
+  const barred = reasonGate(deps, caller, reader);
+  const hidden = async (receiver: string, there: TeamRecord, e: IncomingWork) => (e.state === 'returned' && await barred(receiver, there, e) ? withheldLine(config, orgId) : null);
   const incoming = Promise.all(listed(team.incoming ?? []).map(async e => {
-    const [work, own, from] = await Promise.all([may ? workOf(deps, reader, orgId, e) : null, taken(e, team, orgId), nameOf(e.organism_id)]);
-    return rowOf(e, { id: e.organism_id, name: from }, work?.item.value, own?.value);
+    const [work, own, from, withheld] = await Promise.all([may ? workOf(deps, reader, orgId, e) : null, taken(e, team, orgId), nameOf(e.organism_id), hidden(orgId, team, e)]);
+    return rowOf(e, { id: e.organism_id, name: from }, str(work?.item.value.title) || str(own?.value.title), work?.item.value, own?.value, withheld);
   }));
   const sent = await sentBy(storage, orgId, team);
   const keep = new Set(listed(sent.map(s => s.entry)));
   const outgoing = Promise.all(sent.filter(s => keep.has(s.entry)).map(async ({ org, there, entry }) => {
-    const [item, own] = await Promise.all([may ? sentItem(deps, reader, orgId, team, entry) : null, taken(entry, there, org.id)]);
-    return rowOf(entry, { id: org.id, name: teamDisplayName(there, locale, org.name) }, item?.value, own?.value);
+    const own = (await taken(entry, there, org.id))?.value;
+    const [work, withheld, yours] = await Promise.all([may ? sentWork(deps, reader, orgId, team, entry, own) : null, hidden(org.id, there, entry), waitsFor(storage, organism, caller.owner, entry)]);
+    return { ...rowOf(entry, { id: org.id, name: teamDisplayName(there, locale, org.name) }, work?.title ?? '', work?.value, own, withheld), ...(yours ? { waits_for_you: true as const } : {}) };
   }));
   const sorted = (rows: HandoverRow[]) => rows.filter(shown(now)).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.changed_at.localeCompare(b.changed_at));
   const rule = await chatRule(storage, config, orgId, Object.values(team.workspaces));
@@ -212,7 +263,7 @@ export interface HandoverDetail extends HandoverRow {
 /** One work whole, for a member of the team that sent it or of the team that got it. */
 export async function readHandover(deps: Deps, caller: CallerContext, orgId: string, id: string): Promise<HandoverDetail> {
   const { storage } = deps;
-  const { team } = await teamOfCaller(deps, caller, orgId);
+  const { team, organism } = await teamOfCaller(deps, caller, orgId);
   const reader: ContentReader = readerFor(deps, caller.auth);
   const locale = (await storage.getGHIIByOwner(caller.owner))?.locale ?? null;
   const mine = team.incoming?.find(e => e.id === id);
@@ -220,20 +271,24 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
   const entry = mine ?? sent?.entry;
   if (!entry) throw new ProposalRefusal(404, 'NOT_FOUND', 'No handed-over work with that id in this team.');
   const may = await mayReadWork(deps, caller, orgId, team);
-  const own = async () => (mine ? (await workOf(deps, reader, orgId, entry))?.item : sentItem(deps, reader, orgId, team, entry));
-  const work = may ? await own() : null;
   const receiver = mine ? { id: orgId, team } : { id: sent!.org.id, team: sent!.there };
-  const taken = may && entry.state === 'taken' ? await readItem(deps, reader, receiver.id, receiver.team, takenItemId(id)) : null;
+  const taken = may && entry.state === 'taken' ? (await readItem(deps, reader, receiver.id, receiver.team, takenItemId(id)))?.value : undefined;
+  const ofIncoming = async () => { const value = (await workOf(deps, reader, orgId, entry))?.item.value; return { value, title: str(value?.title) || str(taken?.title), gone: false }; };
+  const work = may ? await (mine ? ofIncoming() : sentWork(deps, reader, orgId, team, entry, taken)) : null;
+  const withheld = await reasonGate(deps, caller, reader)(receiver.id, receiver.team, entry) ? withheldLine(deps.config, orgId) : null;
   const other = mine ? await storage.getOrganism(entry.organism_id) : sent!.org;
   const otherTeam = mine ? await readTeamRecord(storage, entry.organism_id) : sent!.there;
   // The taken item is the receiving team's, which writes its own words into it: the sending team gets its state only.
-  const v = work?.value ?? (mine ? taken?.value : undefined);
+  const v = work?.value ?? (mine ? taken : undefined);
+  const returns = v || work?.gone ? entry.returns : [];
   return {
-    ...rowOf(entry, { id: other?.id ?? entry.organism_id, name: teamDisplayName(otherTeam, locale, other?.name ?? '') }, work?.value, taken?.value),
+    ...rowOf(entry, { id: other?.id ?? entry.organism_id, name: teamDisplayName(otherTeam, locale, other?.name ?? '') }, work?.title ?? '', work?.value, taken, withheld),
+    ...(withheld && returns.length ? { reason_withheld: withheld } : {}),
+    ...(!mine && await waitsFor(storage, organism, caller.owner, entry) ? { waits_for_you: true as const } : {}),
     direction: mine ? 'in' : 'out', text: str(v?.notes),
     refs: Array.isArray(v?.refs) ? (v.refs as unknown[]).map(str).filter(Boolean) : [],
     checks: Array.isArray(v?.checks) ? (v.checks as Value[]).map(c => ({ term: str(c.term), state: str(c.state), basis: str(c.basis) })) : [],
-    returns: v || taken ? entry.returns : [], terms: receiver.team.intake?.terms ?? [],
+    returns: withheld ? returns.map(r => ({ ...r, reason: '', checks: r.checks.map(c => ({ ...c, basis: '' })) })) : returns, terms: receiver.team.intake?.terms ?? [],
     ...(mine ? { sender_ai_permission: await permissionLine(storage, entry.organism_id) } : {}),
   };
 }
@@ -248,8 +303,8 @@ export interface WaitingWork {
 
 /**
  * The work that waits for this person, by team and need, the oldest first and never an empty list: work that
- * came to a team they receive for, and their own work that came back. Entries only: the reader of the words
- * asks for each one.
+ * came to a team they receive for, and work that came back and is theirs to correct (waitsFor). Entries only:
+ * the reader of the words asks for each one.
  */
 export async function waitingWork(deps: Deps, caller: CallerContext, only?: string): Promise<WaitingWork[]> {
   const { storage } = deps;
@@ -268,8 +323,9 @@ export async function waitingWork(deps: Deps, caller: CallerContext, only?: stri
       add(organism, team, 'take', live.flat());
     }
     if (team.sentTo?.length) {
-      const back = (await sentBy(storage, organism.id, team)).filter(s => s.entry.state === 'returned' && s.entry.by === caller.owner);
-      add(organism, team, 'fix', back.map(s => ({ entry: s.entry, other: s.org, otherTeam: s.there })));
+      const sent = await sentBy(storage, organism.id, team);
+      const mine = await Promise.all(sent.map(s => waitsFor(storage, organism, caller.owner, s.entry)));
+      add(organism, team, 'fix', sent.filter((_, i) => mine[i]).map(s => ({ entry: s.entry, other: s.org, otherTeam: s.there })));
     }
   }
   return out;

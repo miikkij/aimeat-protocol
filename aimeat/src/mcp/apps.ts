@@ -11,6 +11,7 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-27 — aimeat_app_delete with `owner` takes the reason the app's owner is told (consumer accounts phase 5).
  *   2026-12-27 — aimeat_app_draft_save of a hidden app answers without a preview link and says why (consumer accounts phase 5).
  *   2026-12-27 — aimeat_app_list and aimeat_app_get give the content risk marks of another account's app words,
@@ -182,7 +183,8 @@ import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
 import { draftNoticeFrom, appViewerStanding, readAppNews } from '../services/app/news.js';
 import { publicAppManifest } from '../services/app/public-manifest.js';
-import { appRowsForReader, appWordsOf, appWordsRisk, newsWordsOf } from '../services/app/listing-risk.js';
+import { appWordsOf, newsWordsOf } from '../services/app/listing-risk.js';
+import { appRowsForReader, appWordsRisk } from '../services/content/app-words-risk.js';
 import { resolveAppUrls } from '../services/app-address/urls.js';
 import { registerAppIndexUi, APP_INDEX_UI_URI, uiToolMeta, appUiAvailable } from './apps-ui.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';

@@ -11,6 +11,7 @@
  *   const out = await teamSetupForCaller({ storage, config }, caller, req.body);
  *   if (!out.ok) → out.status, out.code, out.message
  * @version-history
+ *   2026-12-28 — The apps on the read of one team carry their content risk marks (security review portion 88, F-4).
  *   v1.2.2 — 2026-12-27 — The team's skill is published as the session that sets the team up.
  *   v1.2.1 — 2026-12-25 — What waits also names work between teams, a unit's matters and proposals (to-decide.ts).
  *   v1.2.0 — 2026-12-24 — The read of one team carries the apps it uses (tools.ts).
@@ -72,7 +73,7 @@ export async function teamStatusForCaller(deps: Deps, caller: CallerContext, org
         const view = await readUnitView(deps, caller, orgId);
         teams[0] = { ...teams[0], unit: view.unit, unit_waiting: waitingIn(view).map(({ needs, count, first }) => ({ needs, count, first })),
             handover_waiting: (await handoverWaiting(deps, caller, orgId)).map(({ needs, count, first }) => ({ needs, count, first })),
-            tools: await toolsInShort(deps, caller, orgId) };
+            ...(await toolsInShort(deps, caller, orgId)) };
     }
     return { ok: true, teams };
 }

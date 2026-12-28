@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-28 — aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
  *     wrote, so the others' text notice marks it (security review portion 87).
  *   2026-12-27 — aimeat_memory_write has the tag limit of the REST write (utils/memory-tags.ts).
@@ -245,7 +246,8 @@ import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
 import { agentAddressHidden } from '../services/known/agent.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
-import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
+import { discoveredAppWords } from '../services/app/listing-risk.js';
+import { appRowsForReader } from '../services/content/app-words-risk.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
 import { getOwnerScopeMemory } from '../services/owner-scope/memory.js';

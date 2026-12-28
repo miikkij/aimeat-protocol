@@ -27,9 +27,11 @@
  *   THE ORGANISM'S OWN APPS FIRST. An app bound to the organism (services/app/organism-binding/) is
  *   listed first with `own` and its custody, whoever may open it, unless the operator took it down;
  *   the apps members opened to the organism follow.
- * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
- * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
+ * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang, reader)
+ * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi', caller);
  * @version-history
+ *   2026-12-28 — An AI reader gets the content risk marks of other accounts' apps, and the use is read for the
+ *     apps of the wall only (security review portion 88, F-3, F-4).
  *   2026-12-28 — An app opened to the organism stays on its wall when its author's account closes (security
  *     review portion 85, C-4).
  *   2026-12-26 — An app only its owner opens is on the wall for its owner alone.
@@ -47,10 +49,12 @@ import { getLibraryPackIndex } from '../../data/library-packs.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { listTeamsOf } from '../team/status.js';
 import { teamDisplayName } from '../team-record/record.js';
-import { appUse, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
+import { appUseOf, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
 import { appIsOwnerOnly } from '../app-access/access.js';
 import { keptByOrganism } from '../app-record/access-facts.js';
 import { resolveAppUrls } from '../app-address/urls.js';
+import { appRowsForReader, type RiskFields } from '../content/app-words-risk.js';
+import type { RiskReader } from '../content/risk-read.js';
 import { logger } from '../../utils/logger.js';
 import { toLocale } from '../../i18n.js';
 
@@ -85,9 +89,11 @@ export interface WallApp {
   own?: boolean;
   /** With `own`: whether it waits for a responsible person (custody 'organism'). */
   custody?: string | null;
+  /** For an AI reader: the marks of what another account wrote about the app (content/app-words-risk.ts). */
+  content_risk?: RiskFields['content_risk'];
 }
 
-export interface OrganismWall { organism: { id: string; name: string }; apps: WallApp[]; day: string }
+export interface OrganismWall { organism: { id: string; name: string }; apps: WallApp[]; day: string; content_risk_warning?: string }
 
 export type WallResult =
   | { ok: true; wall: OrganismWall }
@@ -96,12 +102,14 @@ export type WallResult =
 /**
  * The wall of `organismId` for `who`: `sub` is the resolved principal (resolveIdentity, so an agent
  * attached to the organism reads it too) and `owner` the owner's account name. Refused for a non-member.
+ * `reader` decides whether the apps carry content risk marks: null and the owner in person get none.
  */
 export async function organismWall(
   deps: { storage: Storage; config: AimeatConfig },
   who: { sub?: string; owner?: string },
   organismId: string,
   langAsked: string,
+  reader: RiskReader | null = null,
 ): Promise<WallResult> {
   const { storage, config } = deps;
   const lang = toLocale(langAsked);
@@ -137,7 +145,7 @@ export async function organismWall(
     dependencyIndex(storage),
     resolveAppUrls(config, storage, apps.map(a => ({ owner: a.ownerName, filename: a.filename }))),
     opensToday(storage, day, new Set(apps.map(a => `${a.ownerName}/${a.filename}`))),
-    appUse(storage),
+    appUseOf(storage, apps.map(a => ({ ownerGhii: a.ownerGaii, filename: a.filename }))),
   ]);
 
   const titles = new Map(getLibraryPackIndex(lang).map(p => [p.id, p.title]));
@@ -148,7 +156,7 @@ export async function organismWall(
   }
   const teamsOf = await authorTeams(storage, [...new Set(apps.map(a => a.ownerName))].slice(0, TEAM_AUTHORS), lang, shared);
 
-  const wall: WallApp[] = apps.map(a => {
+  const listed: WallApp[] = apps.map(a => {
     const ref = `${a.ownerName}/${a.filename}`;
     const req = index.byApp.get(ref);
     const capabilities: WallCapability[] = [
@@ -175,7 +183,8 @@ export async function organismWall(
       ...(boundByKey.has(`${a.ownerGaii} ${a.filename}`) ? { own: true, custody: boundByKey.get(`${a.ownerGaii} ${a.filename}`)!.custody ?? null } : {}),
     };
   });
-  return { ok: true, wall: { organism: { id: organismId, name: gate.organism.name }, apps: wall, day } };
+  const marked = await appRowsForReader(deps, reader, listed, a => ({ owner: a.owner, filename: a.filename, words: [a.name, a.description] }));
+  return { ok: true, wall: { ...marked.warning, organism: { id: organismId, name: gate.organism.name }, apps: marked.rows, day } };
 }
 
 /**

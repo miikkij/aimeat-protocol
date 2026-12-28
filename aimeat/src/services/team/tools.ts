@@ -8,8 +8,12 @@
  *
  *   An app is taken into use only when the people it is meant for can open it, so the list holds no app
  *   that answers "not for you". A later change of who opens the app hides it from those it leaves out.
+ *
+ *   An app's name and description are its owner's words, so an AI reader gets their content risk marks with
+ *   them, as in the app list (services/content/app-words-risk.ts). No app is left out for its marks.
  * @structure TeamTool · TeamToolsView · readTeamTools · toolsInShort · useTool · stopTool · useForEveryone · teamToolsPath
  * @version-history
+ *   2026-12-28 — The lists carry the content risk marks of other accounts' apps (security review portion 88, F-4).
  *   2026-12-28 — An app opened to the team stays in its tools when its maker's account closes (security review
  *     portion 85, C-4).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
@@ -28,6 +32,8 @@ import type { CallerContext } from '../caller-context.js';
 import { appFromAddress, appSummaries, opensFor } from '../app-access/open-to.js';
 import { appAccessOf, keptByOrganism } from '../app-record/access-facts.js';
 import { resolveAppUrls } from '../app-address/urls.js';
+import { appRowsForReader, type RiskFields } from '../content/app-words-risk.js';
+import type { RiskReader } from '../content/risk-read.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { isOrganismOwner } from '../place/owners.js';
@@ -45,7 +51,12 @@ const MAX_CANDIDATES = 200;
 /** How many of them the read of a whole team lists. */
 const IN_SHORT = 30;
 
-export interface TeamTool {
+/** For an AI reader: the marks of what another account wrote about the app. */
+type Marked = Pick<RiskFields, 'content_risk'>;
+export interface TeamCandidate extends Marked { app: string; name: string; made_by: string; teams: number }
+export interface TeamToolShort extends Marked { app: string; name: string; description: string; url: string | null; made_by: string; used_for: string }
+
+export interface TeamTool extends Marked {
   /** `<owner>/<file name>`. */
   app: string;
   name: string;
@@ -78,10 +89,12 @@ export interface TeamToolsView {
    * Apps the whole team can open and does not use yet: the ones its unit and the unit's teams use (for a
    * unit, the ones its teams use), then the ones opened to the team and your own. `teams` counts the users.
    */
-  candidates: { app: string; name: string; made_by: string; teams: number }[];
+  candidates: TeamCandidate[];
   /** There are more candidates than listed: a search finds them. */
   more_candidates: boolean;
   url: string;
+  /** The one line about the marks, for an AI reader; absent when no app here carries one. */
+  content_risk_warning?: string;
 }
 
 const oneLine = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -103,8 +116,16 @@ export interface CandidateAsk { q?: string; limit?: number }
 /** What the team uses, its unit's tools included. */
 export async function readTeamTools(deps: Deps, caller: CallerContext, orgId: string, ask: CandidateAsk = {}): Promise<TeamToolsView> {
   const { inUse, near, ...view } = await listTools(deps, caller, orgId);
-  return { ...view, ...(await candidatesFor(deps, caller, orgId, inUse, near, ask)) };
+  const more = await candidatesFor(deps, caller, orgId, inUse, near, ask);
+  // The two lists are asked about in one call, so the answer has one warning.
+  const { rows, warning } = await withMarks<TeamTool | TeamCandidate>(deps, caller, [...view.tools, ...more.candidates]);
+  const inList = view.tools.length;
+  return { ...warning, ...view, tools: rows.slice(0, inList) as TeamTool[], candidates: rows.slice(inList), more_candidates: more.more_candidates };
 }
+
+/** The rows with the content risk marks of the apps' own words, for the reader who gets them. */
+const withMarks = <R extends { app: string; name: string; description?: string; made_by: string }>(deps: Deps, reader: RiskReader, rows: readonly R[]) =>
+  appRowsForReader(deps, reader, rows, r => ({ owner: r.made_by, filename: r.app.slice(r.made_by.length + 1), words: [r.name, r.description] }));
 
 async function listTools(deps: Deps, caller: CallerContext, orgId: string): Promise<Omit<TeamToolsView, 'candidates' | 'more_candidates'> & { inUse: Set<string>; near: Map<string, AppUse> }> {
   const { storage, config } = deps;
@@ -158,10 +179,15 @@ async function listTools(deps: Deps, caller: CallerContext, orgId: string): Prom
   };
 }
 
-/** The list for an AI that reads the whole team at once: what each app is, where it is, and what it is used for. */
-export async function toolsInShort(deps: Deps, caller: CallerContext, orgId: string): Promise<{ app: string; name: string; description: string; url: string | null; made_by: string; used_for: string }[]> {
-  return (await listTools(deps, caller, orgId)).tools.slice(0, IN_SHORT)
-    .map(t => ({ app: t.app, name: t.name, description: t.description.slice(0, 300), url: t.url, made_by: t.made_by, used_for: t.used?.note ?? '' }));
+/**
+ * The list for an AI that reads the whole team at once: what each app is, where it is, and what it is used
+ * for. `reader` is who reads the words when that is not the caller: the prompt a person copies is for an AI.
+ */
+export async function toolsInShort(deps: Deps, caller: CallerContext, orgId: string, reader: RiskReader = caller): Promise<{ tools: TeamToolShort[]; content_risk_warning?: string }> {
+  const short = (await listTools(deps, caller, orgId)).tools.slice(0, IN_SHORT)
+    .map((t): TeamToolShort => ({ app: t.app, name: t.name, description: t.description.slice(0, 300), url: t.url, made_by: t.made_by, used_for: t.used?.note ?? '' }));
+  const { rows, warning } = await withMarks(deps, reader, short);
+  return { tools: rows, ...warning };
 }
 
 async function candidatesFor(deps: Deps, caller: CallerContext, orgId: string, inUse: Set<string>, near: Map<string, AppUse>, ask: CandidateAsk): Promise<Pick<TeamToolsView, 'candidates' | 'more_candidates'>> {

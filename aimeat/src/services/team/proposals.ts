@@ -21,6 +21,8 @@
  * @structure ProposalRefusal · teamOfCaller · readProposals · proposeToTeam · acceptProposals ·
  *   dismissProposals · setProposalMode · proposalsWaiting · teamProposalPath
  * @version-history
+ *   2026-12-28 — The record made beside a withheld one keeps its id when the same call is made again, so an
+ *     agent's yes goes on after its approval (security review portion 88).
  *   2026-12-27 — ProposalRefusal moved to team-record/proposal-refusal.ts (folder boundaries).
  *   v1.3.0 — 2026-12-24 — An agent the organism does not admit gets no team; a yes never writes over a record that is there.
  *   v1.2.0 — 2026-12-24 — A person's yes to what their AI proposed is logged where a permission to use AI is written down (ai-permission/results.ts).
@@ -40,6 +42,7 @@ import { emitChange } from '../event-bus.js';
 import { agentBarred } from '../place/agent-access.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { freeId, recordStored } from './internal/free-id.js';
 import { identityOf, matterById, teamMatters } from './internal/matters-read.js';
 import { readTeamRecord, teamDisplayName, type TeamRecord } from '../team-record/record.js';
 import {
@@ -165,11 +168,14 @@ async function writeToTeam(deps: Deps, caller: CallerContext, orgId: string, tea
     const group: typeof all = [];
     for (const { p, r } of all) {
       // The id comes from the words, so another member's yes to the same words may have made the record already.
-      const { stored, shown } = await matterById(deps, reader, `organism.${orgId}.w.${ws}.${SPACE_NS[r.space]}.`, r.id);
+      const prefix = `organism.${orgId}.w.${ws}.${SPACE_NS[r.space]}.`;
+      const { stored, shown } = await matterById(deps, reader, prefix, r.id);
       if (shown) written.push({ id: p.id, kind: p.kind, title: p.title, workspace: ws, record: r.id });
       // Withheld from this caller: a record of its own, so that the one they cannot see stays as it is.
-      else if (stored) { const id = `${r.id}-${Date.now().toString(36)}`; group.push({ p, r: { ...r, id, value: { ...r.value, id } } }); }
-      else group.push({ p, r });
+      else if (stored) {
+        const id = await freeId([caller.principal, p.id, p.title, p.detail, p.who], d => `${r.id}-${d.slice(0, 12)}`, free => recordStored(deps.storage, `${prefix}${free}`));
+        group.push({ p, r: { ...r, id, value: { ...r.value, id } } });
+      } else group.push({ p, r });
     }
     if (!group.length) continue;
     const got = await writeWorkspaceDraftsOp(deps, opsCaller, {

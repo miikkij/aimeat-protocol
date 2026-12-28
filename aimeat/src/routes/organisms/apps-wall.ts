@@ -8,12 +8,14 @@
  * @structure registerOrganismAppsWallRoutes(router, config, storage)
  * @usage registerOrganismAppsWallRoutes(router, config, storage);   // from routes/organisms.ts
  * @version-history
+ *   2026-12-28 — An AI reader's answer carries the content risk marks of other accounts' apps (security review portion 88, F-4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { organismWall } from '../../services/app/organism-wall.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -23,7 +25,7 @@ export function registerOrganismAppsWallRoutes(router: Router, config: AimeatCon
   router.get('/v1/organisms/:id/apps', requireAuth(), requireScope('organism:read'), async (req, res) => {
     // The resolved principal, as the MCP tool passes it: an owner session's bare `sub` would not match a membership.
     const out = await organismWall({ storage, config }, { sub: resolveIdentity(req.auth!, config.nodeId), owner: req.auth!.owner },
-      req.params.id as string, String(req.query.lang ?? 'en'));
+      req.params.id as string, String(req.query.lang ?? 'en'), callerOf(req, config.nodeId, storage));
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;

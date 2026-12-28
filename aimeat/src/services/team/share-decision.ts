@@ -19,6 +19,9 @@
  * @structure ShareTarget · shareTeamDecision
  * @usage const out = await shareTeamDecision(deps, caller, { organismId, decisionId, to, withdraw, dryRun });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A withdrawal keeps its record id when the same call is made again, so an agent's
+ *     withdrawal goes on after its approval, and one that stands is not written twice. The id of a withdrawal
+ *     is its own also when the decision's id is very long (security review portion 88).
  *   v1.1.1 — 2026-12-26 — An agent shares neither from nor into a team whose organism does not admit it
  *     (security review portion 80, F-da81afb166).
  *   2026-12-26 — A team in an organism the caller may not know of is answered as an id nobody has, and both
@@ -40,6 +43,7 @@ import { emitChange } from '../event-bus.js';
 import { knownOrganism } from '../place/known-to.js';
 import { readTeamRecord, teamDisplayName } from '../team-record/record.js';
 import { keepLabel } from './internal/copy-label.js';
+import { freeId, recordStored } from './internal/free-id.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import type { TeamDoorFailure } from './prompt.js';
 import { heldRecords } from '../content/risk-titles.js';
@@ -84,6 +88,31 @@ function compactShare(v: Record<string, unknown>, fromName: string): Record<stri
         by: str(v.shared_by) || str(v.by),
         why: [note, str(v.why)].filter(Boolean).join(' '),
     };
+}
+
+/** Whether a record withdraws a share, in either form a team's schema takes (compactShare). */
+const withdraws = (v: Record<string, unknown>) => v.status === 'withdrawn' || str(v.why).startsWith('WITHDRAWN: ');
+
+/**
+ * The record that withdraws the share from a team whose Decisions lie under `prefix`. Its id comes from who
+ * withdraws and which share: the latest moment that team got the decision. So the same call made again after an
+ * approval names the same record, and one that is there already `stands`: a call to several teams asks a team
+ * that has it nothing more. A withdrawal after a new share is a record of its own.
+ */
+async function withdrawalIn(storage: Storage, prefix: string, shareId: string, what: { by: string; organismId: string; decisionId: string; title: string }): Promise<{ id: string; stands: boolean }> {
+    const { items } = await storage.listAllMemory({ prefix, limit: 5000, excludeVersionRows: true });
+    const rows = items.flatMap(r => (r.value && typeof r.value === 'object' ? [{ id: r.key.slice(prefix.length).replace(/\.(latest|draft)$/, ''), at: r.updatedAt, value: r.value as Record<string, unknown> }] : []));
+    const given = rows.filter(({ id, value }) => {
+        const from = value.from as { organism_id?: unknown; decision_id?: unknown } | undefined;
+        return (id === shareId || (from?.organism_id === what.organismId && from.decision_id === what.decisionId)) && value.status !== 'not_adopted' && !withdraws(value);
+    }).map(r => str(r.value.shared_at) || r.at).sort().at(-1) ?? '';
+    let stands = false;
+    const id = await freeId([what, given], d => `${`withdrawn-${shareId}`.slice(0, 105)}-${d.slice(0, 14)}`, async one => {
+        const there = rows.filter(r => r.id === one);
+        stands = there.length > 0 && there.every(r => withdraws(r.value));
+        return !stands && recordStored(storage, `${prefix}${one}`);
+    });
+    return { id, stands };
 }
 
 /** Share a decision with other teams, or withdraw a share. A dry run unless `dryRun` is false. */
@@ -143,8 +172,8 @@ export async function shareTeamDecision(deps: Deps, caller: CallerContext, args:
         }
         const from = { organism_id: args.organismId, team: fromName, decision_id: args.decisionId };
         if (args.withdraw) {
-            const id = `withdrawn-${shareId}-${Date.now().toString(36)}`.slice(0, 120);
-            writes.push({ orgId, ws: team.workspaces.decisions, id, value: {
+            const { id, stands } = await withdrawalIn(storage, `organism.${orgId}.w.${team.workspaces.decisions}.shared.decisions.`, shareId, { by: caller.principal, organismId: args.organismId, decisionId: args.decisionId, title });
+            if (!stands) writes.push({ orgId, ws: team.workspaces.decisions, id, value: {
                 id, title, decision: title, status: 'withdrawn', withdraws: shareId, from, by: caller.owner, date: now.slice(0, 10), withdrawn_at: now,
             } });
             targets.push({ organism_id: orgId, team: name, result: 'withdraw', record_id: id });

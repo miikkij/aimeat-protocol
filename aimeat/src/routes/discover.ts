@@ -15,6 +15,7 @@
  *   - GET /v1/discover · GET /v1/discover/facets
  * @usage app.use(discoverRouter(config, storage))
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-27 — An `app` entry of another account carries content_risk to an AI (services/app/listing-risk.ts).
  *   2026-12-24 — `uses`: only datasets whose licence gives every named use; an unknown word is a 400.
  *   2026-12-13 — GET /v1/discover asks the nodes where the person has a member account too, three
@@ -62,7 +63,8 @@ import {
   type DiscoveryFilters,
   type DiscoveryType,
 } from '../services/discovery/index.js';
-import { appRowsForReader, discoveredAppWords } from '../services/app/listing-risk.js';
+import { discoveredAppWords } from '../services/app/listing-risk.js';
+import { appRowsForReader } from '../services/content/app-words-risk.js';
 import { forwardingDeps } from '../services/federation-acts/forward.js';
 import { discoverOnMemberNodes, type OtherServers } from '../services/federation-acts/discover.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';

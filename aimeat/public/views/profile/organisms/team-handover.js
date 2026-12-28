@@ -10,6 +10,7 @@
  * @structure useHandovers · handoverWaits · TeamHandovers
  * @usage const work = useHandovers(team ? org.id : null); … html`<${TeamHandovers} orgId=${org.id} work=${work} me=${ghii} members=${…} num=${…} />`
  * @version-history
+ *   v1.1.1 — 2026-12-28 — Returned work of somebody who left the team has the lead's form to correct it.
  *   v1.1.0 — 2026-12-24 — Work that came in says what the sending team may do with AI on it; the prompt of the form follows the team's own permission.
  *   v1.0.0 — 2026-12-24 — Initial (wish-ty-siirtyy-tiimilt-toiselle-ilman-aukkoja).
  */
@@ -58,7 +59,8 @@ export function useHandovers(orgId) {
 }
 
 const waiting = (view) => (view?.incoming ?? []).filter((r) => r.state === 'sent');
-const cameBack = (view, me) => (view?.outgoing ?? []).filter((r) => r.state === 'returned' && r.by === me);
+/** Work that came back and the reader corrects: their own, and for a lead what somebody who left had sent (the server says which). */
+const cameBack = (view, me) => (view?.outgoing ?? []).filter((r) => r.state === 'returned' && (r.by === me || r.waits_for_you));
 
 /** How many works wait for the reader here. */
 export const handoverWaits = (view, me) => waiting(view).length + cameBack(view, me).length;

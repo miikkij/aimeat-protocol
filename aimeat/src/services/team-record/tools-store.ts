@@ -10,9 +10,11 @@
  *   teams the reader is not in. One read by prefix answers that; a list inside each team's own record
  *   would read every team of the node. The records are in a namespace no account signs in as, so no
  *   memory route writes them. The app is named by its stable id, so a move to another owner keeps it.
- * @structure ToolUse · ToolState · AppUse · usesOfTeam · writeUse · dropUse · appUse · stateOf ·
+ * @structure ToolUse · ToolState · AppUse · usesOfTeam · writeUse · dropUse · appUse · appUseOf · stateOf ·
  *   forgetTeamTools · forgetAppUse · renameInUses
  * @version-history
+ *   v1.2.0 — 2026-12-28 — appUseOf answers for the apps a list shows, by owner and file name: a page of the App
+ *     Catalog read every team and app in use on the node (security review portion 88, F-3).
  *   v1.1.0 — 2026-12-26 — appUse answers for the apps or teams a caller asks about, and the list of all uses is
  *     kept until one changes: one team's list read every team and app of the node (security review portion 80,
  *     F-4b7fb6cd4d).
@@ -150,6 +152,22 @@ export async function appUse(storage: Storage, of?: { apps?: Iterable<string>; t
     });
   }));
   return out;
+}
+
+/** Owners asked about in one read of their apps' ids, so that the read's own limit cuts no owner's apps off. */
+const OWNERS_AT_ONCE = 50;
+
+/** appUse for the apps a list shows, named by owner and file name. Their ids come in one read for many owners. */
+export async function appUseOf(storage: Storage, apps: readonly { ownerGhii: string; filename: string }[]): Promise<Map<string, AppUse>> {
+  if (!apps.length || !(await allUses(storage)).length) return new Map();
+  const wanted = new Set(apps.map(a => useKey(a.ownerGhii, a.filename)));
+  const owners = [...new Set(apps.map(a => a.ownerGhii))];
+  const ids: string[] = [];
+  for (let i = 0; i < owners.length; i += OWNERS_AT_ONCE) {
+    const rows = await storage.listAppIdentitiesOfOwners(owners.slice(i, i + OWNERS_AT_ONCE), 5000);
+    ids.push(...rows.filter(r => wanted.has(useKey(r.ownerGhii, r.filename))).map(r => r.appId));
+  }
+  return appUse(storage, { apps: ids });
 }
 
 export const useKey = (ownerGhii: string, filename: string) => `${ownerGhii} ${filename}`;

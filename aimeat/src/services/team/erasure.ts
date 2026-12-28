@@ -32,6 +32,8 @@
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.6.0 — 2026-12-28 — The log rows of the AI results this person approved stay, under the pseudonym
+ *     (security review portion 88).
  *   v1.5.0 — 2026-12-27 — An archived team too, and every stored copy of a team record and an onboarding record,
  *     each rewritten where it is with its time kept (security review portion 80).
  *   v1.4.0 — 2026-12-27 — The records in the bin, a deleted team record and onboarding record included, and every
@@ -49,6 +51,7 @@ import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pag
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
 import { renameInAiPermissions } from '../ai-permission-record/record.js';
+import { APPROVED_RESULT_LABEL } from '../classification/audit.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
 import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/row-rewrite.js';
 import { literacyKey } from './onboarding.js';
@@ -154,7 +157,9 @@ export async function forgetPersonInTeams(
       if (team && !live.has(id)) changed += await work(id, team);
     }
   }
-  return changed + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
+  // The log of what an AI wrote and this person approved is the organism's, as the records above are.
+  const approved = await storage.renameClassificationAuditOwner({ ownerGaii: person.ghii, label: APPROVED_RESULT_LABEL, to: pseudonym, before: opts.line });
+  return changed + approved + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
 }
 
 /** A rewrite that did not happen: right when the record is gone or needs it no more, a failure otherwise. */

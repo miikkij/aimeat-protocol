@@ -9,6 +9,7 @@
  * @structure registerOrganismAppsTools(mcp, storage, config, caller)
  * @usage registerOrganismAppsTools(mcp, storage, config, caller);  // register-all.ts
  * @version-history
+ *   2026-12-28 — The answer carries the content risk marks of other accounts' apps (security review portion 88, F-4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -31,7 +32,7 @@ export function registerOrganismAppsTools(
 ): void {
   mcp.registerTool('aimeat_organism_apps', { description: descriptionFor('aimeat_organism_apps'), inputSchema: zodShapeFor('aimeat_organism_apps'), annotations: annotationsFor('aimeat_organism_apps') }, async ({ organism_id, lang }) => {
     const c = caller();
-    const out = await organismWall({ storage, config }, { sub: c.principal, owner: c.owner }, String(organism_id), String(lang ?? 'en'));
+    const out = await organismWall({ storage, config }, { sub: c.principal, owner: c.owner }, String(organism_id), String(lang ?? 'en'), c);
     if (!out.ok) return toolError(out.code, out.message);
     return text(out.wall);
   });

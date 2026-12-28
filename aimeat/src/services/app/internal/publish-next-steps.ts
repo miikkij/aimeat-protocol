@@ -18,6 +18,8 @@
  *   documentSteps(ownerName, filename, documents) -> the data map and design spec lines
  * @usage import { buildPublishNextSteps } from './publish-next-steps.js';
  * @version-history
+ *   v1.16.2 — 2026-12-28 — `similar_apps` is made for the reader of the answer, and only when there is one
+ *     (security review portion 88, F-1).
  *   v1.16.1 — 2026-12-27 — `similar_apps` carries the content risk marks for an AI that reads the answer.
  *   v1.16.0 — 2026-12-24 — `similar_apps` on an app's first publish: other people's apps that look alike (similar.ts).
  *   v1.15.2 — 2026-12-21 — `legal_pages` says, when the accessibility statement is missing, that it is
@@ -251,7 +253,7 @@ export async function buildPublishNextSteps(
       : [];
 
     // On the first publish only: the next ones are of an app its owner has already compared.
-    const similar = published?.versionNumber === 1 && appRec
+    const similar = published?.versionNumber === 1 && published.reader && appRec
       ? await similarStep({ storage, config }, ownerName, { filename, name: appRec.manifest.name, description: appRec.manifest.description }, published.reader)
       : undefined;
 

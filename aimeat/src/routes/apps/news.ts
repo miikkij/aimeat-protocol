@@ -9,6 +9,7 @@
  * @structure registerAppNewsRoutes(router, config, storage)
  * @usage registerAppNewsRoutes(router, config, storage);   // from routes/apps.ts
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   v1.1.0 — 2026-12-27 — An AI of another account gets the content risk marks of the news (listing-risk.ts).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
@@ -19,7 +20,8 @@ import { optionalAuth } from '../../auth/middleware.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
-import { appWordsRisk, newsWordsOf } from '../../services/app/listing-risk.js';
+import { newsWordsOf } from '../../services/app/listing-risk.js';
+import { appWordsRisk } from '../../services/content/app-words-risk.js';
 import { appViewerStanding, readAppNews } from '../../services/app/news.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;

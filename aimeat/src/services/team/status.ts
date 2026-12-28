@@ -16,6 +16,8 @@
  * @structure TeamStatus · listTeamsOf · teamContextRecord · teamStatusFor
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   2026-12-28 — `ai_permission` names only the workspaces the reader may read (security review portion 88).
+ *   2026-12-28 — The apps a team uses carry content risk marks for an AI reader (security review portion 88, F-4).
  *   2026-12-26 — teamContextRecord: the prompt asks of the same record whether AI may have it (prompt.ts).
  *   v1.12.2 — 2026-12-25 — An AI's last_seen is null when its owner hides their presence from the reader.
  *   v1.12.1 — 2026-12-24 — An agent the organism does not admit gets no team of it, as in the organism list.
@@ -42,6 +44,7 @@
  */
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { decideWorkspaceRead } from '../access-guard.js';
 import { agentBarred } from '../place/agent-access.js';
 import { presence } from '../contact/presence.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
@@ -49,9 +52,10 @@ import { leadInvitationHolds } from './leads.js';
 import { readTeamRecord, teamContextKey, teamDisplayName, teamGateOn, type TeamRecord } from '../team-record/record.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
-import { localAccountOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { teamWorkDigest, type TeamWorkDigest } from '../matters/work.js';
 import { riskReaderOfContent } from '../content/risk-read.js';
+import type { RiskFields } from '../content/app-words-risk.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { teamWeekRecords } from './weekly-report.js';
 import type { UnitView } from './unit-view.js';
@@ -107,7 +111,9 @@ export interface TeamStatus {
     /** On the read of one team: work from other teams you can take, and your own work that came back. */
     handover_waiting?: { needs: 'take' | 'fix'; count: number; first: string }[];
     /** On the read of one team: the apps it uses, its unit's included. Look here before building a new one. */
-    tools?: { app: string; name: string; description: string; url: string | null; made_by: string; used_for: string }[];
+    tools?: ({ app: string; name: string; description: string; url: string | null; made_by: string; used_for: string } & Pick<RiskFields, 'content_risk'>)[];
+    /** The one line about the marks on `tools`, for an AI reader; absent when nothing there carries one. */
+    content_risk_warning?: string;
     /** On: an AI's delete in the team, and a send or payment by an agent working for it, waits for a lead (T7). */
     approval_gate: boolean;
     /**
@@ -250,7 +256,8 @@ export async function teamStatusFor(storage: Storage, config: AimeatConfig, read
         const people = status.members.map(m => localAccountOf(m.account)).filter(a => a !== null).map(a => `${a}@${config.nodeId}`);
         // The same object: its context record is found by it (withoutHeldContexts).
         status.work = await teamWorkDigest(storage, people);
-        status.ai_permission = await permissionLine(storage, orgId);
+        status.ai_permission = await permissionLine(storage, orgId, async ws =>
+            (await decideWorkspaceRead(storage, config, organism, reader.principal, owner, ownerGhiiOf(reader.identity), ws)).canRead);
         return withoutHeldContexts(storage, config, reader, [status], records);
     }
     const teams = await listTeamsOf(storage, owner, MAX_TEAMS_LISTED, reader.principal);

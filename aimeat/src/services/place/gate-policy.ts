@@ -19,6 +19,8 @@
  *   const d = shouldGate({ action, risk, rule, policy: gatePolicyFromManifest(manifest) });
  *   if (d.gate) { ...create PendingApproval... } else { ...auto-approve + audit... }
  * @version-history
+ *   v1.4.1 -- 2026-12-28 -- loosensPolicy: a policy removed whole is a loosening, whatever its level was,
+ *     because a place with none holds nothing (declaresPolicy, shared with agent-policy.ts).
  *   v1.4.0 -- 2026-12-24 -- DEFAULT_ALWAYS_GATE no longer holds data-model-change: an agent's change of
  *     structure waits only where a person turned that rule on.
  *   v1.3.0 -- 2026-12-03 -- stricterAutonomy, loosensPolicy and agentRulesFromManifest for the agent
@@ -93,13 +95,22 @@ export function stricterAutonomy(a?: Autonomy, b?: Autonomy): Autonomy | undefin
 }
 
 /**
- * True when `after` lets an agent do more than `before`: a higher autonomy level, or a class taken off
- * the always-gate list. An absent level reads as the default L3 and an absent list as the default
- * floor, the values shouldGate takes for them. Changing this is the autonomy escalation the floor
- * names, so an agent's change of a policy in this direction always waits for a person
- * (services/place/agent-policy.ts).
+ * True when a policy is set at all: a level or a list. Without either, a place holds no act of an agent
+ * (services/place/agent-policy.ts), so the default L3 and the default list apply only to a set policy.
+ */
+export function declaresPolicy(p: GatePolicy): boolean {
+  return p.autonomy !== undefined || p.alwaysGate !== undefined;
+}
+
+/**
+ * True when `after` lets an agent do more than `before`: a set policy removed whole, a higher autonomy
+ * level, or a class taken off the always-gate list. Between two set policies an absent level reads as
+ * the default L3 and an absent list as the default floor, the values shouldGate takes for them.
+ * Changing this is the autonomy escalation the floor names, so an agent's change of a policy in this
+ * direction always waits for a person (services/place/agent-policy.ts).
  */
 export function loosensPolicy(before: GatePolicy, after: GatePolicy): boolean {
+  if (declaresPolicy(before) && !declaresPolicy(after)) return true;
   if (AUTONOMY_RANK[after.autonomy ?? 'L3'] > AUTONOMY_RANK[before.autonomy ?? 'L3']) return true;
   const kept = new Set(after.alwaysGate ?? DEFAULT_ALWAYS_GATE);
   return (before.alwaysGate ?? DEFAULT_ALWAYS_GATE).some(c => !kept.has(c));

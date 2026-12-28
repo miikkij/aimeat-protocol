@@ -10,6 +10,9 @@
  * @structure SimilarApp · similarApps · similarForReader · SIMILAR_NOTE · similarStep
  * @usage const rows = await similarApps(deps, callerContext, 'track the vacation requests of a team');
  * @version-history
+ *   2026-12-28 — The publish answer names the apps that whoever reads it may see: an agent an organism does
+ *     not admit and a builder outside it got the apps opened to the organism (security review portion 88,
+ *     F-1). The use of the best matches alone is read (F-3).
  *   2026-12-27 — Another account's name and description carry the content risk marks for an AI (similarForReader).
  *   2026-12-26 — The tools are read as the asking person: an app that opens for some tells its tools to them.
  *   v1.0.0 — 2026-12-24 — Initial (wish-yhden-tekem-st-ty-kalusta-tulee-kaikkien-ty-kalu).
@@ -19,14 +22,14 @@ import type { AppSummaryRecord, Storage } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
 import { listPublicAppTools } from '../../commerce/app-tool-catalog.js';
 import { isCommonWord, purposeQuery, rankByPurpose } from '../text-match/purpose-match.js';
-import { appUse, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
+import { appUseOf, stateOf, useKey, type ToolState } from '../team-record/tools-store.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import { appDisplayName } from '../app-record/app-ref.js';
 import { listingAudienceOf } from './catalogue-page.js';
 import { resolveAppUrls } from '../app-address/urls.js';
 import type { RiskReader } from '../content/risk-read.js';
-import { appRowsForReader, type RiskFields } from './listing-risk.js';
+import { appRowsForReader, type RiskFields } from '../content/app-words-risk.js';
 
 const CANDIDATES = 1000;
 const MAX_SIMILAR = 5;
@@ -84,7 +87,8 @@ export async function similarApps(
   })).filter(r => r.met >= needed).slice(0, opts.limit ?? MAX_SIMILAR);
   if (!best.length) return [];
   const [use, urls] = await Promise.all([
-    appUse(storage), resolveAppUrls(config, storage, best.map(({ item }) => ({ owner: item.ownerName, filename: item.filename }))),
+    appUseOf(storage, best.map(({ item }) => ({ ownerGhii: item.ownerGaii, filename: item.filename }))),
+    resolveAppUrls(config, storage, best.map(({ item }) => ({ owner: item.ownerName, filename: item.filename }))),
   ]);
   return best.map(({ item: a }) => {
     const used = use.get(useKey(a.ownerGaii, a.filename));
@@ -95,7 +99,7 @@ export async function similarApps(
   });
 }
 
-/** The same rows with the content risk marks of another account's name and description, for an AI (./listing-risk.ts). */
+/** The same rows with the content risk marks of another account's name and description, for an AI (content/app-words-risk.ts). */
 export const similarForReader = (
   deps: { storage: Storage; config: AimeatConfig }, reader: RiskReader | null, rows: readonly SimilarApp[],
 ): Promise<{ rows: Array<SimilarApp & RiskFields>; warning: RiskFields }> =>
@@ -103,16 +107,20 @@ export const similarForReader = (
 
 /**
  * For the answer of an app's first publish: the similar apps of others, or nothing. Best-effort, because
- * the publish has already happened. `reader` is who reads the answer.
+ * the publish has already happened. `reader` is who reads the answer, and the apps are the ones they may
+ * see: a builder is not the app's owner, and an organism may not admit the owner's agent. A publish names
+ * its reader always; without one the apps are the owner's.
  */
 export async function similarStep(
   deps: { storage: Storage; config: AimeatConfig }, ownerName: string, app: { filename: string; name?: string; description?: string },
   reader: RiskReader | null = null,
 ): Promise<{ similar_apps: Array<SimilarApp & RiskFields>; similar_apps_note: string; content_risk_warning?: string } | undefined> {
   try {
-    const ownerGhii = `${ownerName}@${deps.config.nodeId}`;
-    const rows = (await similarApps(deps, { auth: { sub: ownerName, owner: ownerName }, ownerGhii }, `${app.name ?? ''} ${app.description ?? ''}`, { except: `${ownerName}/${app.filename}` }))
-      .filter(r => !r.yours);
+    const who = reader
+      ? { auth: { sub: reader.principal, owner: localAccountOf(reader.ownerGhii) ?? undefined }, ownerGhii: reader.ownerGhii }
+      : { auth: { sub: ownerName, owner: ownerName }, ownerGhii: `${ownerName}@${deps.config.nodeId}` };
+    const rows = (await similarApps(deps, who, `${app.name ?? ''} ${app.description ?? ''}`, { except: `${ownerName}/${app.filename}` }))
+      .filter(r => !r.yours && r.made_by !== ownerName);
     if (!rows.length) return undefined;
     const marked = await similarForReader(deps, reader, rows);
     return {

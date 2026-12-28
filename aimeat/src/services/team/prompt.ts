@@ -16,11 +16,16 @@
  *   for its content risk marks, is not in it, also when a person asks (matters-read.ts forAiOf, as in the
  *   start message). One line says how many are left out, and the person reads them on the team's page. The
  *   texts are other people's: the prompt says so, the context stands between two marks, and everything else is on one line.
+ *   An app whose name or description has a content risk mark is there by its name, its address and what the
+ *   team uses it for, without its description: a pasted text has no field to carry the mark in.
  * @structure buildTeamPrompt · parsePaste · importTeamPaste
  * @usage
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.6.0 — 2026-12-28 — A pasted answer asks for the approval of all its lines at once and keeps its record
+ *     ids, so the same call goes through after the approval; the description of an app with a content risk
+ *     mark is not in the prompt (security review portion 88, F-4 and the paste).
  *   v1.5.2 — 2026-12-26 — A matter held for its content risk marks is left out and counted also when a person
  *     copies the prompt (F-1f3b1d6eb0).
  *   v1.5.1 — 2026-12-26 — Every special character of a mark is escaped in the pattern that finds it (CodeQL 1974).
@@ -39,13 +44,15 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { chatLimit, chatRefusal, chatRule } from '../ai-permission/in-short.js';
 import { readerFor } from '../classification/reader.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
+import { freeId, recordStored } from './internal/free-id.js';
 import { forAiOf, isOpenMatter, teamMatters, type TeamMatter } from './internal/matters-read.js';
-import { oneLine } from '../team-record/record.js';
+import { oneLine, type TeamRecord } from '../team-record/record.js';
 import { noteTeamAct } from '../team-record/start-store.js';
 import { teamContextRecord, teamStatusFor } from './status.js';
 import { teamWaitingFor } from './waiting.js';
@@ -138,7 +145,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
     const contextKept = !!team.context?.held || (!!contextRec && !(await forAiOf(deps, caller.owner, [contextRec])).has(contextRec));
     const left = decisions.left + open.left + waiting.left + (matters.held ?? 0) + (contextKept ? 1 : 0);
     const work = await workLinesFor(deps, caller, orgId, { lang, programs: rule.programs });
-    const tools = await toolsInShort(deps, caller, orgId);
+    const { tools } = await toolsInShort(deps, caller, orgId, { principal: caller.ownerGhii, ownerGhii: caller.ownerGhii, inPerson: false });
     const f = FRAME[lang];
     const list = (rows: string[]) => (rows.length ? rows.map(r => `- ${r}`).join('\n') : f.none);
     const prompt = [
@@ -151,7 +158,7 @@ export async function buildTeamPrompt(deps: Deps, caller: CallerContext, orgId: 
         `## ${f.waiting}\n${list([...waiting.shown.map(w => `${line(w.title)}${line(w.detail) ? `: ${line(w.detail)}` : ''}`), ...work.rows])}`,
         ...(work.page ? [work.page] : []),
         // Only when there are some: an empty list says nothing about the team's work.
-        ...(tools.length ? [`## ${f.tools}\n${list(tools.map(a => [line(a.name), line(a.used_for) || line(a.description), a.url ?? ''].filter(Boolean).join(': ')))}`] : []),
+        ...(tools.length ? [`## ${f.tools}\n${list(tools.map(a => [line(a.name), line(a.used_for) || (a.content_risk?.marked ? '' : line(a.description)), a.url ?? ''].filter(Boolean).join(': ')))}`] : []),
         ...(left ? [f.left(left)] : []),
         f.back,
     ].join('\n\n');
@@ -175,6 +182,43 @@ export function parsePaste(text: string): PastedEntry[] {
     return out;
 }
 
+/** Where the record of a pasted line goes: the key up to its id (the spaces of data/team-kit.ts). */
+function placeOf(orgId: string, ws: TeamRecord['workspaces'], tag: PastedEntry['tag']): string {
+    const [w, ns] = tag === 'DECISION' ? [ws.decisions, 'decisions'] : tag === 'WAITING' ? [ws.waiting, 'waiting'] : [ws.shared, 'items'];
+    return `organism.${orgId}.w.${w}.shared.${ns}.`;
+}
+
+/**
+ * What the record ids of this paste begin with. It comes from who pastes and what, so the same call made
+ * again after an approval names the records that were approved. A text whose records are in the team already
+ * gets a new number: the second paste is a second set and writes over nothing.
+ */
+async function pastedSet(deps: Deps, caller: CallerContext, orgId: string, ws: TeamRecord['workspaces'], entries: readonly PastedEntry[]): Promise<string> {
+    const places = [...new Set(entries.map(e => placeOf(orgId, ws, e.tag)))];
+    return freeId([orgId, caller.principal, entries], d => `pasted-${d.slice(0, 16)}`,
+        async set => (await Promise.all(places.map(p => recordStored(deps.storage, `${p}${set}-`)))).includes(true));
+}
+
+/**
+ * Every line of the paste asked about in one call, before any is written: where the AI rules of the place
+ * hold an agent's writes, each line is an approval of its own (services/place/agent-policy.ts). Null when no
+ * line waits. A refusal of another kind is the write's own to answer, so it is left to it.
+ */
+async function pasteApprovals(deps: Deps, caller: CallerContext, keys: readonly string[]): Promise<TeamDoorFailure | null> {
+    let first: TeamDoorFailure | null = null;
+    let waiting = 0;
+    for (const key of keys) {
+        const r = await checkOrganismNamespaceAccess(deps, { principal: caller.principal, owner: caller.owner, roles: [...caller.roles], scopes: caller.scopes }, key, 'write', undefined, { act: 'auto' });
+        if (!r) continue;
+        const failure = { ok: false as const, status: r.status, code: r.code, message: r.message };
+        if (r.code === 'AGENT_APPROVAL_DECLINED') return failure;
+        if (r.code !== 'AGENT_APPROVAL_REQUIRED') return null;
+        first ??= failure;
+        waiting++;
+    }
+    return first && { ...first, message: `${first.message} ${waiting} of the ${keys.length} lines of this paste wait for approval, one approval each, and nothing is written before all of them are approved.` };
+}
+
 /** Bring a pasted answer back into the team: a dry run unless `dryRun` is false. */
 export async function importTeamPaste(deps: Deps, caller: CallerContext, orgId: string, text: unknown, dryRun: boolean): Promise<TeamDoorFailure | { ok: true; dry_run: boolean; entries: PastedEntry[]; written: number }> {
     if (!caller.owner || caller.visitor) return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Teams belong to an account of this node' };
@@ -186,11 +230,13 @@ export async function importTeamPaste(deps: Deps, caller: CallerContext, orgId: 
     const entries = parsePaste(text);
     if (dryRun || !entries.length) return { ok: true, dry_run: dryRun, entries, written: 0 };
     const opsCaller = workspaceCallerOf({ principal: caller.principal, ownerName: caller.owner, roles: [...caller.roles], scopes: caller.scopes }, deps.config);
-    const stamp = Date.now().toString(36);
+    const set = await pastedSet(deps, caller, orgId, team.workspaces, entries);
+    const waits = await pasteApprovals(deps, caller, entries.map((e, i) => `${placeOf(orgId, team.workspaces, e.tag)}${set}-${i + 1}.draft`));
+    if (waits) return waits;
     const today = new Date().toISOString().slice(0, 10);
     const byWs = new Map<string, { space: string; id: string; value: Record<string, unknown> }[]>();
     entries.forEach((e, i) => {
-        const id = `pasted-${stamp}-${i + 1}`;
+        const id = `${set}-${i + 1}`;
         if (e.tag === 'DECISION') {
             (byWs.get(team.workspaces.decisions) ?? byWs.set(team.workspaces.decisions, []).get(team.workspaces.decisions)!)
                 .push({ space: 'decision', id, value: { id, title: e.title, decision: e.title, ...(e.why ? { why: e.why } : {}), date: today, by: caller.owner } });

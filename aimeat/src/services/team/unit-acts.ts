@@ -16,6 +16,8 @@
  *   here: a unit never writes into a team, nor a team into its unit.
  * @structure takeBlocker · markForTeams · answerDecision
  * @version-history
+ *   2026-12-28 — A changed answer keeps its record id when the same call is made again, so an agent's answer
+ *     goes on after its approval (security review portion 88).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-26 — The team record names the lead's answer to a decision, and the notice of a marked
  *     decision names it only to a lead who may read it (security review portion 80, F-a1e852846d, F-aa49aad884).
@@ -34,6 +36,7 @@ import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
+import { freeId, recordStored } from './internal/free-id.js';
 import { nameableTo } from './internal/matters-read.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
 import { teamDisplayName, updateTeamRecord, type TeamRecord } from '../team-record/record.js';
@@ -185,8 +188,11 @@ export async function answerDecision(deps: Deps, caller: CallerContext, orgId: s
   const earlier = await readMatter(deps, reader, orgId, team, 'decisions', base);
   if (earlier.stored && !earlier.shown) throw unreadable('The team has answered this one already');
   if (answered.state === state && answered.reason === (input.adopt ? '' : reason)) return { team: name, title, state, record: base };
-  // Decisions are only added to: an answer that changes is a new record beside the earlier one.
-  const record = own.some(d => d.id === base) ? `${base.slice(0, 108)}-${Date.now().toString(36)}` : base;
+  // Decisions are only added to: an answer that changes is a new record beside the earlier one. Its id comes
+  // from who answers what, so an agent's call goes on after its approval.
+  const place = `organism.${orgId}.w.${team.workspaces.decisions}.shared.decisions.`;
+  const record = !own.some(d => d.id === base) ? base : await freeId([caller.principal, base, reason, title, source.value.decision, source.value.why],
+    d => `${base.slice(0, 105)}-${d.slice(0, 14)}`, r => recordStored(storage, `${place}${r}`));
   const now = new Date().toISOString();
   const from = { organism_id: unitId, team: teamDisplayName(link.unit, team.language, link.unitOrg.name), decision_id: id };
   await keepLabel(deps, { orgId: unitId, ws: link.unit.workspaces.decisions, ns: 'shared.decisions', id }, { orgId, ws: team.workspaces.decisions, ns: 'shared.decisions', id: record });

@@ -6,6 +6,7 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-27 — Hiding an app makes its page layout's record private too (security review U4, decision 8).
  *   2026-12-27 — GET /v1/apps gives an AI the content risk marks of the words another account wrote about its app.
  *   2026-12-27 — The operator's hide and delete of an app run services/content-review/app-acts.ts: the owner is told why and can appeal (consumer accounts phase 5).
@@ -116,7 +117,8 @@ import { callerOf } from '../../middleware/caller.js';
 import { deleteAppAsStaff, hideApp } from '../../services/content-review/app-acts.js';
 import { listedScreenshotUrl } from './open.js';
 import { mayPassAppCode } from '../../services/app-access/read-gate.js';
-import { appRowsForReader, appWordsOf } from '../../services/app/listing-risk.js';
+import { appWordsOf } from '../../services/app/listing-risk.js';
+import { appRowsForReader } from '../../services/content/app-words-risk.js';
 import type { AppManifest } from '../../storage/types/apps.js';
 import { listingFactsOf } from '../../services/app/organism-binding/listing.js';
 

@@ -15,6 +15,8 @@
  * @structure ListingFacts · listingFactsOf
  * @usage const facts = await listingFactsOf(storage, nodeId, apps, { principal, owner, operator });
  * @version-history
+ *   v1.1.1 — 2026-12-28 — `team_use` reads the teams of the page's apps, not of every app in use on the node
+ *     (security review portion 88, F-3).
  *   v1.1.0 — 2026-12-24 — `team_use` for a signed-in viewer: whether teams use the app, and how many.
  *   v1.0.1 — 2026-12-17 — A private organism is named only to a reader who may see it: GET /v1/apps
  *     gave its id and name to every reader, anonymous included (security review portion 24, coherence C4).
@@ -50,7 +52,7 @@ export async function listingFactsOf(
     .filter(id => wanted.has(`${id.ownerGhii} ${id.filename}`));
   const totals = opts.withSpace ? new Map((await storage.appSpaceTotalsFor(identities.map(i => i.appId))).map(t => [t.appId, t])) : null;
   // `principal` is empty for the shared anonymous account and a visitor of another node; `owner` is not.
-  const use = viewer.principal ? await appUse(storage) : null;
+  const use = viewer.principal ? await appUse(storage, { apps: identities.map(i => i.appId) }) : null;
   const organisms = new Map<string, { record: OrganismRecord; manages: boolean; member: boolean } | null>();
   for (const id of identities) {
     const key = `${id.ownerGhii} ${id.filename}`;

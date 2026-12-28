@@ -31,6 +31,7 @@
  *   import { collectAppLineage, resolveAppStatus } from './lineage.js';
  *   const out = await appLineageView(storage, config, owner, filename, reader);
  * @version-history
+ *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-27 — An app of another account in the two answers carries the content risk marks for an AI (`asker`).
  *   2026-12-16 — A node of the forks list and of the lineage the reader may not open is a placeholder
  *     that names nothing: a visitor read the name of a fork open only to signed-in people, and the name
@@ -48,7 +49,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import type { AppReader } from '../app-access/read-gate.js';
 import { appReadRefusal } from '../app-rights/stranger-gate.js';
 import type { RiskReader } from '../content/risk-read.js';
-import { appRowsForReader, appWordsOf, type AppWords, type RiskFields } from './listing-risk.js';
+import { appRowsForReader, type AppWords, type RiskFields } from '../content/app-words-risk.js';
+import { appWordsOf } from './listing-risk.js';
 
 export type AppStatus = 'public' | 'parked' | 'hidden' | 'deleted';
 

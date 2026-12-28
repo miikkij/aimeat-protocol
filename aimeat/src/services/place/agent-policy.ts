@@ -40,6 +40,8 @@
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.5.1 — 2026-12-28 — agentActHold: a delete of the manifest that holds the place's policy is an
+ *     escalation where a delete alone does not wait.
  *   v1.5.0 — 2026-12-24 — A change of structure is off the default always-ask list (gate-policy.ts).
  *   v1.4.0 — 2026-12-12 — agentActHold stores what a structure change does (`change`), for the approver
  *     (services/place/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
@@ -55,7 +57,7 @@
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import {
-    shouldGate, gatePolicyFromManifest, stricterAutonomy, agentRulesFromManifest, DEFAULT_ALWAYS_GATE,
+    shouldGate, gatePolicyFromManifest, declaresPolicy, stricterAutonomy, agentRulesFromManifest, DEFAULT_ALWAYS_GATE,
     type GatePolicy, type Autonomy, type Risk,
 } from './gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
@@ -125,8 +127,6 @@ export function mergeOrganismWorkspacePolicy(org: GatePolicy, ws: GatePolicy): G
     return { ...(autonomy ? { autonomy } : {}), ...(alwaysGate ? { alwaysGate } : {}) };
 }
 
-const declares = (p: GatePolicy) => p.autonomy !== undefined || p.alwaysGate !== undefined;
-
 /** The policy of a place as an agent reads it: what holds and which written rules it is given. */
 export interface AgentPolicyView {
     /** True when the node, the organism or the workspace set a policy; false means nothing waits. */
@@ -150,7 +150,7 @@ export async function readAgentPolicy(deps: Deps, orgId: string, wsId?: string |
     const orgPolicy = gatePolicyFromManifest(orgManifest);
     const wsPolicy = gatePolicyFromManifest(wsManifest);
     const node = nodeAgentPolicy(config);
-    const placeDeclared = declares(orgPolicy) || declares(wsPolicy);
+    const placeDeclared = declaresPolicy(orgPolicy) || declaresPolicy(wsPolicy);
     const place = mergeOrganismWorkspacePolicy(orgPolicy, wsPolicy);
     const level = stricterAutonomy(node.autonomy, placeDeclared ? (place.autonomy ?? 'L3') : undefined);
     const alwaysAsk = [...new Set([...(placeDeclared ? (place.alwaysGate ?? DEFAULT_ALWAYS_GATE) : []), ...(node.alwaysGate ?? [])])];
@@ -216,9 +216,23 @@ export interface AgentActCaller {
 }
 
 /**
+ * Whether a delete of `keys` takes away the policy of the place itself: its manifest is one of them and
+ * sets one. The place's rules go with the manifest, so this delete is an escalation where the delete
+ * alone would not wait. A delete of the whole workspace or organism (`…*`) is not: no act is left there.
+ */
+async function deletesOwnPolicy(deps: Deps, orgId: string, wsId: string | null, keys: unknown): Promise<boolean> {
+    const manifestKey = `organism.${orgId}.${wsId ? `w.${wsId}.` : ''}meta.manifest`;
+    if (!Array.isArray(keys) || !keys.includes(manifestKey)) return false;
+    const manifest = wsId
+        ? (await readWorkspaceMetaRecord(deps.storage, orgId, wsId, 'meta.manifest', deps.config.nodeId))?.value
+        : await readOrganismMetaValue(deps.storage, orgId, 'meta.manifest');
+    return declaresPolicy(gatePolicyFromManifest(manifest));
+}
+
+/**
  * Null when this act may run now, else the refusal to answer (AGENT_APPROVAL_REQUIRED, or
  * AGENT_APPROVAL_DECLINED for a day after a person declined the same ask). Asked after the caller's
- * access was allowed and before anything is written.
+ * access was allowed and before anything is written. A delete's `parts` are the keys it deletes.
  */
 export async function agentActHold(
     deps: Deps, caller: AgentActCaller,
@@ -246,24 +260,29 @@ export async function agentActHold(
     if (!organism || organism.archived) return null;
     const view = await readAgentPolicy(deps, where.orgId, where.wsId);
     if (!view.declared && where.act !== 'escalate') return null;
-    const decision = decideAgentAct(view, where.act);
-    if (!decision.hold) return null;
     const ws = where.wsId ?? null;
+    let act = where.act;
+    let decision = decideAgentAct(view, act);
+    if (!decision.hold && act === 'delete' && await deletesOwnPolicy(deps, where.orgId, ws, where.parts)) {
+        act = 'escalate';
+        decision = decideAgentAct(view, act);
+    }
+    if (!decision.hold) return null;
     const place = ws ? 'workspace' : 'organism';
     const decideUrl = `/v1/profile?tab=organisms&org=${encodeURIComponent(where.orgId)}${ws ? `&ws=${encodeURIComponent(ws)}` : ''}`;
     const summary = where.summary.slice(0, 200);
     return holdForApproval(deps.storage, {
-        orgId: where.orgId, principal: caller.principal, action: `${AGENT_POLICY_ACTION_PREFIX}${where.act}`,
-        kind: where.act, parts: where.parts, summary: where.summary,
+        orgId: where.orgId, principal: caller.principal, action: `${AGENT_POLICY_ACTION_PREFIX}${act}`,
+        kind: act, parts: where.parts, summary: where.summary,
         // Stored as `admin` (an organism creator or admin); the agent's own person decides it as well
         // (mayDecideAgentAct, asked by the resolving route).
         approverRole: 'admin', decideUrl,
         extraArguments: {
-            act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(ws && where.target ? { target: where.target } : {}),
+            act, reason: decision.reason, ...(ws ? { ws } : {}), ...(ws && where.target ? { target: where.target } : {}),
             ...(where.change ? { change: where.change } : {}),
         },
         ...(where.note ? { note: where.note } : {}),
-        extraDetails: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(view.level ? { level: view.level } : {}) },
+        extraDetails: { act, reason: decision.reason, ...(ws ? { ws } : {}), ...(view.level ? { level: view.level } : {}) },
         codes: { required: 'AGENT_APPROVAL_REQUIRED', declined: 'AGENT_APPROVAL_DECLINED' },
         words: {
             required: id => `This ${place} of "${organism.name}" asks a person to approve this before an AI does it: ${summary}. Approval ${id} waits at ${decideUrl}; your own person or an admin of the organism decides it. Tell the person; after the approval, make the same call again with the same input.`,

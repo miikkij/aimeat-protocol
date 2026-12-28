@@ -20,8 +20,14 @@
  *   No right is made here: each side writes only into its own workspaces, and a member of one team reads
  *   nothing of the other but the work that is on its way.
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
- *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
+ *   readItem · workOf · sentItem · takenTitle · receiversOf · senderIsThere · teamHandoverPath
  * @version-history
+ *   v1.1.0 — 2026-12-28 — What became of a work is told to whoever sent it while they are in the team, else to
+ *     its leads, and in words only to somebody who may read the work. New work has an id made of the ask, so an
+ *     agent's sending goes on after its approval. A return, the team's intake and taking back a work whose item
+ *     is gone ask the contributor role and the AI rules, as taking a work does. An item is written on the
+ *     version read. A taken item keeps the title the work was taken with.
+ *   2026-12-28 — The id of new work comes from internal/free-id.ts, which the other acts of a team use too.
  *   2026-12-27 — Value, itemsPrefix, backHome, forgetHandovers moved to
  *     team-record/forget-handovers.ts (folder boundaries).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
@@ -47,14 +53,19 @@ import type { CallerContext } from '../caller-context.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
 import { notify } from '../notify.js';
+import { agentActHold } from '../place/agent-policy.js';
+import { findWorkspaceRecord } from '../place/find-record.js';
+import { valueDigest } from '../place/manifest-change.js';
+import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isOrganismOwner, organismOwners } from '../place/owners.js';
 import { workspaceCallerOf } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp } from '../workspace/tool-ops.js';
 import { keepLabel } from './internal/copy-label.js';
+import { freeId, recordStored } from './internal/free-id.js';
 import { identityOf, matterById, mayReadPlace, type TeamMatter } from './internal/matters-read.js';
 import { teamOfCaller } from './proposals.js';
 import { ProposalRefusal } from '../team-record/proposal-refusal.js';
-import { readTeamRecord, teamDisplayName, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from '../team-record/record.js';
+import { readTeamRecord, teamDisplayName, teamRecordKey, updateTeamRecord, type HandoverCheck, type IncomingWork, type TeamRecord } from '../team-record/record.js';
 import { organismIdFrom, requireLead } from './unit-links.js';
 import { type Value, itemsPrefix, backHome } from '../team-record/forget-handovers.js';
 
@@ -129,12 +140,41 @@ async function moving<T>(deps: Deps, orgId: string, item: string, step: () => Pr
 /** The record a receiving team makes of a work it took. */
 export const takenItemId = (handover: string) => `work-in-${handover}`;
 
-async function writeItem(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord, value: Value): Promise<void> {
+/** The item is at another version than the one the write builds on. Nothing was written. */
+class ItemChanged extends ProposalRefusal {
+  constructor() { super(409, 'VERSION_CONFLICT', 'Somebody changed this matter at the same moment. Read it again.'); }
+}
+
+/** The version of an item's draft, or null when it has none: what a write that builds on the item is made on. Read before the item. */
+async function draftVersion(storage: Storage, orgId: string, team: TeamRecord, id: string): Promise<number | null> {
+  return (await findWorkspaceRecord(storage, `${itemsPrefix(orgId, team)}${id}.draft`))?.version ?? null;
+}
+
+/** Write an item. `on`: only while its draft is at that version (null: only while it has none), else ItemChanged. */
+async function writeItem(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord, value: Value, on?: number | null): Promise<void> {
   const opsCaller = workspaceCallerOf({ principal: caller.principal, ownerName: caller.owner, roles: [...caller.roles], scopes: caller.scopes }, deps.config);
   const got = await writeWorkspaceDraftsOp(deps, opsCaller, {
-    organismId: orgId, ws: team.workspaces.shared, items: [{ space: 'item', id: str(value.id), value }], pipeline: 'team.handover',
+    organismId: orgId, ws: team.workspaces.shared, space: 'item', id: str(value.id), value, pipeline: 'team.handover', ...(on === undefined ? {} : { ifVersion: on }),
   });
-  if (!got.ok) throw new ProposalRefusal(got.status ?? 400, got.code ?? 'REFUSED', got.message ?? 'The team refused the write.');
+  if (got.ok) return;
+  if (on !== undefined && got.code === 'VERSION_CONFLICT') throw new ItemChanged();
+  throw new ProposalRefusal(got.status ?? 400, got.code ?? 'REFUSED', got.message ?? 'The team refused the write.');
+}
+
+/**
+ * The rules of the team's shared knowledge for an act that changes a work and writes no item, as writing the
+ * item meets them (writeItem): the contributor role there, and the AI rules for an agent. `ask` is what an
+ * approval is about, so an approval of one act passes no other.
+ */
+async function requireWrite(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord, item: string, ask: { parts: Value; summary: string }): Promise<void> {
+  const who = { principal: caller.principal, owner: caller.owner, roles: [...caller.roles], scopes: [...caller.scopes] };
+  const refusal = await checkOrganismNamespaceAccess(deps, who, `${itemsPrefix(orgId, team)}${item}.draft`, 'write');
+  if (refusal) {
+    throw new ProposalRefusal(refusal.status, refusal.code, refusal.code === 'CONSENT_REQUIRED'
+      ? 'You do not hold the contributor role in the team\'s shared knowledge, so you cannot do this. A lead of the team gives it to you.' : refusal.message);
+  }
+  const held = await agentActHold(deps, who, { orgId, wsId: team.workspaces.shared, act: 'write', parts: ask.parts, summary: ask.summary });
+  if (held) throw new ProposalRefusal(held.status, held.code, held.message);
 }
 
 /** The people who hear of incoming work: the ones the lead named who are still in the team, else the leads. */
@@ -144,19 +184,25 @@ export async function receiversOf(storage: Storage, organism: OrganismRecord, te
   return named.length ? named : organismOwners(organism);
 }
 
-/** The people of `to`, members of `home`, who may read the work it is about; the others hear that there is work, without its title. */
-async function tellReaders(deps: Deps, caller: CallerContext, to: string[], home: { orgId: string; team: TeamRecord }, place: { orgId: string; team: TeamRecord; item: string }, title: string, send: (to: string[], title: string) => Promise<void>): Promise<void> {
+/** Words a notice leaves out for somebody who may not read the work. */
+const HIDDEN = '…';
+
+/**
+ * The people of `to`, members of `home`, who may read the work it is about; the others hear that there is
+ * work, without its title. An item that is gone is withheld from nobody who may read its place.
+ */
+async function tellReaders(deps: Deps, caller: CallerContext, to: string[], home: { orgId: string; team: TeamRecord }, place: { orgId: string; team: TeamRecord; item: string }, title: string, send: (to: string[], title: string, reads: boolean) => Promise<void>): Promise<void> {
   const may: string[] = [], not: string[] = [];
   for (const account of to) {
     if (account === caller.owner) continue;
     const ghii = `${account}@${deps.config.nodeId}`;
     const reader = readerFor(deps, { sub: account, owner: account, roles: ['owner'] });
-    const reads = await mayReadPlace(deps, { sub: ghii, ownerName: account, accessorGaii: ghii }, home.orgId, home.team.workspaces.shared)
-      && await readItem(deps, reader, place.orgId, place.team, place.item);
-    (reads ? may : not).push(account);
+    const got = await mayReadPlace(deps, { sub: ghii, ownerName: account, accessorGaii: ghii }, home.orgId, home.team.workspaces.shared)
+      ? await matterById(deps, reader, itemsPrefix(place.orgId, place.team), place.item) : null;
+    (got && (got.shown || !got.stored) ? may : not).push(account);
   }
-  await send(may, title);
-  await send(not, '…');
+  await send(may, title, true);
+  await send(not, HIDDEN, false);
 }
 
 async function tell(deps: Deps, caller: CallerContext, to: string[], orgId: string, key: string, vars: Record<string, string>, orgVars: Record<string, string>, title: string, body: string): Promise<void> {
@@ -164,6 +210,29 @@ async function tell(deps: Deps, caller: CallerContext, to: string[], orgId: stri
     if (account === caller.owner) continue;
     await notify(deps.storage, `${account}@${deps.config.nodeId}`, { type: key, title, body, link: teamHandoverPath(orgId), i18n: { key, vars, orgVars }, existingAccountOnly: true, wordsBy: caller.ownerGhii });
   }
+}
+
+/** Whether whoever sent a work is in the sending team now. When not, its leads go on with the work. */
+export const senderIsThere = async (storage: Storage, entry: IncomingWork): Promise<boolean> =>
+  (await storage.getMembership(entry.organism_id, entry.by))?.status === 'active';
+
+/**
+ * Tell the sending team what became of its work: whoever sent it, or the leads when that person has left the
+ * team. `words` gets the title and the receiving team's own text as this reader may have them. `org` is the
+ * receiving team; an empty title is one nobody here can name.
+ */
+async function tellSenders(
+  deps: Deps, caller: CallerContext, org: string, entry: IncomingWork, key: string, work: { title: string; said?: string },
+  words: (title: string, said: string) => { vars: Record<string, string>; title: string; body: string },
+): Promise<void> {
+  const { storage } = deps;
+  const [organism, team] = await Promise.all([storage.getOrganism(entry.organism_id), readTeamRecord(storage, entry.organism_id)]);
+  if (!organism || !team) return;
+  const place = { orgId: organism.id, team };
+  await tellReaders(deps, caller, await senderIsThere(storage, entry) ? [entry.by] : organismOwners(organism), place, { ...place, item: entry.item }, work.title || HIDDEN, (to, title, reads) => {
+    const n = words(title, reads ? work.said ?? '' : HIDDEN);
+    return tell(deps, caller, to, organism.id, key, n.vars, { org: organism.id, to: org }, n.title, n.body);
+  });
 }
 
 const old = (e: IncomingWork) => Date.now() - Date.parse(e.changed_at) > (e.done_at ? KEPT_MS : UNTOUCHED_MS);
@@ -187,7 +256,7 @@ export interface IntakeInput { on: boolean; takes?: unknown; terms?: unknown; re
 
 /** The receiving team's lead writes what the team takes in and on which terms, or stops taking work in. */
 export async function setIntake(deps: Deps, caller: CallerContext, orgId: string, input: IntakeInput): Promise<{ team: string; intake: TeamRecord['intake'] | null }> {
-  const { name } = await requireLead(deps, caller, orgId);
+  const { name, team } = await requireLead(deps, caller, orgId);
   const receivers: string[] = [];
   for (const raw of Array.isArray(input.receivers) ? input.receivers.slice(0, 20) : []) {
     const who = localAccountOf(oneLine(raw, INPUT_LIMITS.id)) ?? oneLine(raw, INPUT_LIMITS.id);
@@ -196,11 +265,24 @@ export async function setIntake(deps: Deps, caller: CallerContext, orgId: string
   }
   const terms = (Array.isArray(input.terms) ? input.terms : []).map(t => oneLine(t, 300)).filter(Boolean);
   if (terms.length > MAX_TERMS) throw bad(`At most ${MAX_TERMS} terms.`);
+  const keptIn = (t: TeamRecord) => {
+    const kept = Array.isArray(input.terms) ? terms : (t.intake?.terms ?? []).map(x => x.text);
+    if (!kept.length) throw bad('Write at least one term: what the team needs before it can take a piece of work.');
+    return kept;
+  };
+  // The team's record is its structure, so an agent's change meets the AI rules on a change of structure
+  // (services/place/agent-policy.ts). Asked last, so a call that cannot be done files no approval.
+  const asked = input.on ? keptIn(team) : [];
+  const held = await agentActHold(deps, { principal: caller.principal, roles: caller.roles }, {
+    orgId, wsId: null, act: 'structure',
+    parts: { key: teamRecordKey(orgId), intake: valueDigest({ on: input.on, terms: asked, takes: input.takes ?? null, receivers: Array.isArray(input.receivers) ? receivers : null }) },
+    summary: input.on ? `take in work from other teams on these terms: ${asked.join('; ')}` : 'stop taking in work from other teams',
+  });
+  if (held) throw new ProposalRefusal(held.status, held.code, held.message);
   const next = await updateTeamRecord(deps.storage, deps.config, orgId, t => {
     if (!input.on) { delete t.intake; return; }
     const before = t.intake;
-    const kept = Array.isArray(input.terms) ? terms : (before?.terms ?? []).map(x => x.text);
-    if (!kept.length) throw bad('Write at least one term: what the team needs before it can take a piece of work.');
+    const kept = keptIn(t);
     // A term whose words stay keeps its id, so the counts and the answers on their way still mean it.
     const ids = new Map((before?.terms ?? []).map(x => [x.text, x.id]));
     t.intake = {
@@ -247,14 +329,22 @@ async function outgoing(storage: Storage, team: TeamRecord, orgId: string, id: s
   throw noWork();
 }
 
-/** Write the sender's item, then run the step that needs it; when the step fails, the item is put back as it was. */
-async function withItem<T>(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord, next: Value, before: Value, step: () => Promise<T>): Promise<T> {
-  await writeItem(deps, caller, orgId, team, next);
+/** Write the sender's item on the version it was read at, then run the step that needs it; when the step fails, the item is put back as it was. */
+async function withItem<T>(deps: Deps, caller: CallerContext, orgId: string, team: TeamRecord, next: Value, before: Value, on: number | null, step: () => Promise<T>): Promise<T> {
+  await writeItem(deps, caller, orgId, team, next, on);
   try { return await step(); } catch (err) {
     await writeItem(deps, caller, orgId, team, before);
     throw err;
   }
 }
+
+/**
+ * The id of new work: a digest of the ask, so a call that waited for an approval names the same item when it is
+ * made again after it (the approval is about that item). The same ask made for another work gets the next
+ * number: an id is free while neither the sender's item nor an entry of the receiving team has it.
+ */
+const newWorkId = (deps: Deps, orgId: string, team: TeamRecord, receiver: TeamRecord, ask: unknown): Promise<string> =>
+  freeId(ask, d => `ho${d.slice(0, 18)}`, async id => !!receiver.incoming?.some(e => e.id === id) || recordStored(deps.storage, `${itemsPrefix(orgId, team)}sent-${id}`));
 
 /** Send a piece of work to another team, or a returned one again. */
 export async function sendWork(deps: Deps, caller: CallerContext, orgId: string, input: SendInput): Promise<{ id: string; to: string; title: string; rev: number; missing: string[] }> {
@@ -273,7 +363,11 @@ export async function sendWork(deps: Deps, caller: CallerContext, orgId: string,
   const checks = checksOf(input.checks, receiver.intake.terms, true);
   const itemId = earlier?.entry.item ?? oneLine(input.item, INPUT_LIMITS.id);
   const send = () => sendItem(deps, caller, { orgId, team, name: organism.name || name }, { orgId: target, organism: there, team: receiver }, { itemId, earlier: earlier?.entry, checks, input });
-  return itemId ? moving(deps, orgId, itemId, send) : send();
+  if (itemId) return moving(deps, orgId, itemId, send);
+  // The same new work sent twice at one moment is two works: the later one finds its id taken and gets the next.
+  for (let left = 5; ; left--) {
+    try { return await send(); } catch (err) { if (!(err instanceof ItemChanged) || left <= 1) throw err; }
+  }
 }
 
 /** The sending itself, once the terms are answered. An item the team has already is read and written while nobody else moves it. */
@@ -285,6 +379,7 @@ async function sendItem(
   const { orgId, team } = from;
   const { orgId: target, organism: there, team: receiver } = to;
   const { itemId, earlier, checks, input } = work;
+  const on = itemId ? await draftVersion(storage, orgId, team, itemId) : null;
   const live = itemId ? await readItem(deps, readerFor(deps, caller.auth), orgId, team, itemId) : null;
   if (itemId && !live) throw new ProposalRefusal(404, 'NOT_FOUND', 'The team has no open matter with that id.');
   if (live && !earlier) {
@@ -295,14 +390,15 @@ async function sendItem(
   const words = text(input.text, 8000) || str(live?.value.notes);
   if (!title || !words) throw bad('The work needs a title and a text that a person in the other team understands without asking.');
   const refs = Array.isArray(input.refs) ? input.refs.map(r => oneLine(r, 500)).filter(Boolean).slice(0, MAX_REFS) : (live?.value.refs as string[] | undefined) ?? [];
-  const id = earlier?.id ?? `ho${randomBytes(9).toString('hex')}`;
+  const answers = checks.map(c => ({ term: c.text, state: c.state, basis: c.basis }));
+  const id = earlier?.id ?? await newWorkId(deps, orgId, team, receiver, { from: orgId, to: target, by: caller.principal, item: itemId, title, words, refs, answers });
   const own = live?.id ?? `sent-${id}`;
   const base: Value = { ...(live?.value ?? {}), id: own, title, notes: words, status: 'open', owner: str(live?.value.owner) || caller.owner };
-  const next: Value = { ...base, refs, checks: checks.map(c => ({ term: c.text, state: c.state, basis: c.basis })), to: { organism_id: target, team: teamDisplayName(receiver, team.language, there.name), handover: id } };
+  const next: Value = { ...base, refs, checks: answers, to: { organism_id: target, team: teamDisplayName(receiver, team.language, there.name), handover: id } };
 
   let rev = 1, tellThem = true;
   const sent = createHash('sha256').update(JSON.stringify([title, words, refs, next.checks])).digest('hex');
-  await withItem(deps, caller, orgId, team, next, live ? live.value : backHome(base), async () => {
+  await withItem(deps, caller, orgId, team, next, live ? live.value : backHome(base), on, async () => {
     // The sender's own record names the receiver first: a deleted team is cleared from it there.
     const noted = await updateTeamRecord(storage, config, orgId, t => { t.sentTo = [target, ...(t.sentTo ?? []).filter(x => x !== target)].slice(0, MAX_TARGETS); });
     if (!noted) throw conflict();
@@ -355,11 +451,16 @@ export async function withdrawWork(deps: Deps, caller: CallerContext, orgId: str
     if (!next) throw conflict();
   };
   return moving(deps, orgId, sent.entry.item, async () => {
+    const on = await draftVersion(storage, orgId, team, sent.entry.item);
     const { stored, shown } = await matterById(deps, readerFor(deps, caller.auth), itemsPrefix(orgId, team), sent.entry.item);
     // Taken back without its item, the work would be on its way nowhere and open in no team.
     if (stored && !shown) throw new ProposalRefusal(409, 'NOT_READABLE', 'You may not read this work, so it stays on its way. Somebody in the team who may read it takes it back.');
     const onItsWay = (shown?.value.to as { handover?: unknown } | undefined)?.handover === id;
-    if (shown && onItsWay) await withItem(deps, caller, orgId, team, backHome(shown.value), shown.value, drop); else await drop();
+    if (shown && onItsWay) await withItem(deps, caller, orgId, team, backHome(shown.value), shown.value, on, drop);
+    else {
+      await requireWrite(deps, caller, orgId, team, sent.entry.item, { parts: { withdraw: id, rev: sent.entry.rev }, summary: 'take back work sent to another team, whose matter in this team is gone' });
+      await drop();
+    }
     emitChange('organisms');
     return { id, title: str(shown?.value.title), withdrawn: true as const };
   });
@@ -379,6 +480,9 @@ export async function sentItem(deps: Deps, reader: ContentReader, orgId: string,
   const item = await readItem(deps, reader, orgId, team, entry.item);
   return (item?.value.to as { handover?: unknown } | undefined)?.handover === entry.id ? item : null;
 }
+
+/** The title the work had in the sending team when it was taken, from the receiving team's item. Empty in one taken before 2026-12-28. */
+export const takenTitle = (taken: Value | undefined): string => str((taken?.from as { title?: unknown } | undefined)?.title);
 
 const entryOf = (team: TeamRecord, id: string): IncomingWork => {
   const e = team.incoming?.find(x => x.id === id);
@@ -418,15 +522,14 @@ export async function takeWork(deps: Deps, caller: CallerContext, orgId: string,
     await keepLabel(deps, { orgId: entry.organism_id, ws: work.from.workspaces.shared, ns: 'shared.items', id: entry.item }, { orgId, ws: team.workspaces.shared, ns: 'shared.items', id: record });
     await writeItem(deps, caller, orgId, team, {
       id: record, title: str(v.title), notes: str(v.notes), status: 'open', owner: who, refs: v.refs ?? [], checks: v.checks ?? [],
-      from: { organism_id: entry.organism_id, team: teamDisplayName(work.from, team.language, work.fromOrg.name), item_id: entry.item },
+      from: { organism_id: entry.organism_id, team: teamDisplayName(work.from, team.language, work.fromOrg.name), item_id: entry.item, title: str(v.title) },
     });
   } catch (err) {
     await changeEntry(deps, orgId, id, e => { if (e.state === 'taken' && e.decided?.at === taken.decided!.at) { e.state = 'sent'; delete e.decided; } });
     throw err;
   }
   const title = str(v.title);
-  await tell(deps, caller, [entry.by], entry.organism_id, 'team_work_taken', { who, title }, { org: entry.organism_id, to: orgId },
-    `${who} took the work: ${title}`, `It is now in ${name}.`);
+  await tellSenders(deps, caller, orgId, entry, 'team_work_taken', { title }, words => ({ vars: { who, title: words }, title: `${who} took the work: ${words}`, body: `It is now in ${name}.` }));
   if (who !== caller.owner) {
     await tellReaders(deps, caller, [who], { orgId, team }, { orgId, team, item: record }, title, (to, words) => tell(deps, caller, to, orgId, 'team_work_given', { title: words }, { org: orgId, from: entry.organism_id }, `Work for you: ${words}`, `It is in ${name}.`));
   }
@@ -442,6 +545,10 @@ export async function returnWork(deps: Deps, caller: CallerContext, orgId: strin
   const checks = checksOf(input.checks, team.intake?.terms ?? [], false);
   const before = entryOf(team, id);
   mustWait(before);
+  // A return writes no item, so it asks the rules that taking the work meets when it writes one.
+  await requireWrite(deps, caller, orgId, team, takenItemId(id), {
+    parts: { return: id, rev: before.rev, words: valueDigest([reason, checks]) }, summary: `return work to the team that sent it, with this reason: ${reason}`,
+  });
   const { entry } = await changeEntry(deps, orgId, id, (e, at) => {
     mustWait(e);
     if (e.rev !== before.rev) throw new ProposalRefusal(409, 'CHANGED', 'The sender changed the work at the same moment. Read it again.');
@@ -450,8 +557,7 @@ export async function returnWork(deps: Deps, caller: CallerContext, orgId: strin
     e.returned = (e.returned ?? 0) + 1;
   });
   const title = str((await workOf(deps, readerFor(deps, caller.auth), orgId, before))?.item.value.title);
-  await tell(deps, caller, [entry.by], entry.organism_id, 'team_work_returned', { title, reason }, { org: entry.organism_id, to: orgId },
-    `Returned: ${title}`, `${name}: ${reason}`);
+  await tellSenders(deps, caller, orgId, entry, 'team_work_returned', { title, said: reason }, (words, said) => ({ vars: { title: words, reason: said }, title: `Returned: ${words}`, body: `${name}: ${said}` }));
   return { id, returned: true, missing: checks.filter(c => c.state === 'missing').map(c => c.text) };
 }
 
@@ -461,16 +567,30 @@ export async function finishWork(deps: Deps, caller: CallerContext, orgId: strin
   await requireShared(deps, caller, orgId, team);
   const entry = entryOf(team, id);
   if (entry.state !== 'taken') throw new ProposalRefusal(409, 'NOT_TAKEN', 'Nobody has taken this work yet.');
-  const item = await readItem(deps, readerFor(deps, caller.auth), orgId, team, takenItemId(id));
-  if (!item) throw noWork();
-  if (str(item.value.owner) !== caller.owner && !isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'NOT_YOURS', 'Whoever has the work, or a lead of the team, marks it done.');
+  const reader = readerFor(deps, caller.auth);
   const answer = text(input.answer, 2000);
+  // Written on the version read: an edit of the item at the same moment stays, and the end is written on it.
+  const finish = async (left: number): Promise<{ item: TeamMatter; already: boolean }> => {
+    const on = await draftVersion(deps.storage, orgId, team, takenItemId(id));
+    const item = await readItem(deps, reader, orgId, team, takenItemId(id));
+    if (!item) throw noWork();
+    if (str(item.value.owner) !== caller.owner && !isOrganismOwner(organism, caller.owner)) throw new ProposalRefusal(403, 'NOT_YOURS', 'Whoever has the work, or a lead of the team, marks it done.');
+    if (item.value.status === 'done' && (!answer || answer === item.value.answer)) return { item, already: true };
+    try { await writeItem(deps, caller, orgId, team, { ...item.value, status: 'done', ...(answer ? { answer } : {}) }, on); } catch (err) {
+      if (err instanceof ItemChanged && left > 1) return finish(left - 1);
+      throw err;
+    }
+    return { item, already: false };
+  };
+  const { item, already } = await finish(5);
   const title = str(item.value.title);
-  if (item.value.status === 'done' && (!answer || answer === item.value.answer)) return { id, title, done: true };
-  await writeItem(deps, caller, orgId, team, { ...item.value, status: 'done', ...(answer ? { answer } : {}) });
+  if (already) return { id, title, done: true };
   await changeEntry(deps, orgId, id, (e, at) => { e.done_at = at; });
-  await tell(deps, caller, [entry.by], entry.organism_id, 'team_work_done', { title, answer: answer || '-' }, { org: entry.organism_id, to: orgId },
-    `Done: ${title}`, answer ? `${name}: ${answer}` : `${name} finished it.`);
+  // The sending team reads the title of its own item, or the one the work was taken with, never this team's own.
+  const theirs = str((await workOf(deps, reader, orgId, entry))?.item.value.title) || takenTitle(item.value);
+  await tellSenders(deps, caller, orgId, entry, 'team_work_done', { title: theirs, said: answer }, (words, said) => ({
+    vars: { title: words, answer: said || '-' }, title: `Done: ${words}`, body: said ? `${name}: ${said}` : `${name} finished it.`,
+  }));
   return { id, title, done: true };
 }
 
