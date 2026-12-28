@@ -5,7 +5,8 @@
  * @description Is a public thing kept from this one reader? services/moderation/withheld.ts says whether a
  *   thing is kept from the public (its owner's account is closed, or a moderator decided against it); this
  *   file adds who reads it anyway:
- *     - a thing decided against: its owner's account, and the operator;
+ *     - a thing decided against: its owner's account, and the operator; a record of an organism decided
+ *       against, the organism's members too;
  *     - a thing of a closed account: its owner's account, and the operator only where the surface has an
  *       operator pass already (`operatorReadsClosed`).
  *   With moderation.hide_closed_content off nothing is withheld, and every answer here is no.
@@ -13,12 +14,16 @@
  *   withoutWithheldRecords()
  * @usage if (await keptFromReader(storage, a.providerGaii, { type: 'action', id: `${a.providerGaii}::${a.id}` }, { principal, auth })) return notFound();
  * @version-history
+ *   2026-12-28 — A decision against an organism reaches its public records too, and its members read on. Which
+ *     whole a record is a part of is services/moderation/targets-of-record.ts (security review portion 85, C-6, H-3).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, rows 1 and 2).
  */
 import type { Storage } from '../../storage/interface.js';
 import { isSameOwner, localAccountOf } from '../../utils/gaii.js';
 import { contentWithheld, ownerWithheld, withoutWithheld } from '../../storage/withheld.js';
 import { isOperatorCaller, type OperatorAuth } from '../operator/override.js';
+import { targetsOfRecord } from '../moderation/targets-of-record.js';
+import { onRolls } from '../place/withheld.js';
 
 /** The report target of a thing (services/moderation/target.ts). */
 export interface WithheldTarget { type: string; id: string }
@@ -36,11 +41,22 @@ function sameAccount(a: string | null | undefined, b: string): boolean {
   return mine !== null && theirs !== null ? mine === theirs : isSameOwner(a, b);
 }
 
-/** Did a moderator decide against this target, and is the reader neither its owner's account nor the operator? */
+/** Does the reader belong to this organism? Its members read on what a decision against it keeps from others (services/place/withheld.ts). */
+async function readsAsMember(storage: Storage, organismId: string, principal: string | null | undefined): Promise<boolean> {
+  const account = principal ? localAccountOf(principal) : null;
+  const organism = account ? await storage.getOrganism(organismId) : null;
+  return !!organism && onRolls(organism, account);
+}
+
+/**
+ * Did a moderator decide against this target, and is the reader neither its owner's account nor the
+ * operator, nor a member of the organism it was decided against?
+ */
 export async function decisionKeepsFrom(
   storage: Storage, target: WithheldTarget, owner: string, reader: WithheldReader | null,
 ): Promise<boolean> {
   if (!contentWithheld(null, target.type, target.id) || sameAccount(reader?.principal, owner)) return false;
+  if (target.type === 'organism' && await readsAsMember(storage, target.id, reader?.principal)) return false;
   return !(await isOperatorCaller(storage, reader?.auth));
 }
 
@@ -54,12 +70,6 @@ export async function keptFromReader(
   return target !== null && decisionKeepsFrom(storage, target, owner, reader);
 }
 
-/** The whole a record is a part of: a skill's manifest, files and versions, or a knowledge package's entries. */
-const WHOLES: Array<{ type: string; key: RegExp }> = [
-  { type: 'skill', key: /^skills\.([a-z0-9-]+)\./ },
-  { type: 'knowledge', key: /^packages\/([^/]+)\// },
-];
-
 /** The Design Book's public records of why apps took a part or made one (services/design-book-record/reasons.ts): rows of many apps. */
 const BOOK_REASONS = /^atelier\.book\.(reasons\.|made$)/;
 
@@ -72,16 +82,10 @@ function withheldAppIn(value: unknown): string | null {
   return null;
 }
 
-/** The report target of a memory record: the skill or package it is a part of when that was decided against. */
+/** The report target of a memory record: the skill, package or organism it is a part of when that was decided against. */
 export function recordTarget(r: { ownerGaii: string; key: string; value?: unknown }): WithheldTarget {
-  for (const { type, key } of WHOLES) {
-    const name = key.exec(r.key)?.[1];
-    if (!name) continue;
-    const id = `${r.ownerGaii}::${name}`;
-    if (contentWithheld(null, type, id)) return { type, id };
-    // A package may be reported by its id alone, which no other package has.
-    if (type === 'knowledge' && contentWithheld(null, type, name)) return { type, id: name };
-  }
+  const against = targetsOfRecord(r).find(t => contentWithheld(null, t.type, t.id));
+  if (against) return against;
   const app = BOOK_REASONS.test(r.key) ? withheldAppIn(r.value) : null;
   return app ? { type: 'app', id: app } : { type: 'memory', id: `${r.ownerGaii}::${r.key}` };
 }

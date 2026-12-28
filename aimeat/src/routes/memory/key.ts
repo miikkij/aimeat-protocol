@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — An operator's DELETE with `?owner=` is the admin route's delete: on
+ *     moderation.binding_decisions it takes a reason and is kept as a decision (operatorDeleteRecord;
+ *     security review portion 85, H-4).
  *   2026-12-27 — PUT accepts the tags a record already has whatever their number; a new list keeps the limit.
  *   2026-12-26 — A delete and a restore name the app of an app grant to the bin service, and a refused
  *     restore answers its details (F-625e24d7b2).
@@ -112,7 +115,9 @@
 import { recordValueRead } from '../../services/value/signal-buffer.js';
 import { noteServiceRead } from '../../services/operator-services/read-log.js';
 import type { Request, Response, Router } from 'express';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-bin/bin.js';
+import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinOutcome } from '../../services/memory-bin/bin.js';
+import { operatorDeleteRecord } from '../../services/memory-bin/operator-delete.js';
+import type { Refusal } from '../../services/moderation/review.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
@@ -137,7 +142,6 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
-import { recordOperatorAccess } from '../../services/operator-record/access-audit.js';
 import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner-scope/scope-read.js';
 import { callerOf } from '../../middleware/caller.js';
 import { denyScope403 } from '../../auth/deny.js';
@@ -405,18 +409,18 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // service ran nothing. It is inside deleteMemoryRecord now, with the organism namespace check,
     // so a fourth door cannot arrive without them. The answer is unchanged: 409 WRITE_CONFLICT with
     // the violations, 404 for the two codes this door has always returned.
-    const outcome = await deleteMemoryRecord({ storage, config }, binReq);
+    //
+    // The operator's ?owner= is the delete DELETE /v1/admin/memory/:owner/:key makes: the same reason, the
+    // same operator trail, the same decision (services/memory-bin/operator-delete.ts).
+    const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
+    const outcome: MemoryBinOutcome | Refusal = binReq.ownerOverride
+      ? await operatorDeleteRecord({ storage, config }, req.auth!, { ...binReq, ownerOverride: binReq.ownerOverride }, reason)
+      : await deleteMemoryRecord({ storage, config }, binReq);
     if (!outcome.ok) {
+      const violations = 'violations' in outcome ? outcome.violations : undefined;
       res.status(outcome.status ?? 404).json(error(config.nodeId, outcome.code, outcome.message,
-        outcome.status ?? 404, outcome.violations ? { violations: outcome.violations } : outcome.details));
+        outcome.status ?? 404, violations ? { violations } : 'details' in outcome ? outcome.details : undefined));
       return;
-    }
-    // The operator's ?owner= delete writes the operator-access trail, the same one
-    // DELETE /v1/admin/memory/:owner/:key writes (recordOperatorAccess skips the operator's own account).
-    if (binReq.ownerOverride) {
-      await recordOperatorAccess(storage, config, {
-        operatorGhii: ownerGhiiOf(gaii), actorGaii: gaii, ownerOf: outcome.ownerGaii, action: 'delete', key: outcome.key,
-      });
     }
 
     emitResourceUpdated(outcome.ownerGaii, `aimeat://memory/${encodeURIComponent(key)}`);

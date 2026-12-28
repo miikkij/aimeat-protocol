@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-28 — An install with activate: true leaves an extension a moderator decided against switched
+ *     off, and the answer names the decision (security review portion 85, H-1).
  *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — extensionOff() is imported from services/feature-switch/shipped.ts.
  *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
@@ -152,6 +154,7 @@ import {
     writeExtensionRecord, activateExtension, deactivateExtension, uninstallExtension, scheduleLimitWarning,
 } from '../services/extension/lifecycle.js';
 import { actGate } from '../services/moderation/decision.js';
+import { switchOnHeld } from '../services/moderation/install-hold.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { shownConfig } from '../services/extension/config-shown.js';
 import { nodeContext } from '../services/node/context.js';
@@ -523,14 +526,17 @@ export function registerExtensionsTools(
                 // the status write here never did.
                 let status = result.status;
                 const refusedSchedules: string[] = [];
-                if (activate && status !== 'active') {
+                // What a moderator decided against is stored and stays off (services/moderation/install-hold.ts).
+                const held = activate && status !== 'active'
+                    ? await switchOnHeld({ storage, config }, sessionCaller().auth, { type: 'extension', id: result.name, owner: result.installedBy }) : null;
+                if (activate && status !== 'active' && !held) {
                     const activated = await activateExtension({ storage, config, scheduler }, result, agentGaii, { refusedSchedules });
                     status = activated?.status ?? 'active';
                 }
                 // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
                 const limited = scheduleLimitWarning(result.name, refusedSchedules, (await limitsFor({ storage, config }, `${result.installedBy}@${config.nodeId}`)).scheduleMaxPerOwner);
                 const stored = written.notice ?? notice;
-                const warnings = [...(stored ? [stored] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
+                const warnings = [...(held ? [held] : []), ...(stored ? [stored] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
                 if (status === 'active') {
                     import('../services/capabilities/aggregator.js')

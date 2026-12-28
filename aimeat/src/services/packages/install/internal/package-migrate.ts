@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-28 — The answer's warnings name a part that stays switched off by a moderator's decision
+ *     (registrar.ts heldByDecision; security review portion 85, H-1).
  *   2026-12-27 — An extension's own limits are held to those of the account it is updated on (consumer accounts phase 6).
  *   2026-12-27 — An app whose new version could not be registered is gone, so its tool list leaves public
  *     reach and its listings end (../../../app/removed-app-tools.ts).
@@ -122,7 +124,7 @@ import type {
     PackageInstanceRecord, ExtensionRecord,
 } from '../../../../storage/interface.js';
 import {
-    registerComponent, deleteComponent, computeHash,
+    registerComponent, deleteComponent, computeHash, type ComponentRegistrationResult,
 } from '../../../component/registrar.js';
 import { registeredNameFor, codeWriterOf } from '../package-install.js';
 import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
@@ -438,7 +440,8 @@ async function migrateNow(
     const newInstalledComponents: InstalledComponent[] = [];
     // Extension code the install role holds for an operator (component-registrar.ts, extension-code-hold.ts).
     const awaitingOperator: ExtensionCodeAwaiting[] = [];
-    const noteHeld = (compId: string, held: { extension: string; request_id: string | null } | undefined) => {
+    const noteHeld = (compId: string, { awaitingOperator: held, heldByDecision }: ComponentRegistrationResult) => {
+        if (heldByDecision) warnings.push(heldByDecision);
         if (!held) return;
         awaitingOperator.push({ component: compId, ...held });
         warnings.push(`The extension ${held.extension} is switched off: on this node only the operator's account installs add-on code, so its new code waits for an operator to allow it.`);
@@ -672,7 +675,7 @@ async function migrateNow(
                     break;
                 }
                 registered.push({ type, registeredAs });
-                noteHeld(compId, result.awaitingOperator);
+                noteHeld(compId, result);
 
                 // A reinstall of byte-identical extension code keeps the old-code first-use mark the
                 // replaced record carried; changed code does not (services/extension/first-use-keep.ts).
@@ -730,7 +733,7 @@ async function migrateNow(
                     break;
                 }
                 registered.push({ type: targetComp.type, registeredAs });
-                noteHeld(compId, result.awaitingOperator);
+                noteHeld(compId, result);
 
                 newInstalledComponents.push({
                     componentId: compId,

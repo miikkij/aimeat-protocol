@@ -25,6 +25,9 @@
  *   previewTransfer · moveApp · moveOvertaken · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-28 — An app a moderator decided against is not given on by its owner: the offer and the accept
+ *     answer 403 DECIDED_BY_MODERATOR. Where such an app may move, its reports and decisions move with it
+ *     (security review portion 85, D-3).
  *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has; the
  *     person it is offered to has one.
  *   2026-12-26 — A decline, and an accept of a stale offer, remove the offer that was read, not one made to
@@ -60,9 +63,12 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
-import type { Storage, OwnerRecord } from '../../../storage/interface.js';
+import type { FlagRecord, Storage, OwnerRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import type { CallerContext } from '../../caller-context.js';
+import { decisionHoldRefusal, standingDecision } from '../../moderation/standing.js';
+import { refreshWithheld } from '../../moderation/withheld.js';
+import { isOperatorAccount } from '../../../utils/operator-account.js';
 import { isAppId } from '../../../utils/app-id.js';
 import { logger } from '../../../utils/logger.js';
 import { accountsNow, AccountGoneError } from '../../account/late-write.js';
@@ -73,7 +79,7 @@ import { recordAppAudit } from '../../app-audit/audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { sendTransferNotice } from './internal/notices.js';
 import { AppNameTakenError } from '../../../storage/types/app-moves.js';
-import { AppGoneError, runTransferSteps } from './internal/steps.js';
+import { AppGoneError, REPORTS_STEP, runTransferSteps } from './internal/steps.js';
 import { custodySinceOf } from './sweeps.js';
 import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
@@ -125,6 +131,21 @@ async function organismSide(deps: Deps, caller: CallerContext, app: AppIdentityR
 
 const organismAppOnly = (app: AppIdentityRow, name: string, act: string): TransferRefusal =>
   refuse(403, 'ORGANISM_APP', `${app.filename} belongs to the organism ${name}. Only its owners and admins ${act}.`);
+
+/**
+ * The moderator's decision that keeps a person's app from being given on, or null. An app in custody, an
+ * organism's app and an operator's own may move: the decision moves with them (steps.ts, 'reports and decisions').
+ */
+async function decisionAgainst({ storage, config }: Deps, app: AppIdentityRow): Promise<FlagRecord | null> {
+  if (app.custody || app.organismId) return null;
+  const held = await standingDecision(storage, config, 'app', `${app.ownerName}/${app.filename}`);
+  return held && !isOperatorAccount(await storage.getOwner(app.ownerName)) ? held : null;
+}
+
+/** A decision made while the accept ran: thrown inside the move, so nothing of it is stored. */
+class DecidedMeanwhileError extends Error {
+  constructor(readonly flagId: string) { super(`flag ${flagId} was decided while the app moved`); }
+}
 
 function readChoices(raw: unknown): AppTransferChoices | TransferRefusal {
   const r = raw && typeof raw === 'object' ? raw as Partial<Record<keyof AppTransferChoices, unknown>> : {};
@@ -183,6 +204,8 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
     return refuse(ask.caller.anonymous ? 401 : 403, ask.caller.anonymous ? 'AUTH_REQUIRED' : 'FORBIDDEN',
       app.custody ? 'An app in operator custody is given on by an operator.' : 'Only the app\'s owner, in person or through an agent with app:write, offers it to another owner.');
   }
+  const against = await decisionAgainst(deps, app);
+  if (against) return decisionHoldRefusal(against);
   const choices = readChoices(ask.choices);
   if ('ok' in choices) return choices;
   const note = typeof ask.note === 'string' ? ask.note.trim().slice(0, NOTE_MAX) : '';
@@ -271,6 +294,8 @@ export async function moveApp(
   // Its own domains were moved or removed: the served addresses are read again, here and in the node's
   // other processes, now that the move is committed (F-bf85bf7c4b).
   if (result.done['own domains']) await domainsChanged({ storage, config });
+  // What is kept from the public is held in memory by name (services/moderation/withheld.ts): read it again now.
+  if (result.done[REPORTS_STEP]) await refreshWithheld();
   return result;
 }
 
@@ -318,9 +343,14 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
       return refuse(409, 'OFFER_STALE', 'The app left the organism, or you are no longer its member, after the offer; so the offer is withdrawn.');
     }
   }
+  // Decided against since the offer: the offer waits. The reason is the owner's to read, so it is left out here.
+  const against = await decisionAgainst(deps, app);
+  if (against) return decisionHoldRefusal({ id: against.id });
   // What the accept changes beside the move is in the same transaction: written after it, it could undo what
   // the new owner's erasure decided about the app, or name the erased account.
   const accepted = async (move: () => Promise<Moved>): Promise<Moved> => {
+    const since = await decisionAgainst(deps, app);
+    if (since) throw new DecidedMeanwhileError(since.id);
     const moved = await move();
     if (app.custody) await storage.setAppCustody(app.appId, null);
     // An organism's app given out of the organism is unbound; its grants were revoked by the move.
@@ -340,6 +370,7 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
       keepGrants: !!offer.keepOrganism, within: move => accounts.write(() => accepted(move)),
     });
   } catch (err) {
+    if (err instanceof DecidedMeanwhileError) return decisionHoldRefusal({ id: err.flagId });
     const giverGone = err instanceof AccountGoneError && await isSameAccount(storage, offer.to.ownerGhii, recipient);
     if (!giverGone && !moveOvertaken(err)) throw err;
     // The name is taken and the app is still the offerer's: the offer waits. Otherwise another accept of the
@@ -385,7 +416,7 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
   const stays = !!app.organismId && (offer ? !!offer.keepOrganism : true);
   return {
     ok: true as const, app_id: app.appId, app: ref, ...(offer ? { offer: offerView(offer) } : {}),
-    moves: ['versions and draft', 'the app\'s own space', 'settings, tools, agent face, data map, audit log', 'design spec, roadmap, plan, feedback', 'roster and build levels', 'registered people', 'address and origin', 'icon and screenshots', 'compliance documents (marked for review)'],
+    moves: ['versions and draft', 'the app\'s own space', 'settings, tools, agent face, data map, audit log', 'design spec, roadmap, plan, feedback', 'roster and build levels', 'registered people', 'address and origin', 'icon and screenshots', 'compliance documents (marked for review)', 'reports about it and what was decided on them'],
     stays: ['the former owner\'s own memory, keys and agents', 'receipts and sales records (buyers keep what they bought)', 'the former owner\'s skills', 'the usage ledger'],
     ...(app.organismId ? { organism: { id: app.organismId, stays } } : {}),
     stops: [stays ? `${grants} grants people gave the app: they move with it, because the app stays in its organism` : `${grants} grants people gave the app: revoked, each person told and asked again`, 'push devices subscribed to it', 'open roster invitations', 'the former owner\'s market listing of its tools', 'new sales until the new owner connects their own payment account'],

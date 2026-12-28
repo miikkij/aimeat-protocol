@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — The same for a decided file, and for the parts of a decided skill, knowledge package, data
+ *     package or organism (security review portion 85, H-6).
  *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
  *     public; PUBLICLY_LINKED is the function publiclyLinked() now (consumer accounts phase 5).
  *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
@@ -123,14 +125,16 @@ function deserialize(row: Record<string, unknown>): AiProvenanceRecordRow {
  */
 const publiclyLinked = (): string => {
   const off = withheldLinks();
-  const out = (column: string, list: string[]): string =>
-    (list.length ? ` AND ${column} NOT IN (SELECT value FROM json_each('${JSON.stringify(list).replaceAll("'", "''")}'))` : '');
+  const json = (list: string[]): string => `json_each('${JSON.stringify(list).replaceAll("'", "''")}')`;
+  const out = (column: string, list: string[]): string => (list.length ? ` AND ${column} NOT IN (SELECT value FROM ${json(list)})` : '');
+  const outUnder = (column: string, starts: string[]): string => (starts.length
+    ? ` AND NOT EXISTS (SELECT 1 FROM ${json(starts)} w WHERE substr(${column}, 1, length(w.value)) = w.value)` : '');
   const account = (column: string): string => `substr(${column}, instr(${column}, '#') + 1)`;
   const ofOpen = (column: string): string => out(account(column), off.accounts);
   const openApp = `${out('a.ownerName', off.owners)}${out("(a.ownerName || '/' || a.filename)", off.apps)}`;
   return `((
   EXISTS (SELECT 1 FROM memory m WHERE m.aiProvenanceId = p.id AND m.visibility = 'public'
-          AND m.deletedAt IS NULL${ofOpen('m.ownerGaii')}${out("(m.ownerGaii || '::' || m.key)", off.memory)})
+          AND m.deletedAt IS NULL${ofOpen('m.ownerGaii')}${out("(m.ownerGaii || '::' || m.key)", off.memory)}${outUnder("(m.ownerGaii || '::' || m.key)", off.memoryUnder)}${outUnder('m.key', off.keysUnder)})
   OR EXISTS (SELECT 1 FROM apps a WHERE a.aiProvenanceId = p.id
              AND a.parked = 0 AND a.operatorHidden = 0 AND a.accessCode IS NULL AND COALESCE(a.access, '') <> 'owner'${openApp})
   /* app legal pages (aiprov D3): manifest.legal.<kind>.aiProvenanceId, public while the app is not
@@ -147,7 +151,7 @@ const publiclyLinked = (): string => {
   /* end app legal pages */
   OR EXISTS (SELECT 1 FROM board_posts bp JOIN boards b ON b.id = bp.boardId
              WHERE bp.aiProvenanceId = p.id AND b.visibility = 'public'${ofOpen('bp.authorGaii')}${ofOpen('b.ownerGaii')}${out('bp.id', off.posts)})
-  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public'${ofOpen('sf.ownerGaii')}${out(`(${account('sf.ownerGaii')} || '::' || sf.key)`, off.files)})
+  OR EXISTS (SELECT 1 FROM storage_files sf WHERE sf.aiProvenanceId = p.id AND sf.visibility = 'public'${ofOpen('sf.ownerGaii')}${out(`(${account('sf.ownerGaii')} || '::' || sf.key)`, off.files)}${out("(sf.ownerGaii || '::' || sf.key)", off.fileIds)}${outUnder("(sf.ownerGaii || '::' || sf.key)", off.filesUnder)})
 )${out('p.id', off.records)})`;
 };
 /**

@@ -17,12 +17,15 @@
  * @structure onAppVersionPublished · sweepOpenings
  * @usage void onAppVersionPublished(ctx, { ownerName, filename, version, by, intake });
  * @version-history
+ *   2026-12-28 — The sweep keeps the opening of an app that is hidden only by its owner's closed account
+ *     (security review portion 85, B-1).
  *   2026-12-26 — The sweep leaves an opening that was approved after the sweep read it (security review
  *     portion 72, F-0ceccabec0).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  */
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
+import { hiddenByClosureOnly } from '../app-record/access-facts.js';
 import { intakeFormKey, type IntakeFormRef } from './intake-forms.js';
 import { listOpenings, updateOpening, updateOpeners, withEvent, UNCHANGED, type OpeningCtx } from './opening-store.js';
 import { refreshOpenings } from './opening-registry.js';
@@ -108,7 +111,10 @@ export async function sweepOpenings(ctx: OpeningCtx, now: Date = new Date()): Pr
           touched = true; counted = 'lapsed';
         }
         if (next.state === 'open') {
-          const gone = app === null ? 'The app was deleted.' : app?.operatorHidden ? 'An operator took the app down.' : null;
+          // An app that is hidden only while its owner's account is closed keeps its opening: the app opens for
+          // nobody meanwhile, and both are back when the account opens.
+          const takenDown = !!app?.operatorHidden && !hiddenByClosureOnly(app);
+          const gone = app === null ? 'The app was deleted.' : takenDown ? 'An operator took the app down.' : null;
           if (gone || (next.until && next.until <= at)) {
             const reason = gone ?? 'The end date passed.';
             next = withEvent({ ...next, state: gone ? 'closed' : 'expired', closedAt: at, closeReason: reason, request: undefined, formsRequest: undefined },

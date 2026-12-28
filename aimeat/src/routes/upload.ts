@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-28 — An extension ZIP with activate: true under a name a moderator decided against is stored and
+ *     stays switched off, and the answer names the decision (security review portion 85, H-1).
  *   2026-12-26 — A ZIP redeploy answers with the warnings of the files it dropped (security review U5, decision 13).
  *   2026-12-26 — The answer says who may open the app (services/app-access/access.ts openToAnswer).
  *   2026-12-25 — A ZIP under a plain name another account holds is installed as `<owner>/<name>` in place
@@ -208,6 +210,8 @@ import { accountOf } from '../services/app-members/members.js';
 import { logger } from '../utils/logger.js';
 import { emitResourceListChanged } from '../services/resource-events.js';
 import { writeExtensionRecord, activateExtension } from '../services/extension/lifecycle.js';
+import { switchOnHeld } from '../services/moderation/install-hold.js';
+import type { ModerationAuth } from '../services/moderation/review.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
 import { receiveFontUpload } from '../services/themes/fonts.js';
@@ -296,7 +300,7 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
                     await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
                     return;
                 case 'extension':
-                    await handleExtensionUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
+                    await handleExtensionUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data, !!verified.credential?.app_grant);
                     return;
                 case 'cortex':
                     await handleCortexUpload(res, config, storage, accounts, verified.sub, verified.meta, data);
@@ -491,18 +495,28 @@ async function livePublishAsk(
  * an agent passes only while it holds operator:admin (services/operator/principal.ts).
  */
 async function uploaderIsOperator(storage: Storage, sub: string): Promise<boolean> {
+    return (await operatorName(storage, await uploaderAuth(storage, sub))) !== null;
+}
+
+/** The principal an upload token names, with the grant its own record holds now. */
+async function uploaderAuth(storage: Storage, sub: string): Promise<{ sub: string; roles?: string[]; scopes?: string[] }> {
     const agent = sub.includes('#') ? await storage.getAgent(sub) : null;
-    return (await operatorName(storage, {
-        sub,
-        ...(agent ? { roles: ['agent'], scopes: agent.defaultScopes ?? [] } : {}),
-    })) !== null;
+    return { sub, ...(agent ? { roles: ['agent'], scopes: agent.defaultScopes ?? [] } : {}) };
+}
+
+/** The same principal as the moderation services read a session. An app's token names its owner, so it is told apart here. */
+async function uploaderSession(storage: Storage, sub: string, byApp: boolean): Promise<ModerationAuth> {
+    const owner = localAccountName(sub);
+    const auth = await uploaderAuth(storage, sub);
+    const roles = byApp ? ['app'] : sub.includes('#') ? ['agent'] : (await storage.getOwner(owner))?.roles ?? [];
+    return { ...auth, owner, roles };
 }
 
 // ── Handler: Extension ──
 
 async function handleExtensionUpload(
     res: Response, config: AimeatConfig, storage: Storage, accounts: AccountsNow,
-    sub: string, actor: string, meta: Record<string, unknown>, data: Buffer,
+    sub: string, actor: string, meta: Record<string, unknown>, data: Buffer, byApp: boolean,
 ): Promise<void> {
     // Derived BEFORE the manifest is parsed, because the manifest check for config.app compares
     // the named app's owner against the installer. The token subject is a full GAII
@@ -586,7 +600,10 @@ async function handleExtensionUpload(
     const stored = written.notice ?? notice;
     // `activate: true` switches it on the way aimeat_extension_activate does: the status, the
     // manifest's schedules and its @activate jobs, and the capability rows its app tools resolve to.
-    if (wantActivate && saved.status !== 'active') {
+    // What a moderator decided against is stored and stays off (services/moderation/install-hold.ts).
+    const held = wantActivate && saved.status !== 'active'
+        ? await switchOnHeld(deps, await uploaderSession(storage, sub, byApp), { type: 'extension', id: saved.name, owner: saved.installedBy }) : null;
+    if (wantActivate && saved.status !== 'active' && !held) {
         saved = (await activateExtension(deps, saved, actor)) ?? saved;
     }
     if (saved.status === 'active') {
@@ -614,7 +631,7 @@ async function handleExtensionUpload(
         actions: saved.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
         // Non-blocking sandbox-capability notes (no crypto.subtle in QuickJS, non-deterministic
         // Date.now/Math.random). Surfaced here so a ZIP upload is not a way to miss them.
-        ...(result.warnings?.length || stored ? { warnings: [...(stored ? [stored] : []), ...(result.warnings ?? [])] } : {}),
+        ...(result.warnings?.length || stored || held ? { warnings: [...(held ? [held] : []), ...(stored ? [stored] : []), ...(result.warnings ?? [])] } : {}),
     });
 }
 

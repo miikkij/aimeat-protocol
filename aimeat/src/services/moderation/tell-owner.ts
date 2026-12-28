@@ -12,6 +12,8 @@
  * @structure DecisionEffect · decisionHides() · tellContentOwner() · tellAppellant()
  * @usage await tellContentOwner({ storage, config }, flag, 'hidden');
  * @version-history
+ *   v1.1.0 — 2026-12-28 — An accepted appeal names the other decisions that still stand against the content
+ *     (security review portion 85, H-9).
  *   v1.0.0 — 2026-12-27 — Initial: moved from review.ts, with the effect of the decision, the moderator's reason,
  *     an owner for every kind of content, the mail and the appeal's outcome (consumer accounts phase 5, rows 4 and 10).
  */
@@ -77,15 +79,24 @@ export async function tellContentOwner(deps: Deps, flag: Pick<FlagRecord, 'id' |
     }
 }
 
-/** Tell the person who appealed whether the decision stands, with the note of whoever decided. */
-export async function tellAppellant(deps: Deps, appeal: Pick<AppealRecord, 'id' | 'flagId' | 'appealedBy' | 'reviewNote'>, decided: 'upheld' | 'overturned'): Promise<void> {
+/**
+ * Tell the person who appealed whether the decision stands, with the note of whoever decided. `stillHeldBy`
+ * names the other decisions against the same content, which an accepted appeal does not withdraw.
+ */
+export async function tellAppellant(
+    deps: Deps, appeal: Pick<AppealRecord, 'id' | 'flagId' | 'appealedBy' | 'reviewNote'>, decided: 'upheld' | 'overturned', stillHeldBy: string[] = [],
+): Promise<void> {
     try {
         const ghii = appeal.appealedBy.includes('@') ? ownerGhiiOf(appeal.appealedBy) : `${appeal.appealedBy}@${deps.config.nodeId}`;
         const note = appeal.reviewNote ?? '';
-        const key = `appeal_${decided}${note ? '_note' : ''}`;
-        await tell(deps, ghii, 'appeal_decided', { key, vars: { flag: appeal.flagId, ...(note ? { note } : {}) } }, {
+        const other = stillHeldBy.join(', ');
+        const key = `appeal_${decided}${other ? '_other' : ''}${note ? '_note' : ''}`;
+        const said = decided === 'upheld' ? 'The decision against your content stands.'
+            : other ? `The decision was withdrawn (flag ${appeal.flagId}), but another decision against the same content still stands (flag ${other}).`
+                : 'The decision against your content was withdrawn.';
+        await tell(deps, ghii, 'appeal_decided', { key, vars: { flag: appeal.flagId, ...(other ? { other } : {}), ...(note ? { note } : {}) } }, {
             title: decided === 'overturned' ? 'Your appeal was accepted' : 'Your appeal was not accepted',
-            body: (decided === 'overturned' ? 'The decision against your content was withdrawn.' : 'The decision against your content stands.') + (note ? ` The moderator wrote: ${note}` : ''),
+            body: said + (note ? ` The moderator wrote: ${note}` : ''),
         });
     } catch (err) {
         logger.warn('moderation: the person who appealed could not be told of the decision', { appeal: appeal.id, error: String(err) });

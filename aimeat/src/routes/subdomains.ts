@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-28 — A buyer's grant opens the app of a closed account when the app has no pacing amount any more,
+ *     and in the path form of the app host too (security review portion 85, B-8).
  *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-26 — Whether an app is a page is the test the main address asks (utils/app-content-type.ts
  *     isHtmlApp), so an app published as XHTML carries the AI label, the badge and its protection here too.
@@ -743,7 +745,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     }
 
     // The app of a closed account still opens for its buyers, by the grant below (services/app/bought-app.ts).
-    const app = await resolveServableApp(storage, site.target) ?? await resolveBoughtApp(config, storage, site.target);
+    const app = await resolveServableApp(storage, site.target) ?? await resolveBoughtApp(storage, site.target);
     if (!app) return notFound();
     // A gated app is served here only against a grant the APEX issued after it checked the access
     // code or the licence (services/app/access-token.ts). This origin holds no session, so the
@@ -751,7 +753,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // subdomain gets, so the origin still tells a stranger nothing about which apps exist.
     // The query grant is accepted once and moved to a host-only cookie, with a 302 to the address
     // without it, so the address a person copies carries no grant (routes/origin-grant-cookie.ts).
-    if (appIsRestricted(config, app)) {
+    if (app.operatorHidden || appIsRestricted(config, app)) {
       const grant = await originGrant(req, res, config, { cookie: APP_ACCESS_COOKIE, path: '/', verify: t => appAccessGranted(t, app.ownerName, app.filename, app) });
       if (grant === 'answered') return;
       if (grant === 'refused') return !app.operatorHidden && unlockRedirect(req, res, config, app) ? undefined : notFound();
@@ -811,7 +813,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       : named.includes('.') ? null
       : (await findAppFilename(storage, { ownerName: bareOwner }, named)).filename;
     if (!filename || !isHtml(filename)) return next();
-    const app = await resolveServableApp(storage, `${bareOwner}/${filename}`);
+    const servable = await resolveServableApp(storage, `${bareOwner}/${filename}`);
     // An app that has no address of its own opens here with an origin of its own from the policy (appCsp
     // sandboxed, the isolated frame's): its script reads no other app's storage, page or cookie. This
     // host's own origin is in frame-ancestors, for the page that holds the frame.
@@ -820,16 +822,19 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // the authorization, as on the draft origin, so the app's own gate below is not asked. The live app
     // is never the answer to a draft link: it opened here as if it were the draft.
     const draftToken = typeof req.query.preview === 'string' ? req.query.preview : '';
-    if (draftToken && !(app && await ensureAppSubdomain(storage, config, bareOwner, filename))) {
+    if (draftToken && !(servable && await ensureAppSubdomain(storage, config, bareOwner, filename))) {
       await serveDraftPreview(req, res, storage, config, `${bareOwner}/${filename}`, draftToken, sandboxed, apexOrigin, true);
       return;
     }
+    // A buyer's app of a closed account, as on the app's own origin above: by the grant only, and without one
+    // the request goes on as for an app that does not exist.
+    const app = servable ?? await resolveBoughtApp(storage, `${bareOwner}/${filename}`);
     if (!app) return next();
-    const restricted = appIsRestricted(config, app);
+    const restricted = app.operatorHidden || appIsRestricted(config, app);
     // On the shared host a grant cookie is scoped to this app's path, the only part of the address
     // that tells one app from another here.
     const grantSpec = { cookie: APP_ACCESS_COOKIE, path: req.path, verify: (t: unknown) => appAccessGranted(t, app.ownerName, app.filename, app) };
-    const refuse = () => { if (!unlockRedirect(req, res, config, app)) sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'Unknown app')); };
+    const refuse = () => { if (app.operatorHidden) next(); else if (!unlockRedirect(req, res, config, app)) sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', 'Unknown app')); };
     // The query grant is not moved here: the per-app origin below receives it and moves it there.
     if (restricted && await originGrant(req, res, config, grantSpec, { moveToCookie: false }) === 'refused') { refuse(); return; }
     const sub = await ensureAppSubdomain(storage, config, bareOwner, filename);

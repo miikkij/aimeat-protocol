@@ -21,6 +21,8 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-28 — A record of a skill, a knowledge package or a data package a moderator decided against stays
+ *     in the bin, as a decided record does (security review portion 85, H-3).
  *   2026-12-27 — An agent without memory:write-reserved puts no package's record list back, and the answer
  *     to its delete names the removal of the package (security review portion 73).
  *   2026-12-26 — A restore of a team's record that turns its approval gate off, by anything but a person in
@@ -159,7 +161,8 @@ import { serviceRecordRefusal } from '../../utils/own-door-keys.js';
 import { flipWithinCeilings } from '../memory/ceilings.js';
 import { teamDeleteGate, type TeamGateRefusal } from '../team-record/action-gate.js';
 import { teamRecordWriteGate } from '../team-record/gate-hold.js';
-import { decisionHoldRefusal, standingDecision } from '../moderation/standing.js';
+import { decisionHoldRefusal } from '../moderation/standing.js';
+import { decisionOnRecord } from '../moderation/targets-of-record.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
 import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { moveManifestEntryValues } from '../knowledge-record/manifest-entry-values.js';
@@ -638,10 +641,11 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
   if (found) {
     const legacy = legacyPacingWriteRefusal(req.key, binned);
     if (legacy) return { ok: false, code: legacy.code, message: legacy.message, status: legacy.status };
-    // What a moderator deleted stays in the bin until a moderator changes the decision (moderation/standing.ts).
+    // What a moderator deleted stays in the bin until a moderator changes the decision: one against the record,
+    // or against the skill or the package it is a part of (moderation/targets-of-record.ts).
     // The operator's own restore goes on, and the admin route withdraws the decision after it.
     const decidedAgainst = req.ownerOverride && (req.roles ?? []).includes('operator')
-      ? null : await standingDecision(deps.storage, deps.config, 'memory', `${found}::${req.key}`);
+      ? null : await decisionOnRecord(deps.storage, deps.config, { ownerGaii: found, key: req.key });
     if (decidedAgainst) return decisionHoldRefusal(decidedAgainst);
     // A tool manifest that binds an action marked `decision: person` stays in the bin, as the write refuses it.
     const decision = await decisionToolRefusal(deps.storage, found, req.key, binned);

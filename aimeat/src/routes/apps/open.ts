@@ -18,6 +18,8 @@
  * @structure signInGateRefused() · appReaderOf() · screenshotFollowsAccess() · screenshotGateRefused() · listedScreenshotUrl() · registerAppOpenRoutes()
  * @usage registerAppOpenRoutes(router, config, storage, canonicalOwner)   // from appsRouter
  * @version-history
+ *   2026-12-28 — POST .../open answers a licence holder of a closed account's app with its address and a grant
+ *     (security review portion 85, B-8).
  *   2026-12-27 — With moderation.hide_closed_content the screenshot of a hidden app takes only a grant minted while it is hidden, and a buyer's licence
  *     when the owner's account is closed (consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens answers an account that does not know it as a missing app; its
@@ -202,9 +204,11 @@ export function registerAppOpenRoutes(router: Router, config: AimeatConfig, stor
 
     // A hidden app answers like a missing one, and a person the app's audience does not admit gets its
     // 403, both asked of the apex read's own gates (services/app-access/read-gate.ts). The caller holds no
-    // opening grant here: this route is where one is made.
+    // opening grant here: this route is where one is made. The app of a closed account opens for a person who
+    // holds a licence for it, as on the apex read (services/app/bought-app.ts).
     const reader = appReaderOf(req, canonicalOwner, operatorReads);
-    if (await hiddenFromReader(app, app.ownerName, reader)) { notFound(); return; }
+    if (await hiddenFromReader(app, app.ownerName, reader)
+      && !(await mayReadBoughtApp(storage, config.nodeId, app, req.auth, app.versionNumber))) { notFound(); return; }
     const gate = await signInGateOf(storage, config, app, app, reader);
     if (gate) {
       // This route asks a session, so the caller is told what an account is told, a visitor too.

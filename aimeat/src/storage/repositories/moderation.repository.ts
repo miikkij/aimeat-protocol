@@ -10,6 +10,8 @@
  *     appeal ops (createAppeal/getAppealByFlagId/...)
  *
  * @version-history
+ *   2026-12-28 — getAppealByFlagId answers the newest appeal (security review portion 85, A-3).
+ *   2026-12-28 — listAppealsFiledBy: every appeal of one account, for the data export (portion 85, A-3 and H-7).
  *   2026-12-27 — listActionedTargets (services/moderation/withheld.ts).
  *   v1.3.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf: every flag of one account, for the
  *     data export (security review portion 72, F-baa78e5a19).
@@ -43,8 +45,11 @@ export interface ModerationRepository {
   listFlagsOnContentOf(identities: string[]): Promise<FlagRecord[]>;
   createAppeal(record: AppealRecord): Promise<AppealRecord>;
   getAppeal(id: string): Promise<AppealRecord | null>;
+  /** The newest appeal of a flag. A flag has one for each decision on it that its owner appealed. */
   getAppealByFlagId(flagId: string): Promise<AppealRecord | null>;
   listAppeals(opts?: { status?: string; page?: number; perPage?: number }): Promise<AppealRecord[]>;
+  /** Every appeal these identities, or an agent or outside app of the person among them, made. Newest first, no page. */
+  listAppealsFiledBy(identities: string[]): Promise<AppealRecord[]>;
   /** A partial update; with `ifStatus` only while the appeal has that status, as updateFlag. */
   updateAppeal(id: string, updates: Partial<AppealRecord>, ifStatus?: AppealRecord['status']): Promise<AppealRecord | null>;
   /**

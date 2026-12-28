@@ -42,6 +42,8 @@
  * @structure MoveCtx · AppGoneError · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   2026-12-28 — Step 'reports and decisions': the reports about the app and its pictures, and what a moderator
+ *     decided on them, follow it to its new name (security review portion 85, D-3).
  *   2026-12-27 — An app closed while it moves has a private data map and page layout under its new owner
  *     (security review U4, decision 8).
  *   2026-12-26 — The records that follow a moved app are renamed by services/app-rename/, moved out of this folder.
@@ -209,6 +211,18 @@ export class AppGoneError extends Error {
   }
 }
 
+/**
+ * The reports about something that moved, and what was decided on them, under its new name and its new owner.
+ * A decision is found by that name: under the former one it would hold nothing any more.
+ */
+async function moveReports(c: MoveCtx, type: 'app' | 'file', from: string, to: string): Promise<number> {
+  const flags = await c.storage.getFlagsByTarget(type, from);
+  for (const f of flags) await c.storage.updateFlag(f.id, { targetId: to, contentOwner: c.to.ownerGhii });
+  return flags.length;
+}
+
+export const REPORTS_STEP = 'reports and decisions';
+
 /** `endsMove`: a failure of this step ends the whole move instead of being named in the answer. */
 export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run: (c: MoveCtx) => Promise<unknown> }> = [
   // The versions, the draft slot, the download count and the stable id's owner columns, in one
@@ -304,10 +318,11 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
     // The icon and the screenshots, in the owner's files.
     name: 'owner files', run: async c => {
       let n = 0;
-      if (await c.storage.reassignStorageFile(c.from.ownerGhii, appIconKey(c.filename), c.to.ownerGhii, appIconKey(c.filename))) n++;
       const shots = `apps/screenshots/${c.filename}`;
-      for (const f of await c.storage.listStorageFilesPage(c.from.ownerGhii, { prefix: shots, limit: 500 })) {
-        if (await c.storage.reassignStorageFile(c.from.ownerGhii, f.key, c.to.ownerGhii, f.key)) n++;
+      for (const key of [appIconKey(c.filename), ...(await c.storage.listStorageFilesPage(c.from.ownerGhii, { prefix: shots, limit: 500 })).map(f => f.key)]) {
+        if (!await c.storage.reassignStorageFile(c.from.ownerGhii, key, c.to.ownerGhii, key)) continue;
+        await moveReports(c, 'file', `${c.from.ownerGhii}::${key}`, `${c.to.ownerGhii}::${key}`);
+        n++;
       }
       return n;
     },
@@ -464,6 +479,9 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
       return 1;
     },
   },
+  // Last, so a decision made while the other steps ran moves too. An app that moved without its decision
+  // would be open again, so a failure here ends the move.
+  { name: REPORTS_STEP, endsMove: true, run: c => moveReports(c, 'app', c.fromRef, c.toRef) },
 ];
 
 /** Run every step; a failed one is named and the next one runs, except the one that ends the move, whose error goes to the caller. */

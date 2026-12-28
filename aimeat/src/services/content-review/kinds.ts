@@ -16,12 +16,14 @@
  *   THINGS THAT RUN OR HOLD OTHER DATA (an agent, an extension, a cortex) are deleted by an operator only
  *   (`operatorDeletes`); a moderator hides them.
  * @structure Found · RawBytes · KINDS
- * @usage const found = await KINDS[type]?.find({ storage, config }, id);
+ * @usage const found = await KINDS[type]?.find({ storage, config, closeMcpSessions }, id, auth);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — A memory value and a knowledge manifest are shown as on the operator's memory page:
+ *     another person's handover topic is not, and a secret in a record is masked (security review portion 85, A-2).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, row 7).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { FlagRecord, Storage } from '../../storage/interface.js';
+import type { FlagRecord, MemoryRecord, Storage } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { removeAgent } from '../agents/remove-agent.js';
 import { appAccessOf, appNeedsCodeOrPayment } from '../app-record/access-facts.js';
@@ -30,11 +32,12 @@ import { deleteCortex } from '../cortex/lifecycle.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { withdrawPackage } from '../datapackage/withdraw.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
+import { memoryForStaff } from '../handover/staff-read.js';
 import { deletePackageCopy } from '../knowledge/delete-package.js';
 import { findPackageCopy } from '../knowledge-record/package-copy.js';
 import { deleteMemoryRecord } from '../memory-bin/bin.js';
 import type { TargetType } from '../moderation/target.js';
-import type { Refusal } from '../moderation/review.js';
+import type { ModerationAuth, Refusal } from '../moderation/review.js';
 import { nodeContext } from '../node/context.js';
 import { pageAccessOf } from '../page/access.js';
 import { PORTFOLIO_HTML_KEY, portfolioConfigInForce, portfolioReadGaiis } from '../portfolio-record/config.js';
@@ -67,12 +70,15 @@ export interface Found {
     content: Record<string, unknown>;
     /** The bytes, for the kinds that are a file. */
     raw?: () => Promise<RawBytes | null>;
+    /** This caller may not read it, whoever reported it: a read answers as for content that does not exist (./decide.ts). */
+    unreadable?: true;
     /** Delete it for good, or into its owner's bin where the kind has one. Null: deleted. Absent: the node cannot delete it. */
     erase?: (actor: Actor) => Promise<Refusal | null>;
 }
 
 export interface Kind {
-    find(deps: ReviewDeps, id: string): Promise<Found | null>;
+    /** `auth` is who asks: a value held in memory is shown to them as the operator's memory page shows it. */
+    find(deps: ReviewDeps, id: string, auth: ModerationAuth): Promise<Found | null>;
     operatorDeletes?: boolean;
 }
 
@@ -98,16 +104,25 @@ const address = (config: AimeatConfig, path: string): string => `${config.baseUr
 const reporters = (flags: FlagRecord[], nodeId: string): string[] =>
     [...new Set(flags.map(f => ownerGhiiOf(f.flaggedBy)).map(g => (g.includes('@') ? g : `${g}@${nodeId}`)))];
 
+/** A memory value in words, as this caller may read it (services/handover/staff-read.ts), or null when they may not. */
+async function valueFor(deps: ReviewDeps, auth: ModerationAuth, rec: MemoryRecord): Promise<{ text: string; truncated: boolean } | null> {
+    const shown = await memoryForStaff(deps, auth, rec);
+    if (!shown || shown === 'topic') return null;
+    return cut(typeof shown.value === 'string' ? shown.value : JSON.stringify(shown.value, null, 2) ?? '');
+}
+
 export const KINDS: Partial<Record<TargetType, Kind>> = {
     memory: {
-        async find({ storage, config }, id) {
+        async find(deps, id, auth) {
+            const { storage, config } = deps;
             const at = split(id);
             const rec = at ? await storage.getMemory(at[0], at[1]) : null;
             if (!rec) return null;
+            const value = await valueFor(deps, auth, rec);
             return {
-                owner: rec.ownerGaii, open: OPEN.has(rec.visibility), title: rec.key, createdAt: rec.createdAt,
+                owner: rec.ownerGaii, open: OPEN.has(rec.visibility), title: rec.key, createdAt: rec.createdAt, ...(value ? {} : { unreadable: true as const }),
                 ...(rec.visibility === 'public' ? { url: address(config, `/v1/memory/${encodeURIComponent(rec.ownerGaii)}/${encodeURIComponent(rec.key)}`) } : {}),
-                content: { key: rec.key, visibility: rec.visibility, tags: rec.tags ?? [], ...cut(typeof rec.value === 'string' ? rec.value : JSON.stringify(rec.value, null, 2) ?? '') },
+                content: { key: rec.key, visibility: rec.visibility, tags: rec.tags ?? [], ...value },
                 erase: async actor => {
                     const out = await deleteMemoryRecord({ storage, config }, {
                         // The caller of this has established that they moderate the node; the append-only guard still holds.
@@ -225,15 +240,17 @@ export const KINDS: Partial<Record<TargetType, Kind>> = {
         },
     },
     knowledge: {
-        async find({ storage, config }, id) {
+        async find(deps, id, auth) {
+            const { storage, config } = deps;
             const at = split(id);
             const packageId = at ? at[1] : id;
             const manifestKey = `packages/${packageId}/manifest`;
             const rec = at ? await storage.getMemory(at[0], manifestKey) : await findPackageCopy(storage, config.nodeId, manifestKey);
             if (!rec) return null;
+            const value = await valueFor(deps, auth, rec);
             return {
-                owner: rec.ownerGaii, open: OPEN.has(rec.visibility), title: packageId, createdAt: rec.createdAt,
-                content: { package_id: packageId, visibility: rec.visibility, ...cut(JSON.stringify(rec.value, null, 2) ?? '') },
+                owner: rec.ownerGaii, open: OPEN.has(rec.visibility), title: packageId, createdAt: rec.createdAt, ...(value ? {} : { unreadable: true as const }),
+                content: { package_id: packageId, visibility: rec.visibility, ...value },
                 erase: async () => { await deletePackageCopy(storage, rec.ownerGaii, packageId); return null; },
             };
         },

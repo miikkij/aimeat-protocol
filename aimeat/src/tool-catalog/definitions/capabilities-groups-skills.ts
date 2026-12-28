@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-28 — aimeat_flag_report says by which name an extension or a cortex is reported (security review portion 85, H-2).
  *   2026-12-27 — aimeat_consent_list and aimeat_access_list name `holder`, who gave each consent (security
  *     review portion 73, 73-5).
  *   2026-12-26 — aimeat_skill_update says what a change does to the kept older versions (security review
@@ -403,7 +404,7 @@ export const capabilitiesGroupsSkillsTools = [
         surfaces: ['admin'],
         input: {
             target_type: { type: 'string', required: true, description: 'Type of content being reported. "link" takes the address of a page on this node, when you know only that.', zod: z.enum(FLAG_TARGET_TYPES) },
-            target_id: { type: 'string', required: true, description: 'Identifier of the reported content: memory and file "<identity>::<key>", app "<owner>/<file>", skill and data_package "<owner>::<name>", agent its full name, message the id of a message you received, link the whole address, any other type its id.' },
+            target_id: { type: 'string', required: true, description: 'Identifier of the reported content: memory and file "<identity>::<key>", app "<owner>/<file>", skill and data_package "<owner>::<name>", agent its full name, message the id of a message you received, extension and cortex the "<owner>/<name>" its answers give as full_name (a short name that several accounts have is refused with SEVERAL_HOLDERS and the full names), link the whole address, any other type its id.' },
             reason: { type: 'string', required: true, description: 'Reason for the report.', zod: z.enum(FLAG_REASONS) },
             description: { type: 'string', description: 'Optional additional context.' },
         },

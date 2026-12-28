@@ -11,11 +11,13 @@
  * @structure createPackageOffersSource(storage, config) → DiscoverySource
  * @usage registry.register(createPackageOffersSource(storage, config));
  * @version-history
+ *   2026-12-28 — What a closed account of this node sells is not listed (security review portion 85, C-5).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 5).
  */
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage } from '../../../../storage/interface.js';
+import { ownerWithheld } from '../../../../storage/withheld.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { readCatalogue, type CatalogueEntry } from '../../../packages/sale/package-sale-catalogue.js';
 import { pickByPurpose } from '../../../text-match/purpose-match.js';
@@ -33,7 +35,9 @@ export function createPackageOffersSource(storage: Storage, config: AimeatConfig
     async enumerate(ctx: DiscoveryContext): Promise<RawHit[]> {
       if (ctx.scope === 'shared') return [];
       const limit = Math.min(ctx.filters.limit ?? 50, MAX_LIMIT);
-      const onSale = (await readCatalogue(storage)).filter(e => e.state === 'on_sale');
+      // An author of this node whose account is closed sells nothing: their offer answers `paused`.
+      const authorClosed = (e: CatalogueEntry): boolean => e.repository === config.nodeId && ownerWithheld(e.group_id.slice(e.group_id.indexOf('::') + 2));
+      const onSale = (await readCatalogue(storage)).filter(e => e.state === 'on_sale' && !authorClosed(e));
       return pickByPurpose(onSale, ctx.filters.q, e => ({ name: `${e.title ?? ''} ${e.group_id}` }), limit)
         .map(({ item, score }) => ({ sourceId: PACKAGE_OFFERS_SOURCE_ID, record: item, score }));
     },

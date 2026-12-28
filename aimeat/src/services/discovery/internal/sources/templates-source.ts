@@ -12,6 +12,8 @@
  * @structure createTemplatesSource(storage, config) → DiscoverySource
  * @usage registry.register(createTemplatesSource(storage, config));
  * @version-history
+ *   2026-12-28 — The public scope leaves out the proposals of a closed account and those decided against
+ *     (security review portion 85, C-5).
  *   2026-12-26 — The own scope answers the owner in person and a caller holding memory:read, never an
  *     ecosystem app, as GET /v1/appdev/templates and the memory source decide (security review portion 70).
  *     The public scope reads every level the node serves as public (publicLevelsServed, coherence C3).
@@ -29,6 +31,7 @@ import type { TemplateProposalManifest } from '../../../app/template-proposals.j
 import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { publicLevelsServed } from '../../../closed-node-level.js';
+import { withoutWithheldRecords } from '../../../known/withheld.js';
 
 export const TEMPLATES_SOURCE_ID = 'templates';
 const PREFIX = 'template.catalog.';
@@ -46,8 +49,8 @@ export function createTemplatesSource(storage: Storage, config: AimeatConfig): D
       if (ctx.scope === 'public') {
         // Every level this node serves as public: 'members' too on a node that shows its content to
         // signed-in accounts only (services/closed-node-level.ts; security review portion 70, coherence C3).
-        const pages = await Promise.all(publicLevelsServed(config).map(visibility => storage.listAllMemory({ prefix: PREFIX, visibility, limit })));
-        records = pages.flatMap(p => p.items);
+        const pages = await Promise.all(publicLevelsServed(config).map(visibility => storage.listAllMemory({ prefix: PREFIX, visibility, limit, leaveOutWithheld: true })));
+        records = withoutWithheldRecords(pages.flatMap(p => p.items));
       } else if (ctx.scope === 'own' && ctx.caller.ownerName) {
         // The proposals are the owner's private memory records. GET /v1/appdev/templates lists them on
         // memory:read, and the memory source keeps an ecosystem app to its own GEAI; until 2026-12-26

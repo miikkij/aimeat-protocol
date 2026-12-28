@@ -9,6 +9,8 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-28 — The redirect to the app's address carries a grant for the app of a closed account whatever its
+ *     pacing amount, because that address serves it by the grant only (security review portion 85, B-8).
  *   2026-12-27 — The forks list and the lineage carry the content risk marks of other accounts' apps for an AI.
  *   2026-12-27 — The page of an app that is not open to anyone carries its layout (security review U4, decision 8).
  *   2026-12-27 — With moderation.hide_closed_content the draft of a hidden app opens from no preview link; the app of a closed account opens for the
@@ -184,6 +186,7 @@ import { verifyDraftToken, DraftTokenError } from '../../services/app/draft-toke
 import { generateAppAccessToken, appAccessGranted } from '../../services/app/access-token.js';
 import { appCodeMatches, APP_CODE_TOO_MANY } from '../../services/app-access/access-code.js';
 import { mayReadBoughtApp } from '../../services/app/bought-app.js';
+import { hiddenByClosureOnly } from '../../services/app-record/access-facts.js';
 import { draftClosedToLinks } from '../../services/app/draft-preview.js';
 import { setStoredImageHeaders, attachmentDisposition } from '../../utils/file-download-headers.js';
 import { ownerCoordinate, localAccountName, resolveIdentity } from '../../utils/gaii.js';
@@ -707,7 +710,8 @@ export function registerReadRoutes(
             const target = withForwardedQuery(await appOriginUrl(config, storage, owner, filename), req.originalUrl);
             const gated = !!current.accessCode
                 || appIsPaced(config, current.manifest)
-                || appNeedsSignIn(config, current);
+                || appNeedsSignIn(config, current)
+                || hiddenByClosureOnly(current);
             if (!gated) {
                 res.redirect(301, target);
                 return;

@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-28 — A send that fails before the message is stored leaves the place of a first message free
+ *     (account-limits.ts withFirstMessage; security review portion 85, D-4).
  *   2026-12-27 — The limits toward new people are asked for the sending account (consumer accounts phase 6).
  *   2026-12-27 -- The limits of an account toward people who have not accepted it (account-limits.ts): how many it
  *     writes to in a day, and one message that waits until accepted. Refused before anything is stored; with
@@ -126,7 +128,7 @@ import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../
 import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
 import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
-import { awaitingAcceptanceWords, claimFirstMessage, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople } from './account-limits.js';
+import { awaitingAcceptanceWords, messageLimitsOn, senderIsOperator, standingWith, takeNewPeople, withFirstMessage, type FirstMessageClaim } from './account-limits.js';
 import { boundConversationId } from './internal/thread-binding.js';
 import { movedAddress } from '../identity-record/move-store.js';
 import { logger } from '../../utils/logger.js';
@@ -331,7 +333,12 @@ export type SendMessageResult =
  * delivery (queued + retried if the peer is unreachable). Never throws on a blocked/unknown recipient —
  * returns a structured result the caller maps to HTTP or ignores.
  */
-export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInput): Promise<SendMessageResult> {
+export function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInput): Promise<SendMessageResult> {
+  return withFirstMessage(ctx, claim => sendClaiming(ctx, input, claim));
+}
+
+/** The send itself; `claim` takes the place of a first message (account-limits.ts). */
+async function sendClaiming(ctx: DeliveryCtx, input: SendMessageInput, claim: FirstMessageClaim): Promise<SendMessageResult> {
   const { config, storage } = ctx;
   const { senderGhii, recipientGhii, body, replyToId, subject, interactive, broadcastId, respondable, kind, aiProvenanceId } = input;
   // Which agent sent this in the sender's name: on every copy written below, and in the payload.
@@ -470,9 +477,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       if (full) return { ok: false, code: 'RATE_LIMITED', reason: full.message, retryAfterSec: full.retryAfterSec };
     }
     if (oneUntilAccepted && isLocal && standing === 'new') {
-      const claim = await claimFirstMessage(ctx, { senderGhii, recipientGhii, messageId: id, marks: { mailbox: mailboxMark, sender: senderMark } });
-      if (claim === 'refused') return awaiting();
-      if (claim === 'gone') return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
+      const place = await claim({ senderGhii, recipientGhii, messageId: id, marks: { mailbox: mailboxMark, sender: senderMark } });
+      if (place === 'refused') return awaiting();
+      if (place === 'gone') return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
     }
   }
 

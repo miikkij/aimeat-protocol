@@ -20,13 +20,17 @@
  *     link                    an address that is none of the above
  *
  *   NOTHING HERE SAYS WHETHER SOMETHING EXISTS. The id is put into its form from the text alone, so a
- *   reporter learns nothing from the answer about a private record. Two are looked up: a message in the
- *   reporter's own mailbox, and an action given without its provider among the public actions.
+ *   reporter learns nothing from the answer about a private record. Three are looked up: a message in the
+ *   reporter's own mailbox, an action given without its provider among the public actions, and an extension
+ *   or a cortex by a name that is not its stored one, among those the reporter can see (./component-target.ts).
  * @structure canonicalTargetId() · resolveTargetId() · actionProviders() · targetOfLink() · getContentOwner()
  * @usage
  *   const id = canonicalTargetId('app', 'alice@node/notes.html', config);
  *   const owner = await getContentOwner(storage, 'app', id, config.nodeId);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — Security review portion 85: the address of a memory record, a board post and a
+ *     knowledge package is read as that content (H-10); the owner of a bare memory key is read by the exact
+ *     key and not from a list of every key that starts with it (A-7).
  *   v1.0.0 — 2026-12-27 — Initial: getContentOwner moved from review.ts, with an owner for every kind; the
  *     id form of each kind and the address reading are new (consumer accounts phase 5, rows 4 and 6).
  */
@@ -83,6 +87,9 @@ const decoded = (part: string): string => {
     }
 };
 
+/** Addresses under `/v1/knowledge/` that are not a package. */
+const KNOWLEDGE_PAGES: ReadonlySet<string> = new Set(['tab', 'import']);
+
 /**
  * What an address of this node shows, or a `link` target when it is not one of the node's own content
  * addresses. An app's own address (`<label>.<app host>`, or a domain of its own) is read from where the
@@ -128,6 +135,10 @@ export async function targetOfLink(
     if (kind === 'portfolio' && rest.length === 0) return target('portfolio', first);
     if (kind === 'organisms' && rest.length === 0) return target('organism', first);
     if (kind === 'provenance' && rest.length === 0) return target('ai_provenance', first);
+    // Another holder's record is read at `/v1/memory/<holder>/<key>`; without a holder in it, the address is the reader's own.
+    if (kind === 'memory' && rest.length === 1 && /@|^(ext|organism|app):/.test(first)) return target('memory', `${first}::${tail}`);
+    if (kind === 'boards' && rest.length === 2 && rest[0] === 'posts') return target('board_post', rest[1]!);
+    if (kind === 'knowledge' && rest.length === 0 && !KNOWLEDGE_PAGES.has(first)) return target('knowledge', first);
     if (kind === 'skills' && rest.length === 0 && url.searchParams.get('owner')) return target('skill', `${url.searchParams.get('owner')}/${first}`);
     return asLink;
 }
@@ -148,13 +159,9 @@ export async function getContentOwner(storage: Storage, targetType: string, targ
                 const direct = await storage.getMemory(targetId.slice(0, sep), targetId.slice(sep + 2));
                 if (direct) return direct.ownerGaii;
             }
-            // The records with that exact key, in an agent's namespace: read by key, not by walking
-            // every agent on the node.
-            for (const row of await storage.listMemoryKeysByPrefix(targetId)) {
-                if (row.key !== targetId || !isValidGAII(row.ownerGaii)) continue;
-                const mem = await storage.getMemory(row.ownerGaii, targetId);
-                if (mem) return mem.ownerGaii;
-            }
+            // The records with that exact key, in an agent's namespace; of several, always the same one.
+            const holders = (await storage.getMemoryByKeysAnyOwner([targetId])).map(r => r.ownerGaii).filter(isValidGAII).sort();
+            if (holders[0]) return holders[0];
             // A record a moderator deleted is not read any more, and its owner is still told and may appeal.
             return targetId.includes('::') && targetId.slice(0, targetId.indexOf('::')).includes('@') ? targetId.slice(0, targetId.indexOf('::')) : null;
         }

@@ -22,6 +22,8 @@
  *   const d = await readStoredRecord({ storage, config }, { auth: req.auth, accessorGaii, hasReadWord }, stored);
  *   if (d.ok) send(d.record); else if (d.refusal === 'miss') miss(); …
  * @version-history
+ *   2026-12-28 — An organism's members read on a closed account's public and members records under the
+ *     organism's keys (security review portion 85, B-4).
  *   2026-12-27 — A record decided against, and a closed account's public and members records, answer 'miss'
  *     (known/withheld.ts; consumer accounts phase 5). So does the public memory of an extension kept from
  *     the public, except to the reader `withheldOpen` admits.
@@ -43,6 +45,7 @@ import { shareCarriesKey } from '../classification/group-shares-classification.j
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { isOrganismVisibilityWord } from '../../utils/visibility-words.js';
+import { organismVisibilityAdmits } from '../place/visibility.js';
 
 /** The reader of a record, in the terms the read takes. */
 export interface MemoryRecordReader {
@@ -94,7 +97,12 @@ export async function readStoredRecord(
     const withheld = ['public', 'members'].includes(stored.visibility) && await keptFromReader(storage, stored.ownerGaii, null, asker);
     const buyerReads = withheld && stored.visibility === 'public' && stored.ownerGaii.startsWith('ext:')
         && await reader.withheldOpen?.(stored.ownerGaii) === true;
-    const visibility = withheld && !buyerReads ? 'private' : stored.visibility;
+    // An organism's record stays with its members (services/access-guard.ts), by the rule of a record that is
+    // visible to that organism: the reader and the account that wrote it are both active members.
+    const organismId = withheld ? /^organism\.([^.]+)\./.exec(key)?.[1] : undefined;
+    const memberReads = !!organismId && !isAnonymousReader && await organismVisibilityAdmits(
+        storage, `organism:${organismId}`, { identity: accessorGaii, federated: isForeignPrincipal(auth) }, stored.ownerGaii);
+    const visibility = withheld && !buyerReads && !memberReads ? 'private' : stored.visibility;
 
     // WHO MAY READ IT is decided first, on the stored record's visibility; the classification reader
     // runs below, only for a reader admitted here, so an outsider leaves no classification audit row

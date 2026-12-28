@@ -21,6 +21,8 @@
  *   await deactivateExtension(…);
  *   await actDone(deps, auth, { type: 'extension', id: ext.name, owner: ext.installedBy }, 'off', reason);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — An act that is made is kept also when somebody else decided at the same moment (A-10),
+ *     and liftDecision takes `all` (H-5; security review portion 85).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, rows 8 and 10).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -55,18 +57,24 @@ export async function recordDecision(
         flag = made.ok ? made.flag : await storage.getFlagByUser(target.type, target.id, filedBy);
         if (!flag) return made.ok ? { ok: false, status: 500, code: 'INTERNAL_ERROR', message: 'The decision could not be stored.' } : made;
     }
-    const out = await reviewFlag(deps, auth, flag.id, 'actioned', { reason: input.reason, effect: input.effect });
+    const keep = () => reviewFlag(deps, auth, flag.id, 'actioned', { reason: input.reason, effect: input.effect });
+    let out = await keep();
+    // Somebody else decided at the same moment. An act that is made already is still kept, on the status the
+    // other decision wrote; a hide of a record is made by the decision alone, so there the first one holds.
+    const made = input.effect === 'deleted' || input.effect === 'stopped' || target.type === 'app';
+    if (!out.ok && out.code === 'ALREADY_REVIEWED' && made) out = await keep();
     return out.ok ? { ok: true, flag: out.flag } : out;
 }
 
 /**
  * An operator or a moderator put the content back: the node's decisions against it are withdrawn. While
  * decisions do not bind, only the ones the node filed itself, so nobody's report is decided by the way.
+ * `all` is for the act whose whole purpose is to show the content again: every decision against it goes.
  */
-export async function liftDecision(deps: Deps, auth: ModerationAuth, target: Target): Promise<Refusal | null> {
+export async function liftDecision(deps: Deps, auth: ModerationAuth, target: Target, opts: { all?: boolean } = {}): Promise<Refusal | null> {
     const filedBy = `${NODE_REPORTER}@${deps.config.nodeId}`;
     for (const f of await deps.storage.getFlagsByTarget(target.type, target.id)) {
-        if (f.status !== 'actioned' || !(deps.config.bindingDecisions || f.flaggedBy === filedBy)) continue;
+        if (f.status !== 'actioned' || !(opts.all || deps.config.bindingDecisions || f.flaggedBy === filedBy)) continue;
         const out = await reviewFlag(deps, auth, f.id, 'dismissed');
         if (!out.ok) return out;
     }

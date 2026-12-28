@@ -15,6 +15,8 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-28 — An extension or cortex part under a name a moderator decided against is stored switched off,
+ *     and the result says so (`heldByDecision`; services/moderation/install-hold.ts; security review portion 85, H-1).
  *   2026-12-27 — validateComponentContent is in content-check.ts.
  *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — `writer`, the session that installs, reaches the storage limit a skill component asks.
@@ -131,6 +133,7 @@ import YAML from 'yaml';
 import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts, CortexExtensionRecord, ExtensionRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
+import { partHeld } from '../moderation/install-hold.js';
 import { bindExtensionProviderKeys } from '../ai/key-binding.js';
 import { parseBundledCrews } from '../app/bundled-crews.js';
 import { validateCortexAgents } from '../../models/crew-def-schemas.js';
@@ -181,6 +184,8 @@ export interface ComponentRegistrationResult {
   skipped?: string;
   /** An extension stored switched off, its code waiting for an operator (extension-code-hold.ts). */
   awaitingOperator?: { extension: string; request_id: string | null };
+  /** An extension or cortex stored switched off because a moderator decided against it: the warning to show. */
+  heldByDecision?: string;
   /**
    * A refusal the caller answers with its own status and code, as the direct install answers the
    * same rule: an install ceiling (quota/install-quotas.ts). Without it a ceiling read as a failed install
@@ -319,6 +324,8 @@ export async function registerComponent(
   const off = componentTypeOff(config, [type]);
   if (off) return { success: false, componentId, registeredAs, error: `${off.code}: ${off.message}`, refusal: off };
   let originalShortName: string | undefined; // Set by the cortex and extension cases, for the installer's map of the names apps use.
+  // A moderator's decision against the name: its code is stored and stays switched off (moderation/install-hold.ts).
+  const heldByDecision = type === 'extension' || type === 'cortex' ? await partHeld(storage, config, type, registeredAs) : null;
 
   try {
     switch (type) {
@@ -420,8 +427,8 @@ export async function registerComponent(
           description: built.record.description || label,
           // A package component is live as soon as its package is installed; there is no separate
           // activate step in that flow.
-          status: roleHeld ? 'inactive' : 'active',
-          ...(roleHeld ? {} : { activatedAt: new Date().toISOString() }),
+          status: roleHeld || heldByDecision ? 'inactive' : 'active',
+          ...(roleHeld || heldByDecision ? {} : { activatedAt: new Date().toISOString() }),
           ...(input.codeWriter ? { installedByPrincipal: input.codeWriter } : {}),
         }));
         await aggregateExtensionNow(config, storage, registeredAs); // its tools answer when the install does
@@ -504,10 +511,10 @@ export async function registerComponent(
           author: (metadata.author as string) ?? owner,
           tags: (metadata.tags as string[]) ?? [],
           labels: {},
-          status: 'active',
+          status: heldByDecision ? 'inactive' : 'active',
           visibility,
           ...(marked ? { partsFollowVisibility: true } : {}),
-          activatedAt: now,
+          ...(heldByDecision ? {} : { activatedAt: now }),
           installedAt: now,
           installedBy: owner,
           manifest: manifestStr,
@@ -530,6 +537,9 @@ export async function registerComponent(
           );
           await accounts.write(() => storage.setCortexLibFile(registeredAs, libName, rewrittenLib));
         }
+
+        // Switched off by a decision: its locks and prompts are written when it is activated (cortex/lifecycle.ts).
+        if (heldByDecision) break;
 
         // Auto-activate: process components that need native registration. The structure locks first, all
         // of them or none.
@@ -792,7 +802,7 @@ export async function registerComponent(
         return { success: false, componentId, registeredAs, error: `Unknown component type: ${type}` };
     }
 
-    return { success: true, componentId, registeredAs, originalShortName };
+    return { success: true, componentId, registeredAs, originalShortName, ...(heldByDecision ? { heldByDecision } : {}) };
   } catch (err) {
     // A write that failed after the ceiling reserved its name frees the place at once.
     if (!input.dryRun && (type === 'extension' || type === 'cortex')) {

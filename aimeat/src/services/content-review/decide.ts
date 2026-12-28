@@ -9,8 +9,9 @@
  *
  *   WHO SEES WHAT. Content anybody could read is open to every moderator. Private content is open to an
  *   operator, and to a moderator once somebody else with an account reported it. A message is open to neither until a
- *   person who received it reported it. The answer to a moderator who may not open it is that of content
- *   that does not exist.
+ *   person who received it reported it. What the node holds itself (moderation/accounts-behind.ts) is an
+ *   operator's, whatever a report says, and another person's handover topic is shown to nobody. The answer to
+ *   somebody who may not open it is that of content that does not exist.
  *
  *   WHAT IS KEPT. Opening private content and every decision write the operator trail, so the person reads
  *   in their own account that it happened. A reported message is the exception: its sender is not told
@@ -18,17 +19,24 @@
  * @structure ContentAct · readContent() · readContentBytes() · decideContent()
  * @usage const out = await decideContent(deps, auth, { type: 'file', id, act: 'delete', reason });
  * @version-history
+ *   v1.1.0 — 2026-12-28 — Security review portion 85: what the node holds itself is an operator's (A-1), a value
+ *     is shown as on the operator's memory page (A-2), a deletion is in the owner's history when it is made
+ *     (A-10), `show` withdraws every decision and names what still hides the content (H-5), and an extension or
+ *     a cortex is opened by any of its names (H-2).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, row 7).
  */
 import type { FlagRecord } from '../../storage/interface.js';
 import { FLAG_REASONS, FLAG_TARGET_TYPES } from '../../models/tool-input-vocabulary.js';
 import { localAccountName, resolveIdentity } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
-import { isVisitorReport, reporterAccount, type FlagReason } from '../moderation/flags.js';
+import { accountsBehind } from '../moderation/accounts-behind.js';
+import { isComponent, severalHolders, targetNamed } from '../moderation/component-target.js';
+import { isVisitorReport, reporterAccount, reportsThatHide, type FlagReason } from '../moderation/flags.js';
 import { liftDecision, recordDecision } from '../moderation/decision.js';
 import { outsideModerator, reasonProblem, type ModerationAuth, type Refusal } from '../moderation/review.js';
 import { moderatorCheck } from '../moderation/staff.js';
-import { actionProviders, resolveTargetId, withNode, type Target, type TargetType } from '../moderation/target.js';
+import { actionProviders, withNode, type Target, type TargetType } from '../moderation/target.js';
 import { decisionHides } from '../moderation/tell-owner.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
 import { deleteAppAsStaff, hideApp } from './app-acts.js';
@@ -54,23 +62,34 @@ async function open(deps: ReviewDeps, auth: ModerationAuth, type: unknown, id: u
     if (!staff.ok) return refuse(403, 'ACCESS_DENIED', 'An operator or a moderator of this node is required.');
     if (!isType(type)) return refuse(400, 'VALIDATION_ERROR', `type is one of: ${FLAG_TARGET_TYPES.join(', ')}.`);
     if (typeof id !== 'string' || !id.trim()) return refuse(400, 'VALIDATION_ERROR', 'id is the target id of a report, as aimeat_admin_flags lists it.');
-    const target: Target = { type, id: await resolveTargetId(storage, type, id, config) };
+    const named = await targetNamed(storage, type, id, config, { name: staff.name, staff: staff.operator ? 'operator' : 'moderator' });
+    const target: Target = { type, id: named.id };
+    if (named.several.length) {
+        // The list of reports gives the stored name, so a plain name with a report on that one means it.
+        const its = named.stored ? await storage.getFlagsByTarget(type, named.id) : [];
+        if (!its.some(f => f.contentOwner)) return severalHolders(type, named);
+    }
     if (type === 'action' && !target.id.includes('::')) {
         const providers = await actionProviders(storage, target.id);
         if (providers.length > 1) {
             return refuse(409, 'SEVERAL_PROVIDERS', `${providers.length} providers have an action with this id. Name the one you mean: ${providers.slice(0, 20).map(p => `${p}::${target.id}`).join(', ')}.`);
         }
     }
-    const row = await KINDS[type]?.find(deps, target.id);
+    const row = await KINDS[type]?.find(deps, target.id, auth);
     if (!row) return refuse(404, 'NOT_FOUND', NOT_OPEN);
     // The full identity: the operator trail writes nothing for an owner given by the account name alone.
     const found: Found = { ...row, owner: withNode(row.owner, config.nodeId) };
     const ids = [...new Set([target.id, id.trim()])];
-    const flags = (await Promise.all(ids.map(one => storage.getFlagsByTarget(target.type, one)))).flat();
+    const flags = (await Promise.all(ids.map(one => storage.getFlagsByTarget(target.type, one)))).flat()
+        // A report under another name of a component, known to be about somebody else's, is not about this one.
+        .filter(f => f.targetId === target.id || !isComponent(type) || !f.contentOwner || f.contentOwner === found.owner);
     // A moderator's own report opens nothing: it would be a key to every private record on the node. A report
     // without an account opens nothing to them either, because the moderator may have sent it.
     const reported = flags.some(f => !isVisitorReport(f) && localAccountName(reporterAccount(f.flaggedBy, config.nodeId)) !== staff.name);
-    if (!found.open && !staff.operator && !reported) return refuse(404, 'NOT_FOUND', NOT_OPEN);
+    if (!found.open && !staff.operator) {
+        // What the node holds itself is the operator's, whatever a report says.
+        if (!reported || (await accountsBehind(storage, target, found.owner, config.nodeId)).node) return refuse(404, 'NOT_FOUND', NOT_OPEN);
+    }
     return { ok: true, opened: { staff, target, found, flags, ids } };
 }
 
@@ -88,6 +107,7 @@ export async function readContent(deps: ReviewDeps, auth: ModerationAuth, type: 
     const out = await open(deps, auth, type, id);
     if (!out.ok) return out;
     const { staff, target, found, flags } = out.opened;
+    if (found.unreadable) return refuse(404, 'NOT_FOUND', NOT_OPEN);
     if (!found.open) await trail(deps, auth, out.opened, 'read');
     const kind = KINDS[target.type]!;
     const acts: ContentAct[] = [
@@ -116,8 +136,11 @@ export async function readContentBytes(deps: ReviewDeps, auth: ModerationAuth, t
 
 export interface ContentDecision { type: unknown; id: unknown; act: unknown; reason?: unknown; category?: unknown }
 
+/** What was done. `flag_id` is the decision; `still_held_by`: after `show`, the undecided reports whose number still hides it. */
+export interface ContentDecided { ok: true; type: TargetType; id: string; act: ContentAct; flag_id: string | null; still_held_by?: string[] }
+
 /** Hide, show or delete one piece of content. The owner of what is hidden or deleted is told, with the reason. */
-export async function decideContent(deps: ReviewDeps, auth: ModerationAuth, input: ContentDecision): Promise<{ ok: true; type: TargetType; id: string; act: ContentAct; flag_id: string | null } | Refusal> {
+export async function decideContent(deps: ReviewDeps, auth: ModerationAuth, input: ContentDecision): Promise<ContentDecided | Refusal> {
     const { storage, config } = deps;
     const act = input.act as ContentAct;
     if (!CONTENT_ACTS.includes(act)) return refuse(400, 'VALIDATION_ERROR', `act is one of: ${CONTENT_ACTS.join(', ')}.`);
@@ -128,18 +151,34 @@ export async function decideContent(deps: ReviewDeps, auth: ModerationAuth, inpu
     const { staff, target, found } = out.opened;
     const kind = KINDS[target.type]!;
 
-    const notTheirs = await outsideModerator(storage, staff, found.owner);
+    const notTheirs = await outsideModerator(deps, staff, target, found.owner);
     if (notTheirs) return notTheirs;
     if (act !== 'show') {
         const problem = reasonProblem(config, input.reason);
         if (problem) return problem;
     }
-    const done = async () => {
-        await trail(deps, auth, out.opened, act);
+    const answer = async () => {
         emitChange('flags');
         const flags = act === 'show' ? [] : await storage.getFlagsByTarget(target.type, target.id);
-        return { ok: true as const, type: target.type, id: target.id, act, flag_id: flags.find(f => f.status === 'actioned')?.id ?? null };
+        // Reports that wait for a decision can still hide it by their number; `show` decides none of them.
+        const holding = act === 'show' ? await reportsThatHide(deps, target.type, target.id) : [];
+        return {
+            ok: true as const, type: target.type, id: target.id, act, flag_id: flags.find(f => f.status === 'actioned')?.id ?? null,
+            ...(holding.length ? { still_held_by: holding } : {}),
+        };
     };
+    const done = async () => {
+        await trail(deps, auth, out.opened, act);
+        return answer();
+    };
+    if (act === 'show') {
+        // `show` is asked for by name, so it withdraws every decision against the content, a decided report included.
+        // Not under another name of an extension or a cortex: that can be the stored name of somebody else's.
+        for (const id of isComponent(target.type) ? [target.id] : out.opened.ids) {
+            const refused = await liftDecision(deps, auth, { type: target.type, id }, { all: true });
+            if (refused) return refused;
+        }
+    }
 
     if (target.type === 'app') {
         const slash = target.id.indexOf('/');
@@ -147,13 +186,7 @@ export async function decideContent(deps: ReviewDeps, auth: ModerationAuth, inpu
         const did = act === 'delete' ? await deleteAppAsStaff(deps, auth, asked) : await hideApp(deps, auth, { ...asked, hidden: act === 'hide' });
         return did.ok ? done() : did;
     }
-    if (act === 'show') {
-        for (const id of out.opened.ids) {
-            const refused = await liftDecision(deps, auth, { type: target.type, id });
-            if (refused) return refused;
-        }
-        return done();
-    }
+    if (act === 'show') return done();
     if (act === 'hide') {
         if (!decisionHides(config, target.type)) {
             return refuse(409, 'NOT_HIDEABLE', `A decision does not hide this kind of content (${target.type}) on this node${found.erase ? '. Delete it instead' : ''}. An operator can turn on moderation.hide_closed_content, which hides every kind that has readers.`);
@@ -163,10 +196,14 @@ export async function decideContent(deps: ReviewDeps, auth: ModerationAuth, inpu
         if (kind.operatorDeletes && !staff.operator) return refuse(403, 'OPERATOR_DECIDES', `Deleting this kind of content (${target.type}) is for an operator, because it runs or holds other data. A moderator hides it.`);
         const refused = await found.erase({ principal: resolveIdentity(auth, config.nodeId), name: staff.name });
         if (refused) return refused;
+        // The content is gone now, so the owner's history says so before anything else can fail.
+        await trail(deps, auth, out.opened, act);
     }
     const kept = await recordDecision(deps, auth, target, {
         reason: input.reason, effect: act === 'hide' ? 'hidden' : 'deleted', ...(category ? { category } : {}), ...(found.owner ? { owner: found.owner } : {}),
     });
-    if (!kept.ok) return kept;
-    return done();
+    if (act === 'hide') return kept.ok ? done() : kept;
+    // A deletion is answered as made, as the app and component paths answer it.
+    if (!kept.ok) logger.error('moderation: content was deleted, and the decision could not be stored', { target: `${target.type}:${target.id}`, code: kept.code, message: kept.message });
+    return answer();
 }

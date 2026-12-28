@@ -3,14 +3,17 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What decides who may open an app, read from its record: its access setting, its target
- *     and whether it asks for a code or a payment.
- * @structure appAccessOf · appNeedsCodeOrPayment · resolveAppTarget
+ *     whether it asks for a code or a payment, and whether only its owner's closed account hides it.
+ * @structure appAccessOf · appNeedsCodeOrPayment · resolveAppTarget · hiddenByClosureOnly
  * @usage import { appAccessOf } from '../app-record/access-facts.js';
  * @version-history
+ *   2026-12-28 — hiddenByClosureOnly moved here unchanged from app/bought-app.ts, so the internet openings
+ *     ask it too (security review portion 85, B-1).
  *   v1.0.0 — 2026-12-27 — Moved from app-access/access.ts unchanged (folder boundaries, phase 4).
  */
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { targetWithheld } from '../../storage/withheld-state.js';
 import { appIsPaced } from './pacing.js';
 import { parseAudience } from '../audience.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -41,6 +44,14 @@ export async function resolveAppTarget(storage: Storage, target: string): Promis
     app = await storage.getAppByOwnerName(bare, filename);
   }
   return app;
+}
+
+/** The fields of an app row that say whether its owner's closed account hides it. */
+export type HiddenApp = Pick<AppRecord, 'ownerName' | 'filename'> & Partial<Pick<AppRecord, 'withheld'>>;
+
+/** Is the app hidden for no other reason than its owner's closed account? `withheld` is only on a row whose hide is not stored. */
+export function hiddenByClosureOnly(app: HiddenApp): boolean {
+  return app.withheld === true && !targetWithheld('app', `${app.ownerName}/${app.filename}`);
 }
 
 /** What an owner writes, and what the settings answer carries. */

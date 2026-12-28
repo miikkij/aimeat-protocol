@@ -23,6 +23,9 @@
  * @structure WhoExports · flagView(flag) · tableSections(storage, who, flagsAgainst)
  * @usage for await (const [key, value] of tableSections(storage, who, flagsAgainst)) yield [key, value];
  * @version-history
+ *   2026-12-28 — A flag decided against the content has the decision's reason, its time and whether the node or
+ *     an organism decided; an agent's `flags_against` is the same view (security review portion 85, H-7).
+ *     `appeals` holds every appeal the person made, not one for each flag (A-3).
  *   2026-12-26 — flags_against_content holds the flags on the person's board posts, actions, apps and AI
  *     statements too, and none is left out by the size of the node's list (security review portion 72,
  *     F-baa78e5a19).
@@ -74,21 +77,26 @@ async function allPages<T>(read: (page: { limit: number; offset: number }) => Pr
 /** Every identity of the account: the person, their bare name, their agents. */
 const identitiesOf = (who: WhoExports): string[] => [who.ghii, who.name, ...who.agents];
 
-/** A flag on the person's content, as the export gives it: never who filed it (decision 5). */
+/**
+ * A flag on the person's content or agent, as the export gives it: never who filed it (decision 5). One a
+ * moderator decided against the content has the reason, the time and whether the node or an organism decided,
+ * never which person did.
+ */
 export function flagView(f: FlagRecord) {
-  return { id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt };
+  return {
+    id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt,
+    ...(f.status === 'actioned' ? { decision_reason: f.reviewNote ?? null, decided_at: f.reviewedAt ?? null, decided_as: f.reviewedAs ?? null } : {}),
+  };
 }
 
-/** The appeals the person or their agents made on the flags against their content and agents. */
-async function appeals(storage: Storage, flags: FlagRecord[], who: WhoExports) {
-  const ids = new Set(identitiesOf(who));
-  const out = [];
-  for (const f of flags) {
-    const a = await storage.getAppealByFlagId(f.id);
-    if (!a || !ids.has(a.appealedBy)) continue;
-    out.push({ id: a.id, flag_id: a.flagId, appealed_by: a.appealedBy, reason: a.reason, status: a.status, review_note: a.reviewNote ?? null, created_at: a.createdAt, reviewed_at: a.reviewedAt ?? null });
-  }
-  return out;
+/**
+ * Every appeal the person, their agents and their outside apps made: a flag has one for each decision on it
+ * that was appealed, and the flag of an app given on since is no longer against the person's content.
+ */
+async function appeals(storage: Storage, who: WhoExports) {
+  return (await storage.listAppealsFiledBy(identitiesOf(who))).map(a => ({
+    id: a.id, flag_id: a.flagId, appealed_by: a.appealedBy, reason: a.reason, status: a.status, review_note: a.reviewNote ?? null, created_at: a.createdAt, reviewed_at: a.reviewedAt ?? null,
+  }));
 }
 
 /**
@@ -217,7 +225,7 @@ export async function* tableSections(
 
   const agentSet = new Set(who.agents);
   yield ['flags_against_content', flagsAgainst.filter(f => !(f.targetType === 'agent' && agentSet.has(f.targetId))).map(flagView)];
-  yield ['appeals', await appeals(storage, flagsAgainst, who)];
+  yield ['appeals', await appeals(storage, who)];
 
   yield ['organism_join_requests', (await allPages(p => storage.listJoinRequestsOfAccount([who.name, who.ghii], p))).map(r => ({
     id: r.id, organism_id: r.organismId, message: r.message ?? null, status: r.status, created_at: r.createdAt, reviewed_at: r.reviewedAt ?? null,

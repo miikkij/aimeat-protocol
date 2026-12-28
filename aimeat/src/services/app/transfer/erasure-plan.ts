@@ -20,6 +20,8 @@
  * @structure ErasureChoice · otherUsersOf · OutsideRow · outsideOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   2026-12-28 — An app a moderator decided against is deleted with the account also when its owner chose
+ *     somebody to give it to (security review portion 85, D-3).
  *   2026-12-27 — One choice for every app (`apps: "delete"`), and an app a moderator decided against is deleted when nobody chose (consumer accounts phase 5).
  *   v1.3.2 — 2026-12-23 — Comments: the node does not read or delete data outside it; it is not true that it never contacts a Central.
  *   v1.3.1 — 2026-12-17 — The app's grants are counted with storage listAppGrantsForApp instead of a read
@@ -177,9 +179,11 @@ export async function erasurePlanOf(
         continue;
       }
       if (app.custody) continue;
-      // An app the node decided against is deleted when nobody chose: it does not go on in another name.
-      const chosen = choices[app.filename] ?? choices[EVERY_APP];
-      const decidedAgainst = chosen ? null : await standingDecision(deps.storage, deps.config, 'app', `${app.ownerName}/${app.filename}`);
+      // An app the node decided against goes to nobody but the operator: it does not go on in another name,
+      // also when its owner chose somebody to give it to.
+      const picked = choices[app.filename] ?? choices[EVERY_APP];
+      const decidedAgainst = picked === 'delete' || picked === 'operator' ? null : await standingDecision(deps.storage, deps.config, 'app', `${app.ownerName}/${app.filename}`);
+      const chosen = decidedAgainst ? undefined : picked;
       if (chosen === 'delete' || chosen === 'operator') {
         out.push({ app_id: app.appId, filename: app.filename, will: chosen, chosen: true, other_users: other, ...extra, why: 'You chose it.' });
       } else if (chosen && typeof chosen === 'object') {

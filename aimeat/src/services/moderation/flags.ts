@@ -38,11 +38,15 @@
  *   - reporterAccount() / activeReporterCount() — one reporting account, one vote toward a hide
  *   - countingFlags() — the flags whose reporter's account is old enough and proven
  *   - hiddenByFlags() — the one rule: a decision against the target, or the threshold
+ *   - reportsThatHide() — the flags that hide one target now
  *   - withoutFlagHiddenMemory() — memory records minus the ones review or the threshold hides
  * @usage
  *   const out = await createModerationFlag({ storage, config }, flaggedBy, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-28 — Security review portion 85: a report on an extension or a cortex is stored by its stored name,
+ *     whichever of its names was given, and a name that several have is refused with their full names (H-2);
+ *     a report on a bare memory key looks up no owner (A-7); reportsThatHide (H-5, H-9).
  *   2026-12-27 — hiddenByFlags: the board, the summary, discovery and a new flag's answer ask one rule. A flag a
  *     moderator actioned hides alone; before, it left the count and could bring a hidden post back
  *     (consumer accounts phase 5, row 3).
@@ -67,6 +71,7 @@ import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { RunLock } from '../process/run-lock.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { severalHolders, targetNamed } from './component-target.js';
 import { getContentOwner, resolveTargetId } from './target.js';
 
 const locks = new WeakMap<Storage, RunLock>();
@@ -171,14 +176,20 @@ export async function createModerationFlag(
     input: FlagCreateInput,
     /**
      * `staff`: the node's own decision (services/moderation/decision.ts), which an organism's flag setting does
-     * not stop. `contentOwner`: whose content it was, when it is deleted already.
+     * not stop, and whose target the caller has resolved. `contentOwner`: whose content it was, when it is
+     * deleted already. `unclear`: the id names several things, so the report has no owner until a moderator says which.
      */
-    opts: { staff?: boolean; contentOwner?: string } = {},
+    opts: { staff?: boolean; contentOwner?: string; unclear?: boolean } = {},
 ): Promise<FlagCreateResult> {
     const { storage, config } = deps;
 
     const targetType = String(input.targetType ?? '');
-    let targetId = await resolveTargetId(storage, targetType, String(input.targetId ?? ''), config);
+    const givenId = String(input.targetId ?? '');
+    const named = opts.staff
+        ? { id: await resolveTargetId(storage, targetType, givenId, config), several: [] }
+        : await targetNamed(storage, targetType, givenId, config, { name: localAccountOf(reporterAccount(flaggedBy, config.nodeId)) });
+    if (named.several.length) return severalHolders(targetType, named);
+    let targetId = named.id;
     const reason = String(input.reason ?? '');
 
     if (!targetType || !targetId || !reason) {
@@ -243,7 +254,10 @@ export async function createModerationFlag(
             };
         }
 
-        const contentOwner = opts.contentOwner ?? await getContentOwner(storage, targetType, targetId, config.nodeId);
+        // A memory key without its holder can be many people's, so its owner is looked up when a decision or an
+        // appeal needs one, and not for every report.
+        const noOwner = opts.unclear || (targetType === 'memory' && !targetId.includes('::'));
+        const contentOwner = opts.contentOwner ?? (noOwner ? null : await getContentOwner(storage, targetType, targetId, config.nodeId));
         return storage.createFlag({
             id: `flag-${randomBytes(8).toString('hex')}`,
             targetType: targetType as FlagRecord['targetType'],
@@ -369,6 +383,20 @@ export async function countingFlags<F extends Pick<FlagRecord, 'status' | 'flagg
 export function hiddenByFlags(flags: ReadonlyArray<Pick<FlagRecord, 'status' | 'flaggedBy'>>, threshold: number, nodeId: string): boolean {
     if (flags.some(f => f.status === 'actioned')) return true;
     return Number.isFinite(threshold) && threshold > 0 && activeReporterCount(flags, nodeId) >= threshold;
+}
+
+/**
+ * The flags that hide one target now, by id: the decisions against it, or the waiting reports that reached the
+ * threshold. A waiting report hides a memory record (withoutFlagHiddenMemory) and a board post, and no other kind.
+ */
+export async function reportsThatHide(deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | 'autoHideThreshold' | 'reporterMinAgeDays'> }, targetType: string, targetId: string): Promise<string[]> {
+    const { storage, config } = deps;
+    const flags = await countingFlags(storage, config, await storage.getFlagsByTarget(targetType, targetId));
+    const decided = flags.filter(f => f.status === 'actioned');
+    if (decided.length || (targetType !== 'memory' && targetType !== 'board_post')) return decided.map(f => f.id);
+    const organism = await resolveOrganismForFlag(storage, targetType, targetId);
+    const threshold = organism ? organism.moderationConfig.autoHideThreshold : config.autoHideThreshold;
+    return hiddenByFlags(flags, threshold, config.nodeId) ? flags.filter(f => f.status === 'active').map(f => f.id) : [];
 }
 
 /**

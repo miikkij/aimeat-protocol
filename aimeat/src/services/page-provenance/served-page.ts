@@ -17,6 +17,7 @@
  * @structure servedPageProvenanceIds(storage, config, ids) · servedPageProvenanceIn(storage, config, query)
  * @usage for (const id of await servedPageProvenanceIds(storage, config, rest)) visible.add(id);
  * @version-history
+ *   2026-12-28 — A welcome page a moderator decided against opens no record (security review portion 85, H-6).
  *   2026-12-27 — A closed account's page, and a record a moderator decided against, opens no record
  *     (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-23 — A page that needs a sign-in does not open its record to anyone, and an
@@ -37,9 +38,10 @@ async function servedByOwner(storage: Storage, config: AimeatConfig, ownerGhii: 
   const out = new Set<string>();
   const owner = localAccountOf(ownerGhii);
   if (!owner) return out;
-  // The welcome page: served while its switch is on, from the first identity that holds a page.
+  // The welcome page: served while its switch is on, from the first identity that holds a page, and while no
+  // moderator decided against it (services/portfolio-record/published.ts).
   const page = await portfolioSwitchState(storage, owner, config.nodeId);
-  if (page.enabled === true && !pageNeedsSignIn(config, page.access)) {
+  if (page.enabled === true && !contentWithheld(ownerGhii, 'portfolio', ownerGhii) && !pageNeedsSignIn(config, page.access)) {
     for (const gaii of await portfolioReadGaiis(storage, owner, config.nodeId)) {
       const meta = await storage.getStorageFileMeta(gaii, PORTFOLIO_HTML_KEY);
       if (!meta) continue;

@@ -31,6 +31,7 @@
  *   const road = await readAppRoadmap(storage, ownerGhii, appId);
  *   await addRoadmapEntry(storage, { ownerGhii, appId, state: 'done', what: 'The login pill fits a phone.', by, version });
  * @version-history
+ *   2026-12-28 — publicRoadmap leaves out the wishes of a closed account (security review portion 85, B-5).
  *   2026-12-13 — appRoadmapRecordsOf: what eraseAppRoadmapsOf deletes, for the account's data export.
  *   2026-11-19 — eraseAppRoadmapsOf deletes for good, not to the bin (record-keys.ts eraseAppRecordsOfAuthor).
  *   2026-11-04 — No guard for a storage without the CAS methods: both are required on Storage
@@ -44,6 +45,7 @@
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { randomUUID } from 'node:crypto';
+import { ownerWithheld } from '../../storage/withheld.js';
 import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from '../app-record/record-keys.js';
 
 export const APP_ROADMAP_SPEC = 'aimeat.approadmap/1' as const;
@@ -223,11 +225,14 @@ export async function setWantedVisibility(
  * The done half always; the wanted half only when the owner opened it. Stripped on the way OUT
  * rather than stored twice, because the record is the owner's own and a second copy is a second
  * thing to keep true.
+ *
+ * A wish whose author's account is closed is left out while it is, on a node that keeps such an account's
+ * content from the public (services/moderation/withheld.ts). A done line is the app's own and stays.
  */
 export function publicRoadmap(road: AppRoadmap | null): AppRoadmap | null {
   if (!road) return null;
-  if (road.wantedVisibility === 'everyone') return road;
-  return { ...road, entries: road.entries.filter(e => e.state === 'done') };
+  const shown = (e: AppRoadmapEntry): boolean => e.state === 'done' || (road.wantedVisibility === 'everyone' && !ownerWithheld(e.by));
+  return { ...road, entries: road.entries.filter(shown) };
 }
 
 /** The manifest's copy: enough for a listing, never the prose. */

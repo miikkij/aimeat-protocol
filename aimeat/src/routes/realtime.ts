@@ -13,6 +13,8 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2026-12-28 — A room whose maker's content is kept from the public (moderation.hide_closed_content) is in no
+ *     open list, and its own answer leaves out the name, the tags and the maker (security review portion 85, B-6).
  *   2026-12-25 — DELETE /v1/realtime/rooms/:roomId is open to every agent and app of the account that made
  *     the room, with social:write, as removing a participant is (security review, item E4; Jouni, 2026-12-25).
  *   2026-12-24 — DELETE /v1/realtime/rooms/:roomId/peers/:peerId removes a participant: the account that made
@@ -48,7 +50,7 @@
  *     counters cover), room_idle_timeout_ms and ws_url.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope, isAnonymousMode } from '../auth/middleware.js';
@@ -62,6 +64,7 @@ import { isKeptOut, isMakers, mayManageRoom, whoJoins } from '../services/realti
 import { PeerRoomsBusyError } from '../services/realtime/relay.js';
 import { maySeePeers } from '../services/realtime/upgrade-guards.js';
 import type { PeerInfo } from '../services/federation.js';
+import { keptFromReader } from '../services/known/withheld.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { turnEntryFor, type IceServer } from '../services/realtime/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
@@ -71,6 +74,17 @@ import { signedInOnly } from '../config/visibility.js';
 
 export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeManager: RealtimeManager, peers?: Map<string, PeerInfo>): Router {
   const router = Router();
+
+  // What the maker of a room wrote on it is kept from the public while the maker's account is, as the rest of
+  // what they made is (services/known/withheld.ts). The room itself goes on for the people who are in it.
+  const makerKept = async (req: Request, room: { createdBy: string }): Promise<boolean> => keptFromReader(storage, room.createdBy, null,
+    req.auth && !isAnonymousPrincipal(req.auth) ? { principal: resolveIdentity(req.auth, config.nodeId), auth: req.auth } : null,
+    { operatorReadsClosed: true });
+  const listedRooms = async (req: Request, filter: { appType?: string; tag?: string }) => {
+    const rooms = realtimeManager.listRooms(filter);
+    const kept = await Promise.all(rooms.map(r => makerKept(req, r)));
+    return rooms.filter((_, i) => !kept[i]);
+  };
 
   // POST /v1/realtime/rooms — create a new room
   router.post('/v1/realtime/rooms', requireAuth(), requireScope('social:write'), async (req, res) => {
@@ -150,7 +164,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     const appType = req.query.app_type as string | undefined;
     const tag = req.query.tag as string | undefined;
 
-    const rooms = realtimeManager.listRooms({ appType, tag });
+    const rooms = await listedRooms(req, { appType, tag });
     const data = rooms.map(r => ({
       id: r.id,
       app_type: r.appType,
@@ -203,16 +217,15 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       ...(room.showAccounts ? { account: p.who.account } : {}),
     }));
 
+    const byMaker = await makerKept(req, room) ? {} : { name: room.name, created_by: room.createdBy, tags: room.tags };
     res.json(success(config.nodeId, {
       id: room.id,
       app_type: room.appType,
-      name: room.name,
-      created_by: room.createdBy,
+      ...byMaker,
       max_peers: room.maxPeers,
       is_public: room.isPublic,
       open_to_visitors: room.openToVisitors,
       ...(room.showAccounts ? { show_accounts: true } : {}),
-      tags: room.tags,
       peer_count: room.peers.size,
       peers,
       ...(removed ? { removed_from_room: true } : showPeers ? {} : { peers_need_sign_in: true }),
@@ -361,7 +374,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     const appType = req.query.app_type as string | undefined;
 
     // Fetch local rooms
-    const localRooms = realtimeManager.listRooms({ appType }).map(r => ({
+    const localRooms = (await listedRooms(req, { appType })).map(r => ({
       id: r.id,
       app_type: r.appType,
       name: r.name,

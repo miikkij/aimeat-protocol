@@ -24,10 +24,12 @@
  *   NOT LIMITED: support (support@operators and support@<another node>), a notice the node itself sends,
  *   and an operator who writes in person; the caller says the last two.
  * @structure messageLimitsOn() · standingWith() · senderIsOperator() · newPeopleAmong() · takeNewPeople() ·
- *   claimFirstMessage() · awaitingAcceptanceWords()
+ *   withFirstMessage() · claimFirstMessage() · awaitingAcceptanceWords()
  * @usage
  *   if (messageLimitsOn(config)) { const refusal = await takeNewPeople(deps, senderGhii, [mailbox]); }
  * @version-history
+ *   2026-12-28 — A message that failed before it was stored gives its place back, and one another node
+ *     repeats takes its own place again (withFirstMessage; security review portion 85, D-4).
  *   v1.1.0 — 2026-12-27 — An account can have a number of people a day of its own, from its first day, on a
  *     node with no limit too (phase 6).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
@@ -35,6 +37,7 @@
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
 import { conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { RESERVED_NAMES, isSameOwner, localAccountOf, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
@@ -214,18 +217,53 @@ export function awaitingAcceptanceWords(recipientGhii: string): string {
     + '(messages.one_until_accepted). You can write again when they answer or accept you as a contact.';
 }
 
+interface FirstMessage {
+  senderGhii: string; recipientGhii: string; mailboxGhii?: string; messageId: string; conversationId?: string;
+  marks: { mailbox: string | null; sender: string | null }; alsoAccepted?: () => Promise<boolean>;
+}
+type FirstMessageAnswer = 'go' | 'refused' | 'gone';
+export type FirstMessageClaim = (input: FirstMessage) => Promise<FirstMessageAnswer>;
+
+/** Is this waiting contact the place that `messageId` took. */
+const holdsPlace = (contact: ContactConsentRecord | null, messageId: string): contact is ContactConsentRecord =>
+  contact?.state === 'pending' && contact.firstMessageId === messageId;
+
+/**
+ * Run one send or delivery that claims the place of a first message through `claim` (claimFirstMessage).
+ * When it throws before the message is in the person's mailbox, the place is free again: without this, a
+ * contact would wait for a message that nobody can accept, and refuse every later one.
+ */
+export async function withFirstMessage<T>(deps: Deps, run: (claim: FirstMessageClaim) => Promise<T>): Promise<T> {
+  const { storage } = deps;
+  let taken: FirstMessage | null = null;
+  try {
+    return await run(async input => {
+      const answer = await claimFirstMessage(deps, input);
+      if (answer === 'go') taken = input;
+      return answer;
+    });
+  } catch (err) {
+    if (taken) await freePlace(storage, taken).catch((e: unknown) => logger.warn('messages: the place of a message that was not stored stays taken', { error: String(e) }));
+    throw err;
+  }
+}
+
+async function freePlace(storage: Storage, { recipientGhii, mailboxGhii = deliveryTargetFor(recipientGhii), senderGhii, messageId }: FirstMessage): Promise<void> {
+  const contact = await storage.getContact(mailboxGhii, senderGhii);
+  if (!holdsPlace(contact, messageId) || await storage.getDirectMessage(messageId, mailboxGhii)) return;
+  await storage.deleteContact(mailboxGhii, senderGhii, contact);
+}
+
 /**
  * With messages.one_until_accepted on: take the one place a message of the sender's account has with
  * this person, before the message is stored. 'refused': a message waits already, or the person blocked
  * the account. 'gone': there is no such mailbox any more. 'go': the message may be stored.
  *
  * The question and the contact it stores are one transaction under a lock for the pair, so of two
- * messages at the same moment one goes.
+ * messages at the same moment one goes. The message that took the place before and was not stored takes it
+ * again: another node repeats a delivery that failed here under the same id.
  */
-export async function claimFirstMessage(deps: Deps, input: {
-  senderGhii: string; recipientGhii: string; mailboxGhii?: string; messageId: string; conversationId?: string;
-  marks: { mailbox: string | null; sender: string | null }; alsoAccepted?: () => Promise<boolean>;
-}): Promise<'go' | 'refused' | 'gone'> {
+export async function claimFirstMessage(deps: Deps, input: FirstMessage): Promise<FirstMessageAnswer> {
   const { storage } = deps;
   const { senderGhii, messageId, marks, alsoAccepted } = input;
   const mailboxGhii = input.mailboxGhii ?? deliveryTargetFor(input.recipientGhii);
@@ -233,6 +271,7 @@ export async function claimFirstMessage(deps: Deps, input: {
     await storage.lockAppSpaceWrites(`first-contact:${mailboxGhii}:${ownerGhiiOf(senderGhii)}`);
     if (await blockedSenderAccount(storage, mailboxGhii, senderGhii)) return 'refused';
     const standing = await standingWith(deps, input);
+    if (standing === 'waiting' && holdsPlace(await storage.getContact(mailboxGhii, senderGhii), messageId)) return 'go';
     if (standing !== 'new') return standing === 'accepted' ? 'go' : 'refused';
     const state: ContactConsentRecord['state'] | null = await settleFirstContact(deps, { mailboxGhii, senderGhii, messageId, marks, callerAccepts: alsoAccepted });
     return state === null ? 'gone' : state === 'blocked' ? 'refused' : 'go';

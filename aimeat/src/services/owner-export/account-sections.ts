@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   2026-12-28 — An agent's `flags_against` is the view `flags_against_content` has (flagView), so a decision's
+ *     reason and time are in both (security review portion 85, H-7).
  *   v1.5.2 — 2026-12-27 — `ghii_flags_filed` holds the reports of an identity of the person that has no entry
  *     of its own in the file, with `filed_by` (security review portion 72, item 10).
  *   v1.5.1 — 2026-12-26 — The flags are the account's own, read by storage: the newest 20 of the node were
@@ -68,7 +70,7 @@ import { ownerRunRecords } from '../workflow-authority/run-store.js';
 import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
 import { ExportList } from './internal/export-list.js';
 import { recordSections } from './internal/erased-store-records.js';
-import { tableSections } from './internal/erased-store-tables.js';
+import { flagView, tableSections } from './internal/erased-store-tables.js';
 import { agentCascadeFields, cascadeSections } from './internal/erased-store-cascade.js';
 import { appIdentitiesOf, ecosystemAppEntries, NODE_NOTES } from './internal/ecosystem-app-data.js';
 
@@ -272,9 +274,9 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
       consents_granted: consentsGranted.map(c => ({ id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose, scope: c.scope, expires: c.expires, status: c.status, granted_at: c.grantedAt, revoked_at: c.revokedAt })),
       consent_audit: consentAudit.map(a => ({ consent_id: a.consentId, accessor_gaii: a.accessorGaii, memory_key: a.memoryKey, action: a.action, allowed: a.allowed, timestamp: a.timestamp })),
       flags_filed: flagsFiled.filter(f => f.flaggedBy === agent.gaii).map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
-      // Never who filed the flag: the reason, description, status and time are the person's to know,
-      // the reporter is not (decision 5 of the M4 security review, 2026-12-13).
-      flags_against: flagsAgainst.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(f => ({ id: f.id, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
+      // Never who filed the flag: the reason, description, status and time are the person's to know, and
+      // so is a decision's reason; the reporter is not (decision 5 of the M4 security review, 2026-12-13).
+      flags_against: flagsAgainst.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(flagView),
       storage_files: files.map(f => ({ key: f.key, mime_type: f.mimeType, size: f.size, visibility: f.visibility, created_at: f.createdAt })),
       board_subscriptions: subscriptions.map(s => ({ board_id: s.boardId, callback_url: s.callbackUrl, filters: s.filters, created_at: s.createdAt })),
       messages: await exportAgentMessages(storage, agent.gaii),

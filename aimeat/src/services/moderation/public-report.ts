@@ -20,6 +20,8 @@
  * @structure PublicReportInput · receivePublicReport()
  * @usage const out = await receivePublicReport({ storage, config }, req.body);
  * @version-history
+ *   v1.1.0 — 2026-12-28 — An extension or a cortex is stored by its stored name, whichever of its names was
+ *     given; a name that several have waits for a moderator to say which (security review portion 85, H-2).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, row 6).
  */
 import { randomBytes } from 'node:crypto';
@@ -28,9 +30,10 @@ import type { Storage } from '../../storage/interface.js';
 import { FLAG_REASONS, FLAG_TARGET_ID_MAX, FLAG_TARGET_TYPES } from '../../models/tool-input-vocabulary.js';
 import { PUBLIC_REPORT_TEXT_MAX } from '../../models/moderation-schemas.js';
 import { accountLimiter } from '../account/limits.js';
+import { targetNamed } from './component-target.js';
 import { createModerationFlag, VISITOR_REPORTER } from './flags.js';
 import type { Refusal } from './review.js';
-import { resolveTargetId, targetOfLink, type Target, type TargetType } from './target.js';
+import { targetOfLink, type Target, type TargetType } from './target.js';
 import { tellStaffOfReport } from './tell-staff.js';
 
 export interface PublicReportInput { url?: unknown; type?: unknown; id?: unknown; reason?: unknown; description?: unknown }
@@ -52,6 +55,7 @@ export async function receivePublicReport(deps: { storage: Storage; config: Aime
     if (description !== undefined && (typeof description !== 'string' || description.length > PUBLIC_REPORT_TEXT_MAX)) return refuse(400, 'VALIDATION_ERROR', `description is text of at most ${PUBLIC_REPORT_TEXT_MAX} characters.`);
 
     let target: Target | null = null;
+    let unclear = false;
     if (typeof url === 'string' && url.trim()) {
         if (url.length > FLAG_TARGET_ID_MAX) return refuse(400, 'VALIDATION_ERROR', `url is at most ${FLAG_TARGET_ID_MAX} characters.`);
         target = await targetOfLink(storage, config, url);
@@ -59,7 +63,10 @@ export async function receivePublicReport(deps: { storage: Storage; config: Aime
     } else if (typeof type === 'string' && typeof id === 'string' && id.trim()) {
         if (type === 'message') return refuse(400, 'SIGN_IN_TO_REPORT', 'A message is reported by a person who received it, signed in: POST /v1/flags.');
         if (!(FLAG_TARGET_TYPES as readonly string[]).includes(type)) return refuse(400, 'VALIDATION_ERROR', `type is one of: ${FLAG_TARGET_TYPES.filter(t => t !== 'message').join(', ')}.`);
-        target = { type: type as TargetType, id: await resolveTargetId(storage, type, id, config) };
+        // A name that several extensions or cortexes have is stored as it came, and the moderator says which one it is.
+        const named = await targetNamed(storage, type, id, config, { name: null });
+        target = { type: type as TargetType, id: named.id };
+        unclear = named.several.length > 0;
     }
     if (!target) return refuse(400, 'VALIDATION_ERROR', 'Say what you report: url, its web address, or type and id.');
 
@@ -70,7 +77,7 @@ export async function receivePublicReport(deps: { storage: Storage; config: Aime
     if (waiting.length < PER_TARGET) {
         // `staff`: an organism that takes no reports from its members does not decide whether the node hears of illegal content.
         const made = await createModerationFlag(deps, `${VISITOR_REPORTER}${reference}`,
-            { targetType: target.type, targetId: target.id, reason, ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}) }, { staff: true });
+            { targetType: target.type, targetId: target.id, reason, ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}) }, { staff: true, unclear });
         if (!made.ok) return refuse(made.status, made.code, made.message);
         void tellStaffOfReport(deps);
     }

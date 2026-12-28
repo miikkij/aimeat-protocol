@@ -6036,7 +6036,7 @@ components:
         state: { type: string, enum: [none, partial, allowed] }
         areas:
           type: array
-          description: What the installed version declares, in the manifest's order
+          description: What the installed version declares, in the manifest's order; for an extension that is not installed, what the standing permission allows
           items:
             type: object
             properties:
@@ -14675,7 +14675,9 @@ paths:
         scope or maker is the account, with `held_instruction` (who changed it, when, and the instruction
         it had before) on one whose new instruction waits for the owner. In a record the person keeps, a part another person wrote says
         `someone else` as its author. A flag (an agent's `flags_against`, `flags_against_content`)
-        gives its reason, description, status and time, never who filed it.
+        gives its reason, description, status and time, never who filed it. One a moderator decided
+        against the content (status `actioned`) also gives `decision_reason`, `decided_at` and `decided_as`
+        (`node` or `organism`), never which person decided.
 
         Since 2026-12-22 it includes `capability_calls` (the call log lines the person, their agents and
         their apps left in capabilities, within the node's log retention) and `capability_vouches`, and
@@ -27773,6 +27775,7 @@ paths:
         yours, because telling those apart would make this a way to ask whether
         somebody else's key exists. While a moderator's decision stands against it, its owner gets 403 DECIDED_BY_MODERATOR with the
         reason and the flag to appeal (moderation.binding_decisions); an operator's act withdraws the decision.
+        A decision against a skill, a knowledge package or a data package holds for each of its records too.
 
 
         Gated on `memory:write`, not `memory:delete`: putting a record back into
@@ -28052,7 +28055,11 @@ paths:
         Owner sessions may delete entries stored under any of their own agents —
         if the key is not found under the owner's GHII, the server looks it up
         across the owner's agents and deletes the match. Operators may delete
-        any owner's entry by passing the `owner` query parameter.
+        any owner's entry by passing the `owner` query parameter. That is the
+        delete `DELETE /v1/admin/memory/{owner}/{key}` makes: on a node with
+        moderation.binding_decisions on it needs a `reason` when the entry is
+        somebody else's (400 REASON_REQUIRED), is kept as a decision its owner
+        reads and may appeal once, and the owner then does not restore the entry.
 
 
         A credential record (`openrouter.apikey`, `decide.apikey`, `commerce.psp`,
@@ -28089,6 +28096,15 @@ paths:
             Operator-only override — target identity (GHII/GAII) whose memory
             entry should be deleted. Ignored for non-operator sessions. Not
             together with `agent` (400).
+        - name: reason
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 1000
+          description: >
+            With `owner`: why, in words the entry's owner reads. The body's
+            `reason` counts first.
         - $ref: '#/components/parameters/NamedMemoryAgent'
         - name: owner_scope
           in: query
@@ -28104,9 +28120,18 @@ paths:
             permissions a write with `owner_scope` asks. An owner session has
             this reach without the parameter. Without the permission the answer
             is 404 NOT_FOUND, and the message names the permission.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 1000, description: "An operator, with `owner`: why, in words the entry's owner reads" }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400': { description: 'INVALID_INPUT (`agent` and `owner` together) or REASON_REQUIRED' }
         '403':
           description: Scope missing (a company's public facts need `company:write`, see POST /v1/memory), RESERVED_KEY, or SECRET_RECORD (a credential record, removed on its own route)
         '404':
@@ -39592,7 +39617,9 @@ paths:
             again from the new manifest and its @activate jobs ran), `config_kept` and
             `config_dropped` on an update (the owner's own config values it kept, and the ones whose
             field the new manifest dropped) and `actions`; `activate` in the
-            token switches it on as POST /v1/extensions/{name}/activate does, schedules included.
+            token switches it on as POST /v1/extensions/{name}/activate does, schedules included; while a
+            moderator's decision stands against it, its owner's upload is stored and stays inactive, and
+            `warnings` names the decision (`DECIDED_BY_MODERATOR`).
             A font upload (an address from PUT /v1/themes/fonts/{family}) answers with
             `ok`, `family`, `file`, `bytes`, `sha256` and `url`, the address the face file is served at.
           content:
@@ -55094,6 +55121,8 @@ paths:
         about, and an accept naming the earlier one is refused. A recipient's app of the same name is
         answered FILENAME_TAKEN here only when the caller may see that app; otherwise at the accept.
         At most 10 offers a minute per caller (429 RATE_LIMITED), counted with the MCP tool's offers.
+        While a moderator's decision stands against the app (moderation.binding_decisions), its owner offers it
+        to nobody (403 DECIDED_BY_MODERATOR); an operator still gives on an app in custody.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -55120,7 +55149,7 @@ paths:
         '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody?, keep_organism? }, repeated? }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
-        '403': { description: 'FORBIDDEN or ORGANISM_APP' }
+        '403': { description: 'FORBIDDEN, ORGANISM_APP or DECIDED_BY_MODERATOR' }
         '404': { description: 'APP_NOT_FOUND or RECIPIENT_NOT_FOUND' }
         '409': { description: 'FILENAME_TAKEN or NOT_A_MEMBER' }
         '429': { description: RATE_LIMITED }
@@ -55151,6 +55180,9 @@ paths:
         `{ offered_at? }`: the offered_at of the offer the recipient read (preview or list); when the
         owner changed the offer since, the accept is refused 409 OFFER_CHANGED and nothing moves.
         Without it, only an offer never changed is accepted.
+        The reports about the app and what was decided on them move with it. An app a moderator decided
+        against since the offer is not accepted (403 DECIDED_BY_MODERATOR, moderation.binding_decisions),
+        and nothing moves.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -55166,6 +55198,7 @@ paths:
                 offered_at: { type: string, maxLength: 64 }
       responses:
         '200': { description: '`{ app_id, app, moved, failed }`' }
+        '403': { description: DECIDED_BY_MODERATOR }
         '404': { description: NOT_FOUND }
         '409': { description: 'FILENAME_TAKEN, OFFER_STALE or OFFER_CHANGED' }
         '410': { description: 'ACCOUNT_GONE: the account that accepts was erased while the accept ran, and nothing moved' }
@@ -55214,7 +55247,9 @@ paths:
         `elsewhere`, with `controlled_by` and `deletion` as the map states them); the erasure does not
         reach it.
         `apps` (JSON) tries your choices. `legal_records` is the node's setting for the records a law
-        asks to keep. Read by the person and their own agents with memory:read.
+        asks to keep. Read by the person and their own agents with memory:read. An app a moderator decided
+        against is given to nobody while the decision stands (moderation.binding_decisions): a `give` on it
+        is not taken, and it is deleted.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -56518,7 +56553,8 @@ paths:
         calls this with the session a page load cannot send. Refusals: 401 without an account, 403
         ACCESS_DENIED for an account the app does not open for, 403 ACCESS_CODE_REQUIRED when the
         code is missing or wrong, 404 for an unknown or hidden app, 409 PACED_APP for an app taken
-        through the store.
+        through the store. An app that is hidden only because its owner's account is closed opens for
+        an account that holds a licence for it.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -68551,7 +68587,9 @@ paths:
       summary: Create a quality flag
       description: |
         Report a resource to the people who run this node. The kinds are in `targetType`. A message is
-        reported by a person who received it, by its id: 404 for any other.
+        reported by a person who received it, by its id: 404 for any other. An extension or a cortex is
+        named by its stored name or as `<owner>/<name>`; a short name that several accounts have answers
+        409 SEVERAL_HOLDERS, with the full names.
         Requires authentication. Each user can only flag a given target once.
       tags: [Flags]
       security:
@@ -68579,7 +68617,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: User has already flagged this target
+          description: User has already flagged this target (ALREADY_FLAGGED), or the name is that of several extensions or cortexes (SEVERAL_HOLDERS)
           content:
             application/json:
               schema:
@@ -68691,7 +68729,9 @@ paths:
         `acts` what the caller may decide. A moderator opens private content only when somebody else with
         an account here reported it; a report made without an account does not open it to them. An action is
         named `<provider>::<action id>`: its id alone answers 409 SEVERAL_PROVIDERS, with the names, when
-        several providers have a public action of that id. A message opens only when a person who received it reported it. The answer to
+        several providers have a public action of that id. The short name of an extension or a cortex answers
+        409 SEVERAL_HOLDERS, with the full names, when several accounts have one of that name. What the node
+        holds itself is opened by an operator only, unless anybody could read it. A message opens only when a person who received it reported it. The answer to
         anything else is 404, the answer of content that does not exist. Opening private content is written
         in the owner's own account; reading a reported message is not, because it would tell the sender who
         reported it. MCP: aimeat_admin_content.
@@ -68768,10 +68808,12 @@ paths:
       summary: Hide, show or delete one piece of content (operator or moderator)
       description: |
         The owner of what is hidden or deleted is told, with the reason, and can appeal once
-        (POST /v1/flags/{flagId}/appeal). Showing it again withdraws the decision. An agent, an extension
+        (POST /v1/flags/{flagId}/appeal). Showing it again withdraws every decision against it; when reports
+        that wait for a decision still hide it by their number, `still_held_by` lists them. An agent, an extension
         and a cortex are deleted by an operator only, and a moderator decides neither about their own
-        content nor about an operator's (403 OPERATOR_DECIDES). 409 SEVERAL_PROVIDERS for an action given by its id alone when several providers
-        have one of that id, 409 NOT_HIDEABLE for a kind this node
+        content, nor about an operator's, nor about what the node holds itself (403 OPERATOR_DECIDES). 409 SEVERAL_PROVIDERS for an action given by its id alone when several providers
+        have one of that id, 409 SEVERAL_HOLDERS for the short name of an extension or a cortex that several
+        accounts have, 409 NOT_HIDEABLE for a kind this node
         does not hide (moderation.hide_closed_content), and 409 NOT_DELETABLE for a kind that is not deleted
         here, such as an account. MCP: aimeat_admin_content_decide.
       tags: [Flags]
@@ -68807,6 +68849,7 @@ paths:
                           id: { type: string }
                           act: { type: string }
                           flag_id: { type: string, nullable: true, description: The flag that holds the decision }
+                          still_held_by: { type: array, items: { type: string }, description: "After show: the reports without a decision whose number still hides the content. Left out when it shows" }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -68886,9 +68929,11 @@ paths:
         content gets 403 FORBIDDEN too when somebody else already decided the flag: another admin or an
         operator changes that decision, and the admin can appeal the flag. A flag that nobody else
         decided stays the admin's to decide.
-        A moderator does not decide about their own content or an
-        operator's (403 OPERATOR_DECIDES). The content's owner is told of an actioned flag, with the reason,
-        and can appeal it once.
+        A moderator does not decide about their own content, an
+        operator's or what the node holds itself (403 OPERATOR_DECIDES). A report by a name that several
+        extensions or cortexes have is not actioned (409 SEVERAL_HOLDERS, with the full names): decide by one
+        of them with POST /v1/moderation/decisions. The content's owner is told of an actioned flag, with the
+        reason, and can appeal the decision once.
       tags: [Flags]
       security:
         - BearerAuth: []
@@ -73656,7 +73701,9 @@ paths:
       description: |
         Appeal a quality flag that has been actioned against the user's content.
         The caller is the owner of the flagged content, one of their agents, or the operator. Anyone
-        else gets 404 NOT_FOUND, the answer of a flag that does not exist. A flag is appealed once.
+        else, a moderator included, gets 404 NOT_FOUND, the answer of a flag that does not exist. A decision
+        is appealed once (409 ALREADY_APPEALED); when the flag is decided against the content again after the
+        appeal was decided, the new decision can be appealed too.
       tags: [Appeals]
       security:
         - BearerAuth: []
@@ -73765,7 +73812,8 @@ paths:
         operator's to decide. They get it too when the content is their own account's and somebody
         else decided the flag: another admin or the operator decides that appeal. An appeal already decided answers 409
         ALREADY_REVIEWED, and so does an overturn when the flag was decided again at the same moment;
-        the appeal then stays pending.
+        the appeal then stays pending. When other flags still hide the content after an overturn, the
+        answer lists them in `stillHeldBy`, and the person who appealed is told so.
       tags: [Appeals]
       security:
         - BearerAuth: []
@@ -73802,7 +73850,11 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/AppealRecord'
+                        allOf:
+                          - $ref: '#/components/schemas/AppealRecord'
+                          - type: object
+                            properties:
+                              stillHeldBy: { type: array, items: { type: string }, description: The other flags that still hide the content after an overturn. Left out when none does }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -77455,7 +77507,10 @@ paths:
                     upload token meta.
                 activate:
                   type: boolean
-                  description: Presigned only. Activate immediately after install/update.
+                  description: |
+                    Presigned only. Activate immediately after install/update. While a moderator's
+                    decision stands against the extension (moderation.binding_decisions), its owner's
+                    code is stored and stays inactive, and `warnings` of the upload names the decision.
       responses:
         '201':
           description: Extension installed successfully
@@ -80218,7 +80273,10 @@ paths:
         serves nobody else's bytes. `system/<name>` serves a shipped one too. A name an account
         erasure or the held-name settlement freed stays free for a new holder; a request from the page
         of an app that loaded the earlier holder's library (its Origin or Referer) answers 404 until
-        the app's owner allows the new holder with one press (a request of kind `cortex-holder`).
+        the app's owner allows the new holder with one press (a request of kind `cortex-holder`). The
+        same holds when the new holder installed the library before the erasure, when the account whose
+        `<owner>/<name>` answered the bare name uninstalled it, and for `<owner>/<name>` when an erased
+        account's name was registered again.
       tags: [Cortex]
       parameters:
         - name: name
@@ -106194,6 +106252,8 @@ paths:
       description: |
         Lists public rooms, optionally filtered by `app_type` or `tag`.
         Requires `config.realtimeEnabled` (503 otherwise). No authentication required.
+        On a node with `moderation.hide_closed_content` on, a room whose maker's content is kept from
+        the public is listed to that account and an operator only.
       parameters:
         - name: app_type
           in: query
@@ -106252,7 +106312,9 @@ paths:
         peers, with their names and presence state, go to a caller the room's socket would let in: a
         signed-in one, and anyone when the room is open to visitors. Another caller gets an empty
         `peers` and `peers_need_sign_in: true`. A caller the room's maker removed, whom the socket
-        refuses, gets an empty `peers` and `removed_from_room: true`.
+        refuses, gets an empty `peers` and `removed_from_room: true`. On a node with
+        `moderation.hide_closed_content` on, `name`, `created_by` and `tags` are left out while the
+        maker's content is kept from the public, except for that account and an operator.
       parameters:
         - name: roomId
           in: path
@@ -106485,7 +106547,8 @@ paths:
         optionally filtered by `app_type`. Requires `config.realtimeEnabled` (503 otherwise).
         No authentication required. The peers' rooms are kept for 15 seconds for everybody who asks,
         and at most 500 are taken from one peer. When the peers were asked too often in the last
-        minute the answer has the local rooms alone, and `note` says so.
+        minute the answer has the local rooms alone, and `note` says so. The local rooms are those
+        GET /v1/realtime/rooms lists for the caller.
       parameters:
         - name: app_type
           in: query

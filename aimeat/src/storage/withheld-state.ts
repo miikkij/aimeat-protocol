@@ -12,10 +12,12 @@
  *   It is a leaf below storage because both layers ask it: the app rows of both providers read as
  *   operator-hidden while their owner's account is closed (every surface of an app obeys that mark
  *   already), and the services ask it for every other kind of content.
- * @structure setWithheldState · closedContentHidden · extensionMemoryWithheld · ownerNameClosed · targetWithheld · appWithheld · withheldApps ·
+ * @structure setWithheldState · withheldReading · closedContentHidden · extensionMemoryWithheld · ownerNameClosed · targetWithheld · appWithheld · withheldApps ·
  *   withheldForSql · withheldCapabilitySources · capabilitySourceWithheld
  * @usage if (appWithheld(row.ownerName, row.filename)) record.operatorHidden = true;
  * @version-history
+ *   v1.1.0 — 2026-12-28 — withheldReading(): a list made of the sets is kept until they are replaced
+ *     (security review portion 85, B-7).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, rows 1 and 2).
  */
 import { currentNodeId } from '../utils/gaii.js';
@@ -28,6 +30,8 @@ let decided: ReadonlySet<string> = new Set();
 let extensionMemory: ReadonlySet<string> = new Set();
 // process-local: as above; whether moderation.hide_closed_content is on.
 let hidesClosed = false;
+// process-local: how many times this process replaced the sets.
+let readings = 0;
 
 const keyOf = (targetType: string, targetId: string): string => `${targetType}|${targetId}`;
 
@@ -43,6 +47,12 @@ export function setWithheldState(
   closedOwners = new Set(owners);
   decided = new Set([...targets].map(t => keyOf(t.targetType, t.targetId)));
   extensionMemory = new Set(extMemory);
+  readings++;
+}
+
+/** Changes when the sets are replaced. What somebody made of the sets holds while this answers the same. */
+export function withheldReading(): number {
+  return readings;
 }
 
 /**

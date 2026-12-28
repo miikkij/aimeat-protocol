@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-28 — The public scope gives nothing of a skill, a package or an organism a moderator decided
+ *     against (security review portion 85, C-1, C-6).
  *   2026-12-26 — The public scope reads every level the node serves as public, so a node that shows its content
  *     to signed-in accounts only finds what was published there at 'members' (security review U5, decision 8).
  *   2026-12-27 — The public scope has no hit from a closed account the node withholds (consumer accounts phase 5).
@@ -66,6 +68,7 @@ import { presentHits } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
+import { withoutWithheldRecords } from '../known/withheld.js';
 import { firstHeading } from '../../utils/markdown-heading.js';
 import { organismKeysCarried } from '../classification/group-shares-classification.js';
 import { ownerScopeView } from '../owner-scope/scope-read.js';
@@ -239,6 +242,10 @@ export async function librarianSearch(
   // The public scope is other accounts' public records: an organism's record among them reaches a
   // viewer outside that organism only when its label lets it leave (TARGET-082 review, item 1).
   if (opts.scope === 'public') {
+    // The search leaves out closed accounts and the records decided against by themselves; this leaves out
+    // the parts of a skill, a package or an organism decided against (services/known/withheld.ts).
+    const standing = new Set(withoutWithheldRecords(candidates.map(h => h.record)));
+    candidates = candidates.filter(h => standing.has(h.record));
     const carried = new Set((await organismKeysCarried({ storage, config }, candidates.map(h => h.record), opts.viewerGaii)).kept);
     candidates = candidates.filter(h => carried.has(h.record));
     const asker = opts.reader.identity ? { principal: opts.viewerGaii, auth: opts.reader.auth } : null;

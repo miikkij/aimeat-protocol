@@ -8,6 +8,10 @@
  * @structure moderationMethods
  * @usage Object.assign(SqliteStorage.prototype, moderationMethods) in ../index.ts
  * @version-history
+ *   2026-12-28 — listAppealsFiledBy, and an account erasure takes the appeals of an agent removed since
+ *     (security review portion 85, A-3 and H-7).
+ *   2026-12-28 — getAppealByFlagId answers the newest appeal: a later decision on the flag can be appealed too
+ *     (security review portion 85, A-3).
  *   v1.2.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf; eraseModerationParty takes the flags on
  *     board posts, actions and apps too (security review portion 72, F-baa78e5a19).
  *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, asked in the same read (security review portion 61a, coherence C2).
@@ -197,7 +201,7 @@ export const moderationMethods = {
   },
 
   async getAppealByFlagId(this: SqliteStorage, flagId: string): Promise<AppealRecord | null> {
-    const row = this.db.prepare('SELECT * FROM appeals WHERE flagId = ?').get(flagId) as Record<string, unknown> | undefined;
+    const row = this.db.prepare('SELECT * FROM appeals WHERE flagId = ? ORDER BY createdAt DESC, rowid DESC LIMIT 1').get(flagId) as Record<string, unknown> | undefined;
     return row ? this.deserializeAppeal(row) : null;
   },
 
@@ -213,6 +217,12 @@ export const moderationMethods = {
     params.push(perPage, (page - 1) * perPage);
 
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeAppeal(r));
+  },
+
+  async listAppealsFiledBy(this: SqliteStorage, identities: string[]): Promise<AppealRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM appeals WHERE ${theirs('appealedBy')} ORDER BY createdAt DESC, id`)
+      .all(whoParams(identities)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeAppeal(r));
   },
 
@@ -266,8 +276,8 @@ export const moderationMethods = {
       appealsRemoved += this.db.prepare('DELETE FROM appeals WHERE flagId = ?').run(flagId).changes;
       flagsRemoved += this.db.prepare('DELETE FROM flags WHERE id = ?').run(flagId).changes;
     }
+    appealsRemoved += this.db.prepare(`DELETE FROM appeals WHERE ${theirs('appealedBy')}`).run(whoParams(identities)).changes;
     for (const id of identities) {
-      appealsRemoved += this.db.prepare('DELETE FROM appeals WHERE appealedBy = ?').run(id).changes;
       reviewsRenamed += this.db.prepare('UPDATE appeals SET reviewedBy = ? WHERE reviewedBy = ?').run(pseudonym, id).changes;
       reviewsRenamed += this.db.prepare('UPDATE flags SET reviewedBy = ? WHERE reviewedBy = ?').run(pseudonym, id).changes;
     }

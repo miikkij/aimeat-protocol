@@ -19,6 +19,8 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   2026-12-28 — A buyer keeps a package that was opened to everybody later, when its author's account closes
+ *     (security review portion 85, C-7).
  *   2026-12-27 — A public or members package of a closed account is read by whom has it installed; an
  *     organism's package and a bought one stay (consumer accounts phase 5).
  *   2026-12-26 — packageVisibleTo: a draft and a withdrawn version are their author's; an account that has
@@ -123,14 +125,18 @@ async function inAudience(
     return audienceAllows(storage, audience, auth);
 }
 
-/** An account of this node with a copy of this very version installed, or with a purchase of a withdrawn one's package. */
+/**
+ * An account of this node with a copy of this very version installed, or with a purchase of its package when
+ * the version is withdrawn or its author's account is closed. A draft is no part of what was bought.
+ */
 async function holdsVersion(
     storage: Storage, pkg: PackageRecord, caller: PackageReadCaller, name: string | undefined,
 ): Promise<boolean> {
     if (!name || name.includes('@') || (typeof caller === 'object' && !isNodeAccount(caller))) return false;
     const { instances } = await storage.listInstances({ owner: name, packageGroupId: pkg.packageGroupId, limit: 1000, offset: 0 });
     if (instances.some(i => i.packageVersion === pkg.version && i.status !== 'removed')) return true;
-    return heldBackAs(pkg) === 'withdrawn' && accountEntitled(storage, pkg.packageGroupId, name);
+    const held = heldBackAs(pkg);
+    return (held === 'withdrawn' || (!held && authorClosed(pkg))) && accountEntitled(storage, pkg.packageGroupId, name);
 }
 
 /**

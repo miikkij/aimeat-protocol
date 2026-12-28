@@ -10,10 +10,12 @@
  * @structure decidedRecordOwner(target) · withoutDecidedRecords(storage, items, targetOf, reader)
  * @usage const open = await withoutDecidedRecords(storage, items, targetOf, { principal, auth });
  * @version-history
+ *   v1.0.1 — 2026-12-28 — The list of decided records is made once per refresh of the decisions, not once per
+ *     row asked (security review portion 85, B-7).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5, row 1).
  */
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
-import { withheldForSql } from '../../storage/withheld-state.js';
+import { withheldForSql, withheldReading } from '../../storage/withheld-state.js';
 import { decisionKeepsFrom, type WithheldReader } from '../known/withheld.js';
 import { memoryTarget } from './label-rows.js';
 
@@ -21,8 +23,17 @@ interface DecidedRecord { owner: string; id: string }
 
 const addressOf = (t: ContentLabelTarget): string => `${t.scope}\u0000${t.key}`;
 
-/** The decided records by their label address; null when there are none. */
+// process-local: made of this process's own copy of the decisions, and made again when that copy is replaced.
+let kept: { reading: number; records: Map<string, DecidedRecord> | null } = { reading: -1, records: null };
+
+/** The decided records by their label address; null when there are none. A list asks this for each of its rows. */
 function decidedRecords(): Map<string, DecidedRecord> | null {
+  const reading = withheldReading();
+  if (kept.reading !== reading) kept = { reading, records: readDecidedRecords() };
+  return kept.records;
+}
+
+function readDecidedRecords(): Map<string, DecidedRecord> | null {
   const { ids } = withheldForSql('memory');
   if (ids.length === 0) return null;
   const out = new Map<string, DecidedRecord>();

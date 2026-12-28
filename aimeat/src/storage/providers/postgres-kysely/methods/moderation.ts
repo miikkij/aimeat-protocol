@@ -7,6 +7,12 @@
  *   against the same tables. Covers flag CRUD + per-target summary aggregation, the appeal ledger, and
  *   the match lifecycle (create/get/list/update + expiry cleanup + per-profile cleanup).
  * @version-history
+ *   2026-12-28 — listAppealsFiledBy, and an account erasure takes the appeals of an agent removed since
+ *     (security review portion 85, A-3 and H-7).
+ *   2026-12-28 — updateFlag writes `targetId`, as SQLite does: the reports about an app follow it to its new
+ *     owner (security review portion 85, D-3).
+ *   2026-12-28 — getAppealByFlagId answers the newest appeal: a later decision on the flag can be appealed too
+ *     (security review portion 85, A-3).
  *   2026-12-27 — A flag's reviewNote (migration 0207), and listActionedTargets (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf; eraseModerationParty takes the flags on
  *     board posts, actions and apps too (security review portion 72, F-baa78e5a19).
@@ -92,6 +98,7 @@ export const moderationMethods = {
   },
   async updateFlag(this: PostgresKyselyStorage, id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null> {
     const data: Record<string, unknown> = {};
+    if (updates.targetId) data.targetId = updates.targetId;
     if (updates.status) data.status = updates.status;
     if (updates.reviewedBy) data.reviewedBy = updates.reviewedBy;
     if (updates.reviewedAt) data.reviewedAt = new Date(updates.reviewedAt);
@@ -144,7 +151,7 @@ export const moderationMethods = {
     return r ? toAppeal(r) : null;
   },
   async getAppealByFlagId(this: PostgresKyselyStorage, flagId: string): Promise<AppealRecord | null> {
-    const r = await this.db.selectFrom('Appeal').selectAll().where('flagId', '=', flagId).executeTakeFirst();
+    const r = await this.db.selectFrom('Appeal').selectAll().where('flagId', '=', flagId).orderBy('createdAt', 'desc').limit(1).executeTakeFirst();
     return r ? toAppeal(r) : null;
   },
   async listAppeals(this: PostgresKyselyStorage, opts?: { status?: string; page?: number; perPage?: number }): Promise<AppealRecord[]> {
@@ -152,6 +159,10 @@ export const moderationMethods = {
     let q = this.db.selectFrom('Appeal').selectAll();
     if (opts?.status) q = q.where('status', '=', opts.status);
     const rows = await q.orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
+    return rows.map(toAppeal);
+  },
+  async listAppealsFiledBy(this: PostgresKyselyStorage, identities: string[]): Promise<AppealRecord[]> {
+    const rows = await this.db.selectFrom('Appeal').selectAll().where(theirsOf(identities)(sql`"appealedBy"`)).orderBy('createdAt', 'desc').orderBy('id').execute();
     return rows.map(toAppeal);
   },
   async updateAppeal(this: PostgresKyselyStorage, id: string, updates: Partial<AppealRecord>, ifStatus?: AppealRecord['status']): Promise<AppealRecord | null> {
@@ -186,7 +197,7 @@ export const moderationMethods = {
       flagsRemoved += Number((await this.db.deleteFrom('Flag').where('id', 'in', ids).executeTakeFirst()).numDeletedRows ?? 0);
     }
     if (identities.length) {
-      appealsRemoved += Number((await this.db.deleteFrom('Appeal').where('appealedBy', 'in', identities).executeTakeFirst()).numDeletedRows ?? 0);
+      appealsRemoved += Number((await this.db.deleteFrom('Appeal').where(theirs(sql`"appealedBy"`)).executeTakeFirst()).numDeletedRows ?? 0);
       reviewsRenamed += Number((await this.db.updateTable('Appeal').set({ reviewedBy: pseudonym }).where('reviewedBy', 'in', identities).executeTakeFirst()).numUpdatedRows ?? 0);
       reviewsRenamed += Number((await this.db.updateTable('Flag').set({ reviewedBy: pseudonym }).where('reviewedBy', 'in', identities).executeTakeFirst()).numUpdatedRows ?? 0);
     }

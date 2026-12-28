@@ -2902,6 +2902,12 @@
       },
       "why": "Written 2026-12-18 (security review portion 27, decision on agent-started unattended runs). The node's own read: the once-only keep record that names when the change took effect, read to decide whether a schedule, workflow or data product saved before it keeps the owner's reach. No content is shown to anyone."
     },
+    "src/services/scope-keep/caller-scope-repair.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-28 (security review portion 86), the node's own read: the record of the once-only step caller-scope-keep.ts under system@<node>, which names the apps and the scope words it gave, read once to correct them. Ids and scope words, no content, nothing shown to anyone."
+    },
     "src/services/scope-keep/caller-scope-keep.ts": {
       "reads": {
         "getMemory": 1
@@ -4070,7 +4076,7 @@
     },
     "src/services/owner-scope/memory.ts": {
       "reads": {
-        "listMemoryForOwners": 3,
+        "listMemoryForOwners": 1,
         "listMemoryMetaForOwners": 1,
         "getMemory": 1
       },
@@ -5472,12 +5478,19 @@
       },
       "why": "Written 2026-12-27, the node's own read: moved from routes/knowledge/admin.ts; lists the entries of a package that is being deleted. No value is shown to anyone."
     },
+    "src/services/moderation/accounts-behind.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-28, the node's own read: the record an organism holds, for the member who wrote it, to say whether a moderator may decide about it. Only the writer is read; no value is shown to anyone or sent to a model."
+    },
     "src/services/moderation/target.ts": {
       "reads": {
-        "getMemory": 2,
-        "listMemoryKeysByPrefix": 2
+        "getMemory": 1,
+        "getMemoryByKeysAnyOwner": 1,
+        "listMemoryKeysByPrefix": 1
       },
-      "why": "Written 2026-12-27, the node's own read: moved from services/moderation/review.ts; finds the record a report names only to resolve its owner. No value is shown to anyone or sent to a model."
+      "why": "Written 2026-12-27, the node's own read: moved from services/moderation/review.ts; finds the record a report names only to resolve its owner. No value is shown to anyone or sent to a model. 2026-12-28: a report that gives a memory key without its holder is resolved by the exact key (getMemoryByKeysAnyOwner), and only the holder of each record is read."
     },
     "src/services/quota-record/own-limits.ts": {
       "reads": {

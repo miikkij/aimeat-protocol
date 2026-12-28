@@ -11,6 +11,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-flags.test.ts
  *   PostgreSQL: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/owner-export-flags.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A decision's reason and time are in the export (security review portion 85, H-7).
  *   v1.1.0 — 2026-12-27 — A report of an agent removed since is in the export (security review portion 72, item 10).
  *   v1.0.0 — 2026-12-26 — Initial.
  */
@@ -116,6 +117,54 @@ describe.each(names)('flags in the export and the erasure on %s', which => {
     ].map(own).sort());
     expect(ids(out.appeals)).toEqual([own('ap-post'), own('ap-star')].sort());
     for (const f of [...out.content, ...star.flags_against]) expect(JSON.stringify(f)).not.toContain(p.bob);
+  }, 60_000);
+
+  it('a decision against the person\'s content is in the export with its reason, its time and whether the node made it, never which person', async () => {
+    const { p, own } = await flaggedPeople(s());
+    const decided = { status: 'actioned', reviewedBy: 'mallory', reviewedAt: '2026-12-20T08:00:00.000Z', reviewedAs: 'node' } as const;
+    await s().updateFlag(own('on-memory'), { ...decided, reviewNote: 'it names a private person' });
+    await s().updateFlag(own('on-star'), { ...decided, reviewNote: 'it answers in the name of another' });
+    await s().updateFlag(own('on-post'), { ...decided, status: 'dismissed', reviewNote: 'kept for the moderators' });
+    const out = await exportOf(s(), p);
+    const star = out.agents.find(a => a.gaii === p.star)!;
+    const the = (rows: Row[], id: string) => rows.find(f => f.id === own(id))!;
+
+    expect(the(out.content, 'on-memory')).toMatchObject({ status: 'actioned', decision_reason: 'it names a private person', decided_at: decided.reviewedAt, decided_as: 'node' });
+    expect(the(star.flags_against, 'on-star')).toMatchObject({ status: 'actioned', decision_reason: 'it answers in the name of another', decided_at: decided.reviewedAt, decided_as: 'node' });
+    // A report nobody decided, and one that was found to be nothing, carry no decision.
+    for (const id of ['on-app', 'on-post']) expect(the(out.content, id)).not.toHaveProperty('decision_reason');
+    for (const f of [...out.content, ...star.flags_against]) for (const name of ['mallory', p.bob]) expect(JSON.stringify(f)).not.toContain(name);
+    // What the agent's list carried before is still there.
+    expect(the(star.flags_against, 'on-star')).toMatchObject({ reason: 'spam', description: 'about on-star' });
+  }, 60_000);
+
+  it('every appeal of the person is in the export: one for each decision on a flag, and one on an app given on since', async () => {
+    const { p, own } = await flaggedPeople(s());
+    const appeal = async (id: string, flagId: string, appealedBy: string, minute: number) => {
+      const at = new Date(Date.parse('2026-12-02T00:00:00Z') + minute * 60_000).toISOString();
+      await s().createAppeal({ id: own(id), flagId: own(flagId), appealedBy, reason: `about ${id}`, status: 'pending', createdAt: at });
+      await s().updateAppeal(own(id), { status: 'upheld', reviewedBy: 'mallory', reviewNote: `answer to ${id}`, reviewedAt: at });
+    };
+    await appeal('ap-memory-1', 'on-memory', p.aliceGhii, 1);
+    await appeal('ap-memory-2', 'on-memory', p.star, 2);
+    await appeal('ap-memory-3', 'on-memory', p.aliceGhii, 3);
+    await appeal('ap-app', 'on-app', p.aliceGhii, 4);
+    // By an agent that is removed since.
+    await appeal('ap-app-gone', 'on-app', `old-helper#${p.aliceGhii}`, 4);
+    // The app has a new owner: the report about it follows it, and the appeal is still alice's.
+    await s().updateFlag(own('on-app'), { targetId: `${p.bob}/shop.html`, contentOwner: p.bobGhii });
+    // Bob's appeal on what is his now is not in alice's file.
+    await appeal('ap-app-bob', 'on-app', p.bobGhii, 5);
+
+    const out = await exportOf(s(), p);
+    expect(ids(out.appeals)).toEqual(['ap-post', 'ap-star', 'ap-memory-1', 'ap-memory-2', 'ap-memory-3', 'ap-app', 'ap-app-gone'].map(own).sort());
+    expect(out.appeals.find(a => a.id === own('ap-memory-1'))).toMatchObject({ flag_id: own('on-memory'), reason: 'about ap-memory-1', review_note: 'answer to ap-memory-1' });
+    expect(JSON.stringify(out.appeals)).not.toContain('mallory');
+
+    // The erasure takes them all.
+    await eraseOwner(s(), NODE, p.alice, { nodeId: NODE } as AimeatConfig);
+    for (const id of ['ap-memory-1', 'ap-memory-2', 'ap-memory-3', 'ap-app', 'ap-app-gone']) expect([id, await s().getAppeal(own(id))]).toEqual([id, null]);
+    expect(await s().getAppeal(own('ap-app-bob'))).not.toBeNull();
   }, 60_000);
 
   it('a report filed by an agent that is removed since is in the export with its text and who filed it', async () => {

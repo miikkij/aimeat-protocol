@@ -14,6 +14,8 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-28 — A first message whose store failed here arrives when the other node repeats it, and leaves its
+ *     place free when it does not (account-limits.ts withFirstMessage; security review portion 85, D-4).
  *   2026-12-27 — With messages.one_until_accepted on, one message of an account of another node waits with a
  *     person who has not accepted it, and the next one is refused with 409 AWAITING_ACCEPTANCE, as a blocked
  *     one is (account-limits.ts; consumer accounts phase 5).
@@ -52,7 +54,7 @@ import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { blockedSenderAccount } from '../contact-record/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
-import { awaitingAcceptanceWords, claimFirstMessage } from './account-limits.js';
+import { awaitingAcceptanceWords, withFirstMessage, type FirstMessageClaim } from './account-limits.js';
 import { AWAITING_ACCEPTANCE } from '../message-record/awaiting-acceptance.js';
 import { whileAccountStands } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
@@ -98,10 +100,15 @@ export interface IntakeAnswer { status: number; body: unknown }
  * Run one inbound message from node `sourceNode` through the intake and answer what to tell it.
  * `sourceNode` is the node whose signature the caller verified, never a field of the message.
  */
-export async function receiveFederatedMessage(
-    deps: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> },
-    input: { sourceNode: string; message: FederatedWireMessage; peer: Pick<PeerInfo, 'nodeId' | 'status' | 'supportUpstream'> | null },
-): Promise<IntakeAnswer> {
+export function receiveFederatedMessage(deps: IntakeDeps, input: IntakeInput): Promise<IntakeAnswer> {
+    return withFirstMessage(deps, claim => intake(deps, input, claim));
+}
+
+interface IntakeDeps { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> }
+interface IntakeInput { sourceNode: string; message: FederatedWireMessage; peer: Pick<PeerInfo, 'nodeId' | 'status' | 'supportUpstream'> | null }
+
+/** The intake itself; `claim` takes the place of a first message (account-limits.ts). */
+async function intake(deps: IntakeDeps, input: IntakeInput, claim: FirstMessageClaim): Promise<IntakeAnswer> {
     const { config, storage, peers } = deps;
     const { sourceNode, peer } = input;
     // The optional fields in the shape a message written here has (inbound-fields.ts).
@@ -248,11 +255,11 @@ export async function receiveFederatedMessage(
     // Refused before anything is stored. A message that arrived already is answered as before when the
     // sending node repeats it, so its copy is looked up first.
     if (oneUntilAccepted && !await storage.getDirectMessage(message.id, deliveryGhii)) {
-        const claim = await claimFirstMessage({ storage, config }, {
+        const place = await claim({
             senderGhii: String(message.senderGhii), recipientGhii, mailboxGhii: deliveryGhii, messageId: message.id, marks, alsoAccepted: answersThisSide,
         });
-        if (claim === 'refused') return blocked();
-        if (claim === 'gone') return noRecipient();
+        if (place === 'refused') return blocked();
+        if (place === 'gone') return noRecipient();
     }
     const state = await settleFirstContact({ storage, config }, {
         mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide, marks,

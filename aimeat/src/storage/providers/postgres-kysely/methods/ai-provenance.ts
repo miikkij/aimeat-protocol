@@ -17,6 +17,8 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-28 — The same for a decided file, and for the parts of a decided skill, knowledge package, data
+ *     package or organism (security review portion 85, H-6).
  *   2026-12-27 — An item of a closed account, or one a moderator decided against, does not make its record
  *     public (consumer accounts phase 5).
  *   2026-12-26 — The record of an app only its owner opens, and of its legal pages, is not public by that app.
@@ -125,11 +127,13 @@ function toRecord(r: Selectable<AiProvenanceRow>): AiProvenanceRecordRow {
 const publiclyLinked = (idColumn: string) => {
   const off = withheldLinks();
   const out = (column: string, list: string[]) => (list.length ? sql` AND ${sql.raw(column)} <> ALL(${list}::text[])` : sql``);
+  const outUnder = (column: string, starts: string[]) => (starts.length
+    ? sql` AND NOT EXISTS (SELECT 1 FROM unnest(${starts}::text[]) AS w("start") WHERE starts_with(${sql.raw(column)}, w."start"))` : sql``);
   const ofOpen = (column: string) => out(`regexp_replace(${column}, '^.*#', '')`, off.accounts);
   const openApp = sql`${out('a."ownerName"', off.owners)}${out(`(a."ownerName" || '/' || a."filename")`, off.apps)}`;
   return sql<boolean>`((
   EXISTS (SELECT 1 FROM "Memory" m WHERE m."aiProvenanceId" = ${sql.raw(idColumn)} AND m."visibility" = 'public'
-          AND m."deletedAt" IS NULL${ofOpen('m."ownerGaii"')}${out(`(m."ownerGaii" || '::' || m."key")`, off.memory)})
+          AND m."deletedAt" IS NULL${ofOpen('m."ownerGaii"')}${out(`(m."ownerGaii" || '::' || m."key")`, off.memory)}${outUnder(`(m."ownerGaii" || '::' || m."key")`, off.memoryUnder)}${outUnder('m."key"', off.keysUnder)})
   OR EXISTS (SELECT 1 FROM "App" a WHERE a."aiProvenanceId" = ${sql.raw(idColumn)}
              AND a."parked" = false AND a."operatorHidden" = false AND a."accessCode" IS NULL
              AND a."access" IS DISTINCT FROM 'owner'${openApp})
@@ -149,7 +153,7 @@ const publiclyLinked = (idColumn: string) => {
   OR EXISTS (SELECT 1 FROM "BoardPost" bp JOIN "Board" b ON b."boardId" = bp."boardId"
              WHERE bp."aiProvenanceId" = ${sql.raw(idColumn)} AND b."visibility" = 'public'${ofOpen('bp."authorGaii"')}${ofOpen('b."ownerGaii"')}${out('bp."postId"', off.posts)})
   OR EXISTS (SELECT 1 FROM "StorageFile" sf WHERE sf."aiProvenanceId" = ${sql.raw(idColumn)}
-             AND sf."visibility" = 'public'${ofOpen('sf."ownerGaii"')}${out(`(regexp_replace(sf."ownerGaii", '^.*#', '') || '::' || sf."key")`, off.files)})
+             AND sf."visibility" = 'public'${ofOpen('sf."ownerGaii"')}${out(`(regexp_replace(sf."ownerGaii", '^.*#', '') || '::' || sf."key")`, off.files)}${out(`(sf."ownerGaii" || '::' || sf."key")`, off.fileIds)}${outUnder(`(sf."ownerGaii" || '::' || sf."key")`, off.filesUnder)})
 )${out(idColumn, off.records)})`;
 };
 

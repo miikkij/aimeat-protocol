@@ -23,6 +23,10 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-28 — The delete is operatorDeleteRecord (services/memory-bin/operator-delete.ts), which
+ *     DELETE /v1/memory/:key?owner= calls too; the answers are unchanged (security review portion 85, H-4).
+ *   2026-12-28 — The one-record read asks memoryForStaff (services/handover/staff-read.ts), which the content
+ *     review of a report asks too; the answers are unchanged (security review portion 85, A-2).
  *   2026-12-27 — A delete of somebody's record takes a reason and is kept as a decision, which a restore withdraws (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice, or a number that is none, answers 400 with its name
  *     (security review, decision U3-9).
@@ -62,13 +66,14 @@ import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { resolveIdentity, ownerGhiiOf } from '../../utils/gaii.js';
-import { deleteMemoryRecord, restoreMemoryRecord } from '../../services/memory-bin/bin.js';
-import { actDone, actGate, liftDecision, type ActTarget } from '../../services/moderation/decision.js';
-import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
+import { restoreMemoryRecord } from '../../services/memory-bin/bin.js';
+import { operatorDeleteRecord } from '../../services/memory-bin/operator-delete.js';
+import { liftDecision } from '../../services/moderation/decision.js';
+import { presentMemories } from '../../services/classification/present-memory.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { recordOperatorAccess, type OperatorAccess } from '../../services/operator-record/access-audit.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
-import { isTopicRecord } from '../../services/handover/contract.js';
+import { memoryForStaff, othersTopic } from '../../services/handover/staff-read.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { noteOperatorSpaceRead } from '../../services/app-space/audit.js';
 
@@ -175,7 +180,7 @@ export function adminMemoryRouter(
         const scoreOf = new Map(found.map(h => [`${h.record.ownerGaii}\u0000${h.record.key}`, h.score]));
         // Another person's handover topic is theirs alone until they hand it over: the search shows no excerpt of one.
         const mine = resolveIdentity(req.auth!, config.nodeId);
-        const searchable = found.filter(h => h.record.ownerGaii === mine || !isTopicRecord(h.record.key, h.record.value));
+        const searchable = found.filter(h => !othersTopic(mine, h.record));
         const hits = (await presentMemories(readerFor({ storage, config }, req.auth), searchable.map(h => h.record)))
             .map(record => ({ record, score: scoreOf.get(`${record.ownerGaii}\u0000${record.key}`) ?? 0 }));
 
@@ -313,15 +318,14 @@ export function adminMemoryRouter(
         const ownerGaii = req.params.owner as string;
         const key = req.params.key as string;
 
-        // The one presentation of a memory value (classification reader + credential mask, TARGET-082).
+        // The one presentation of a memory value to an operator or a moderator (services/handover/staff-read.ts):
+        // another person's handover topic is not opened, and the operator reads the counts on GET /v1/admin/handover.
         const stored = await storage.getMemory(ownerGaii, key);
-        // Another person's handover topic (services/handover/): its draft is theirs alone until they
-        // hand it over, so this read does not open it. The operator reads the counts on GET /v1/admin/handover.
-        if (stored && stored.ownerGaii !== resolveIdentity(req.auth!, config.nodeId) && isTopicRecord(stored.key, stored.value)) {
+        const rec = stored ? await memoryForStaff({ storage, config }, req.auth!, stored) : null;
+        if (rec === 'topic') {
             res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This is a person\'s handover topic. It is theirs alone until they give it to a team; an operator sees how many topics wait, on GET /v1/admin/handover, and never the topic itself.'));
             return;
         }
-        const rec = stored ? await presentMemory(readerFor({ storage, config }, req.auth), stored) : null;
         if (!rec) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key not found: ${ownerGaii}/${key}`));
             return;
@@ -382,13 +386,7 @@ export function adminMemoryRouter(
         // On a node where a moderator's act is a decision (moderation.binding_decisions), it needs a reason,
         // and it is kept with the reports: the owner is told, and does not restore the record.
         const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
-        const record: ActTarget = { type: 'memory', id: `${ownerGaii}::${req.params.key as string}`, owner: ownerGaii };
-        const held = await actGate({ storage, config }, req.auth!, record, 'delete', reason);
-        if (held) {
-            res.status(held.status).json(error(config.nodeId, held.code, held.message));
-            return;
-        }
-        const out = await deleteMemoryRecord({ storage, config }, {
+        const out = await operatorDeleteRecord({ storage, config }, req.auth!, {
             caller: resolveIdentity(req.auth!, config.nodeId),
             ownerName: req.auth!.owner,
             key: req.params.key as string,
@@ -398,13 +396,11 @@ export function adminMemoryRouter(
             // operator is above, and this door never claimed it was. rolesWithOperator() puts
             // 'operator' in the list for the operator's agent too, as requireOperator admitted it.
             roles: await rolesWithOperator(storage, req.auth),
-        });
+        }, reason);
         if (!out.ok) {
             res.status(out.status ?? 404).json(error(config.nodeId, out.code, out.message));
             return;
         }
-        await trail(req, { ownerOf: out.ownerGaii, action: 'delete', key: out.key });
-        await actDone({ storage, config }, req.auth!, { ...record, id: `${out.ownerGaii}::${out.key}` }, 'delete', reason);
         res.json(success(config.nodeId, {
             deleted: true,
             owner_gaii: out.ownerGaii,

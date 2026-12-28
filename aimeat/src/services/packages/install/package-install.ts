@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-28 — A part a moderator decided against stays switched off: its schedules and @activate jobs do
+ *     not run, and the answer's warnings name the decision (security review portion 85, H-1).
  *   2026-12-27 — A skill the package holds is published as the session that installs it, for the room
  *     its account has (services/quota/room.ts).
  *   2026-12-26 — A package the caller may not know of answers as a missing one, its version in the
@@ -692,6 +694,8 @@ export async function installPackage(
             if (result.awaitingOperator) {
                 awaitingOperator.push({ component: comp.id, ...result.awaitingOperator });
                 warnings.push(`The extension ${registeredAs} is installed switched off: on this node only the operator's account installs add-on code, so it waits for an operator to allow it.`);
+            } else if (result.heldByDecision) {
+                warnings.push(result.heldByDecision);
             } else if (comp.type === 'extension' && scheduler) {
                 toActivate.push(registeredAs);
             }

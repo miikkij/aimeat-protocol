@@ -10,6 +10,7 @@
  *   - flagsRouter(config, storage): POST /v1/flags plus flag listing/review routes
  *
  * @version-history
+ *   2026-12-28 — The summary finds the reports on an extension or a cortex by any of its names (security review portion 85, H-2).
  *   2026-12-27 — The summary's `hidden` follows the rule the board hide enforces: a moderator's decision, or the count of reporters (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-11-19 — GET /v1/flags and PUT /v1/flags/:id run services/moderation/review.ts
@@ -34,7 +35,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { requireModerator } from '../auth/operator-gate.js';
-import { resolveTargetId } from '../services/moderation/target.js';
+import { targetNamed } from '../services/moderation/component-target.js';
 import { tellStaffOfReport } from '../services/moderation/tell-staff.js';
 import { listFlagsForReview, reviewFlag, pageOf } from '../services/moderation/review.js';
 import { success, error } from '../middleware/envelope.js';
@@ -91,7 +92,7 @@ export function flagsRouter(config: AimeatConfig, storage: Storage): Router {
         }
 
         // Reports are stored by one form of the id (services/moderation/target.ts); an older one by the form it came in.
-        const oneForm = await resolveTargetId(storage, targetType, targetId, config);
+        const { id: oneForm } = await targetNamed(storage, targetType, targetId, config, { name: null });
         const storedAs = oneForm !== targetId && await storage.getFlagSummary(targetType, oneForm) ? oneForm : targetId;
         const summary = await storage.getFlagSummary(targetType, storedAs);
 
