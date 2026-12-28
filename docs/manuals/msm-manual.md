@@ -79,7 +79,7 @@ What happens next on a node:
 | POST | `/v1/msm` | The role in `AIMEAT_MSM_INSTALL_ROLE` (default `owner`) | Parses, validates and stores a manifest. Body: raw YAML with `Content-Type: text/yaml`, or JSON `{ "yaml": "<the YAML>" }`. Answers 201, 400 `PARSE_ERROR` or `VALIDATION_ERROR` naming every problem, or 409 `MSM_NAME_TAKEN` when `service.name` is already registered |
 | GET | `/v1/msm` | Anyone | Every registered manifest. `?category=` filters |
 | GET | `/v1/msm/{name}` | Anyone | One manifest. The names of the environment variables in `auth` are taken out of this public answer |
-| DELETE | `/v1/msm/{name}` | The owner who registered it | Removes it (403 for anyone else) |
+| DELETE | `/v1/msm/{name}` | The owner who registered it, or the operator | Removes it (403 for anyone else) |
 | GET | `/v1/msm/templates` | Anyone | The ten shipped examples: type, name, description, category |
 | GET | `/v1/msm/templates/{type}` | Anyone | One example as raw YAML, to start from |
 | GET | `/v1/admin/msm` | The operator | The operator's view, arranged by the hosts the manifests call and their action ids |

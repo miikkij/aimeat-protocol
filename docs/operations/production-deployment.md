@@ -185,7 +185,7 @@ outbound DNS queries for these checks, through the resolver the machine is set u
   (60 seconds is a common default), so a request never goes out on a connection the node is closing.
 - **Body size.** The node takes JSON up to `AIMEAT_JSON_BODY_LIMIT_MB`, and up to
   `AIMEAT_JSON_BODY_LIMIT_LARGE_MB` under `/v1/apps`, `/v1/extensions`, `/v1/cortex`, `/v1/storage`,
-  `/v1/memory/files` and `/v1/mcp`. Uploads through a presigned address (`/v1/upload/`) are raw and
+  `/v1/memory/files`, `/v1/mcp`, `/v1/secret-shares`, `/v1/ai/image` and `/v1/ai/transcribe`. Uploads through a presigned address (`/v1/upload/`) are raw and
   capped per file by `AIMEAT_STORAGE_MAX_FILE_SIZE_MB`. Set the proxy's limit (`client_max_body_size`)
   at least as high as the largest of these, or the proxy refuses before the node can answer with its
   own `413 QUOTA_EXCEEDED`.

@@ -8,7 +8,7 @@ every step below starts with a backup of the database, `.env` and the node key f
 
 | Key | Setting | What it protects | Can it be replaced today |
 |---|---|---|---|
-| Data key | `AIMEAT_ENCRYPTION_KEY`, and `AIMEAT_TOTP_ENCRYPTION_KEY` on a node set up by `aimeat init`; `AIMEAT_ENCRYPTION_KEY_1` and `AIMEAT_ENCRYPTION_KEY_CURRENT` during a replacement | Every stored secret: AI provider keys, the secrets vault, the content of secret shares (open and sealed), extension and MCP server secrets, connected accounts, payment provider secrets, file store credentials, two-step sign-in secrets, secret Config settings, the node key's database copy when no passphrase is set, mail waiting to be sent, a first sign-in's password waiting for a verified address, app watermarks, agent webhook secrets, and the tokens and credentials of agents' delivery targets | Yes, with a second key and the re-encrypt job ("Replacing the data key" below). Also adding `AIMEAT_ENCRYPTION_KEY` to a node that ran on the TOTP key |
+| Data key | `AIMEAT_ENCRYPTION_KEY`, and `AIMEAT_TOTP_ENCRYPTION_KEY` on a node set up by `aimeat init`; `AIMEAT_ENCRYPTION_KEY_1` and `AIMEAT_ENCRYPTION_KEY_CURRENT` during a replacement | Every stored secret: AI provider keys, the secrets vault, the content of secret shares (open and sealed), extension and MCP server secrets, connected accounts, payment provider secrets, a company's SMTP password and e-invoice key, file store credentials, the secrets of the security event targets, two-step sign-in secrets, secret Config settings, the node key's database copy when no passphrase is set, mail waiting to be sent, a first sign-in's password waiting for a verified address, app watermarks, agent webhook secrets, and the tokens and credentials of agents' delivery targets | Yes, with a second key and the re-encrypt job ("Replacing the data key" below). Also adding `AIMEAT_ENCRYPTION_KEY` to a node that ran on the TOTP key |
 | Key passphrase | `AIMEAT_KEY_PASSPHRASE` | The node key file, and the node key's copy in the database | No procedure. Keep it as it is |
 | Node key | `AIMEAT_NODE_KEY_PATH` (Ed25519) | The node's federation identity, and, through the keys derived from it, every token the node issues and the ML-DSA-65 signature on its requests to peers | No. A new node key is a new identity for every peer and ends every issued token |
 
@@ -119,17 +119,20 @@ therefore gives a new ML-DSA-65 key too, and there is nothing else to back up or
 Every token the node issues and checks itself is signed with a key of its own kind
 (`aimeat/src/auth/node-signer.ts`): a session, a download address, an upload address, a share link, a
 draft preview, a frame grant, an operator confirmation, an outside party's token, a page frame, a
-Design Book preview, an app grant, an app screenshot grant, a page grant and a pending sign-up. Each
-key is derived from the node key with HKDF-SHA256, with the kind's name as the label, and the token's
-header names it (`kid`, for example `session.Ab3dE9xY`). A token of one kind does not verify as
-another kind, whatever its claims say.
+Design Book preview, an app grant, an app screenshot grant, a page grant, a pending sign-up, a mandate
+presentation and the address of a file in a shared folder. Each key is derived from the node key with
+HKDF-SHA512, with the kind's name as the label, and signs with HMAC-SHA-512. The token's header names
+the key (`kid`, for example `session.h.Ab3dE9xY`). A token of one kind does not verify as another kind,
+whatever its claims say.
 
 Every process of a node derives the same keys from the same node key, so a token signed by one process
-verifies on another. A token issued before 2026-11-04 has no `kid` and was signed with the node key
-itself; the node verifies it with the node key until it expires, as before.
+verifies on another. Two older kinds still verify until they expire: a token issued between 2026-11-04
+and 2026-12-03, signed with an Ed25519 key of its kind (`session.Ab3dE9xY`), and a token issued before
+2026-11-04, which has no `kid` and was signed with the node key itself. From 2027-02-03 the node refuses
+every token without a `kid`.
 
-The other direction does not hold: a release from before 2026-11-04 verifies tokens with the node key
-only, so it refuses every token a newer release issued. Update every process of a node together, as
+The other direction does not hold: a release from before 2026-12-03 does not know the HMAC keys, so it
+refuses every token a newer release issued. Update every process of a node together, as
 [Upgrading](upgrading.md) describes. After going back to such a release, people sign in again and
 agents connect again; nothing stored is lost.
 

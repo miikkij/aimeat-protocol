@@ -206,8 +206,9 @@ policy requires a lockout. More detail is on [04 Identity and access](it-adoptio
   `on`, and, for an invitation sent to an email address, with the code mailed there whatever the
   password setting says (section 1). Members who should
   not be giving out accounts are an organism-role question, not a sign-in question.
-- **The sign-in modal.** It still shows the registration form under every mode; the endpoint behind it
-  answers 403. The modes have always behaved this way, and the SPA does not read the mode yet.
+- **The sign-in modal.** It does not read the registration mode: it shows the registration form
+  under every mode, and the endpoint behind the form answers 403. The form is gone only when password
+  sign-in is `operators` or `off` (section 5a).
 - **Removing a tenant from the list locks out its people.** The `tid` check runs on every sign-in,
   not only the first, so people from a removed tenant can no longer get in. Their accounts, memory
   and workspace access all remain. Removing an organisation is therefore reversible, and it is not

@@ -81,8 +81,8 @@ work around it.
   `aimeat/security/`, an `ALLOWED` map in a gate script, a ceiling in
   `aimeat/scripts/check-instructions.ts`, a skipped or weakened test. Re-seeding a ratchet forgives
   its whole backlog, and that is Jouni's decision.
-- A hook refuses for a reason your change cannot fix (the private-terms list missing, a red CI on
-  `main`): stop and report the hook's message.
+- A hook refuses for a reason your change cannot fix (the private-terms list missing): stop and
+  report the hook's message.
 - An E2E suite red in an area you did not touch: confirm it is red on `main`, name it, leave it.
 - Two rules conflict, or one reads two ways: stop and ask.
 

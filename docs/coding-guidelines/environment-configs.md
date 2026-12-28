@@ -99,7 +99,8 @@ sealed path. Unknown paths refuse startup.
 
 A host that injects a secret the operator must not read seals that secret, and the seal
 then covers where the secret is sent: `email.smtp_user` or `email.smtp_pass` seals the
-SMTP server rows, `eudiw.ftn_client_secret` seals `eudiw.ftn_provider_url`, and
+SMTP server rows, `email.entra_client_secret` or `email.entra_certificate_path` seals the tenant,
+the client id and the mailbox, `eudiw.ftn_client_secret` seals `eudiw.ftn_provider_url`, and
 `auth.casdoor_client_secret` seals `auth.casdoor_endpoint`. A file store key seals the
 address and the bucket or container it signs for, and `support.upstream_invite` seals
 `support.upstream_url` (`SECRET_DESTINATIONS` in `services/config/sealing.ts`). Sealing

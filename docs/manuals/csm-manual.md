@@ -289,7 +289,7 @@ Top-level metadata about the community service.
 | `description` | string | yes | One-line summary of what this service does. |
 | `version` | string | no | Version of this service definition. Defaults to `"1.0"`. |
 | `author` | string | no | Who wrote the definition. |
-| `semantic` | object | no | What the data means, as a JSON-LD `@context` and `@type`. Every prefix it uses must resolve; see the [CSM spec](../csm-spec.md), section 10. |
+| `semantic` | object | no | What the data means, as a JSON-LD `@context` and `@type`. Every prefix it uses must resolve; see the [CSM spec](../csm-spec.md), section 11. |
 | `locale` | string | no | Primary language code (`"en"`, `"fi"`, `"sv"`, etc.). A note for whoever builds the service: the parser does not read it. |
 
 **Common service types:**
@@ -1041,7 +1041,7 @@ A CSM file is just a `.yaml` file. You can share it the same way you share any d
 
 - **Community libraries.** Collections of CSM files can be published and shared. An aimeat node operator might maintain a gallery of CSMs that community members can browse and activate with a single prompt to their AI assistant.
 
-**Registering on a node.** The owner registers a CSM with `POST /v1/csm` (raw YAML with `Content-Type: text/yaml`, or JSON `{ "yaml": "..." }`). A new CSM's name gets the owner's account name and a dot in front (for the account `alice`, `alice.` before the name) when it does not already carry them, and the answer gives the final name. The node compiles `data_schema` into a JSON Schema and locks it on the memory keys that start with `csm.<service name>`, so every record written there with `POST /v1/memory` is checked. `GET /v1/csm/templates` lists the built-in templates and `GET /v1/csm/templates/{type}` returns one as YAML to start from. An AI connected over MCP does the same with the tool `aimeat_csm` (actions `list`, `get`, `versions`, `templates`, `from_sample`, `create`, `update`, `set_visibility` and `delete`; `services/csm/csm-service.ts`, `tool-catalog/definitions/csm.ts`).
+**Registering on a node.** The owner registers a CSM with `POST /v1/csm` (raw YAML with `Content-Type: text/yaml`, or JSON `{ "yaml": "..." }`). A new CSM's name gets the owner's account name and a dot in front (for the account `alice`, `alice.` before the name) when it does not already carry them, and the answer gives the final name. The node compiles `data_schema` into a JSON Schema and locks it on the memory keys that start with `csm.<service name>`, so every record written there with `POST /v1/memory` is checked. `GET /v1/csm/templates` lists the built-in templates and `GET /v1/csm/templates/{type}` returns one as YAML to start from. An AI connected over MCP does the same with the tool `aimeat_csm` (actions `list`, `get`, `versions`, `templates`, `from_sample`, `create`, `update`, `set_visibility` and `delete`, and `lock_get`, `lock_set` and `lock_remove` for a schema lock on a memory key; `services/csm/csm-service.ts`, `tool-catalog/definitions/csm.ts`).
 
 For details on operating a node, managing multiple services, and federation configuration, see the [Service Owner Manual](./service-owner-manual.md).
 

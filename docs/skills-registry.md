@@ -90,7 +90,9 @@ caller's own agents that hold its ref (a pinned ref keeps its `@version`).
 **Versions and visibility:** resolving a skill returns `versions`, the retained snapshots a
 pin can name. Visibility changes **without a republish**: `PATCH /v1/skills/{name}?scope=user`
 with `{ visibility }` (node scope for operators; `aimeat_skill_update` over MCP) — the version
-stays and no snapshot is written. Publishing is still the only way to change the text.
+stays and no snapshot is written. A narrower visibility closes the kept versions too, and a version
+published while the skill was private stays with the owner when the skill opens again
+(`aimeat/src/services/skill/version-levels.ts`). Publishing is still the only way to change the text.
 
 **Removing a skill:** `DELETE /v1/skills/{name}?scope=user` removes the skill, its files and its
 kept versions (`aimeat_skill_delete` over MCP; node scope for operators, and a workspace skill
@@ -145,7 +147,8 @@ the publish gate like any public skill, and the answer's `visibility_default` sa
 stored public. When the bound app's own setting opens it only to signed-in people, the new skill is
 `members`, and when it opens it to one organism, the new skill is `organism:<id>` (or `owner` when
 the publisher is not a member of that organism), so the guide reaches the same people as the app
-(since 2026-12-17); `visibility_default` says which. An explicit `visibility` wins, and a skill
+(since 2026-12-17). When only its owner may open the app, or the app is unlisted and opens with an
+access code, the new skill is `owner`. `visibility_default` says which. An explicit `visibility` wins, and a skill
 already in the registry keeps its level.
 
 **Owner shortcut:** the app's page in the app catalog (`/v1/appcat`) has the section **Skills for

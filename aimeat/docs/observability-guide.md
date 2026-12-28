@@ -13,6 +13,8 @@ Operator guide for monitoring a node: the JSON statistics, the Prometheus metric
 
 Set these in your `.env` file or via environment variables. The `aimeat init` wizard prompts for metrics settings when using the `public` or `custom` use case.
 
+On a node whose `AIMEAT_NODE_MODE` is `consumer`, `AIMEAT_STATS_ACCESS` and `AIMEAT_METRICS_ACCESS` default to `operator` (`src/config/node-mode.ts`).
+
 ## Stats endpoint: `GET /v1/stats`
 
 Returns a JSON snapshot of node health and activity:
@@ -33,7 +35,11 @@ Response fields:
 - Offline message queue: `mailbox.*` (items, bytes, delivery, expiration)
 - Security events: `auth_failures_total`, `rate_limit_hits_total`, `scope_denials_total`
 - Registered entity counts: `active_owners`, `active_agents`
-- Per-day counter breakdown over the last 30 days: `daily_history`
+- Per-day counter breakdown: `daily` for the last 30 days, `daily_history` for the last 90
+
+With both `from` and `to` in the query, the counters are summed over that period. Callers other than the operator get the figures counted from storage (owners, agents) from one shared read a minute.
+
+The operator's own AI reads the same figures with the MCP tool `aimeat_admin_statistics`.
 
 ## Metrics endpoint: `GET /v1/metrics`
 
@@ -71,7 +77,7 @@ The node's own metrics, as registered in `src/services/telemetry/prometheus.ts` 
 | `aimeat_rate_limit_hits_total` | Counter | Rate limit triggers (label: tier) |
 | `aimeat_scope_denials_total` | Counter | Scope/permission denials |
 
-The endpoint also exposes the Node.js process metrics of `prom-client` (`collectDefaultMetrics`): `process_*` and `nodejs_*` (CPU, resident memory, heap, event-loop lag, garbage collection), without the `aimeat_` prefix.
+The endpoint also exposes the Node.js process metrics of `@prometheus-io/client` (`collectDefaultMetrics`): `process_*` and `nodejs_*` (CPU, resident memory, heap, event-loop lag, garbage collection), without the `aimeat_` prefix.
 
 Uptime, the number of owners and agents, memory reads and writes, consent operations and schema validations are not Prometheus metrics. They are in the JSON from `GET /v1/stats` (`uptime_seconds`, `active_owners`, `active_agents`, `memory_writes`, and the rest listed above).
 

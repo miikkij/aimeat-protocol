@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 4.9.0 (commit 143cbec59) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 84b85027b) on 2026-12-28. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -105,7 +105,7 @@ Other sources to collect from:
 | `GET /v1/health` | the node's state for a person or a monitor | answers 200 also when `status` is `degraded`: read `status` and `subsystems.storage.healthy` | [Production deployment](../operations/production-deployment.md#health-checks), `aimeat/src/routes/health.ts` |
 | `GET /v1/build` | which version and commit run, and since when | never cached | [Production deployment](../operations/production-deployment.md#health-checks) |
 | `GET /v1/metrics` | Prometheus text format: HTTP requests and duration, tunnels, mailbox, the counters aimeat_auth_failures_total, aimeat_rate_limit_hits_total and aimeat_scope_denials_total, Node.js process metrics | off by default | `aimeat/src/services/telemetry/prometheus.ts`, [observability guide](../../aimeat/docs/observability-guide.md) |
-| `GET /v1/stats` | JSON snapshot with daily history | `public` by default in code | [observability guide](../../aimeat/docs/observability-guide.md) |
+| `GET /v1/stats` | JSON snapshot with daily history | `public` by default in code; `operator` by default when `AIMEAT_NODE_MODE` is `consumer` | [observability guide](../../aimeat/docs/observability-guide.md) |
 
 ## What to alert on
 

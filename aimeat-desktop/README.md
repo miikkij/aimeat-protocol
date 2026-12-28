@@ -19,7 +19,9 @@ can do. Two things, in this order:
    Ollama is not installed) and stops both with the models they hold in memory. Desktop starts them only on that
    press. On macOS and Linux **No AI on this computer** switches the signed-in account's local providers off and
    keeps their settings. Starting, ready, stopping and failed are
-   separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
+   separate states. A saved port stays pending until restart. The server answers this
+   computer only, unless the person also allows other devices on the local network: then anyone on that network
+   can see what is public in it without signing in and make an account of their own. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 
 Above the tools on that first page is one field, **What do you need?** ([src/need.js](src/need.js)). The words open

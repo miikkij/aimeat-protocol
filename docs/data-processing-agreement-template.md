@@ -10,6 +10,8 @@
   your own jurisdiction review it before you sign anything. Where it is wrong for your deployment,
   your deployment wins.
 @version-history
+  v1.1.1 - 2026-12-28 - The agreement the node makes itself, the encryption of a whole-node backup,
+    and which account an operator's AI can erase.
   v1.1.0 - 2026-12-11 - Annex III read against node 4.6.0: the sign-in measures name what the
     operator can turn off and that the emailed sign-in link has no node-wide switch; backup and
     disk encryption, TLS and customer separation are the operator's to describe; app isolation
@@ -51,6 +53,10 @@ behalf at all.
 3. Delete what does not apply. A clause that describes something you do not do is worse than a
    missing one.
 4. Have it reviewed by a lawyer. This file is a starting point, and it is not legal advice.
+
+The node can also make the agreement itself: `POST /v1/compliance/agreements`, or your AI with
+`aimeat_compliance_agreement`, writes one on the European Commission's standard contractual clauses
+(Decision 2021/915) and fills the annexes from what the node knows. The advice in step 4 is the same.
 
 ---
 
@@ -262,7 +268,9 @@ confirmed an email address on the node can sign in with a link sent to it. {{Sta
 browsers for HTTPS only (`Strict-Transport-Security`) when its address is `https`. Passwords hashed
 with scrypt. Stored secrets, such as the credentials for connected accounts, sealed with AES-256-GCM
 under the Processor's data key (`AIMEAT_ENCRYPTION_KEY`). The node does not encrypt records and
-files itself; encryption of disks, the database and backups is the Processor's measure:
+files itself. A backup of the whole node that the node makes is encrypted with a password before it
+leaves the server; one kept in the node's backup folder is not. Encryption of disks, the database and
+other backups is the Processor's measure:
 {{describe how your disks, database and backups are encrypted, and who holds the keys}}.
 
 **Segregation.** One account cannot read another's data; this boundary has automated tests that block
@@ -291,8 +299,10 @@ computer the person approved for it (AIMEAT Desktop) for the export it asked for
 JSON document (`GET /v1/owners/{name}/export`) that lists files without their contents. A person
 erases their own account on the Data Wallet page (`DELETE /v1/owners/{name}`), signed in as themselves,
 and confirms it with their password, and with a two-step sign-in code when that is on; an account with
-no password signs in again first. No AI tool erases, and an AI can show beforehand what the erasure will do
-(`aimeat_account_delete`, and `aimeat_owner_erasure_plan` for the applications). The
+no password signs in again first. No AI tool erases the account of the person it works for; an AI can
+show beforehand what the erasure will do (`aimeat_account_delete`, and `aimeat_owner_erasure_plan` for
+the applications). An operator's AI can erase an account that is already deactivated
+(`aimeat_admin_owner_delete`). The
 operator can export and erase on request through the same routes. The erasure is immediate and has
 no undo. It hands on the person's applications: for each one the person chooses deletion, keeping by
 an operator account, or an offer to a named account; without a choice, an application others use

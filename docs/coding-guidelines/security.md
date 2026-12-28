@@ -8,7 +8,7 @@ Every fact on this page was read from the code. If the code and this page disagr
 
 **This page names settings, not their values.** For each one it says what the setting controls and which config field (`src/config.ts`, `src/config/`) reads it. To see a value:
 
-- The admin **Config** tab (`GET /v1/admin/config`, operator role) shows every setting in `CONFIG_FIELDS` (`src/services/config/schema.ts` and its `schema-*.ts` groups) with its value on this node and where that value came from. A setting nobody changed shows the source `default`, so the value shown is the shipped default. A secret (the data key, the key passphrase) shows only whether it is set. A setting marked immutable takes effect after a restart.
+- The admin **Config** tab (`GET /v1/admin/config`, operator role) shows every setting in `CONFIG_FIELDS` (`src/services/config/schema.ts` and its `internal/schema-*.ts` groups) with its value on this node and where that value came from. A setting nobody changed shows the source `default`, so the value shown is the shipped default. A secret (the data key, the key passphrase) shows only whether it is set. A setting marked immutable takes effect after a restart.
 - `aimeat config` prints a separate list (`src/utils/env-config/sections-*.ts`) with each value and its source, the same way. It covers most settings below, but not all of them.
 - `aimeat/.env.example` lists each variable with its shipped default, and [b-config.md](../b-config.md) explains the layers a value comes from.
 - Every node setting has a `CONFIG_FIELDS` row; `pnpm check:config-coverage` fails for an `AIMEAT_*` variable read under `src/` without one, unless `aimeat/security/config-coverage-exemptions.json` says why.
@@ -32,11 +32,11 @@ Every fact on this page was read from the code. If the code and this page disagr
 
 - **Owner keys are generated on the server.** `POST /v1/owners` (`src/routes/owners.ts`) and `POST /v1/ghii` (`src/routes/ghii/register-login.ts`) call `generateKeyPair()`, store the public key on the owner record and return the private key once in the response. The node keeps no copy of the private key. The owner key no longer signs anyone in (removed in 4.0.0), and the operator route that issued a new pair was removed on 2026-10-15.
 - **Owner-key sign-in was removed in 4.0.0.** `POST /v1/auth/token` with an owner name and a signature made with that key answers `410 OWNER_KEY_LOGIN_OFF` and points to `POST /v1/ghii/login`, whatever `AIMEAT_OWNER_KEY_LOGIN` says (`OWNER_KEY_LOGIN_REMOVED_IN` in `src/config/security.ts`). New code signs owners in with a password session, never with the account key.
-- The node's own key pair signs JWTs and federation messages. `AIMEAT_KEY_PASSPHRASE` encrypts the node key on disk. It is read in `src/auth/node-keys.ts` and is the `node.key_passphrase` row of the Config tab, which shows only that it is set (`keyPassphrase`).
+- The node's own key pair signs federation messages, and the keys that sign the node's own tokens are derived from it (`src/auth/node-signer.ts`). `AIMEAT_KEY_PASSPHRASE` encrypts the node key on disk. It is read in `src/auth/node-keys.ts` and is the `node.key_passphrase` row of the Config tab, which shows only that it is set (`keyPassphrase`).
 
 ### JWT Tokens
 
-- Library: `jose`, algorithm `EdDSA`, signed with the node's Ed25519 key.
+- Library: `jose`, algorithm `HS512`, signed with the session key that `src/auth/node-signer.ts` derives from the node's key. Every other token kind (upload, download, share) has a key of its own, so it does not verify as a session.
 - Functions in `src/auth/jwt.ts`:
 
   ```typescript
@@ -86,10 +86,11 @@ requireAnyScope('a:read', 'b:read')
 requireRoleOrScope('agent', 'x:write')
 requireLocalSession()                  // refuses a visitor from another node
 requireOperator(storage)               // from src/auth/operator-gate.ts
+requireModerator(storage)              // same file: an operator, or an account with the moderator role
 requireOwnerPrincipal()                // src/auth/account-security.ts: the human in person, no agent, app or ecosystem token
 ```
 
-The first real owner on a node gets the `operator` role (`POST /v1/owners` in `src/routes/owners.ts`, and `provisionOwner` in `src/services/owner/provisioning.ts`).
+The first real owner on a node gets the `operator` role (`POST /v1/owners` in `src/routes/owners.ts`, and `provisionOwner` in `src/services/owner/provisioning.ts`). A request that does not come from the node's own machine needs the one-time setup code from the start log for it (`src/services/node/setup-code.ts`).
 
 ---
 
@@ -206,7 +207,7 @@ Helpers in `public/js/utils.js`, for the cases Preact does not cover:
 
 ### Configuration
 
-Middleware: `rateLimit()` in `src/middleware/rate-limit.ts`. The bucket key is the caller's `sub` when the request is authenticated, otherwise the client IP (IPv6 grouped by /64). Each setting is the number of requests allowed per window, read in `src/config.ts` into `config.rateLimits`:
+Middleware: `rateLimit()` in `src/middleware/rate-limit.ts`. The bucket key is the caller's `sub` when the request is authenticated, otherwise the client IP (IPv6 grouped by /64). The signed-in requests of one address also share a limit of ten times one caller's (`ADDRESS_LIMIT_MULTIPLIER`), and an MCP tool call counts in the same limit as its REST path. Each setting is the number of requests allowed per window, read in `src/config.ts` into `config.rateLimits`:
 
 | Env var | What it limits | Window | Field |
 |---|---|---|---|

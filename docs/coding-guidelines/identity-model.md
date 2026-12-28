@@ -53,8 +53,9 @@ of the auth layer:
   `<owner>/<name>`, password the key), a party token from `POST /v1/parties/token` (`typ: 'party'`,
   prefix `aimeat_party_`, about 15 minutes) or, for a CSV download a share allows it on, `?key=`. Only
   `services/parties/verify.ts` reads them, and only on the endpoints in `PARTY_TOKEN_ROUTES`
-  (`services/parties/contract.ts`): the data package reads, OData, `/v1/pub/<owner>/datapkg/…` and
-  `/v1/parties/me*`. `optionalAuth` answers 401 for a party token anywhere else. Every request
+  (`services/parties/contract.ts`): among them the data package reads, OData, `/v1/pub/<owner>/datapkg/…`,
+  `/v1/parties/me*`, a repeat buy on Exchange, the knowledge catalogue and an app party's own endpoints.
+  That list is the source. `optionalAuth` answers 401 for a party token anywhere else. Every request
   re-reads the party (by uid for a token) and its share.
 - **L3, one `parties` record per owner**, service-owned (`utils/reserved-keys.ts`), with each key's
   SHA-256; a share is a consent bound to the party's uid, so a name made again inherits nothing.
@@ -147,7 +148,7 @@ in whose name an agent acts.
 - **Transactions:** Keyed to GHII identity (`owner@nodeId`)
 - **Wallet API:** Returns single GHII balance, no aggregation needed
 - **Per-agent spending limits:** `AgentRecord.dailySpendLimit` is used by schedule constraints when configured. It is not a universal limit on every debit path.
-- **Welcome bonus:** Granted to the GHII when the account is created, never when an agent is created. The new GHII record starts with `config.welcomeBonus` as its balance, and `creditWelcomeBonus()` in `src/services/owner/provisioning.ts` records the bonus transaction for `provisionOwner()` (OAuth, invitation, SCIM), `POST /v1/ghii` (`src/routes/ghii/register-login.ts`) and `POST /v1/ghii/register-web` (`src/routes/ghii/web-verify.ts`). `POST /v1/owners` (`src/routes/owners.ts`) still writes the same balance and transaction inline.
+- **Welcome bonus:** Granted to the GHII when the account is created, never when an agent is created. The new GHII record starts with `config.welcomeBonus` as its balance. `createAccountRows()` in `src/services/owner/provisioning.ts` writes the owner row, the GHII row and the bonus transaction (`creditWelcomeBonus()`) in one transaction, and every route that creates an account calls it. A member account of a person from another node gets no bonus (`noWelcomeBonus`, `src/services/federation-accounts/account.ts`).
 
 ## Ownership checks
 

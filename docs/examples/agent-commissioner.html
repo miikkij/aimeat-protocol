@@ -158,7 +158,7 @@
         var val = typeof d.value === 'string' ? d.value : JSON.stringify(d.value, null, 2);
         box.innerHTML = '<p class="muted">Deliverable — <code>' + esc(d.key) + '</code></p><pre>' + esc(val) + '</pre>';
       });
-    } else if (task.status === 'failed' || task.status === 'stalled') {
+    } else if (task.status === 'failed' || task.status === 'declined' || task.status === 'stalled') {
       if (stopWatch) { stopWatch(); stopWatch = null; }
       $('#status').innerHTML = '<span class="err">Task ' + esc(task.status) + '.</span>';
     }

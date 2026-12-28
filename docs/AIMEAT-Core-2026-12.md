@@ -19,7 +19,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with three additions: the optional Post-quantum profile (§13), since 2026-12-13 networks of nodes (§9.8), whose requirements apply only to a node that runs or joins a network, and since 2026-12-25 a SHOULD on whose records a schema lock governs (DATA-29). Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with additions, which §0.4 lists with their dates, the federation additions of §9.1, §9.5 and §9.7 among them. The main ones are the optional Post-quantum profile (§13), since 2026-12-13 networks of nodes (§9.8), whose requirements apply only to a node that runs or joins a network, and since 2026-12-25 a SHOULD on whose records a schema lock governs (DATA-29). Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
 
 ### 0.2 Three version numbers
 

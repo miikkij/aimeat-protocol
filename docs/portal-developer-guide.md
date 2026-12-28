@@ -13,8 +13,9 @@ verification skill before editing platform UI.
 
 ## A hosted application
 
-Read the target node's `GET /v1/prompts/build-app-atelier` first. It is the build
-specification for every app; its platform sections cover what only some apps need. The
+Read the target node's build specification first: `GET /v1/prompts/build-app-atelier-2` for a
+new app that keeps records, `GET /v1/prompts/build-app-atelier` for every other app. Their
+platform sections cover what only some apps need. The
 Classic app-building track (its shells and its class markup) was retired on 2026-11-19. Use `GET /v1/app-templates` or the node's
 app-building tools to select a supported starter (a genre, the Atelier shell or a use case).
 

@@ -36,9 +36,10 @@ left out and named in the answer (`held_back`, `not_accepted`), and the rest is 
 
 Two kinds of setting stand outside that order:
 
-- **Immutable fields** are read once at boot and never take a database override: `node.id`,
-  `node.port`, `node.type`, `storage.type`, `DATABASE_URL`, `sqlite_path`, `admin_password`,
-  `node.sealed_config_keys`. Change them in the environment or the file, then restart.
+- **Immutable fields** are read once at boot and never take a database override, among them `node.id`,
+  `node.port`, `node.type`, `node.mode`, `node.base_url`, `storage.type`, `DATABASE_URL`, `sqlite_path`,
+  `admin_password` and `node.sealed_config_keys`. `GET /v1/admin/config` marks each one. Change them in
+  the environment or the file, then restart.
 - **Sealed fields** are the paths whoever *runs* the node nominated as read-only, listed in
   `AIMEAT_SEALED_CONFIG_KEYS` (for example `quota.memory_mb,quota.storage_mb,rate_limits.global`).
   This is for a node one party operates on behalf of another: the operator still sees the value and
@@ -60,11 +61,12 @@ A number setting states a range (`quota.memory_mb` 1-10000). The range is one of
 `GET /v1/admin/config` says which in `rangeKind`; the Config tab shows the same word beside the field.
 
 - **`recommended`**: the node accepts and applies a number above the range. The range says what an
-  ordinary node needs, and a large installation sets what it needs. The quotas, the rate limits and
-  the "how many" settings are of this kind. The minimum is still enforced.
+  ordinary node needs, and a large installation sets what it needs. Most quotas, the rate limits, the
+  password sign-in limits and lockout, and most token lifetimes are of this kind. The minimum is still
+  enforced.
 - **`limit`** (shown as "allowed"): the node refuses a value outside the range. These are settings
   where a larger value cannot work or removes a protection: a port, a share between 0 and 1, the
-  sign-in defences, the token lifetimes, the daily AI spending caps.
+  growing sign-in delay, the two-step sign-in settings, the daily AI spending caps.
 
 A recommended range does not make a larger value free. A quota multiplies with the number of owners,
 and the size of one item (one memory value, one file, one app) is held by the request body limit and
@@ -92,7 +94,9 @@ aimeat validate                    # what is missing, wrong, or unsafe for a pub
 ```
 
 A push to Consul KV (`--format consul`, or `POST /v1/admin/consul/export`) leaves the secret settings
-out: the node's AI keys and the TURN values. Anyone who can read the KV store could read them there.
+out: the node's AI keys, the TURN values, the client secrets of the external sign-ins, the secret of
+the security export's webhook and the other rows `GET /v1/admin/config` shows only as `_configured`.
+Anyone who can read the KV store could read them there.
 Pass `--include-secrets`, or `{"include_secrets": true}` in the request body, to write them as well.
 The answer says how many it left out (`secrets_skipped`). A secret setting saved on the Config page
 is stored encrypted with `AIMEAT_ENCRYPTION_KEY` in this node's database.
@@ -125,6 +129,10 @@ That route needs persistent storage. On the in-memory backend it answers `403 RE
 tells you to use `.env` or an `aimeat.ini` from `aimeat init`, because a value saved into a database
 that disappears on restart is worse than no value.
 
+Most saved values take effect at once. Some are read only at start, such as the external sign-ins; a
+switch such as `extensions.enabled`, `cortex.enabled` or `portfolio.enabled` turns the feature off at
+once and on at the next start. The answer marks such a change with `applies: "restart"`.
+
 ### The field groups
 
 The dot path's first segment is the group. The configuration schema lists the current fields.
@@ -135,12 +143,12 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `security` | Login and registration rate limits, password lockout, the login tarpit, body size limits, the auth log |
 | `ai` | The node's own model key, per-person free allowance, and the default model per role |
 | `operator` | Who runs this node, as a GDPR data controller. Required, or `/v1/privacy` answers 503 |
-| `quota` | Per-owner ceilings: memory MB and keys, storage MB, file and app size, workspace rows |
+| `quota` | Ceilings: memory MB and keys, storage MB, file and app size, workspace rows, structure locks. A person and each of their agents have a quota of their own, unless `quota.per_account` (off by default) makes them share one |
 | `rate_limits` | Requests per second per endpoint family, multiplied by who is asking: operator 10x, owner 2x, agent 1x, anonymous 0.5x |
 | `seo` | Titles, descriptions, og-image, indexing posture |
 | `morsel_policy` | Welcome bonus, daily allowance and its cap, burn rate, pacing toll, operator mint ceiling, the pacing pack an operator sells for money |
 | `federation` | Peering policy, relay hops, heartbeats, depeering grace, Web Bot Auth signing |
-| `connections` | Outbound accounts (Google, Microsoft) an owner can attach |
+| `connections` | Outbound accounts (Google, Microsoft, LinkedIn, X, Facebook, Instagram, Reddit) an owner can attach |
 | `email` | SMTP and whether address confirmation is required |
 | `eudiw` | Wallet verification settings; off by default, not yet tested with a production wallet |
 | `realtime` | P2P rooms: how many, how big, how long idle |
@@ -160,9 +168,12 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `agent` | System principles, per-task token ceiling, mandatory logging |
 | `consent`, `cortex`, `portfolio`, `cookies`, `cross_federation` | Consent retention; cortex install limits; portfolio size; cookie banner; genesis peers |
 | `features`, `stats`, `metrics`, `scopes`, `sso`, `tasks` | Feature switches, who may read stats and metrics, default and maximum agent scopes, organisation sign-in, task auto-archive |
-| `storage`, `boards`, `apps`, `cors`, `mcp`, `moderation`, `registration`, `setup`, `msm`, `indexing`, `echat`, `proactive`, `account_events` | Settings for backend type, public boards per owner, app SEO mode, allowed origins, MCP session idle, auto-hide threshold, registration mode, setup IP allowlist, MSM install role, IndexNow key, anonymous encrypted chat, proactive guidance, the account-event window |
-| `agents` | Rules for every agent on the node: approval of an agent its own owner connects, approved clients, mandates and their longest validity, the outside services every person gets an agent of, stopping every agent at once, the loosest AI autonomy level, and the acts every agent asks a person before |
+| `storage`, `boards`, `apps`, `cors`, `mcp`, `moderation`, `registration`, `setup`, `msm`, `indexing`, `echat`, `proactive`, `account_events` | Settings for backend type, public boards per owner, app SEO mode, allowed origins, MCP session idle, when reports hide content and whether a moderator's decision needs a reason, registration mode and protected account names, setup IP allowlist, MSM install role, IndexNow key, anonymous encrypted chat, proactive guidance, the account-event window |
+| `agents` | Rules for every agent on the node: approval of an agent its own owner connects, how many one account may have, approved clients, mandates and their longest validity, the outside services every person gets an agent of, stopping every agent at once, the loosest AI autonomy level, and the acts every agent asks a person before |
 | `visibility` | Counting of AI and visitor traffic, owners' own analytics tags, the merchant feed, on-page behaviour, the answer test, who may read content without signing in, receivers, the publish gate, opening an app to the internet, and the visibility a new memory, file, board, organism, share, data package or agent gets |
+| `messages` | How many people one account may write to before they accept it, a lower number for a new account, and whether one message waits until it is accepted; no limit by default |
+| `usage_watch` | The usage watch: `off` (the default), `shadow` or `live`, how long a finding is kept, known automation, rules, and which steps it takes by itself |
+| `support`, `reuse` | Where the Support form and `support@operators` go; which open data catalogues a search for material also asks |
 | `app_domains` | Who may give an app a domain of its own, how many per app and per owner, and the addresses an owner points that domain at |
 | `compliance`, `classification` | Which AI models get regulated data, the balancing test of an app, the anti-money-laundering mode, customer due diligence (sanctions lists, which AI models may read it); whether classification is on and the highest classification a new agent may read |
 | `content_class`, `content_risk` | What the node reads from files and media, with its tools and its time and memory limits; marks on text that tries to steer an AI, and when content is checked for them |
@@ -174,9 +185,9 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `dataspace` | Offering data packages to data spaces over the Eclipse Dataspace Protocol: on or off, how a participant proves who it is, trusted issuers and the check of revoked credentials at their issuer, callback origins, the node's participant id |
 | `companies`, `csm`, `geo`, `passkey`, `schedules`, `themes`, `usage` | Company registry lookup; who may read a new data description (CSM); place headers from the reverse proxy; passkey sign-in; schedules per owner and their shortest interval; which themes people may choose and the default; how long usage rows stay in the hot tables and how they are rolled up |
 
-Three settings are secrets or file paths rather than policy, and the running server does not take
-them through `PUT /v1/admin/config`: `storage.database_url`, `storage.sqlite_path` and
-`setup.admin_password`.
+Some immutable settings are secrets or file paths rather than policy, for example
+`storage.database_url`, `storage.sqlite_path`, `setup.admin_password`, `email.smtp_pass` and the client
+secrets of `connections`. The running server does not take them through `PUT /v1/admin/config`.
 
 ### The settings most operators change
 

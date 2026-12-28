@@ -13,7 +13,7 @@ purpose and maintenance status. [Maintenance](maintenance.md) explains the check
 | Find an API operation | [API reference](a-endpoints.md), [OpenAPI](../openapi.yaml) |
 | Connect an agent | [Agent guide](building-an-aimeat-compatible-agent.md), [client connection paths](c-platform-notes.md) |
 | Connect an external application | [Ecosystem guide](building-an-aimeat-compatible-ecosystem-app.md) |
-| Build a hosted app | The target node's `/v1/prompts/build-app-atelier`, the one build specification, then [app development](portal-developer-guide.md) |
+| Build a hosted app | The target node's `/v1/prompts/build-app-atelier-2` for a new app that keeps records, or `/v1/prompts/build-app-atelier` for every other app, then [app development](portal-developer-guide.md) |
 | Configure a node | [Configuration](b-config.md), [environment examples](coding-guidelines/environment-configs.md) |
 | Develop the platform | [Development guides](coding-guidelines/README.md), [CLAUDE.md](../CLAUDE.md), [frontend guide](frontend-development-guide.md), [installed web app and push notifications](aimeat-pwa-guide.md) |
 | Approve and run a node in an organisation | [IT adoption package](it-adoption/README.md): the go-live checklist, shared responsibility, identity, data, AI models, security, hardening, compliance mapping, known limitations, and templates for the organisation's own records |
@@ -35,7 +35,7 @@ purpose and maintenance status. [Maintenance](maintenance.md) explains the check
 - **Plans and decisions for ongoing work:** Lifecycle Central. Build notes belong in the node's development-note workspaces.
 
 The protocol edition (Core 2026-12, named by its date), the API path version (`v1`) and the node package version are separate version lines.
-Read [package.json](../aimeat/package.json) and [CHANGELOG.md](../CHANGELOG.md) for the implementation version.
+[package.json](../aimeat/package.json) has the implementation version, and `/v1/changelog` on any node says what each release changed ([CHANGELOG.md](../CHANGELOG.md) ends at 3.15.0).
 
 ## Two folders, different purposes
 

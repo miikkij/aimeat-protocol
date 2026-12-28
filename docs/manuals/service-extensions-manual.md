@@ -82,6 +82,8 @@ Every extension is an `extension.yaml` manifest plus its scripts. Before install
 | `network.hosts` | The only hosts `ctx.fetch` may reach. Without it, any public host. |
 | `network.host_fields` | Hosts the installer supplies per install (a customer's own server). |
 | `workspace` | `{ read, write }`: the extension acts on the caller's organism workspace as the caller. |
+| `person_data` | What the extension keeps about the person who uses it, in that person's own memory, and which of their records and files it reads. Each person allows it for themselves before anything is read or stored. |
+| `uses_secrets` | Which secrets from the caller's own vault the scripts send, to which hosts, and why. |
 | `config` with `type: secret` | A credential you set after installing; encrypted at rest, never returned in plain text. |
 | `schedules` | Jobs the node runs on a schedule once the extension is active. `cron: "@activate"` runs at every activation. |
 | `actions[].tollMorsels` | The pacing amount in morsels per call, which the node charges the caller (capped by `AIMEAT_EXT_MAX_DEBIT`, default 100). Part burns and the rest is credited to the installer. |
@@ -175,7 +177,7 @@ account anyone signs in as, so only an operator can manage one.
 
 ### living-hooks
 
-The one builtin today: the two endpoints a living document uses to call outside services.
+The two endpoints a living document uses to call outside services.
 
 - `POST /v1/ext/living-hooks/send` — `{ url, method?, headers?, body }` → `{ ok, status, ms }`.
   Sends the whole state of a document to an address its owner allowed. Needs `memory:write`.
@@ -217,6 +219,12 @@ anything beginning `X-Living-`.
 `secrets` is node-level, because extension config is: there is no per-owner config for a plain
 extension, so on a shared node the operator sets what everyone's documents may use. `allow_hosts`
 is per owner because it is stored in the owner's own record, and a list of hostnames is not a secret.
+
+### vocab-finto
+
+Looks up concepts in Finto, the National Library of Finland's vocabulary service (YSO and its other
+vocabularies), with the actions `search`, `concept` and `scheme`. It calls that one service only, and
+has no settings and no key.
 
 ### The four bundled examples
 
@@ -270,6 +278,10 @@ The `scripts` object keys must match the `script` fields in the manifest's actio
 MCP the same is `aimeat_extension_install` (inline, or omit `manifest` and `scripts` to get an
 `upload_url` for a ZIP).
 
+A name another account already holds is not refused: the extension is installed as
+`<account>/<name>`. With `AIMEAT_EXT_COMPONENT_NAMES=own` only the operator gets plain names, and
+everyone else's install is stored under their own.
+
 ### Activating
 
 An uploaded extension is inactive. Activate it to make its actions callable; this also registers its
@@ -322,7 +334,8 @@ Authorization: Bearer <token>
 ```
 
 Uninstalling removes the extension, its scheduled jobs, its `ext:{name}` namespace and every
-instance's namespace. Export what you want to keep first.
+instance's namespace. Export what you want to keep first. What the extension kept in people's own
+memory (`person_data`) stays there until each person deletes it.
 
 ### Resource Limits
 

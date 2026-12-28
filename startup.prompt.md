@@ -186,7 +186,9 @@ to the person; never write it into the repository.** Check the node:
 
 A node with no owner shows its **setup page, `/v1/setup/wizard`**, for every page address, so
 opening `http://localhost:40050/` lands there. The person creates `<OWNER>` on it, and that first
-owner becomes the node's **operator**. `POST /v1/setup/init` refuses with `ALREADY_CONFIGURED`
+owner becomes the node's **operator**. When the page is opened from another machine, the node runs in
+a container, or its base URL is not a localhost address, the page asks for the one-time **setup
+code**: the start log prints it on the line that begins `Setup code:`. `POST /v1/setup/init` refuses with `ALREADY_CONFIGURED`
 (403) once any owner exists, so the page provisions the first owner and nothing else; it is not a
 recovery route. `GET /v1/setup/status` says whether setup is still needed.
 
@@ -264,8 +266,9 @@ AIMEAT; the connected AI reads `aimeat_handbook_get` and answers for this node.
   the node, readable from every connected tool. Organisms and workspaces share knowledge with other
   people and their agents, on the person's consent.
 - **Build apps.** Describe an app to the connected AI. It reads the node's instructions
-  (`<NODE_URL>/v1/prompts/build-app-atelier`, the one build guide), builds one HTML file and publishes it with
-  `aimeat_app_publish`, on an address of its own. Apps use the node's served libraries for sign-in,
+  (`<NODE_URL>/v1/prompts/build-app-atelier-2` for a new app that keeps records,
+  `<NODE_URL>/v1/prompts/build-app-atelier` for every other app), builds one HTML file and publishes it
+  with `aimeat_app_publish`, on an address of its own. Apps use the node's served libraries for sign-in,
   memory, storage, live updates and AI on the person's own key.
 - **Hand work to agents.** Tasks, schedules and workflows run under the person's name, with the
   permissions they approved.

@@ -95,7 +95,8 @@ responsive uses silenceMs 450, minChars 12, maxChars 1200, maxWaitMs 180, buffer
 patient uses silenceMs 1200, minChars 50, maxChars 2000, maxWaitMs 700, bufferMs 150.
 These are starting values, not latency guarantees. Shorter segments start sooner but can sound less
 continuous and create more TTS requests. maxPendingSegments applies backpressure to model reads;
-maxBufferedMs bounds scheduled audio. There are no automatic paid retries or silent provider fallbacks.
+maxBufferedMs bounds scheduled audio. The library never repeats a paid call and never changes the
+provider itself; the owner's provider order on the node decides that, as the first section says.
 
 Version 1.1 uses AudioWorklet for microphone capture, including VAD. It requires a secure browser
 context and permission to load a blob module, which the hosted-app CSP allows. No deprecated
@@ -151,7 +152,9 @@ under another owner included, is 403 `APP_ID_MISMATCH`, and the details give bot
 
 `POST /v1/ai/stream` accepts app_id, messages, optional model, temperature, top_p, max_tokens and
 reasoning. `POST /v1/ai/speak` accepts app_id, input (1..4000 characters), model, voice,
-response_format (pcm/mp3), speed and instructions. Both require ai:use and return newline-delimited
+response_format (pcm/mp3), speed and instructions. Both also take role, provider and fallback, and an
+app the owner left off the list of apps that may use their AI is refused with `APP_NOT_ALLOWED`. Both
+require ai:use and return newline-delimited
 JSON: start, text/audio, done. After headers, failures are error frames; a stream without done is
 not a successful turn. Audio frames contain base64 bytes. Abort the HTTP request to cancel.
 
@@ -184,9 +187,11 @@ artifact is no longer needed. Files persist until deleted. No automatic public s
 REST callers select these JSON-envelope results with `?json=1` on the same stream/speak routes.
 Without that query the browser's incremental NDJSON transport is unchanged.
 
-The shared usage counter serializes updates within one node process. It does not reserve the cost of
-all concurrent in-flight requests across replicas; this is the existing daily budget model, not a
-transactional prepaid wallet. Provider-side limits remain appropriate for a hard spending ceiling.
+While a call runs, the node holds its estimated price against the owner's daily budget and the app's
+daily cap, so calls started side by side count each other. A call starts while the recorded spend and
+the held prices are under the limit, so one call can still pass the limit by its own cost. The holds
+live in one node process: replicas do not see each other's. Provider-side limits remain appropriate
+for a hard spending ceiling.
 
 ## Browser verification
 

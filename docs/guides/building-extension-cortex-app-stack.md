@@ -141,6 +141,10 @@ every key your stack will read or write:
   JWT into background jobs.
 - **User-personal preferences → owner namespace** so they're private and
   travel with the user across apps.
+- **What the extension itself keeps about one person → `ctx.person`**, never
+  `ext:{name}`. The manifest declares it under `person_data`, and the person
+  allows it before anything is read or stored
+  ([how it works](../coding-guidelines/extension-memory-architecture.md)).
 - **Anything an agent produces that the app should display → owner
   namespace** (agent has the user's GAII and writes to owner ns
   naturally) unless the data must be shared cross-user.
@@ -514,6 +518,9 @@ necessary.
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- The default app grant is memory and storage only. This tag replaces it, so it names every
+       scope the app uses: extension calls (ext:invoke), the agent list and creating tasks. -->
+  <meta name="aimeat-scopes" content="memory:read memory:write ext:invoke agent:read task:write">
   <title>MyTool</title>
   <style>
     /* Single self-contained stylesheet. Avoid CDN frameworks; they often
@@ -923,8 +930,9 @@ When starting a new ext+cortex+app stack:
 - `src/static/sdk-libs/data/index.js`: `AIMEAT.data`, the calls a cortex
   makes (`get`, `set`, `list`, `getPublic`, `action`)
 - `GET /v1/prompts/build-app-atelier` (source `src/services/builder/atelier-prompt.ts`):
-  the node-served specification for every app, with its platform sections
-  (`src/services/builder/atelier-platform.ts`). The address of the retired
+  the node-served specification for an app, with its platform sections
+  (`src/services/builder/atelier-platform.ts`). A new app that keeps records starts
+  from `GET /v1/prompts/build-app-atelier-2`. The address of the retired
   Classic app-building track, `GET /v1/prompts/build-app`, serves the same text
 - `aimeat/src/routes/agent-tasks.ts`: every task API endpoint, listed in
   its header

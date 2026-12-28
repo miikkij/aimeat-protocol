@@ -25,6 +25,7 @@
 - **Compromised JWT:** Revoke via `POST /v1/auth/revoke`, the authenticated owner's human sessions via `DELETE /v1/auth/sessions`. Revoke agent and ecosystem credentials through their own management routes
 - **Malicious federation peer:** Emergency de-peer via `DELETE /v1/federation/peers/:nodeId?emergency=true`
 - **Malicious extension:** Deactivate it with `POST /v1/extensions/:name/deactivate` (scope `ext:write`; the installer or the operator). No route under `/v1/admin` disables an extension
+- **Agents that do harm:** The owner stops one agent or all of their own at once, and a lead stops the agents' work in a shared place (`aimeat_agent_stop`, `POST /v1/agent-stop` with `reach` `own` or `place`). The operator stops every agent on the node with `reach: "node"`, only while `AIMEAT_OPERATOR_STOP_ALL` is on (off by default), so decide on it before you need it
 
 ### 3. Eradication
 - Identify root cause (logs, audit trail)

@@ -22,6 +22,12 @@ visibility and consent checks. An owner in their own session lists, reads and ex
 their identities (`aimeat/src/routes/memory/key.ts`, `aimeat/src/routes/memory/bulk.ts`). Identity
 model: [identity-model.md](coding-guidelines/identity-model.md).
 
+An extension keeps data about a person in that person's own memory, and reads the person's records and
+files its manifest names, only after the person, signed in themselves, allowed it. The Data Wallet
+page shows what each extension keeps and what it read, and there the person withdraws the permission
+or deletes what it keeps (`aimeat/src/services/extension/person-permission.ts`; an agent reads the same
+with `aimeat_extension_permissions`).
+
 ## 2. A person can take all of it out
 
 **Promise.** A person can download everything the node holds about them, in a form another system can
@@ -46,12 +52,20 @@ names them under `classified_organism_content` (ruled 2026-09-30), because a per
 own data is not the group's to withhold.
 
 **Limits today.** The account's ZIP export has an MCP tool (`aimeat_account_export`): the person's AI
-asks which parts to take and starts it, and the person downloads the files. The JSON account export,
-the memory export, the bundle, the apps backup and the agent export have no MCP tool, so a person's AI
+asks which parts to take and starts it, and the person downloads the files. The apps backup has
+`aimeat_app_manage` with the action `backup_export`, which stores the ZIP as a private file of the
+person; restoring one is the person's own act. The JSON account export,
+the memory export, the bundle and the agent export have no MCP tool, so a person's AI
 over MCP sends the person to the Data Wallet or Memory page for those. Organisms export and import
 over MCP (`aimeat_organism_export`, `aimeat_organism_import`), and a stored file downloads with
 `aimeat_storage_download`. File bytes are in the ZIP export and the bundle, not in the JSON account
-export. Moving to another node is export there and import here, by hand.
+export.
+
+**Moving to another node.** A person who has a member account on another node can move their home
+there: the person asks on the new node and confirms on the old one, and their records, files, agents and
+morsels move within the new node's limits (`aimeat/src/services/identity/`; `aimeat_account_move` shows
+the state). Apps, the organisms the person made, stored secrets and connected accounts do not move.
+Between nodes that are not linked, it is export there and import here, by hand.
 
 ## 3. A delete can be taken back for a while
 
@@ -79,8 +93,9 @@ agent or app holding `memory:purge` does. Any other write is refused there and t
 refused for it.
 
 **What skips the window, by design:** workspace rows, a whole workspace, deleting an organism and
-removing a Design Book part (all four need the `memory:purge` permission, an organism `organism:write`
-beside it, and an agent that holds it never starts a task without the person's OK); stored files;
+removing a Design Book part (all four need the `memory:purge` permission, the first three `organism:write`
+beside it, and a task of an agent that holds `memory:purge` waits for an OK until the person lets the
+agent start such tasks by itself); stored files;
 apps; deleting an agent (every record and file under its identity goes with it, and an agent needs
 `agent:delete` for it); erasing an account; and a record whose time to live, set when it was
 written, has run out. Notifications the person clears in person go at once; an agent or an app that
@@ -176,7 +191,12 @@ person sent takes the pseudonym in its description too, open or finished; what s
 The send log of a company of somebody else keeps the mails the person sent in its name, with the pseudonym
 in place of the sender. A privacy proof the person made stays public at its address, with the name they wrote
 in it (`aimeat/src/services/privacy-proof/proof.ts`); the page says so beside the name field, and so does the
-page where the account is deleted. The username becomes free. Finished work with a
+page where the account is deleted. What the person wrote into the workspaces of an organism stays with the
+organism, with "former member" in place of the name (`aimeat/src/services/workspace/place-held.ts`); the page
+says how much that is, so the person can delete it first. The username becomes free, except on a node that
+protects account names (`AIMEAT_PROTECT_ACCOUNT_NAMES`, on in consumer mode): there nobody gets it again. A name
+also stays reserved while a failed step of the erasure waits for its retry
+(`aimeat/src/services/owner/erasure-pending.ts`). Finished work with a
 person or agent of another node is on that node too: this node asks it, with a signed request that does not
 name the person, to use the pseudonym there as well, for seven days or until it confirms
 (`aimeat/src/services/federation/work/forget-party.ts`).
@@ -197,8 +217,9 @@ The MCP tool `aimeat_organism_leave` does the same as the route (`leaveOrganism(
 **Promise.** A credential a person gives the node is used for them and never shown again, to anyone.
 
 **How.** Stored secrets (AI provider keys, vault entries, two-step sign-in secrets, attached MCP
-server tokens, payment provider settings) are encrypted with `AIMEAT_ENCRYPTION_KEY`, and no export,
-backup or API answer contains them. Attaching an MCP server with a token, for one, is refused on a
+server tokens, payment provider settings) are encrypted with `AIMEAT_ENCRYPTION_KEY`, and no export
+or API answer contains them. The operator's backup of the whole node holds them encrypted, and the
+node's keys beside them, so whoever has that file and its password has the secrets. Attaching an MCP server with a token, for one, is refused on a
 node with no encryption key (503 `NO_ENCRYPTION_KEY`) rather than stored in plain text.
 
 ## 8. The operator is accountable
@@ -212,14 +233,23 @@ on, adds levels that decide what an AI may read and what may leave a group, with
 
 **The operator's backup.** A backup of the node ([backup and restore](operations/backup-and-restore.md))
 holds everything, including what people deleted until the bin's window passed and what they erased
-after the backup was taken. A restore brings that back.
+after the backup was taken. A restore brings that back. Access that ended after the backup was made, such
+as a revoked token, a withdrawn consent or a removed passkey, stays ended when the restore runs on the
+same server.
+
+**Moderation.** By default the content of an account the operator closes stays where it was, and the
+owner can put back content a moderator hid. With `AIMEAT_HIDE_CLOSED_CONTENT` a closed account's content
+is gone from every public list and address until the account opens again, and with `AIMEAT_BINDING_DECISIONS` a
+moderator's decision needs a reason and holds until an operator or a moderator undoes it
+(`aimeat/src/config/moderation.ts`). Consumer mode turns both on. The owner reads the reason and can
+appeal.
 
 ## Settings an operator decides
 
 | Setting | Decides |
 |---|---|
 | `AIMEAT_MEMORY_DELETE_GRACE_DAYS` | how long a deleted record can be taken back |
-| `AIMEAT_MEMORY_MAX_KEYS`, `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB`, `AIMEAT_MEMORY_QUOTA_MB` | how much one identity may store |
+| `AIMEAT_MEMORY_MAX_KEYS`, `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB`, `AIMEAT_MEMORY_QUOTA_MB` | how much one identity may store; with `AIMEAT_QUOTA_PER_ACCOUNT` the person and their agents share one quota. The operator can give one account limits of its own, larger or smaller, and a smaller one deletes nothing (`aimeat_admin_account_limits_set`, `aimeat/src/services/quota-record/own-limits.ts`) |
 | `AIMEAT_STRUCTURE_LOCK_MAX_KB`, `AIMEAT_STRUCTURE_LOCKS_MAX_PER_ORGANISM`, `AIMEAT_STRUCTURE_LOCKS_QUOTA_MB` | how much room the structure locks of one account and of one organism take |
 | `AIMEAT_WS_MAX_VERSIONS` | how many earlier versions a workspace record keeps |
 | `AIMEAT_WS_ROWS_MAX_PER_WORKSPACE`, `AIMEAT_WS_ROWS_QUOTA_MB`, `AIMEAT_WS_ROWS_MAX_ROW_KB` | workspace row limits |

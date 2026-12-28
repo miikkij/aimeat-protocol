@@ -1,6 +1,6 @@
 # The data map: `aimeat.datamap/2`
 
-Status: current, checked against the code on 2026-10-18. Every node serves this file at
+Status: current, checked against the code on 2026-12-28. Every node serves this file at
 `GET /v1/specs/datamap.md`.
 
 A data map says what an app is, what it is used for, where its data actually lives, and why there.
@@ -19,10 +19,14 @@ in two lines, without anyone opening the source.
   never inside the app's HTML.
 - Read: `GET /v1/datamap/apps/{owner}/{filename}`, or the MCP tool `aimeat_datamap_get`. A public
   app's map is readable by anyone; the finding (`gap`) is shown to the owner only.
+- A read also answers `person_answer`: where the data is stored, who sees it, what leaves, and what
+  happens when the person ends the permission, in plain sentences in the reader's language.
+  `GET /v1/datamap/connected` gives the same for every app the account gave a permission to; it is for
+  the owner, or an agent with `consent:manage`.
 - Write: `PUT /v1/datamap/apps/{owner}/{filename}` (scope `memory:write`), or `aimeat_datamap_set`.
   The owner and the owner's agents may write it; an app's own grant may not. **A write replaces the
   whole map**: read it first, change what you need, and send all of it back. A body without
-  `"spec": "aimeat.datamap/2"` is refused. An outside app writes its own map only. A `space` field that
+  `"spec": "aimeat.datamap/2"` is refused. An outside app writes its own map only, and for that `ai:use` is enough. A `space` field that
   opens a part of the app's own space to more people also needs `app:write` or `memory:write-as-owner`: an agent without them stores
   the rest of the map, `space` stays as it was, and `space_kept` in the answer says so.
 - An AI that reads another account's map gets `content_risk` and `content_risk_warning` with it, as with
@@ -68,6 +72,7 @@ in two lines, without anyone opening the source.
 | `elsewhere` | list of `{ what, status, where, controlledBy, deletion }` | What is not ours or not resolved: `status` is `work-in-progress`, `copy-of-anothers-record`, `already-left` or `account-in-a-foreign-system`; `where` names the real one, `controlledBy` who decides about it, `deletion` what deleting our side does. |
 | `source` | `"declared"` or `"none"` | Who wrote it. The node writes `declared` for every stated map; `none` means there is no map. |
 | `fromModel` | `true`, optional | The publish made this map from the app's data model, the `aimeat-model` block of its page (`src/services/data-map/data-map-from-model.ts`). The sentences are the ones the builder wrote in the block; what the block does not say is `unstated`. The next publish makes it again from the block. A map written with `aimeat_datamap_set` or `PUT` has no such mark, and no publish changes it. |
+| `leavesTold` | `true`, optional | Beside `fromModel`: the data model said what leaves the app, so an empty `leaves` means that nothing does. |
 | `at` | ISO 8601 | When it was written. |
 
 `what` and `usedFor` are the two fields that get dropped, and the two that matter most. With the

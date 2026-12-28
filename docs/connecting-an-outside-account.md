@@ -72,7 +72,8 @@ The full list, from `GET /v1/connections/providers`:
 | `microsoft-calendar` | reads the events and the list of calendars of a Microsoft (Outlook) account, and changes nothing (`Calendars.ReadBasic`) | `read-events` |
 | `microsoft-calendar-write` | adds an event to a Microsoft calendar, and reads nothing (`Calendars.ReadWrite`) | `write-events` |
 | `linkedin` | publishing | `publish-post` |
-| `x`, `bluesky` | publishing, metrics and the replies to a post | `publish-post`, `read-metrics`, `read-replies` |
+| `x` | publishing a post, a thread or an article, metrics and the replies to a post | `publish-post`, `publish-thread`, `publish-article`, `read-metrics`, `read-replies` |
+| `bluesky` | publishing, metrics and the replies to a post | `publish-post`, `read-metrics`, `read-replies` |
 | `mastodon` | publishing, metrics and the replies to a post | `publish-post`, `publish-video`, `read-metrics`, `read-replies` |
 | `youtube` | publishing a video, metrics and the replies to it | `publish-video`, `read-metrics`, `read-replies` |
 | `facebook` (a Facebook Page), `instagram`, `reddit` | publishing, metrics and the replies to a post | `publish-post` or `publish-image`, `publish-video`, `read-metrics`, `read-replies` |
@@ -103,7 +104,7 @@ so an address given to somebody else cannot put their account under the starter.
 
 **An agent's accounts are its own, and its owner sees them.** An agent connects under its own
 identity, so only that agent can use the account. The owner in person lists every account their
-agents connected with `GET /v1/connections/agents` (Settings & Controls > Access and security, "Accounts your agents connected")
+agents and their outside apps connected with `GET /v1/connections/agents` (Settings & Controls > Access and security, "Accounts your agents connected")
 and takes one away with `DELETE /v1/connections/agents/{id}`; an agent, an app and another owner are
 refused. Deleting an agent deletes its connections and its own app registrations with it, and so does
 removing an outside app or erasing the account. The node then asks each provider to end the access, as a
@@ -383,11 +384,11 @@ decides what it signs.
 
 ## From chat
 
-Thirteen tools, on all three MCP surfaces (`src/tool-catalog/definitions/connections.ts` and
+These tools, on all three MCP surfaces (`src/tool-catalog/definitions/connections.ts` and
 `connection-files.ts`):
 
 `aimeat_connection_providers` · `aimeat_connection_list` · `aimeat_connection_start` ·
-`aimeat_connection_history` · `aimeat_connection_replies` ·
+`aimeat_connection_history` · `aimeat_connection_waiting` · `aimeat_connection_replies` ·
 `aimeat_mail_search` · `aimeat_mail_read` · `aimeat_mail_aliases` · `aimeat_mail_send` ·
 `aimeat_files_browse` · `aimeat_files_get` · `aimeat_files_write` ·
 `aimeat_calendar_event_add`

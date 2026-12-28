@@ -41,16 +41,17 @@ AIMEAT MCP tools support presigned upload URLs to transfer files from the agent'
 |------|--------------------------------|---------------|-----------------------|
 | `aimeat_app_publish` | `content` (plain HTML) and `content_base64` | Raw HTML | `app` |
 | `aimeat_storage_upload` | `data_base64` | Raw file | `storage` |
+| `aimeat_app_space_upload` | `content` (text, at most 1 kB) | Raw file | `storage` |
 | `aimeat_extension_install` | `manifest` + `scripts` | ZIP | `extension` |
 | `aimeat_cortex_install` | `manifest` + `libs` | ZIP | `cortex` |
 | `aimeat_skill_publish` | `skill_md` | ZIP of the skill directory | `skill` |
 | `aimeat_theme_font_save` | (always presigned) | One woff2 file per listed face file; the answer contains one `upload_url` per file in `uploads` | `font` |
 
-Five REST routes mint the same tokens when the body says `mode: 'presigned'`: `POST /v1/apps`, `POST /v1/memory/files`, `POST /v1/extensions`, `POST /v1/cortex` and `POST /v1/storage` (`src/routes/storage-files.ts`).
+These REST routes mint the same tokens when the body says `mode: 'presigned'`: `POST /v1/apps`, `POST /v1/memory/files`, `POST /v1/extensions`, `POST /v1/cortex`, `POST /v1/skills` and `POST /v1/storage` (`src/routes/storage-files.ts`).
 
 ## Inline Fallback
 
-The app, storage, extension, cortex and skill tools keep their inline parameters. If the agent provides content inline, the tool works without an upload. Upload mode activates only when the content parameters are omitted. Use inline only for files under about 1 KB.
+The app, app space, storage, extension, cortex and skill tools keep their inline parameters. If the agent provides content inline, the tool works without an upload. Upload mode activates only when the content parameters are omitted. Use inline only for files under about 1 KB.
 
 ## ZIP Format
 
@@ -83,11 +84,12 @@ assets/             (optional)
 ## Upload Token Security
 
 - **Single-use, and durable:** the first PUT spends the token by filing it in the revoked-token table (`storage.revokeTokenIfAbsent`, one conditional insert) until the token's own expiry. A reused token gets 409, also after a restart and on another process over the same database. Of two concurrent requests with one token, exactly one spends it.
-- **Short handle, in memory:** the handle-to-token map is kept in the node process. A handle lost to a restart behaves like an expired token: ask for a fresh URL.
+- **Short handle, stored:** the handle-to-token map is kept in the node's storage until the token expires, so a URL works after a restart and on another process over the same database.
+- **Ends with its credential:** when the session, app grant or token that asked for the URL is signed out or revoked, the upload is refused.
 - **60-minute TTL:** an expired token gets 410.
 - **Type-bound:** the token names its upload type, so an app token cannot upload a storage file.
 - **Size-capped:** the token's `maxBytes` is enforced on the upload; over the cap is 413.
-- **Signed with the node key:** EdDSA over the node's Ed25519 key pair; there is no separate key to manage.
+- **Signed with the upload purpose's own key:** HMAC-SHA-512 with a key derived from the node key (`src/auth/node-signer.ts`); there is no separate key to manage.
 - **Actor recorded:** the token records the principal that asked for the URL (`actor`) beside the owner bucket the file is stored in (`sub`), so an agent's upload keeps its provenance.
 
 ## Adding Upload Support to New Tools
@@ -102,7 +104,7 @@ assets/             (optional)
 
 | File | Purpose |
 |------|---------|
-| `src/services/upload/token.ts` | Token mint and verify, the handle map, the durable single-use spend, `PRESIGNED_META_KEYS` |
+| `src/services/upload/token.ts` | Token mint and verify, the stored handles, the durable single-use spend, `PRESIGNED_META_KEYS` |
 | `src/services/upload/zip.ts` | ZIP parsing for extension and cortex uploads (a skill ZIP is unpacked in `upload-skill.ts` through `src/services/compression/safe-zip.ts`) |
 | `src/routes/upload.ts` | `PUT /v1/upload/:token`; the app, extension and cortex handlers |
 | `src/routes/upload-storage.ts` | The storage upload handler |

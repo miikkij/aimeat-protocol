@@ -62,7 +62,8 @@ that can still be changed.
 ## Email delivery
 
 An invoice sent by email goes through the node's outgoing mail (`POST /v1/outbound/send` with the
-invoice), so the node's SMTP settings, or the sending company's own SMTP settings
+invoice), so the node's mail settings (an SMTP server, or a Microsoft 365 mailbox with
+`AIMEAT_EMAIL_TRANSPORT=graph`), or the sending company's own SMTP settings
 (`/v1/companies/{id}/smtp`), must work. The node's own are on the admin Email tab.
 
 ## Payments that mark an invoice paid

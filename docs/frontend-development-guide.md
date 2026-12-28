@@ -73,6 +73,10 @@ first-party import (`/js/…`, `/components/…`, `/views/…`) must have an ide
 `spa.html` importmap. Without one, the module loads without its `?v=` content tag and can stay
 stale after a deploy. The same check refuses a view stylesheet that has no `<link>` in `spa.html`.
 
+**`pnpm check:folder-pairs`** refuses two folders of `public/views/` that import each other, and an
+import of a view folder from `public/js/` or `public/components/`. A module that two page folders need
+goes to `public/js/` (no markup), `public/components/` or `public/views/shared/`.
+
 `pnpm lint` and `pnpm typecheck:frontend` run in the pre-commit hook. `check:importmap` runs in
 `pnpm check:fast` (with the other read-only checks) and in CI.
 
@@ -609,8 +613,9 @@ screenshot as evidence.
 ## Profile Tab SPA
 
 The profile view (`/v1/profile`) is a tabbed area inside the main SPA. `public/views/profile.js`
-holds the tab registry (`TABS`: `id`, the label's locale key, the component and the lowest account
-tier that sees it) and passes the same props to every tab. Each tab is a `<name>-tab.js` file in
+holds the tab registry (`TABS`: `id`, the label's locale key, `load`, which imports the tab's module
+the first time the tab opens, and the lowest account tier that sees it) and passes the same props to
+every tab. Each tab is a `<name>-tab.js` file in
 `public/views/profile/`, with a folder of the same name for its parts when it has several.
 
 ### Profile Tab Component Contract
@@ -798,8 +803,10 @@ with words a person can act on; or the page refuses to save a record it did not 
 What `api()` does around the call:
 
 - **Reads are retried, writes are not.** A `GET`, `HEAD` or `OPTIONS` that gets a 429, a 5xx, a
-  network error or a timeout is retried up to 3 times with exponential backoff. A write is never
-  retried automatically, because a failure does not prove it did not happen.
+  network error or a timeout is retried up to 3 times with exponential backoff. A 503 whose code says
+  that a node setting is off (`FEATURE_DISABLED`, for example; `SETTING_503_CODES` in `/js/api.js`) is
+  not retried. A write is never retried automatically, because a failure does not prove it did not
+  happen.
 - **`POST` and `PUT` send an `Idempotency-Key` header**, one per call.
 - **A 401 refreshes the session once** and repeats the call.
 - **A network failure** that runs out of retries throws with `code: 'NETWORK_ERROR'`.
@@ -832,8 +839,9 @@ server, as the `aimeat-frontend-verify` skill describes: three viewports (390x84
 persists. "It rendered" is not a pass.
 
 `pnpm lint`, `pnpm typecheck:frontend` and `pnpm check:importmap` are the static checks. `pnpm check:fast`
-runs them with the other read-only checks once the work is finished, and then `pnpm ready` tests
-what the change reaches (CLAUDE.md, "Git, sessions and coordination").
+runs them with the other read-only checks once the work is finished, with `pnpm test:changed` beside
+it. Then `pnpm ready` takes the commits to `main`; it runs no E2E suite, so run the suites of your
+area before it (CLAUDE.md, "Git, sessions and coordination").
 
 ### The browser paths
 
@@ -863,7 +871,8 @@ path leaves a screenshot and a trace in `test-results/browser/`.
 3. Edit files under `public/` and reload the page. A change under `src/` needs a server restart.
 4. Type-check: `pnpm typecheck:frontend`.
 5. When the change is finished, verify it in a browser (see "Testing"), commit, and run
-   `pnpm check:fast` once, then `pnpm ready` (CLAUDE.md, "Git, sessions and coordination").
+   `pnpm check:fast` once with `pnpm test:changed`, then `pnpm ready` (CLAUDE.md, "Git, sessions and
+   coordination").
 
 ### Adding a New View
 
@@ -919,8 +928,8 @@ Every tab module in `public/views/admin/` must:
 
 1. **Export a default Preact component** as the tab content.
 2. **Accept the tab props.** The shell passes every tab the same object:
-   `{ data, reload, session, navigate, locale, switchPage }`. `data` is what `loadAll()` fetched;
-   `reload` runs it again; `switchPage(id)` opens another tab.
+   `{ data, reload, session, navigate, locale, switchPage, configFind }`. `data` is what `loadAll()`
+   fetched; `reload` runs it again; `switchPage(id)` opens another tab.
 3. **Write all user-visible text through `t()`**, under `dashboard.*` or `admin.*`.
 4. **Draw with the components** (`Section`, `Note`, `Action`, `List`, `Box`, `Figure`, ...) and the
    helpers in `./shared.js`.
@@ -991,7 +1000,7 @@ Admin keys live under `dashboard.*`, and the newer tabs under `admin.*`. Convent
 | `dashboard.{feature}...Help` | `dashboard.emailSmtpHelp` | `ExpandableHelp` title |
 | `dashboard.{feature}...HelpDetail` | `dashboard.emailSmtpHelpDetail` | `ExpandableHelp` body |
 | `dashboard.{feature}Empty` | `dashboard.marketplaceEmpty` | Empty state |
-| `dashboard.cfg_{path}` | (no such key in `en.json` today) | A config setting's label: the path with dots as underscores. Without the key, `config-tab.js` shows the path's last segment |
+| `dashboard.cfg_{path}` | `dashboard.cfg_usage_watch_mode` | A config setting's label: the path with dots as underscores. `pnpm check:config-tab` requires the key |
 | `dashboard.cfgGroup_{group}` | `dashboard.cfgGroup_boards` | A config group's heading |
 
 ---

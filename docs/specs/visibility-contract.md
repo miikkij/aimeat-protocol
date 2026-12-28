@@ -4,6 +4,8 @@
   count is decided, and what each number is worth. Named by `spec` inside every month record, so an
   agent or another system can read and honour the shape without our code.
 @version-history
+  v1.4.1 — 2026-12-28 — A purchase in morsels has no amount; the owner's tag can be taken off one app;
+    how a tool's name is written in `agentErrors`.
   v1.4.0 — 2026-12-25 — The record of sources and campaigns per app.
   v1.3.2 — 2026-10-11 — The banner's link to the privacy page.
   v1.3.1 — 2026-10-11 — What the cookie banner says and removes on a page with the owner's tags.
@@ -62,7 +64,7 @@ report says so in its `reading.not_seen` line.
       "checkouts":      { "copilot": { "created": 14, "completed": 3, "canceled": 2, "failed": 9 } },
       "checkoutErrors": { "copilot|PSP_ERROR": 9 },
       "agentCalls":     { "claude": { "ok": 4, "refused": 2 } },
-      "agentErrors":    { "claude|apptool:alice/shop.html/quote|payment_required": 2 }
+      "agentErrors":    { "claude|apptool:alice_shop.html_quote|payment_required": 2 }   // "/" is kept as "_"
     }
   },
   "updatedAt": "…"
@@ -87,8 +89,8 @@ report says so in its `reading.not_seen` line.
   from the moment it opened: a page's Referer and `utm_source`, sent by the commerce library and
   reduced to a channel at once; or the agent that opened it at a checkout endpoint (named from its
   `UCP-Agent` profile address or its User-Agent), as `via: agent`. A buyer who opted out, or a
-  checkout nothing could place, counts as `none`. Amounts are in the session's unit: 6-decimal
-  micro-units for money, whole morsels for `MORSEL`.
+  checkout nothing could place, counts as `none`. Amounts are money, in 6-decimal
+  micro-units. A morsel is not a price, so a purchase in morsels adds to `n` and has no amount.
 - **An agent's checkout** (layer C) counts at each stage, for the seller: `created`, `updated`,
   `completed`, `canceled`, `expired`, `failed`. A failure keeps the error code the checkout answered
   (`PSP_ERROR`, `UNKNOWN_PAYMENT_HANDLER`) and nothing of its message or input. A person's checkout
@@ -144,8 +146,9 @@ Referer path and a User-Agent, and finds none of them.
 
 Thirteen months are kept, so a month can be read against the same month a year earlier; older months
 are deleted when a new month's record is created. The owner can switch counting off (what was counted
-stays); deleting the account deletes the records with everything else. Counts are merged into the
-record every ten seconds; a node stopped without warning loses what it had not merged.
+stays), and the operator can switch it off for the node (`AIMEAT_AI_VISIBILITY=false`); deleting the
+account deletes the records with everything else. Counts are merged into the
+record every ten seconds and before a report is read; a node stopped without warning loses what it had not merged.
 
 ## The settings record
 
@@ -157,7 +160,8 @@ on only when stored as `true`, and the operator's setting `visibility.answer_tes
 because each run is paid through the owner's own AI settings. `answerTestCompany` names the company
 the test asks about by its address label; `null` means the owner's first company with public facts. The two ids are the owner's own analytics (layer B): the
 place adds the tag to every app, the portfolio and the company page, and the data goes to the
-owner's own account. With the node's cookie banner on, the tag waits for the visitor to accept the
+owner's own account. The owner can take the tag off one app (`marks.analytics`). While an app has a
+tag that its privacy notice does not name, the node adds a section about it to the notice it serves. With the node's cookie banner on, the tag waits for the visitor to accept the
 `analytics` category and passes the choice on (Clarity `consentv2`, GA4 consent mode, advertising
 always denied); without the banner it loads at once and the report's `tags.warning` says EU
 visitors need consent. A browser that sends Global Privacy Control gets no tag. Each id is checked

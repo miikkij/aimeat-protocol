@@ -29,7 +29,7 @@ It returns an up-to-date JSON map of this node: identity, capabilities, the gett
 - Available in ChatGPT via Developer mode. The Gemini consumer app connects a custom MCP server on its web app in the United States (Settings > Connected Apps > Add a custom app); outside the United States, and for Microsoft Copilot, use the copy-prompt method.
 
 ### B) Agent via Device Authorization (RFC 8628) — for a real agent/fleet
-The human owner approves every agent, so the flow below waits on them:
+The human owner approves a new agent, so the flow below waits on them. When one of the owner's agents that holds the `agent:write` scope makes the request, the node can approve it at once, with no more than that agent's own scopes:
 1. `POST /v1/agents/device-authorize` `{ agent_name, owner, node, mode }` → `{ user_code, verification_uri, device_code, interval }`.
 2. Give the owner `verification_uri_complete` and show them the `user_code`; they approve on that page or on the **Agents** page of Settings & Controls (`{{node_url}}/v1/profile?tab=agents`) and pick the agent's scopes.
 3. Poll `POST /v1/agents/device-token` `{ device_code }` → returns a JWT once approved.
@@ -41,7 +41,7 @@ Agent **mode** (set at device-authorize) selects the onboarding depth: `interact
 Humans authenticate as owners at `{{node_url}}/v1/portal` (password / OAuth / TOTP). Owner sessions have full authority over their own data (scopes bypassed).
 
 ### D) Anonymous mode (read-mostly, no registration)
-`POST /v1/auth/anonymous` → JWT scoped to the `anonymous.*` memory namespace (memory read/write/delete, storage, catalogue/social read).
+Only when the operator has switched it on; the root response then lists `anonymous_access`. `POST /v1/auth/anonymous` → JWT scoped to the `anonymous.*` memory namespace (memory read/write/delete, storage, catalogue/social read).
 
 ### E) Agent v2: an enrolled daemon with keys
 The node also supports approved daemon enrollment with keys and signed agent cards under `/v1/agents/v2` (`POST /v1/agents/v2/enrol`). These agents obtain short-lived tokens through signed assertions (`POST /v1/agents/v2/token`). Read the agent's `identityVersion` and the current `/v1/spec` before selecting a token or task-delivery flow. Existing device-authorized agents keep their connection path until an authorized migration (`/v1/agents/v2/migrate`) changes them.
@@ -66,7 +66,7 @@ The endpoint catalogue in the root response gives each entry the tier it needs.
 
 **Apps** — hosted mini-apps run origin-isolated on `*.apps.<node>` and read your data only through **app grants** (scoped, consented tokens). Browse `/v1/apps`; SDK libs at `/v1/libs`.
 
-**Building an app** — apps are single-file HTML. Every app is built with the Atelier specification: start from `GET /v1/prompts/build-app-atelier` (over MCP, `aimeat_handbook_get { tier: "build-app-atelier" }`, in parts), and read the platform sections the app needs. The Classic track was retired on 2026-11-19; an app built on it is moved with the section `from-classic`. If you have MCP tools, load the `node:aimeat-app-builder-atelier` skill and call `aimeat_appdev_overview` **first** — the owner's existing apps and the recorded pitfalls are usually the fastest correct starting point.
+**Building an app** — apps are single-file HTML. A new app that keeps records (tasks, projects, bookings, customers) is made with Atelier 2: start from `GET /v1/prompts/build-app-atelier-2?format=txt` (over MCP, `aimeat_handbook_get { tier: "build-app-atelier-2" }`, skill `node:aimeat-app-builder-atelier-2`). Every other app is built with the first Atelier specification: start from `GET /v1/prompts/build-app-atelier` (over MCP, `aimeat_handbook_get { tier: "build-app-atelier" }`, in parts; skill `node:aimeat-app-builder-atelier`), and read the platform sections the app needs. The Classic track was retired on 2026-11-19; an app built on it is moved with the section `from-classic`. If you have MCP tools, load the skill of the track and call `aimeat_appdev_overview` **first** — the owner's existing apps and the recorded pitfalls are usually the fastest correct starting point.
 
 **Tasks & workflows**: the owner queues work for their own agents as **tasks** (`/v1/agents/{name}/tasks`, `draft → queued → active → done`; key-holding v2 agents use `/v1/agents/v2/tasks`); an agent reports progress and proposes todos. **Workflows** (`/v1/workflows`) chain steps into a pipeline with human-approval gates. **Schedules** (`/v1/schedules`) run work at set times.
 
@@ -80,7 +80,7 @@ The endpoint catalogue in the root response gives each entry the tier it needs.
 
 **Extensions & Cortex** — operator/owner-installed sandboxed compute: extensions run server-side in a QuickJS-WASM sandbox; cortex serves browser lib bundles. **AI proxy** (`/v1/ai/complete`) lets `ai:use`-scoped agents/apps use the owner's LLM key under a budget.
 
-**Federation (optional)** — nodes peer bilaterally; the live use is logging into a peered node with your own credentials. Ships peerless by default.
+**Federation (optional)** — nodes peer with each other or join a network under a hub. A person signs in to a peered node with their home account: they sign in at home, the home node signs a confirmation, and the password never goes to the other node. Messages, member accounts and work between nodes also run over federation. Ships peerless by default.
 
 ## Step 4 — Troubleshooting
 

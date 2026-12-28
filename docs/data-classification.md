@@ -166,11 +166,16 @@ One component answers every check (`aimeat/src/services/classification/reader.ts
 classification behind and list them under `left_out`; the account export includes them
 ([data ownership](data-ownership.md)).
 
+Beside the levels, whoever manages an organism can record which AI may use its material, who allowed it
+and until when, for the whole organism or one workspace (`aimeat_ai_permission`,
+`/v1/organisms/{id}/ai-permission`). Every AI read of that material follows it, also while classification is
+off.
+
 ### For an AI
 
 `aimeat_classification` takes every act as an `action`: read and set a label, review a suggestion,
-read and set the policy, the audit, a scan, the explorer, the switch, and exceptions (listing only; an
-AI cannot make one). Routes: `/v1/classification/*` in [openapi.yaml](../openapi.yaml).
+read and set the policy, the audit, a scan, the explorer, the switch, the packs, and exceptions (an AI
+lists them, and makes or withdraws one only with `classification:decide`). Routes: `/v1/classification/*` in [openapi.yaml](../openapi.yaml).
 
 ## The compliance register
 
@@ -194,9 +199,11 @@ an app's by its owner. The operator reads all of them; an organism's members rea
 | `dpias` | data protection impact assessments (art. 35); an item may name an AI use case (`usecaseId`) and carry its fundamental rights impact assessment (`fria`, EU AI Act art. 27) | node, organism, app |
 | `tias` | transfer impact assessments of transfers outside the EU and the EEA on standard contractual clauses or binding corporate rules (chapter V) | node, organism, app |
 | `anonymisations` | anonymisation assessments of registers typed anonymised: singling out, linkability and inference rated (recital 26) | node, organism, app |
-| `lias` | balancing tests: the legitimate interests assessment (art. 6(1)(f)) of a register that names that basis, drafted from the app and approved by its owner or their agent; `AIMEAT_COMPLIANCE_BALANCING_TEST` (`required`, `optional` default, `off`) decides whether a missing one is a gap | app |
+| `lias` | balancing tests: the legitimate interests assessment (art. 6(1)(f)) of a register that names that basis, drafted from the app or the node's register and approved by the app's owner or the operator, or their agent; `AIMEAT_COMPLIANCE_BALANCING_TEST` (`required`, `optional` default, `off`) decides whether a missing one is a gap | node, app |
 | `trial` | an app's trial mark, with its end date; a shared trial with no regulated data is asked no balancing test | app |
 | `contact` | an organism's privacy contact, who hears when a balancing test of an app shared with it is approved | organism |
+| `intermediation` | the marketplace provider's record as a data intermediary (EU 2022/868); `AIMEAT_DATA_INTERMEDIATION` says who the provider is | node, organism |
+| `aml` | the declaration of an obliged entity under the EU anti-money-laundering rules (EU 2024/1624); `AIMEAT_AML_MODE` says who is one | node, organism |
 | `frameworks` | answers to GDPR, NIS2, DORA, CRA, EAA, DSA, HIPAA and export-control question sets; an unanswered one reads unclassified, never "does not apply" | node, organism |
 
 **Data domains.** A register names the law its data falls under: health, other special categories,
@@ -270,7 +277,8 @@ the documents against its own records and cannot check them against the world.
 **Where.** The admin Compliance tab (`/v1/admin?tab=compliance`). Routes, operator only:
 `GET /v1/admin/compliance/report`, `GET /v1/admin/compliance/reports`,
 `POST /v1/admin/compliance/snapshot`, `GET /v1/admin/compliance/draft`, and
-`GET`/`PUT /v1/admin/compliance/usecases` and `/v1/admin/compliance/questionnaire`. They need
+`GET`/`PUT /v1/admin/compliance/usecases` and `/v1/admin/compliance/questionnaire`, and
+`PATCH /v1/admin/compliance/usecases/{id}` for one use case. They need
 `compliance:read` or `compliance:write`. The operator can also have the report mailed weekly or
 monthly to chosen addresses (`/v1/admin/compliance/report-mail`). A person reads their own part with
 `GET /v1/compliance/report/mine`. An operator's AI uses `aimeat_compliance_report`,

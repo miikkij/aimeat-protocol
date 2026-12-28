@@ -75,7 +75,7 @@ The `properties` field allows per-field semantic mappings within a schema, enabl
 | Attached to | Individual records (agents, actions, boards, etc.) | `SchemaRecord` (memory key schemas) |
 | Purpose | "This record **is** a schema:SoftwareApplication" | "Data stored under this key **represents** schema:Person" |
 | Index signature | `[key: string]: unknown` (free-form properties) | `properties?: Record<string, unknown>` (structured) |
-| Used at | the `semantic` field of the record types in section 5 | `SchemaRecord.semanticContext` in `aimeat/src/storage/types/apps.ts` |
+| Used at | the `semantic` field of the record types in section 5 | `SchemaRecord.semanticContext` in `aimeat/src/storage/types/schema-locks.ts` |
 
 ### 2.4 The one rule: every prefix must resolve
 
@@ -268,7 +268,7 @@ All AIMEAT records that have a `semantic?` field, mapped to their typical ontolo
 
 | Record Type | Interface Location | Field | Default `@type` |
 |---|---|---|---|
-| `SchemaRecord` | `storage/types/apps.ts` | `semanticContext?: SemanticContext` | Varies by schema target (e.g., `schema:Person` for profile schemas) |
+| `SchemaRecord` | `storage/types/schema-locks.ts` | `semanticContext?: SemanticContext` | Varies by schema target (e.g., `schema:Person` for profile schemas) |
 
 ### Runtime-Generated Semantic Annotations
 
@@ -280,7 +280,7 @@ Some endpoints generate semantic annotations at response time even when the reco
 | `GET /v1/federation/genesis-peers` | `schema:ItemList` | `routes/federation-genesis.ts` |
 | `GET /v1/organisms/:id/reputation` | `schema:Rating` | `routes/federation-genesis.ts` |
 | `GET /v1/agents/:gaii` (`trust`) | `schema:Rating` | `routes/agents/profile-metadata.ts` |
-| `GET /v1/catalogue/directory` | `schema:Person` | `buildDirectorySemantic` in `services/catalogue/directory.ts` |
+| `GET /v1/catalogue/directory` | `schema:Person` for a person, `schema:Organization` for an organism | `services/catalogue/directory.ts` (`buildDirectorySemantic` for a person) |
 
 ## 6. Usage Guidelines
 
@@ -358,13 +358,14 @@ The `passthrough()` on `SemanticAnnotationSchema` (`models/schemas.ts`) ensures 
 | `aimeat/test/unit/onto-core.test.ts` | whole file | Every core class has a glossary definition; every inverse pairs both ways |
 | `aimeat/test/e2e-ontology.ts` | whole file | The namespace resolves; both refusal paths; both happy paths |
 | `aimeat/src/storage/types/common.ts` | `SemanticAnnotation`, `SemanticContext` | The two interface definitions |
-| `aimeat/src/storage/types/apps.ts` | `SchemaRecord`, `CsmRecord` | `semanticContext` on a schema; `semantic` on a CSM |
+| `aimeat/src/storage/types/schema-locks.ts` | `SchemaRecord` | `semanticContext` on a schema |
+| `aimeat/src/storage/types/apps.ts` | `CsmRecord` | `semantic` on a CSM |
 | `aimeat/src/storage/types/identity.ts` | `AgentRecord`, `GHIIRecord`, `PersonalNodeRecord` | Records with `semantic?: SemanticAnnotation` |
 | `aimeat/src/storage/types/commerce.ts` | `ActionRecord`, `BoardRecord`, `BoardPostRecord` | Records with `semantic?: SemanticAnnotation` |
 | `aimeat/src/storage/types/organisms-federation.ts` | `OrganismRecord` | `semantic?: Record<string, unknown>` |
 | `aimeat/src/models/schemas.ts` | `SemanticAnnotationSchema` | Zod validation with the prefix check |
 | `aimeat/src/services/csm/csm-parser.ts` | `CsmDefinition`, `validateCsm` | CSM `semantic` field, its parsing and its prefix check |
-| `aimeat/src/services/catalogue/directory.ts` | `buildDirectorySemantic` | `schema:Person` on directory entries |
+| `aimeat/src/services/catalogue/directory.ts` | `buildDirectorySemantic` and the organism entries | `schema:Person` and `schema:Organization` on directory entries |
 | `aimeat/src/services/schema-lock/profile-schemas.ts` | `seedProfileSchemas` | Profile schema seeding (no semantic context yet) |
 | `aimeat/src/routes/schemas.ts` | `PUT /v1/memory/:key/schema`, `GET /v1/schemas` | `semantic_context` on write and read; `has_semantic` in the listing |
 | `aimeat/src/routes/actions.ts` | action routes | Action semantic passthrough |
@@ -373,4 +374,4 @@ The `passthrough()` on `SemanticAnnotationSchema` (`models/schemas.ts`) ensures 
 | `aimeat/src/routes/federation-genesis.ts` | genesis peer and reputation routes | Runtime `schema:Organization`, `schema:ItemList` and `schema:Rating` annotations |
 | `aimeat/src/routes/federation-sync/catalogue-trust.ts` | `POST /v1/federation/catalogue-sync` | Federated action semantic sync |
 | `aimeat/src/routes/ghii/profile.ts` | GHII profile routes | GHII semantic in responses |
-| `aimeat/src/routes/agents/` | `device-auth.ts`, `management.ts`, `profile-metadata.ts` | Agent semantic in responses; the `schema:Rating` trust block |
+| `aimeat/src/routes/agents/` | `management.ts`, `profile-metadata.ts` | Agent semantic in responses; the `schema:Rating` trust block |

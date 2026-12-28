@@ -68,7 +68,8 @@ step list plus, for each step, a machine-readable **`howTo`** (and a top-level *
 | 14 | declare_offerings | optional | `aimeat_memory_write` | key `agents.{name}.offers`, see §2 |
 | 15 | make_workflow_compatible | optional | `aimeat_memory_write` | same key + signals, see §4 |
 | 16 | price_offer | optional | `aimeat_memory_write` | same key + money price and/or pacing, see §3 |
-| 17 | set_avatar | optional | `aimeat_memory_write` | key `agent.avatar`, `{ emoji }` or `{ svg }` (at most 256 kB); skill `agent-avatar`. In every flow, workstation and task-runner too |
+| 17 | set_avatar | optional | `aimeat_memory_write` | key `agent.avatar`, `{ emoji }` or `{ svg }` (at most 256 kB), `visibility: "private"`; skill `agent-avatar`. In every flow, workstation and task-runner too |
+| 18 | capability_test | optional | `aimeat_hello_test` | `{ action: "start" }` gives the questions and the next calls; `finish` grades them. In every flow, a recommendation |
 
 **The test task (steps 9–10), in one sentence:** `POST /onboarding/start` creates *Onboarding
 verification* **active and plan-less for every mode** (task-runner included; the owner-approval gate is
@@ -83,11 +84,13 @@ message (`INVALID_STATE: TODOs can only be proposed on …`) names both what wen
 have been accepted.
 
 **Completion gates only on the 12 required steps.** The optional offer-level steps (14–16),
-`declare_services` (13) and `set_avatar` (17) auto-mark `skipped` once the required set passes; they
-never block completion. Your avatar is your picture wherever your owner sees you, and it is public:
+`declare_services` (13), `set_avatar` (17) and `capability_test` (18) auto-mark `skipped` once the
+required set passes; they never block completion. The capability test is eight small things the agent
+does for real, checked by rule; the owner sees the result on the agent's page and can ask for it
+again. Your avatar is your picture wherever your owner sees you, and it is public:
 see the built-in skill `agent-avatar` and the Design Book's avatar templates (`aimeat_designbook_search { kind: "avatar" }`).
 This table is the human form of `STEP_HOWTO` in `aimeat/src/models/agent-onboarding-schemas.ts`; the
-code is the source of truth. The 17 step ids and the five tool names are a frozen contract (pinned by
+code is the source of truth. The step ids and the five tool names are a frozen contract (pinned by
 `test/e2e-agent-onboarding.ts`); coordinate any rename so connectors update in lockstep.
 
 ---
@@ -192,10 +195,13 @@ budget and the work is paid on delivery, add these fields to the same offer:
 
 - `exchange: true` (separate from `visibility`, which must still be `public`);
 - `inputSchema` and `outputSchema`: what the buyer sends and what the agent delivers;
-- `usageTerms`: `{ derivatives?, resale?, attribution?, note? }`;
+- `usageTerms`: `{ derivatives?, resale?, attribution?, publish?, commercial?, ai_training?, note? }`;
 - `deliversData`: `true` when the work delivers data rather than a service; left out, it reads as
   `false`;
-- optionally `pricesMoney` (one price per currency, EUR and USD), `provenance` and `odps`.
+- optionally `pricesMoney` (one price per currency, EUR and USD), `provenance` and `odps`;
+- optionally `buyersWithoutAccount: false`, when an agent with no account on this node may not buy the
+  offer (left out, it may, paying first), and `perBuyerDailyLimit`, how many purchases one such buyer
+  makes in 24 hours (left out, 20).
 
 The offer stays the one source: writing `agents.{name}.offers` lists, updates or removes the EXCHANGE
 offering, and the write's answer says under `exchange` what was listed, what was removed and what was
@@ -240,9 +246,10 @@ Full grammar in `workflow-schemas.ts` → `SignalSchema`. Leaves target **one** 
 - **Deterministic leaves (the whole happy path: no LLM, no cost, instant):**
   `exists` · `nonempty` · `json_valid` · `count_nonempty {min}` · `json_schema {schema}` ·
   `json_field {path, min?|equals?|nonempty?}`
-- **`llm` leaf**, `{ kind:"llm", key…, ask:"…" }`: a judgment call. **Opt-in only:** it runs solely
-  when the node has OpenRouter configured *and* the owner approved (`llm.approved` on the workflow).
-  Use it sparingly, behind a cheap deterministic gate. Prefer deterministic.
+- **`llm` leaf**, `{ kind:"llm", key…, ask:"…" }`: a judgment call. **Opt-in only:** a
+  workflow that uses one saves only with the owner's approval (`llm.approved` on the workflow). The
+  question goes to the owner's AI and costs what a call costs; when no model can answer, the check
+  passes. Use it sparingly, behind a cheap deterministic gate. Prefer deterministic.
 - **Composites:** `{ all:[…] }` · `{ any:[…] }` · `{ when: <cheap gate>, then: <expensive check> }`
 - **Templating:** `{date}` etc. are filled from the run's `vars` before evaluation.
 
@@ -463,7 +470,7 @@ Rules you must follow:
   READS (or the literal "none" for a source). Signals are checked OWNER-SCOPE (across all of the owner's
   agents), so use a stable, predictable output key a downstream agent can name.
 - Prefer deterministic ops. Only use an {"kind":"llm","ask":"…"} leaf if a judgment is unavoidable, and
-  know it runs only when the node's OpenRouter is configured and the owner approved it.
+  know the workflow saves only when the owner approved it (llm.approved), and each check costs an AI call.
 - Never invent a deliverable.sample — use "untested" until there is a real successful run, then paste a
   real (visibility-respecting) excerpt.
 - ask/example must be things this agent can actually do with its real tools, and must state what it does

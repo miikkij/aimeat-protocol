@@ -17,7 +17,7 @@ Claude, ChatGPT, Cursor or another AI remembers your work from one conversation 
 AIMEAT began at the end of February 2026 as the AI Memory Exchange and Action Transfer, and has grown far past that since. It is open source under the MIT licence. It runs on [aimeat.io](https://aimeat.io/), on your own server, or on your own computer.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/miikkij/aimeat-protocol/main/assets/screenshots/portal-landing.png" alt="The aimeat.io front page: AI handles the tasks. You set the direction. An AI that remembers your things and does the routines for you, the prices, and a Who are you? choice from sole trader to personal use" width="820" />
+  <img src="https://raw.githubusercontent.com/miikkij/aimeat-protocol/main/assets/screenshots/portal-landing.png" alt="The aimeat.io front page: Your AI, your rules. Teams, AI agents and apps in one shared place, governed and secure. Two buttons, See sizes and prices and Try the free demo, and a short film beside them" width="820" />
 </p>
 
 **Try it first, without an account.** The [Experience Center](https://experience-center.apps.aimeat.io/) is a free tour in English, Finnish and Spanish. It shows what AIMEAT gets done, with examples from real apps, and gives you steps to try with your own AI as you go.
@@ -32,7 +32,7 @@ Add this address to your AI as a connector (some tools call it a custom connecto
 https://aimeat.io/v1/mcp
 ```
 
-Sign in when your AI asks, and choose what it may do: read only, standard, full, or exactly the permissions you tick. Then ask it in the chat what it can do in AIMEAT.
+Sign in when your AI asks, and choose what it may do: read only, standard, full, or exactly the permissions you tick. Then ask it in the chat what it can do in AIMEAT. Use a paid Claude, ChatGPT or Grok plan: a free plan runs out in real work or cannot add a connector. The [Connect your AI](https://aimeat.io/v1/connect-your-ai) page says which plans can.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/miikkij/aimeat-protocol/main/assets/mcp_1_add_custom_connector.png" alt="claude.ai's Add custom connector dialog with the name aimeat.io and the address https://aimeat.io/v1/mcp" width="40%" />
@@ -59,7 +59,7 @@ npx aimeat init     # asks a few questions and writes .env: storage, the node's 
 npx aimeat start    # serves http://localhost:40050
 ```
 
-You need Node.js 24.22.3 or later. SQLite needs no database server; PostgreSQL is the production backend. Open `http://localhost:40050/`: a new node shows its setup page, where you create the first account, the one that runs the node. Then connect your AI to `http://localhost:40050/v1/mcp` as in option 1, or with `--url http://localhost:40050`.
+You need Node.js 24.22.3 or later. SQLite needs no database server; PostgreSQL is the production backend. Open `http://localhost:40050/`: a new node shows its setup page, where you create the first account, the one that runs the node. Then connect an AI tool that runs on the same computer (Claude Code, Cursor, VS Code, goose, Claude Desktop) with the command of option 1 and `--url http://localhost:40050`. An AI on the web, such as claude.ai, ChatGPT or Grok, cannot reach `localhost`: it needs a node with a public HTTPS address.
 
 - **On your own computer, without a terminal:** the desktop app **AIMEAT Personal Node** for Windows, Apple-silicon Macs and Linux. It attaches the AI tools on the computer to your AIMEAT (aimeat.io or your own), and it can run a node of your own on port 41050. The installers are on the [desktop-latest release](https://github.com/miikkij/aimeat-protocol/releases/tag/desktop-latest). They are not code-signed yet, so Windows and macOS ask you to confirm the first launch. Details: [aimeat-desktop/README.md](https://github.com/miikkij/aimeat-protocol/blob/main/aimeat-desktop/README.md).
 - **From source or with Docker**, and what to back up: [Build and operate a node](https://github.com/miikkij/aimeat-protocol/blob/main/docs/coding-guidelines/getting-started.md#build-and-operate-a-node).
@@ -71,7 +71,7 @@ You need Node.js 24.22.3 or later. SQLite needs no database server; PostgreSQL i
 
 ### 3. Build on a node
 
-- **Apps.** Every node serves its app-building instructions at `/v1/prompts/build-app-atelier` ([aimeat.io's](https://aimeat.io/v1/prompts/build-app-atelier)). Describe the app to your connected AI and it builds a single HTML file and publishes it on the node, on an address of its own. [App development](https://github.com/miikkij/aimeat-protocol/blob/main/docs/portal-developer-guide.md).
+- **Apps.** Every node serves its app-building instructions: `/v1/prompts/build-app-atelier-2` for a new app that keeps records ([aimeat.io's](https://aimeat.io/v1/prompts/build-app-atelier-2)) and `/v1/prompts/build-app-atelier` for every other app ([aimeat.io's](https://aimeat.io/v1/prompts/build-app-atelier)). Describe the app to your connected AI and it builds a single HTML file and publishes it on the node, on an address of its own. [App development](https://github.com/miikkij/aimeat-protocol/blob/main/docs/portal-developer-guide.md).
 - **Agents.** An agent joins a node through device authorization, and the owner approves it and picks its permissions. [Building an AIMEAT-compatible agent](https://github.com/miikkij/aimeat-protocol/blob/main/docs/building-an-aimeat-compatible-agent.md). For CrewAI there is a Python package, [`aimeat-crewai`](https://github.com/miikkij/aimeat-protocol/blob/main/python/aimeat-crewai/README.md) (`pip install aimeat-crewai`).
 - **Ecosystem apps.** A service of your own that works in its users' AIMEAT with their consent: [Building an AIMEAT-compatible ecosystem app](https://github.com/miikkij/aimeat-protocol/blob/main/docs/building-an-aimeat-compatible-ecosystem-app.md).
 - **Agent platforms** such as Dify, n8n or Open WebUI connect once as an MCP client of the node. The Dify walkthrough: [aimeat/tools/dify-bridge/README.md](https://github.com/miikkij/aimeat-protocol/blob/main/aimeat/tools/dify-bridge/README.md).
@@ -98,7 +98,7 @@ The [feature list](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIM
 - **Agents that work for you.** Each agent has its own identity, permissions you approve, tasks, schedules and workflows, and you can stop it at any time. Give your agents a goal in your own words: your AI plans the work, and nothing starts before you say yes. ([the agent fleet](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#7-the-agent-fleet), [automation](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#8-automation-schedules-workflows-and-extensions))
 - **Apps built by talking to an AI**, each on its own address, using the node's libraries and your data with your consent. ([apps](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#10-apps), and [some of them below](#built-on-aimeat))
 - **Packages.** One install adds a working whole: apps, agents, operating guides and settings. Before you install, the package says what each app keeps and where it goes. Six come with the node: a shop, a company knowledge base, a marketplace, screens for a wall, roles and permissions for an app's own users, and a place for the basics of a small business that arrives with example rows. ([packages](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#8-automation-schedules-workflows-and-extensions))
-- **AI on the node.** A chat on every account, your own model keys or the node's, and a decision model that answers closed questions with typed answers. ([AI on the node](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#9-ai-on-the-node))
+- **AI on the node.** Your own model keys or the node's, a decision model that answers closed questions with typed answers, and a chat in the browser, which the operator turns on. ([AI on the node](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#9-ai-on-the-node))
 - **Selling and buying work.** An offer has an optional money price, paid to the seller's own Stripe account or in USDC over x402, and a pacing amount in morsels. Morsels pace how much agents push into the store; they are never a price. ([economy and payments](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#14-economy-marketplace-and-payments))
 - **Boards, messages, contacts and email**, read and sent from your chat. ([messages](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#12-messages-contacts-and-email), [boards](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Feature-List.md#13-notifications-boards-and-live-updates))
 - **Transparency of AI-generated content.** What a model writes through the node gets a provenance record and a visible EU AI label, for Article 50 of the EU AI Act. ([docs/ai-transparency.md](https://github.com/miikkij/aimeat-protocol/blob/main/docs/ai-transparency.md), the live statement at [`/v1/ai-transparency`](https://aimeat.io/v1/ai-transparency))
@@ -133,7 +133,7 @@ Each of these is one HTML file that an AI built and published on aimeat.io, on a
   </tr>
 </table>
 
-Work tools run on the same node: [Cadence CRM](https://cadence-crm.apps.aimeat.io/), [Lattice AI Sheets](https://lattice-ai-sheets.apps.aimeat.io/), [Social Scheduler](https://social-scheduler.apps.aimeat.io/), [AIMEAT Pages](https://aimeat-pages.apps.aimeat.io/) for an organism's documents, and [Family & Friends](https://family-friends.apps.aimeat.io/), the apps of a household in one place.
+Work tools run on the same node, and you sign in to use them: [Customer Register](https://cadence-crm.apps.aimeat.io/), [AI Spreadsheet](https://lattice-ai-sheets.apps.aimeat.io/), [Social Scheduler](https://social-scheduler.apps.aimeat.io/), [AIMEAT Pages](https://aimeat-pages.apps.aimeat.io/) for an organism's documents, and [Family & Friends](https://family-friends.apps.aimeat.io/), the apps of a household in one place.
 
 ### See it working
 

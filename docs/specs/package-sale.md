@@ -1,6 +1,6 @@
 # Package sale: the node-to-node contract
 
-Status: current, checked against the code on 2026-10-11. Every node serves this file at
+Status: current, checked against the code on 2026-12-28. Every node serves this file at
 `GET /v1/specs/package-sale.md`.
 
 This is what a node needs to sell, buy or serve a private install package together with another
@@ -81,6 +81,7 @@ All paths are on the repository. `{groupId}` is the package group, URL-encoded.
 | `PUT /v1/federation/package-sales/{groupId}/entitlements/{nodeId}` | Grant or change the entitlement of a customer node. Body: `updates_until`, `channel`, `note`, `terms_id`, and `node: { url, public_key }` for a node the repository does not know yet. | `{ entitlement, peer_registered, peer_pending }` |
 | `DELETE /v1/federation/package-sales/{groupId}/entitlements/{nodeId}` | End an entitlement this seller made. | `{ revoked: true }` |
 | `PUT /v1/federation/package-sales/{groupId}/claims` | A one-time claim code for a sale whose customer node does not exist yet. Body: `updates_until`, `channel`, `note`, `terms_id`. | `{ claim_code, expires_at }` |
+| `DELETE /v1/federation/package-sales/{groupId}/orders/{order}` | End a claim-code sale whose payment went back: its unused codes stop working and the grants its codes made are revoked. The repository finds them by the claim's `note`, which must be `order <order>`. | `{ codes_ended, revoked }` |
 
 Rules the repository applies:
 
@@ -95,7 +96,7 @@ Rules the repository applies:
   the node's `/.well-known/aimeat` and registers it as a packages-only peer when the card names the
   same node id and key (`peer_registered: true`). When the node does not answer, the grant stands and
   the registration waits for the node's first signed request (`peer_pending: true`). A grant to the
-  repository's own id is refused (400 `SELF_NODE_ID`). A repository on the public internet takes
+  repository's own id is refused (400 `INVALID_INPUT`). A repository on the public internet takes
   only an `https://` address for a new node: a plain `http://` one answers 400
   `PEER_HTTPS_REQUIRED`, and nothing is written. A repository with the local security profile also
   takes `http://`.
@@ -149,6 +150,7 @@ date.
 { nodeId,
   updatesUntil: "<ISO 8601>" | null,         // versions published after this moment are not served
   channel: "stable" | "beta",                // stable: published versions; beta: beta versions too
+  nodeKey?,                                  // the customer node's key the grant is bound to
   note?, soldBy?,                            // the selling node whose signed request made the grant
   terms?: { offerTermsId, price, renewal, acceptedAt },
   grantedAt, grantedBy, updatedAt }
@@ -156,7 +158,8 @@ date.
 
 A customer node may pull every version on its channel published up to `updatesUntil`. After that
 date the repository answers `UPDATES_ENDED` for a newer version, and the copy the customer already
-installed keeps working.
+installed keeps working. A pull signed with another key than `nodeKey` answers 403
+`GRANT_KEY_MISMATCH`.
 
 ## 6. What this contract does not cover
 

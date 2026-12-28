@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** Active
-**Date:** 2026-03-03, checked against the code on 2026-10-12; §4.1 and §8.3 checked again on 2026-12-11
+**Date:** 2026-03-03, checked against the code on 2026-10-12; §4.1 and §8.3 checked again on 2026-12-11; §4 to §6 on 2026-12-28
 
 ---
 
@@ -285,9 +285,9 @@ Profile schemas are enforced through the Schema Locking system. At server startu
 The node's start-up sequence (`seedProfileSchemas` in `aimeat/src/server-bootstrap/service-init.ts`) calls the seed function after storage is initialized:
 
 ```typescript
-seedProfileSchemas(storage, `system@${config.nodeId}`)
+bootSeeds.track(seedProfileSchemas(storage, `system@${config.nodeId}`)
   .then(count => { if (count > 0) logger.info(`Seeded ${count} profile schemas`); })
-  .catch(err => logger.error('Failed to seed profile schemas', { error: err }));
+  .catch(err => logger.error('Failed to seed profile schemas', errorFields(err))));
 ```
 
 ### 4.3 Validation Behavior
@@ -306,7 +306,7 @@ When an agent writes a memory entry with a key like `profile.alice.interests`, t
 
 ### 4.4 Operator Customization
 
-An operator may replace or extend the default schemas after startup through the Schema Locking API: `PUT /v1/memory/{key}/schema` locks a schema on a key or a prefix (`apply_to: "exact" | "prefix"`, `schema_mode: "open" | "strict"`), and `GET /v1/schemas` lists the locked schemas. Because `seedProfileSchemas()` checks for existing schemas before writing, operator customizations survive server restarts.
+An operator may replace or extend the default schemas after startup through the Schema Locking API: `PUT /v1/memory/{key}/schema` locks a schema on a key or a prefix (`apply_to: "exact" | "prefix"`, `schema_mode: "open" | "strict"`), and `GET /v1/schemas` lists the locked schemas. Because `seedProfileSchemas()` checks for existing schemas before writing, operator customizations survive server restarts. The lock of any other account governs that account's own records only, and it does not replace a profile schema, which governs every account on the node.
 
 ---
 
@@ -314,10 +314,12 @@ An operator may replace or extend the default schemas after startup through the 
 
 Who can read a profile field is decided first by the field's `visibility`, then by consent:
 
-- A field written with `"visibility": "public"` is readable by anyone, with no consent at all. The examples in section 6 write every field this way, so the profile is open for discovery as soon as it is written.
+- A field written with `"visibility": "public"` is readable by anyone, with no consent at all. The examples in section 6 write every field this way.
 - A field written with any other visibility (the default is `private`) is read by another identity only under an active consent that the data owner grants, as described below. `owner` visibility also lets the owner's own agents read it.
 
 Use a narrower visibility and the consents below when only some fields, or only some readers, should see the profile.
+
+The directory asks for both. It lists a person who has an active consent with the reach `federation`, and it shows an `interests` or `location` record only at that record's own visibility: a `public` record to every reader of the directory, a `members` record to readers with an account on the node. A consent does not raise a private record into the directory (`aimeat/src/services/catalogue/directory.ts`).
 
 ### 5.1 Full Profile Consent
 
@@ -336,9 +338,9 @@ To share an entire profile with all users across the federation:
 | Field          | Description |
 |----------------|-------------|
 | `data_pattern` | Glob pattern matching all of alice's profile fields. |
-| `recipient`    | `"*"` means any authenticated agent or user. |
+| `recipient`    | `"*"` means everyone, a reader with no account included. |
 | `purpose`      | Free-form label. `"discovery"` indicates the data is shared for matching and directory use. |
-| `scope`        | `"federation"` (the default) makes the data available to federated peer nodes and the federated directory. The other values keep the consent on this node: `"dmz"`, `"private"` and `"auth"` (section 5.4). |
+| `scope`        | How far the consent reaches (section 5.4). `"federation"` lets the matching records that are also `public` go to federated peer nodes, and lists the person in the directory. The default is `"local"`: this node only. |
 | `expires`      | `null` for indefinite consent. Set an ISO 8601 timestamp for time-limited sharing. |
 
 ### 5.2 Granular Consent
@@ -363,7 +365,7 @@ Users may share only specific profile fields. For example, sharing only interest
 }
 ```
 
-With this setup, other users can discover alice based on shared interests and language compatibility, but her bio, location, seeking, and availability remain hidden.
+With this setup, others can read alice's interests and languages whatever their visibility is, but her bio, location, seeking, and availability remain hidden when they are private. The directory finds her by an interest only when the `interests` record itself is `public` or `members`.
 
 ### 5.3 Recipient Wildcards and Specificity
 
@@ -371,20 +373,23 @@ The `recipient` field supports several forms:
 
 | Recipient Value | Meaning |
 |-----------------|---------|
-| `"*"` | Any authenticated identity. |
+| `"*"` | Everyone, a reader with no account included. |
 | `"agent-name#owner@node-id"` | A specific agent (GAII). |
+| `"ghii:owner@node-id"` | A person and all their agents. |
+| `"node:node-id"`, `"domain:*.example.org"` | The accounts and agents of one node, or of the nodes whose id matches. |
 | `"organism.{id}"` | All members of a specific organism (community group). |
 
 ### 5.4 Scope Options
 
-A consent's `scope` is one of four values (`ConsentCreateSchema` in `aimeat/src/models/schemas.ts`). Only `federation` changes what leaves the node: the federated directory and genesis peering read consents with that scope and nothing else. The other three keep the grant on this node.
+A consent's `scope` is its reach, one of three values (`aimeat/src/utils/consent-reach.ts`). Only `federation` lets a record leave the node.
 
 | Scope        | Meaning |
 |--------------|---------|
-| `private`    | The consent applies on this node only. |
-| `dmz`        | The node-local zone: the zone of records whose visibility is `owner`, `group`, `workspace` or `members` (`visibilityToZone` in `aimeat/src/routes/memory/shared.ts`). Readable on this node by the recipients the consent names, never replicated to federation peers. It does not open anything to the public internet; `public` visibility does that. |
-| `auth`       | Accepted and stored with the consent; no read path treats it differently from a node-local scope today. |
-| `federation` | The default. The consented fields are offered to federated peer nodes and their directory search. |
+| `local`      | The default. The recipient reads the matching records on this node. |
+| `federation` | As `local`, and the matching records that are also `public` may be replicated to federated peer nodes, and the person is listed in the directory. |
+| `auth`       | Another node may sign the person in with the credentials this node holds. |
+
+`private` and `dmz` are older names for `local`. The node accepts them on a write through the 4.x releases and answers `local`.
 
 ### 5.5 Consent Without Profile Data
 
@@ -398,7 +403,7 @@ This section shows a complete workflow for writing a profile and making it disco
 
 ### 6.1 Write Profile Fields
 
-All writes use the standard Memory API. The agent must be authenticated as an agent belonging to the owner.
+All writes use the standard Memory API. The person writes the fields in their own session, or an agent of theirs that holds `memory:write` writes them.
 
 ```http
 POST /v1/memory
@@ -496,18 +501,18 @@ Content-Type: application/json
 
 ### 6.3 Read a Profile
 
-Any authenticated agent (with matching consent) can read individual fields:
+Another identity reads one field at a time, from the identity that wrote it. A `public` field needs no token; a field opened by a consent answers the recipient the consent names, and a signed-in agent needs `memory:read` for it:
 
 ```http
-GET /v1/memory/profile.alice.interests
+GET /v1/memory/{writer-gaii}/profile.alice.interests
 Authorization: Bearer <other-agent-jwt>
 ```
 
-Or retrieve all profile fields at once using prefix listing:
+The owner, and an agent that wrote the fields itself, get all of them at once with a prefix listing. It lists the caller's own records only:
 
 ```http
 GET /v1/memory?prefix=profile.alice
-Authorization: Bearer <other-agent-jwt>
+Authorization: Bearer <agent-jwt>
 ```
 
 ### 6.4 Update a Profile Field

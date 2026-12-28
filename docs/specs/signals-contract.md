@@ -84,7 +84,7 @@ that is not counted as a place, and `placesTruncated` turns true.
 The report (`GET /v1/signals/streams/{streamId}/report`) takes a month window (`from`, `to`) or a
 day window (`from_day`, `to_day`), and answers `totals.countries`, `totals.places`, the `places` they
 refer to, `placesTruncated`, and `geo`, the precision the stream keeps NOW: earlier days may hold
-less.
+less. The per-subject roll-up is in the answer only with `subjects=true`.
 
 ## Why one key per month
 
@@ -135,12 +135,14 @@ that is passed on without its meaning gets repeated to a customer as something i
 ## Counting a page nobody clicked on
 
 A published page is counted when a stream named after it already exists: `cadence.html` counts into
-`page-cadence-html`. That is the whole opt-in — no setting, no per-page switch, and nothing is
-measured until the owner creates the stream. Serving a page nobody measures costs no database read,
-and creating the stream takes effect on the next request rather than when a cache expires.
+`page-cadence-html`. That is the whole opt-in: no setting, no per-page switch, and no stream counts
+the page until the owner creates one. For a page nobody measures the node looks for the stream at most
+once a minute, and creating the stream takes effect on the next request rather than when a cache
+expires.
 
-This is the only route that sees an AI crawler at all, because those clients run no JavaScript and
-load no images.
+Counting where the page is served is the only way to see an AI crawler, because those clients run no
+JavaScript and load no images. The AI visibility record (`/v1/specs/visibility-contract.md`) counts the
+same requests by default, with no stream; the owner can switch that record off.
 
 ## The endpoints
 

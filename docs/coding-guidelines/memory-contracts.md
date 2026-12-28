@@ -49,7 +49,7 @@ The repo's standing default is to prefer a memory record over a new table. There
 | one thing a person opens, or one collection they read whole | ✓ | | |
 | a stream that arrives in volume and does not stop | | ✓ | |
 | versioned, searchable, patchable, federatable | ✓ | | |
-| appended, never edited, no version history | | ✓ | |
+| appended, rarely replaced, no version history | | ✓ | |
 | charged to the member who wrote it | ✓ | | |
 | charged to the organism | | ✓ | |
 | needs SQL the app cannot express as a filter | | | ✓ |
@@ -57,7 +57,7 @@ The repo's standing default is to prefer a memory record over a new table. There
 **Four properties of the row store, each of which is why it exists:**
 
 - **The quota is the organism's.** A memory key under `organism.*` is charged to the GHII of whoever wrote it, so ten members sharing a workspace draw on ten separate personal budgets and a member's own `user:` records share the same ceiling. Group data on one person's account is the asymmetry this fixes.
-- **No version history.** Publishing a workspace record writes a full copy under `.version.N` with a window of 20 by default (`workspaceMaxVersions` in `src/config.ts`, `AIMEAT_WS_MAX_VERSIONS`). For a stream, twenty retained copies of every row is the whole problem restated.
+- **No version history.** Publishing a workspace record writes a full copy under `.version.N` with a window of 20 by default (`workspaceMaxVersions` in `src/config.ts`, `AIMEAT_WS_MAX_VERSIONS`). For a stream, twenty retained copies of every row is the whole problem restated. One exception: an append that names an existing `row_id` replaces that row, and when somebody else wrote it last, the node keeps the old content for a limited time (`src/services/workspace-rows/row-revisions.ts`; `aimeat_workspace_rows_revisions` lists it, `aimeat_workspace_rows_restore` brings it back).
 - **Rows never enter the workspace index read.** That read materialises every value it touches and loads at most 5000 rows (`WORKSPACE_READ_ROWS` in `src/services/workspace-read/content.ts`); past that it answers `truncated: true`. A `rows` space shows a count and a newest timestamp there, and nothing else.
 - **Three timestamps, because they are three different questions.** `occurredAt` is when the thing happened in the world and is the query axis (`since`, `until`) and the default order; `createdAt` is when the row was written here and is what retention prunes on, because a retention promise is about how long WE keep it; `updatedAt` answers "what changed since I last looked" and is what any incremental sync needs. One column would force a choice, and the wrong choice shows up when somebody asks what arrived in August and is told when it was indexed.
 

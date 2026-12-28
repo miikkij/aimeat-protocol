@@ -1,6 +1,6 @@
 # Developing AIMEAT
 
-Use Node.js 24 or later and pnpm 10 (see [A new machine](#a-new-machine) for how to get them). SQLite
+Use Node.js 24.22.3 or later and pnpm 10 (see [A new machine](#a-new-machine) for how to get them). SQLite
 needs no database server.
 PostgreSQL with Kysely is the production storage provider, and you need a running PostgreSQL only
 to test against it.
@@ -31,9 +31,9 @@ the pull request.
 
 `pnpm machine:check` (from `aimeat/`) lists what this machine lacks for the tests and the gates,
 with the command for each. It changes nothing. It exits 1 only when something required is missing:
-Node, pnpm, this checkout's test settings or the pinned CodeQL. What a machine needs:
+Node, pnpm or this checkout's test settings. What a machine needs:
 
-- **Node 24 or later.** The root `.nvmrc` names it for `nvm use`.
+- **Node 24.22.3 or later** (`engines` in `package.json`). The root `.nvmrc` names 24 for `nvm use`.
 - **pnpm.** Both `package.json` files pin the same version in `packageManager`, and
   `test/unit/toolchain-pins.test.ts` keeps them and the Dockerfile equal. `corepack enable` puts a
   `pnpm` on PATH that runs that version. On Windows it may need an administrator shell. Without
@@ -54,7 +54,7 @@ Node, pnpm, this checkout's test settings or the pinned CodeQL. What a machine n
 - **A port of the checkout's own.** `pnpm test:env:init` and `pnpm machine:check` warn when another
   checkout's test settings name the same port, or a process holds it. Take a free one with
   `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force`.
-- **CodeQL.** `pnpm machine:check` still counts it as required, but only `check:field-reach` needs it, and that check runs in
+- **CodeQL**, optional: `pnpm machine:check` reports it. Only `check:field-reach` needs it, and that check runs in
   CI on `main`, and in `pnpm check:fast` when the change holds routes, tools or models (`reach` in
   `aimeat/scripts/lib/check-registry.mjs`). Without the CLI `check:fast` says it is not measured.
   `pnpm codeql:install` downloads the pinned bundle from the public GitHub release over HTTPS
@@ -81,7 +81,9 @@ short:
 From `aimeat/`, run `pnpm sandbox`. The sandbox is a node with its own port (40600 upward), its own
 SQLite file, three owners with passwords, an agent, two published apps and everything a fresh node
 seeds. It prints its address and credentials and writes them to `aimeat/.sandbox.json`
-(gitignored). Check the actual behaviour with a browser reload or one API request.
+(gitignored). Open it in the browser at the printed `aimeat.localhost` address, where a published app
+signs itself in as it does on a public node. Check the actual behaviour with a browser reload or one
+API request. A sandbox that gets no request for six hours stops itself; `pnpm sandbox` starts it again.
 `pnpm sandbox --reset` seeds it again from nothing, and `pnpm sandbox:stop` stops it and keeps the
 data. `pnpm sandbox --demo <name>` also puts a worked example on it and prints the address to open
 and the account to sign in with; `pnpm sandbox --demo` lists the demos, and `--demo all` runs all of
@@ -105,8 +107,8 @@ For PostgreSQL, set `AIMEAT_STORAGE=postgres-kysely` and `DATABASE_URL`.
 `pnpm dev` (from the root or `aimeat/`) starts the node from source, and `pnpm start` starts the
 built node (`pnpm build` first); both need this file. A value the node does not accept is set
 aside: the node starts on that setting's default, names the setting in its log and lists it on the
-admin Security page until the value is corrected. A wrong `AIMEAT_STORAGE`, `AIMEAT_NODE_TYPE` or
-`AIMEAT_REGISTRATION_MODE` still stops the start, because those defaults are not safe in place of a
+admin Security page until the value is corrected. A wrong `AIMEAT_STORAGE`, `AIMEAT_NODE_TYPE`,
+`AIMEAT_NODE_MODE` or `AIMEAT_REGISTRATION_MODE` still stops the start, because those defaults are not safe in place of a
 typing error. `aimeat validate` checks the file without starting.
 
 Read [the configuration reference](../b-config.md) for precedence and sealed settings.

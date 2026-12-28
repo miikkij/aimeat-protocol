@@ -285,7 +285,9 @@ Six rules, and each one closes a way the value could leak back:
 
 - **Header values only.** A placeholder in the URL, the body, or a header NAME is left exactly as it
   arrived. Substituting into any of those would put the value where the script or the far end can
-  read it back as data.
+  read it back as data. The request goes over https, or over http only to a loopback host of the
+  node's machine (`SECRET_HTTPS` otherwise), and `ctx.fetch` removes an inserted value from the answer
+  before the script reads it (`src/services/extension/internal/ctx.ts`).
 - **The CALLER's vault, then the installer's shared secret, then the extension's own `secrets` config,
   then a refusal.** The installer's shared secret is a secret of the installer's own vault that the
   installer named for this extension (`shared_vault_secrets`, set in person or with

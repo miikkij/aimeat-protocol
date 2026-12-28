@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit 92b46f90a) on 2026-12-28. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit 84b85027b) on 2026-12-28. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -134,7 +134,7 @@ The steps:
 - The ZIP export is written to the disk of the process that ran it (`AIMEAT_EXPORT_DIR`); with several node processes the folder must be shared between them ([16 Known limitations](16-known-limitations.md)).
 - No AI erases an account: `aimeat_account_delete` says what would happen and gives the page, and the person confirms it on the Data Wallet page or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)). `aimeat_owner_erasure_plan` shows what would happen to the person's apps.
 - The JSON account export and the memory export have no MCP tool; the ZIP account export (`aimeat_account_export`), organism exports and data package exports do.
-- Moving to another AIMEAT node is an export there and an import here, by hand; an organism import does not restore membership or the board.
+- A person who has a member account on another AIMEAT node can move their home there: they ask on the new node and confirm on the old one, in person, and their records, files, agents and morsels move within the new node's limits. Apps, the organisms the person made, stored secrets and connected accounts do not move (`aimeat/src/services/identity/`, [Data ownership](../data-ownership.md)). Between nodes that are not linked, moving is an export from the old node and an import to the new one, by hand. An organism import does not restore membership or the board.
 - The node's own backup restores into AIMEAT; the format another system reads is the database itself.
 - Records already replicated to federation peers are retracted by request. After a node restart a retraction can be missed until the peer's own lifetime for such copies ends (168 hours after the copy last arrived there; `aimeat/src/services/memory/replication.ts`, `aimeat/src/services/federation/replica-life.ts`, `aimeat/src/services/federation-sync/cache-cleanup.ts`). A peer under another operator decides whether it deletes, and a closed node sends no retraction.
 - Backups keep erased and deleted data until they expire; the node cannot reach them.

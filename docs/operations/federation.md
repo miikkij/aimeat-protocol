@@ -23,7 +23,9 @@ There is no single on switch. A node's place in a federation comes from:
 | `AIMEAT_GENESIS_URL` | the federation's genesis node; `aimeat join` uses it as the address when none is given |
 | `AIMEAT_FEDERATION_OPEN_JOIN` | whether a node that was not invited comes in at once as a visiting peer. At most 200 new nodes a day come in this way |
 | `AIMEAT_FEDERATION_INTRODUCTIONS_PER_HOUR` | how many peering requests, and new nodes by an open join, one address may bring in an hour (30; 0 is no limit) |
-| `AIMEAT_FEDERATION_AUTH_POLICY`, `AIMEAT_FEDERATION_DEFAULT_SCOPES` | whether people from peer nodes can sign in here, and with what |
+| `AIMEAT_FEDERATION_AUTH_POLICY`, `AIMEAT_FEDERATION_DEFAULT_SCOPES` | whether people from peer nodes can sign in here, and with what. `disabled` is the default |
+| `AIMEAT_FEDERATION_MEMBER_ACCOUNTS` | whether a person from a member peer gets a member account here at their first sign-in; off by default, and they then get a one-hour visitor session |
+| `AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER` | the highest tier a relation through a network gets when no anchor this node trusts vouches for that network: `member` (the default), `visiting` or `contact` |
 | `AIMEAT_DEPEERING_GRACE_HOURS` | how long open work with a removed peer may still finish and settle; new requests are refused at once |
 | `AIMEAT_MAX_RELAY_HOPS` | how many nodes a relayed request may pass through |
 | `AIMEAT_FEDERATION_TIMEOUT_MS` | how long this node waits for a peer |
@@ -57,7 +59,8 @@ the node always requires the relay claim and the audience proof, whatever either
    the request shows both keys and the approval is refused with `PEER_KEY_MISMATCH` until it names the held
    key (`replace_key`; on the page the button is "Replace the peer"). Ask the other operator in another
    channel whether their server has a new key before you do that. A request a known peer makes under its own
-   key updates its address and leaves its tier and permissions as they are.
+   key updates its address and leaves its tier and permissions as they are. A request that waits longer
+   than `AIMEAT_FEDERATION_PEERING_REQUEST_DAYS` (30 by default) expires, and the node can ask again.
 3. **Activate.** `POST /v1/federation/peer/activate` runs the key exchange first and refuses if it
    fails, so a peer without a verified key never becomes active. A key that differs from the one an
    established peer already has is refused as a rotation.

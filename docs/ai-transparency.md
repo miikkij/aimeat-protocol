@@ -55,7 +55,7 @@ anonymously the moment the thing it describes stops being public. An empty answe
 an acquittal. **Absence means unstated, never "a human wrote it".**
 
 **The answer lists what the node saw before what somebody declared.** A record of an AI call the node
-watched comes first, then the newest declarations, and one account's records do not fill the page. The
+watched comes first, then the declarations, and one account's records do not fill the page. The
 answer says how many records there are (`total`) and whether some are left out (`truncated`). A copy of
 public content on this node keeps what its source says and names the source's record.
 
@@ -83,6 +83,10 @@ with `ai_provenance`) on `POST /v1/storage`, a presigned or a chunked upload, or
 other bytes is refused with `PROVENANCE_HASH_MISMATCH`. An agent's upload that says nothing is
 stamped by the node, as every other agent write is.
 
+A PNG, JPEG, PDF or CBZ file that leaves the node can take its mark with it:
+`POST /v1/provenance/embed` (`aimeat_provenance_embed`) stores a copy with the IPTC digital source type
+and the addresses of its records written inside. It is not a signed C2PA manifest.
+
 ### The visible label
 
 Where a person reads it, they see the official **EU AI Office icon** plus plain-language text in
@@ -98,7 +102,7 @@ is served; it never decides it.
 
 ```js
 const { content, provenance } = await AIMEAT.ai.complete({ prompt });
-AIMEAT.ai.disclose(provenance);   // renders the EU icon + label, both themes, both languages
+AIMEAT.ai.disclose(provenance);   // renders the EU icon + label, both themes, every language of the node
 ```
 
 The field is `content`. An app that ignores `provenance` keeps working exactly as before.
@@ -223,9 +227,11 @@ If you deliberately run without them, say so on your own node. Silence reads as 
 
 ## 7. If someone reports unlabelled AI content
 
-Anyone with an account on the node can report content that should have a label and does not (the
-report needs a sign-in and the `social:write` permission). A visible label links to its own
-provenance record, and that record id is what to report.
+Anyone with an account on the node can report content that should have a label and does not
+(`POST /v1/flags` needs a sign-in and the `social:write` permission). Where the operator set
+`AIMEAT_PUBLIC_REPORTS=true`, a person with no account can report it too, on the page `/v1/report` or
+with `POST /v1/reports`. A visible label links to its own provenance record, and that record id is
+what to report.
 
 ```
 POST /v1/flags
@@ -234,7 +240,7 @@ POST /v1/flags
 POST /v1/flags/{flagId}/appeal      # appeal a decision
 ```
 
-`targetType` also accepts `app` (`owner/filename`) and `memory` (`gaii::key`). Reports reach the node
+`targetType` also accepts, among others, `app` (`owner/filename`) and `memory` (`gaii::key`). Reports reach the node
 operator's moderation queue (the one that already has reviewers, an auto-hide threshold and an
 appeal path), and an organism admin for organism content. It is deliberately not a second inbox: a
 new address would look like a procedure without being one.

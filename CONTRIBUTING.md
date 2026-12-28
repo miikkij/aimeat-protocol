@@ -66,7 +66,8 @@ an E2E suite: the happy path and one failure. See
 [Testing requirements](docs/coding-guidelines/testing-requirements.md).
 
 Do not start the full E2E sweep (`pnpm test:e2e:sqlite`, `pnpm test:e2e:postgres-kysely`). It runs
-every suite and takes about two hours. The maintainers run it before a release.
+every suite and takes about two hours. GitHub runs it on `main` every night, and a release needs a green
+one.
 
 ## Run the checks
 
@@ -107,9 +108,9 @@ Three green commands are what the maintainers accept as done.
 If you work with an AI coding agent, set `AIMEAT_SESSION` to a name of your choice in the shell
 that commits (for example `export AIMEAT_SESSION=cc-yourname-fix`). The hook adds it to each commit
 as a `Session:` trailer and then treats your commits as a session's: the subject is at most 72
-characters, the body at most 600, a push on a red CI needs a reason, and a missing private-name
-list refuses the commit (point `AIMEAT_PRIVATE_TERMS` at an empty file of your own: you hold no
-such names). Leave it unset when you commit by hand. A Claude Code commit without it is refused.
+characters, the body at most 600, a line that says who approved the change is refused, and a missing
+private-name list refuses the commit (point `AIMEAT_PRIVATE_TERMS` at an empty file of your own: you
+hold no such names). Leave it unset when you commit by hand. A Claude Code commit without it is refused.
 
 ## Code standards
 

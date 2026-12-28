@@ -281,6 +281,9 @@ is validated against **`EcoManifestSchema`**, which is what the node enforces to
   capability. `produces_key` gives the default trigger of the owner's automation recipe, and the
   owner's agents that match `recommended_agents` are marked as recommended and listed first when the
   owner picks agents.
+- **Another account's capability** (`eco:{app}:{action}`) reaches your app only for an action your
+  manifest declares, and only after your app's owner has allowed that capability with one press
+  (`services/ecosystem/eco-capability-approvals.ts`).
 - **`setup`** is the guide the owner sees at the top of your app's card on the Outside apps tab: what
   is needed, why and where, including the agents your app expects. Write it for the owner, in English
   and Finnish. An app that sends none gets a short general note instead.
@@ -334,8 +337,10 @@ event type. A workflow trigger pins it, and on a major mismatch it does not fire
   event type never breaks anyone. A workflow gets your event whole; the log you read at
   `ecosystem.inbound.log` keeps the newest events up to 50 and 64 kB, and of a payload over 4 kB only
   its start.
-- The main transport is the tunnel's `deliver` frame; a signed webhook covers the time the GEAI is
-  offline. Design your events to be workflow triggers, not just notifications.
+- An outbound event arrives in the tunnel's `deliver` frame. An event sent while your connector is
+  offline is dropped: a subscription may name `webhook` as a transport, but the node does not send one
+  yet. Read the data again when you reconnect. Design your events to be workflow triggers, not just
+  notifications.
 
 ---
 

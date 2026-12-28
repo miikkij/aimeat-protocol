@@ -75,7 +75,7 @@ The MCP tool `aimeat_csm` does the same with one `action` per operation.
 
 ## 1. Overview
 
-A **Community Service Manifest** (CSM) is a declarative YAML document that defines a community service on an AIMEAT node. Each CSM describes the data schema, consent rules, moderation policy, and UI rendering hints for a single service instance. Nodes use the parsed CSM to generate JSON Schema for input validation (via Schema Locking), enforce consent and moderation at runtime, and provide layout guidance to rendering agents.
+A **Community Service Manifest** (CSM) is a declarative YAML document that defines a community service on an AIMEAT node. Each CSM describes the data schema, consent rules, moderation policy, and UI rendering hints for a single service instance. The node turns `data_schema` into a JSON Schema and checks every write under the service's keys against it (Schema Locking). It stores the consent, moderation and layout blocks and acts on none of them: the app or agent that builds the service carries them out.
 
 CSM governs **internal community data** (profiles, listings, posts, bids). It is separate from MSM (Machine Service Manifest), which governs external API integrations.
 
@@ -122,7 +122,7 @@ All YAML keys use **snake_case**. The parser converts to camelCase internally (e
 | `description` | yes | string | -- | One-line summary. Must be non-empty. |
 | `version` | no | string | `"1.0"` | Version of this service definition (not the CSM format). |
 | `author` | no | string | -- | GAII of the service creator. |
-| `semantic` | no | object | -- | Semantic annotation block (Section 10). |
+| `semantic` | no | object | -- | Semantic annotation block (Section 11). |
 
 ---
 
@@ -249,7 +249,7 @@ asking_price:
 
 | Field (YAML) | Type | Default | Description |
 |--------------|------|---------|-------------|
-| `visibility_default` | string | `"federation"` | `"private"` (local only), `"federation"` (federated nodes), or `"public"` (no auth). |
+| `visibility_default` | string | `"federation"` | One of `"private"` (only the person who wrote it), `"local"` (this node only), `"dmz"` (verified community members), `"federation"` (federated nodes) or `"public"` (no auth). |
 | `requires_consent` | boolean | `true` | Whether explicit user consent is needed before storing data. |
 | `consent_purpose` | string | `""` | Human-readable label for why data is collected. |
 | `data_retention` | string | `"until_revoked"` | Retention period: `"until_revoked"`, or time-bounded (e.g., `"30d"`, `"90d"`, `"365d"`). |

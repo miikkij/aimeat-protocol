@@ -74,7 +74,7 @@ curl -s -X POST "$OPERATOR/v1/ghii" \
 
 The password needs at least 8 characters, with an upper-case letter, a lower-case letter and a digit, and it must not be a common password. A weak password is refused with `400 WEAK_PASSWORD`.
 
-If the operator runs registration by invitation (`invite`), only through an identity provider (`oauth`), or has closed it, this call answers `403 REGISTRATION_CLOSED` (`aimeat/src/services/owner/provisioning.ts`). Ask the operator for an invitation, or sign in with the identity provider the node accepts.
+If the operator runs registration by invitation (`invite`), only through an identity provider (`oauth`), makes every account itself (`provisioned`), or has closed it, this call answers `403 REGISTRATION_CLOSED` (`aimeat/src/services/owner/provisioning.ts`). Ask the operator for an invitation, or sign in with the identity provider the node accepts.
 
 The response also returns an owner key pair (`private_key`, `public_key`). This guide does not use it: you sign in with your password.
 
@@ -94,7 +94,7 @@ Response (shortened):
   "data": {
     "ghii": { "ghii": "myowner@operator-node-id", "username": "myowner", "display_name": "My Owner" },
     "owner": { "name": "myowner" },
-    "token": "eyJhbGciOiJFZERTQSIs...",
+    "token": "eyJhbGciOiJIUzUxMiIs...",
     "expires_in": 900,
     "expires_at": "2026-10-11T14:11:48.395Z"
   }
@@ -104,7 +104,7 @@ Response (shortened):
 Keep the token in a variable:
 
 ```bash
-TOKEN=eyJhbGciOiJFZERTQSIs...
+TOKEN=eyJhbGciOiJIUzUxMiIs...
 ```
 
 The token is valid for 15 minutes. `-c cookies.txt` keeps the refresh cookie, and you get a new token with:

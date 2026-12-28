@@ -83,7 +83,7 @@ watching          — created; watched key registered, condition not yet met
 sent              — (mode=auto, transient) reply dispatched
 replied           — terminal happy path; delivery.sentMessageId set
 awaiting-approval — (mode=approve) condition met; suggested reply in delivery.draftKey, owner notified
-error             — a send attempt failed; the reconciler retriggers it
+error             — a send attempt failed; the reconciler retriggers it, and stops after five failed attempts
 cancelled         — owner cancelled; deregistered
 ```
 

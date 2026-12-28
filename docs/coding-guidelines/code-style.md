@@ -145,7 +145,7 @@ The record is read under `caller.principal`, the resolved GHII, GAII or GEAI, ne
 
 ### Route Registration
 
-Routes are mounted in `mountRoutes()` in `src/server-bootstrap/routes-loader.ts`. Two siblings hold groups moved out of it for length: `routes-loader-ai.ts` (`mountAiRouters`) and `routes-loader-outbound.ts` (`mountOutboundRouters`). Add the new router where its group is mounted:
+Routes are mounted in `mountRoutes()` in `src/server-bootstrap/routes-loader.ts`. The `routes-loader-*.ts` files beside it hold groups moved out of it for length, for example `routes-loader-ai.ts` (`mountAiRouters`). Add the new router where its group is mounted:
 ```typescript
 app.use(myRouter(config, storage));
 ```

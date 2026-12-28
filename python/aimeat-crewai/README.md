@@ -52,7 +52,7 @@ Requires Python 3.11+ and CrewAI 0.80+. Depends on `crewai-tools[mcp]` and `mcp`
    ```bash
    npx aimeat connect add --agent company-crew --url http://localhost:40050 --owner <your-handle>
    ```
-   Approve the request in Settings & Controls, on the Agents page (`http://localhost:40050/v1/profile?tab=agents`). The agent's token is stored under the connector home at `agents/company-crew/.token` (see [Connector home](#connector-home-multiple-projects-on-one-machine)).
+   Approve the request in Settings & Controls, on the Agents page (`http://localhost:40050/v1/profile?tab=agents`). The agent's token is stored under the connector home at `tokens/company-crew@<your-handle>.token` (see [Connector home](#connector-home-multiple-projects-on-one-machine)).
 
 3. **Use `aimeat_crewai` in your crew code.** See `examples/basic_crew.py` for a full runnable example.
 
@@ -178,7 +178,7 @@ anything is sent. Three tools manage the vault, all behind the `secrets:manage` 
 wildcard includes, so the owner ticks it per agent: `aimeat_secret_list` (names, dates and which
 extensions used each one in the last 30 days, never a value), `aimeat_secret_set { name, value }`
 (store or replace) and `aimeat_secret_delete { name }`. When a task needs a key the owner has not
-stored, tell the owner the exact name and that it goes on their Access page, section 04 Secrets,
+stored, tell the owner the exact name and that it goes on their Access page, section 03.2 Secrets,
 or ask for it once and store it with `aimeat_secret_set`; never write it into memory or a document.
 
 **Who pays for an agent's text completion (node 3.18.0+).** `POST /v1/ai/complete`, both `/v1/llm`
@@ -278,7 +278,7 @@ for the token the home holds now, so it works on after a daemon restart and afte
 
 ## Restricting the toolset
 
-By default the liaison sees every `aimeat_*` tool the node exposes (currently ~90+). If you want a narrower surface -- e.g. only memory + knowledge, no wallet, no admin -- pass `tool_filter`:
+By default the liaison sees every `aimeat_*` tool the node exposes to it. If you want a narrower surface -- e.g. only memory + knowledge, no wallet, no admin -- pass `tool_filter`:
 
 ```python
 with create_liaison_agent(
@@ -326,7 +326,7 @@ NOTE: `liaison_tools` leaves the MCP adapter open for the process's lifetime. Us
 
 ## Skills support (0.2.0+)
 
-As of 0.2.0 the liaison loads the AIMEAT skill bundle as a first-class CrewAI Skill. The skill bundle is downloaded by `aimeat connect add` into `~/.aimeat/<agent_name>/SKILL.md` and contains the canonical operational manual (Hello Integration sequence, tool semantics, deliverable conventions). The factory auto-detects it and passes `skills=[<bundle_dir>]` to the CrewAI Agent. When a bundle is loaded, the liaison's persona is **slim** (just identity + calling conventions); the full manual is in the skill, which the LLM reads via progressive disclosure (description first, body on demand).
+As of 0.2.0 the liaison loads the AIMEAT skill bundle as a first-class CrewAI Skill. The skill bundle is downloaded by `aimeat connect add` into `<connector-home>/<agent_name>/SKILL.md` and contains the canonical operational manual (Hello Integration sequence, tool semantics, deliverable conventions). The factory auto-detects it and passes `skills=[<bundle_dir>]` to the CrewAI Agent. When a bundle is loaded, the liaison's persona is **slim** (just identity + calling conventions); the full manual is in the skill, which the LLM reads via progressive disclosure (description first, body on demand).
 
 ```python
 with create_liaison_agent(
@@ -883,6 +883,8 @@ environment variable it is stored in (`agent.key_env`) and never the key itself.
 | 0.41.x | 0.41.2: creating a knowledge package and adding to one through the connector need node 4.4.0+; the rest works with the nodes 0.41.1 worked with. | 0.80+ |
 | 0.42.x | The nodes 0.41.2 worked with. The model shows in a run's log only on a node with the workflow run log. | 0.80+ |
 | 0.43.x | `function_tools()` needs a node with AI functions (`source_type` `ai-function`, node 4.6.0 after 2026-12-12) and an agent holding `work:request` and `ai:use`; the rest works with the nodes 0.42.0 worked with. | 0.80+ |
+| 0.44.x | The nodes 0.43.0 worked with. The capability test runs only on a node that offers `aimeat_hello_test`. | 0.80+ |
+| 0.45.x | The nodes 0.44.0 worked with. | 0.80+ |
 
 ## License
 

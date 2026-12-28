@@ -59,11 +59,11 @@ Owner ("alice")
 
 **Agent mode**: every agent has one of **five** modes. The mode says how the agent is used and which Hello Integration steps apply (`AgentMode` in `models/agent-onboarding-schemas.ts`):
 
-- `autonomous`: runs continuously (Hermes, OpenClaw). Full 17-step Hello Integration (12 required, 5 optional).
-- `interactive`: a chat or IDE session (Claude Code, Cursor, Cline). Full 17-step Hello Integration. **The default** when the mode is omitted.
+- `autonomous`: runs continuously (Hermes, OpenClaw). Full 18-step Hello Integration (12 required, 6 optional).
+- `interactive`: a chat or IDE session (Claude Code, Cursor, Cline). Full 18-step Hello Integration. **The default** when the mode is omitted.
 - `coordinator`: orchestrates other agents (Claude Desktop, a LangGraph supervisor). Treated as `interactive` for onboarding.
-- `task-runner`: triggered, runs one task, exits (CrewAI crews). **8 steps, 7 required**: authenticate, identify_platform, install_skill, report_capabilities, accept_test_task, complete_test_task, publish_config, and the optional set_avatar. It has no slash-command, message or telemetry steps, but it **keeps the test-task pair**: a runner is not ready until its subprocess has run a real test task end to end, which is its capability proof.
-- `workstation`: a tool on the person's own machine that visits the node over MCP as one tool among many (VS Code, Claude Desktop), and is not node-resident. **5 steps, 4 required**: authenticate, identify_platform, report_capabilities, read_directives, and the optional set_avatar. The MCP round trip is its smoke test, so there is no separate test task.
+- `task-runner`: triggered, runs one task, exits (CrewAI crews). **9 steps, 7 required**: authenticate, identify_platform, install_skill, report_capabilities, accept_test_task, complete_test_task, publish_config, and the optional set_avatar and capability_test. It has no slash-command, message or telemetry steps, but it **keeps the test-task pair**: a runner is not ready until its subprocess has run a real test task end to end, which is its capability proof.
+- `workstation`: a tool on the person's own machine that visits the node over MCP as one tool among many (VS Code, Claude Desktop), and is not node-resident. **6 steps, 4 required**: authenticate, identify_platform, report_capabilities, read_directives, and the optional set_avatar and capability_test. The MCP round trip is its smoke test, so there is no separate test task.
 
 The mode is set at `POST /v1/agents/device-authorize` and changed later with `PATCH /v1/agents/:name/mode`, by the owner or by an agent of the same owner that holds `agent:write` (a crew sets its own mode at startup this way). It is independent of `tags` (owner-managed grouping labels): see [agent-tags.md](agent-tags.md).
 
@@ -131,7 +131,7 @@ Every API response includes `hints.next_actions`, which tells an AI agent what i
 
 Two backends are valid: PostgreSQL with Kysely (production) and SQLite (personal nodes and fast iteration). An in-memory node is SQLite with `AIMEAT_SQLITE_PATH=:memory:`, on the same code path. `AIMEAT_STORAGE=memory` is the same in-memory SQLite, and it is the default when `AIMEAT_STORAGE` is unset, so a node started with only `DATABASE_URL` keeps nothing across a restart. The Prisma backends (MongoDB and legacy Prisma-PG) were removed on 2026-07-16.
 
-`src/server.ts` (`createServer()`) builds the HTTP stack, and `mountRoutes()` in `src/server-bootstrap/routes-loader.ts` mounts every router in order. Two siblings hold groups moved out of it: `routes-loader-ai.ts` and `routes-loader-outbound.ts`.
+`src/server.ts` (`createServer()`) builds the HTTP stack, and `mountRoutes()` in `src/server-bootstrap/routes-loader.ts` mounts every router in order. Groups moved out of it are in the `routes-loader-*.ts` files beside it. A router behind a feature switch is mounted through `flagged-mount.ts`: while the feature is off its routes answer `503 FEATURE_DISABLED`. Turning a feature off takes effect on the next request, turning it on takes effect after a restart.
 
 ---
 
@@ -163,7 +163,7 @@ The boundary test is *"would a second, different service also use this?"*. If ye
 | Ecosystem (GEAI) | `ecosystem-apps.ts`, `ecosystem-events.ts` | External apps and their event plane |
 | Realtime UX | `sse.ts`, `notifications.ts`, `push.ts`, `realtime.ts`, `public-events.ts` | Live updates, push, WebRTC |
 
-**Removed:** micro-memory, the OTK write routes, the Generator and the Foundry. The legacy Ed25519 challenge (`GET /v1/auth/challenge`) is still mounted and is deprecated: nothing reads the challenge value it returns. Owner-key sign-in on `POST /v1/auth/token` answers `410 OWNER_KEY_LOGIN_OFF` since node 4.0.0. An agent renews its token on that route by signing its GAII and a timestamp, which is current. **Boards are current Core functionality.** App builders start with `GET /v1/prompts/build-app`.
+**Removed:** micro-memory, the OTK write routes, the Generator and the Foundry. The legacy Ed25519 challenge (`GET /v1/auth/challenge`) is still mounted and is deprecated: nothing reads the challenge value it returns. Owner-key sign-in on `POST /v1/auth/token` answers `410 OWNER_KEY_LOGIN_OFF` since node 4.0.0. An agent renews its token on that route by signing its GAII and a timestamp, which is current. **Boards are current Core functionality.** App builders start with `GET /v1/prompts/build-app-atelier-2` for a new app that keeps records and `GET /v1/prompts/build-app-atelier` for every other app; the older `GET /v1/prompts/build-app` answers with the text of `build-app-atelier`.
 
 ---
 
@@ -195,12 +195,12 @@ Where real AI agents are operated. The owner-to-agent **task** lifecycle draft, 
 
 #### Hello Integration (agent onboarding)
 
-An agent connects through device authorization, then walks a mode-keyed onboarding step machine (`agent-onboarding.ts`, `models/agent-onboarding-schemas.ts`). The full flow is **17 steps: 12 required and 5 optional** (for `autonomous`, `interactive` and `coordinator`). Reduced flows: **`task-runner` has 8 steps, 7 required** (it keeps the test-task pair; see the mode list above) and **`workstation` has 5, 4 required** (authenticate, platform, capabilities, directives; the MCP round trip is its smoke test). Every flow has the optional `set_avatar`. The **12 required** steps of the full flow: `authenticate`, `identify_platform`, `install_skill`, `report_capabilities`, `read_directives`, `send_test_message`, `configure_delivery`, `report_telemetry`, `accept_test_task`, `complete_test_task`, `publish_commands`, `publish_config`. The **5 optional** steps: `declare_services`, the offer steps `declare_offerings`, `make_workflow_compatible`, `price_offer`, and `set_avatar` (the agent writes its own picture at `agent.avatar`). Readiness completes when all required steps pass; the node drives each pending step with a `step_guide`. The agent-side counterpart is [the agent guide](../building-an-aimeat-compatible-agent.md).
+An agent connects through device authorization, then walks a mode-keyed onboarding step machine (`agent-onboarding.ts`, `models/agent-onboarding-schemas.ts`). The full flow is **18 steps: 12 required and 6 optional** (for `autonomous`, `interactive` and `coordinator`). Reduced flows: **`task-runner` has 9 steps, 7 required** (it keeps the test-task pair; see the mode list above) and **`workstation` has 6, 4 required** (authenticate, platform, capabilities, directives; the MCP round trip is its smoke test). Every flow has the optional `set_avatar` and `capability_test`. The **12 required** steps of the full flow: `authenticate`, `identify_platform`, `install_skill`, `report_capabilities`, `read_directives`, `send_test_message`, `configure_delivery`, `report_telemetry`, `accept_test_task`, `complete_test_task`, `publish_commands`, `publish_config`. The **6 optional** steps: `declare_services`, the offer steps `declare_offerings`, `make_workflow_compatible`, `price_offer`, then `set_avatar` (the agent writes its own picture at `agent.avatar`) and `capability_test` (the agent finishes one run of the MCP tool `aimeat_hello_test`). Readiness completes when all required steps pass; the node drives each pending step with a `step_guide`. The agent-side counterpart is [the agent guide](../building-an-aimeat-compatible-agent.md).
 
 #### Capability declaration and proof
 
 An agent declares what it can do and then has to prove it. This matters most for interactive agents and agents supplied by other parties.
-- **Declaration**: `PUT /v1/agents/:name/capabilities` (`agent-capabilities.ts`, written by `services/agent/profile-write.ts`): technical capabilities (MCP servers, skills, tools), domain expertise, languages. A capability of type `mcp` is marked verified when the caller is an agent session, because that session is a live MCP connection.
+- **Declaration**: `PUT /v1/agents/:name/capabilities` (`agent-capabilities.ts`, written by `services/agent/profile-write.ts`): technical capabilities (MCP servers, skills, tools), domain expertise, languages. A capability of type `mcp` is marked verified when the agent reports it over its own session and it names an MCP server the node knows, one the owner attached or may use. A server on the agent's own computer is reported, not verified.
 - **Proof**: the onboarding **test task** (`accept_test_task` then `complete_test_task`, steps 9 and 10) makes the agent run the real read, propose todos, execute, complete loop over its own transport. This is the gate that counts. Capability and trust together decide what work an agent may take.
 
 ### Agent Runtime: the Python liaison and the desktop app
@@ -318,7 +318,7 @@ The pre-commit hook (`.githooks/pre-commit`) runs `pnpm lint`, `pnpm typecheck`,
 | `routes/` | Express route handlers, one file per domain, with a directory beside a file that grew |
 | `schemas/` | JSON Schema definitions (knowledge package manifests and entries) |
 | `server-bootstrap/` | Start-up modules: config init, service init, middleware guards, route mounting |
-| `services/` | Business logic; a service takes no Express request |
+| `services/` | Business logic, one folder per area; a service takes no Express request. A file that only its own folder uses is in the folder's subfolder `internal`, and the rest is public. No two service folders import each other |
 | `services/place/` | What an organism and a workspace both ask: owners, read and write rights, AI rules, the reader of their meta records. It imports neither of them |
 | `services/organism/`, `services/workspace/` | Root files are public to other services, the subfolder `operations` is for the routes, the MCP tools and the CLI, and the subfolder `internal` is for the folder itself. `pnpm check:deps` holds the boundaries |
 | `static/` | Files served as they are, the app catalog sources and the browser SDK sources (`sdk-libs/`) |
@@ -372,7 +372,7 @@ Translations are in `aimeat/locales/`, not under `public/`. See the [frontend gu
 | `api-full.ts` | Core API integration test |
 | `unit/` | Unit tests (Vitest; more sit in `src/**/__tests__/`) |
 | `helpers/`, `fixtures/` | Shared test code and data |
-| `playwright/` | Browser tests |
+| `browser/` | The main pages driven in Chromium with Playwright (`pnpm test:browser`) |
 | `docker/` | Containerized test runner |
 
 How to run them: [testing-requirements.md](testing-requirements.md).

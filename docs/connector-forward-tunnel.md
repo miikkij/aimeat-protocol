@@ -98,14 +98,14 @@ has not proved is refused.
 | `heartbeat` / `heartbeat_ack` | both | liveness |
 | `request` | C→S | `{ id, method, path, query?, headers?, body?, timeout_ms? }`. `timeout_ms` is how long the client waits, and the node reads it only on the LLM route (`/v1/llm/`): there it waits up to that time, at most 10 minutes and never less than `connect_tunnel.request_timeout_ms`. On any other path, and without it, the setting applies |
 | `response` | S→C | `{ id, status, body }` (AIMEAT envelope) |
-| `deliver` | S→C | `{ id, kind, payload }` — **full** task object, realtime |
+| `deliver` | S→C | `{ id, kind, payload }`, realtime. For a task the payload is the **full** task object; a message, a v2 turn or task, a direct message and a reaction name the thing and the runtime reads it with its own call |
 | `ack` | C→S | `{ id }` — in-session dedup (does **not** suppress backlog) |
 | `backlog` | S→C | on-connect snapshot `{ tasks, messages }` from storage, sent at connect and at attach |
 | `invoke` | S→C | `{ id, capability, input, caller, timeout_ms }`: the node runs a capability on the connected principal (an ecosystem app) |
 | `invoke_result` | C→S | `{ id, ok, result }`: the principal's answer to an `invoke` |
 | `subscribe` | C→S | `{ id, spaces }`: workspace record spaces (`organism_id`, `ws`, `space`) to get record-write pushes for |
 | `subscribed` | S→C | `{ id, payload: { accepted, rejected } }`: which space references were accepted and which refused |
-| `attach` | C→S | `{ id, agent, token }`: add one more identity to this socket; the token is verified as at the upgrade |
+| `attach` | C→S | `{ id, agent, token }`: add one more identity to this socket; the token is verified as at the upgrade. For an identity the socket already serves it replaces the credential, and the socket, the subscriptions and the calls under way stay |
 | `attached` | S→C | `{ id, agent }`: the attach was accepted |
 | `detach` | C→S | `{ agent }`: this socket stops serving that identity |
 | `auth_revoked` | S→C | `{ agent, message, reason? }`: that identity's credential was revoked; stop it. `reason` is `moved` (sent to another connector) or `deleted` |
@@ -115,7 +115,7 @@ has not proved is refused.
 
 ## Which installation a socket belongs to
 
-The WebSocket upgrade sends three headers beside `Authorization`. None of them is signed and none
+The WebSocket upgrade sends up to four headers beside `Authorization`. None of them is signed and none
 is a credential: the token still authenticates, and these only tell one owner's own machines apart.
 
 | header | value | what the node does with it |
@@ -274,8 +274,11 @@ live. `stdio_params` / `http_params` remain for one-shot / CI use. See
   no longer turns it on. Opt-in via
   `AIMEAT_CONNECT_TUNNEL_ENABLED=true`.
 - **Discovery file:** `<AIMEAT_HOME or ~/.aimeat>/serve.json` —
-  `{ schema_version, port, pid, secret, agents:[{agent, gaii, owner, node_url,
-  transport}], started_at }` (schema 3). Written atomically on start, readable
+  `{ schema_version, port, pid, secret, principals:[{type, id, owner, node_url,
+  transport}], agents:[{agent, gaii, owner, node_url, transport, anchor?}],
+  started_at }` (schema 3). `principals` lists agents and ecosystem apps;
+  `anchor: true` marks the computer's connector anchor, which does no work, so a
+  runtime never starts it as a worker. Written atomically on start, readable
   by its owner only where the OS has file modes, removed on clean exit,
   stale-detected by pid (a live pid refuses a second daemon).
 - **Admission, in front of every local endpoint:** the Host header must be
@@ -298,7 +301,14 @@ live. `stdio_params` / `http_params` remain for one-shot / CI use. See
   `X-Aimeat-Agent` header or `?agent=`), `POST /local/call/:tool` (deterministic
   shell-callable tool dispatch over the tunnel — JSON body = tool input, response
   = AIMEAT envelope; same registry as `aimeat connect call`, no subprocess),
-  `/local/tasks/next` (long-poll), `/local/status`, `/local/stats`, `/local/departed`, `POST /local/shutdown`.
+  the long-polls `/local/tasks/next`, `/local/records/next` (after
+  `POST /local/subscribe`), `/local/dm/next`, `/local/notices/next` (v2 turns and
+  tasks, reactions) and `/local/events/next` (ecosystem apps), `/local/wake/next`
+  (one signal for every kind of delivery; `wake` says which kinds came, live or in
+  a backlog, and how many were new), `/local/invoke/next` with
+  `POST /local/invoke/:id/result`, `/local/cancelled`, `/local/status`,
+  `/local/stats`, `/local/departed`, `POST /local/shutdown`. A queue holds at most
+  1000 unread items; past that the oldest goes, and the node still has it.
 - **`GET /local/departed[?since=<ISO time>]`:** the agents that left this
   connector home because the node said so, each with `gaii`, `agent`, `owner`,
   `reason` (`moved` or `deleted`) and `at`. For a runtime on the same machine
@@ -332,7 +342,9 @@ live. `stdio_params` / `http_params` remain for one-shot / CI use. See
 
 ## Security model
 
-- The WS upgrade authenticates the **agent JWT** once; forward `request`s run
+- The WS upgrade authenticates the **agent JWT**, and the node checks every
+  identity it holds again each 30 seconds: a revoked token, an ended session, or
+  a deleted agent or account is detached with `auth_revoked`. Forward `request`s run
   through the real `requireAuth`/`requireScope` middleware, so the tunnel grants
   no privilege the agent didn't already have.
 - Forward dispatch is **loopback-origin-pinned** (no SSRF) with an HTTP-method
