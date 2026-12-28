@@ -17,6 +17,7 @@
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.6.0 — 2026-12-28 — A datetime field takes "now+2h"; the words of a step that is not open.
  *   v1.5.0 — 2026-12-26 — Texts in several languages, several choices, times, months, days of the month, zones and
  *     local times (model-types.js); `lines` and `object`, the fields that hold fields. A day that the calendar does
  *     not have is refused.
@@ -30,7 +31,7 @@
  */
 import { heldLang } from '../_core/lang.js';
 import { calendar, dateTime, money, num } from '../_core/format.js';
-import { holds } from '../_core/condition.js';
+import { holds, momentWord } from '../_core/condition.js';
 import { id as newId } from '../_core/id.js';
 import { langText, writeLang, manyOf, typeText, typeWrong, localAs, zoneHere, emptyValue, isDay } from './model-types.js';
 
@@ -71,11 +72,11 @@ import { langText, writeLang, manyOf, typeText, typeWrong, localAs, zoneHere, em
  */
 
 const WORDS = {
-  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', keeps: 'Records of this kind are not deleted here.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.',
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', keeps: 'Records of this kind are not deleted here.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', stepTaken: 'Somebody else was first, so nothing was saved. It is now: {now}.', notNow: 'This cannot be done now. It is: {now}.', notAdder: 'Only the one who added this can delete it.', offline: 'No connection. The change was not saved. Try again.',
     time: 'Give a time, such as 9:30.', month: 'Choose a month.', monthday: 'Write a day of the month, from 1 to 31.', zone: 'Choose a time zone from the list.', changed: 'Someone changed this while you were editing it, so your change was not saved. The newest version is now read. Check your change and save it again.', taken: 'There is already something with this name, so nothing was saved.', unread: 'The newest version could not be read, so nothing was saved. Try again.', notReady: 'The place where this is kept is not open, so nothing was saved.', which: 'Choose where this is kept.', stays: 'This cannot be moved to another place. Add it there and delete it here.' },
-  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', keeps: 'Näitä tietoja ei voi poistaa täällä.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.',
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', keeps: 'Näitä tietoja ei voi poistaa täällä.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', stepTaken: 'Joku ehti ensin, joten mitään ei tallennettu. Nyt tilanne on: {now}.', notNow: 'Tätä ei voi tehdä nyt. Tilanne on: {now}.', notAdder: 'Vain lisääjä voi poistaa tämän.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.',
     time: 'Anna kellonaika, esimerkiksi 9.30.', month: 'Valitse kuukausi.', monthday: 'Kirjoita kuukauden päivä väliltä 1–31.', zone: 'Valitse aikavyöhyke luettelosta.', changed: 'Joku muutti tätä sillä välin kun muokkasit, joten muutostasi ei tallennettu. Uusin versio on nyt luettu. Tarkista muutoksesi ja tallenna uudelleen.', taken: 'Tällä nimellä on jo tieto, joten mitään ei tallennettu.', unread: 'Uusinta versiota ei saatu luettua, joten mitään ei tallennettu. Yritä uudelleen.', notReady: 'Paikka, jossa tätä säilytetään, ei ole auki, joten mitään ei tallennettu.', which: 'Valitse, missä tätä säilytetään.', stays: 'Tätä ei voi siirtää toiseen paikkaan. Lisää se sinne ja poista täältä.' },
-  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', keeps: 'Los registros de este tipo no se eliminan aquí.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.',
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', keeps: 'Los registros de este tipo no se eliminan aquí.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', stepTaken: 'Alguien se adelantó, así que no se guardó nada. Ahora está así: {now}.', notNow: 'Esto no se puede hacer ahora. Está así: {now}.', notAdder: 'Solo quien lo agregó puede eliminarlo.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.',
     time: 'Indica una hora, por ejemplo 9:30.', month: 'Elige un mes.', monthday: 'Escribe un día del mes, del 1 al 31.', zone: 'Elige una zona horaria de la lista.', changed: 'Alguien cambió esto mientras lo editabas, así que tu cambio no se guardó. Ya se ha leído la versión más reciente. Revisa tu cambio y guárdalo de nuevo.', taken: 'Ya hay un dato con este nombre, así que no se guardó nada.', unread: 'No se pudo leer la versión más reciente, así que no se guardó nada. Inténtalo de nuevo.', notReady: 'El lugar donde se guarda esto no está abierto, así que no se guardó nada.', which: 'Elige dónde se guarda esto.', stays: 'Esto no se puede mover a otro lugar. Añádelo allí y elimínalo aquí.' },
 };
 
@@ -270,7 +271,7 @@ export function dayNow() {
 }
 
 /**
- * The values with "today" in a date field and "now" in a datetime field written out, so an action
+ * The values with "today" in a date field and "now" or "now+2h" in a datetime field written out, so an action
  * or a new record can say when it happened as data. @param {Record<string, ModelField>} fields @param {any} rec
  */
 export function datedValues(fields, rec) {
@@ -278,7 +279,7 @@ export function datedValues(fields, rec) {
   Object.keys(out).forEach(function (n) {
     const type = fields[n] && fields[n].type;
     if (type === 'date' && out[n] === 'today') out[n] = dayNow();
-    else if (type === 'datetime' && out[n] === 'now') out[n] = new Date().toISOString();
+    else if (type === 'datetime') out[n] = momentWord(out[n]);
     else if (type === 'zone' && out[n] === 'here') out[n] = zoneHere();
     else if (type === 'month' && out[n] === 'today') out[n] = dayNow().slice(0, 7);
     else if (type === 'localtime' && out[n] === 'today') out[n] = dayNow();
@@ -474,6 +475,8 @@ export function plainText(f, v) {
       return o ? o.label : String(v);
     }
     case 'list': return Array.isArray(v) ? v.map(String).join(', ') : String(v);
+    // An agent is stored with whose it is, and read as "claude (alice)".
+    case 'person': return String(v).split('@')[0].replace(/^([^#]+)#(.+)$/, '$1 ($2)');
     default: return typeof v === 'object' ? '' : String(v);
   }
 }

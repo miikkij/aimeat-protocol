@@ -17,6 +17,7 @@
  *   fade, for every scroller in the kit) · shared primitives (ak-btn, ak-scroll, focus, ak-busy)
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.86.0 — 2026-12-28 — The ground's second gradient fills the page: it repeated as a 160px tile with hard edges.
  *   v0.84.0 — 2026-12-26 — The ground of the bottom navigation reaches the edge of the screen: the page showed under it.
  *   v0.83.0 — 2026-12-25 — A link drawn as a button (a.ak-btn) centres its words and has no underline.
  *   v0.73.1 — 2026-12-03 — While the sign-in card shows (.ak-app--gate), the bottom navigation is
@@ -113,8 +114,10 @@
    * The grain layer rides on top as a small repeating tile — paper for the print looks,
    * phosphor for the machine ones — and stays `none` for everyone else. */
   background-image: var(--ak-page-grain, none), var(--ak-page-image);
-  background-size: 160px 160px, cover;
-  background-repeat: repeat, no-repeat;
+  /* --ak-page-image holds one or more gradients, and a list shorter than the layers starts again from its
+   * first value, so each layer after the grain has its own. */
+  background-size: 160px 160px, cover, cover, cover, cover, cover;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   background-attachment: local;
 }
 .ak-app__bar {

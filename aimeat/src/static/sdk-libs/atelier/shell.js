@@ -26,6 +26,7 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.86.0 — 2026-12-28 — `title`, `motto` and `signInWhy` may also be one text per language, `{ en, fi }`.
  *   v0.85.0 — 2026-12-27 — `navStyle: 'cards'`, `introduction`, `news` and `helpMenu` (shell-help.js), with one Help
  *     button in the bar. The logo and the phone's bar moved to shell-nav.js, to keep this file under 800 lines.
  *     The bar has the app's own colour, `mark`, `pattern` and `tagline` (shell-brand.js), for every app.
@@ -259,6 +260,8 @@ export function app(spec) {
    * @returns {string}
    */
   function words(value) {
+    const texts = /** @type {any} */ (value);
+    if (texts && typeof texts === 'object') return String(texts[i18n.lang()] || texts.en || Object.values(texts)[0] || '');
     if (typeof value !== 'function') return value == null ? '' : String(value);
     try {
       const said = value();

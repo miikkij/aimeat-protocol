@@ -33,6 +33,7 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.7.0 — 2026-12-28 — step(): the app's own code takes a step of the model; the steps extend() adds join those of the block.
  *   v1.6.1 — 2026-12-27 — When another person signs in, or another workspace is opened, during together(), what follows
  *     the kind is told at once and not when the work is over (security review portion 84).
  *   v1.6.0 — 2026-12-26 — In a public kind a save with an id that only other people hold makes the person's own record
@@ -59,20 +60,24 @@
  */
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
-import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, wholeMoney, given as partly, fieldAt, valueAt, changedOnly, say } from './model-fields.js';
+import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, wholeMoney, given as partly, fieldAt, valueAt, say } from './model-fields.js';
 import { innerOf } from './model-inner.js';
 import { momentOf } from './model-types.js';
-import { eachNewDay } from './model-day.js';
+import { eachNewDay, whenMomentsPass } from './model-day.js';
 import { placesOf, placedStore, workspaceSpec } from './model-places.js';
 import { keyStore, keyParts, ONLY } from './model-keys.js';
 import { ruleContext, inOwnWords } from './model-rules.js';
 import { UUID, usersOf, readUsers, usedBy, linkOf, putAllOf } from './model-refs.js';
 import { pictureCare, uploadFor } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
+import { takeStep, joinedMoves } from './model-step.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
+import { meWritten } from './model-me.js';
+import { saveGuarded } from './model-guarded.js';
+import { actsOf, runAct } from './model-acts.js';
 import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
 import { claimed, besideMine } from './model-claim.js';
 import { rowStore } from './model-rows.js';
@@ -157,6 +162,9 @@ export class Collection {
   /** What one record is called, in the page's language. */
   get label() { return words(this.raw.label); }
 
+  /** What several records are called: the kind's `plural`, or its label. */
+  get plural() { return words(this.raw.plural) || this.label; }
+
   /** The fields by name, in the page's language. */
   get fields() {
     const lang = heldLang();
@@ -168,8 +176,9 @@ export class Collection {
   /**
    * What the app's own settings add to this kind while it runs: `fields` (as in the block; `in` names the
    * object of the record that holds them), and the `options` and `moves` of a choice whose block says
-   * `"options": "app"`. A later call adds: it replaces the options or the moves of the choices it names and
-   * leaves the others, and `fields` names all the fields the app adds. `extend({})` takes everything back.
+   * `"options": "app"`. A later call adds: it replaces the options or the moves an earlier call gave the choices it
+   * names and leaves the others, and `fields` names all the fields the app adds. `extend({})` takes everything back.
+   * The steps the block declares stay: an added one with the `id` of one of them takes its place.
    * @param {{ fields?: Record<string, any>, options?: Record<string, any>, moves?: Record<string, any[]> }} more
    */
   extend(more) {
@@ -184,7 +193,7 @@ export class Collection {
     Object.keys(all.fields).forEach(function (n) { if (!base.fields[n]) fields[n] = Object.assign({ open: true }, all.fields[n]); });
     /** @type {['options', 'moves']} */ (['options', 'moves']).forEach((part) => {
       Object.keys(all[part]).forEach((n) => {
-        if (fields[n]) fields[n] = Object.assign({}, fields[n], { [part]: all[part][n], open: true });
+        if (fields[n]) fields[n] = Object.assign({}, fields[n], { [part]: part === 'moves' ? joinedMoves(n, base.fields[n], all[part][n]) : all[part][n], open: true });
         else if ((more[part] || {})[n]) throw new Error('extend(): ' + this.name + ' has no field "' + n + '".');
       });
     });
@@ -352,6 +361,18 @@ export class Collection {
   /** The steps the `moves` of a choice field declare; with a record, those it can take now. @param {any} [rec] */
   moves(rec) { return movesOf(this, rec); }
 
+  /**
+   * Take one of moves() from the app's own code: what the step sets, the values asked and the new state in one save.
+   * @param {string} id @param {any} rec  the record or its id @param {Record<string, any>} [values]  what the step asks @param {any} [by]
+   */
+  step(id, rec, values, by) { return takeStep(this, id, rec, values, by); }
+
+  /** The actions of the app's own server code that the model gives a button; with a record, those that stand on it now. @param {any} [rec] */
+  acts(rec) { return actsOf(this, rec); }
+
+  /** Run one of acts(), on a record and with what its form asked. @param {string} id @param {any} [rec] @param {Record<string, any>} [values] */
+  act(id, rec, values) { return runAct(this, id, rec, values); }
+
   /** The records in groups with a figure each. @param {import('./model-tally.js').TallyOptions} opts */
   tally(opts) { return tallyOf(this, opts); }
 
@@ -362,10 +383,10 @@ export class Collection {
   view() { return viewOf(this); }
 
   /** Values with "today" in a date field and "now" in a datetime field written out, as save() stores them. @param {any} values */
-  dated(values) { return datedValues(this.fields, values); }
+  dated(values) { return meWritten(this, datedValues(this.fields, values)); }
 
   /** A new record as it starts: what `values` says, and the `default` of every other field. @param {any} [values] */
-  fresh(values) { return withDefaults(this.fields, values || {}); }
+  fresh(values) { return meWritten(this, withDefaults(this.fields, values || {})); }
 
   /**
    * The rule a record must pass beside the others. `fn(rec, { before, others, overlap })` answers null
@@ -499,7 +520,7 @@ export class Collection {
     const own = this.store.claim ? await claimed(this, rec, by)
       : { id: rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId(), rec: rec, isNew: false };
     const id = own.id;
-    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as))) return this.saveGuarded(id, own.rec, by, own.isNew);
+    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
     const old = own.isNew ? undefined : this.stored.get(id);
     const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
     if (!change.patch) return change.next;
@@ -561,41 +582,11 @@ export class Collection {
     const patch = patchBetween(old || {}, kept);
     if (!Object.keys(patch).length) return { next: next, patch: null };
     const more = this.store.complete && this.store.complete(applyPatch(old || { id: id }, patch), old, patch);
-    return { next: next, patch: more ? Object.assign(patch, more) : patch };
+    return { next: next, patch: more ? Object.assign(patch, this.dated(more)) : patch };
   }
 
-  /** @private @param {string} id @param {any} rec @param {any} [by] @param {boolean} [isNew]  what is listed under the id is somebody else's */
-  async saveGuarded(id, rec, by, isNew) {
-    const old = (!isNew && this.stored.get(id)) || null;
-    // Only what the person changed goes on the newest record.
-    const shown = old ? toView(old, this.fields) : null;
-    /** @type {any} */
-    let patch = null;
-    /** @type {any} */
-    let next = null;
-    const here = this.sameTurn();
-    const rows = await this.byServer(/** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
-      const newest = old && now.find(function (r) { return String(r.id) === id; });
-      if (old && !newest) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-      const change = this.change(id, shown ? changedOnly(this.fields, shown, this.dated(rec), toView(newest, this.fields)) : rec, now, by);
-      patch = change.patch;
-      next = change.next;
-      return patch;
-    }, !!this.asks)).catch(async (/** @type {any} */ e) => {
-      // Such a save is not made again on the newest by itself: the person sees the newest and decides.
-      if (this.raw.key && e.code === 'VERSION_CONFLICT') await this.load();
-      throw e;
-    });
-    if (!here()) return Object.assign({}, next);
-    // The newest records came along, so what another device changed is on the screen too.
-    this.stored = new Map(rows.map(function (/** @type {any} */ r) { return [String(r.id), r]; }));
-    const before = this.stored.get(id);
-    if (patch) this.stored.set(id, applyPatch(before || {}, patch));
-    this.state = 'ready';
-    this.letGo(before, this.stored.get(id));
-    this.tell();
-    return this.get(id);
-  }
+  /** @private The save on the newest record (model-guarded.js). @param {string} id @param {any} rec @param {any} [by] @param {boolean} [isNew] */
+  saveGuarded(id, rec, by, isNew) { return saveGuarded(this, id, rec, by, isNew); }
 
   /**
    * For a field that was a text and now points at another kind (`"type": "ref", "was": "thing"`): every
@@ -762,7 +753,7 @@ export function appModel(data, opts, isCaller) {
 
   /** Read every collection that something has asked for again. */
   const readAgain = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
-  const inner = { app: block.app, signedIn: signedIn, isCaller: isCaller, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
+  const inner = { app: block.app, me: myName, home: place, action: function (/** @type {any[]} */ ...all) { return data.action(...all); }, signedIn: signedIn, isCaller: isCaller, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? /** @type {any} */ (t)[k] : model[k]; } });
   names.forEach(function (name) {
     const raw = block.kinds[name];
@@ -795,6 +786,7 @@ export function appModel(data, opts, isCaller) {
   };
 
   eachNewDay(function () { collections.forEach(function (c) { if (c.state === 'ready') c.tell(); }); });
+  whenMomentsPass(collections);
 
   /** The day on this device, YYYY-MM-DD: `where: (l) => l.due < model.today()`. */
   model.today = dayNow;

@@ -9,7 +9,7 @@
  *   listed and cancelled here too. A refusal throws the node's own message through the `fail` the
  *   caller passes in. people(orgId) lists the organism's own members by name, for the kit's person
  *   picker (GET /v1/organisms/:id/members).
- * @structure workspaceMembers(h) → { access, members, requests, grant, revoke, decide, inviteByEmail,
+ * @structure workspaceMembers(h) → { access, members, requests, requestAccess, grant, revoke, decide, inviteByEmail,
  *   invitations, cancelInvitation, people }; displayNames() resolves account names through the public
  *   profile route, cached per page; invitationRow() shapes one invitation.
  * @usage Object.assign(organism, workspaceMembers({ authFetch, fail, getSession }));
@@ -17,6 +17,7 @@
  *   const open = await AIMEAT.organism.invitations(orgId, { ws: [wsA, wsB] });
  *   const everyone = await AIMEAT.organism.people(orgId);
  * @version-history
+ *   v1.3.0 — 2026-12-28 — requestAccess(orgId, wsId, message): a member asks to be let into a workspace.
  *   v1.2.1 — 2026-12-25 — Security review portion 56: a visitor of another node reads the names of this
  *     node's members, not of their namesakes at home; a name read that failed is tried again.
  *   v1.2.0 — 2026-12-11 — people(orgId): the organism's active members by name, for the kit's
@@ -203,6 +204,20 @@ export function workspaceMembers(h) {
       opts = opts || {};
       var a = await api.access(orgId, wsId, { names: opts.names, creator: false, all: opts.all });
       return a.requests;
+    },
+
+    /**
+     * Ask to be let into a workspace of an organism the person belongs to: POST /v1/organisms/:id/workspace-access
+     * { ws, message }. The people who decide get a notice, and the request waits in requests() for them.
+     * @param {string} orgId
+     * @param {string} wsId
+     * @param {string} [message]
+     * @returns {Promise<{ status: string, ws: string, workspace_creator: string, already_pending?: true }>}
+     */
+    async requestAccess(orgId, wsId, message) {
+      var res = await h.authFetch(orgPath(orgId) + '/workspace-access', post({ ws: wsId, message: message || '' }));
+      if (!res || res.ok === false) throw h.fail(res, 'Failed to ask for access');
+      return res.data !== undefined ? res.data : res;
     },
 
     /**

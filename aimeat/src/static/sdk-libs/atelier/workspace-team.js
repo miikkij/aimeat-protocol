@@ -44,6 +44,7 @@
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws, variant: 'table', actions: [{ label: 'Message', run: (m) => open(m.account) }] });
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws: b12, inviteInto: [{ ws: b12, label: 'B1–B2' }, { ws: b34, label: 'B3–B4', checked: false }] });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — A person who may not change the roles sees who is in the group in place of a refusal.
  *   v0.84.0 — 2026-12-26 — What one person began is not finished, drawn or told when another one is signed in, and
  *     what they typed is not shown to the next (security review portion 84).
  *   v0.74.0 — 2026-12-11 — The invite field is personPicker: the organism's members and the address
@@ -270,7 +271,16 @@ export function workspaceTeam(spec) {
         open = both[1];
       } catch (e) {
         if (mine !== drawing) return;
-        // Only the creator or an organism owner or admin may read the list: the node says so.
+        // Only the creator or an organism owner or admin may read the roles. Anyone else in the group sees its people.
+        if (['ACCESS_DENIED', 'FORBIDDEN'].indexOf(/** @type {any} */ (e).code) >= 0 && typeof lib.people === 'function') {
+          const those = await lib.people(spec.org).catch(function (/** @type {any} */ why) { console.warn('[aimeat-atelier] workspaceTeam: the people of the group could not be read:', why); return []; });
+          if (mine !== drawing) return;
+          if (those.length) {
+            root.appendChild(list('people', those.map(function (/** @type {any} */ m) { return row(person(m.account, m.displayName), '', []); }), ''));
+            root.appendChild(el('p', { class: 'ak-mem__hint', 'data-ak-part': 'hint' }, tw('team.othersDecide')));
+            return;
+          }
+        }
         root.appendChild(el('p', { class: 'ak-mem__failure', role: 'alert', 'data-ak-part': 'failure' }, tw('failed', { why: refusal(e) || String(e) })));
         return;
       }

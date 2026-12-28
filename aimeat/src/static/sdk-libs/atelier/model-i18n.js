@@ -8,6 +8,7 @@
  *   import { tb } from './model-i18n.js';
  *   tb('add', { what: 'Loan' });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — The words of a whole app made from the model.
  *   v0.84.0 — 2026-12-26 — The words of the languages of a text, a month's year, the lines of a record and a place
  *     that is missing or closed.
  *   v0.82.0 — 2026-12-25 — The words of a part whose code does not fit the model.
@@ -108,6 +109,12 @@ const STRINGS = {
     'placeMissingHint': 'The workspace for this has not been made.',
     'placeClosed': 'Not open to you: {place}',
     'placeClosedHint': 'Ask the person who manages the workspace for access.',
+    'start': 'Nothing here yet',
+    'overview': 'Overview',
+    'people': 'People',
+    'yours': 'Yours now: {what}',
+    'asList': 'List',
+    'asBoard': 'Board',
   },
   fi: {
     'add': 'Lisää',
@@ -198,6 +205,12 @@ const STRINGS = {
     'placeMissingHint': 'Työtilaa näille tiedoille ei ole vielä luotu.',
     'placeClosed': 'Ei avoinna sinulle: {place}',
     'placeClosedHint': 'Pyydä pääsyä työtilan ylläpitäjältä.',
+    'start': 'Täällä ei ole vielä mitään',
+    'overview': 'Yleiskuva',
+    'people': 'Ihmiset',
+    'yours': 'Sinulla nyt: {what}',
+    'asList': 'Lista',
+    'asBoard': 'Taulu',
   },
   es: {
     'add': 'Agregar',
@@ -288,6 +301,12 @@ const STRINGS = {
     'placeMissingHint': 'El espacio de trabajo para estos datos aún no se ha creado.',
     'placeClosed': 'No tienes acceso: {place}',
     'placeClosedHint': 'Pide acceso a quien administra el espacio de trabajo.',
+    'start': 'Todavía no hay nada aquí',
+    'overview': 'Resumen',
+    'people': 'Personas',
+    'yours': 'A tu cargo: {what}',
+    'asList': 'Lista',
+    'asBoard': 'Tablero',
   },
 };
 

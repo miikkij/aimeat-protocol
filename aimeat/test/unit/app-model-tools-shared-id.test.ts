@@ -11,6 +11,7 @@
  *   FIRST FAIL: with the tool before 2026-12-26 `shared_id` is refused as an unknown field.
  * @usage pnpm exec vitest run test/unit/app-model-tools-shared-id.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-28 — A step an agent takes writes the agent's own name where the model says "me".
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 82).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -78,12 +79,28 @@ const deps = {
   config: { nodeId: 'node-1' } as unknown as AimeatConfig,
 };
 /** One call of a tool, as this person or as an agent of theirs. */
-const call = (caller: string, verb: 'list' | 'save', input: Json) =>
+const call = (caller: string, verb: 'list' | 'save' | 'move', input: Json) =>
   runModelTool(deps, { capability: modelCapability(bindingOf('polls.html', 'vote', verb), 'alice@node-1')!, input, caller, jwt: caller }) as Promise<Json>;
 const ALICE = 'alice@node-1', BOB = 'bob@node-1', CAROL = 'carol@node-1';
 const stored = (who: string) => Object.values((node[who]?.[KEY]?.value.items ?? {}) as Json);
 
 beforeEach(() => { node = {}; html = pageOf(vote); });
+
+describe('a step an agent takes', () => {
+  const chore = { label: 'Chore', store: 'public', personal: false, why: 'To share the work', title: 'name', tools: ['list', 'save', 'move'], fields: {
+    name: { type: 'text', label: 'Name', required: true }, maker: { type: 'person', label: 'Maker', readonly: true },
+    state: { type: 'choice', label: 'State', readonly: true, default: 'free', options: { free: 'Free', taken: 'Taken' }, moves: [{ id: 'take', label: 'Take', from: 'free', to: 'taken', set: { maker: 'me' } }] },
+  } };
+
+  it('writes the agent and whose it is, and is not there to take a second time', async () => {
+    html = pageOf(chore);
+    const made = await call(BOB, 'save', { name: 'Sweep' });
+    await call(`claude#${BOB}`, 'move', { id: made.record.id, step: 'take' });
+    expect(stored(BOB)[0]).toMatchObject({ name: 'Sweep', state: 'taken', maker: 'claude#bob' });
+    await expect(call(BOB, 'move', { id: made.record.id, step: 'take' })).rejects.toBeTruthy();
+    expect(stored(BOB)[0]).toMatchObject({ maker: 'claude#bob' });
+  });
+});
 
 describe('the save tool with the id of a poll', () => {
   it('makes the person\'s own answer, and the second call changes it', async () => {

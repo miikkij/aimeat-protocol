@@ -14,6 +14,8 @@
  *     || await AIMEAT.organism.findOrCreateWorkspace({ org: orgId, name: 'CRM', kind: 'cadence-crm', objectTypes });
  *   await AIMEAT.organism.rememberList('lahetin', [a, b], b);
  * @version-history
+ *   v1.4.0 — 2026-12-28 — findOrCreateWorkspace({ whenClosed: 'answer' }): the app's workspace the person may not
+ *     open is answered as `closed`, where a second one was made beside it and the group worked in two.
  *   v1.3.0 — 2026-12-26 — findOrCreateWorkspace({ find: 'schemas' }): the app's workspace is known by the record
  *     forms it holds, so one a person renamed is found and no second one is made.
  *   v1.2.1 — 2026-12-25 — organisms() asks for, and names the role of, the person in full: a visitor of
@@ -243,6 +245,10 @@ export function firstRun(h, organism) {
      * objectTypes name the `schemaRef` of every one of yours (the version after @ is not compared), those
      * named `name` looked at first. Every one of your objectTypes must then name a schemaRef of its own.
      *
+     * `whenClosed: 'answer'`: a workspace named `name` that somebody else made and the caller may not open is
+     * answered with `closed: true` and `createdBy`, and nothing is created: ask for access with requestAccess().
+     * Without it a second workspace of the same name is made beside it.
+     *
      * Creating calls createWorkspace() with `manifest`, or with { name, kind, summary: purpose,
      * objectTypes } built from the options; the node refuses a manifest without objectTypes, and that
      * refusal is thrown as it is. `org` may be `{ name, type?, visibility?, description? }` to create
@@ -250,8 +256,8 @@ export function firstRun(h, organism) {
      * @param {{ org: string | { id?: string, name?: string, type?: string, visibility?: string,
      *   join_policy?: string, description?: string }, name: string, kind?: string, purpose?: string,
      *   objectTypes?: any[], manifest?: any, schemas?: Record<string, any>, readme?: string,
-     *   anyName?: boolean, find?: 'schemas', create?: boolean }} opts
-     * @returns {Promise<(WorkspaceChoice & { name: string, created: boolean, orgCreated: boolean }) | null>}
+     *   anyName?: boolean, find?: 'schemas', create?: boolean, whenClosed?: 'answer' }} opts
+     * @returns {Promise<(WorkspaceChoice & { name: string, created: boolean, orgCreated: boolean, closed?: true, createdBy?: string }) | null>}
      */
     async findOrCreateWorkspace(opts) {
       opts = opts || /** @type {any} */ ({});
@@ -262,7 +268,8 @@ export function firstRun(h, organism) {
       var wanted = opts.find === 'schemas' ? ((opts.manifest && opts.manifest.objectTypes) || opts.objectTypes || []).map(function (t) { return schemaName(t && t.schemaRef); }) : [];
       if (opts.find === 'schemas' && (!wanted.length || wanted.indexOf('') >= 0)) throw new Error("find: 'schemas' needs objectTypes that each name a schemaRef");
       if (!org.created) {
-        var rows = (await listWorkspaces(org.id)).filter(function (w) { return w && w.id && !w.archived && w.access !== 'none'; });
+        var held = (await listWorkspaces(org.id)).filter(function (w) { return w && w.id && !w.archived; });
+        var rows = held.filter(function (w) { return w.access !== 'none'; });
         var lower = name.toLowerCase();
         var named = rows.filter(function (w) { return String(w.name || '').trim().toLowerCase() === lower; });
         if (wanted.length) {
@@ -276,6 +283,8 @@ export function firstRun(h, organism) {
           if (kind && (await manifestKind(org.id, c.id)) !== kind) continue;
           return { orgId: org.id, wsId: c.id, name: c.name || name, created: false, orgCreated: false };
         }
+        var closed = opts.whenClosed === 'answer' ? held.filter(function (w) { return w.access === 'none' && String(w.name || '').trim().toLowerCase() === lower; })[0] : null;
+        if (closed) return { orgId: org.id, wsId: closed.id, name: closed.name || name, created: false, orgCreated: false, closed: true, createdBy: closed.created_by };
       }
       if (opts.create === false) return null;
       var manifest = opts.manifest && typeof opts.manifest === 'object'

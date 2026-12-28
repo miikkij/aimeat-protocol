@@ -14,6 +14,9 @@
  *   keysClash(kinds, app) · actionOf(at, raw, taken)
  * @usage const problem = moreOf('kinds.plan.fields.name', raw, field);
  * @version-history
+ *   v1.2.0 — 2026-12-28 — `FROM_NOW_RE`: a moment counted from now.
+ *   v1.1.0 — 2026-12-28 — A tool of the app's own extension may have a `label`, `given` and `when`, which make it a
+ *     button on the page.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 export type Json = Record<string, unknown>;
@@ -56,7 +59,14 @@ export interface ModelAction {
     description: string;
     input?: Json;
     output?: Json;
+    /** The word on its button; absent, the page has none and the tool is for agents alone. */
+    label?: ModelText;
+    /** What the page fills in by itself: input name → "id", "organism", "workspace" or a field of the record. */
+    given?: Record<string, string>;
 }
+
+/** What `given` may say beside the fields of the kind. */
+const GIVEN_WORDS = ['id', 'organism', 'workspace'];
 
 /** What a field says beside its type, for the types this file checks. */
 export interface FieldMore {
@@ -152,6 +162,9 @@ function isZone(name: string): boolean {
     }
 }
 
+/** A moment said from now, as sdk-libs/_core/condition.js reads it: "now", "now-4h", "now+30m", "now+1d". */
+export const FROM_NOW_RE = /^now([+-]\d{1,5}[mhd])?$/;
+
 /** What is wrong with a value that a field of these types starts with: null when nothing is, undefined for another type. */
 export function valueProblem(field: FieldRead, value: unknown): string | null | undefined {
     const text = typeof value === 'string' ? value : '';
@@ -237,9 +250,11 @@ export function keysClash(kinds: Record<string, { store: string; key?: string }>
 }
 
 /** A tool bound to an action of the app's own server extension, checked; or the problem as a text. */
-export function actionOf(at: string, raw: Json, taken: readonly string[]): ModelAction | string {
+export function actionOf(at: string, kind: string, raw: Json, taken: readonly string[], fields: readonly string[]): ModelAction | string {
     if (typeof raw.name !== 'string' || !NAME_RE.test(raw.name)) return `${at}.name is the tool's name, a small letter first, then letters, digits or _`;
-    if (taken.includes(raw.name)) return `${at}.name is "${raw.name}", which another tool of the kind has or may have; give this one another name`;
+    // The tool is called <kind>_<name>, so a name that says its kind already is not given it twice.
+    const name = raw.name.startsWith(`${kind}_`) && NAME_RE.test(raw.name.slice(kind.length + 1)) ? raw.name.slice(kind.length + 1) : raw.name;
+    if (taken.includes(name)) return `${at}.name is "${name}", which another tool of the kind has or may have; give this one another name`;
     if (typeof raw.action !== 'string' || raw.action.length > MAX_ACTION || !ACTION_RE.test(raw.action)) return `${at}.action is the address of an action of the app's own extension, such as "ext:calendar-booking:book"`;
     if (typeof raw.description !== 'string' || raw.description.trim().length < 10 || raw.description.length > 4000) return `${at}.description says in a sentence or more what the tool does and when to use it`;
     for (const word of ['input', 'output'] as const) {
@@ -247,5 +262,20 @@ export function actionOf(at: string, raw: Json, taken: readonly string[]): Model
         const said = raw[word];
         if (!isObject(said) || said.type !== 'object') return `${at}.${word} is a JSON Schema of an object: { "type": "object", "properties": { … } }`;
     }
-    return { name: raw.name, action: raw.action, description: raw.description.trim(), input: raw.input as Json, ...(raw.output ? { output: raw.output as Json } : {}) };
+    const label = raw.label === undefined ? undefined : textOf(raw.label);
+    if (label === null) return `${at}.label is the word on its button`;
+    if (raw.tone !== undefined && raw.tone !== 'main' && raw.tone !== 'quiet' && raw.tone !== 'danger') return `${at}.tone is main, quiet or danger`;
+    const given = raw.given;
+    if (given !== undefined) {
+        const props = Object.keys(((raw.input as Json).properties ?? {}) as Json);
+        if (!isObject(given)) return `${at}.given says which inputs the page fills in: { "task": "id", "organism_id": "organism", "ws": "workspace" }`;
+        for (const [input, from] of Object.entries(given)) {
+            if (!props.includes(input)) return `${at}.given names "${input}", which is not a property of its input`;
+            if (typeof from !== 'string' || (!GIVEN_WORDS.includes(from) && !fields.includes(from))) return `${at}.given.${input} is ${GIVEN_WORDS.join(', ')} or a field of the kind`;
+        }
+    }
+    return {
+        name, action: raw.action, description: raw.description.trim(), input: raw.input as Json, ...(raw.output ? { output: raw.output as Json } : {}),
+        ...(label ? { label } : {}), ...(given ? { given: given as Record<string, string> } : {}),
+    };
 }

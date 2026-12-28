@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.18.0 — 2026-12-28 — model(): a step is taken by one person, "me" in a person field, `plural`, and acts() for
+ *     tools with a label.
  *   v1.17.0 — 2026-12-26 — model(): in a public kind an id the app gives to everybody is one record for each person
  *     (security review portion 56).
  *   v1.14.1 — 2026-12-25 — Security review portion 56: get() takes a visitor of another node for the

@@ -24,6 +24,8 @@
  * @structure runModelTool(deps, call) → the tool's answer, or a thrown ToolCallError
  * @usage result = await runModelTool({ storage, config }, { capability, input, caller, jwt, person: false });
  * @version-history
+ *   v1.5.0 — 2026-12-28 — A step only a person takes is refused (PERSON_TAKES_THE_STEP), in `move` and in `save`.
+ *   v1.4.0 — 2026-12-28 — STEP_TAKEN is 409, and "me" is the caller of the tool.
  *   v1.3.0 — 2026-12-26 — `shared_id` of a public kind: an AI gives its person's one answer under an id the app gives
  *     to everybody, such as a poll (security review portion 82; Jouni, 2026-12-26).
  *   v1.2.0 — 2026-12-26 — A record's content risk mark is on the record (F-48be549d0d). The reads of one call
@@ -264,15 +266,39 @@ function sharedIdOf(r: Run): { id: string; mine: ModelRecord | null } | null {
   return { id, mine: r.col.get(id) };
 }
 
+/**
+ * Refuse a value that only a step of a person's own leads to (`"by": "person"`), so what the model keeps for people
+ * is not stored past it: on a new record, or on one that is there.
+ */
+function keepForPersons(r: Run, values: Json, old: ModelRecord | null): void {
+  for (const [field, value] of Object.entries(values)) {
+    const def = r.kind.fields[field];
+    if (!def?.moves || value === (old ? old[field] : def.default)) continue;
+    const to = (m: { field: string; to: string }): boolean => m.field === field && m.to === value;
+    const open = old ? r.col.moves(old).filter(to) : [];
+    const ways = open.length ? open : r.col.moves().filter(to);
+    if (ways.length && ways.every((m) => m.by === 'person')) {
+      throw refuse(403, 'PERSON_TAKES_THE_STEP', `"${ways[0]!.label}" (${field}: ${String(value)}) is a step that a person takes in the app. Tell the person that the record waits for it.`, { field });
+    }
+  }
+}
+
 async function save(r: Run): Promise<Json> {
   await Promise.all([ready(r.col), readRefs(r)]);
   const values = given(r, r.input, settable(r.kind));
   const at = sharedIdOf(r);
   // The library decides whose record the id is (sdk-libs/data/model-claim.js), as for the app's own page.
-  if (at && !(at.mine && r.col.owns(at.mine))) return { record: shown(r, await r.col.save({ ...values, id: at.id }, r.by), false), added: true };
-  if (!at && r.input.id === undefined) return { record: shown(r, await r.col.save(values, r.by), false), added: true };
+  if (at && !(at.mine && r.col.owns(at.mine))) {
+    keepForPersons(r, values, null);
+    return { record: shown(r, await r.col.save({ ...values, id: at.id }, r.by), false), added: true };
+  }
+  if (!at && r.input.id === undefined) {
+    keepForPersons(r, values, null);
+    return { record: shown(r, await r.col.save(values, r.by), false), added: true };
+  }
   const old = recordOf(r, at ? at.mine!.id : r.input.id);
   if (!r.col.owns(old)) throw refuse(403, 'NOT_YOUR_RECORD', 'Somebody else wrote this record, so only they change it.');
+  keepForPersons(r, values, old);
   if (r.kind.tools?.includes('move')) {
     const stepped = Object.keys(values).find((f) => r.kind.fields[f]!.moves && values[f] !== old[f]);
     if (stepped) throw refuse(422, 'TAKE_THE_STEP', `"${stepped}" of a record that is there is changed by a step, which also stores what belongs to it: call ${r.col.name}_move with one of ${steps(r, old)}.`, { field: stepped });
@@ -281,7 +307,7 @@ async function save(r: Run): Promise<Json> {
 }
 
 /** The steps a record can take now, as text. */
-const steps = (r: Run, rec: ModelRecord): string => r.col.moves(rec).map((m) => m.id).join(', ') || 'none (it can take no step now)';
+const steps = (r: Run, rec: ModelRecord): string => r.col.moves(rec).filter((m) => m.by !== 'person').map((m) => m.id).join(', ') || 'none (it can take no step now)';
 
 async function move(r: Run): Promise<Json> {
   await Promise.all([ready(r.col), readRefs(r)]);
@@ -289,9 +315,10 @@ async function move(r: Run): Promise<Json> {
   if (!r.col.owns(rec)) throw refuse(403, 'NOT_YOUR_RECORD', 'Somebody else wrote this record, so only they change it.');
   const step = r.col.moves(rec).find((m) => m.id === r.input.step);
   if (!step) throw refuse(422, 'STEP_NOT_OPEN', `The record cannot take the step "${String(r.input.step)}" now. Open steps: ${steps(r, rec)}.`);
+  if (step.by === 'person') throw refuse(403, 'PERSON_TAKES_THE_STEP', `"${step.label}" is a step that a person takes in the app. Tell the person that the record waits for it.`);
   const asks = (step.ask ?? []).map((a) => (typeof a === 'string' ? a : a.name));
   const asked = given(r, isObject(r.input.with) ? r.input.with : {}, (f) => asks.includes(f) && r.kind.fields[f]!.type !== 'picture');
-  const saved = await r.col.save({ ...step.set, ...asked, [step.field]: step.to, id: rec.id }, r.by);
+  const saved = await r.col.step(step.id, rec, asked, r.by);
   return { record: shown(r, saved, false) };
 }
 
@@ -345,7 +372,7 @@ async function deletePictures(r: Run, fetchIn: InProcessFetch, call: ModelToolCa
 }
 
 /** The library's own refusals carry a code and no status. */
-const STATUS_OF: Record<string, number> = { NOT_YOURS: 403, INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409, PLACE_NOT_READY: 409, READ_FAILED: 502 };
+const STATUS_OF: Record<string, number> = { NOT_YOURS: 403, STEP_TAKEN: 409, INVALID_RECORD: 422, RECORD_GONE: 404, RECORD_CHANGED: 409, VERSION_CONFLICT: 409, PLACE_NOT_READY: 409, READ_FAILED: 502 };
 
 function asRefusal(err: unknown): Error {
   if (err instanceof ToolCallError) return err;
@@ -377,7 +404,7 @@ export async function runModelTool(deps: { storage: Storage; config: AimeatConfi
   const at = isObject(call.input.workspace) ? { orgId: String(call.input.workspace.organism_id), wsId: String(call.input.workspace.ws) } : null;
   const { nodeModel } = await modelLib();
   return inTurn(account ?? call.caller, () => withInProcessFetch(config, { forBearer: call.jwt }, async (fetchIn) => {
-    const io = modelCalls(fetchIn, { token: call.jwt, me, agent: call.caller !== me, readMax: readMaxOf(config) });
+    const io = modelCalls(fetchIn, { token: call.jwt, me, actor: call.caller, agent: call.caller !== me, readMax: readMaxOf(config) });
     const dropped = new Set<string>();
     const model = nodeModel(block, io.calls, at, dropped);
     const run: Run = { io, model, col: model[binding.kind]!, kind, app, by, input: call.input, dropped };

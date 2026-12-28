@@ -12,6 +12,7 @@
  *     { from: model.request, where: 'waiting', actions: ['moves'] },
  *     { from: model.loan, where: 'late', actions: ['moves'] }], onCount: (n) => tabs.set({ badge: n }) });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — `empty` takes an action, and may be a function of the moment.
  *   v0.84.0 — 2026-12-26 — What was read is kept for the person who read it (security review portion 84).
  *   v0.81.0 — 2026-12-25 — `empty: false` hides the queue while nothing waits; the notices say what cannot be read.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -51,7 +52,7 @@ const rowsOf = (s) => s.from.items({ where: s.where, sort: s.sort });
 /**
  * @param {any} spec  `from` is a list of `{ from, where, title, sort, limit }` with what records() takes
  *   (`fields`, `actions`, `onPick`), or one collection with these beside it. `onCount(n)` hears how many wait,
- *   for a badge; `empty` says what stands when nothing does, and `empty: false` leaves nothing there
+ *   for a badge; `empty` says what stands when nothing does (`{ title, hint, action }`, or a function that answers it), and `empty: false` leaves nothing there
  */
 export function boundQueue(spec) {
   const conf = Object.assign({}, spec);
@@ -78,9 +79,9 @@ export function boundQueue(spec) {
     });
     const empty = groups.every(function (g) { return g.box.hidden; });
     if (card) { card.destroy(); card = null; }
-    const e = conf.empty || {};
+    const e = (typeof conf.empty === 'function' ? conf.empty() : conf.empty) || {};
     root.hidden = empty && conf.empty === false;
-    if (empty && !root.hidden) card = late ? standIn(late, root) : emptyState({ target: root, tone: 'quiet', title: e.title || tb('nothingWaits'), hint: e.hint });
+    if (empty && !root.hidden) card = late ? standIn(late, root) : emptyState({ target: root, tone: 'quiet', title: e.title || tb('nothingWaits'), hint: e.hint, action: e.action });
     if (!late && total !== counted) { counted = total; if (conf.onCount) conf.onCount(total); }
   }
 

@@ -21,6 +21,7 @@
  *   const places = placesOf(block, organism, mainPlace, reload);
  *   places.view.adults.state;   // "ready"
  * @version-history
+ *   v1.1.0 — 2026-12-28 — workspaceSpec() asks the picker for one workspace for the whole group: `whenClosed` and `openTo`.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { applyPatch, say, words } from './model-fields.js';
@@ -241,6 +242,12 @@ export function placesOf(block, organism, main) {
 /** The store of a kind that names a place. @param {ReturnType<typeof placeOf>} place @param {(at: ReturnType<typeof teamPlace>) => Store} make @returns {Store} */
 export function placedStore(place, make) { return place.many ? manyStore(place, make) : make(place.one); }
 
+/** Whether the app asked for the right to let people into a workspace. */
+function mayInvite() {
+  const m = typeof document === 'undefined' ? null : document.querySelector('meta[name="aimeat-scopes"]');
+  return !!m && /(^|\s)organism:(invite|\*)(\s|$)/.test(m.getAttribute('content') || '');
+}
+
 /**
  * What the kit's workspacePicker and AIMEAT.organism.findOrCreateWorkspace need to find or make a workspace:
  * the main one, or with `name` one of the places, each with the spaces of its own kinds.
@@ -251,6 +258,8 @@ export function workspaceSpec(block, name, app) {
   if (name !== undefined && !place) throw new Error('workspace("' + name + '"): the model has no such place. It has: ' + (Object.keys(block.places || {}).join(', ') || 'none; declare it in "places"'));
   const own = words(block.name) || block.app;
   return {
+    // One workspace for the group: the next member asks to be let in, and a new one opens to every member.
+    whenClosed: 'ask', openTo: mayInvite() ? 'members' : undefined,
     app: place ? block.app + '.' + name : block.app, kind: place ? place.kind || block.app + '-' + name : block.app,
     name: place ? words(place.name) || words(place.label) || own : own, purpose: place ? words(place.purpose) || block.what : block.what,
     objectTypes: Object.keys(block.kinds).filter(function (n) { return block.kinds[n].store === 'team' && block.kinds[n].place === name; }).map(function (n) {

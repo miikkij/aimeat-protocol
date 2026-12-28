@@ -309,6 +309,15 @@ describe('conditions, steps and the components that read them', () => {
         expect(error(kind({}, { state: { ...state, moves: [{ label: 'x', from: 'out', to: 'gone' }] } }))).toContain('.moves[0].to');
         expect(error(kind({}, { who: { type: 'text', label: 'x', moves: state.moves } }))).toContain('.moves');
     });
+    it('say whose a step is, what it must be given and a moment counted from now', () => {
+        const step = (more: Record<string, unknown>) => ({ state: { ...state, moves: [{ label: 'Returned', from: 'out', to: 'back', ...more }] }, seen: { type: 'datetime', label: 'Seen', default: 'now+1d' } });
+        const read = modelOf(block({ loan: kind({ conditions: { late: { label: 'Late', when: { seen: { before: 'now-4h' } } } } }, step({ by: 'person', ask: [{ name: 'who', required: true }] })) })).kinds.loan!;
+        expect(read.fields.state!.moves![0]).toMatchObject({ by: 'person', ask: ['who'], must: ['who'] });
+        expect(read.fields.seen!.default).toBe('now+1d');
+        expect(error(kind({}, step({ by: 'boss' })))).toContain('.by');
+        expect(error(kind({}, { seen: { type: 'datetime', label: 'Seen', default: 'now-4x' } }))).toContain('.default');
+        expect(error(kind({ tools: ['move'] }, step({ by: 'person' })))).toContain('person');
+    });
     it('are named when they change', () => {
         const next = kind({ conditions: { late: { ...late.late, when: { state: 'out', due: { before: 'today+2' } } } } }, { state: { ...state, moves: [{ label: 'Returned', from: 'out', to: 'back' }, { label: 'Again', from: 'back', to: 'out' }] } });
         const changes = diffModels(modelOf(block({ loan: kind() })), modelOf(block({ loan: next })));

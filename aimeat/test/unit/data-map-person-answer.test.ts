@@ -125,6 +125,7 @@ describe('what the maker has not told', () => {
   it('counts an empty list of receivers as an answer only in a map somebody wrote', () => {
     expect(answer(mapOf()).leaves.lines).toEqual(['The maker has named nothing that goes elsewhere.']);
     expect(answer(mapOf({ fromModel: true })).leaves).toMatchObject({ stated: false, lines: ['The maker has not told this.'] });
+    expect(answer(mapOf({ fromModel: true, leavesTold: true })).leaves).toMatchObject({ stated: true, lines: ['The maker has named nothing that goes elsewhere.'] });
   });
 
   it('states the permissions as facts of its own, whether the map tells them or not', () => {

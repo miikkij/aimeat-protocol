@@ -40,7 +40,9 @@ const kinds: Json = {
   contact: { label: 'Contact', store: 'team', rows: true, personal: false, why: 'To know them', tools: ['list', 'save'], fields: { name: text('Name'), note: { type: 'longtext', label: 'Note' }, firm: { type: 'ref', to: 'firm', label: 'Firm' }, again: { type: 'ref', to: 'again', label: 'Again' } } },
   firm: { label: 'Firm', store: 'team', rows: true, space: 'contact', personal: false, why: 'To know them', tools: ['list'], fields: { name: text('Name') } },
   again: { label: 'Again', store: 'team', rows: true, space: 'contact', personal: false, why: 'To know them', tools: ['list'], fields: { name: text('Name') } },
-  memo: { label: 'Memo', store: 'team', space: 'crm.memos', personal: false, why: 'To agree', tools: ['list', 'save'], fields: { name: text('Name') } },
+  memo: { label: 'Memo', store: 'team', space: 'crm.memos', personal: false, why: 'To agree', tools: ['list', 'save', 'move'], fields: { name: text('Name'), state: { type: 'choice', label: 'State', default: 'open', options: { open: 'Open', review: 'Waits for a yes', done: 'Done' }, moves: [
+    { id: 'ready', label: 'Ready', from: 'open', to: 'review', ask: [{ name: 'name', required: true }] }, { id: 'accept', label: 'Accept', from: 'review', to: 'done', by: 'person' },
+  ] } } },
   task: { label: 'Task', store: 'mine', personal: false, why: 'To remember', tools: ['list'], fields: { name: text('Name') } },
   plan: { label: 'Plan', store: 'mine', key: 'crm.plans.<id>', personal: false, why: 'To plan', tools: ['list'], fields: { name: text('Name') } },
   praise: { label: 'Praise', store: 'public', personal: false, why: 'To thank', tools: ['list'], fields: { name: text('Name') } },
@@ -120,7 +122,7 @@ const storageOf = (owner: string): Storage => ({
   getAppGrantByOwnerAndApp: async () => (grantWords ? { app: `${owner}/crm.html`, scopes: grantWords, revoked: false, createdAt: AT } : null),
 }) as unknown as Storage;
 
-const run = (kind: string, verb: 'list' | 'save' | 'remove', input: Json, who: { caller?: string; owner?: string; config?: Partial<AimeatConfig> } = {}): Promise<any> => {
+const run = (kind: string, verb: 'list' | 'save' | 'move' | 'remove', input: Json, who: { caller?: string; owner?: string; config?: Partial<AimeatConfig> } = {}): Promise<any> => {
   const caller = who.caller ?? AGENT;
   const owner = who.owner ?? 'bob';
   return runModelTool({ storage: storageOf(owner), config: { ...config, ...who.config } as AimeatConfig }, {
@@ -129,6 +131,25 @@ const run = (kind: string, verb: 'list' | 'save' | 'remove', input: Json, who: {
 };
 const row = (id: string, body: Json, risk: unknown = CLEAN): Json => ({ rowId: id, body, occurredAt: AT, createdAt: AT, updatedAt: AT, content_risk: risk });
 const risks = (answer: { records: Json[] }): Json => Object.fromEntries(answer.records.map((r) => [r.id, (r.content_risk as Json | undefined)?.use ?? null]));
+
+describe('a step that only a person takes', () => {
+  const refused = { statusCode: 403, code: 'PERSON_TAKES_THE_STEP' };
+  it('is refused as a step and as a saved value, on a record that is there and on a new one', async () => {
+    memos = [{ id: 'm1', name: 'Plain', state: 'review', _version: 1, _contentRisk: CLEAN }, { id: 'm2', name: 'Early', state: 'open', _version: 1, _contentRisk: CLEAN }];
+    await expect(run('memo', 'move', { id: 'm1', step: 'accept' })).rejects.toMatchObject(refused);
+    for (const id of ['m1', 'm2']) await expect(run('memo', 'save', { id, state: 'done' })).rejects.toMatchObject(refused);
+    await expect(run('memo', 'save', { name: 'New', state: 'done' })).rejects.toMatchObject(refused);
+  });
+  it('stops no other step or change', async () => {
+    memos = [{ id: 'm1', name: 'Plain', state: 'done', _version: 1, _contentRisk: CLEAN }, { id: 'm2', name: 'Early', state: 'open', _version: 1, _contentRisk: CLEAN }];
+    expect((await run('memo', 'save', { id: 'm1', name: 'Plainer', state: 'done' })).record).toMatchObject({ name: 'Plainer', state: 'done' });
+    expect((await run('memo', 'move', { id: 'm2', step: 'ready', with: { name: 'Early one' } })).record).toMatchObject({ name: 'Early one', state: 'review' });
+  });
+  it('a step without an answer it needs is refused', async () => {
+    memos = [{ id: 'm2', name: 'Early', state: 'open', _version: 1, _contentRisk: CLEAN }];
+    await expect(run('memo', 'move', { id: 'm2', step: 'ready' })).rejects.toMatchObject({ statusCode: 422 });
+  });
+});
 
 describe('the risk mark of a record in the answer of an app tool', () => {
   it('is on the marked row alone, short in a list and whole when the record is read by its id', async () => {

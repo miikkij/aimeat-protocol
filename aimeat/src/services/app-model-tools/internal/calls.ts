@@ -21,6 +21,7 @@
  * @structure ToolCallError · readMaxOf(config) · modelCalls(fetchIn, who) → { calls, held, marks, warnings }
  * @usage const io = modelCalls(fetchIn, { token, me: 'alice@node', agent: true, readMax: readMaxOf(config) }); nodeModel(block, io.calls, null);
  * @version-history
+ *   v1.3.0 — 2026-12-28 — `actor`: who makes the call, for "me" in a person field.
  *   v1.2.0 — 2026-12-26 — `readMax`, the most the reads of one call hold together, and `marks`, the content
  *     risk marks of the records read (security review portion 72, F-bb6d90d2f6, F-48be549d0d).
  *   v1.1.0 — 2026-12-26 — What the kinds in other places and the kinds with a memory record per record ask: an organism's
@@ -45,6 +46,8 @@ export interface ModelCallsFor {
   token: string;
   /** The person's GHII: whose own and public records are read and written. */
   me: string;
+  /** Who makes the call, the agent when one does: "me" in a person field (sdk-libs/data/model-me.js). */
+  actor?: string;
   /** The caller is an agent or an ecosystem app of that person, not the person or an app they use. */
   agent: boolean;
   /** The most bytes the reads of this call hold together (readMaxOf); what one answer may hold when it is not said. */
@@ -164,6 +167,7 @@ export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo
 
   const data = {
     me: who.me,
+    actor: who.actor,
     async getEntry(key: string): Promise<Json | null> {
       const entry = await orNull(`/v1/memory/${enc(key)}${scoped ? `?${scoped}` : ''}`);
       if (!entry) return null;

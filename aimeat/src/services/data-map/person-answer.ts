@@ -22,6 +22,7 @@
  * @structure makerText() · personAnswer(input, locale) · PersonAnswer · PersonAnswerRow
  * @usage const answer = personAnswer({ app: 'alice/notes.html', name: 'Notes', map, scopes, held: false }, 'fi');
  * @version-history
+ *   v1.1.0 — 2026-12-28 — An empty list of what leaves is an answer when the map says it was told (`leavesTold`).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
  */
 import { createT, type Locale } from '../../i18n.js';
@@ -250,8 +251,8 @@ export function personAnswer(input: PersonAnswerInput, locale: Locale): PersonAn
   });
   if (mapUsesAi && !mapSendsToAi) leaves.push(w('leaves.usesAi'));
   // An empty list is the maker's answer only in a map somebody wrote: the one a publish makes from the
-  // app's data model writes it empty without asking.
-  if (!leaves.length && map && Array.isArray(map.leaves) && map.fromModel !== true) leaves.push(w('leaves.none'));
+  // app's data model writes it empty without asking, unless the model says what leaves.
+  if (!leaves.length && map && Array.isArray(map.leaves) && (map.fromModel !== true || map.leavesTold === true)) leaves.push(w('leaves.none'));
 
   const stop = [w('stop.access'), w('stop.stays')];
   if (facts.some(f => f.final)) stop.push(w('stop.sent'));

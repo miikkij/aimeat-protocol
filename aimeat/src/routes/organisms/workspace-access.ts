@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-28 — POST /:id/workspace-access asks organism:invite alone, as the decision, grant and revoke
+ *     routes do: requireRole('agent') beside it refused an app session that holds the word.
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — A key for a name of another node is refused as registration refuses it (security review
  *     portion 76, coherence C9).
@@ -151,7 +153,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
-import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
+import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
@@ -353,7 +355,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
   /* ── POST /v1/organisms/:id/workspace-access — request access to a workspace. Records the request
    * and grants the requester's OWN contributions to the organism, so once approved their additions
    * are visible to the creator + other members. Body: { ws, message? }. ── */
-  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.25 }), undefined, 'workspace.access-request'), async (req, res) => {
+  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.25 }), undefined, 'workspace.access-request'), async (req, res) => {
     const id = req.params.id as string;
     const { ws } = req.body ?? {};
     const organism = await storage.getOrganism(id);

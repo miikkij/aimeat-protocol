@@ -16,6 +16,7 @@
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains } · savedByApp
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.5.0 — 2026-12-28 — A deletion of what another member added says so in the person's language.
  *   v1.4.0 — 2026-12-26 — In a public kind a save with an id that only others hold makes the person's own record
  *     under it, whatever number of people have one. Such a record is `<maker>@@<id>` for the others from the first
  *     one on, and says the app's id in `_givenId` (security review portion 56).
@@ -506,7 +507,13 @@ export function teamStore(organism, place, kind) {
       const w = await place.where();
       const home = w.orgId + '/' + w.wsId;
       if (!isOf(home)) await read();
-      check(await organism.deleteRecords(w.orgId, w.wsId, namespace, [id]), id);
+      const res = await organism.deleteRecords(w.orgId, w.wsId, namespace, [id]);
+      // The node deletes a record for the one who added it, and says of another's only that it found nothing, as
+      // it does of one that somebody has deleted meanwhile.
+      if ((res && Array.isArray(res.failed) ? res.failed : []).some(function (/** @type {any} */ f) { return f && f.id === id && !f.code; })) {
+        await read();
+        if (known.has(id)) throw Object.assign(new Error(say('notAdder')), { code: 'NOT_YOURS' });
+      } else check(res, id);
       if (isOf(home)) known.delete(id);
     },
     writer: function (rec) { const k = known.get(String(rec.id)); return k ? k.writer : ''; },

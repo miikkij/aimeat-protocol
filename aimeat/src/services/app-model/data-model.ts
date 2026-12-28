@@ -28,6 +28,9 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.9.0 — 2026-12-28 — A step only a person takes (`by`), a field a step must be given (`required` in `ask`),
+ *     moments counted from now (`now-4h`), and `leaves`: what the app sends out, for its data map.
+ *   v1.8.0 — 2026-12-28 — `plural` of a kind, and a tool with `label`, `given` and `when`.
  *   v1.7.0 — 2026-12-26 — A field may hold fields of its own (`lines`, `object`), a text in several `languages`, several
  *     choices (`many`), a time, a month, a day of the month, a time zone and a local time with its zone. `places` of
  *     the block and `place` of a kind: a workspace beside the app's main one. `key` of a kind: a memory record for each
@@ -49,9 +52,9 @@
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { scriptBlockById } from '../../utils/html-blocks.js';
-import { DATA_MAP_FORMS, type DataMapForm } from '../data-map-record/data-map-types.js';
+import { DATA_MAP_FORMS, type DataMapForm, type LeavesRow } from '../data-map-record/data-map-types.js';
 import {
-    NAME_RE, isObject, oneOf, textOf, optionsOf, moreOf, timeProblem, hasParts, valueProblem, beforeProblem, placesOf, keyProblem, keysClash, actionOf,
+    NAME_RE, FROM_NOW_RE, isObject, oneOf, textOf, optionsOf, moreOf, timeProblem, hasParts, valueProblem, beforeProblem, placesOf, keyProblem, keysClash, actionOf,
     type FieldMore, type Json, type ModelAction, type ModelPlace, type ModelText,
 } from './data-model-types.js';
 
@@ -136,6 +139,10 @@ export interface ModelMove {
     ask?: string[];
     set?: string[];
     when?: string | Record<string, ModelWhen>;
+    /** Those of `ask` that the step cannot be taken without. */
+    must?: string[];
+    /** Only a person takes the step, in the app: no tool of the app offers it. */
+    by?: 'person';
 }
 
 /** How a row table is read and searched. */
@@ -152,6 +159,8 @@ export interface ModelRows {
 
 export interface ModelKind {
     label: ModelText;
+    /** What several records are called, for a menu and a heading; absent, the label. */
+    plural?: ModelText;
     store: ModelStore;
     /** One sentence: why the records are kept there. */
     why: ModelText;
@@ -190,6 +199,8 @@ export interface AppModel {
     usedFor: string;
     /** Who the app is for, in the data map's words, when its stores do not say it. */
     form?: DataMapForm;
+    /** What the app sends elsewhere, as its maker says it; an empty list says that nothing leaves. Absent: not told. */
+    leaves?: LeavesRow[];
     /** The workspaces the app uses beside its main one, by the name a kind's `place` gives. */
     places?: Record<string, ModelPlace>;
     kinds: Record<string, ModelKind>;
@@ -309,7 +320,7 @@ function defaultProblem(field: ModelField, value: unknown): string | null {
         case 'yesno': return typeof value === 'boolean' ? null : 'is true or false';
         case 'number': case 'money': return typeof value === 'number' && Number.isFinite(value) ? null : 'is a number';
         case 'date': return typeof value === 'string' && /^(today|\d{4}-\d{2}-\d{2})$/.test(value) ? null : 'is "today" or a day such as "2026-12-31"';
-        case 'datetime': return typeof value === 'string' && /^(now|\d{4}-\d{2}-\d{2}T.{5,24})$/.test(value) ? null : 'is "now" or a time such as "2026-12-31T12:00:00Z"';
+        case 'datetime': return typeof value === 'string' && (FROM_NOW_RE.test(value) || /^\d{4}-\d{2}-\d{2}T.{5,24}$/.test(value)) ? null : 'is "now", "now+2h" or a time such as "2026-12-31T12:00:00Z"';
         case 'list': return Array.isArray(value) && value.every((v) => typeof v === 'string') ? null : 'is a list of texts';
         case 'ref': case 'picture': return 'is not for a field of this type: a new record cannot know another record or a picture in advance';
         default: return typeof value === 'string' ? null : 'is a text';
@@ -330,7 +341,7 @@ function rangeProblem(at: string, raw: Json, field: ModelField, fields: Record<s
             if (other) return `${at}.${word} ${other}`;
             if (other === null) continue;
             if (field.type !== 'date' && field.type !== 'datetime') return `${at}.${word} is for a date field`;
-            if (typeof to !== 'string' || !/^(now|today([+-]\d{1,5})?|\d{4}-\d{2}-\d{2}.{0,20})$/.test(to)) return `${at}.${word} is a day: "today", "today+7", "now" or "2026-12-31"`;
+            if (typeof to !== 'string' || !(FROM_NOW_RE.test(to) || /^(today([+-]\d{1,5})?|\d{4}-\d{2}-\d{2}.{0,20})$/.test(to))) return `${at}.${word} is a day or a moment: "today", "today+7", "now", "now-4h" or "2026-12-31"`;
         } else if (word === 'not') {
             const list: unknown[] = Array.isArray(to) ? to : [to];
             if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number')) return `${at}.not is a value or a list of them`;
@@ -403,6 +414,8 @@ function movesOf(at: string, raw: unknown, field: ModelField, fields: Record<str
         const ask = m.ask === undefined ? undefined : Array.isArray(m.ask) ? m.ask.map((a) => (isObject(a) ? a.name : a)) : [null];
         const lost = ask?.find((a) => typeof a !== 'string' || !Object.hasOwn(fields, a));
         if (lost !== undefined) return `${here}.ask lists fields of the kind${typeof lost === 'string' ? `, and "${lost}" is not one` : ''}`;
+        const must = Array.isArray(m.ask) ? m.ask.filter((a) => isObject(a) && a.required === true).map((a) => String((a as Json).name)) : [];
+        if (m.by !== undefined && m.by !== 'person') return `${here}.by is "person", for a step that only a person takes in the app; leave it out for a step an AI may take too`;
         const set = m.set === undefined ? undefined : isObject(m.set) ? Object.keys(m.set) : [''];
         const unset = set?.find((s) => !Object.hasOwn(fields, s));
         if (unset !== undefined) return `${here}.set gives values to fields of the kind${unset ? `, and "${unset}" is not one` : ''}`;
@@ -413,7 +426,7 @@ function movesOf(at: string, raw: unknown, field: ModelField, fields: Record<str
         }
         out.push({
             label, to: m.to, ...(from ? { from: from as string[] } : {}), ...(ask ? { ask: ask as string[] } : {}), ...(set ? { set } : {}),
-            ...(m.when !== undefined ? { when: m.when as ModelMove['when'] } : {}),
+            ...(m.when !== undefined ? { when: m.when as ModelMove['when'] } : {}), ...(must.length ? { must } : {}), ...(m.by ? { by: 'person' as const } : {}),
         });
     }
     return out;
@@ -467,7 +480,7 @@ function spaceOf(at: string, raw: Json, fields: Record<string, ModelField>): Pic
 }
 
 /** The tools of a kind, checked against what the kind can do; or the problem as a text. */
-function toolsOf(at: string, raw: Json, fields: Record<string, ModelField>): Pick<ModelKind, 'tools' | 'actions'> | string {
+function toolsOf(at: string, kind: string, raw: Json, fields: Record<string, ModelField>, conditions: Record<string, ModelCondition>): Pick<ModelKind, 'tools' | 'actions'> | string {
     const all: unknown = raw.tools;
     if (all === undefined) return {};
     const tools: unknown[] = Array.isArray(all) ? all.filter((t) => !isObject(t)) : [];
@@ -475,14 +488,18 @@ function toolsOf(at: string, raw: Json, fields: Record<string, ModelField>): Pic
     const actions: ModelAction[] = [];
     for (const [i, t] of all.entries()) {
         if (!isObject(t)) continue;
-        const made = actionOf(`${at}.tools[${i}]`, t, [...MODEL_TOOLS, ...actions.map((a) => a.name)]);
+        const made = actionOf(`${at}.tools[${i}]`, kind, t, [...MODEL_TOOLS, ...actions.map((a) => a.name)], Object.keys(fields));
         if (typeof made === 'string') return made;
+        if (typeof t.when === 'string' && !Object.hasOwn(conditions, t.when.replace(/^!/, ''))) return `${at}.tools[${i}].when names "${t.when}", which is not a condition of the kind`;
+        const wrong = t.when === undefined || typeof t.when === 'string' ? null : whenProblem(`${at}.tools[${i}]`, null, t.when, fields);
+        if (wrong) return wrong;
         actions.push(made);
     }
     const bound = actions.length ? { actions } : {};
     if (!tools.length) return bound;
     if (raw.store === 'app') return `${at}.tools is not for "store": "app": the app's own server code keeps these records, so bind its extension's actions instead: { "name": "book", "action": "ext:<extension>:<action>", "description": "…", "input": { … } }`;
     if (tools.includes('move') && !Object.values(fields).some((f) => f.moves)) return `${at}.tools has "move", and no choice of the kind has "moves"`;
+    if (tools.includes('move') && Object.values(fields).every((f) => (f.moves ?? []).every((m) => m.by === 'person'))) return `${at}.tools has "move", and every step of the kind is "by": "person", so an AI could take none; leave "move" out`;
     const writers: unknown[] = Array.isArray(raw.writers) ? raw.writers : [];
     if (tools.includes('propose') && !writers.includes('agent') && !writers.includes('ai')) return `${at}.tools has "propose", which needs "writers" with "agent" or "ai"`;
     return { tools: MODEL_TOOLS.filter((t) => tools.includes(t)), ...bound };
@@ -493,6 +510,8 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>, places: Record<s
     if (!isObject(raw)) return `${at} is an object with label, store, why and fields`;
     const label = textOf(raw.label);
     if (!label) return `${at}.label is what one record is called`;
+    const plural = raw.plural === undefined ? undefined : textOf(raw.plural);
+    if (plural === null) return `${at}.plural is what several records are called`;
     if (!oneOf(MODEL_STORES, raw.store)) return `${at}.store is one of ${MODEL_STORES.join(', ')}`;
     const why = textOf(raw.why, 500);
     if (!why) return `${at}.why is one sentence saying why the records are kept there: a text, or one per language`;
@@ -530,10 +549,10 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>, places: Record<s
     if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
     const place = placeOf(at, raw, fields, places);
     if (typeof place === 'string') return place;
-    const tools = toolsOf(at, raw, fields);
+    const tools = toolsOf(at, name, raw, fields, conditions ?? {});
     if (typeof tools === 'string') return tools;
     return {
-        label, store: raw.store, why, ...place, title, fields, ...(conditions ? { conditions } : {}),
+        label, ...(plural ? { plural } : {}), store: raw.store, why, ...place, title, fields, ...(conditions ? { conditions } : {}),
         ...(writers ? { writers: MODEL_WRITERS.filter((w) => (writers as unknown[]).includes(w)) } : {}),
         ...tools,
         ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
@@ -560,6 +579,7 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
         if (typeof v !== 'string' || !v.trim() || v.length > 1000) return { error: `${key} is ${key === 'what' ? 'what the app is' : 'what a person gets done with it'}, in one or two sentences` };
     }
     if (raw.form !== undefined && !oneOf(DATA_MAP_FORMS, raw.form)) return { error: `form is one of ${DATA_MAP_FORMS.join(', ')}` };
+    if (raw.leaves !== undefined && (!Array.isArray(raw.leaves) || raw.leaves.length > MAX_KINDS || raw.leaves.some((l) => !isObject(l) || typeof l.what !== 'string' || !l.what.trim() || typeof l.to !== 'string' || !l.to.trim() || typeof l.recallable !== 'boolean'))) return { error: 'leaves lists what the app sends to another service: [{ "what": "The text of a question", "to": "The AI model of the person", "recallable": false }], or [] when nothing leaves' };
     if (!isObject(raw.kinds) || !Object.keys(raw.kinds).length) return { error: 'kinds names at least one kind of record the app keeps' };
     const names = Object.keys(raw.kinds);
     if (names.length > MAX_KINDS) return { error: `a model has at most ${MAX_KINDS} kinds` };
@@ -576,7 +596,7 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
     }
     const clash = keysClash(kinds, raw.app);
     if (clash) return { error: clash };
-    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), ...(places ? { places } : {}), kinds } };
+    return { model: { app: raw.app, what: (raw.what as string).trim(), usedFor: (raw.usedFor as string).trim(), ...(raw.form ? { form: raw.form as DataMapForm } : {}), ...(raw.leaves ? { leaves: (raw.leaves as LeavesRow[]).map((l) => ({ what: l.what, to: l.to, recallable: l.recallable })) } : {}), ...(places ? { places } : {}), kinds } };
 }
 
 /**

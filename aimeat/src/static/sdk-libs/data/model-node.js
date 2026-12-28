@@ -44,7 +44,7 @@ export function nodeModel(block, calls, at, dropped) {
   const drop = function (/** @type {any} */ value) { if (dropped) dropped.add(String(value)); };
   /** @type {any} */
   const inner = Object.assign(Object.create(null), {
-    app: block.app, kinds: kinds, signedIn: function () { return true; },
+    app: block.app, kinds: kinds, me: calls.data.actor || calls.data.me, signedIn: function () { return true; },
     // Who may delete a record is asked where it is deleted: the node's own write decides.
     isCaller: function () { return true; }, pictures: { dropped: drop, unsaved: none, later: none },
     follow: none, followStore: none, reload: async function () {}, inOwnWords: function (/** @type {any} */ e) { return e; },

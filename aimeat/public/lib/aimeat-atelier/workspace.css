@@ -45,6 +45,9 @@
   color: var(--ak-ink);
   font-size: var(--ak-text-fine, 0.85rem);
 }
+.ak-ws__closed { margin: 0 0 12px; max-width: 65ch; }
+.ak-ws__open-to { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 16px; max-width: 65ch; font-size: .95em; cursor: pointer; }
+.ak-ws__open-to .ak-check { flex: none; margin-top: 2px; }
 .ak-ws__using-text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .ak-ws__using .ak-btn { min-height: 40px; }
 

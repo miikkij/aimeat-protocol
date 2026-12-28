@@ -68,6 +68,17 @@ describe('the tools a model offers', () => {
     expect(described('Lent, back... or lost.')).toContain('Loan: Lent, back... or lost. The records are');
   });
 
+  it('leave out a step that a person takes and say that it is theirs, and mark an answer that is needed', () => {
+    const state = { ...block.kinds.loan.fields.state, options: { out: 'Lent', back: 'Returned', closed: 'Closed' }, moves: [{ id: 'return', label: 'Returned', from: 'out', to: 'back', ask: [{ name: 'note', required: true }] }, { id: 'close', label: 'Close', from: 'back', to: 'closed', by: 'person' }] };
+    const page = `<script type="application/json" id="aimeat-model">${JSON.stringify({ ...block, kinds: { ...block.kinds, loan: { ...block.kinds.loan, fields: { ...block.kinds.loan.fields, state } } } })}</script>`;
+    const model = parseAppModel(page);
+    if (!model || 'error' in model) throw new Error(JSON.stringify(model));
+    const step = toolsFromModel('lent.html', modelBlock(page)!, model.model).find((t) => t.name === 'loan_move')!;
+    expect((step.inputSchema as { properties: Record<string, { enum?: string[] }> }).properties.step!.enum).toEqual(['return']);
+    expect(step.description).toContain('asks note (needed)');
+    expect(step.description).toContain('Only a person takes this step, in the app: Close (state: closed).');
+  });
+
   it('do not ask for what the app sets itself or for a picture', () => {
     expect(Object.keys(props('loan_save'))).toEqual(['id', 'item', 'to', 'due', 'state', 'note']);
   });

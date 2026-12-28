@@ -8,6 +8,8 @@
  * @structure ModelCollection · ModelCalls · modelLib()
  * @usage const { nodeModel } = await modelLib(); const model = nodeModel(block, calls, null);
  * @version-history
+ *   2026-12-28 — `step` of a kind, and `by` and `required` of its moves.
+ *   2026-12-28 — `actor` beside `me`.
  *   2026-12-26 — A built node finds the static tree: it was looked for one folder too deep, so every tool
  *     of a data model answered 502 there.
  *   v1.1.0 — 2026-12-26 — The place of a kind, with its workspaces.
@@ -39,8 +41,9 @@ export interface LibMove {
   field: string;
   from: string[] | null;
   to: string;
-  ask?: Array<string | { name: string }>;
+  ask?: Array<string | { name: string; required?: boolean }>;
   set?: Record<string, unknown>;
+  by?: 'person';
 }
 
 /** Who writes: named on the record of a kind that declares `writers`. */
@@ -63,6 +66,7 @@ export interface ModelCollection {
   text(rec: ModelRecord, field: string): string;
   moves(rec?: ModelRecord): LibMove[];
   save(rec: Record<string, unknown>, by?: ModelBy): Promise<ModelRecord>;
+  step(id: string, rec: ModelRecord, values?: Record<string, unknown>, by?: ModelBy): Promise<ModelRecord>;
   propose(recs: Array<Record<string, unknown>>, by?: ModelBy): Promise<ModelRecord[]>;
   removeUnused(id: string): Promise<ModelRecord | null>;
   owns(rec: ModelRecord): boolean;
@@ -70,7 +74,7 @@ export interface ModelCollection {
 
 /** The calls of AIMEAT.data, AIMEAT.organism and AIMEAT.rows the stores make (calls.ts answers them). */
 export interface ModelCalls {
-  data: { me: string } & Record<string, unknown>;
+  data: { me: string; actor?: string } & Record<string, unknown>;
   organism: Record<string, unknown>;
   rows: Record<string, unknown>;
 }

@@ -13,12 +13,14 @@
  * @structure conditionsOf(col) · whereOf(col, where) · signOf(col, rec, names) · movesOf(col, rec) · takenMove(col, before, after)
  * @usage col.items({ where: 'late' }); col.sign(rec, ['late', 'state']); col.moves(rec);
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A step may be kept for people (`by`), and an asked field may be required.
  *   v1.1.0 — 2026-12-25 — takenMove: which step a change takes, for the app's server code that saves the kind.
  *   v1.0.1 — 2026-12-26 — A ref to a record of a public kind is compared by the id the record is listed under.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { holds } from '../_core/condition.js';
 import { words } from './model-fields.js';
+import { meAsked } from './model-me.js';
 
 /**
  * @typedef {object} Condition
@@ -35,7 +37,8 @@ import { words } from './model-fields.js';
  * @property {string} field
  * @property {string[]|null} from  the values it starts from; null for every value but its own
  * @property {string} to
- * @property {any[]} [ask]  the fields asked first
+ * @property {any[]} [ask]  the fields asked first: names, or `{ name, required }` for one the step cannot be taken without
+ * @property {'person'} [by]  only a person takes it, in the app: the app's tools do not offer it
  * @property {Record<string, any>} [set]  what else it stores
  * @property {'main'|'quiet'|'danger'} [tone]
  * @property {string} [done]  what is said afterwards
@@ -76,7 +79,8 @@ export function whereOf(col, where) {
   }
   if (typeof where === 'object') {
     const refs = Object.keys(where).filter(function (n) { return col.fields[n] && col.fields[n].type === 'ref' && col.model[col.fields[n].to]; });
-    return function (rec) { return holds(where, refs.length ? byListedId(col, rec, refs) : rec); };
+    const mine = meAsked(col, where);
+    return function (rec) { return (!mine.test || mine.test(rec)) && holds(mine.rest, refs.length ? byListedId(col, rec, refs) : rec); };
   }
   const not = String(where).charAt(0) === '!';
   const c = conditionAt(col, not ? String(where).slice(1) : String(where));

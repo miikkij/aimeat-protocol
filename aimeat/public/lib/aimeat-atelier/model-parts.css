@@ -279,3 +279,9 @@
 .ak-detail__relatedname { margin: 0; font-family: var(--ak-font); font-size: var(--ak-text-body); font-weight: 650; }
 
 @media (prefers-reduced-motion: reduce) { .ak-meter__fill, .ak-kanban__col { transition: none; } }
+
+/* A page of an app made from its data model (model-app.js). */
+.ak-page { display: grid; gap: var(--ak-gap); }
+.ak-page > *, .ak-page { min-width: 0; }
+.ak-page__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.ak-page__title { margin: 0; font: 800 1.35rem/1.2 var(--ak-font-display); color: var(--ak-ink); }

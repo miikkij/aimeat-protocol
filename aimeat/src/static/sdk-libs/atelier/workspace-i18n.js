@@ -10,6 +10,8 @@
  *   import { tw } from './workspace-i18n.js';
  *   tw('team.title');
  * @version-history
+ *   v0.86.0 — 2026-12-28 — picker.closed, ask, asked, other, openTo and opening: a workspace the person may not open yet, and a
+ *     new one opened to the whole group.
  *   2026-12-23 — The approved vocabulary in the three languages (organism is now "shared place").
  *   v0.74.0 — 2026-12-11 — team.invitePlaceholder and team.inviteHint name the person picker's list.
  *   v0.64.0 — 2026-11-09 — team.grantedInvited, grantedPending, grantedNeedsAdmin, grantedRefused:
@@ -37,6 +39,7 @@ const STRINGS = {
     'team.title': 'People in this workspace',
     'team.intro': 'Who may read this workspace, and who may also write in it.',
     'team.signIn': 'Sign in to see who has access to this workspace.',
+    'team.othersDecide': 'The person who made this workspace and the group\'s admins invite people and change what they may do.',
     'tab.requests': 'Requests',
     'tab.people': 'People',
     'tab.invite': 'Invite',
@@ -93,6 +96,12 @@ const STRINGS = {
     'picker.orgName': 'Name of the new shared place',
     'picker.createGo': 'Create',
     'picker.working': 'Getting the workspace ready…',
+    'picker.closed': '{who} has set this app up in {org}, and you do not have access to its workspace yet. Ask for it, and you work with the same records as the others.',
+    'picker.ask': 'Ask for access',
+    'picker.asked': 'Your request was sent to {who}. Open the app again when it has been approved.',
+    'picker.other': 'Choose another place',
+    'picker.openTo': 'When the app creates the workspace, everybody in the shared place may read and write in it',
+    'picker.opening': 'Some people could not be given access. {why}',
     'picker.using': 'Using {ws} in {org}',
     'picker.change': 'Change',
     'picker.cancel': 'Keep the current one',
@@ -126,6 +135,7 @@ const STRINGS = {
     'team.title': 'Työtilan ihmiset',
     'team.intro': 'Ketkä saavat lukea tätä työtilaa ja ketkä saavat myös kirjoittaa siihen.',
     'team.signIn': 'Kirjaudu sisään, niin näet, kenellä on pääsy tähän työtilaan.',
+    'team.othersDecide': 'Työtilan tekijä ja ryhmän ylläpitäjät kutsuvat ihmisiä ja muuttavat heidän oikeuksiaan.',
     'tab.requests': 'Pyynnöt',
     'tab.people': 'Ihmiset',
     'tab.invite': 'Kutsu',
@@ -182,6 +192,12 @@ const STRINGS = {
     'picker.orgName': 'Uuden yhteisen paikan nimi',
     'picker.createGo': 'Luo',
     'picker.working': 'Työtilaa valmistellaan…',
+    'picker.closed': '{who} on ottanut sovelluksen käyttöön paikassa {org}, eikä sinulla ole vielä pääsyä sen työtilaan. Pyydä pääsyä, niin näet samat tiedot kuin muut.',
+    'picker.ask': 'Pyydä pääsyä',
+    'picker.asked': 'Pyyntö on lähetetty: {who} päättää siitä. Avaa sovellus uudelleen, kun pyyntö on hyväksytty.',
+    'picker.other': 'Valitse toinen paikka',
+    'picker.openTo': 'Kun sovellus luo työtilan, kaikki yhteisen paikan jäsenet saavat lukea sitä ja kirjoittaa siihen',
+    'picker.opening': 'Kaikille ei voitu antaa pääsyä. {why}',
     'picker.using': 'Käytössä työtila {ws} yhteisessä paikassa {org}',
     'picker.change': 'Vaihda',
     'picker.cancel': 'Pidä nykyinen',
@@ -215,6 +231,7 @@ const STRINGS = {
     'team.title': 'Personas en este espacio de trabajo',
     'team.intro': 'Quién puede leer este espacio de trabajo y quién puede además escribir en él.',
     'team.signIn': 'Inicia sesión para ver quién tiene acceso a este espacio de trabajo.',
+    'team.othersDecide': 'La persona que creó este espacio y los administradores del grupo invitan a la gente y cambian lo que puede hacer.',
     'tab.requests': 'Solicitudes',
     'tab.people': 'Personas',
     'tab.invite': 'Invitar',
@@ -271,6 +288,12 @@ const STRINGS = {
     'picker.orgName': 'Nombre del lugar compartido nuevo',
     'picker.createGo': 'Crear',
     'picker.working': 'Preparando el espacio de trabajo…',
+    'picker.closed': '{who} ya usa esta aplicación en {org}, y todavía no tienes acceso a su espacio de trabajo. Pide acceso para ver los mismos registros que los demás.',
+    'picker.ask': 'Pedir acceso',
+    'picker.asked': 'Tu solicitud se envió a {who}. Abre la aplicación de nuevo cuando la hayan aprobado.',
+    'picker.other': 'Elegir otro lugar',
+    'picker.openTo': 'Cuando la aplicación cree el espacio de trabajo, todos los miembros del lugar compartido podrán leer y escribir en él',
+    'picker.opening': 'No se pudo dar acceso a todos. {why}',
     'picker.using': 'Usando el espacio de trabajo {ws} de {org}',
     'picker.change': 'Cambiar',
     'picker.cancel': 'Mantener el actual',

@@ -17,6 +17,12 @@
  *   KNOWN BY ITS RECORDS. `find: 'schemas'` finds the workspace by the `schemaRef` of every one of the
  *   objectTypes, whatever a person named it (findOrCreateWorkspace in AIMEAT.organism has the rule).
  *
+ *   ONE WORKSPACE FOR THE GROUP. A workspace opens to its maker alone, and findOrCreateWorkspace makes a
+ *   second one for the next member, who then works beside the others and sees none of their records.
+ *   `whenClosed: 'ask'` says who set the app up and offers "Ask for access" in its place, and
+ *   `openTo: 'members'` shows a ticked choice that lets every member read and write in a workspace the
+ *   pick creates (needs organism:invite). AIMEAT.data.model().workspace() gives both.
+ *
  *   KEEP IT PRIVATE. `allowPrivate: true` adds the choice of no shared workspace (LATTICE's private
  *   home): onReady(null) runs, the choice is remembered ({ private: true }) and the one-line view
  *   says the records stay private.
@@ -39,7 +45,7 @@
  *   one window event `aimeat-workspace-change`, and workspaceTeam, intakeForm and intakeAdmin given
  *   the same `app` and no org or ws open on it. That is how the picker works as a mosaic block,
  *   where a prop cannot carry onReady. The private choice is announced with `private: true`.
- * @parts workspacePicker root · title · intro · failure · using · change · orgs · row · who · chip · use · create · createGo · cancel · working · private · privateGo · wsName · wsNameInput · list · entry · entryText · acts · current · switch · remove · hint · add
+ * @parts workspacePicker closed · ask · other · openTo · root · title · intro · failure · using · change · orgs · row · who · chip · use · create · createGo · cancel · working · private · privateGo · wsName · wsNameInput · list · entry · entryText · acts · current · switch · remove · hint · add
  * @slots workspacePicker onReady(choice) · onReady(list, current) with multiple
  * @variants workspacePicker dense
  * @tokens workspacePicker --ak-mem-width
@@ -52,6 +58,8 @@
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lattice', name: 'LATTICE', allowPrivate: true, onReady: (c) => setHome(c) });
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lahetin', name: 'Space', multiple: true, onReady: (list, now) => open(now) });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — whenClosed: 'ask' offers a request where the app's workspace is there and closed to the
+ *     person, and openTo: 'members' opens a new workspace to the whole organism.
  *   v0.84.0 — 2026-12-26 — The names one person typed are not shown to the next (security review portion 84).
  *   v0.84.0 — 2026-12-26 — find: 'schemas': the workspace is known by its record forms, not by its name.
  *     onCancel(): the person kept the workspace in use.
@@ -126,7 +134,7 @@ function same(a, b) {
  * @param {{ target?: string|Element, app: string, name?: string, kind?: string, purpose?: string,
  *   objectTypes?: any[], schemas?: Record<string, any>, manifest?: Record<string, any>,
  *   find?: 'schemas', allowPrivate?: boolean|'true', multiple?: boolean|'true', title?: string, sample?: boolean,
- *   variant?: 'dense',
+ *   variant?: 'dense', whenClosed?: 'ask', openTo?: 'members',
  *   onReady?: (choice: (PickedWorkspace|PickedWorkspace[]|null), current?: (PickedWorkspace|null)) => any, onCancel?: () => void }} spec  `onCancel` hears that the person kept the workspace in use
  * @returns {{ el: HTMLElement, choice: () => (PickedWorkspace|null), list: () => PickedWorkspace[],
  *   isPrivate: () => boolean, change: () => void, refresh: () => Promise<void>, destroy: () => void }}
@@ -146,7 +154,11 @@ export function workspacePicker(spec) {
   const closed = sample ? function () { /* the sample announces nothing */ } : pickerOpened(spec.app);
   const noop = function () { /* the sample changes nothing */ };
 
-  /** @type {'loading'|'noLib'|'signedOut'|'using'|'choose'|'working'} */
+  /** The app's workspace that the person may not open yet, and whether they have asked. @type {{ orgId: string, wsId: string, org: string, who: string, asked: boolean }|null} */
+  let closedAt = null;
+  // A new workspace is opened to every member of the organism (openTo).
+  let openAll = spec.openTo === 'members';
+  /** @type {'loading'|'noLib'|'signedOut'|'using'|'choose'|'working'|'closed'} */
   let mode = 'loading';
   /** @type {PickedWorkspace|null} the workspace in use */
   let choice = null;
@@ -199,6 +211,7 @@ export function workspacePicker(spec) {
       objectTypes: Array.isArray(spec.objectTypes) && spec.objectTypes.length ? spec.objectTypes : DEFAULT_OBJECT_TYPES,
     };
     if (spec.schemas && typeof spec.schemas === 'object') args.schemas = spec.schemas;
+    if (spec.whenClosed === 'ask' && typeof lib().requestAccess === 'function') args.whenClosed = 'answer';
     // Known by its record forms: only an app that gives them can ask for it.
     if (spec.find === 'schemas' && (args.objectTypes !== DEFAULT_OBJECT_TYPES || (spec.manifest && spec.manifest.objectTypes))) args.find = 'schemas';
     if (spec.manifest && typeof spec.manifest === 'object') {
@@ -281,6 +294,15 @@ export function workspacePicker(spec) {
       return;
     }
     failureLine();
+    if (mode === 'closed' && closedAt) {
+      const at = closedAt;
+      root.appendChild(el('p', { class: 'ak-ws__closed', role: 'status', 'data-ak-part': 'closed' }, tw(at.asked ? 'picker.asked' : 'picker.closed', { who: at.who, org: at.org })));
+      root.appendChild(el('div', { class: 'ak-mem__acts' }, [
+        at.asked ? null : button(tw('picker.ask'), 'primary', 'ask', function () { askIn(at); }),
+        button(tw('picker.other'), 'ghost', 'other', function () { closedAt = null; mode = 'choose'; draw(); }),
+      ].filter(Boolean)));
+      return;
+    }
     if (sample) root.appendChild(el('p', { class: 'ak-mem__hint' }, tw('sample.note')));
     if (multiple) {
       // Several workspaces per organism are told apart by name, so a new one asks its name.
@@ -311,6 +333,11 @@ export function workspacePicker(spec) {
         }))
         : el('p', { class: 'ak-mem__none' }, tw('picker.none')),
     ]));
+    if (spec.openTo === 'members' && list.length) {
+      const all = /** @type {HTMLInputElement} */ (el('input', { type: 'checkbox', class: 'ak-check', disabled: sample ? true : null, on: { change: function () { openAll = all.checked; } } }));
+      all.checked = openAll;
+      root.appendChild(el('label', { class: 'ak-ws__open-to', 'data-ak-part': 'openTo' }, [all, el('span', {}, tw('picker.openTo'))]));
+    }
     const input = /** @type {HTMLInputElement} */ (el('input', {
       type: 'text', class: 'ak-input ak-mem__name', placeholder: tw('picker.orgName'), 'aria-label': tw('picker.orgName'),
       disabled: sample ? true : null, autocomplete: 'off', maxlength: '120',
@@ -395,6 +422,29 @@ export function workspacePicker(spec) {
     }
   }
 
+  /** whenClosed: ask the people who decide to let this person in. */
+  async function askIn(at) {
+    const o = lib();
+    const mine = gen;
+    failure = '';
+    try {
+      await o.requestAccess(at.orgId, at.wsId);
+      if (mine !== gen) return;
+      at.asked = true;
+    } catch (e) {
+      if (mine !== gen) return;
+      failure = refusal(e) || String(e);
+    }
+    draw();
+  }
+
+  /** openTo: every member of the organism may read and write in the workspace the pick made. */
+  async function openToAll(o, orgId, wsId) {
+    const me = String(who).split('@')[0];
+    const others = (await o.people(orgId, { names: false })).map(function (p) { return p.account; }).filter(function (a) { return a && a !== me && a !== who; });
+    for (let i = 0; i < others.length; i += 5) await Promise.all(others.slice(i, i + 5).map(function (a) { return o.grant(orgId, wsId, a, 'contributor'); }));
+  }
+
   async function pick(target) {
     const o = lib();
     if (!o) return;
@@ -417,6 +467,17 @@ export function workspacePicker(spec) {
     }
     // findOrCreateWorkspace answers null only with create: false, which this block never sends.
     if (!made || !made.orgId || !made.wsId) { mode = 'choose'; draw(); return; }
+    if (made.closed) {
+      closedAt = { orgId: made.orgId, wsId: made.wsId, org: target.name || made.orgId, who: made.createdBy || '', asked: false };
+      mode = 'closed';
+      draw();
+      return;
+    }
+    let unopened = '';
+    if (openAll && made.created && !made.orgCreated && typeof o.people === 'function' && typeof o.grant === 'function') {
+      try { await openToAll(o, made.orgId, made.wsId); } catch (e) { unopened = tw('picker.opening', { why: refusal(e) || String(e) }); }
+      if (mine !== gen) return;
+    }
     /** @type {PickedWorkspace} */
     const picked = {
       orgId: made.orgId, wsId: made.wsId, name: made.name || name,
@@ -435,6 +496,7 @@ export function workspacePicker(spec) {
     typedOrg = '';
     typedWs = '';
     if (made.orgCreated) orgs = null;
+    if (unopened && !failure) failure = unopened;
     choice = picked;
     mode = 'using';
     draw();

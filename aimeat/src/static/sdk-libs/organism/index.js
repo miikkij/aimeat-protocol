@@ -13,6 +13,7 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-organism.js"></script>
  *   const ws = await AIMEAT.organism.read(orgId, wsId); ws.spaces[0].items[0].value
  * @version-history
+ *   v1.10.0 — 2026-12-28 — requestAccess() from members.js; findOrCreateWorkspace({ whenClosed: 'answer' }).
  *   v1.9.0 — 2026-12-26 — mayWrite(orgId, wsId, namespace) from may-write.js: whether the person may save in a space,
  *     asked before they press. shareState, share, makeFeed and stopFeed from share.js; findOrCreateWorkspace({ find: 'schemas' }).
  *   v1.8.0 — 2026-12-25 — read(orgId, wsId, { spaces }): only the records of the named spaces, for a page that

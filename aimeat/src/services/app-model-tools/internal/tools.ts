@@ -14,6 +14,7 @@
  * @structure toolsFromModel(filename, block, model) · LIST_DEFAULT · LIST_MAX · PROPOSE_MAX
  * @usage const tools = toolsFromModel('deals.html', modelBlock(html)!, parsed.model);
  * @version-history
+ *   v1.4.0 — 2026-12-28 — A step only a person takes is not a tool, and its name says so; a needed answer is marked.
  *   v1.2.2 — 2026-12-26 — The answer's record says what `content_risk` on it means (security review portion 72).
  *   v1.3.0 — 2026-12-26 — `shared_id` of a public kind, in its list and its save (security review portion 82).
  *   v1.2.1 — 2026-12-26 — A kind's reason loses its own last full stop only; dots inside it stay.
@@ -154,14 +155,14 @@ function givenFields(kind: ModelKind, raw: Json, kinds: Record<string, ModelKind
     .map(([name, f]) => [name, fieldSchema(f, rawOf(fields[name]), kinds)]));
 }
 
-export interface ModelStep { id: string; label: string; field: string; from?: string[]; to: string; ask: string[] }
+export interface ModelStep { id: string; label: string; field: string; from?: string[]; to: string; ask: string[]; must: string[]; by?: 'person' }
 
 /** The steps of a kind's choices, named as the library names them (sdk-libs/data/model-asks.js movesOf). */
 export function stepsOf(kind: ModelKind, raw: Json): ModelStep[] {
   const fields = rawOf(raw.fields);
   return Object.entries(kind.fields).flatMap(([field, f]) => (f.moves ?? []).map((m, i) => {
     const said = rawOf((rawOf(fields[field]).moves as unknown[] | undefined)?.[i]);
-    return { id: typeof said.id === 'string' && said.id ? said.id : `${field}-${m.to}`, label: words(m.label), field, ...(m.from ? { from: m.from } : {}), to: m.to, ask: m.ask ?? [] };
+    return { id: typeof said.id === 'string' && said.id ? said.id : `${field}-${m.to}`, label: words(m.label), field, ...(m.from ? { from: m.from } : {}), to: m.to, ask: m.ask ?? [], must: m.must ?? [], ...(m.by ? { by: m.by } : {}) };
   }));
 }
 
@@ -212,7 +213,10 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
   const about = `${label}: ${words(kind.why).replace(/\.$/, '')}. ${WHOSE[kind.store]}`;
   const has = (t: ModelTool) => kind.tools?.includes(t);
   const find = has('list') ? ` Find ids with ${name}_list.` : '';
-  const steps = stepsOf(kind, raw);
+  const all = stepsOf(kind, raw);
+  const steps = all.filter((s) => s.by !== 'person');
+  const kept = all.filter((s) => s.by === 'person');
+  const persons = kept.length ? ` Only a person takes ${kept.length > 1 ? 'these steps' : 'this step'}, in the app: ${kept.map((s) => `${s.label} (${s.field}: ${s.to})`).join(', ')}. When a record waits for one, tell the person.` : '';
   const stepped = [...new Set(steps.map((s) => s.field))];
   const id = { type: 'string', maxLength: 200, description: 'The id of the record.' };
   const many = inMany(kind, model);
@@ -254,7 +258,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
     }
     case 'save': return {
       description: `Add a record, or change one that is there. ${about} With \`id\`, only the fields you give are changed; null empties a field.${find}${mustFill}`
-        + `${stepped.length && has('move') ? ` ${stepped.join(' and ')} of a record that is there is changed with ${name}_move.` : ''}`
+        + `${stepped.length && has('move') ? ` ${stepped.join(' and ')} of a record that is there is changed with ${name}_move.` : ''}${has('move') ? '' : persons}`
         + `${takesSharedId(kind) ? ' With `shared_id`, the person answers under an id the app gives to everybody, such as a poll: one answer for each person, and a second call changes it.' : ''}`,
       inputSchema: input(kind, {
         id: { ...id, description: 'The id of the record to change. Leave it out to add a new one.' },
@@ -267,7 +271,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
       const asked = [...new Set(steps.flatMap((s) => s.ask))].filter((f) => kind.fields[f]?.type !== 'picture');
       const rawFields = rawOf(raw.fields);
       return {
-        description: `Take a record to its next step. ${about}${find} Steps: ${steps.map((s) => `${s.id} = ${s.label} (${s.field}: ${s.from?.join(' or ') ?? 'any'} → ${s.to}${s.ask.length ? `, asks ${s.ask.join(', ')}` : ''})`).join('; ')}. A step that the record cannot take now is refused, with the ones it can.`,
+        description: `Take a record to its next step. ${about}${find} Steps: ${steps.map((s) => `${s.id} = ${s.label} (${s.field}: ${s.from?.join(' or ') ?? 'any'} → ${s.to}${s.ask.length ? `, asks ${s.ask.map((a) => (s.must.includes(a) ? `${a} (needed)` : a)).join(', ')}` : ''})`).join('; ')}.${persons} A step that the record cannot take now is refused, with the ones it can.`,
         inputSchema: input(kind, {
           id, step: { type: 'string', enum: [...new Set(steps.map((s) => s.id))] },
           ...(asked.length ? {

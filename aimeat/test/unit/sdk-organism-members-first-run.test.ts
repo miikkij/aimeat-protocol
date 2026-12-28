@@ -4,6 +4,7 @@
  *   a stub session fetch: the route and body each method sends, the shapes it answers, and that a
  *   refusal throws the node's own message.
  * @version-history
+ *   v1.2.0 - 2026-12-28 - requestAccess, and findOrCreateWorkspace with whenClosed: 'answer'.
  *   v1.1.1 - 2026-12-25 - The page is served by alice's own node, as in production; no assertion changed
  *     (security review portion 56, C4).
  *   v1.1.0 - 2026-10-02 - invitations and cancelInvitation; the private choice; rememberList and
@@ -121,6 +122,22 @@ describe('workspace members', () => {
     expect(calls[0]).toEqual({ path: ACCESS + '/grant', method: 'POST', body: { ws: WS, grantee: 'bob', role: 'viewer' } });
     expect(await organism.revoke(ORG, WS, 'bob')).toEqual({ ws: WS, grantee: 'bob', revoked: 1 });
     expect(calls[1]).toEqual({ path: ACCESS + '/revoke', method: 'POST', body: { ws: WS, grantee: 'bob' } });
+  });
+
+  it('asks to be let into a workspace, and throws the node refusal', async () => {
+    routes['POST ' + ACCESS] = (b) => ({ ok: true, data: { status: 'pending', ws: b.ws, workspace_creator: 'alice' } });
+    expect(await organism.requestAccess(ORG, WS)).toEqual({ status: 'pending', ws: WS, workspace_creator: 'alice' });
+    expect(calls[0]).toEqual({ path: ACCESS, method: 'POST', body: { ws: WS, message: '' } });
+    routes['POST ' + ACCESS] = refusal('ACCESS_DENIED', 'You must be a member of this organism');
+    await expect(organism.requestAccess(ORG, WS, 'hi')).rejects.toThrow('You must be a member of this organism');
+  });
+
+  it('answers the workspace of the app that is closed to the caller, and makes no second one', async () => {
+    routes['GET /v1/organisms/org-1/workspaces'] = () => ({ ok: true, data: { workspaces: [{ id: WS, name: 'CRM', created_by: 'bob', access: 'none', archived: false }] } });
+    routes['GET /v1/organisms/org-1'] = () => ({ ok: true, data: { organism: { id: ORG, name: 'Team' } } });
+    const out = await organism.findOrCreateWorkspace({ org: ORG, name: 'crm', whenClosed: 'answer' });
+    expect(out).toMatchObject({ orgId: ORG, wsId: WS, created: false, closed: true, createdBy: 'bob' });
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
   it('throws the node refusal from grant and revoke', async () => {

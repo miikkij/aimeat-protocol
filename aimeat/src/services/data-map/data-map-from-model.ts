@@ -11,9 +11,11 @@
  *
  *   A MAP SOMEBODY WROTE IS NEVER REPLACED. A map made here is marked `fromModel`; the marker goes when
  *   aimeat_datamap_set writes the map, and from then on a publish leaves it alone.
- * @structure mapFromModel(model, at) · followsModel(map)
+ * @structure mapFromModel(model, at, { invites }) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.5.0 — 2026-12-28 — What the app sends elsewhere is in the map when the model says it (`leaves`), an empty list too.
+ *   v1.4.0 — 2026-12-28 — An app drawn with modelApp() that may invite says so in the map: its people page invites.
  *   v1.3.0 — 2026-12-26 — A kind with a memory key of its own, a kind in a place beside the main workspace, and the
  *     fields inside a field.
  *   v1.2.0 — 2026-12-25 — A kind kept in a row table, and a kind whose space has another name.
@@ -74,7 +76,16 @@ function formOf(model: AppModel): DataMapForm {
   return stores.has('public') ? 'public-service' : 'private';
 }
 
-export function mapFromModel(model: AppModel, at: string): DataMap {
+/**
+ * Whether the page's own people page invites into the group: modelApp() draws one when the app asks for the word
+ * and keeps a kind in a workspace. A page that calls the invitations itself says so in a map somebody writes.
+ */
+export function modelAppInvites(html: string, model: AppModel, scopes: readonly string[]): boolean {
+  return /\.modelApp\s{0,8}\(/.test(html) && Object.values(model.kinds).some((k) => k.store === 'team')
+    && scopes.some((s) => s === 'organism:invite' || s === 'organism:*');
+}
+
+export function mapFromModel(model: AppModel, at: string, more: { invites?: boolean } = {}): DataMap {
   const kinds = Object.entries(model.kinds);
   const byExtension = kinds.some(([, k]) => k.store === 'app' || k.actions);
   return {
@@ -83,8 +94,9 @@ export function mapFromModel(model: AppModel, at: string): DataMap {
     usedFor: model.usedFor,
     form: formOf(model),
     arrangement: kinds.map(([, k]) => `${wordsOf(k.label)}: ${wordsOf(k.why)}`).join(' '),
-    machinery: byExtension ? ['extensions'] : [],
-    leaves: [],
+    machinery: [...(byExtension ? ['extensions'] : []), ...(more.invites ? ['invites-people'] : [])],
+    leaves: model.leaves ?? [],
+    ...(model.leaves ? { leavesTold: true as const } : {}),
     held: kinds.map(([name, k]) => rowOf(model, name, k)),
     elsewhere: [],
     source: 'declared',

@@ -57,6 +57,10 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — A WHOLE APP FROM ITS DATA MODEL. modelApp({ title }) makes the frame, the sign-in, the
+ *     choice of the workspace, an overview, a page for each kind (search, filters, list and opened record, board) and
+ *     the people, and `pages` changes any of them. actions: ['acts'] are the actions of the app's server code that the
+ *     model gives a button; listDetail({ renderDetail }) draws an opened record again when it changed.
  *   v0.85.0 — 2026-12-27 — THE FRAME THAT EXPLAINS THE APP. sideNav({ variant: 'cards' }) and app({ navStyle: 'cards' })
  *     draw the side menu's groups as cards with icons; introduction() is the page that says what the app is and who it
  *     is for, with a first-visit card; helpMenu() is the one Help button that gathers the introduction, the tour, the
@@ -531,6 +535,7 @@ import {
   sheetGrid,
 } from './bound.js';
 import { filters } from './filters.js';
+import { modelApp } from './model-app.js';
 import { savedFilters } from './saved-filters.js';
 import { conditionEditor } from './condition-editor.js';
 import { importer } from './importer.js';
@@ -614,7 +619,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.85.0',
+  version: '0.86.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -656,6 +661,8 @@ const atelier = {
 
   // ── Shell and navigation (router: an address per view, router.js) ──
   app, section, tabs, bottomNav, router,
+  // ── A whole app from its data model: the frame, the workspace, an overview, a page for each kind and the people ──
+  modelApp,
 
   // ── The workbench: the pieces of a tool somebody works in every day ──
   sideNav, statusBand, checkGrid, choiceCards, settingsGroup, progressFigure, callout,

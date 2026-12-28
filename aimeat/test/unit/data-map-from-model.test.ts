@@ -5,6 +5,7 @@
  * @description The data map a publish writes from the app's data model: a map the node's own check
  *   accepts, with nothing guessed, and never over a map somebody wrote.
  * @version-history
+ *   v1.1.0 — 2026-12-28 — An app drawn with modelApp() says in its map that it invites, when it may.
  *   v1.0.1 — 2026-12-25 — The setup makes alice's account; no assertion changed.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -14,7 +15,7 @@ import { standingAccount } from '../helpers/standing-account.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { publishApp } from '../../src/services/app/publish.js';
 import { readAppDataMap } from '../../src/services/data-map/data-map-store.js';
-import { mapFromModel, followsModel } from '../../src/services/data-map/data-map-from-model.js';
+import { mapFromModel, modelAppInvites, followsModel } from '../../src/services/data-map/data-map-from-model.js';
 import { checkMap } from '../../src/services/data-map/data-map-check.js';
 import type { AppModel } from '../../src/services/app-model/data-model.js';
 import type { DataMap } from '../../src/services/data-map-record/data-map-types.js';
@@ -34,9 +35,25 @@ describe('the data map made from the model', () => {
     expect(map.machinery).toEqual(['extensions']);
     expect(checkMap(map, AT).findings.map((f) => f.code).filter((c) => c !== 'DATAMAP_FORM_UNSTATED')).toEqual([]);
   });
+  it('says what leaves only when the model says it, an empty list too', () => {
+    const leaves = [{ what: 'The text of a question', to: 'The AI model of the person', recallable: false }];
+    expect(mapFromModel({ ...model({ loan: kind('mine') }), leaves }, AT)).toMatchObject({ leaves, leavesTold: true });
+    expect(mapFromModel({ ...model({ loan: kind('mine') }), leaves: [] }, AT)).toMatchObject({ leaves: [], leavesTold: true });
+    expect(mapFromModel(model({ loan: kind('mine') }), AT)).not.toHaveProperty('leavesTold');
+  });
   it('leaves what the model does not say unstated', () => {
     const map = mapFromModel(model({ kept: kind('app', { personal: undefined }) }), AT);
     expect([map.form, map.held[0]!.personalData]).toEqual(['unstated', 'unstated']);
+  });
+  it('says that the app invites when its people page may, and only then', () => {
+    const shared = model({ loan: kind('team') });
+    const page = '<script>AIMEAT.atelier.modelApp({ title: "Lent" });</script>';
+    expect(modelAppInvites(page, shared, ['organism:read', 'organism:invite'])).toBe(true);
+    expect(modelAppInvites(page, shared, ['organism:read'])).toBe(false);
+    expect(modelAppInvites(page, model({ loan: kind('mine') }), ['organism:invite'])).toBe(false);
+    expect(modelAppInvites('<script>own()</script>', shared, ['organism:invite'])).toBe(false);
+    expect(mapFromModel(shared, AT, { invites: true }).machinery).toEqual(['invites-people']);
+    expect(mapFromModel(shared, AT).machinery).toEqual([]);
   });
   it('is written when there is no map or the last one was made so, never over one somebody wrote', () => {
     const made = mapFromModel(model({ loan: kind('mine') }), AT);

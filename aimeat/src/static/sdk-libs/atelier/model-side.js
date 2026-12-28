@@ -7,6 +7,7 @@
  * @usage AIMEAT.atelier.listDetail({ target: '#items', from: model.item, fields: { title: 'name', state: ['late', 'state'] },
  *          actions: ['edit', 'remove'], related: [{ from: model.loan, by: 'item', title: t('loans') }], add: true });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — A record drawn by the app's own renderDetail is drawn again when it changed.
  *   v0.83.0 — 2026-12-25 — `fields.when` is the line under the second one.
  *   v0.82.0 — 2026-12-25 — The first 100 records are listed, and a button shows the next ones (`page`).
  *   v0.81.0 — 2026-12-25 — The opened record is the one chosen in the view, when `from` is one.
@@ -84,7 +85,8 @@ export function boundListDetail(spec, draw) {
       target: root, items: rows(), detailEmpty: conf.detailEmpty || { title: tb('chooseOne') },
       onSelect: function (/** @type {string|null} */ id) { now = id; if (shares && (id || '') !== chosenId(col)) col.select(id); },
       // The opened record follows its own changes, so the pane is drawn again only for another one.
-      detailKey: function (/** @type {any} */ item) { return item.id; },
+      // What the app draws itself follows nothing, so it is drawn again when the record changed.
+      detailKey: function (/** @type {any} */ item) { return conf.renderDetail ? item.id + JSON.stringify(item.rec) : item.id; },
       renderDetail: function (/** @type {any} */ item, /** @type {HTMLElement} */ body) {
         if (open) { open.destroy(); open = null; }
         if (conf.renderDetail) { conf.renderDetail(item, body); return; }

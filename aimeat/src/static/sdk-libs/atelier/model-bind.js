@@ -21,6 +21,8 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — 'acts': the actions of the app's server code that the model gives a button. The texts of an
+ *     action may be one per language.
  *   v0.83.1 — 2026-12-26 — What an action asks is saved as a change of the record it stands on (`{ change: true }`).
  *   v0.84.0 — 2026-12-26 — A place takes one field of an object by `cash.date`; Undo puts back one language or one value of an object.
  *   v0.83.0 — 2026-12-25 — A step that the app's server code refuses for a missing field opens a form for it and is then taken.
@@ -37,7 +39,7 @@
  */
 import { holds } from '../_core/condition.js';
 import { tb } from './model-i18n.js';
-import { fieldAt, valueAt } from '../data/model-fields.js';
+import { fieldAt, valueAt, words } from '../data/model-fields.js';
 import { backTo } from '../data/model-types.js';
 
 export { standIn, follow, cover } from './model-states.js';
@@ -247,6 +249,8 @@ function askingAction(col, a, mine, change, ask) {
           onSubmit: function (/** @type {any} */ next) {
             const values = Object.assign({}, next);
             delete values.id;
+            // What the model declares reads the records again and words its refusal itself.
+            if (a.own) return a.run(rec, values);
             if (a.run) return ownStep(col, function () { return a.run(rec, values); });
             return col.save(Object.assign({}, change(rec), values, { id: rec.id }), { change: true });
           },
@@ -263,6 +267,20 @@ function askingAction(col, a, mine, change, ask) {
   }
   delete out.fields;
   return out;
+}
+
+/**
+ * The actions of the app's server code that the model gives a button (data/model-acts.js). One that asks
+ * something opens its form first, with the fields of the kind asked as the kind has them.
+ * @param {any} col @param {any} a  'acts', or `{ use: 'acts', only }`
+ */
+function serverActions(col, a) {
+  return (typeof col.acts === 'function' ? col.acts() : []).filter(function (/** @type {any} */ x) { return !x.alone && (!a.only || a.only.indexOf(x.id) >= 0); }).map(function (/** @type {any} */ x) {
+    return Object.assign({ id: x.id, label: x.label, tone: x.tone || 'quiet', done: x.done, own: true, text: x.text,
+      when: function (/** @type {any} */ rec) { return (!a.when || a.when(rec)) && col.acts(rec).some(function (/** @type {any} */ y) { return y.id === x.id; }); },
+      run: function (/** @type {any} */ rec, /** @type {any} */ values) { return col.act(x.id, rec, values); },
+    }, x.ask.length ? { fields: x.ask } : {});
+  });
 }
 
 /** The steps of the model as actions: each stands on the records that can take it. @param {any} col @param {any} a  'moves', or `{ use: 'moves', only, run }` */
@@ -319,6 +337,13 @@ function proposalAction(col, a, mine, ask) {
   });
 }
 
+/** The action with the texts it gives in several languages (`{ en, fi }`) as functions that answer the page's own. @param {any} a @returns {any} */
+function inWords(a) {
+  if (!a || typeof a !== 'object') return a;
+  const own = ['label', 'done', 'title', 'text', 'ask', 'submitLabel'].filter(function (n) { return a[n] && typeof a[n] === 'object' && !Array.isArray(a[n]); });
+  return own.length ? Object.assign({}, a, Object.fromEntries(own.map(function (n) { return [n, function () { return words(a[n]); }]; }))) : a;
+}
+
 /** The action with its `when` as a function: it may be a condition's name, `{ field: value }` or a list of them, as `where` is. @param {any} col @param {any} a @returns {any} */
 function asked(col, a) {
   if (!a || !a.when || typeof a.when === 'function') return a;
@@ -329,16 +354,19 @@ function asked(col, a) {
 /**
  * The actions in the shape records() runs. `openers` opens what this file does not draw.
  * @param {any} col
- * @param {any} actions  names ('edit', 'remove', 'open', 'moves' for the steps the model declares, 'check' for what an AI wrote, and 'accept' and 'reject' for a proposal), `{ id, label, set }`, `{ id, label, fields, run }`, `{ use: 'edit', … }`, whole actions, or a function of the record
+ * @param {any} actions  names ('edit', 'remove', 'open', 'moves' for the steps the model declares, 'acts' for the actions of the app's server code it gives a button, 'check' for what an AI wrote, and 'accept' and 'reject' for a proposal), `{ id, label, set }`, `{ id, label, fields, run }`, `{ use: 'edit', … }`, whole actions, or a function of the record
  * @param {{ edit: (rec: any, opts: any) => void, open: (rec: any, opts: any) => void }} openers
  */
 export function boundActions(col, actions, openers) {
   if (typeof actions === 'function') return function (/** @type {any} */ rec) { return /** @type {any[]} */ (boundActions(col, actions(rec) || [], openers)); };
   const flat = (actions || []).filter(Boolean).flatMap(function (/** @type {any} */ a) {
-    return a === 'moves' || a.use === 'moves' ? moveActions(col, a === 'moves' ? {} : asked(col, a)) : [a];
+    if (a === 'moves' || a.use === 'moves') return moveActions(col, a === 'moves' ? {} : asked(col, a));
+    if (a === 'acts' || a.use === 'acts') return serverActions(col, a === 'acts' ? {} : asked(col, a));
+    // One of them by its own name.
+    return typeof a === 'string' && typeof col.acts === 'function' && col.acts().some(function (/** @type {any} */ x) { return x.id === a; }) ? serverActions(col, { only: [a] }) : [a];
   });
   return flat.map(function (/** @type {any} */ given) {
-    const a = typeof given === 'string' ? { use: given } : asked(col, given);
+    const a = typeof given === 'string' ? { use: given } : inWords(asked(col, given));
     const mine = function (/** @type {any} */ rec) { return col.owns(rec) && (!a.when || a.when(rec)); };
     if (a.use === 'accept' || a.use === 'reject' || (a.use === 'edit' && col.proposed)) return proposalAction(col, a, mine, openers.edit);
     if (a.use === 'check') {
@@ -369,8 +397,8 @@ export function boundActions(col, actions, openers) {
         run: function (/** @type {any} */ rec) { return col.removeUnused(rec); },
       });
     }
-    if (a.use) { console.warn('aimeat-atelier: records has no action "' + a.use + '"; by name it has: edit, open, remove, moves, check, accept, reject'); return a; }
-    if (!a.set && !a.fields) return a.run ? Object.assign({}, a, { run: function (/** @type {any} */ rec) { return ownStep(col, function () { return a.run(rec); }); } }) : a;
+    if (a.use) { console.warn('aimeat-atelier: records has no action "' + a.use + '"; by name it has: edit, open, remove, moves, acts, check, accept, reject'); return a; }
+    if (!a.set && !a.fields) return a.run && !a.own ? Object.assign({}, a, { run: function (/** @type {any} */ rec) { return ownStep(col, function () { return a.run(rec); }); } }) : a;
     if (a.set && typeof a.set === 'object') Object.keys(a.set).forEach(function (n) { known(col, n, 'the action ' + a.id); });
     const change = function (/** @type {any} */ rec) { return typeof a.set === 'function' ? a.set(rec) : a.set; };
     if (a.fields) return askingAction(col, a, mine, change, openers.edit);

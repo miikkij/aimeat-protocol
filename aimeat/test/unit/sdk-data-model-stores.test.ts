@@ -21,6 +21,8 @@ let visibility: string;
 let made: boolean;
 let items: Record<string, any>;
 let removedFiles: string[];
+/** What the node answers a deletion of a record that is not the person's, when a test sets it. */
+let nothing: ((ids: string[]) => any) | null = null;
 
 const merge = (t: any, p: any): any => {
     const out = { ...(t ?? {}) };
@@ -60,7 +62,7 @@ async function device(kinds: unknown): Promise<any> {
             organism: {
                 recall: async () => ({ orgId: 'o', wsId: 'w' }),
                 read: async (_o: string, _w: string, o: { spaces: string[] }) => { asked.push(o.spaces); return ({ spaces: [{ namespace: 'loan', items: Object.entries(team).map(([id, v]) => ({ id, latest: { ...structuredClone(v), _version: teamVersions[id] ?? 1, _updatedAt: 'x' } })) }] }); },
-                deleteRecords: async (_o: string, _w: string, _n: string, ids: string[]) => { for (const id of ids) delete team[id]; return { deleted: ids.map((id) => ({ id })) }; },
+                deleteRecords: async (_o: string, _w: string, _n: string, ids: string[]) => { if (nothing) return nothing(ids); for (const id of ids) delete team[id]; return { deleted: ids.map((id) => ({ id })) }; },
                 publishRecords: async (_o: string, _w: string, _n: string, recs: any[], expected?: Record<string, number>) => { calls.push({ path: 'publishRecords', method: 'POST', body: { recs, expected } }); return { results: recs.map((r) => {
                     const at = r.id in team ? teamVersions[r.id] ?? 1 : 0;
                     if (typeof expected?.[r.id] === 'number' && expected[r.id] !== at) return { instance: r.id, ok: false, code: 'VERSION_CONFLICT', violations: [{ schema_rule: 'expected_version', message: 'expected another version' }] };
@@ -82,7 +84,7 @@ async function device(kinds: unknown): Promise<any> {
 const fields = { thing: { type: 'text', label: 'Thing' }, state: { type: 'text', label: 'State' }, note: { type: 'text', label: 'Note' }, photo: { type: 'picture', label: 'Photo' } };
 const kind = (store: string) => ({ loan: { label: 'Loan', store, why: 'x', title: 'thing', fields } });
 
-beforeEach(() => { calls = []; team = {}; teamVersions = {}; items = {}; visibility = 'public'; made = false; removedFiles = []; });
+beforeEach(() => { nothing = null; calls = []; team = {}; teamVersions = {}; items = {}; visibility = 'public'; made = false; removedFiles = []; });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('records of the data model', () => {
@@ -95,6 +97,17 @@ describe('records of the data model', () => {
         expect(asked).toEqual([['loan', 'lent.visits'], ['note']]);
     });
 
+    it('team: only the one who added a record deletes it, and one that is gone already is no failure', async () => {
+        team = { a: { thing: 'Drill' } };
+        const m = await device({ loan: { label: 'Loan', store: 'team', why: 'x', fields: { thing: { type: 'text', label: 'Thing' } } } });
+        await m.loan.load();
+        nothing = (ids) => ({ deleted: [], failed: ids.map((id) => ({ id, reason: 'nothing to delete (or not owned by you)' })) });
+        await expect(m.loan.remove('a')).rejects.toMatchObject({ code: 'NOT_YOURS', message: expect.not.stringContaining('nothing to delete') });
+        expect(m.loan.items()).toHaveLength(1);
+        team = {};
+        await m.loan.remove('a');
+        expect(m.loan.items()).toHaveLength(0);
+    });
     it('team: a save of one field keeps the field another device stored', async () => {
         team = { a: { thing: 'Drill', state: 'out', note: '' } };
         const one = await device(kind('team'));

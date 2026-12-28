@@ -24,6 +24,7 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.14.0 — 2026-12-28 — The optional `leavesTold`: the app said what leaves, so an empty list means nothing does.
  *   v2.13.0 — 2026-12-24 — The optional app-level `fromModel`: the map a publish made from the app's
  *     data model. Additive, so the spec stays /2.
  *   v2.12.0 — 2026-12-22 — The optional app-level `reads`: the data packages the app reads, so the
@@ -353,6 +354,8 @@ export interface DataMap {
   arrangement: string;
   machinery: (Machinery | string)[];
   leaves: LeavesRow[];
+  /** Beside `fromModel`: the model itself said what leaves, so an empty list is the maker's answer and not a gap. */
+  leavesTold?: true;
   /** Optional: the data packages the app reads. See ReadsRow. */
   reads?: ReadsRow[];
   /** Optional: the app invites people into organisms, and how. See InvitesStatement. */

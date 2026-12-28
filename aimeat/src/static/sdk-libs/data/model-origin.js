@@ -21,6 +21,7 @@
  *   await model.cost.propose(answer.costs, { by: 'ai', source: 'receipt.jpg' });
  *   AIMEAT.atelier.proposals({ target: '#new', from: model.cost });
  * @version-history
+ *   v1.2.0 — 2026-12-28 — A proposal that becomes a record gets the kind's defaults, as a new record does.
  *   v1.1.0 — 2026-12-26 — A proposal takes texts in several languages, several choices, times, lines and objects; a change
  *     in a language the page does not show is listed by its language.
  *   v1.0.1 — 2026-12-25 — forgetTaken(col): an acceptance is undone by the person who made it, not by the
@@ -29,6 +30,7 @@
  */
 import { id as newId } from '../_core/id.js';
 import { heldLang } from '../_core/lang.js';
+import { FROM_NOW } from '../_core/condition.js';
 import { calendar } from '../_core/format.js';
 import { parseAmount } from '../commerce/amount.js';
 import { given, toView, patchBetween, say } from './model-fields.js';
@@ -175,7 +177,7 @@ function cleanValue(col, name, v, fields) {
     case 'yesno': return typeof v === 'boolean' ? v : /^(true|yes|1)$/i.test(text) || nameOnly(text) === nameOnly(say('yes')) ? true
       : /^(false|no|0)$/i.test(text) || nameOnly(text) === nameOnly(say('no')) ? false : undefined;
     case 'date': return text === 'today' ? text : /^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(new Date(text.slice(0, 10)).getTime()) ? text.slice(0, 10) : undefined;
-    case 'datetime': return text === 'now' ? text : Number.isNaN(new Date(text).getTime()) ? undefined : new Date(text).toISOString();
+    case 'datetime': return FROM_NOW.test(text) ? text : Number.isNaN(new Date(text).getTime()) ? undefined : new Date(text).toISOString();
     case 'list': return Array.isArray(v) ? v.map(String) : [text];
     default: return typeof v === 'object' ? undefined : text;
   }
@@ -222,6 +224,9 @@ export async function propose(col, recs, by) {
     if (!Object.keys(values).length) return;
     // One language or one value of an object is proposed on what is there, and a new line gets its id now.
     values = given(col.fields, target && !isProposal(target) ? target : null, values);
+    // A person field that begins with "me" names the one who proposes; the other defaults come at the acceptance.
+    if (!target) Object.keys(col.fields).forEach(function (n) { if (col.fields[n].default === 'me' && col.fields[n].type === 'person' && values[n] === undefined) values[n] = 'me'; });
+    values = col.dated(values);
     // An id the AI made up names nothing here, and used again later it would name another record.
     const id = newId();
     made[id] = Object.assign(values, { id: id, origin: Object.assign({}, from, { proposed: true }, target && !isProposal(target) ? { of: String(target.id) } : {}) });
@@ -363,14 +368,17 @@ export async function accept(col, rec, values) {
   const me = author();
   if (!p.origin.of) {
     const same = asSeen(col, id);
-    const made = await step(col, Object.assign({}, mine, { id: p.id }), function (origin, stored) {
+    const whole = col.fresh(Object.assign({}, p, mine));
+    // What the proposal left out begins as in any new record.
+    const begun = Object.fromEntries(Object.keys(whole).filter(function (n) { return !!col.fields[n] && p[n] === undefined && mine[n] === undefined; }).map(function (n) { return [n, whole[n]]; }));
+    const made = await step(col, Object.assign({}, begun, mine, { id: p.id }), function (origin, stored) {
       if (!isProposal(stored)) throw gone();
       same(stored);
       const out = Object.assign({}, origin, { checked: mark }, corrected ? { changed: me } : {});
       delete out.proposed;
       return out;
     });
-    hold(col, id, { proposal: p, fields: Object.keys(mine) });
+    hold(col, id, { proposal: p, fields: Object.keys(begun).concat(Object.keys(mine)) });
     return made;
   }
   const target = col.get(p.origin.of);

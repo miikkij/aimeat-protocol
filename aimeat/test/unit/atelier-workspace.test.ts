@@ -7,6 +7,7 @@
  *   invitation into several workspaces and its Invitations tab; the picker's schemas and manifest,
  *   its private choice (and the following block's line for it) and its kept list.
  * @version-history
+ *   v1.2.0 - 2026-12-28 - whenClosed: 'ask' and openTo: 'members'.
  *   v1.1.0 - 2026-10-02 - inviteInto, the Invitations tab, schemas/manifest, allowPrivate, multiple.
  *   v1.0.0 - 2026-10-01 - Initial (IAM plan Phase D blocks 2 and 3).
  */
@@ -104,6 +105,47 @@ beforeEach(() => {
   };
 });
 
+describe('one workspace for the group', () => {
+  const pick = async (host: any) => { await settle(); click(part(host, 'use')[0]); await settle(); };
+  const organism = () => (window as any).AIMEAT.organism;
+
+  it('says who set the app up and asks for access, in place of a second workspace', async () => {
+    organism().requestAccess = async (...args: any[]) => { calls.push({ op: 'requestAccess', args }); return { status: 'pending' }; };
+    organism().findOrCreateWorkspace = async (...args: any[]) => { calls.push({ op: 'findOrCreateWorkspace', args }); return { orgId: 'org-1', wsId: 'ws-9', name: 'CRM', created: false, orgCreated: false, closed: true, createdBy: 'sam' }; };
+    const ready: any[] = [];
+    const host = mount();
+    picker.workspacePicker({ target: host, app: 'crm', name: 'CRM', whenClosed: 'ask', onReady: (c: any) => ready.push(c) });
+    await pick(host);
+    expect(calls.find((c) => c.op === 'findOrCreateWorkspace')!.args[0]).toMatchObject({ whenClosed: 'answer' });
+    expect(part(host, 'closed')[0].textContent).toContain('sam');
+    expect(ready.filter(Boolean)).toEqual([]);
+    click(part(host, 'ask')[0]);
+    await settle();
+    expect(calls.find((c) => c.op === 'requestAccess')!.args.slice(0, 2)).toEqual(['org-1', 'ws-9']);
+    expect(part(host, 'ask')).toEqual([]);
+    expect(ops()).not.toContain('remember');
+  });
+
+  it('opens a new workspace to the members, and to nobody when the person unticks it', async () => {
+    organism().people = async () => [{ account: 'robin' }, { account: 'sam' }, { account: 'alex' }];
+    const first = mount();
+    picker.workspacePicker({ target: first, app: 'crm', name: 'CRM', openTo: 'members' });
+    await pick(first);
+    expect(calls.filter((c) => c.op === 'grant').map((c) => c.args)).toEqual([['org-1', 'ws-9', 'sam', 'contributor'], ['org-1', 'ws-9', 'alex', 'contributor']]);
+    calls = [];
+    const second = mount();
+    picker.workspacePicker({ target: second, app: 'crm', name: 'CRM', openTo: 'members' });
+    await settle();
+    const tick = all(part(second, 'openTo')[0]).find((n) => n.tagName === 'INPUT');
+    expect(tick.checked).toBe(true);
+    tick.checked = false;
+    tick.dispatchEvent({ type: 'change', bubbles: true });
+    await pick(second);
+    expect(ops()).toContain('findOrCreateWorkspace');
+    expect(ops()).not.toContain('grant');
+  });
+});
+
 describe('workspaceTeam', () => {
   it('draws marked sample people for a placeholder workspace and changes nothing', async () => {
     const host = mount();
@@ -182,6 +224,20 @@ describe('workspaceTeam', () => {
     expect(calls.find((c) => c.op === 'cancelInvitation')?.args).toEqual(['org-1', 'inv-1']);
     expect(part(host, 'notice')[0].textContent).toBe('The invitation to pia@example.com is cancelled. Its link no longer works.');
     expect(part(host, 'invitations')[0].textContent).toBe('No invitations are open.');
+  });
+
+  it('shows a member who may not change the roles who is in the group, with nothing to press', async () => {
+    Object.assign((window as any).AIMEAT.organism, {
+      access: async () => { throw Object.assign(new Error('Only the creator'), { code: 'ACCESS_DENIED' }); },
+      people: async () => [{ account: 'robin', displayName: 'Robin Aho' }, { account: 'sam' }],
+    });
+    const host = mount();
+    team.workspaceTeam({ target: host, org: 'org-1', ws: 'ws-1' });
+    await settle();
+    expect(part(host, 'failure')).toEqual([]);
+    expect(part(host, 'people')[0].textContent).toContain('Robin Aho');
+    expect(part(host, 'hint').length).toBe(1);
+    expect(all(host).filter((n) => n.tagName === 'BUTTON' || n.tagName === 'SELECT')).toEqual([]);
   });
 
   it('shows the refusal to read invitations in its tab only, and the other tabs work', async () => {

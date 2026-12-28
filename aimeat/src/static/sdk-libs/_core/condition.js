@@ -8,14 +8,16 @@
  *   { state: ['out', 'late'] }   one of these
  *   { insured: true }            on, or filled in; false is off, or empty
  *   { due: { before: 'today' } } a day before or `after` another: a date, 'today', 'today+7' or 'now'
+ *   { heard: { before: 'now-4h' } } a moment against one said from now: 'now-30m', 'now-4h', 'now+1d'
  *   { stock: { under: 5 } }      a number `under`, `over`, at least (`min`) or at most (`max`) this
  *   { state: { not: 'back' } }   anything else, an empty field too
  *   { stock: { under: { field: 'limit' } } }   compared with another field of the same record
  *   { a: …, b: … }               all of them
  *   (values) => boolean          the app's own answer; a data model takes the object form only
- * @structure isFilled(v) · dayWord(word) · holds(when, values) · hiddenAmong(fields, valuesWithout)
+ * @structure isFilled(v) · dayWord(word) · momentWord(word) · holds(when, values) · hiddenAmong(fields, valuesWithout)
  * @usage if (!holds(field.when, values)) skip(field);
  * @version-history
+ *   v1.3.0 — 2026-12-28 — A moment said from now in minutes, hours or days ('now-4h').
  *   v1.2.0 — 2026-12-26 — A time of day and a month are compared as such, and a value with parts (a text in several
  *     languages) is held against each of them.
  *   v1.1.0 — 2026-12-25 — Days and numbers compared (before, after, under, over, min, max) and `not`, for
@@ -29,6 +31,16 @@ const isParts = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array
 export function isFilled(v) {
   if (isParts(v)) return Object.keys(v).some(function (k) { return isFilled(v[k]); });
   return !(v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length));
+}
+
+/** A moment said from now: 'now', 'now+2h', 'now-30m', 'now+1d'. */
+export const FROM_NOW = /^now(?:([+-]\d{1,5})([mhd]))?$/;
+const LASTS = /** @type {Record<string, number>} */ ({ m: 60000, h: 3600000, d: 86400000 });
+
+/** 'now', 'now+2h', 'now-30m' or 'now+1d' as a stored moment; anything else as it is. @param {any} word */
+export function momentWord(word) {
+  const m = FROM_NOW.exec(String(word));
+  return m ? new Date(Date.now() + Number(m[1] || 0) * (LASTS[m[2]] || 0)).toISOString() : word;
 }
 
 const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
@@ -46,7 +58,7 @@ export function dayWord(word) {
 
 /** Whether day or moment `a` comes before `b`: two moments to the second, anything else by the day. @param {any} a @param {any} b */
 function earlier(a, b) {
-  const at = b === 'now' ? new Date().toISOString() : String(dayWord(b));
+  const at = String(momentWord(dayWord(b)));
   const day = function (/** @type {string} */ v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : dayText(new Date(v)); };
   const own = String(a);
   if (/^\d{2}:\d{2}$/.test(own)) return own < at;
@@ -62,7 +74,7 @@ function within(r, v, values) {
     if (how === 'not') return ![].concat(to).some(function (w) { return String(w) === String(v == null ? '' : v); });
     if (v === undefined || v === null || v === '' || to === undefined || to === null || to === '') return false;
     if (how === 'before') return earlier(v, to);
-    if (how === 'after') return to === 'now' ? !earlier(v, to) : /^\d{4}-\d{2}$/.test(String(v)) ? String(dayWord(to)).slice(0, 7) < String(v) : earlier(dayWord(to), v);
+    if (how === 'after') return FROM_NOW.test(String(to)) ? !earlier(v, to) : /^\d{4}-\d{2}$/.test(String(v)) ? String(dayWord(to)).slice(0, 7) < String(v) : earlier(dayWord(to), v);
     const n = Number(v);
     const m = Number(to);
     if (how === 'under') return n < m;

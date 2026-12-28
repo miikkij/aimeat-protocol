@@ -426,6 +426,15 @@ export const PARTS = {
     fork: "Copy .ak-meter and .ak-meter__* out of model-parts.css; you keep the tokens and give up the spoken value.",
     file: "record-parts.js",
   },
+  "modelApp": {
+    parts: ["page","top","heading","switch","body"],
+    slots: [],
+    variants: [],
+    tokens: [],
+    use: ["navigate","list","status"],
+    fork: "Call app() and draw the pages yourself with listDetail(), records() and the other parts; you give up the overview, the board, the addresses and the workspace choice, and write each page that a new kind needs. Give `pages` a function for one page instead.",
+    file: "model-app.js",
+  },
   "personPicker": {
     parts: ["field","input","suggest","group","pick","invite","note","more"],
     slots: ["people(q)","exclude()","onPick(person)","onInput(text)"],
@@ -733,7 +742,7 @@ export const PARTS = {
     file: "workflow-input.js",
   },
   "workspacePicker": {
-    parts: ["root","title","intro","failure","using","change","orgs","row","who","chip","use","create","createGo","cancel","working","private","privateGo","wsName","wsNameInput","list","entry","entryText","acts","current","switch","remove","hint","add"],
+    parts: ["closed","ask","other","openTo","root","title","intro","failure","using","change","orgs","row","who","chip","use","create","createGo","cancel","working","private","privateGo","wsName","wsNameInput","list","entry","entryText","acts","current","switch","remove","hint","add"],
     slots: ["onReady(choice)","onReady(list, current) with multiple"],
     variants: ["dense"],
     tokens: ["--ak-mem-width"],
