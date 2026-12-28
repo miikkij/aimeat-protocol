@@ -24,7 +24,8 @@
  * @structure runModelTool(deps, call) → the tool's answer, or a thrown ToolCallError
  * @usage result = await runModelTool({ storage, config }, { capability, input, caller, jwt, person: false });
  * @version-history
- *   v1.5.0 — 2026-12-28 — A step only a person takes is refused (PERSON_TAKES_THE_STEP), in `move` and in `save`.
+ *   v1.5.0 — 2026-12-28 — A step only a person takes is refused (PERSON_TAKES_THE_STEP), in `move` and in `save`, and
+ *     so is a state that comes after it (TAKE_THE_STEP).
  *   v1.4.0 — 2026-12-28 — STEP_TAKEN is 409, and "me" is the caller of the tool.
  *   v1.3.0 — 2026-12-26 — `shared_id` of a public kind: an AI gives its person's one answer under an id the app gives
  *     to everybody, such as a poll (security review portion 82; Jouni, 2026-12-26).
@@ -266,20 +267,27 @@ function sharedIdOf(r: Run): { id: string; mine: ModelRecord | null } | null {
   return { id, mine: r.col.get(id) };
 }
 
+/** A choice as text: one with "numbers" is stored as a number, and its steps may name it as a text. */
+const asText = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+
 /**
- * Refuse a value that only a step of a person's own leads to (`"by": "person"`), so what the model keeps for people
- * is not stored past it: on a new record, or on one that is there.
+ * A choice with a step that a person takes (`"by": "person"`) is changed for an agent only to the value it starts with
+ * and to one that a step open to the agent leads to now. So the agent stores neither the person's own step nor a state
+ * that comes after it.
  */
 function keepForPersons(r: Run, values: Json, old: ModelRecord | null): void {
   for (const [field, value] of Object.entries(values)) {
-    const def = r.kind.fields[field];
-    if (!def?.moves || value === (old ? old[field] : def.default)) continue;
-    const to = (m: { field: string; to: string }): boolean => m.field === field && m.to === value;
-    const open = old ? r.col.moves(old).filter(to) : [];
-    const ways = open.length ? open : r.col.moves().filter(to);
-    if (ways.length && ways.every((m) => m.by === 'person')) {
-      throw refuse(403, 'PERSON_TAKES_THE_STEP', `"${ways[0]!.label}" (${field}: ${String(value)}) is a step that a person takes in the app. Tell the person that the record waits for it.`, { field });
-    }
+    const steps = r.col.moves().filter((m) => m.field === field);
+    const persons = steps.filter((m) => m.by === 'person');
+    const now = old ? asText(old[field]) : '';
+    if (!persons.length || (old && asText(value) === now)) continue;
+    const leads = (m: { to: string }): boolean => asText(m.to) === asText(value);
+    if (old && r.col.moves(old).some((m) => m.field === field && m.by !== 'person' && leads(m))) continue;
+    const first = asText(r.kind.fields[field]!.default);
+    if (!now && (first ? asText(value) === first : !steps.some(leads))) continue;
+    const own = persons.find(leads);
+    if (own) throw refuse(403, 'PERSON_TAKES_THE_STEP', `"${own.label}" (${field}: ${asText(value)}) is a step that a person takes in the app. Tell the person that the record waits for it.`, { field });
+    throw refuse(422, 'TAKE_THE_STEP', `A record gets ${field}: ${asText(value)} by its steps, and a person takes one of them ("${persons[0]!.label}"). Save the record without "${field}", then take the steps that are open to you.`, { field });
   }
 }
 
@@ -318,6 +326,8 @@ async function move(r: Run): Promise<Json> {
   if (step.by === 'person') throw refuse(403, 'PERSON_TAKES_THE_STEP', `"${step.label}" is a step that a person takes in the app. Tell the person that the record waits for it.`);
   const asks = (step.ask ?? []).map((a) => (typeof a === 'string' ? a : a.name));
   const asked = given(r, isObject(r.input.with) ? r.input.with : {}, (f) => asks.includes(f) && r.kind.fields[f]!.type !== 'picture');
+  // What the step asks may be a choice with steps of its own.
+  keepForPersons(r, asked, rec);
   const saved = await r.col.step(step.id, rec, asked, r.by);
   return { record: shown(r, saved, false) };
 }

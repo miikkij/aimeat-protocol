@@ -6,6 +6,7 @@
  *   second is refused and the record keeps the first one's name. And "me" in a person field is the one who
  *   takes the step on the page (an agent's: app-model-tools-shared-id.test.ts).
  * @version-history
+ *   v1.1.0 — 2026-12-28 — A step that leaves the state as it is, from the app's code and from the kit's button.
  *   v1.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -20,7 +21,8 @@ const KINDS = {
             name: { type: 'text', label: 'Task' }, note: { type: 'text', label: 'Note' }, maker: { type: 'person', label: 'Maker', readonly: true },
             state: {
                 type: 'choice', label: 'State', readonly: true, default: 'free', options: { free: 'Free', taken: 'In progress', done: 'Done' },
-                moves: [{ id: 'take', label: 'Take', from: 'free', to: 'taken', set: { maker: 'me' } }, { id: 'finish', label: 'Finish', from: 'taken', to: 'done' }],
+                moves: [{ id: 'take', label: 'Take', from: 'free', to: 'taken', set: { maker: 'me' } }, { id: 'finish', label: 'Finish', from: 'taken', to: 'done' },
+                    { id: 'reserve', label: 'Reserve', from: 'free', to: 'free', set: { maker: 'me' }, when: { maker: false } }],
             },
         },
     },
@@ -72,6 +74,22 @@ describe('a step that two people take at the same moment', () => {
         // What stands now is on the second one's screen, so the button is gone there.
         expect(bob.model.task.get('a')).toMatchObject({ state: 'taken', maker: 'alice' });
         expect(bob.model.task.moves(bob.model.task.get('a')).map((m: any) => m.id)).toEqual(['finish']);
+    });
+
+    it('is one\'s also when it leaves the state as it is, from the app\'s own code and from the kit\'s button', async () => {
+        // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+        const { boundActions } = await import('../../src/static/sdk-libs/atelier/model-bind.js');
+        const press = (p: any) => p.as(() => boundActions(p.model.task, ['moves'], {}).find((x: any) => x.id === 'reserve').run(p.model.task.get('a')));
+        const own = (p: any) => p.as(() => p.model.task.step('reserve', 'a'));
+        for (const take of [press, own]) {
+            team = { a: { name: 'Book the hall', state: 'free' } }; versions = {};
+            const alice = await person('alice');
+            const bob = await person('bob');
+            await take(alice);
+            await expect(take(bob)).rejects.toMatchObject({ code: 'STEP_TAKEN', field: 'state' });
+            expect(team.a).toMatchObject({ state: 'free', maker: 'alice' });
+            expect(JSON.stringify(team.a)).not.toContain('reserve');
+        }
     });
 
     it('a change of another field still goes on the newest record', async () => {

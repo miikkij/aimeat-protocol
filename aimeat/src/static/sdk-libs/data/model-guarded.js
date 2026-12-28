@@ -22,7 +22,7 @@ export async function saveGuarded(col, id, rec, by, isNew) {
   const rows = await col.byServer(/** @type {any} */ (col.store).guarded(id, (/** @type {any[]} */ now) => {
     const newest = old && now.find(function (r) { return String(r.id) === id; });
     if (old && !newest) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-    const taken = shown && newest ? stepLost(col, shown, toView(newest, col.fields), rec) : null;
+    const taken = shown && newest ? stepLost(col, shown, toView(newest, col.fields), rec, by && by.step) : null;
     if (taken && here()) {
       // The person sees what stands now, and the step they pressed is gone from it.
       col.stored = new Map(now.map(function (r) { return [String(r.id), r]; }));

@@ -10,8 +10,9 @@
  *
  *   A STEP IS TAKEN BY ONE. A save goes on the newest record, field by field. That is right for a note and
  *   wrong for a step: the second of two people who press "Take" would write their name over the first one's.
- *   So a step is refused when the choice it changes was changed by somebody else meanwhile.
- * @structure meOf(col) · meWritten(col, values) · meAsked(col, where) · stepLost(col, shown, newest, rec)
+ *   So a step is refused when the choice it changes was changed by somebody else meanwhile, and when the newest
+ *   record can no longer take it: a step may leave the choice as it is and write only who took it.
+ * @structure meOf(col) · meWritten(col, values) · meAsked(col, where) · stepLost(col, shown, newest, rec, step)
  * @usage meWritten(col, { maker: 'me' });   // { maker: 'alice' }
  * @version-history
  *   v1.0.0 — 2026-12-28 — Initial (wish-uusi-sovellus-ei-julkaistu-ilman-tietomallia-ja-tietomalli-n).
@@ -60,11 +61,16 @@ export function meAsked(col, where) {
 
 /**
  * The choice whose step somebody else took first, or null. `shown` is the record the step was pressed on.
- * @param {any} col @param {any} shown @param {any} newest @param {any} rec  what the save changes @returns {string|null}
+ * @param {any} col @param {any} shown @param {any} newest @param {any} rec  what the save changes
+ * @param {string} [step]  the step the save takes @returns {string|null}
  */
-export function stepLost(col, shown, newest, rec) {
+export function stepLost(col, shown, newest, rec, step) {
   const at = function (/** @type {any} */ r, /** @type {string} */ f) { return r[f] == null ? null : r[f]; };
-  return Object.keys(col.raw.fields).find(function (f) {
+  const changed = Object.keys(col.raw.fields).find(function (f) {
     return !!col.raw.fields[f].moves && f in rec && at(rec, f) !== at(shown, f) && at(newest, f) !== at(shown, f);
-  }) || null;
+  });
+  if (changed || !step) return changed || null;
+  const is = function (/** @type {any} */ m) { return m.id === step; };
+  const own = col.moves().find(is);
+  return own && !col.moves(newest).some(is) ? own.field : null;
 }

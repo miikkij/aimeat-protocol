@@ -21,7 +21,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
- *   v0.86.0 — 2026-12-28 — 'acts': the actions of the app's server code that the model gives a button. The texts of an
+ *   v0.86.0 — 2026-12-28 — A step says its name when it is saved, so of two who take it one is refused. 'acts': the actions of the app's server code that the model gives a button. The texts of an
  *     action may be one per language.
  *   v0.83.1 — 2026-12-26 — What an action asks is saved as a change of the record it stands on (`{ change: true }`).
  *   v0.84.0 — 2026-12-26 — A place takes one field of an object by `cash.date`; Undo puts back one language or one value of an object.
@@ -208,19 +208,23 @@ function earlier(/** @type {any} */ col, /** @type {any} */ rec, /** @type {Reco
   return out;
 }
 
+/** What a save says of the step it takes, so a step that somebody else took first is refused. @param {any} a  the action */
+function takes(a) { return a.move ? { change: true, step: a.move.id } : undefined; }
+
 /**
  * Store what a step changes. When the app's server code refuses and names the fields it still needs (`ask`),
  * they are asked in a form with its sentence above them, and the step is stored with the answers.
  * @param {any} col @param {any} rec @param {any} values @param {string} label @param {(rec: any, opts: any) => void} ask @param {(names: string[]) => void} also
+ * @param {any} by  as takes() gives it
  */
-function saveStep(col, rec, values, label, ask, also) {
-  return Promise.resolve(col.save(Object.assign({}, values, { id: rec.id }))).catch(function (e) {
+function saveStep(col, rec, values, label, ask, also, by) {
+  return Promise.resolve(col.save(Object.assign({}, values, { id: rec.id }), by)).catch(function (e) {
     const more = ((e && e.ask) || []).filter(function (/** @type {string} */ n) { return col.fields[n]; });
     if (!more.length) throw e;
     return new Promise(function (resolve) {
       ask(rec, {
         title: label, text: e.message, submitLabel: label, fields: more, sets: Object.assign({}, rec, values), onClosed: resolve,
-        onSubmit: function (/** @type {any} */ next) { also(more); return col.save(Object.assign({}, values, next, { id: rec.id })); },
+        onSubmit: function (/** @type {any} */ next) { also(more); return col.save(Object.assign({}, values, next, { id: rec.id }), by); },
       });
     });
   });
@@ -252,7 +256,7 @@ function askingAction(col, a, mine, change, ask) {
             // What the model declares reads the records again and words its refusal itself.
             if (a.own) return a.run(rec, values);
             if (a.run) return ownStep(col, function () { return a.run(rec, values); });
-            return col.save(Object.assign({}, change(rec), values, { id: rec.id }), { change: true });
+            return col.save(Object.assign({}, change(rec), values, { id: rec.id }), takes(a) || { change: true });
           },
         });
       });
@@ -406,7 +410,7 @@ export function boundActions(col, actions, openers) {
     const extra = new Map();
     return Object.assign({
       run: function (/** @type {any} */ rec) {
-        return saveStep(col, rec, change(rec), typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''), openers.edit, function (names) { extra.set(String(rec.id), names); });
+        return saveStep(col, rec, change(rec), typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''), openers.edit, function (names) { extra.set(String(rec.id), names); }, takes(a));
       },
       undo: function (/** @type {any} */ rec) {
         const held = Object.assign({}, change(rec));

@@ -6,6 +6,7 @@
  * @structure bulkBar(col, opts) → { el, box(rec), press(id, on), prune(ids), clear(), destroy() }
  * @usage records({ from: model.item, bulk: ['moves', { id: 'pack', label: t('packed'), set: { packed: true } }] });
  * @version-history
+ *   v0.86.0 — 2026-12-28 — A step taken for many says its name in the save, as one taken for a single record does.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, clear, whileBusy } from './dom.js';
@@ -41,7 +42,7 @@ export function bulkBar(col, opts) {
       if (a !== 'moves' && a.use !== 'moves') return [a];
       const only = a.only;
       return col.moves().filter(function (/** @type {any} */ m) { return !only || only.indexOf(m.id) >= 0; }).map(function (/** @type {any} */ m) {
-        return { id: m.id, label: m.label, tone: m.tone, done: m.done, fields: m.ask, set: Object.assign({}, m.set, { [m.field]: m.to }), when: function (/** @type {any} */ rec) { return col.moves(rec).some(function (/** @type {any} */ x) { return x.id === m.id; }); } };
+        return { id: m.id, label: m.label, tone: m.tone, done: m.done, fields: m.ask, move: m, set: Object.assign({}, m.set, { [m.field]: m.to }), when: function (/** @type {any} */ rec) { return col.moves(rec).some(function (/** @type {any} */ x) { return x.id === m.id; }); } };
       });
     }).map(function (/** @type {any} */ a) {
       const bare = typeof a === 'string' ? a : Object.assign({}, a, { fields: undefined });

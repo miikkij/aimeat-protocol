@@ -13,7 +13,8 @@
  * @structure conditionsOf(col) · whereOf(col, where) · signOf(col, rec, names) · movesOf(col, rec) · takenMove(col, before, after)
  * @usage col.items({ where: 'late' }); col.sign(rec, ['late', 'state']); col.moves(rec);
  * @version-history
- *   v1.2.0 — 2026-12-28 — A step may be kept for people (`by`), and an asked field may be required.
+ *   v1.2.0 — 2026-12-28 — A step may be kept for people (`by`), and an asked field may be required. The steps of a
+ *     choice with "numbers" may name its values as texts.
  *   v1.1.0 — 2026-12-25 — takenMove: which step a change takes, for the app's server code that saves the kind.
  *   v1.0.1 — 2026-12-26 — A ref to a record of a public kind is compared by the id the record is listed under.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -130,9 +131,12 @@ export function takenMove(col, before, after) {
   if (!before) return null;
   const field = Object.keys(col.raw.fields).find(function (f) { return col.raw.fields[f].moves && (before[f] ?? null) !== (after[f] ?? null); });
   if (!field) return null;
-  const step = movesOf(col, before).find(function (m) { return m.field === field && m.to === after[field]; });
+  const step = movesOf(col, before).find(function (m) { return m.field === field && same(m.to, after[field]); });
   return { id: step ? step.id : null, field: field, from: before[field] ?? null, to: after[field] ?? null };
 }
+
+/** Whether two values of a choice are one: a choice with "numbers" stores a number, and its steps may name it as a text. @param {any} a @param {any} b */
+const same = function (a, b) { return a === b || (a != null && b != null && String(a) === String(b)); };
 
 /** The steps of a kind, or with a record those it can take now. @param {any} col @param {any} [rec] @returns {Move[]} */
 export function movesOf(col, rec) {
@@ -145,7 +149,7 @@ export function movesOf(col, rec) {
       if (m.done) move.done = words(m.done);
       if (rec) {
         const now = rec[field];
-        if (from ? from.indexOf(/** @type {never} */ (now)) < 0 : now === m.to) return;
+        if (from ? !from.some(function (v) { return same(v, now); }) : same(now, m.to)) return;
         const may = whereOf(col, m.when);
         if (may && !may(rec)) return;
       }

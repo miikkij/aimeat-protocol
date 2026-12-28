@@ -514,13 +514,13 @@ export class Collection {
    * { amount: 5 } }` one value of an object; `lines` are given whole. In a public kind each person has a record of
    * their own under an id (model-claim.js), and `{ change: true }` says that the save changes a record that is
    * there: somebody else's is refused with NOT_YOURS.
-   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, as?: (origin: any, stored: any, rows: any[]) => any }} [by]
+   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, change?: boolean, step?: string, as?: (origin: any, stored: any, rows: any[]) => any }} [by]  `step` is the step the save takes, as step() gives it
    */
   async save(rec, by) {
     const own = this.store.claim ? await claimed(this, rec, by)
       : { id: rec.id ? String(rec.id) : this.raw.key && keyParts(this.raw.key).one ? ONLY : newId(), rec: rec, isNew: false };
     const id = own.id;
-    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
+    if (this.store.guarded && (this.asks || this.store.whole || (by && (by.as || by.step)) || Object.keys(own.rec).some((n) => (this.raw.fields[n] || {}).moves))) return this.saveGuarded(id, own.rec, by, own.isNew);
     const old = own.isNew ? undefined : this.stored.get(id);
     const change = this.change(id, own.rec, Array.from(this.stored.values()).filter(function (r) { return !own.isNew || String(r.id) !== id; }), by);
     if (!change.patch) return change.next;

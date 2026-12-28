@@ -57,5 +57,5 @@ export async function takeStep(col, id, rec, values, by) {
   delete given.id;
   const lacks = mustOf(move).find(function (n) { const v = given[n]; return v === undefined || v === null || String(v).trim() === ''; });
   if (lacks) throw Object.assign(new Error(say('required')), { code: 'INVALID_RECORD', field: lacks, label: col.fields[lacks] ? col.fields[lacks].label : lacks });
-  return col.save(Object.assign({}, move.set, given, { [move.field]: move.to, id: now.id }), Object.assign({ change: true }, by));
+  return col.save(Object.assign({}, move.set, given, { [move.field]: move.to, id: now.id }), Object.assign({ change: true }, by, { step: move.id }));
 }
