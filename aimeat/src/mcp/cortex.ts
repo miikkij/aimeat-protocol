@@ -10,6 +10,8 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-29 — aimeat_cortex_activate on an active cortex answers as REST does (services/cortex/already-active.ts):
+ *     code_loaded false and how new code is shipped.
  *   2026-12-27 — Switching a cortex on asks the moderator's decision, and an operator's act against somebody's cortex asks a reason (consumer accounts phase 5).
  *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-26 — aimeat_cortex_install gives no upload address while the operator has cortex turned off
@@ -94,6 +96,7 @@ import { agentSessionCaller, type CallerContext } from '../services/caller-conte
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { cortexActGate } from '../services/content-review/cortex-acts.js';
+import { alreadyActiveAnswer } from '../services/cortex/already-active.js';
 
 export function registerCortexTools(
     mcp: McpServer,
@@ -340,12 +343,7 @@ export function registerCortexTools(
                 return {
                     content: [{
                         type: 'text' as const,
-                        text: JSON.stringify({
-                            name: extension.name,
-                            status: 'active',
-                            activated_at: activatedAt,
-                            message: 'Extension is already active',
-                        }),
+                        text: JSON.stringify(alreadyActiveAnswer(extension.name, activatedAt)),
                     }],
                 };
             }

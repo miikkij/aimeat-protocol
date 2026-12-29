@@ -2,7 +2,7 @@
  * @file src/services/app/internal/page-code-lint.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Publish warnings for six page-code traps that app builders met and the appdev KB
+ * @description Publish warnings for nine page-code traps that app builders met and the appdev KB
  *   carried as advice, each read from the bytes at publish (pitfall round 2026-11-21, A8):
  *
  *     html-comment-closes-early      a `-->` inside a comment closes it, and the rest shows as text
@@ -11,15 +11,23 @@
  *     keyframe-hides-under-less-motion  a kit page's keyframe ends hidden and holds its last frame
  *     body-first-child-is-node-block the page finds its root by position among the body's children
  *     session-fetch-parsed           session.fetch's answer read with the json method
+ *     webgl-renderer-throws-without-gpu  the WebGL renderer constructed with no try before it
+ *     own-fixed-overlay-under-the-node-marks  a bottom-fixed element on a page that names no chrome reserve
+ *     own-payment-check              a hard-coded checkout link of an outside payment provider
  *
  *   ALL WARN, NONE BLOCKS, for the reason the artifact lint gives: each one has a page where it is
  *   right, and a publish that fails is a publish that gets worked around. Every reader scans with
  *   indexOf or a bounded pattern, never an unbounded one over the uploaded bytes (CodeQL
  *   js/polynomial-redos, the reason utils/html-blocks.ts exists).
  * @structure pageCodeFindings(html) · commentCloseFindings · offlineOriginFindings · leafletFindings ·
- *   keyframeHideFindings · bodyPositionFindings · sessionFetchFindings
+ *   keyframeHideFindings · bodyPositionFindings · sessionFetchFindings · webglRendererFindings ·
+ *   chromeReserveFindings · paymentLinkFindings
  * @usage warnings.push(...pageCodeFindings(html));
  * @version-history
+ *   v1.1.0 — 2026-12-29 — Three more warnings, each a trap builders met again after the advice was written
+ *     (pitfall registry round, G1): the WebGL renderer outside try, a bottom-fixed element under the
+ *     node's marks, and an outside checkout link. onLogin alone gets none: the lint's silence case and
+ *     the publish gate's correct app both register onLogin alone, and their tests hold that silence.
  *   v1.0.2 — 2026-12-29 — Each block of keyframes is read once (security review portion 90, E-1).
  *   v1.0.0 — 2026-11-21 — Initial.
  *   v1.0.1 — 2026-11-22 — keyframeHideFindings and sessionFetchFindings build no pattern from the
@@ -259,6 +267,70 @@ export function sessionFetchFindings(html: string): AppArtifactFinding[] {
 
 const GLOBAL_FETCH = new Set(['window', 'self', 'globalThis']);
 
+/**
+ * `new THREE.WebGLRenderer(...)` throws when the browser gives no WebGL context (no GPU, WebGL turned
+ * off, a remote desktop). An inline script that constructs it with no `try` before it in the same
+ * block stops there, and that visitor sees an empty page. Each script block is read on its own,
+ * because a `try` in another block does not catch this one.
+ */
+export function webglRendererFindings(html: string): AppArtifactFinding[] {
+  const ctor = /\bnew\s+(?:THREE\s*\.\s*)?WebGLRenderer\s*\(/;
+  const bare = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs))
+    .map(withoutBlockComments)
+    .some(code => {
+      const at = code.search(ctor);
+      return at !== -1 && !/\btry\s*\{/.test(code.slice(0, at));
+    });
+  if (!bare) return [];
+  return [finding('webgl-renderer-throws-without-gpu',
+    'This page constructs `new THREE.WebGLRenderer(...)` with no try before it. The constructor throws when the browser gives no WebGL '
+    + 'context (no GPU, WebGL turned off, a remote desktop or a locked-down work machine), so the script stops there and that visitor '
+    + 'sees an empty page. Construct the renderer inside try/catch, and in the catch show the person a message (or a still picture) '
+    + 'in place of the canvas.')];
+}
+
+/**
+ * The node draws its marks (the attribution badge, the AI label, the install chip) on one fixed row
+ * at the bottom of every served app and publishes that row's height as `--aimeat-chrome-bottom`
+ * (utils/app-chrome-reserve.ts); the kit's shell carries it as `--ak-chrome-bottom`. A page rule that
+ * fixes an element to the bottom, on a page that names neither, puts it under the marks.
+ */
+export function chromeReserveFindings(html: string): AppArtifactFinding[] {
+  if (html.includes('--aimeat-chrome-bottom') || html.includes('--ak-chrome-bottom')) return [];
+  const css = elementBodies(html, 'style').join('\n');
+  const pinned = ruleBodies(css).some(body => /position\s*:\s*fixed/i.test(body)
+    && /(?<![\w-])bottom\s*:\s*(?!auto\b)[^;]{1,80}/i.test(body));
+  if (!pinned) return [];
+  return [finding('own-fixed-overlay-under-the-node-marks',
+    'A style rule fixes an element to the bottom of the screen (position: fixed with a bottom offset), and the page names neither '
+    + '--aimeat-chrome-bottom nor --ak-chrome-bottom. The node draws its marks (the attribution badge, the AI label, the install button) '
+    + 'on one fixed row at the bottom of every served app, and they paint over yours. Offset the element by the row the node '
+    + 'reserves: `bottom: calc(var(--aimeat-chrome-bottom, 46px) + 8px)`, and pad a scrolling container by the same.')];
+}
+
+/** Checkout and payment-link addresses of outside payment providers, read as lower-case text. */
+const PAYMENT_LINKS = [
+  'buy.stripe.com/', 'checkout.stripe.com/', 'donate.stripe.com/', 'paypal.me/', 'paypal.com/paypalme/',
+  'paypal.com/cgi-bin/webscr', 'paypal.com/donate', 'lemonsqueezy.com/checkout', 'lemonsqueezy.com/buy/', 'gumroad.com/l/',
+];
+
+/**
+ * A hard-coded checkout link of an outside payment provider. A link returns to one fixed address and
+ * opens the paid thing only after a payment check of the app's own, which is where a paid thing
+ * opens without a payment. The node sells through the app's products on the owner's own account.
+ */
+export function paymentLinkFindings(html: string): AppArtifactFinding[] {
+  const lower = html.toLowerCase();
+  const hits = PAYMENT_LINKS.filter(link => lower.includes(link));
+  if (!hits.length) return [];
+  return [finding('own-payment-check',
+    `This page links an outside checkout (${hits.slice(0, 3).join(', ')}). A payment link returns to one fixed address and leaves the `
+    + 'app a payment check of its own, and each such check is a place where the paid thing opens without a payment. Sell with the '
+    + 'app\'s products: the owner declares them (aimeat_app_manage action products_set), the page calls AIMEAT.commerce.finishPurchase() '
+    + 'on load, isPaid(product, ref) to decide what to show and AIMEAT.commerce.buyProduct(product, { ref }) to sell, on the owner\'s own '
+    + 'Stripe account. Skill aimeat-app-payments has the whole flow.')];
+}
+
 /** Every warning of this module, in one call for the artifact lint. */
 export function pageCodeFindings(html: string): AppArtifactFinding[] {
   return [
@@ -268,5 +340,8 @@ export function pageCodeFindings(html: string): AppArtifactFinding[] {
     ...keyframeHideFindings(html),
     ...bodyPositionFindings(html),
     ...sessionFetchFindings(html),
+    ...webglRendererFindings(html),
+    ...chromeReserveFindings(html),
+    ...paymentLinkFindings(html),
   ];
 }

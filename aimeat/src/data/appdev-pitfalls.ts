@@ -12,6 +12,10 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-29 — enforcedBy on own-payment-check, session-fetch-parsed (page-code-lint), cortex-register-reactivate,
+ *     callext-path and ext-manifest-strict, whose answers now name them; +webgl-renderer-throws-without-gpu and
+ *     +own-fixed-overlay-under-the-node-marks (appdev-pitfalls-page-checks.ts). html-built-from-values names
+ *     DOMParser for the text of received HTML (pitfall registry round, G1 and G2).
  *   2026-12-28 — data-model-missing, for an app made with Atelier 2.
  *   2026-12-20 — app-name-is-its-address: the display name says what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals.
@@ -149,6 +153,7 @@
  */
 
 import type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
+import { PAGE_CHECK_PITFALLS } from './appdev-pitfalls-page-checks.js';
 export type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
 
 const E = (e: AppdevPitfallEntry): AppdevPitfallEntry => e;
@@ -498,6 +503,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'callext-path',
+    enforcedBy: 'action-call-path:actionCallPathRefusal',
     title: 'Extension actions are called at POST /v1/ext/{name}/{action}',
     symptom: 'POST /v1/extensions/{name}/actions/{action} answers 404. That path exists only for GET and PATCH, which read and patch the action\'s script for its installer.',
     fix: 'Call extension actions at POST /v1/ext/{name}/{actionId} (an instance: /v1/ext/{name}/{instanceId}/{actionId}) with AIMEAT.data.action(name, actionId, input), which uses the session when someone is signed in. An action requires a signed-in caller unless its manifest says `public: true`; a public one also answers a visitor, read-only.',
@@ -509,6 +515,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'session-fetch-parsed',
+    enforcedBy: 'page-code-lint:sessionFetchFindings',
     title: 'session.fetch returns the parsed envelope, and a refusal is a value, not an error',
     symptom: '`resp.json is not a function`; or the app renders nothing after a 403 because it read `resp.data` from `{ ok: false, error }`.',
     fix: 'Use the value session.fetch resolves to: it is the parsed envelope. Check `res.ok` before `res.data` and show `res.error.message` otherwise; a refusal does not throw. A body that is not JSON (a proxy error page) does reject, so keep a catch.',
@@ -520,6 +527,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'ext-manifest-strict',
+    enforcedBy: 'manifest:buildExtensionRecordFromManifest',
     title: 'Extension/cortex manifests are strict — one missing field fails the install',
     symptom: 'An install is refused wholesale: identity fields not under metadata:, an action missing id/method/path/script, a YAML value with an unquoted colon, or a cortex lib whose api_surface is not a string. The refusal names every missing or malformed field at once (identity fields written at the top level are named as such), and a YAML error names the line and column.',
     fix: 'Extension manifests: name/version/description/author under metadata:, and EVERY action needs id + method + path + script. Cortex manifests are k8s-style (apiVersion: cortex.aimeat.org/v1, kind: Extension, metadata.name + namespace, spec.version) with libs as spec.components type: lib entries with exports (a list) and api_surface (a string; write it as a YAML block scalar). Quote any description that contains a colon, and write schemas in YAML block style. Copy the examples from the build spec (GET /v1/prompts/build-extension).',
@@ -531,6 +539,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'cortex-register-reactivate',
+    enforcedBy: 'already-active:alreadyActiveAnswer',
     title: 'Cortex register shape, and PUT to ship new code',
     symptom: 'A cortex install refused for a lib with no bytes (`{ lib: ... }` instead of `{ libs: ... }`), or new code that never reaches the page because activate on an active cortex does nothing.',
     fix: 'Install with `{ manifest, libs: { "file.js": code } }`; every lib component needs its bytes under libs, or the install is refused naming the file. Ship new code with PUT /v1/cortex/:name (over MCP, `aimeat_cortex_install` with `update: true`), which replaces the cortex in place and re-runs its init; activating one that is already active is a no-op, and deactivate then activate brings no new code.',
@@ -850,7 +859,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     enforcedBy: 'generated-code-lint:htmlSinkFindings',
     title: 'Build markup from values with textContent or AIMEAT.escapeHtml, never raw',
     symptom: 'The page reads data from outside itself (AIMEAT.data, a fetch, a form field, the address) and writes values into innerHTML, outerHTML, insertAdjacentHTML or document.write with no escape anywhere. A value that holds markup, such as a record another member wrote, then runs as part of the page (cross-site scripting). The publish answer warns.',
-    fix: 'Set text with textContent, build elements with createElement, or wrap every value in AIMEAT.escapeHtml(value) before it goes into a template string.',
+    fix: 'Set text with textContent, build elements with createElement, or wrap every value in AIMEAT.escapeHtml(value) before it goes into a template string. For the text of received HTML (a mail body, a feed item) use new DOMParser().parseFromString(html, "text/html").body.textContent: an element of the page given that HTML through innerHTML runs its image onerror on the app\'s page, even when the element is never shown.',
     appliesTo: ['app'],
     severity: 'warn',
     source: 'curated',
@@ -861,6 +870,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- taking money (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja) ----
   E({
     id: 'own-payment-check',
+    enforcedBy: 'page-code-lint:paymentLinkFindings',
     title: 'Sell one thing once with the app\'s products, never with a payment link and a check of your own',
     symptom: 'An app sells a card, a level or a document to a buyer with no account, and the build grows an outside payment link, an extension that reads the payment provider with a key of its own, a signing key in the extension\'s config, and a second app that only receives the return from the card page because a payment link returns to one fixed address. Each piece is one more place where a paid thing opens without a payment, and the return detour exists only because the link cannot name the page that sold.',
     fix: 'The owner declares products (aimeat_app_manage action products_set, open: true). The page calls AIMEAT.commerce.finishPurchase() on every load, isPaid(product, ref) to decide what to show and buyProduct(product, { ref }) to sell: the card page is on the owner\'s own Stripe account and returns to the page that opened it. What the server hands out is gated in the app\'s extension on ctx.caller.purchases. Read the build section `payments` or skill aimeat-app-payments first; the template comp-paid-once is the pattern.',
@@ -895,6 +905,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     verifiedAt: '2026-12-01',
     verifiedVersion: '4.3.1',
   }),
+  ...PAGE_CHECK_PITFALLS,
 ];
 
 /** Full entries, optionally including outdated ones (default: active only). */

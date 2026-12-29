@@ -31,6 +31,8 @@
  * @structure secretFindings(html) · htmlSinkFindings(html) · generatedCodeFindings(html)
  * @usage blocking.push(...secretFindings(html)); warnings.push(...htmlSinkFindings(html));
  * @version-history
+ *   v1.0.2 — 2026-12-29 — The html-built-from-values warning names DOMParser for the text of received
+ *     HTML: an app stripped tags through an off-page element and an image onerror ran on its page.
  *   v1.0.1 — 2026-11-28 — htmlSinkFindings in linear time (secaudit2026nov26): the insertAdjacentHTML
  *     comma is searched in the 81 characters it may sit in, the safe-field test runs once per end of a
  *     field read, and the `${…}` parts of one value are read within a character budget (PART_BUDGET).
@@ -249,7 +251,9 @@ export function htmlSinkFindings(html: string): AppArtifactFinding[] {
     `This page writes values into HTML (${hits.join('; ')}) and escapes nothing anywhere, while it reads data from outside itself. `
     + 'A value that holds markup, such as a record another member wrote or text from the address, then runs as part of the page '
     + '(cross-site scripting). Set text with textContent, build elements with createElement, or wrap every value in '
-    + 'AIMEAT.escapeHtml(value) before it goes into a template.')];
+    + 'AIMEAT.escapeHtml(value) before it goes into a template. For the text of received HTML (a mail body, a feed item) use '
+    + 'new DOMParser().parseFromString(html, "text/html").body.textContent: an off-page element given that HTML through innerHTML '
+    + 'still runs its image onerror on this page.')];
 }
 
 /** Both checks, for the artifact lint: the refusals first, then the warnings. */

@@ -11,6 +11,8 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-29 — Activating an active cortex also answers code_loaded: false and how new code is shipped
+ *     (services/cortex/already-active.ts, curated appdev pitfall cortex-register-reactivate).
  *   2026-12-28 — The answer of a visibility change names the boards that opened with it and the parts that
  *     stayed closed (security review portion 87, C-1).
  *   2026-12-28 — A library request tells the holder question the name in the address, so a freed plain name
@@ -127,6 +129,7 @@ import { partsPublicRefusal } from '../services/cortex/parts.js';
 import { capByOf } from '../services/classification/audience-cap.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { publishAskOf } from '../services/publish-requests/ask.js';
+import { alreadyActiveAnswer } from '../services/cortex/already-active.js';
 
 // Re-exported so existing consumers (e.g. services/generator-registration.ts) keep importing
 // `activateExtension` from '../routes/cortex.js' unchanged after the activation logic moved out.
@@ -371,12 +374,9 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     // Idempotent — already active, so nothing was materialised and there are no new artifacts.
     const { extension, activatedAt, artifacts, alreadyActive } = out.value;
     if (alreadyActive) {
-      res.json(success(config.nodeId, {
-        name: extension.name,
-        status: 'active',
-        activated_at: activatedAt,
-        message: 'Extension is already active',
-      }));
+      res.json(success(config.nodeId, alreadyActiveAnswer(extension.name, activatedAt), [
+        { description: 'Ship new code to this cortex', method: 'PUT', url: `/v1/cortex/${encodeURIComponent(name)}` },
+      ]));
       return;
     }
 

@@ -18,6 +18,9 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-29 — The versions rule says a fix is a new patch version and other code under a kept version is
+ *     refused 409 VERSION_EXISTS (the text had told builders to keep the version, which the node refuses);
+ *     ctx.workspace.index names its answer shape, `index` keyed by space.
  *   2026-12-26 — ADDITIVE: the time limit of ctx.calendar.occurrences (extension/internal/calendar.ts CALENDAR_HOST_LIMITS).
  *   2026-12-25 — A name another account holds is installed as `<account>/<name>`, and whose a plain name is in
  *     an app and in a library. The 409 AMBIGUOUS_NAME the text named is gone.
@@ -195,7 +198,7 @@ function sandboxSection(): string {
     '| `ctx.person.get / getVersioned / set / list / delete` | Your own private space in the memory of the person the action runs for. `set(key, value, {ifVersion})` answers `{ok, version}`. Only with the manifest\'s `person_data.space`, and only after that person allowed it |',
     '| `ctx.person.read(key)` / `readFile(key)` | One memory record or one stored file of that person\'s, which a pattern in `person_data.reads` covers and the person allowed. `read` answers null for a key that does not exist |',
     '| `ctx.person.status()` | `{allowed, allow_url, areas}`: what the person allowed, and the address where they allow the rest. The one call that is never refused |',
-    '| `ctx.workspace.index(orgId, ws)` | The CALLER\'s organism workspace: manifest, schemas, titles (no bodies) |',
+    '| `ctx.workspace.index(orgId, ws)` | The CALLER\'s organism workspace: manifest, schemas, titles (no bodies). Answers `{ manifest, index: { <space>: [{ id, title, updated, version, published, has_draft }] }, counts, row_spaces, schemas }`: `index` is a map keyed by space name, never an array, so walk `index[space]` to find an existing id before an upsert |',
     '| `ctx.workspace.get(orgId, ws, ids, {space})` | Full values of those records; `_draftVersion` is what `ifVersion` swaps against |',
     '| `ctx.workspace.write(orgId, ws, space, id, value, {ifVersion})` | A schema-validated DRAFT record, as the caller. `ifVersion: 0` = only if no draft yet |',
     '| `ctx.workspace.writeDoc(orgId, ws, space, {title, markdown}, {id, section})` | A DRAFT document in a document space |',
@@ -748,8 +751,10 @@ function versionsSection(url: string): string {
     'kept version\'s code with the live settings. An app or a cortex built against one version keeps',
     `running it after the extension changes. \`GET ${url}/v1/extensions/{name}/versions\` lists them.`,
     '',
-    'The rule, the same as for apps: a fix that changes no input or output keeps the version; a change',
-    'that would break a caller is a NEW version, and the caller decides when to upgrade. When you write',
+    'The rule: a kept version never changes its code. A fix is a new patch version (1.2.0 becomes 1.2.1);',
+    'other code uploaded under a version already kept is refused with 409 VERSION_EXISTS. A fix that',
+    'changes no input or output keeps callers working on the bare address; a change that would break a',
+    'caller is a NEW minor or major version, and the caller decides when to upgrade. When you write',
     'code that calls an extension, pin the version you tested against (`@1.2.0`) unless the owner asks',
     'for the latest.',
     '',

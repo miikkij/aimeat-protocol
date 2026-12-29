@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — In test mode a registration that erased an earlier account of the same name answers
+ *     restarted: true and restarted_note; the erase itself is unchanged.
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
  *   2026-12-26 — Registration reads the typed name with utils/login-identifier.ts readAccountName, as an
  *     invitation does; the answers are unchanged (security review portion 76, coherence C9).
@@ -223,10 +225,13 @@ export function registerRegisterLoginRoutes(
 
         // Preserve old roles before re-registration (so operator isn't lost)
         let preservedRoles: string[] | null = null;
+        // Test mode only: the earlier account of this name was erased, and the answer says so.
+        let restarted = false;
         if (existingOwner) {
             if (config.testMode) {
                 // Test mode: wipe old account entirely and re-create (E2E test isolation)
                 preservedRoles = existingOwner.roles;
+                restarted = true;
                 // The one account deletion (services/owner/erasure.ts; secaudit 2026-10, C7).
                 await eraseOwner(storage, config.nodeId, username, config);
             } else if (config.devMode) {
@@ -402,6 +407,12 @@ export function registerRegisterLoginRoutes(
             public_key: keyPair.publicKey,
             has_password: !!passwordHash,
             note: 'SECURITY: Store the private key securely. It cannot be retrieved again. Consider client-side key generation for enhanced security.',
+            ...(restarted ? {
+                restarted: true,
+                restarted_note: `This node runs in test mode, and an account named "${username}" already existed: it was erased with everything `
+                    + 'it held (its organisms, extensions, apps, agents and memory) and this account was made in its place. A script that '
+                    + 'registers the same name again starts from nothing each time; to keep what the account holds, sign in with POST /v1/ghii/login.',
+            } : {}),
         }, [
             { description: 'Create an agent for your identity', method: 'POST', url: '/v1/agents' },
             { description: 'Update your GHII profile', method: 'PUT', url: '/v1/ghii' },

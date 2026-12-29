@@ -79495,6 +79495,36 @@ paths:
           description: VERSION_EXISTS. The version named is the current one, or is already kept with other code.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
+    post:
+      operationId: misdirectedExtensionActionCall
+      summary: Name the address an extension action is called at
+      description: |
+        Actions are not called at this path, which only reads (GET) and patches (PATCH) an action's
+        script. A POST here always answers 404 NOT_FOUND, whatever the name, and nothing is read or
+        written: the message and `error.details.call_url` give POST /v1/ext/{name}/{actionId}, where
+        the action is called (from an app page, AIMEAT.data.action), and `error.details.pitfall` names
+        the curated appdev pitfall callext-path. Needs ext:invoke or ext:write.
+      tags: [Extensions]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: actionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /v1/extensions/{name}/instances:
     post:
@@ -81250,7 +81280,10 @@ paths:
         turned on the setting cortex.private_parts (off by default), a cortex installed from then on
         gives them, and its boards, its own visibility: those of a private cortex are the installing
         account's own. A cortex installed while the setting was off keeps its parts public until its
-        account sets the visibility (POST /v1/cortex/{name}/visibility).
+        account sets the visibility (POST /v1/cortex/{name}/visibility). A cortex that is already
+        active answers 200 with `message` "Extension is already active", `code_loaded: false`,
+        `next` (new code is shipped with PUT /v1/cortex/{name}, which replaces the cortex in place)
+        and `pitfall` with `url`, the curated appdev pitfall cortex-register-reactivate.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -114016,6 +114049,12 @@ paths:
         ever right, and the account that holds the address is mailed that someone tried to register
         with it, with a sign-in link when that account takes sign-in links. The new account can
         change its address later.
+
+        On a node in test mode (end-to-end test isolation), registering a name that already has an
+        account erases that account with everything it held and makes the new one in its place; the
+        `201` answer then carries `restarted: true` and `restarted_note`, which says so. A node in dev
+        mode resets that account's credentials and keeps its data (`dev_mode_reset: true`), and any
+        other node answers 409 NAME_TAKEN.
       requestBody:
         required: true
         content:
@@ -114067,6 +114106,8 @@ paths:
                           public_key: { type: string }
                           has_password: { type: boolean }
                           note: { type: string }
+                          restarted: { type: boolean, description: 'Test mode only: an earlier account of this name was erased with everything it held before this one was made.' }
+                          restarted_note: { type: string, description: 'Test mode only, with restarted: what was erased, and that POST /v1/ghii/login keeps an existing account.' }
         '400':
           description: INVALID_INPUT for a bad username or display_name, WEAK_PASSWORD when the password fails a strength rule, or EMAIL_REQUIRED when the node's email gate is on and no email was supplied
         '403':

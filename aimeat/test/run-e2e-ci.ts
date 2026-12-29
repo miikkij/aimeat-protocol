@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
+ *   2026-12-29 -- Add e2e-pitfall-round-answers.ts: the answers the pitfall registry round added (G1 to G3).
  *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
  *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
@@ -1100,6 +1101,9 @@ const ALL_SUITES = [
     'test/e2e-app-publish-gate.ts',
     // A key in the page refuses the publish; values written into HTML unescaped warn (2026-11-26).
     'test/e2e-app-publish-generated-code.ts',
+    // The answers of the pitfall registry round: the action call path 404, the public-key install warning,
+    // three page-code hints and the test-mode re-registration note (2026-12-29).
+    'test/e2e-pitfall-round-answers.ts',
     // A game's content inside its page and the bare Phaser engine warn; a public manifest is read signed out (2026-12-08).
     'test/e2e-app-publish-game-content.ts',
     // An app's stable id: given at publish, kept by a version, gone with the app (2026-12-08).

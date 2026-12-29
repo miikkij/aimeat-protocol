@@ -12,6 +12,9 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-29 — ENFORCED names the seven entries of the pitfall registry round (four page-code warnings,
+ *     the cortex already-active answer, the action call path 404 and the manifest identity refusal); the
+ *     check modules are also looked up in services/extension, services/cortex and routes/extensions.
  *   2026-12-27 — ENFORCED names data-model-missing.
  *   2026-12-27 — The check modules are also looked up in services/internet-opening (intake-forms).
  *   2026-12-20 — The cdn-libs-blocked fixture loads a package the node does not serve.
@@ -68,6 +71,13 @@ const ENFORCED: Record<string, string> = {
   'key-in-page-source': 'generated-code-lint:secretFindings',
   'app-name-is-its-address': 'new-app-name:newAppNameRefusal',
   'html-built-from-values': 'generated-code-lint:htmlSinkFindings',
+  'webgl-renderer-throws-without-gpu': 'page-code-lint:webglRendererFindings',
+  'own-fixed-overlay-under-the-node-marks': 'page-code-lint:chromeReserveFindings',
+  'own-payment-check': 'page-code-lint:paymentLinkFindings',
+  'session-fetch-parsed': 'page-code-lint:sessionFetchFindings',
+  'cortex-register-reactivate': 'already-active:alreadyActiveAnswer',
+  'callext-path': 'action-call-path:actionCallPathRefusal',
+  'ext-manifest-strict': 'manifest:buildExtensionRecordFromManifest',
 };
 
 /** Entries that stay in the research list: no check covers what they say. */
@@ -75,7 +85,8 @@ const STAY_VISIBLE = ['handle-both-auth-paths', 'namespace-rule', 'auth-pill-ove
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const moduleFile = (m: string): string | undefined =>
-  ['services/app', 'services/app/internal', 'services/internet-opening', 'utils'].map(dir => join(ROOT, 'src', dir, `${m}.ts`)).find(existsSync);
+  ['services/app', 'services/app/internal', 'services/internet-opening', 'utils',
+    'services/extension', 'services/cortex', 'routes/extensions'].map(dir => join(ROOT, 'src', dir, `${m}.ts`)).find(existsSync);
 
 const lintConfig = { baseUrl: 'https://aimeat.io', port: 40050, appAssetProbe: false } as unknown as AimeatConfig;
 

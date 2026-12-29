@@ -5,6 +5,9 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — Install warns when a public action's script calls ctx.memory.set with no visibility
+ *     (public-memory-warning.ts: the key is public); the missing-identity refusal names the curated
+ *     appdev pitfall ext-manifest-strict and its address (pitfall registry round, G2 and G3).
  *   2026-12-27 — EXT_ADDRESS_PATTERN moved to extension-record/address-pattern.ts (folder boundaries).
  *   2026-12-25 — commercial.payMorsels above 0 is refused without asking the node's version, and its
  *     ceiling check, which no value could reach after that refusal, is gone.
@@ -103,6 +106,7 @@ import { PERSON_DECISION, actionDecisionRefusal } from '../extension-record/deci
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { TRIAL_MAX_CALLS, TRIAL_MAX_PER_DAY } from '../extension-access/trial.js';
+import { publicActionMemoryWarnings } from './public-memory-warning.js';
 import {
   AI_PROVIDER_DECLARATION_KEY, AI_OP_ACTION_PREFIX, EXTENSION_AI_OPS,
   type ExtensionAiOp, type ExtensionAiProviderDeclaration,
@@ -178,6 +182,9 @@ export function yamlErrorText(err: unknown): string {
 
 const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && Number.isFinite(v);
 const fail = (message: string): ExtBuildResult => ({ ok: false, status: 400, code: 'INVALID_MANIFEST', message });
+
+/** The curated appdev pitfall the identity refusal names, so the builder can open the whole shape. */
+const MANIFEST_PITFALL = 'ext-manifest-strict';
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
@@ -570,7 +577,8 @@ export function buildExtensionRecordFromManifest(
     return { ok: false, status: 400, code: 'INVALID_MANIFEST',
       message: 'metadata.name, metadata.version, metadata.description, and metadata.author are required'
         + `; missing: ${missing.join(', ')}`
-        + (atTop.length ? `. ${atTop.join(', ')} ${atTop.length > 1 ? 'are' : 'is'} at the top level of the manifest: move ${atTop.length > 1 ? 'them' : 'it'} under metadata:` : '') };
+        + (atTop.length ? `. ${atTop.join(', ')} ${atTop.length > 1 ? 'are' : 'is'} at the top level of the manifest: move ${atTop.length > 1 ? 'them' : 'it'} under metadata:` : '')
+        + `. The whole manifest shape: appdev pitfall ${MANIFEST_PITFALL} (GET /v1/appdev/pitfalls/${MANIFEST_PITFALL}) and the build spec (GET /v1/prompts/build-extension).` };
   }
   if (!EXT_NAME_PATTERN.test(metadata.name as string)) {
     return { ok: false, status: 400, code: 'INVALID_MANIFEST',
@@ -852,7 +860,7 @@ export function buildExtensionRecordFromManifest(
 
   // Non-blocking: the extension installs either way, the author just learns now instead of in
   // production. See SANDBOX_CAPABILITY_WARNINGS.
-  const warnings = scanSandboxCapabilityWarnings(scripts);
+  const warnings = [...scanSandboxCapabilityWarnings(scripts), ...publicActionMemoryWarnings(actions, scripts)];
   if (strippedConfigKeys.length) {
     warnings.push(
       `config: ignored ${strippedConfigKeys.join(', ')} — these keys belong to the node and cannot be `

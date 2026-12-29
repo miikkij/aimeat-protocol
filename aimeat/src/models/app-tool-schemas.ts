@@ -17,6 +17,8 @@
  *   const doc = AppToolsDocSchema.parse(rec.value);
  *   const pacing = toolTollMorsels(tool);   // tollMorsels + a deprecated price.morsels
  * @version-history
+ *   2026-12-29 — legacyToolPriceRefusal says the rule per tool (morsels N above 0 becomes tollMorsels N, 0
+ *     is removed) and that untouched tools are refused too; it no longer asks for priceMoney, which is optional.
  *   2026-12-27 — toolsOfRemovedApp (the mark is APP_REMOVED_TAG in utils/memory-tags.ts): the manifest of an app that was removed with its package.
  *   2026-12-26 — isToolForSale: a money price or a place on the EXCHANGE.
  *   2026-12-26 — A tool may carry `fromModel`: the app's data model states it, so the app's next publish replaces it.
@@ -309,12 +311,18 @@ export function normalizeToolPacing<T extends { tollMorsels?: number; price?: { 
  */
 export function legacyToolPriceRefusal(doc: { tools?: Array<{ name?: string; price?: { morsels?: number } | null }> }):
   { status: 400; code: 'MORSEL_PRICE_REMOVED'; message: string } | null {
-  const named = (doc.tools ?? []).filter(t => t.price && typeof t.price.morsels === 'number').map(t => t.name ?? '?');
+  const named = (doc.tools ?? []).filter(t => t.price && typeof t.price.morsels === 'number')
+    .map(t => {
+      const n = t.price!.morsels as number;
+      return `${t.name ?? '?'} (${n > 0 ? `price.morsels ${n} becomes tollMorsels ${n}` : 'price.morsels 0: remove price'})`;
+    });
   if (!named.length) return null;
   return {
     status: 400, code: 'MORSEL_PRICE_REMOVED',
     message: `price.morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: a morsel is pacing, not a price. `
-      + `Set tollMorsels (the pacing amount per use) and priceMoney on: ${named.join(', ')}.`,
+      + 'The manifest is refused while any tool in it sends price.morsels, also a tool this write did not change, so change every one '
+      + 'of them in the same write: price.morsels N above 0 becomes tollMorsels N (the pacing amount per use), and price.morsels 0 is '
+      + `removed with its price. The tools: ${named.join(', ')}.`,
   };
 }
 

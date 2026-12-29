@@ -72,6 +72,8 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   2026-12-29 -- The printed report says a catalogue model ref still answers from the stand-in at cost 0,
+ *     and that the bare model id is what reaches an added openai-compatible provider.
  *   2026-12-29 -- A sandbox asks for new versions and reports nothing.
  *   v1.18.1 -- 2026-12-26 -- The start has no time limit: the wait ends when the node answers or its process ends.
  *   v1.18.0 -- 2026-12-23 -- The operator's country, hosting and supervisory authority are set (invented
@@ -736,7 +738,13 @@ function report(s: SandboxState): void {
     if (s.agent) console.log(`  mcp           ${s.baseUrl}/v1/mcp   with the ${s.agent.name} token above`);
     if (s.mailbox) console.log(`  mailbox       ${s.owners[0]?.name}'s connection ${s.mailbox} to the test mailbox (19 messages, 2 PDFs) on :${s.mailPort}`);
     // A real model needs a provider of another type: every openrouter-type provider goes to the stand-in.
-    if (s.mailPort) console.log(`  ai            every openrouter-type provider answers from the local stand-in on :${s.mailPort}; for a real model add an openai-compatible provider`);
+    // A catalogue ref (openrouter:<id>) names node-openrouter, the stand-in, even with that provider
+    // added; the bare model id is what routes through the added provider.
+    if (s.mailPort) {
+      console.log(`  ai            every openrouter-type provider answers from the local stand-in on :${s.mailPort}; for a real model add an openai-compatible provider`);
+      console.log('                and call it with the BARE model id (qwen/qwen3.7-flash): a catalogue ref (openrouter:qwen/qwen3.7-flash, as AIMEAT.ai.models()\n'
+        + '                and the kit form give it) still answers from the stand-in, at cost 0. Read route.answeredBy beside every result.');
+    }
     console.log(`  data          ${s.dbPath}`);
     console.log(`  log           ${LOG_FILE}`);
     console.log(`  credentials   ${STATE_FILE}  (gitignored; tokens refresh on every \`pnpm sandbox\`)`);

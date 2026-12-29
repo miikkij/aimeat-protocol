@@ -2,6 +2,7 @@
 // Run: cd aimeat && pnpm exec tsx test/cortex-e2e.ts
 // Requires the AIMEAT server to be running on the configured port (default: 40251)
 // @version-history
+//   2026-12-29 — The redundant activate also answers code_loaded: false, the PUT that ships new code and its pitfall.
 //   2026-12-25 — Another owner's export, activate, deactivate and delete of a private extension answer 404
 //     NOT_FOUND, as the read does.
 //   2026-12-25 — Rule 2b: each install and the re-install are read back.
@@ -309,6 +310,9 @@ await test('Activate already-active is idempotent', async () => {
   assert(body.ok === true, 'ok');
   assert(body.data.status === 'active', `status: ${body.data.status}`);
   assert(body.data.message === 'Extension is already active', `message: ${body.data.message}`);
+  // It also says that no new code was loaded and how new code is shipped (cortex-register-reactivate).
+  assert(body.data.code_loaded === false && String(body.data.next).includes(`PUT /v1/cortex/${RECIPE_ENC}`)
+    && body.data.pitfall === 'cortex-register-reactivate', `already-active answer: ${JSON.stringify(body.data)}`);
   const seedAfter = await seedState();
   assert(seedAfter.version === seedBefore.version && seedAfter.updated === seedBefore.updated,
     `the redundant activate rewrote the seed record: ${JSON.stringify(seedBefore)} → ${JSON.stringify(seedAfter)}`);
