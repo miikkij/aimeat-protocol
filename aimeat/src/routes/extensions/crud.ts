@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — PATCH of an action script and PUT move a question about the email grant that still
+ *     waits to the new code (services/extension/email-policy-ask.ts emailGrantAfterWrite).
  *   2026-12-29 — PUT over an extension that held the operator's email grant asks the operators also when
  *     the new manifest does not name emailPolicy, and an operator's own PUT that removes the grant
  *     answers a warning (services/extension/email-policy-ask.ts emailGrantAfterWrite).
@@ -106,9 +108,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import { callerOf } from '../../middleware/caller.js';
 import { requesterOf } from '../../services/publish-requests/ask.js';
-import {
-  askOperatorsForEmailPolicy, emailGrantAfterWrite, grantsUnrestrictedEmail, EMAIL_POLICY_KEY,
-} from '../../services/extension/email-policy-ask.js';
+import { emailGrantAfterWrite, grantsUnrestrictedEmail, EMAIL_POLICY_KEY } from '../../services/extension/email-policy-ask.js';
 import { requireAuth, requireScope, requireAnyScope, optionalAuth } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -681,8 +681,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // and the operators are asked to confirm it (secaudit2026oct22; Jouni, 2026-10-25). Meanwhile
       // the extension emails under the normal recipient rules.
       const keptConfig = { ...withoutFirstUseKeep(ext.config ?? {}) };
-      const holdsGrant = !(await isOperatorCaller(storage, req.auth)) && grantsUnrestrictedEmail(keptConfig);
-      if (holdsGrant) delete keptConfig[EMAIL_POLICY_KEY];
+      const isOperator = await isOperatorCaller(storage, req.auth);
+      if (!isOperator && grantsUnrestrictedEmail(keptConfig)) delete keptConfig[EMAIL_POLICY_KEY];
       // The script is new code, so the record names who wrote it, as writeExtensionRecord and the ZIP
       // upload do on every code write: the unattended secret first use and file reach read it
       // (secaudit2026oct22). The same value the install routes stamp.
@@ -704,9 +704,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       }
 
       logger.info(`Action script updated: ${name}/${actionId}`, { by: req.auth!.sub, sizeKb: sizeKb.toFixed(1), version });
-      const held = holdsGrant && updated
-        ? await askOperatorsForEmailPolicy({ storage, config }, updated, requesterOf({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app), 'code-changed')
-        : null;
+      // The grant held back above, or a question that still waits: the operators are asked about this code.
+      const held = updated ? (await emailGrantOf(req, { manifestYaml: null, isOperator, written: updated, before: ext })).answer : {};
 
       res.json(success(config.nodeId, {
         action: {
@@ -715,8 +714,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         },
         version,
         previous_version: ext.version,
-        ...(held && 'approval_request' in held ? { approval_request: held.approval_request } : {}),
-        ...(held && 'warnings' in held ? { warnings: held.warnings } : {}),
+        ...(held.approval_request ? { approval_request: held.approval_request } : {}),
+        ...(held.approval_warnings ? { warnings: held.approval_warnings } : {}),
       }));
       emitChange('extensions');
     } catch (err) {

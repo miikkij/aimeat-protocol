@@ -78902,7 +78902,10 @@ paths:
         held it before the update and the manifest names no other emailPolicy, a caller that is not
         an operator caller gets `approval_request` (awaiting_operator): the operators were asked about
         the new code, and until one allows it the extension emails only the addresses the normal rules
-        allow. `approval_warnings` says why when they could not be asked. An operator caller whose own
+        allow. While that question waits, a later update or script change moves it to the newest code,
+        whoever of the account makes it, and answers the same `approval_request`; a question the
+        operators declined is not asked again until a manifest asks for the grant.
+        `approval_warnings` says why when they could not be asked. An operator caller whose own
         update removed the grant is asked nothing; `warnings` says it was removed and how to set it
         again. POST /v1/extensions, aimeat_extension_install and the ZIP upload answer the same.
       tags: [Extensions]

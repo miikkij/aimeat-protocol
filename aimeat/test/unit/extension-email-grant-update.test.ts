@@ -27,7 +27,7 @@ import { registerExtensionsTools } from '../../src/mcp/extensions.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { actionCodeDigest, emailGrantAfterWrite } from '../../src/services/extension/email-policy-ask.js';
 import { applyExtensionEmailPolicy } from '../../src/services/publish-decisions/internal/apply-extension-email-policy.js';
-import type { PublishRequest } from '../../src/services/publish-requests/store.js';
+import { listPublishRequests, type PublishRequest } from '../../src/services/publish-requests/store.js';
 
 const NODE = 'ext-email-grant-node';
 const AGENT = `claude#alice@${NODE}`;
@@ -136,6 +136,31 @@ describe('emailGrantAfterWrite', () => {
     // Another extension: one question stands per asker and extension.
     const wanted = await ask({ before: null, policy: 'unrestricted', name: 'alice-digest' });
     expect((wanted.answer.approval_request as { why: string }).why).not.toMatch(/changed/);
+  });
+
+  it('moves every waiting question about the extension to the new code, under its own asker, and none for a declining manifest', async () => {
+    const name = 'alice-weekly';
+    const alice = { principal: `alice@${NODE}`, kind: 'person' as const, sub: 'alice' };
+    const targets = async () => (await listPublishRequests(storage, `alice@${NODE}`))
+      .filter(r => r.target.extension === name).map(r => [r.requested_by.principal, r.target.version]).sort();
+    const first = (await ask({ before: 'unrestricted', name })).answer.approval_request as { request_id: string };
+    const later = { ...ext(undefined, name), version: '2.0.1' } as ExtensionRecord;
+    const write = (written: ExtensionRecord, policy?: string) => emailGrantAfterWrite({ storage, config },
+      { written, before: ext(undefined, name), manifestYaml: manifest('2.0.1', policy), isOperator: false, requester: alice });
+
+    expect(await write(later, 'restricted')).toEqual(nothing);
+    expect(await targets()).toEqual([[AGENT, '2.0.0']]);
+
+    // Another principal, silent manifest: the agent's question moves, and no second one is filed.
+    const moved = (await write(later)).answer.approval_request as { request_id: string; why: string };
+    expect(moved.request_id).toBe(first.request_id);
+    expect(moved.why).toMatch(/code of alice-weekly changed/);
+    expect(await targets()).toEqual([[AGENT, '2.0.1']]);
+
+    // Another principal that asks for the grant itself hears the answer to a question of its own; both name the newest code.
+    const own = (await write({ ...later, version: '2.0.2' }, 'unrestricted')).answer.approval_request as { request_id: string };
+    expect(own.request_id).not.toBe(first.request_id);
+    expect(await targets()).toEqual([[`alice@${NODE}`, '2.0.2'], [AGENT, '2.0.2']]);
   });
 
   it('answers approval_warnings when the question cannot be filed, and does not throw', async () => {

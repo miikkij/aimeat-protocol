@@ -30,6 +30,9 @@
  *   const asked = await askOperatorsForEmailPolicy({ storage, config }, ext, requesterOf(ctx, caller), 'asked');
  *   const grant = await emailGrantAfterWrite(ctx, { written, before, manifestYaml, isOperator, requester });
  * @version-history
+ *   2026-12-29 — A question that still waits moves to every later version of the code, whoever of the
+ *     account writes it, so an approval lands on the code that runs; the script PATCH asks
+ *     emailGrantAfterWrite too.
  *   2026-12-29 — emailGrantAfterWrite: PUT, POST, aimeat_extension_install and the ZIP upload ask one
  *     function, which also asks when the update removed the grant and the manifest does not name it, and
  *     warns an operator whose update removed it (appdev pitfall ext/extension-update-drops-email-policy).
@@ -39,13 +42,20 @@
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
 import type { ExtensionRecord } from '../../storage/interface.js';
-import { fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
-import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
+import { accountGhii, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
+import {
+  effectiveState, listPublishRequests, sameRequester,
+  type PublishRequest, type PublishRequester, type PublishStoreCtx,
+} from '../publish-requests/store.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
 
 export const EMAIL_POLICY_KEY = 'emailPolicy';
 export const UNRESTRICTED_EMAIL = 'unrestricted';
+/** The request kind of the operators' question. */
+const EMAIL_POLICY_KIND = 'extension-email-policy';
+/** The locale key of a question about code that changed (the other words are `approval_email_policy`). */
+const CODE_CHANGED_WORDS = 'approval_email_policy_code';
 
 /** Does this config hold the operator's grant? Only 'unrestricted' lifts the recipient check. */
 export function grantsUnrestrictedEmail(config: Record<string, unknown> | undefined): boolean {
@@ -97,7 +107,7 @@ export async function askOperatorsForEmailPolicy(
       + 'Until then the extension emails only the addresses the normal rules allow.';
   try {
     const filed = await fileAsk(ctx, ext.installedBy, requester, {
-      kind: 'extension-email-policy',
+      kind: EMAIL_POLICY_KIND,
       // `digest` and `version` bind the code; they are left out of the fingerprint, so a second ask
       // about the same extension moves the standing question to the newest code (store.ts).
       target: { extension: ext.name, installer: ext.installedBy, version: ext.version, digest: actionCodeDigest(ext.actions) },
@@ -110,7 +120,7 @@ export async function askOperatorsForEmailPolicy(
         why,
         // The answered notice says where an operator changes it later: the extensions page of administration.
         change: { link: '/v1/admin?tab=extensions', key: 'approval_change.extensions' },
-        i18n: { key: reason === 'code-changed' ? 'approval_email_policy_code' : 'approval_email_policy', vars: { extension: ext.name, account: ext.installedBy } },
+        i18n: { key: reason === 'code-changed' ? CODE_CHANGED_WORDS : 'approval_email_policy', vars: { extension: ext.name, account: ext.installedBy } },
       },
     });
     if (filed.ok) return { approval_request: publishRequestedBody(ctx, filed) };
@@ -131,13 +141,17 @@ export interface EmailGrantAnswer {
 }
 
 /**
- * Asked by every path that installs or updates an extension from a manifest, after the write: PUT and
- * POST /v1/extensions, aimeat_extension_install and the ZIP upload. New code never carries the grant
+ * Asked by every path that writes an extension's code, after the write: PUT and POST /v1/extensions,
+ * aimeat_extension_install, the ZIP upload and the PATCH of one script. New code never carries the grant
  * over (config-write.ts newCode), so when the record written does not hold it and either the manifest
  * asks for it or the record before the write (`before`) held it:
  *   - a caller that is not an operator caller: the operators are asked, about the code just stored;
  *   - an operator caller whose update removed the grant: a warning that says so and how to set it
  *     again, since an operator needs nobody's approval.
+ * A question about this extension that still waits moves to the code just stored, also when another
+ * principal of the account asked it or the manifest is silent: an approval binds a version and its
+ * scripts, so one left on the earlier code would end outdated. A question the operators answered is not
+ * asked again by a silent manifest. The script route (PATCH) asks this too, with no manifest.
  * A manifest that names a narrower emailPolicy declines the grant itself, so nothing is asked or said.
  */
 export async function emailGrantAfterWrite(
@@ -159,7 +173,40 @@ export async function emailGrantAfterWrite(
         + `with name "${written.name}" and config { "${EMAIL_POLICY_KEY}": "${UNRESTRICTED_EMAIL}" }, or send the same config to PATCH /v1/extensions/${encodeURIComponent(written.name)}/config.`],
     };
   }
-  if (!asks && !removed) return nothing;
-  const asked = await askOperatorsForEmailPolicy(ctx, written, write.requester, removed ? 'code-changed' : 'asked');
+  // The manifest declines the grant itself.
+  if (!asks && named !== undefined) return nothing;
+  const standing = await standingEmailQuestions(ctx, written);
+  const own = standing.find(q => sameRequester(q.requested_by, write.requester));
+  let mine: EmailPolicyAsk | null = null;
+  if (asks || removed || own) {
+    mine = await askOperatorsForEmailPolicy(ctx, written, write.requester, removed ? 'code-changed' : own ? reasonOf(own) : 'asked');
+  }
+  // Another principal's question about this extension moves to the new code under its own asker, who hears the answer.
+  let theirs: EmailPolicyAsk | null = null;
+  for (const q of standing) {
+    if (q === own) continue;
+    const moved = await askOperatorsForEmailPolicy(ctx, written, q.requested_by, reasonOf(q));
+    theirs ??= moved;
+  }
+  const asked = mine ?? theirs;
+  if (!asked) return nothing;
   return { answer: 'approval_request' in asked ? { approval_request: asked.approval_request } : { approval_warnings: asked.warnings }, warnings: [] };
+}
+
+/** The questions about this extension's grant that still wait for the operators, whoever of the account asked. */
+async function standingEmailQuestions(ctx: PublishStoreCtx, ext: ExtensionRecord): Promise<PublishRequest[]> {
+  try {
+    const all = await listPublishRequests(ctx.storage, accountGhii(ext.installedBy, ctx.config.nodeId));
+    return all.filter(r => r.kind === EMAIL_POLICY_KIND && effectiveState(r) === 'awaiting_owner'
+      && r.target.extension === ext.name && r.target.installer === ext.installedBy);
+  } catch (err) {
+    // The code is stored already; the update answers without the waiting question.
+    logger.warn('emailPolicy ask: the waiting questions could not be read', { extension: ext.name, error: String(err) });
+    return [];
+  }
+}
+
+/** Why a waiting question was asked, kept when it moves to newer code. */
+function reasonOf(question: PublishRequest): 'asked' | 'code-changed' {
+  return question.approval?.i18n.key === CODE_CHANGED_WORDS ? 'code-changed' : 'asked';
 }

@@ -96,8 +96,8 @@ const grant = async (name: string) => {
   assert(r.status === 200 && await policyOf(name) === 'unrestricted', `grant ${name} ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
 };
 /** The question lies in bob's account; an operator names the account it answers for. */
-const decide = (id: string, token: string) =>
-  json(`/v1/publish-requests/${id}/decision`, { method: 'POST', headers: auth(token), body: JSON.stringify({ decision: 'approve', account: bob.name }) });
+const decide = (id: string, token: string, decision = 'approve') =>
+  json(`/v1/publish-requests/${id}/decision`, { method: 'POST', headers: auth(token), body: JSON.stringify({ decision, account: bob.name }) });
 const requestOf = async (id: string, token: string) => {
   const r = await json(`/v1/publish-requests/${id}`, { headers: auth(token) });
   assert(r.status === 200, `request ${id} ${r.status}: ${JSON.stringify(r.body?.error)}`);
@@ -190,6 +190,63 @@ for (const p of paths) {
     assert(await policyOf(theirs) === undefined, 'the operator\'s new code kept the grant its manifest does not name');
   });
 }
+
+/** A script change alone (PATCH), which makes the node pick the next version. */
+const patchAs = (token: string) => async (name: string, mark: string) => {
+  const r = await json(`/v1/extensions/${name}/actions/ping`, { method: 'PATCH', headers: auth(token), body: JSON.stringify({ scriptContent: `${SCRIPT}\n// ${mark}` }) });
+  assert(r.status === 200, `patch ${r.status}: ${JSON.stringify(r.body?.error)}`);
+  return r.body.data;
+};
+
+for (const p of paths) {
+  const twice = `mail-twice-${p.path.toLowerCase()}-${stamp}`;
+
+  await test(`${p.path}: a second update before the operators answer moves the question to it, and one approval covers the code that runs`, async () => {
+    await install(bob.token, twice);
+    await grant(twice);
+    const first = await p.asBob()(twice, '1.1.0');
+    const id = first.approval_request?.request_id;
+    assert(typeof id === 'string', `the first update did not ask: ${JSON.stringify(first.raw)}`);
+    const second = await p.asBob()(twice, '1.1.1');
+    assert(second.status === 200 && second.approval_request?.request_id === id && second.approval_request.already_waiting === true,
+      `the second update does not name the waiting question: ${JSON.stringify(second.raw)}`);
+    assert((await requestOf(id, bob.token)).target.version === '1.1.1', 'the question still names the earlier code');
+
+    const yes = await decide(id, operator.token);
+    assert(yes.status === 200, `approve ${yes.status}: ${JSON.stringify(yes.body?.error)}`);
+    const live = (await json(`/v1/extensions/${twice}`, { headers: auth(bob.token) })).body.data.extension;
+    assert(live.version === '1.1.1' && await policyOf(twice) === 'unrestricted', `the code that runs (${live.version}) does not hold the grant`);
+  });
+
+  await test(`${p.path}: after the operators decline, an update with a silent manifest asks nothing`, async () => {
+    const asked = await p.asBob()(twice, '1.2.0');
+    const id = asked.approval_request?.request_id;
+    assert(typeof id === 'string', `not asked: ${JSON.stringify(asked.raw)}`);
+    const no = await decide(id, operator.token, 'decline');
+    assert(no.status === 200, `decline ${no.status}: ${JSON.stringify(no.body?.error)}`);
+    const next = await p.asBob()(twice, '1.2.1');
+    assert(next.status === 200, `update ${next.status}: ${JSON.stringify(next.raw)}`);
+    noWordAboutTheGrant(next);
+    assert((await requestOf(id, bob.token)).state === 'declined' && await policyOf(twice) === undefined, 'the decline did not stand');
+  });
+}
+
+await test('a second writer of the same account moves the first writer\'s question: the agent by ZIP, then bob by PUT and by a script change', async () => {
+  const name = `mail-two-writers-${stamp}`;
+  await install(bob.token, name);
+  await grant(name);
+  const id = (await mcpZipAs(bobMcp)(name, '1.1.0')).approval_request?.request_id;
+  assert(typeof id === 'string', 'the agent\'s update did not ask');
+  const second = await putAs(bob.token)(name, '1.1.1');
+  assert(second.approval_request?.request_id === id, `bob's update names another question or none: ${JSON.stringify(second.raw)}`);
+  const patched = await patchAs(bob.token)(name, 'patched');
+  assert(patched.approval_request?.request_id === id, `the script change left the question behind: ${JSON.stringify(patched)}`);
+
+  const request = await requestOf(id, bob.token);
+  assert(request.target.version === patched.version && request.requested_by.principal === bobAgent.gaii, `the question: ${JSON.stringify(request)}`);
+  const yes = await decide(id, operator.token);
+  assert(yes.status === 200 && await policyOf(name) === 'unrestricted', `approve ${yes.status}: ${JSON.stringify(yes.body?.error)}`);
+});
 
 await test('ZIP through the MCP upload mode: the question names the agent, the approval gives the grant back, and the agent is told', async () => {
   const name = `mail-agent-${stamp}`;
