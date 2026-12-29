@@ -29,6 +29,7 @@
  * @usage
  *   import { WORKSTATION_SKILL_ENTRY } from './builtin-skills.workstation.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.5 — 2026-11-28 — "When you have finished a change" names the builder's own browser: the
  *     node's playtest is gone (Jouni, 2026-11-28).
  *   v1.0.4 — 2026-11-27 — "When you have finished a change" names the node's own browser first: the
@@ -58,6 +59,7 @@ description: Keep a large AIMEAT app fast to work on from your own machine — s
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Working a big app from your own machine

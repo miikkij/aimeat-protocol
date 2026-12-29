@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-26 -- A feature turned off is off at once, and on at the next start (security review portion U8).
  *   2026-12-25 -- manage-my-agents: steering another agent's task, its directives, its capability test and
  *     the permissions its work may start with (security review, items E1.2 to E1.5).
@@ -162,6 +163,7 @@ description: Operator runbook for inspecting and managing an AIMEAT node — ans
 license: MIT
 metadata:
   audience: operator
+  mcp_list: "false"
 ---
 
 # AIMEAT node operations

@@ -6,6 +6,7 @@
  *   built from the registry, it lists entry points only, and it is one line per skill.
  * @usage cd aimeat && pnpm exec vitest run test/unit/skills-by-situation.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-30 — The Classic app builder is retired and not offered; a skill off the MCP list is.
  *   v1.2.0 — 2026-12-23 — The mocked registry answers by scope, as the real one does: the section now
  *     lists the person's own skills too (their test: discovery-by-purpose.test.ts).
  *   v1.1.0 — 2026-11-08 — An entry point named after another skill is listed (metadata.entry_point),
@@ -50,7 +51,7 @@ describe('skillsBySituation', () => {
         const { APP_BUILDER_ATELIER_SKILL_ENTRY } = await import('../../src/data/builtin-skills.app-builder-atelier.js');
         const asSummary = (md: string) => {
             const fm = parseSkillMd(md).frontmatter;
-            return { name: fm.name, description: fm.description, metadata: fm.metadata, scope: 'node' };
+            return { name: fm.name, description: fm.description, metadata: fm.metadata, supersededBy: fm.metadata?.superseded_by, scope: 'node' };
         };
         const { listSkills } = await import('../../src/services/skills.js');
         (listSkills as any).mockResolvedValueOnce([
@@ -58,9 +59,16 @@ describe('skillsBySituation', () => {
         ]);
         const md = await skillsBySituation({} as any, {} as any, 'alice');
         expect(md).toContain('- `aimeat-app-builder-atelier`: ');
-        // The Classic line is all an agent reads of that skill here, so it names the Atelier one.
-        const classicLine = md.split('\n').find(l => l.startsWith('- `aimeat-app-builder`: '));
-        expect(classicLine).toContain('aimeat-app-builder-atelier');
+        // The Classic one names its successor, so it is no choice offered here.
+        expect(md).not.toContain('- `aimeat-app-builder`: ');
+    });
+
+    it('names a skill that asks to stay off the MCP list', async () => {
+        const { listSkills } = await import('../../src/services/skills.js');
+        (listSkills as any).mockResolvedValueOnce([
+            { name: 'quiet-guide', description: 'Use when the handbook leads here.', scope: 'node', metadata: { mcp_list: 'false' } },
+        ]);
+        expect(await skillsBySituation({} as any, {} as any, null)).toContain('- `quiet-guide`: ');
     });
 
     it('says nothing on a node with no skill to offer', async () => {

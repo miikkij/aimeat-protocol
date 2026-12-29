@@ -11,6 +11,7 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.7.3 -- 2026-12-23 -- What a for_each, a while condition and `fresh` ask of the saver (security review portion 39).
  *   v1.7.2 -- 2026-12-12 -- A pipeline the team shares: function steps (one named member, `input` only, a function bound to the workflow) and sub-workflow steps; a function step waits for its doer's consent like an ai step.
  *   v1.7.1 -- 2026-12-12 -- A function step calls a model too: it counts under maxCostUsd like an ai step (AI functions phase 2).
@@ -39,6 +40,7 @@ description: Operator runbook for setting up a recurring content pipeline on an 
 license: MIT
 metadata:
   audience: operator
+  mcp_list: "false"
 ---
 
 # Set up a content pipeline

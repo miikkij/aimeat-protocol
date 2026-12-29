@@ -21,7 +21,10 @@
  *   entryPointSkills): the entry points of the node library, of the owner's own registry and of
  *   their workspaces' skills; 98 skills there, 41 000 characters. Before them come the skills the
  *   owner linked to this agent, because a link is the person's own choice of what the agent uses,
- *   and a linked skill bound to an app is listed too. Every other skill the caller may read is still
+ *   and a linked skill bound to an app is listed too. An entry point whose frontmatter says
+ *   `metadata.mcp_list: "false"` is left out (offMcpList), unless it is linked: on 2026-12-29 the same
+ *   account's list held 114, so the client showed 100 and the last 14 of the node library were never
+ *   seen, while more than half of the list had no load in three months. Every other skill the caller may read is still
  *   served by `skills/get` and `resources/read` at its address, which the spec allows ("listed or
  *   not"), and by `aimeat_skill_get`.
  *
@@ -32,6 +35,8 @@
  *   const skills = await listedSkills(storage, config, accessor, { agentName, canList });
  *   const { ref, path } = parseSkillUri('skill://node/aimeat-writing/SKILL.md')!;
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A skill with `metadata.mcp_list: "false"` is listed only when it is linked
+ *     (wish-skillikirjasto-j-rjestykseen-poistot-sidonnat-clauden-lista-).
  *   v1.0.1 — 2026-12-26 — listedSkills leaves out a link whose account name a later account holds now
  *     (security review portion 70, F-2cf1c28a29).
  *   v1.0.0 — 2026-11-29 — Initial (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
@@ -39,7 +44,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listSkillLibrary, resolveSkillRef, SkillAccessError } from '../skills.js';
-import { entryPointSkills } from './skills-by-situation.js';
+import { entryPointSkills, offMcpList } from './skills-by-situation.js';
 import { parseSkillRef, formatSkillRef, type SkillRef } from './refs.js';
 import type { SkillAccessor, SkillSummary } from './types.js';
 import { getAgentSkillLinks } from './agent-links.js';
@@ -175,12 +180,8 @@ export async function listedSkills(
         }
     }
 
-    const ordered = [
-        ...linked,
-        ...entryPointSkills(library.user, config),
-        ...entryPointSkills(library.workspace, config),
-        ...entryPointSkills(library.node, config),
-    ];
+    const listed = (scope: readonly SkillSummary[]) => entryPointSkills(scope, config).filter(s => !offMcpList(s.metadata));
+    const ordered = [...linked, ...listed(library.user), ...listed(library.workspace), ...listed(library.node)];
     const seen = new Set<string>();
     return ordered.filter(s => {
         const ref = unpinned(s.ref);

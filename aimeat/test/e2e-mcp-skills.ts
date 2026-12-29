@@ -11,13 +11,15 @@
  *   entry points; a skill the owner linked to the agent comes first; skills/get answers the same
  *   entry; a republish changes the digest at once (the entry cache is keyed by version); at the size
  *   of production (more than 100 listed skills) the listing comes in pages of 100 with a cursor, and
- *   the pages together hold every skill once.
+ *   the pages together hold every skill once; a skill with `mcp_list: "false"` is served and not
+ *   listed until it is linked; the usage report `skill` counts the loads of each surface.
  *   FAILURE MODES: another owner's agent finds alice's private skill neither in its listing nor at
  *   its address (skills/get -32602, resources/read refused); an agent without memory:read lists
  *   nothing but still reads a node skill at its address, as GET /v1/skills and /v1/skills/:name
  *   decide; a malformed address is refused; a 2025-era session is not offered the extension.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-skills
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-mcp-skills
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The mark that keeps a skill off the list, and the usage report `skill`.
  *   v1.0.0 — 2026-11-29 — Initial (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  */
 import { createHash } from 'node:crypto';
@@ -78,8 +80,8 @@ async function listAll(token: string): Promise<{ skills: any[]; pages: Answer[] 
     throw new Error('skills/list did not end in 20 pages');
 }
 
-async function publish(ownerToken: string, name: string, description: string, files: Record<string, string> = {}): Promise<void> {
-    const md = `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nSteps for the e2e-mcp-skills suite.\n`;
+async function publish(ownerToken: string, name: string, description: string, files: Record<string, string> = {}, frontmatter = ''): Promise<void> {
+    const md = `---\nname: ${name}\ndescription: ${description}\n${frontmatter}---\n\n# ${name}\n\nSteps for the e2e-mcp-skills suite.\n`;
     for (let attempt = 0; ; attempt++) {
         const res = await fetch(`${BASE}/v1/skills`, {
             method: 'POST',
@@ -99,6 +101,7 @@ const ALPHA = `e2e${run}alpha`;
 const BETA = `e2e${run}beta`;
 const GUIDE = '# Guide\n\nThe first version of the guide.\n';
 let alice = { name: '', token: '' };
+let bob = { name: '', token: '' };
 let agent: McpAgent;
 let bobAgent: McpAgent;
 let noReadAgent: McpAgent;
@@ -108,7 +111,7 @@ let nodeUri = '';
 
 await test('Setup: alice publishes two private skills and links one to her agent; bob has an agent', async () => {
     alice = await registerOwner(BASE, `mcpsk${run}a`);
-    const bob = await registerOwner(BASE, `mcpsk${run}b`);
+    bob = await registerOwner(BASE, `mcpsk${run}b`);
     agent = await makeAgent(BASE, alice, ['memory:read', 'memory:write']);
     noReadAgent = await makeAgent(BASE, alice, ['memory:write']);
     bobAgent = await makeAgent(BASE, bob, ['memory:read', 'memory:write']);
@@ -189,6 +192,62 @@ await test('FAILURE: without memory:read the listing is empty, and a node skill 
     assert(Array.isArray(r.body?.result?.skills) && r.body.result.skills.length === 0, `listing: ${JSON.stringify(r.body).slice(0, 300)}`);
     const g = await modern(noReadAgent.token, 'skills/get', { uri: nodeUri });
     assert(g.body?.result?.skill?.uri === nodeUri, `node skill: ${JSON.stringify(g.body).slice(0, 300)}`);
+});
+
+await test('a skill that asks to stay off the list is not listed, is served, and is listed once linked', async () => {
+    const quiet = `e2e${run}quiet`;
+    await publish(alice.token, quiet, 'Use when the e2e suite asks for quiet.', {}, 'metadata:\n  mcp_list: "false"\n');
+    const uri = `skill://user/${alice.name}/${quiet}/SKILL.md`;
+    const listed = async () => (await listAll(agent.token)).skills.map((s: any) => s.uri);
+    const before = await listed();
+    assert(before.includes(alphaUri) && !before.includes(uri), 'the quiet skill is on the list');
+    assert(!before.includes('skill://node/aimeat-decide/SKILL.md'), 'a node skill with the mark is on the list');
+    const read = await modern(agent.token, 'resources/read', { uri });
+    assert(read.body?.result?.contents?.[0]?.text?.includes(`name: ${quiet}`), `served: ${JSON.stringify(read.body).slice(0, 200)}`);
+    const link = await fetch(`${BASE}/v1/agents/${agent.name}/skills`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${alice.token}` },
+        body: JSON.stringify({ ref: `user:${alice.name}/${quiet}` }),
+    });
+    assert(link.status === 200, `link quiet: ${link.status}`);
+    assert((await listed()).includes(uri), 'a linked skill is not on the list');
+});
+
+await test('the usage report names each skill the agents loaded, on every surface, and no list, file or page', async () => {
+    const counted = `e2e${run}counted`;
+    const onPage = `e2e${run}page`;
+    await publish(alice.token, counted, 'Use when the e2e suite counts loads.', { 'references/guide.md': GUIDE });
+    await publish(alice.token, onPage, 'Use when the e2e suite opens a page.');
+    const uri = `skill://user/${alice.name}/${counted}/SKILL.md`;
+    // No load: the listing, one entry, a reference file, a manifest, a person's own session.
+    await modern(agent.token, 'skills/list');
+    await modern(agent.token, 'skills/get', { uri });
+    const file = await modern(agent.token, 'resources/read', { uri: uri.replace('SKILL.md', 'references/guide.md') });
+    assert(file.body?.result?.contents?.[0]?.text === GUIDE, 'the reference file is read');
+    const rest = (token: string, name: string, q: string) => fetch(`${BASE}/v1/skills/${name}?scope=user&owner=${alice.name}${q}`, { headers: { Authorization: `Bearer ${token}` } });
+    assert((await rest(agent.token, counted, '&manifest_only=true')).status === 200, 'the manifest is read');
+    assert((await rest(alice.token, onPage, '')).status === 200, 'the owner reads the skill');
+    // Three loads: at the address, with the tool, and over REST, which the connector's tool calls.
+    assert((await modern(agent.token, 'resources/read', { uri })).body?.result, 'the skill is read at its address');
+    const session = await openSession(BASE, agent.token, 'e2e-mcp-skills-usage');
+    const got = await mcpRpc(session, 'tools/call', { name: 'aimeat_skill_get', arguments: { ref: `user:${alice.name}/${counted}` } });
+    assert(got?.result && !got.result.isError, `aimeat_skill_get: ${JSON.stringify(got).slice(0, 200)}`);
+    assert((await rest(agent.token, counted, '')).status === 200, 'the skill is read over REST');
+
+    const report = async (token: string): Promise<any[]> => {
+        const res = await fetch(`${BASE}/v1/usage/summary?report=skill&series=false`, { headers: { Authorization: `Bearer ${token}` } });
+        const body: any = await res.json();
+        assert(res.status === 200, `report: ${res.status} ${JSON.stringify(body).slice(0, 200)}`);
+        return body.data.groups;
+    };
+    const of = (rows: any[], name: string) => rows.find(r => JSON.stringify(r).includes(`skill:${alice.name}/${name}"`));
+    const rows = await report(alice.token);
+    const row = of(rows, counted);
+    assert(row?.calls === 3, `loads of the counted skill: ${JSON.stringify(row)}`);
+    assert(row.last_bucket === new Date().toISOString().slice(0, 10), `last_bucket ${row.last_bucket}`);
+    assert(!of(rows, onPage), 'a skill the person opened is counted');
+    assert(!JSON.stringify(rows).includes('aimeat_skill_get'), 'a tool is in the skill report');
+    assert(!JSON.stringify(await report(bob.token)).includes(alice.name), 'bob\'s report names alice\'s skill');
 });
 
 await test('FAILURE: a malformed or traversing address is refused', async () => {

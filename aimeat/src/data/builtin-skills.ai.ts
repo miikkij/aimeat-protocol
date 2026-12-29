@@ -9,6 +9,7 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 -- configure-routing: the node's provider also answers an owner whose providers have no key
  *     saved (security review portion 31).
  *   2026-12-23 — configure-routing: aimeat_operator_ai_config also sets which apps may use the owner's AI
@@ -69,6 +70,7 @@ description: How to declare and read AI provenance on an AIMEAT node — when to
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Saying how content was made
@@ -223,6 +225,7 @@ description: Operator runbook for inspecting and adjusting how AI calls are rout
 license: MIT
 metadata:
   audience: operator
+  mcp_list: "false"
 ---
 
 # Configure routing & budget
@@ -338,6 +341,7 @@ description: Which AI models the owner's calls may use on an AIMEAT node, and wh
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # The owner's model policy
@@ -419,6 +423,7 @@ description: The generation rules an AIMEAT node and its owners switch on for AI
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Rules for AI pictures and videos

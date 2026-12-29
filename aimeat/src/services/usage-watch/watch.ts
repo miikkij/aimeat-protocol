@@ -21,6 +21,7 @@
  * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
  *   watchContext · forgetPersonInCounters
  * @version-history
+ *   v1.3.2 — 2026-12-30 — The usage row of a loaded skill is no second act (services/skill/load-usage.ts).
  *   v1.3.1 — 2026-12-25 — configureUsageWatch receives setAgentStopped and hands it to the steps (import cycle).
  *   v1.3.0 — 2026-12-23 — Security review portion 49: groups and held findings whose time has passed go
  *     every minute, and all rules share one ceiling of groups (F-c56ec27ba3); an erased person leaves
@@ -317,7 +318,8 @@ export function configureUsageWatch(config: WatchConfig, storage: Storage, stopA
   offExport?.();
   offExport = watchExportFailures(watchSignal);
   offUsage = onUsageRecorded(call => {
-    if (!watchTracking()) return;
+    // A loaded skill is a second row of the call that asked for it, which the watch has judged already.
+    if (!watchTracking() || call.surface === 'skill') return;
     ingest(() => fromUsageCall(watchContext(config), call, currentClient()));
   });
   offRefusal = onAuthFailureRecorded((fields, ts) => {

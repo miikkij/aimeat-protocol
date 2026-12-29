@@ -16,6 +16,7 @@
  * @structure GUIDED_JOURNEY_SKILL_ENTRY
  * @usage import { GUIDED_JOURNEY_SKILL_ENTRY } from './builtin-skills.guided-journey.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v2.3.0 — 2026-12-23 — After the profile, the offer to finish something left unfinished in earlier
  *     AI conversations (skill aimeat-past-conversations).
  *   v2.2.1 — 2026-12-14 — Stage 5 says to work in the workspaces the create names, and to give no shape
@@ -64,6 +65,7 @@ description: How to walk a person along their path on an AIMEAT node, one stage 
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Walking a person along their path

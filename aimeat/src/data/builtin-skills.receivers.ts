@@ -10,6 +10,7 @@
  * @structure RECEIVERS_SKILL_ENTRY
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.5.3 — 2026-12-25 — A change that waits for the operator (security review, decisions of portions 53
  *     and 54).
  *   v1.5.2 — 2026-12-25 — The permission the verbs read and delete also need, and what a test PATCH answers
@@ -38,6 +39,7 @@ description: How to let an outside program (an AWS Lambda, a home sensor, a CRM 
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Incoming webhooks: a program writes in, and only where it should

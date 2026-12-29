@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 -- aimeat-paying-for-the-ai: a provider of the person's with no key saved does not keep the node's key from answering (security review portion 31).
  *   2026-12-22 -- aimeat-paying-for-the-ai: calls still running count against the daily budget, a call cancelled after it was sent is counted at an estimate, and an unpriced model's estimate never refuses by itself (security review portion 31).
  *   2026-12-23 -- aimeat-first-conversation: one offer more after the profile, what they left unfinished in earlier AI conversations.
@@ -113,6 +114,7 @@ description: What to do in somebody's FIRST conversation on an AIMEAT node. Inte
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # The first conversation
@@ -366,6 +368,7 @@ description: How a conversation on an AIMEAT node moves somebody forward — fin
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Getting somebody moving
@@ -453,6 +456,7 @@ description: How to offer a person a choice in the AIMEAT chat — a fenced aime
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Offering choices
@@ -512,6 +516,7 @@ description: What to tell somebody about who pays for the AI on this node — wh
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Who pays for the AI here

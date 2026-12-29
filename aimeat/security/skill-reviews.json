@@ -135,14 +135,14 @@
       "digest": "sha256:f03aa8dbcd4edfab12914d1e"
     },
     "node:aimeat-find-my-app": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/mcp/apps.ts",
         "aimeat/src/tool-catalog/definitions/apps-publish.ts",
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:63db8f7ac61c9b710d315c03"
+      "digest": "sha256:637822003ad2db5a86a67a18"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-12-29",
@@ -454,7 +454,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:54d7ac8715ffd6f5e1dc8776"
+      "digest": "sha256:edc4b66a4420381f01aae751"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -682,7 +682,7 @@
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:1521cb7b61a420760104f44b"
+      "digest": "sha256:6bb5d10724b7130cf70720a2"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-12-27",
@@ -1013,7 +1013,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "756ded4df5ba554a",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bc1dff952065ffd2"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3ea4b2c4d9299e4a"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1035,7 +1035,7 @@
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "02685bfb15685171"
+      "aimeat/src/routes/skills.ts": "0aab177025f935b0"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "f015d05023f879c3"
@@ -1274,7 +1274,7 @@
     "node:aimeat-find-my-app": {
       "aimeat/src/mcp/apps.ts": "1299173d702df521",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "462a90d7a769bd3d",
-      "aimeat/src/services/usage/usage-read.ts": "33cf81a9545088a6",
+      "aimeat/src/services/usage/usage-read.ts": "41cd9d358087cd55",
       "aimeat/public/views/appcat.js": "900852b443a349ff"
     },
     "node:aimeat-ask-someone-who-knows": {

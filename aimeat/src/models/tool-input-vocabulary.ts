@@ -10,6 +10,7 @@
  *   OVERVIEW_SECTIONS · BENEFICIARIES_MAX · MEMORY_LIST_MAX_LIMIT · FONT_KINDS
  * @usage import { FLAG_REASONS } from '../models/tool-input-vocabulary.js';
  * @version-history
+ *   2026-12-30 — OWNER_REPORTS and NODE_REPORTS gain skill, and REPORT_SURFACE says which rows it reads.
  *   2026-12-27 — FLAG_TARGET_TYPES: every kind of content, the account, and a bare link (consumer accounts phase 5).
  *   2026-12-25 — OVERVIEW_SECTIONS gains parts, the search over every kind of ready part.
  *   2026-12-23 — The limits of a revenue split declaration: weight, texts, splits per account (security review
@@ -29,6 +30,7 @@ export const OWNER_REPORTS: Record<string, string> = {
   app: 'llm.owner.app',
   agent: 'llm.actor',
   tool: 'call.owner.tool',
+  skill: 'call.owner.tool',
   surface: 'call.owner.surface',
   'apps-used': 'call.owner.app',
   activity: 'call.owner',
@@ -48,6 +50,7 @@ export const NODE_REPORTS: Record<string, string> = {
   agent: 'llm.actor',
   user: 'llm.owner',
   tool: 'call.tool',
+  skill: 'call.tool',
   surface: 'call.surface',
   'apps-used': 'call.app',
   activity: 'call.node',
@@ -59,6 +62,9 @@ export const NODE_REPORTS: Record<string, string> = {
   /** What data passed through the node, without the data, five owners at least behind a group (services/value/data-report.ts). */
   data: 'data',
 };
+
+/** A report that reads one surface's rows of its cut: which skills were loaded (services/skill/load-usage.ts). */
+export const REPORT_SURFACE: Readonly<Record<string, string>> = { skill: 'skill' };
 
 /**
  * The aimeat_admin_usage parameters only a usage report reads (GET /v1/admin/usage/summary). A call

@@ -18,6 +18,7 @@
  * @structure GAME_SOUNDS_SKILL
  * @usage import { GAME_SOUNDS_SKILL } from './builtin-skills-games.sounds.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.1 -- 2026-12-09 -- Upload and play: the files go to the app's own space when the page loads
  *     aimeat-app-space.js (aimeat-assets upload.js 1.3.0, app space phase 5).
  *   v1.0.0 -- 2026-11-28 -- Initial: a game invests in its sound, and the node helps a builder
@@ -35,6 +36,7 @@ description: "Where a game's sound effects and music come from and whether its o
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Sound for a game: what to use, and whether you may

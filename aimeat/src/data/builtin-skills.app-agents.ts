@@ -19,6 +19,7 @@
  * @structure APP_AGENTS_SKILL_ENTRY
  * @usage import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-26 — Section 4: an app only its owner opens gives its agent to the owner alone.
  *   2026-12-20 — Section 2: a connected crew runtime adds what each tool of the crew needs.
  *   2026-12-16 — Section 4 says that only a person the app's audience admits gets its agent (decision
@@ -35,6 +36,7 @@ description: How an app on an AIMEAT node brings an agent of its own. One aimeat
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # An agent that comes with your app

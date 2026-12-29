@@ -14,6 +14,7 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-30 — aimeat_skill_get records which skill it loaded (services/skill/load-usage.ts).
  *   2026-12-29 — aimeat_skill_delete says who asks in every scope, so the owner is told when the agent deletes a
  *     skill it may not read.
  *   2026-12-27 — aimeat_skill_publish answers QUOTA_EXCEEDED for a skill the holder's storage limit does
@@ -98,6 +99,7 @@ import {
 import { readSkillFileInput } from '../services/skill/files.js';
 import { SkillValidationError } from '../services/skill-record/errors.js';
 import { getAgentSkillLinks, linkSkillToAgent, unlinkSkillFromAgent } from '../services/skill/agent-links.js';
+import { holdsInstructions, recordSkillLoad } from '../services/skill/load-usage.js';
 import type { SkillVisibility } from '../services/skill/audience.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -292,6 +294,7 @@ export function registerSkillsTools(
             for (const candidate of candidates) {
                 try {
                     const skill = await resolveSkillRef(storage, config, candidate, acc, { manifestOnly: manifest_only ?? false, bodyOnly: body_only ?? false, path });
+                    if (holdsInstructions(skill.fileContents)) recordSkillLoad({ ref: skill.ref, principal: agentGaii, nodeId: config.nodeId });
                     return ok({ skill });
                 } catch (e) {
                     lastError = (e as Error).message;

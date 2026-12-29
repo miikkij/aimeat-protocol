@@ -26,10 +26,16 @@
  *   Classic `aimeat-app-builder`, and the name rule hid it from this list (instruction audit
  *   2026-11-08: the handbook named only the Classic skill, so an agent scanning the list for apps
  *   was sent to the track a new app is not built on).
- * @structure firstSentence() · isEntryPoint() · entryPointSkills() · skillsBySituation()
+ *
+ *   WHAT STAYS HERE AND LEAVES THE MCP LIST. A client's skill list is short and always in the model's
+ *   context; this section is read when the handbook is opened. A skill whose frontmatter says
+ *   `metadata.mcp_list: "false"` is named here and left out of `skills/list` (skill/mcp-entries.ts).
+ * @structure firstSentence() · isEntryPoint() · offMcpList() · entryPointSkills() · skillsBySituation()
  * @usage
  *   const section = await skillsBySituation(storage, config, ownerName);
  * @version-history
+ *   v1.5.0 — 2026-12-30 — offMcpList(): `metadata.mcp_list: "false"` keeps a skill in this section and out of
+ *     the MCP list (wish-skillikirjasto-j-rjestykseen-poistot-sidonnat-clauden-lista-).
  *   v1.4.0 — 2026-12-23 — The person's own skills are listed too, and the text names the search by purpose.
  *   v1.3.0 — 2026-11-29 — entryPointSkills(): the rule as its own function, so the MCP Skills extension
  *     lists the same entry points (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
@@ -59,10 +65,21 @@ export function isEntryPoint(metadata: Record<string, unknown> | undefined): boo
 }
 
 /**
+ * True when the skill asks to stay out of the MCP list (`metadata.mcp_list: "false"`). Its writer says
+ * so when a person seldom asks for the thing in their own words: the handbook or another skill leads to
+ * it, and every client shows a limited number of skills (Claude Code 100 for one server).
+ */
+export function offMcpList(metadata: Record<string, unknown> | undefined): boolean {
+    const v = metadata?.mcp_list;
+    return v === false || v === 'false';
+}
+
+/**
  * The entry points of one set of skills (one scope's listing), sorted by name: not bound to an app,
  * not superseded, not teaching a feature the operator switched off (skill-types.ts
  * skillFeatureOff), and not a part of another skill in the same set unless it declares itself an
- * entry point. The handbook lists these, and so does the MCP Skills extension (skill/mcp-entries.ts).
+ * entry point. The handbook lists these, and so does the MCP Skills extension (skill/mcp-entries.ts),
+ * which then leaves out the ones that ask it (offMcpList).
  */
 export function entryPointSkills(all: readonly SkillSummary[], config: AimeatConfig): SkillSummary[] {
     const entries = all.filter(s => !s.binding && !s.supersededBy && !skillFeatureOff(config, s.metadata));

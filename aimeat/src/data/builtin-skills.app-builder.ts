@@ -25,6 +25,7 @@
  * @structure APP_BUILDER_SKILL_ENTRY
  * @usage import { APP_BUILDER_SKILL_ENTRY } from './builtin-skills.app-builder.js';
  * @version-history
+ *   2026-12-30 — aimeat-app-builder names its successor (superseded_by).
  *   v2.1.0 — 2026-12-28 — A new app that keeps records is sent to node:aimeat-app-builder-atelier-2.
  *   v2.0.0 — 2026-11-19 — RETIRED with the Classic track (decision-atelier-is-the-only-app-build-
  *     guide-classic-and-t1-t2-t3-are). The skill keeps its name, because prompts and models ask for
@@ -96,6 +97,7 @@ description: Retired, so load aimeat-app-builder-atelier-2 for a new app that ke
 license: MIT
 metadata:
   audience: agent
+  superseded_by: node:aimeat-app-builder-atelier-2
 ---
 
 # The Classic track is retired: build with Atelier

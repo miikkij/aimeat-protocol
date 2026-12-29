@@ -20,9 +20,10 @@
  *   LeftRowsPage · LeftRows · LeftRowGroup · foldLeftRows() · eventAccounts()
  * @usage for (const { id } of LEFT_ROW_PARTS) { const page = await storage.countLeftRows({ nodeId, part: id, … }); }
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill names an account too.
  *   v1.0.0 — 2026-12-26 — Initial (rows of older erasures; Jouni, 2026-12-26).
  */
-import { COORDINATE_KINDS } from '../utils/coordinate-kinds.js';
+import { ACCOUNT_COORDINATES } from '../utils/coordinate-kinds.js';
 import { validateOwnerName } from '../utils/gaii.js';
 import { ERASED_ACCOUNT_RECORDS, ERASED_COUNTERPARTY_TABLES } from './erased-account-records.js';
 import { erasedNames } from './erased-names.js';
@@ -145,7 +146,7 @@ export interface LeftRowsPage { rows: LeftRows[]; next: string | null }
 /** One stored value with its rows, as a provider reads it. */
 export interface LeftRowGroup { v: unknown; n: number | string; oldest: string | Date | null; newest: string | Date | null }
 
-const KINDS: readonly string[] = Object.values(COORDINATE_KINDS);
+const KINDS = ACCOUNT_COORDINATES;
 const valid = (name: string | undefined): string | null => (name && validateOwnerName(name) === null ? name : null);
 
 /** The account a stored value names, or null. */

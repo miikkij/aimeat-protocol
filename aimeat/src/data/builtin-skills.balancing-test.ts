@@ -10,6 +10,7 @@
  * @structure BALANCING_TEST_SKILL_ENTRY
  * @usage import { BALANCING_TEST_SKILL_ENTRY } from './builtin-skills.balancing-test.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.4.0 -- 2026-12-25 -- An agent with compliance:write keeps the approval for the owner when they ask
  *     for it; only the owner takes that off (security review, item E2.6).
  *   v1.3.0 -- 2026-12-24 -- The read's record_version with a save, the digest with an approval, and a
@@ -29,6 +30,7 @@ description: Write the balancing test of an app with its owner, or of the node's
 license: MIT
 metadata:
   audience: owner
+  mcp_list: "false"
 ---
 
 # The balancing test of an app

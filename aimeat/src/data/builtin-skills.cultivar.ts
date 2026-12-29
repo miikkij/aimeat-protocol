@@ -18,6 +18,7 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.5.2 — 2026-12-26 — The operator's offer to the whole node is bound to the version approved, an account
  *     holds at most 50 parts, and an agent an organism does not list meets its parts as missing (security
  *     review U5, decisions 10, 17, 18).
@@ -45,6 +46,7 @@ description: How to work with Cultivar parts on an AIMEAT node. A part is a piec
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Cultivar: parts harvested from apps that settled in use

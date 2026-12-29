@@ -24,6 +24,7 @@
  *   import { usageReportsRouter } from './routes/usage-reports.js';
  *   app.use(usageReportsRouter(config, storage));
  * @version-history
+ *   2026-12-30 — GET /v1/usage/summary answers report=skill: which skills the owner's AI loaded.
  *   2026-12-05 — GET /v1/usage/reports describes value and data, and lists the report subscription
  *     presets and the key of the default minutes the value report counts time from.
  *   2026-11-20 — GET /v1/usage/summary answers report=value with the value report (services/value/reports.ts).
@@ -51,6 +52,7 @@ const REPORT_HELP: Record<string, string> = {
   app: 'AI spend per app',
   agent: 'AI spend per agent',
   tool: 'which tools you call, and which of them refuse or fail',
+  skill: 'which skills your AI loaded, how often, and the day each was last loaded (last_bucket)',
   surface: 'how you work: MCP, the web, apps',
   'apps-used': 'which apps you actually open, and the day you last used each (last_bucket)',
   activity: 'your call volume over time',

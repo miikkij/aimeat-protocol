@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-27 — diagnose-a-workflow moves to builtin-skills.diagnose-workflow.ts, its text unchanged by the move.
  *   2026-12-26 -- install-skills-locally: step 5 tells the owner the tools in `allowed-tools`, which Claude
  *     Code runs without asking; `aimeat skill install` now prints them (cli/skill-install.ts).
@@ -616,6 +617,7 @@ description: User-level runbook for the owner's data on an AIMEAT node — readi
 license: MIT
 metadata:
   audience: owner
+  mcp_list: "false"
 ---
 
 # Manage my profile data
@@ -737,6 +739,7 @@ description: How to install an AIMEAT registry skill into Claude Code, Claude De
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Install AIMEAT skills locally
@@ -797,6 +800,7 @@ description: Build 2D games and creative-canvas apps on an AIMEAT node with the 
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Building game & creative-canvas apps

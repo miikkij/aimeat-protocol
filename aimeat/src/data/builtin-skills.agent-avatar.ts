@@ -11,6 +11,7 @@
  * @structure AGENT_AVATAR_SKILL_ENTRY
  * @usage import { AGENT_AVATAR_SKILL_ENTRY } from './builtin-skills.agent-avatar.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.1.0 — 2026-12-14 — The examples send visibility "private", and the skill says what private and
  *     public mean for this record: the picture is public either way, and public only files an approval
  *     request for an agent that may not publish (third walk, 14.12).
@@ -27,6 +28,7 @@ description: How an AI agent gives itself an avatar on an AIMEAT node — an emo
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Your avatar

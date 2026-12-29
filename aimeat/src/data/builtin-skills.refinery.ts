@@ -16,6 +16,7 @@
  * @structure REFINERY_SKILL_ENTRY
  * @usage import { REFINERY_SKILL_ENTRY } from './builtin-skills.refinery.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.4.1 — 2026-12-23 — "Running": a batch stops when who started it is removed or loses a permission
  *     (coherence review of portion 42, C3).
  *   v1.4.0 — 2026-12-23 — "The definition": a search, a start date and kinds that take in more wait for
@@ -58,6 +59,7 @@ description: How to turn a connected mailbox into records on an AIMEAT node with
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # The mail refinery

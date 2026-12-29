@@ -258,7 +258,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:be66eb0652e85c7d25943250"
+      "digest": "sha256:da08f9d38fb2100be2340b54"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-29",
@@ -1207,7 +1207,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bc1dff952065ffd2",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3ea4b2c4d9299e4a",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",

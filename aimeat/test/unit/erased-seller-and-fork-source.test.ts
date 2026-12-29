@@ -12,6 +12,7 @@
  *   extension that has the name. On both storage providers, through the real erasure.
  * @usage cd aimeat && pnpm exec vitest run test/unit/erased-seller-and-fork-source.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
  */
 import { randomUUID } from 'node:crypto';
@@ -57,6 +58,7 @@ describe.each(names)('a seller\'s name in the buyer\'s usage and events, after t
       call(p.bobGhii, { surface: 'app', coordinate: `${p.alice}/shop.html`, appId: `${p.alice}/shop.html`, ...seller }),
       call(p.bobGhii, { surface: 'extension', coordinate: `${p.alice}/weather/today` }),
       call(p.bobGhii, { surface: 'http', coordinate: 'POST /v1/memory', appId: `${p.alice}/shop.html` }),
+      call(p.bobGhii, { surface: 'skill', coordinate: `skill:${p.alice}/notes`, ...seller }),
     ];
     await s.appendUsageCall(rows);
     const before = await calls(s, p.bobGhii);
@@ -74,6 +76,7 @@ describe.each(names)('a seller\'s name in the buyer\'s usage and events, after t
       { coordinate: `${pseudonym}/shop.html`, appId: `${pseudonym}/shop.html` },
       { coordinate: `${pseudonym}/weather/today`, appId: '' },
       { coordinate: 'POST /v1/memory', appId: `${pseudonym}/shop.html` },
+      { coordinate: `skill:${pseudonym}/notes`, appId: '' },
     ]);
     for (const [id, row] of before) expect(after.get(id), 'every other field').toMatchObject({ ts: row.ts, chargedUnits: row.chargedUnits, currency: row.currency, surface: row.surface, durationMs: 7 });
   }, 60_000);

@@ -17,6 +17,7 @@
  * @structure PACKAGE_FILL_SKILL_ENTRY
  * @usage import { PACKAGE_FILL_SKILL_ENTRY } from './builtin-skills.package-fill.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 — The names a package gives are in the language of the person's account when it has them.
  *   2026-12-21 — The removal paragraph says that nothing is removed in a place the person no longer
  *     runs, and that a place goes whole only for one of its owners (services/install/set-view.ts
@@ -40,6 +41,7 @@ description: After a package that brings a shared place and a workspace is insta
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Fill an installed package with the person's own details

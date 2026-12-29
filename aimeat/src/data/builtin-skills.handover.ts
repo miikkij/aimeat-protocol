@@ -15,6 +15,7 @@
  * @structure HANDOVER_SKILL_ENTRY
  * @usage import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.3 — 2026-12-07 — Where things stand: a topic handed over to a place deleted since waits on nothing
  *     (services/handover/topics.ts `handed_over_removed`).
  *   v1.0.2 — 2026-12-06 — The first of the three choices is named in plain words: give it to the team.
@@ -33,6 +34,7 @@ description: "How to help a person leave what they know to their team when they 
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Handover: what a person leaves to the team

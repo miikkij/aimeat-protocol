@@ -18,6 +18,7 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-29 — What an inspect answers of an item its regulated data domain keeps from an outside model.
  *   2026-12-24 — When a scan ends before its last item.
  *   2026-12-23 — unaccept sends content_hash too.
@@ -68,6 +69,7 @@ description: What an AIMEAT node knows about the person's files and long texts �
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # Content classes

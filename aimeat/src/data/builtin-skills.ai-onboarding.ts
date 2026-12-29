@@ -16,6 +16,7 @@
  * @structure AI_ONBOARDING_SKILL_ENTRY
  * @usage import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.1 — 2026-12-06 — The team branch asks `ai_tools` after saying what tool_names_kept means; the record
  *     takes organism:write also without organism_id (routes/organisms/teams.ts POST /v1/ai-onboarding).
  *   v1.0.0 — 2026-12-05 — Initial (wish-ai-act-tila-yhdell-sivulla-velvoitteet-todisteet-ja-puutteet).
@@ -32,6 +33,7 @@ description: The AI onboarding of this AIMEAT node for a person who is in no tea
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # The AI onboarding of this node

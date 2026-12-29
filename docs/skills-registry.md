@@ -103,6 +103,21 @@ its visibility to `owner`.
 (a ref or a bare name); the registry mirrors it to `supersededBy`, and the Skills page lists
 the skill as replaced instead of leaving the fact in the description.
 
+**Keeping a skill off the client's list:** `metadata.mcp_list: "false"` in the frontmatter leaves the
+skill out of the list an MCP client shows (`skills/list`, below). The handbook still names it, a search
+still finds it, and it is still served at its address and with `aimeat_skill_get`. Use it for a skill that
+another skill or the handbook leads to, or that is needed seldom: every client shows a limited number
+of skills (Claude Code 100 for one server), and the name and description of each one it shows are in the
+model's context in every conversation. A skill linked to an agent is always listed for that agent.
+(`aimeat/src/services/skill/skills-by-situation.ts`, `offMcpList`.)
+
+**Which skills are used:** `aimeat_usage_report` with `report: "skill"` (`GET /v1/usage/summary?report=skill`)
+says which skills the owner's agents and apps loaded, how often, and the day each was last loaded; the
+operator reads the whole node with `aimeat_admin_usage`. A load is an answer that held the
+skill's SKILL.md, over MCP or REST. A list, a manifest, a reference file, a downloaded ZIP, a skill a
+person opens on a page and a read without signing in are not counted. Loads are recorded from
+2026-12-30 on; an earlier period shows none. (`aimeat/src/services/skill/load-usage.ts`.)
+
 **A skill for a feature that can be switched off:** a node skill names the switch in its
 frontmatter, `metadata.requires_config: <config key>` (for example `helpEnabled`). While that switch
 is off on the node, the handbook leaves the skill out and a read of it is refused with
@@ -301,7 +316,8 @@ Code since 2026-11-24) does the three levels by itself: `skills/list` gives leve
 `skill://ws/<org>/<ws>/<name>/SKILL.md`, and a file is the skill's folder plus its path. Every
 entry carries each file's SHA-256 digest and size, as the specification requires. The list holds the
 skills the owner linked to the agent, then the entry points of the owner's skills, their workspaces'
-skills and the node library (the handbook's rule, `entryPointSkills`); every other skill the caller
+skills and the node library (the handbook's rule, `entryPointSkills`), without those whose frontmatter
+says `metadata.mcp_list: "false"`; every other skill the caller
 may read is still served at its address. The list asks `memory:read`, as `GET /v1/skills` does, and
 comes in pages of 100. The access rules are `resolveSkillRef`'s, through the same accessor as the
 `aimeat_skill_*` tools (`aimeat/src/mcp/skill-accessor.ts`). A 2025-era MCP session does not get

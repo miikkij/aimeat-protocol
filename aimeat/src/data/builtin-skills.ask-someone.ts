@@ -17,6 +17,7 @@
  * @structure ASK_SOMEONE_SKILL_ENTRY
  * @usage import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
  * @version-history
+ *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.2 — 2026-12-24 — help:decide: an AI holding it approves, passes, refers and raises the owner's
  *     choices itself (security review, item 50.5f).
  *   v1.0.1 — 2026-12-12 — ASK_LIMIT among the refusals, and a message in the question's thread follows
@@ -35,6 +36,7 @@ license: MIT
 metadata:
   audience: agent
   requires_config: helpEnabled
+  mcp_list: "false"
 ---
 
 # Ask someone who knows

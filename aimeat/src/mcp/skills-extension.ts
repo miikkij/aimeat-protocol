@@ -27,6 +27,8 @@
  * @usage
  *   installSkillsExtension(server, { storage, config, agentGaii: verified.sub, scopes: verified.scopes });
  * @version-history
+ *   2026-12-30 — A read of SKILL.md at its skill:// address is recorded with the skill's name
+ *     (services/skill/load-usage.ts); it left no usage row at all.
  *   2026-12-28 — A file of another account's skill read at its skill:// address ends with the others' text
  *     notice, where aimeat_skill_get marks the same skill (security review portion 87).
  *   2026-12-16 — A cached entry expires after the cache hint's 60 s: a file the owner hid from AI after
@@ -47,6 +49,7 @@ import { parseSkillRef } from '../services/skill/refs.js';
 import {
     listedSkills, parseSkillUri, skillFileUri, skillFrontmatter, skillMdUri,
 } from '../services/skill/mcp-entries.js';
+import { holdsInstructions, recordSkillLoad } from '../services/skill/load-usage.js';
 import type { ResolvedSkill } from '../services/skill/types.js';
 import { mcpSkillAccessor } from './skill-accessor.js';
 import { withSkillFileNotice } from './others-text-resources.js';
@@ -186,6 +189,7 @@ export function installSkillsExtension(server: McpServer, deps: SkillsExtensionD
             const content = resolved.fileContents[named.path];
             if (typeof content !== 'string') return undefined;
             resolvedAt.set(uri, resolved);
+            if (holdsInstructions(resolved.fileContents)) recordSkillLoad({ ref: resolved.ref, principal: agentGaii, nodeId: config.nodeId });
             const encoding = resolved.files.find(f => f.path === named.path)?.encoding;
             const mimeType = mimeTypeOf(named.path, encoding);
             return encoding === 'base64' ? { bytes: new Uint8Array(bytesOf(content, encoding)), mimeType } : { text: content, mimeType };

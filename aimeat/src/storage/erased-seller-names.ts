@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What becomes of an erased account's name where it stands inside an address in somebody
  *   else's record: the product a call used (`apptool:<name>/shop.html/quote`, `datapkg:<name>/prices/read`),
- *   the app it was made in (`<name>/shop.html`), the same in the lines of a person's event list, and the
+ *   the skill it loaded (`skill:<name>/notes`), the app it was made in (`<name>/shop.html`), the same in the lines of a person's event list, and the
  *   app a fork was made from (`manifest.forkedFrom.owner`). The name becomes the erasure's pseudonym and
  *   the rest of the address stays, so the same product still reads as one product, with its sums and times.
  *
@@ -19,9 +19,10 @@
  *   usageWithoutSeller(row, name, ghiis, pseudonym) · EventNames · eventPatterns(name, ghiis) · eventWithoutParty(row, who)
  * @usage const left = usageWithoutSeller(row, 'alice', ['alice@node'], pseudonym); // { coordinate, appId } | null
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill too.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni; security review U3-3, U3-4).
  */
-import { COORDINATE_KINDS } from '../utils/coordinate-kinds.js';
+import { ACCOUNT_COORDINATES } from '../utils/coordinate-kinds.js';
 import { decodeUriSegment } from '../utils/uri-decode.js';
 import { ERASED_PARTY_PREFIX } from './erased-party.js';
 import { ACCOUNT_NAME_FIELDS, mapJsonStrings, type ErasedNames } from './erased-names.js';
@@ -48,7 +49,7 @@ export const EVENT_TABLES: ReadonlyArray<{ pg: string; sqlite: string }> = [
   { pg: 'AccountEventArchive', sqlite: 'account_events_archive' },
 ];
 
-const KINDS: readonly string[] = Object.values(COORDINATE_KINDS);
+const KINDS = ACCOUNT_COORDINATES;
 
 /** Every start a coordinate of a product of `name` can have: with each kind, and with none. */
 export const sellerPrefixes = (name: string): string[] => ['', ...KINDS].map(k => `${k}${name}/`);

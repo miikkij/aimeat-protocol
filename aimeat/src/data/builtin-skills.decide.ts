@@ -24,6 +24,7 @@
  * @structure DECIDE_SKILL_ENTRY
  * @usage import { DECIDE_SKILL_ENTRY } from './builtin-skills.decide.js';
  * @version-history
+ *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.4.7 -- 2026-12-24 -- One thresholded answer without a certainty holds the outcome at \`ask\`.
  *   v1.4.6 -- 2026-12-24 -- An outside app declares the provider in a data map of its own, and an app's run
  *     over stored records asks memory:read beside ai:use (security review portion 33).
@@ -65,6 +66,7 @@ description: When and how to use the decision model on an AIMEAT node (AIMEAT.de
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # The decision model: when, and how

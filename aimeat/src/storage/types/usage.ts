@@ -22,6 +22,7 @@
  * @usage
  *   import type { UsageCallInput } from '../storage/interface.js';
  * @version-history
+ *   2026-12-30 — The surface `skill`: which skill an AI loaded.
  *   2026-12-25 — USAGE_ROLLUP_READ_MAX, the most rows one rollup read answers (security review, item E7).
  *   2026-12-24 — UsageRollupFilter.appIds: the rows of several apps in one read, for the statistics of
  *     all of one owner's apps (services/app/statistics.ts).
@@ -61,6 +62,12 @@ export type UsageSurface =
    * the node being the other one.
    */
   | 'federation'
+  /**
+   * A skill whose instructions an AI was given (services/skill/load-usage.ts). Its coordinate is the
+   * skill (`skill:node:<name>`). A row beside the call that asked for it, because that one is
+   * recorded under the tool's name.
+   */
+  | 'skill'
   | 'http'
   | 'operator';
 

@@ -26,6 +26,7 @@
  *   stoppedByNode · readTrailRows · readTrail
  * @usage const { entries, next } = await readTrail(storage, { ownerGhii, since, before, limit });
  * @version-history
+ *   v1.3.2 — 2026-12-30 — A loaded skill is a line that names it (services/skill/load-usage.ts).
  *   v1.3.1 — 2026-12-07 — readOwnTrail's `app` takes the app's name without `.html` on both surfaces
  *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.3.0 — 2026-12-06 — readTrailRows and stoppedByNode: the account's list of the calls passed to
@@ -45,6 +46,7 @@ import { recordUsageCall } from '../usage/usage-buffer.js';
 import { readUsageCalls } from '../usage/calls-read.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../tool-catalog/definitions.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { SKILL_COORDINATE } from '../../utils/coordinate-kinds.js';
 import type { CallerContext } from '../caller-context.js';
 import { SUMMARY_ROWS, summarizeTrailRows, type TrailSummary } from '../usage/trail-summary.js';
 import { resolveOwnerAppRef } from '../app-record/app-ref.js';
@@ -145,7 +147,7 @@ function kindOf(row: UsageCallRecord): TrailActorKind {
     case 'app': case 'eco': return 'app';
     case 'agent': return agentName(row.actorGaii) === CHAT_AGENT ? 'ai' : 'agent';
     // An account acting over MCP is that person's AI: a person does not call MCP tools by hand.
-    default: return row.surface === 'mcp' ? 'ai' : 'person';
+    default: return row.surface === 'mcp' || row.surface === 'skill' ? 'ai' : 'person';
   }
 }
 
@@ -174,7 +176,8 @@ export function trailEntryOf(row: UsageCallRecord): TrailEntry | null {
   const tool = row.surface === 'mcp' ? toolOf(row.coordinate) : undefined;
   const action = row.surface === 'mcp' ? (tool ? `used "${tool.title}"` : `used ${row.coordinate}`)
     : row.surface === 'http' ? restAction(row.coordinate)
-      : `used ${row.coordinate}`;
+      : row.surface === 'skill' ? `loaded the skill ${row.coordinate.slice(SKILL_COORDINATE.length).replace(/^node:/, '')}`
+        : `used ${row.coordinate}`;
   const target = typeof row.meta?.target === 'string' ? row.meta.target : (row.appId || '');
   const event = eventOf(row, kind);
   return {
@@ -188,7 +191,7 @@ export function trailEntryOf(row: UsageCallRecord): TrailEntry | null {
     target,
     ...(event ? { event } : {}),
     ...(typeof row.meta?.detail === 'string' && row.meta.detail ? { detail: row.meta.detail } : {}),
-    readOnly: tool?.readOnly ?? false,
+    readOnly: tool?.readOnly ?? row.surface === 'skill',
     outcome: row.outcome === 'ok' ? 'ok' : 'error',
     ...(typeof row.durationMs === 'number' && row.durationMs > 0 ? { ms: row.durationMs } : {}),
     ...(row.outcome !== 'ok' && row.reason ? { reason: row.reason } : {}),

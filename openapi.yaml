@@ -106127,9 +106127,13 @@ paths:
           schema:
             type: string
             default: day
-            enum: [day, model, app, agent, tool, surface, apps-used, activity, sold, value, data]
+            enum: [day, model, app, agent, tool, skill, surface, apps-used, activity, sold, value, data]
           description: >-
-            Which report to read. GET /v1/usage/reports lists them with descriptions. data answers
+            Which report to read. GET /v1/usage/reports lists them with descriptions. skill answers
+            which skills the owner's agents and apps loaded, how often and the day each was last
+            loaded (last_bucket): toolName is the skill, skill:node:<name>, skill:<owner>/<name> or
+            skill:ws:<organism>/<workspace>/<name>. A load is an answer that held SKILL.md; a list, a
+            manifest, a reference file and a skill opened on a page are none. data answers
             what data of the owner's passed through the node, without the data: counts and bytes by
             kind, source, direction, size class, classification label and content class. value is not a
             usage cut: it answers what the owner's AI made and what happened to it (kept, corrected
@@ -106247,8 +106251,9 @@ paths:
           schema:
             type: string
             default: day
-            enum: [day, model, app, app-model, agent, user, tool, surface, apps-used, activity, provider, value, rhythm, data]
+            enum: [day, model, app, app-model, agent, user, tool, skill, surface, apps-used, activity, provider, value, rhythm, data]
           description: >-
+            skill: which skills were loaded, as in GET /v1/usage/summary, across the node.
             value, rhythm and data are node-wide only (a named owner is refused). data: what data
             passed through, without the data; a group behind fewer than five owners is left out and
             counted, and content at the highest labels is one total, never split by content class. value: what AI made on
@@ -106327,7 +106332,7 @@ paths:
           schema: { type: string }
         - in: query
           name: surface
-          schema: { type: string, enum: [mcp, mcp-remote, federation, apptool, exchange, capability, app, extension, http, operator] }
+          schema: { type: string, enum: [mcp, mcp-remote, federation, skill, apptool, exchange, capability, app, extension, http, operator] }
         - in: query
           name: days
           schema: { type: integer, minimum: 1, maximum: 90 }

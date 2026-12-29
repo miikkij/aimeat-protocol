@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-30 -- GET /v1/skills/:name and GET /v1/agents/:name/skills record which skills an agent or an app loaded
+ *     (services/skill/load-usage.ts).
  *   2026-12-29 -- DELETE /v1/skills/:name says who asks in every scope, so the owner is told when an agent
  *     deletes a skill it may not read.
  *   2026-12-27 -- POST /v1/skills answers 413 QUOTA_EXCEEDED for a skill the holder's storage limit does
@@ -115,6 +117,7 @@ import {
   listSkillsByBinding, setSkillVisibility, SkillAccessError, type SkillAccessor, type SkillScope,
 } from '../services/skills.js';
 import { getAgentSkillLinks, linkSkillToAgent, unlinkSkillFromAgent, resolveAgentSkills } from '../services/skill/agent-links.js';
+import { holdsInstructions, recordSkillLoad } from '../services/skill/load-usage.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { requireScopeUnlessSelf } from '../auth/self-or-scope.js';
 import { callerOf } from '../middleware/caller.js';
@@ -125,6 +128,18 @@ import type { PublishGateInput } from '../services/publish-requests/door.js';
 
 export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+
+  // An agent, an app or an ecosystem app loads a skill to work by it (the connector's aimeat_skill_get
+  // and its read of an agent's linked skills are these routes). A person who opens one on a page reads
+  // it, and a caller who is not signed in names nobody.
+  function recordLoads(accessor: SkillAccessor, skills: Array<{ ref: string; fileContents: Record<string, string> }>): void {
+    const caller = accessor.caller;
+    if (!caller || (caller.kind !== 'agent' && caller.kind !== 'app' && caller.kind !== 'ecosystem')) return;
+    for (const skill of skills) {
+      if (!holdsInstructions(skill.fileContents)) continue;
+      recordSkillLoad({ ref: skill.ref, principal: caller.principal, nodeId: config.nodeId, ...(caller.kind === 'app' ? { actorKind: 'app' as const } : {}) });
+    }
+  }
 
   /** Caller identity for the read gate — anonymous sessions carry no owner. sub/gaii feed
    *  the workspace membership gate (canReadWorkspace). */
@@ -387,6 +402,7 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       for (const ref of refs) {
         try {
           const skill = await resolveSkillRef(storage, config, ref, accessor, { manifestOnly, bodyOnly, path });
+          recordLoads(accessor, [skill]);
           res.json(success(config.nodeId, { skill }));
           return;
         } catch (err) {
@@ -585,8 +601,9 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         }
       }
       const manifestOnly = req.query.manifest_only === 'true';
-      const { skills, unresolved } = await resolveAgentSkills(storage, config, owner, agentName,
-        { manifestOnly, accessor: await accessorOf(req) });
+      const accessor = await accessorOf(req);
+      const { skills, unresolved } = await resolveAgentSkills(storage, config, owner, agentName, { manifestOnly, accessor });
+      recordLoads(accessor, skills);
       res.json(success(config.nodeId, { agent: agentName, skills, unresolved }));
     } catch (err) {
       sendSkillError(res, err);

@@ -24,6 +24,7 @@
  * @usage
  *   const report = await readUsageReport(storage, { report: 'model', ownerGhii, from, to });
  * @version-history
+ *   2026-12-30 — The report `skill`: the rows of one surface of the tool cut (REPORT_SURFACE).
  *   2026-12-25 — A report reads the newest rows and says when older ones were left out: rows_left_out and
  *     complete_from (security review, item E7).
  *   2026-12-24 — A row not folded yet is matched against `appIds` too, as the stored rows are.
@@ -53,7 +54,7 @@ import { usageSettings } from './usage-settings.js';
 // In models/ since 2026-10-05 (the tool catalog states it).
 // NODE_REPORTS: reports across every owner. Operator-only: the calling route MUST gate on the
 // operator role. In models/ since 2026-11-14 (aimeat_admin_usage states it).
-import { OWNER_REPORTS, NODE_REPORTS } from '../../models/tool-input-vocabulary.js';
+import { OWNER_REPORTS, NODE_REPORTS, REPORT_SURFACE } from '../../models/tool-input-vocabulary.js';
 export { OWNER_REPORTS, NODE_REPORTS };
 
 /**
@@ -303,7 +304,7 @@ export async function readUsageReport(storage: Storage, args: ReadUsageArgs): Pr
   const from = args.from ?? dayNDaysAgo(30);
   const to = args.to ?? dayNDaysAgo(0);
 
-  const { rows, rowsLeftOut, completeFrom } = await readUsageRollup(storage, {
+  const { rows: read, rowsLeftOut, completeFrom } = await readUsageRollup(storage, {
     cut: cutName,
     grain,
     from,
@@ -323,6 +324,12 @@ export async function readUsageReport(storage: Storage, args: ReadUsageArgs): Pr
       && cut.dims.includes('counterpartyGhii')
       ? args.ownerGhii : undefined,
   }, cut.stream);
+  // `skill` and `tool` read the same cut: a loaded skill is a row of its own surface beside the call that
+  // asked for it, so each report leaves out the other's rows and the tool report names tools alone.
+  const only = REPORT_SURFACE[args.report];
+  const rows = only ? read.filter(r => r.surface === only)
+    : args.report === 'tool' ? read.filter(r => !Object.values(REPORT_SURFACE).includes(r.surface))
+      : read;
 
   // ── Group by the cut's dimension tuple ──
   const groups = new Map<string, { g: UsageGroup; d: { n: number; sum: number; answer: number } }>();
