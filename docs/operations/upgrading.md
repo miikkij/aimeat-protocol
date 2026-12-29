@@ -152,6 +152,37 @@ group or package, and an unlisted app behind an access code, answers a caller wh
 with 404 `NOT_FOUND`. In 4.x many of these answers were 403, so a client that reads 403 as "it exists,
 ask for access" now gets 404.
 
+**An organism made from the project template no longer holds an agent's acts by itself.** In 4.x the
+template wrote an AI rule that nobody had chosen: an agent's deleting, sending, paying and changes of the
+structure waited for a person. The first start of 5.0.0 removes exactly that rule
+(`aimeat/src/services/workspace/operations/template-policy-drop.ts`), and in a place with no AI rules nothing
+waits. Rules that somebody saved stay as they are. Who wants these acts to wait sets the AI rules of the
+organism in its settings, or asks their AI to do it (`aimeat_organism_update`, field `agent_policy`, for
+example `{ "level": "L3", "always_ask": ["delete", "send", "pay", "structure"] }`).
+
+**The built-in privacy notice says more.** It now covers error reports of published apps, what brought
+visitors to an app, the text of posts to your own accounts, stopped ZIP archives and one more necessary
+cookie, and it exists in Spanish too. If your node shows this notice, read it, and set
+`AIMEAT_OPERATOR_POLICY_UPDATED` and `AIMEAT_OPERATOR_POLICY_VERSION` to match. The notice promises 30 days'
+notice of a material change, and you decide whether this is one.
+
+**A narrowed `AIMEAT_MAX_AGENT_SCOPES` also holds agents that the node makes.** An agent from an approved
+proposal and the basic agents get no permission above it. The proposal names what was left out
+(`SCOPES_ABOVE_SERVER_LIMIT`). The default, `*`, changes nothing.
+
+**A share of a data package without a named version no longer opens every earlier version.** The outside
+party reads the version the share was made on and every later one. An earlier version that holds more, for
+example a table or a column that was removed since, answers 403 `VERSION_NOT_SHARED`.
+
+**An app's token reaches the feedback of its own app only.** In 4.x it could list and remove the feedback of
+all the owner's apps.
+
+**A schedule set to run once that misses its time is turned off**, and its owner gets a notice. This happens
+when the node was down at that time.
+
+**A package composed in 4.x can still name private data packages** in the data map of its apps. The
+catalogue does not show those names. Compose the package again to remove them from the package too.
+
 ## From 3.x to 4.0.0
 
 This section is for a node that still runs 3.x. A node already on 4.x has made these changes.
