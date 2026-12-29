@@ -82,6 +82,8 @@ When editing that prompt or any app-building guidance, verify every API claim ag
 - user data, including translations and settings → `AIMEAT.data.get(key)`, never `getPublic('ext:...')`
 - extension actions → `export default async function(ctx, input) { ... }`
 
+**A sentence that says a learned pitfall is tied to its key.** The pitfall lists leave out an entry a section covers and name the section in its place, from the `*_COVERS` constant beside the text (`ATELIER_SPEC_COVERS`, `GROUP_SECTION_COVERS`, all gathered in `src/services/builder/section-covers.ts`). Text you add for a pitfall adds its key there, and text you remove takes its key out, or builders are sent to a section that no longer says it. `test/unit/appdev-pitfall-covers.test.ts` holds one phrase per key.
+
 ### If several people share the app: draw the data map first
 
 A **group application** is one where several people work on the same thing, somebody owns it, a

@@ -110,6 +110,8 @@ guest receives is missing from that table, so change the table in the same commi
   asks it, its value (one hostname or IPv4, optional `:port`) joins that install's list, and the owner
   changes it with `aimeat_extension_config_set`, no new version (since 2026-10-09).
 - `aimeat_extension_install` does not upsert: pass `update: true` (it survives the presigned path).
+  Changed code takes a new `metadata.version`, a fix too: a kept version never changes its code, and
+  other code under it is refused with 409 `VERSION_EXISTS`.
 - **An action that records a person's own decision says `decision: person`** (approve, reject,
   accept a sale, commit a bid). An agent's call then runs nothing and answers 202 with an approval
   request the person allows with one press; a schedule or workflow step is refused `PERSON_DECIDES`,

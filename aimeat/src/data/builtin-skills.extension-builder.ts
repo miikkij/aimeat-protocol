@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-29 — Section 2, step 7: changed code takes a new version (409 VERSION_EXISTS), and an update
+ *     removes the operator's email permission and says so (services/extension/email-policy-ask.ts).
  *   2026-12-29 — Section 4: an action's answer stays small (a summary, lists in pages with their total),
  *     and each action script carries only the helpers it uses. Section 7: a manifest schedule runs for
  *     the installer; a reminder for each user is a calendar event. Section 8: an action that hands out
@@ -210,10 +212,10 @@ may already do it.
    (and \`instance_id\` for an instance). Then make it fail once on purpose.
 7. **Update in place**: \`aimeat_extension_install\` with \`update: true\`, or
    \`PUT /v1/extensions/{name}\`. It replaces the manifest and scripts and keeps the \`ext:{name}\`
-   memory, the instances and the activation. Never DELETE and reinstall to update: that loses them.
+   memory, the instances and the activation. Never DELETE and reinstall to update: that loses them. **Changed code takes a new \`metadata.version\`**, a fix too (1.2.0 becomes 1.2.1): other code under a version already kept answers 409 \`VERSION_EXISTS\`.
    An update also keeps the config the owner set (\`aimeat_extension_config_set\`), secrets included,
    and names the fields in \`config_kept\`; a field nobody set takes the new manifest's value. A value the owner set
-   is shown to the owner and the operator only, so a page other people open gets it from an action, never from the extension's detail.
+   is shown to the owner and the operator only, so a page other people open gets it from an action, never from the extension's detail. One value is not kept: \`emailPolicy: unrestricted\`, the operator's permission to email any address, belongs to the code it was given to. An update removes it, unless an operator updates with a manifest that names it, and the answer says so: \`approval_request\` (the operators are asked about the new code), or a line in \`warnings\` when an operator updates.
 
 **The owner is part of the address too.** The install answer gives \`name\` (the \`metadata.name\`),
 \`owner\` (the installing account) and \`full_name\` (\`<account>/<name>\`), the exact address:
