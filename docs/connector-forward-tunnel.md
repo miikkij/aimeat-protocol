@@ -96,7 +96,7 @@ has not proved is refused.
 |------|-----|---------|
 | `welcome` | S→C | protocol version, heartbeat interval, request timeout, `token_expires_at`, reconnect hints |
 | `heartbeat` / `heartbeat_ack` | both | liveness |
-| `request` | C→S | `{ id, method, path, query?, headers?, body?, timeout_ms? }`. `timeout_ms` is how long the client waits, and the node reads it only on the LLM route (`/v1/llm/`): there it waits up to that time, at most 10 minutes and never less than `connect_tunnel.request_timeout_ms`. On any other path, and without it, the setting applies |
+| `request` | C→S | `{ id, method, path, query?, headers?, body?, timeout_ms? }`. `timeout_ms` is how long the client waits, and the node reads it only on a model route: the LLM route (`/v1/llm/`, at most 10 minutes), `/v1/living/author` (10 minutes), `/v1/ai/image` (5 minutes), and `/v1/ai/transcribe`, `/v1/ai/embed`, `/v1/ai/stream` and `/v1/ai/speak` (3 minutes each). There it waits up to that time, at most the route's own limit and never less than `connect_tunnel.request_timeout_ms`. On any other path, and without it, the setting applies |
 | `response` | S→C | `{ id, status, body }` (AIMEAT envelope) |
 | `deliver` | S→C | `{ id, kind, payload }`, realtime. For a task the payload is the **full** task object; a message, a v2 turn or task, a direct message and a reaction name the thing and the runtime reads it with its own call |
 | `ack` | C→S | `{ id }` — in-session dedup (does **not** suppress backlog) |

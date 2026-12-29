@@ -13,6 +13,7 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.3.3 — 2026-12-29 — What is kept of deleted keys, and when the oldest go (security review portion 92).
  *   v1.3.2 — 2026-12-26 — What a refusal says about an unlisted app behind a code.
  *   v1.3.1 — 2026-12-26 — The space of an app only its owner opens.
  *   v1.3.0 — 2026-12-22 — What an agent needs for the adopt tool, a copy known by its content, a space
@@ -137,6 +138,13 @@ fold small keys into one record. A row space holds 100 000 rows and takes 30 row
 per person, a replaced and a removed row counted too. A value or a text file holding an API key or a token is refused (\`SECRET_IN_VALUE\`). \`aimeat_app_space_usage\`
 answers the use against every limit; with \`by_part: true\` and \`side\` it answers the space part by
 part with who reads each part, which is what to show the person.
+
+A deleted key gives its room back at once, also in a full space, and a deleted file is gone for good. The node
+keeps a deleted key for some days, 7 by default, and its operator can put it back. On each side it keeps at
+most as much of what was deleted as the space itself may hold; past that the oldest deleted keys go for good
+before their days are over, whoever deleted them, and \`older_removed\` in the delete's answer says how many
+went. \`deleted\` in \`aimeat_app_space_usage\` says what is kept now. Tell the person before you delete many
+large keys: the ones they deleted earlier may go with it.
 
 A fork starts with an empty space. A transfer to another owner takes the space with it. Deleting
 the app deletes the space.

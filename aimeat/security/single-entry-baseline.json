@@ -863,6 +863,10 @@
         "count": 2,
         "why": "Its own spawn() function starts a ContainedWorker (services/isolation/contained-worker.ts), which removes NODE_OPTIONS; no child process is started here."
       },
+      "src/services/folder-share/internal/windows-hidden.ts": {
+        "count": 1,
+        "why": "Windows PowerShell lists the hidden files of one folder, on Windows only. It gets the folder's path and the six variables it needs to start, named one by one, and nothing else of the node's environment."
+      },
       "src/services/goose/acp.ts": {
         "count": 1,
         "why": "The goose agent starts with gooseChildEnv() (services/goose/env.ts): only what the agent needs, never the node's whole environment."

@@ -42,7 +42,9 @@ ctx.memory.set(key, v, { visibility: 'private' })
                                 → same, but getPublic and the public read route return nothing
 ctx.memory.set(key, v, { ifVersion })  → compare-and-swap; returns { ok, version }
 ctx.memory.search(prefix)       → searches ext:{name} namespace
-ctx.memory.delete(key)          → deletes from ext:{name} namespace
+ctx.memory.delete(key)          → deletes from ext:{name} namespace; the node keeps deleted keys for a
+                                  while, up to the namespace's own limits, and past them the oldest
+                                  go for good
 ctx.memory.getPublic(ns, key)   → reads from ANY namespace (cross-read, public records only)
 ctx.fetch(url, opts)            → HTTP to external APIs
 ctx.workspace.{index,get,write,writeDoc,publish}

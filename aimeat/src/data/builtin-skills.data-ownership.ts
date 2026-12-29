@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-29 — A history asks about a sum and an average of a personal column too (security review portion 90, A-4),
+ *     and starts again when the product turns from rows to figures (A-1).
  *   2026-12-27 — Paragraphs are wrapped again with no word changed, so SKILL.md is under 500 lines.
  *   2026-12-27 — Section 6: the name also leaves the records that other people's extensions keep
  *     (services/owner/internal/erasure-extension-records.ts; security review portion 84).
@@ -372,10 +374,10 @@ node saves one state a day (a later run of the day replaces it), keeps it for th
 readers get a time series with the day in \`history.column\`. A history starts on the day it is turned
 on; earlier days cannot be added. It also keeps what is later deleted from the source, so with a
 personal column the node answers \`HISTORY_PERSONAL_DATA\` until the person agrees and you send
-\`confirm_personal: true\`; an app cannot agree for itself. The agreement is for that column of that source
+\`confirm_personal: true\`; an app cannot agree for itself. Its sum, average, lowest or highest value is asked about too, a count is not, and a product defined before that stops at its next run and says so. The agreement is for that column of that source
 and that many months: another one, or a longer time, is asked again. The history opens to no wider
 audience than its days were read under, also when the source is opened later. While a history is
-collected at most ten versions are kept, because each version holds the whole history.
+collected at most ten versions are kept, because each version holds the whole history. When the product turns from rows to figures (\`aggregate\`), its history starts again, and the days collected before stay in the earlier versions; the preview says so in \`warnings\`, so tell the person before the run.
 
 **Read the days and the rows you need, not the whole table.** \`aimeat_datapackage_export\` takes
 \`from\` and \`to\` (YYYY-MM-DD, both included, on the time column), \`filter\` ("severity eq 'high' and

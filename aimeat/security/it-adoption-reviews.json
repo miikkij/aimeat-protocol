@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent-messages/outbound-secrets.ts"
       ],
-      "digest": "sha256:1c9060968d9ac5e5fdc3d2d6"
+      "digest": "sha256:1d058797392b4a9ad5bc9859"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-29",
@@ -260,7 +260,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:dcc02d987ce4f84b17d18ff8"
+      "digest": "sha256:757ca57828219c2c41ae657d"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-29",
@@ -296,7 +296,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/core-jobs/job-seeding.ts"
       ],
-      "digest": "sha256:e33401f0e79956b3e2d2c0f1"
+      "digest": "sha256:0f045eb0924b2cbf24616e72"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-29",
@@ -530,8 +530,8 @@
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "a8736f386c69ddb9",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
-      "aimeat/src/services/dataproduct/internal/history.ts": "e32e861ce4d3cc18",
-      "aimeat/src/services/datapackage/retention.ts": "31199de662d05009",
+      "aimeat/src/services/dataproduct/internal/history.ts": "929a9cee9da43ceb",
+      "aimeat/src/services/datapackage/retention.ts": "8632f3bc88ba50b7",
       "aimeat/src/services/agent-messages/outbound-secrets.ts": "78ce5591828971c7"
     },
     "06-ai-and-models.md": {
@@ -629,7 +629,7 @@
       "aimeat/src/static/sdk-libs/offline/store.js": "77522d716415d121",
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
-      "aimeat/src/services/app-space/overview.ts": "a41d02fe3240f819",
+      "aimeat/src/services/app-space/overview.ts": "8b34a4ab05fa5f25",
       "aimeat/src/services/app/organism-binding/service.ts": "f99466b8a5d6e4bb",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
@@ -647,7 +647,7 @@
       "docs/known_gaps.md": "8e266456582a65b1",
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/services/operator-record/access-audit.ts": "59c2792b9bf81529",
-      "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
+      "aimeat/src/services/schedule/fire-claim.ts": "2c9e639f8d25425b",
       "aimeat/src/services/credentials/sd-jwt.ts": "675d02018806e7d4",
       "aimeat/src/services/credentials/eudiw.ts": "fb6de678a1e63726",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
@@ -690,7 +690,7 @@
     },
     "18-scope-and-deployment-patterns.md": {
       "aimeat/src/services/federation/network/member.ts": "84ac9b21d58527b2",
-      "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
+      "aimeat/src/services/schedule/fire-claim.ts": "2c9e639f8d25425b",
       "aimeat/src/services/once-only-step.ts": "b07a1a2bdb7f683c",
       "aimeat/src/services/event-bus.ts": "b352e89a6e142f27",
       "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",

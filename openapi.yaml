@@ -9179,6 +9179,8 @@ components:
         counts successful runs; with limit 1 the schedule is a one-shot, which is turned off after its
         run whether the run succeeded or failed. A failed one-shot is not retried: it keeps
         lastRunResult 'error' and lastRunError, has no nextRunAt, and its owner gets one notification.
+        A one-shot whose time passes without a run (the node was down, or could not reserve the run) is
+        turned off in the same way, with one notification and one `skipped` line in its run log.
       required: [type, enabled, params]
       properties:
         type: { type: string, example: max_runs }
@@ -16898,10 +16900,12 @@ paths:
         decline. Since 2026-12-20.
 
         The same runtime counts the permissions the definition needs from its `crew.menu`
-        (`required_scopes`, each tool's `scopes`, `selector_tools`, `field_scopes`): its own words are
-        added after the proposer's ceiling, each tool's words within it, and the words a proposing
-        agent does not hold are left out and named (`scope_check.left_out`, warning
-        `SCOPES_LEFT_OUT`). With no runtime, one that does not answer, or one whose menu has no tool
+        (`required_scopes`, each tool's `scopes`, `selector_tools`, `field_scopes`): the words every
+        crew agent needs (`memory:read`, `memory:write`, `ai:use`) are added after the proposer's
+        ceiling, every other word within it, and the words a proposing agent does not hold are left
+        out and named (`scope_check.left_out`, warning `SCOPES_LEFT_OUT`). A word above the most an
+        agent may hold on this node (`scopes.max_agent_scopes`) is left out at the proposal and at the
+        approval, and the warning `SCOPES_ABOVE_SERVER_LIMIT` names it. With no runtime, one that does not answer, or one whose menu has no tool
         words, `scopes` keeps the node's own list and the warning `SCOPES_NOT_COUNTED` says so;
         proposing the same name again while it waits counts it then. Since 2026-12-20.
 
@@ -36657,7 +36661,7 @@ paths:
       description: >
         For "has any feedback come in on my apps?". Requires scope app:write. Query `status`: `open`
         (the default) or `all`; `app`: one filename. Response `data`: `{ apps: [{ app, filename,
-        counts, section, items }], open, meaning }`.
+        counts, section, items }], open, meaning }`. An app's token reads the feedback on that app only.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -36800,7 +36804,11 @@ paths:
         of the owner's memory record `events.key`, which the owner or an agent writes through the
         memory API as `{ events: [{ id, day, where, message, url, app, campaign }] }`. The owner's
         posts are read for the owner and for an agent that holds `connections:read-as-owner`;
-        `events.posts` says whether they were read. An event beside a change is not its cause.
+        `events.posts` says whether they were read. The written lines follow their record's
+        visibility: an app grant reads a record that is not public only when it also holds
+        `memory:read`, an agent a private one only with `memory:read-as-owner`, and
+        `events.written` is then `{ read: false, reason: "permission" }`. The counts are the same
+        either way. An event beside a change is not its cause.
         Response `data` then:
         `{ days, from, to, day_list, computed_through,
         totals: { apps, measured_apps, opens, signed_in, anonymous, people, data_centre, ai, bots, countries },
@@ -36817,7 +36825,7 @@ paths:
         named: [{ source, campaign, people, days }] },
         search: { on, off, pending, blocked, hidden, gated, too_little_text, node_on },
         events: { list: [{ id, kind, day, where, message, url, apps, campaign, reach }],
-        posts: { read, reason, cut }, key },
+        posts: { read, reason, cut }, written: { read, reason }, key },
         measurement: { geo_available, geo_attribution }, unknown_country, reading }`.
       tags: [Apps]
       security:
@@ -40334,6 +40342,10 @@ paths:
         audience admits. A pinned earlier version answers on its own audience, the one it was
         published or last set at: an earlier private version of a package made public later answers
         404 to anyone who does not read as the owner.
+
+        A named share to a person of another server only adds a way to read. When it ended, expired or
+        covers another version, that person (visiting, or with a member account here) still reads what
+        the package's audience or their contract opens to them, and gets the share's 403 for the rest.
       tags: [Data Packages]
       security: [{}, { BearerAuth: [] }, { PartyBasicAuth: [] }, { PartyTokenAuth: [] }]
       parameters:
@@ -40530,7 +40542,13 @@ paths:
         No authentication for a public package, for the same reason as the descriptor: a history
         nobody can see is not a history a consumer can rely on. A non-public package answers as the
         descriptor does. The list is the caller's: an earlier version whose own audience does not
-        admit the caller (an earlier private version of a package made public later) is not listed.
+        admit the caller (an earlier private version of a package made public later) is not listed. For an
+        outside party or a visitor with a named share that pins no version, the list has the version that
+        was the newest when the share was made, every later one, and an earlier one only when it has no
+        table and no column that version lacks, and no rows when that version has the figures of a data
+        product (`aggregate`). The rows, the OData feed and the package files open the
+        same versions; another is 403 VERSION_NOT_SHARED. A listed version may still name one that is
+        not listed in its `supersedes`; reading that one is refused.
 
         The owner in person, or the owner's agent, app grant or ecosystem app holding `storage:read`,
         also reads which versions are in use: each version has `in_use` with
@@ -41248,12 +41266,18 @@ paths:
         collects one state per day into a time series: each run puts today's rows, with their day in
         `column`, beside the earlier days of the version before, and leaves out the days older than
         `keep_months` (12 by default). A product with a history also runs once a day when it has no clock
-        of its own, and keeps the 10 newest of the versions made since the history began. The earlier
+        of its own, and keeps the 10 newest of the versions made since the history began. When the product
+        turns from rows to figures (`aggregate`), its history starts again: the version with the figures has
+        no row of an earlier day, `since` is that run, and the days collected before stay in the earlier
+        versions, which this limit does not remove (`retention` does). The earlier
         days keep the audience they were read under, also when the source is opened later or the product
         is deleted and defined again (409 AUDIENCE_WIDER_THAN_SOURCE). A personal column, also one that
         came through another data product of the owner or from a memory record a data map of theirs
         marks personal, needs `confirm_personal: true` from the owner or the owner's agent, not from an app; it holds for the
-        source column and the `keep_months` it was given for (409 HISTORY_PERSONAL_DATA). A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
+        source column and the `keep_months` it was given for (409 HISTORY_PERSONAL_DATA). With `aggregate`, a
+        group, `min`, `max`, `sum` or `avg` of a personal column is a personal column too; `count` and
+        `count_distinct` are not. A definition stored before a column was asked about stops at its next run
+        with the same code until the owner confirms. A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
         nothing is written.
 
         `visibility` (private by default, members, organism:<id>, public) may not be wider than the
@@ -41332,7 +41356,7 @@ paths:
             schema: { $ref: '#/components/schemas/DataProductDefinitionInput' }
       responses:
         '200':
-          description: '`{ name, audience, allowed_audience, sources, resources: [{ name, row_count, schema, rows }], transformations, validation: { ok, issues }, shape_changes?, publish_check: { ok, code?, message?, changes?, consumers? }, published: false, content_hash?, unchanged?, odps?, odps_yaml? }`'
+          description: '`{ name, audience, allowed_audience, sources, resources: [{ name, row_count, schema, rows }], transformations, validation: { ok, issues }, shape_changes?, warnings?, publish_check: { ok, code?, message?, changes?, consumers? }, published: false, content_hash?, unchanged?, odps?, odps_yaml? }`. `warnings`: `[{ code: HISTORY_STARTS_AGAIN, message }]` when a run would start the history again.'
         '400':
           description: A source or the combine was refused; `details.source` names the source
         '403':
@@ -41405,6 +41429,13 @@ paths:
         source keeps its columns. `accept_shape_change: true` publishes the new shape in this one run;
         a schedule or a source change never accepts one. A run after a source change that fails tells
         the owner once (notification type `dataproduct_failed`) until a run succeeds.
+
+        A run that publishes figures (`aggregate`) over a version with rows leaves the earlier versions
+        with the rows stored. The answer says so in `warnings` (code EARLIER_ROWS_STORED), and the owner
+        gets one notification (type `dataproduct_earlier_rows`). `retention { keep: 1, unit: versions }`
+        removes them when the next new version is published. With a `history`, both also say that the
+        history starts again and that the days collected before are in those versions. When the product's
+        `retention` removed those versions in the same run, the code is HISTORY_STARTS_AGAIN.
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -41422,7 +41453,7 @@ paths:
         '200':
           description: 'Unchanged: the same bytes are the newest version already'
         '201':
-          description: '`{ package_id, content_hash, descriptor_url, odps_url, unchanged, rows, resources, sources, shape_changes?, last_run }`. `shape_changes`: what the caller accepted.'
+          description: '`{ package_id, content_hash, descriptor_url, odps_url, unchanged, rows, resources, sources, shape_changes?, warnings?, last_run }`. `shape_changes`: what the caller accepted. `warnings`: `[{ code, message }]`, for example EARLIER_ROWS_STORED.'
         '202':
           description: >-
             Published at the audience the package had; making it public waits for the owner
@@ -41481,7 +41512,7 @@ paths:
         HTTP Basic, user `<owner>/<party name>` and the party key as the password, which is what the
         connectors ask for, or with a party token. A wrong key answers 401 with
         `WWW-Authenticate: Basic realm="aimeat"` so the client asks for it again; a stopped party, an
-        ended or expired share, unaccepted terms or another version than the share pins answer 403 with
+        ended or expired share, unaccepted terms or a version the share does not cover answer 403 with
         a code. The same applies to `$metadata` and the entity sets.
       tags: [Data Packages]
       security: [{}, { BearerAuth: [] }, { PartyBasicAuth: [] }, { PartyTokenAuth: [] }]
@@ -41669,6 +41700,11 @@ paths:
         that is then refused is removed again. The answer includes `key_shown` (a key is in the
         connection file) and `package_title`, the facts the sentences are made of, so a page says them
         in its own language.
+
+        Without `pinned_version` the share opens the version that is the newest now and every later one. An
+        earlier version opens only when it has no table and no column that the version of now lacks, and
+        never with rows when the version of now has the figures of a data product (`aggregate`). With
+        `pinned_version` it opens that version only.
 
         `recipient` in place of `name` shares with a person on another AIMEAT node, by their home
         account (`bob@their-node`; an account of this node is 400 INVALID_RECIPIENT). No party and no
@@ -51688,6 +51724,9 @@ paths:
       description: >-
         Removes the operator role from an owner. Operator only. Refuses to revoke
         the caller's own role and refuses to remove the last operator on the node.
+        When the operator role ends, the account's own address leaves the list of
+        PUT /v1/admin/compliance/report-mail/recipients, and the remaining operators
+        get a notification; one of them can add the address again.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -55072,14 +55111,20 @@ paths:
     delete:
       operationId: deleteAppSpaceKey
       summary: Delete one key of an app's own space
-      description: The writers of the side delete, as they write.
+      description: >-
+        The writers of the side delete, as they write. The key's room is free at once, and a delete is
+        never refused for room. The node keeps a deleted key for `quota.memory_delete_grace_days`, and
+        its operator can put it back. When the deleted keys of one side pass the space's own limits
+        (`quota.app_space_mb` or `quota.app_space_max_keys`), the oldest of them are removed for good
+        before that time, whoever deleted them; the key deleted now always stays. `older_removed`, in the
+        answer only when some went, says how many.
       tags: [Apps]
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
         - { name: key, in: path, required: true, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
       responses:
-        '200': { description: 'Deleted: `{ side, key, deleted: true }`' }
+        '200': { description: 'Deleted: `{ side, key, deleted: true, older_removed? }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
         '404': { description: APP_NOT_FOUND or NOT_FOUND }
@@ -55228,7 +55273,9 @@ paths:
         owner together, and the limits (`quota.app_space_mb`, `quota.app_space_max_keys`,
         `quota.app_space_owner_mb`, the file and the value size). For an app bound to an organism,
         `owner_usage` and `limits.owner_bytes` are the organism's shared ceiling
-        (`quota.app_space_organism_mb`), and `shared_by` says whose ceiling they are. The owner, the
+        (`quota.app_space_organism_mb`), and `shared_by` says whose ceiling they are. `deleted` says how
+        many deleted keys of each side the node still keeps and their bytes, which count in no quota, the
+        most it keeps a side, past which the oldest go, and for how many days. The owner, the
         collaborators and the operator read it; an operator's read goes in the app's audit log.
       tags: [Apps]
       security:
@@ -55236,7 +55283,7 @@ paths:
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, app, usage: { keys, files, rows, bytes, memory_bytes, file_bytes, row_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes, rows_per_space, rows_per_minute, row_bytes }, row_spaces: [{ side, space, rows, bytes, last_write_at }], owner_usage: { bytes }, shared_by: { kind: owner | organism, organism_id?, setting } }`' }
+        '200': { description: '`{ app_id, app, usage: { keys, files, rows, bytes, memory_bytes, file_bytes, row_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes, rows_per_space, rows_per_minute, row_bytes }, row_spaces: [{ side, space, rows, bytes, last_write_at }], deleted: { live: { keys, bytes }, draft: { keys, bytes }, max_keys, max_bytes, kept_days }, owner_usage: { bytes }, shared_by: { kind: owner | organism, organism_id?, setting } }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
@@ -55259,7 +55306,7 @@ paths:
         - { name: appId, in: path, required: true, schema: { type: string } }
         - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
       responses:
-        '200': { description: '`{ app_id, app, side, usage, limits, owner_usage, shared_by, last_read_at, last_write_at, unused_at, keys: [{ name, audience, count, bytes, changed_at }], files: [{ name, audience, count, bytes, changed_at }], rows: [{ name, audience, append, one_per_user, keep, count, bytes, changed_at }] }`' }
+        '200': { description: '`{ app_id, app, side, usage, limits, deleted, owner_usage, shared_by, last_read_at, last_write_at, unused_at, keys: [{ name, audience, count, bytes, changed_at }], files: [{ name, audience, count, bytes, changed_at }], rows: [{ name, audience, append, one_per_user, keep, count, bytes, changed_at }] }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
@@ -60273,7 +60320,8 @@ paths:
       summary: Withdraw a feedback item
       description: >
         The person who gave it withdraws their own item, or the app's owner removes any. Requires
-        scope social:write. The Messages thread stays with both.
+        scope social:write. The Messages thread stays with both. An app's token removes other people's
+        items on that app only (403 FORBIDDEN elsewhere).
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -64135,7 +64183,10 @@ paths:
         SHARE_TOO_LONG). `metadata` may have `pinned_version` (sha256:<hex>),
         `allow_url_key` and `terms_required` (default true for a person party, false
         for a program); the node writes `partyUid`, `pinnedVersion`, `allowUrlKey`,
-        `termsRequired` and later `termsAcceptedAt` itself and drops a request's own
+        `termsRequired`, `sharedFrom` (without a pin: the time, the version the package
+        stood on and `figures` when it had the figures of a data product, which decide the
+        earlier versions the share opens) and later
+        `termsAcceptedAt` itself and drops a request's own
         values for them. Refusals: 400 INVALID_RECIPIENT, 403 FORBIDDEN (another
         account's party), 403 SCOPE_DENIED (party:manage), 404 PARTY_NOT_FOUND,
         404 NOT_FOUND (the package), 404 VERSION_NOT_FOUND, 409 PARTY_STOPPED,
@@ -70469,7 +70520,9 @@ paths:
           description: >
             One or more spaces of the named workspace, by name or namespace, separated by commas. The
             answer then has the manifest and the records and drafts of these spaces alone, each read in
-            a window of its own; `todos` is empty, and `schemas`, `row_spaces` and `opened` are left out.
+            a window of its own of 5,000 rows, up to 50 namespaces and 50,000 rows in one read. Names that
+            stand for more namespaces are read as one window of the workspace. `truncated` says that a
+            window or the read stopped before the last row. `todos` is empty, and `schemas`, `row_spaces` and `opened` are left out.
             A name the manifest does not declare adds nothing. Ignored without `ws`.
       responses:
         '200':
@@ -72657,7 +72710,7 @@ paths:
                   type: [boolean, 'null']
                   description: true makes a new feed key for the calendar format (shown once in the answer, ends the one before); null clears it; absent keeps it
       responses:
-        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, for the pages a call opens that are held from AIs for their content risk marks `held_items` ([{ space, id }], at most 50), `held_count` and `held_note` (the share is stored all the same), and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
+        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, for the pages a call opens that are held from AIs for their content risk marks `held_items` ([{ space, id }], at most 50), `held_count` and `held_note` (the share is stored all the same), for the pages a call opens to anyone that show content of an imported material with fewer readers `imported_items` (the same shape, at most 50), `imported_count` and `imported_note`, and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
         '202': { $ref: '#/components/responses/PublishRequested' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -98154,7 +98207,7 @@ paths:
         when the account, agent or app is no longer on this node, or when the account that wrote the
         request was erased and somebody else holds its name now: nobody is accepted then, and a new
         holder of the name asks with their own first message. An identity of another node is accepted
-        without that check.
+        without that check. 410 ACCOUNT_GONE when the caller's account was erased meanwhile; nothing is stored.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -98192,7 +98245,7 @@ paths:
         account name means that account on this node. 404 RECIPIENT_NOT_FOUND when no such account, agent
         or app is on this node, 400 INVALID_INPUT when the value is no identity, and 409 TOO_MANY_BLOCKED
         when the caller has blocked 5000 already. Somebody with a contact row (a request included) is
-        blocked in any case.
+        blocked in any case. 410 ACCOUNT_GONE when the caller's account was erased meanwhile; nothing is stored.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -119308,7 +119361,7 @@ paths:
       operationId: stripeWebhookForSeller
       tags: [Finance]
       summary: Per-seller Stripe webhook → accounting vouchers
-      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, one per payment: a payment a sale on this node booked already answers action charge_booked_before. It marks the matching invoice paid when metadata.aimeat_reference matches and the amount and the currency are the invoice''s own; another amount is booked as an ordinary charge, the invoice stays open and the seller is told. The invoice is paid on the day Stripe took the payment. The payment of an invoice the seller had marked paid is linked to it and books nothing (action invoice_payment_linked), and another payment of a paid invoice is income of its own; the seller is told of both. When metadata.aimeat_reference is the id of a priced data space agreement of the seller (`sale.payment_reference` of GET /v1/dataspace/negotiations) and the amount and the currency are its price, the payment is linked to that sale, which is income already (action agreement_payment_linked). charge.refunded is an expense voucher for the part that is new in it, since Stripe reports the total returned so far; payout.paid is a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, a place''s package purchase or renewal, a package sold with a claim code (the grant at the repository is revoked and automatic renewal stops), an app membership, one product of an app, a data package bought without an account, a captured hold (its fee and shares are reversed), the tasks of an order that are not delivered yet, an AI shopping agent''s order included, or a data space agreement whose payment was linked to it (its fee and shares are reversed) (`detail` names it); delivered work stays with the buyer, and a partial refund ends nothing. A lost chargeback (charge.dispute.closed with status lost) books an expense voucher, takes the disputed part of the fee and of the shares not yet released back, and ends what the payment bought in the same way (action dispute_lost); an open or won dispute ends nothing. An event of Stripe''s test mode (`livemode` false) books no voucher and pays no invoice (action test_event_not_booked); it still delivers and ends what it is about. When an end could not be done, the answer is 500, so Stripe sends the event again. A voucher that belongs to a locked fiscal year is not booked (action rejected_locked_fiscal_year): the purchase is ended all the same and the seller is told. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe. A page paid for a purchase that can no longer be completed with it is refunded (action checkout_payment_returned), and when Stripe does not answer or another request is completing the same purchase, the answer is 500, so Stripe sends the event again; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. A delivery that Stripe did not sign for this seller answers 401 INVALID_SIGNATURE, the same for a wrong signature, an account without Stripe and an account that does not exist.'
+      description: 'Verifies the Stripe v1 signature against the seller''s endpoint secret (set via PUT /v1/commerce/payout/stripe webhook_secret — every seller runs their own Stripe account). Books payment_intent.succeeded as an income voucher, one per payment: a payment a sale on this node booked already answers action charge_booked_before. It marks the matching invoice paid when metadata.aimeat_reference matches and the amount and the currency are the invoice''s own; another amount is booked as an ordinary charge, the invoice stays open and the seller is told. The invoice is paid on the day Stripe took the payment. The payment of an invoice the seller had marked paid is linked to it and books nothing (action invoice_payment_linked), and another payment of a paid invoice is income of its own; the seller is told of both. When metadata.aimeat_reference is the id of a priced data space agreement of the seller (`sale.payment_reference` of GET /v1/dataspace/negotiations) and the amount and the currency are its price, the payment is linked to that sale, which is income already (action agreement_payment_linked). charge.refunded is an expense voucher for the part that is new in it, since Stripe reports the total returned so far; payout.paid is a transfer voucher. A full charge.refunded also ends what the payment bought: a package sold to an account, a place''s package purchase or renewal, a package sold with a claim code (the grant at the repository is revoked and automatic renewal stops), an app membership, one product of an app, a data package bought without an account, a captured hold (its fee and shares are reversed), the tasks of an order that are not delivered yet, an AI shopping agent''s order included, or a data space agreement whose payment was linked to it (its fee and shares are reversed) (`detail` names it); delivered work stays with the buyer, and a partial refund ends nothing. A lost chargeback (charge.dispute.closed with status lost) books an expense voucher, takes the disputed part of the fee and of the shares not yet released back, and ends what the payment bought in the same way (action dispute_lost); an open or won dispute ends nothing. For a refund and a lost chargeback of a PaymentIntent the node asks Stripe with the seller''s key what went back: the fee, the shares and what the payment bought follow Stripe''s answer, and the seller''s voucher follows the event. When Stripe does not answer, nothing is written and the answer is 500, so Stripe sends the event again; when the seller has saved no key, or the key cannot read the payment, the event is used as it is. An event of Stripe''s test mode (`livemode` false) books no voucher and pays no invoice (action test_event_not_booked); it still delivers and ends what it is about. When an end could not be done, the answer is 500, so Stripe sends the event again. A voucher that belongs to a locked fiscal year is not booked (action rejected_locked_fiscal_year): the purchase is ended all the same and the seller is told. checkout.session.completed for the node''s hosted card page finishes the AIMEAT checkout it was for, a place''s package purchase, or the outside buyer''s data package purchase it was for (POST /v1/exchange/purchases/{id}/complete), in both cases only from a card page the node opened and by reading the payment back from Stripe. A page paid for a purchase that can no longer be completed with it is refunded (action checkout_payment_returned), and when Stripe does not answer or another request is completing the same purchase, the answer is 500, so Stripe sends the event again; any other checkout.session.completed, or checkout.session.async_payment_succeeded, becomes an AI shopping agent''s order when a line names a product of the seller''s feed and Stripe reads the session as paid (an unpaid one answers action agent_order_not_yet_paid and takes no order). Idempotent by event id. A delivery that Stripe did not sign for this seller answers 401 INVALID_SIGNATURE, the same for a wrong signature, an account without Stripe and an account that does not exist.'
       parameters: [{ name: owner, in: path, required: true, schema: { type: string } }]
       requestBody:
         required: true

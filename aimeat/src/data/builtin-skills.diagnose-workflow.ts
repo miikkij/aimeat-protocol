@@ -7,6 +7,7 @@
  * @structure DIAGNOSE_WORKFLOW_SKILL_ENTRY
  * @usage import { DIAGNOSE_WORKFLOW_SKILL_ENTRY } from './builtin-skills.diagnose-workflow.js';
  * @version-history
+ *   v1.0.2 — 2026-12-29 — A one-shot schedule missed while the node was down is turned off (security review portion 92).
  *   v1.0.1 — 2026-12-28 — What CLASSIFIED on an ai step means (security review portion 89).
  *   v1.1.0 — 2026-12-27 — Step 3: an account the operator keeps read only waits as a deactivated one does.
  *   v1.0.0 — 2026-12-27 — Moved out of builtin-skills.ts unchanged, which was at its line limit.
@@ -98,8 +99,9 @@ metadata:
    schedule of an extension the node does not ship is logged as skipped with outcome \`stopped\` and a
    message that names the setting, and it runs again at its next time when extensions are on; a
    workflow step that calls such an extension fails with \`FEATURE_DISABLED\`. A schedule
-   set to run once whose time comes during a deactivation or while extensions are off is turned off,
-   and the owner gets a notice.
+   set to run once whose time comes during a deactivation, while extensions are off, while the node is
+   down or when the server cannot reserve the run is turned off, and the owner gets a notice: they run
+   it now or turn it on again.
    An \`ai\` or \`function\` schedule logged as skipped with outcome \`stopped\` and a message starting
    \`Waiting for the owner:\` has a new instruction from another agent that waits for the owner's
    answer in the notifications. If the owner allows it, the next run uses it; if not, the next run uses the

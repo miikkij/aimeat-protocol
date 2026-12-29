@@ -1190,6 +1190,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/datapackage-record/share-versions.ts :: map :: found": {
+      "count": 1,
+      "reason": "A cache of which version a package stood on at the date of an older share, computed from the stored descriptors. A version's descriptor never changes, and a version that was not found is looked for again when the package has a new version. A second process computes the same answer from the same descriptors."
+    },
     "src/services/dataproduct/internal/history.ts :: map :: queues": {
       "count": 1,
       "reason": "The runs of one data product with a history wait for each other in this process. A run in a second process does not wait: its publish names the version it was built on (expectCurrent), is refused as VERSION_MOVED when another one came in between, and builds again on that one, so no day is lost."
@@ -2483,6 +2487,7 @@
     "src/services/usage-watch/watch.ts :: let :: offRefusal": { "count": 1, "reason": "This process's listener on its own refusal log." },
     "src/services/home-link/internal/client.ts :: interval :: serve": { "count": 1, "reason": "Watches the one connection this process opened to the joined node, and stops with it (2026-12-24)." },
     "src/services/folder-share/home.ts :: map :: running": { "count": 1, "reason": "The lists this process read from the folders on this computer's disk, and its watches on them. The disk is the source; a second process reads and watches it itself (2026-12-24)." },
+    "src/services/folder-share/internal/windows-hidden.ts :: let :: said": { "count": 1, "reason": "Whether this process logged already that it cannot read the hidden attribute of Windows. A second process logs it once more, and what is shared is the same (2026-12-29)." },
     "src/services/folder-share/lists.ts :: map :: waiting": { "count": 1, "reason": "The next reading of a home computer's folders, while it waits its turn. One process holds that computer's connection; a second process that is told of a change reads the folders once more and stores the same lists (2026-12-26)." },
     "src/services/folder-share/lists.ts :: map :: loading": { "count": 1, "reason": "The file lists being unpacked at this moment, so readers at the same moment share one reading. The stored records are the source; a second process unpacks the same list once more (2026-12-26)." },
     "src/services/table-file/read-bounded.ts :: map :: waitingBytes": { "count": 1, "reason": "The bytes of the table files that wait for a reader in this process, by account. It bounds this process's memory, so with a second process the limit holds in each. IT page 18 says it (2026-12-26)." },

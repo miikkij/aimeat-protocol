@@ -151,7 +151,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:b8174b84118f69ae47861990"
+      "digest": "sha256:11fed5a72f7767a16b8f6116"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-29",
@@ -175,7 +175,7 @@
       "digest": "sha256:db36459548e5ac50d9d28365"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -202,7 +202,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:420bb77e02aa6ebba11d0027"
+      "digest": "sha256:4640f7909ecd635251a5abdd"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-28",
@@ -297,10 +297,10 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:32e135ad3238bfd98a870739"
+      "digest": "sha256:6f98f5a0aa373de0d43ab815"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -315,7 +315,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:3c1ed7a983c8b463d20a8f5f"
+      "digest": "sha256:6cd4c7eb05a7a0fcf9092b95"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-29",
@@ -998,7 +998,7 @@
       "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "3841ac40dc6f072f",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "8e645fbdd908b3e5",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "da2396728761d0b6",
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
@@ -1008,7 +1008,7 @@
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
       "aimeat/src/services/calendar/calendar-feed.ts": "9a6c694fc4a053ef",
-      "aimeat/src/services/workspace/share.ts": "2a5629d8e491919d",
+      "aimeat/src/services/workspace/share.ts": "2c25315749f8ac77",
       "aimeat/src/services/workspace/operations/share-input.ts": "9bd0b2189ec1aa20",
       "aimeat/src/services/organism/operations/approvals.ts": "c26b34a25730a824",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "7ac92308eb25c9d1",
@@ -1035,7 +1035,7 @@
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "b73b1fb9e36fe441",
       "aimeat/src/services/living/config-publish.ts": "f28c653997de292a",
-      "aimeat/src/services/living/internal/pulse-store.ts": "5f7e7bcb59c2dfb4",
+      "aimeat/src/services/living/internal/pulse-store.ts": "1b817ce89ca0acf1",
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
       "aimeat/src/services/living/pulse.ts": "7af3c50dd338f558",
@@ -1045,7 +1045,7 @@
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
       "aimeat/src/services/agent/task-start-write.ts": "2a095f815e78e8a1",
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
-      "aimeat/src/services/agent/proposals.ts": "bc35adfc7a0a73c7",
+      "aimeat/src/services/agent/proposals.ts": "9d84d1c0fa9822d2",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f8cecc240a5f0e5a",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
@@ -1070,14 +1070,14 @@
       "aimeat/src/services/schedule/agent-task.ts": "c06e3aae8c0b39e2",
       "aimeat/src/services/schedule/ai-job.ts": "a899360cf8a5ffa5",
       "aimeat/src/services/schedule/ai-read.ts": "20defd913e2f9ec9",
-      "aimeat/src/services/schedule/catch-up.ts": "700bc515e2e46736",
+      "aimeat/src/services/schedule/catch-up.ts": "f8910699e212161c",
       "aimeat/src/services/schedule/constraints.ts": "c6e7802641546022",
       "aimeat/src/services/schedule/extension-job-off.ts": "698b0722cdfd668e",
       "aimeat/src/services/schedule/extension-job.ts": "91302c348db310a1",
       "aimeat/src/services/schedule/extension-keep.ts": "6a3ef9824cca4e9d",
-      "aimeat/src/services/schedule/failures.ts": "d9dbe1b8cae37b6c",
+      "aimeat/src/services/schedule/failures.ts": "409738f47a73fd94",
       "aimeat/src/services/schedule/file-access.ts": "712d51171ec2838c",
-      "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
+      "aimeat/src/services/schedule/fire-claim.ts": "2c9e639f8d25425b",
       "aimeat/src/services/schedule/fire-refusal.ts": "cbdea0b5785f463c",
       "aimeat/src/services/schedule/fire-work.ts": "94faa3b64ccc92bd",
       "aimeat/src/services/schedule/forget.ts": "9cd1671cc5cfb994",
@@ -1117,7 +1117,7 @@
       "aimeat/src/tool-catalog/definitions/living.ts": "f53ad40630d9519d",
       "aimeat/src/tool-catalog/definitions/calibrator.ts": "8f85ffde341df6c6",
       "aimeat/src/services/calibrator/internal/templates.ts": "5e14ec97b8828c1e",
-      "aimeat/src/services/calibrator/projects.ts": "0b14d4bbccc44d12",
+      "aimeat/src/services/calibrator/projects.ts": "50ccb784c24f8bb5",
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287",
       "aimeat/src/services/ai/roles.ts": "8aa7ec18826e02a0",
       "aimeat/src/services/ai/policy-store.ts": "84faf5c9077b7535",
@@ -1129,14 +1129,14 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "c8c9d498d261c015",
       "aimeat/src/services/ai/voice.ts": "9822d52b5b0b2c3f",
-      "aimeat/src/routes/ai.ts": "49b89fbcbbe1bb2c",
+      "aimeat/src/routes/ai.ts": "3b5697dda2df88ea",
       "aimeat/src/routes/llm-proxy.ts": "a668f82c2f34d47f",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/routes/ai-decide.ts": "65a176e0929e779f",
       "aimeat/src/routes/ai-decide-rules.ts": "c7290bb1590eb2f6",
       "aimeat/src/routes/ai-jobs.ts": "8e0df3c5974b1233",
-      "aimeat/src/routes/calibrator.ts": "a81aee37b6f0f61d",
-      "aimeat/src/routes/living.ts": "4862ef7a03aa551b",
+      "aimeat/src/routes/calibrator.ts": "f196cd3bcc6be38d",
+      "aimeat/src/routes/living.ts": "151e7d9daa4baa98",
       "aimeat/src/tool-catalog/definitions/ai-models.ts": "c9bf3f92b8fa4331",
       "aimeat/src/tool-catalog/definitions/decide.ts": "9050e89c3b58da99"
     },
@@ -1276,7 +1276,7 @@
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "8c246f7aac4b06b3",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "1eec93dbcb4047c8",
-      "aimeat/src/routes/commerce-webhooks.ts": "d7e55058d70669a2",
+      "aimeat/src/routes/commerce-webhooks.ts": "e4451e8815538fc5",
       "aimeat/src/services/morsel/morsel.ts": "b934df92b53d6fc5",
       "aimeat/src/routes/commerce.ts": "7f0a9d3dc1a27c71",
       "aimeat/src/routes/exchange.ts": "fb668c336e5e1904",
@@ -1296,7 +1296,7 @@
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "e6de7a07950a60a4",
       "aimeat/src/routes/odata.ts": "231e93070334c983",
-      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "7342ec1e7531ad77",
+      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "ac46aae75f6b22a7",
       "aimeat/src/services/finance/accountant-access.ts": "faff44bd7f3ee0e9",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "4c64ae32ba9283e8",
       "aimeat/src/services/finance/book-rows.ts": "de8b9284104c3d05",

@@ -1426,9 +1426,10 @@
     "src/services/app-record/record-keys.ts": {
       "reads": {
         "getMemory": 5,
-        "listAllMemoryPages": 1
+        "listAllMemoryPages": 1,
+        "deletedMemoryPages": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership, plan, request and roadmap system records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership, plan, request and roadmap system records. 2026-12-29 (security review portion 92): the account erasure also reads the deleted-memory bin under the erased author's own key prefixes, page by page, for the owner, the key and the appId of the records it then removes; nothing of a value is answered to anyone."
     },
     "src/services/owner/retired-playtest-members.ts": {
       "reads": {
@@ -1843,9 +1844,10 @@
       "reads": {
         "getMemory": 4,
         "listAllMemoryPages": 1,
-        "listAllMemoryMeta": 2
+        "listAllMemoryMeta": 2,
+        "deletedMemoryPages": 1
       },
-      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export. 2026-12-24 (review portion 52): the document of one app is looked for under its own key beside the shared short one, for two apps of an owner with a similar name."
+      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export. 2026-12-24 (review portion 52): the document of one app is looked for under its own key beside the shared short one, for two apps of an owner with a similar name. 2026-12-29 (review portion 92): an erasure takes the keys of the deleted documents too, to delete them for good; their content is not used."
     },
     "src/services/compliance-record/register.ts": {
       "reads": {
@@ -1853,6 +1855,12 @@
         "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's system compliance records."
+    },
+    "src/services/compliance-record/report-mail-list.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-29 (review portion 90), the node's own read: the operator's list of addresses that get the compliance report, read to take the address of a former operator off it. Nothing of it is returned."
     },
     "src/services/compliance-report/report-mail.ts": {
       "reads": {
@@ -2370,9 +2378,10 @@
     },
     "src/services/datapackage/retention.ts": {
       "reads": {
+        "getStorageFile": 1,
         "listStorageFiles": 1
       },
-      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D6.4), the node's own read, moved from ./store.ts: the owner's own package file list (keys and creation times), read to apply the owner's retention policy after a publish. No content reaches anyone."
+      "why": "Reviewed 2026-11-01 (plan doc-mvwxcas3dom3, D6.4), the node's own read, moved from ./store.ts: the owner's own package file list (keys and creation times), read to apply the owner's retention policy after a publish. No content reaches anyone. 2026-12-29 (security review portion 90, A-1): a version's descriptor is read for its `created` alone, to tell which versions were made since a collected history began."
     },
     "src/services/datapackage-record/sale-terms-record.ts": {
       "reads": {
@@ -2411,7 +2420,19 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: the owner's own data package files (latest.json, the version's files rewritten at a new tier with the same bytes) and the catalogue rows read-to-update, as ./store.ts read them before writeLatest and upsertCatalogueEntry moved here. Nothing read is returned to a caller."
     },
-    "src/services/datapackage/internal/version-returns.ts": {
+    "src/services/datapackage-record/share-versions.ts": {
+      "reads": {
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-29 (security review portion 90, A-1), the node's own read: the descriptors of a data package's versions, for their dates, the version before each and their table and column names, to decide which earlier versions a named share opens. The answer is yes or no; nothing read is returned to a caller."
+    },
+    "src/services/dataproduct/internal/earlier-rows.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-29 (security review portion 90, A-1), the node's own read: whether the descriptor file of the owner's own earlier version is still stored after the retention of a run. Only its presence is used; nothing of the file is returned."
+    },
+    "src/services/datapackage-record/version-returns.ts": {
       "reads": {
         "getMemory": 1
       },
@@ -5340,6 +5361,12 @@
       },
       "why": "Written 2026-12-24, the node's own read: a published page that a share just opened and that the workspace's stored hold names is read again, so that the hold is judged on the words that are published now. Nothing of the record is returned: the answer of the share call has the page's space and id, which the sharer named or already runs."
     },
+    "src/services/workspace/internal/share-imported.ts": {
+      "reads": {
+        "listAllMemoryByKeyShape": 1
+      },
+      "why": "Written 2026-12-29 (review portion 92), the node's own read: which pages of an import a share just opened. The answer names each page's space and id, which the sharer runs already, and nothing of its content."
+    },
     "src/services/workspace/internal/transfer-rows.ts": {
       "reads": {
         "listWorkspaceRows": 1
@@ -5426,10 +5453,10 @@
     },
     "src/services/workspace/operations/public-collectors.ts": {
       "reads": {
-        "listAllMemoryByKeyShape": 1,
+        "listAllMemoryByKeyShape": 2,
         "listAllMemory": 1
       },
-      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors. 2026-12-23: the second read (listAllMemory) loads the same rows by their exact keys when the caller names them, and they pass the same reader."
+      "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors. 2026-12-23: the second read (listAllMemory) loads the same rows by their exact keys when the caller names them, and they pass the same reader. 2026-12-29: the second read by key shape loads the same rows with one list of the whole workspace when the share names more than 50 namespaces, and they pass the same reader."
     },
     "src/services/workspace/internal/publish-store.ts": {
       "reads": {

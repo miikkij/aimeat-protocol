@@ -335,7 +335,7 @@
       "digest": "sha256:a4d5eda255802310347e114a"
     },
     "node:aimeat-app-space": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/app-space/adopt.ts",
         "aimeat/src/services/app-space/internal/adopt-sources.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:61cef94a75c94038c2e842ef"
+      "digest": "sha256:d595750bce2597b4e0c2340d"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-25",
@@ -483,13 +483,13 @@
       "digest": "sha256:f583c239ee6b138f465b88b1"
     },
     "node:configure-routing": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/ai.ts",
         "aimeat/src/routes/ai-providers.ts",
         "aimeat/src/services/ai/routing.ts"
       ],
-      "digest": "sha256:b728fa9f8233301cd9654a88"
+      "digest": "sha256:856cc407790c8ac1e0e0cc54"
     },
     "node:aimeat-ai-model-policy": {
       "reviewedOn": "2026-12-27",
@@ -512,7 +512,7 @@
       "digest": "sha256:a3b28ef80129d6026ef81313"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/app-record/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -522,10 +522,10 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:e692037913a7f6cd479e29a9"
+      "digest": "sha256:b31b39acbea438683b7ecc74"
     },
     "node:aimeat-cultivar": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/cultivar/service.ts",
         "aimeat/src/services/cultivar/copies.ts",
@@ -535,7 +535,7 @@
         "aimeat/src/services/cultivar/input.ts",
         "aimeat/src/tool-catalog/definitions/cultivar.ts"
       ],
-      "digest": "sha256:ce80958e61178dd194daa97b"
+      "digest": "sha256:15da7d1b12b4a25d7e7f6cb5"
     },
     "node:aimeat-msc-applications": {
       "reviewedOn": "2026-12-27",
@@ -564,7 +564,7 @@
       "digest": "sha256:5278512854d1e69ae58a5414"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -573,10 +573,10 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:6b634dda5377d845781a50b7"
+      "digest": "sha256:387b291843af4c852ad91cd3"
     },
     "node:aimeat-html-page": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/page/html-page.ts",
         "aimeat/src/services/page/frame.ts",
@@ -584,7 +584,7 @@
         "aimeat/src/services/workspace/operations/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:6a273543de2499a8c8154653",
+      "digest": "sha256:e2ae28494da0ecb13ccef967",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -1030,7 +1030,7 @@
       "aimeat/src/services/workflow/lifecycle.ts": "91eaebef9d04a2af"
     },
     "node:configure-routing": {
-      "aimeat/src/routes/ai.ts": "49b89fbcbbe1bb2c",
+      "aimeat/src/routes/ai.ts": "3b5697dda2df88ea",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
@@ -1151,7 +1151,7 @@
     },
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "f99e5f9488bac23f",
-      "aimeat/src/cli/connect/mcp/local-server.ts": "20fbee270795f3bb",
+      "aimeat/src/cli/connect/mcp/local-server.ts": "95da07cdb05a2a9d",
       "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80",
       "aimeat/src/routes/organisms/workspace-access.ts": "9f48ee81516af9c9",
       "aimeat/src/services/agent/profile-write.ts": "84e2d03a8113c22a",
@@ -1218,7 +1218,7 @@
     "node:aimeat-html-page": {
       "aimeat/src/services/page/html-page.ts": "c7c6ca9da6f507c0",
       "aimeat/src/services/page/frame.ts": "055736ba13429209",
-      "aimeat/src/services/workspace/share.ts": "2a5629d8e491919d",
+      "aimeat/src/services/workspace/share.ts": "2c25315749f8ac77",
       "aimeat/src/services/workspace/operations/opened.ts": "2ba6b23839b64312",
       "aimeat/src/routes/page-host.ts": "25cbcf38f1fd10bc"
     },
@@ -1326,7 +1326,7 @@
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app-record/products.ts": "56ef9deb0392530a",
-      "aimeat/src/commerce/product-sale.ts": "9ee45b260ce092bb",
+      "aimeat/src/commerce/product-sale.ts": "350dd43a316c020b",
       "aimeat/src/services/app/internal/sale-readiness.ts": "dcd0e425adee8e3d",
       "aimeat/src/routes/apps/products.ts": "244cc85bf6df32d1",
       "aimeat/src/static/sdk-libs/commerce/products.js": "06ae6386e4d2c87e",
@@ -1334,7 +1334,7 @@
       "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
     },
     "node:aimeat-cultivar": {
-      "aimeat/src/services/cultivar/service.ts": "a3013fae73378b28",
+      "aimeat/src/services/cultivar/service.ts": "187b758fd3264af7",
       "aimeat/src/services/cultivar/copies.ts": "cd5040614df1e16a",
       "aimeat/src/services/cultivar/internal/sign.ts": "f7de4053931f2162",
       "aimeat/src/services/cultivar/marks.ts": "bde839610c06b45b",
@@ -1376,7 +1376,7 @@
       "aimeat/src/services/app-space/internal/adopt-sources.ts": "88f1504dc9a50246",
       "aimeat/src/services/app-space/access.ts": "5313cc0741e9ee91",
       "aimeat/src/services/quota/app-space.ts": "4604732c314aaf8c",
-      "aimeat/src/tool-catalog/definitions/app-space.ts": "eba753dc90308a4d",
+      "aimeat/src/tool-catalog/definitions/app-space.ts": "fb71e2d64f9f2d0c",
       "aimeat/src/static/sdk-libs/app-space/index.js": "7594da7cbec01d80"
     },
     "agent:change-prover": {
