@@ -4907,9 +4907,15 @@
     },
     "src/services/stored-files/write.ts": {
       "reads": {
-        "getStorageFileMeta": 3
+        "getStorageFileMeta": 4
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: File existence and ownership check before delete. 2026-10-26: the second read is the same check under the account's own extension file key; none hands content to a caller. 2026-10-30: the delete check reads metadata, not the bytes. 2026-11-04: both reads sit in heldFile(), which the delete and the visibility change share; the change uses it to know which key it names and whether the file has a group. 2026-12-26: the third reads the writer's own file at the key they write, for its group id alone, when the group they name is not theirs; nothing of the file is returned."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: File existence and ownership check before delete. 2026-12-30: two reads take the owner's file that an agent holding storage:write-as-owner replaces, for its visibility, group and workspace links, in the write and in the presigned mint; the write's answer names the level the file has afterwards, no bytes and no name the caller did not send. 2026-10-26: the second read is the same check under the account's own extension file key; none hands content to a caller. 2026-10-30: the delete check reads metadata, not the bytes. 2026-11-04: both reads sit in heldFile(), which the delete and the visibility change share; the change uses it to know which key it names and whether the file has a group."
+    },
+    "src/services/stored-files/level-check.ts": {
+      "reads": {
+        "getStorageFileMeta": 1
+      },
+      "why": "The node's own read, moved from write.ts on 2026-12-30 (reviewed 2026-12-26): the writer's own file at the key they write, for its group id alone, when the group they name is not theirs; nothing of the file is returned."
     },
     "src/services/place/workspace-list.ts": {
       "reads": {

@@ -23,7 +23,8 @@
  *       personal access token (auth/credential-revoked.ts credentialIdsRevoked, the same three reads a
  *       bearer gets). The token carries their ids (`credential`, services/upload/token.ts);
  *     - the agent no longer holds the permission word the upload needs (UPLOAD_WORDS), read from its
- *       record now as every agent request is (auth/effective-scopes.ts withCurrentScopes).
+ *       record now as every agent request is (auth/effective-scopes.ts withCurrentScopes). An upload under
+ *       its owner's name (the token's `as_owner`) needs storage:write-as-owner as well.
  *
  *   WHO IS NOT ASKED. A visitor from another node names no account of this node, so the account
  *   question is not asked of it (its home node answers for it). A principal with a `#` that named no
@@ -44,6 +45,8 @@
  *   const refused = await uploadPrincipalRefusal(storage, verified);
  *   if (refused) return res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
  * @version-history
+ *   v1.5.0 — 2026-12-30 — An upload under the owner's name (`as_owner` in the token) asks storage:write-as-owner
+ *     too, so a URL minted before the owner took that word away stores nothing.
  *   v1.4.0 — 2026-12-29 — Asks whether the account is read only now (consumer accounts phase 7).
  *   v1.3.0 — 2026-12-23 — An upload an app asked for names the app's grant in the request context, so a
  *     provenance declaration on it is asked of the app (security review portion 38, F-716234f5ea).
@@ -62,7 +65,7 @@ import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { madeAfter, ownerRefuses, tokenIssuedAt, type IssuedAt } from '../../auth/credential-age.js';
 import { credentialIdsRevoked } from '../../auth/credential-revoked.js';
 import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
-import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
+import { OPERATOR_ADMIN_SCOPE, STORAGE_WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { noteAppGrant } from '../../utils/request-context.js';
 import { readOnlyRefusal } from '../account/read-only.js';
@@ -106,6 +109,9 @@ export const UPLOAD_WORDS: Record<VerifiedUploadToken['utype'], readonly string[
 /** The word an agent's write into an app's own space needs, at the mint and at the PUT. */
 export const SPACE_WORDS: readonly string[] = ['app:write'];
 
+/** The word an agent's file under its owner's name needs beside storage:write (owner_scope, the token's `as_owner`). */
+const AS_OWNER_WORDS: readonly string[] = [STORAGE_WRITE_AS_OWNER_SCOPE];
+
 /** Is the agent or ecosystem app `principal` gone, as of a token issued at `issued`? */
 async function principalGone(
     storage: Storage, principal: string, issued: IssuedAt | null, wasAgent: boolean,
@@ -133,7 +139,7 @@ async function accountGone(storage: Storage, identity: string, issued: IssuedAt 
  */
 export async function uploadPrincipalRefusal(
     storage: Storage,
-    verified: Pick<VerifiedUploadToken, 'sub' | 'actor' | 'iat' | 'iatMs' | 'actorIsAgent' | 'utype' | 'credential'>,
+    verified: Pick<VerifiedUploadToken, 'sub' | 'actor' | 'iat' | 'iatMs' | 'actorIsAgent' | 'utype' | 'credential' | 'meta'>,
 ): Promise<string | null> {
     const issued = tokenIssuedAt(verified);
     const actor = verified.actor || verified.sub;
@@ -156,6 +162,9 @@ export async function uploadPrincipalRefusal(
     if (verified.credential && await credentialIdsRevoked(verified.credential)) return SIGNED_OUT;
     const words = space ? SPACE_WORDS : UPLOAD_WORDS[verified.utype];
     if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);
+    // A file under the owner's name needs that word as well, as the mint asked it (stored-files/owner-target.ts).
+    if (verified.actorIsAgent && verified.utype === 'storage' && verified.meta.as_owner === true
+        && !(await agentHoldsWordNow(storage, actor, AS_OWNER_WORDS))) return wordGone(AS_OWNER_WORDS);
     // The PUT carries no bearer, so the request is told which app asked for the URL: what the app may
     // state about the bytes is asked of its grant as it is now (services/ai-provenance/provenance-rights.ts).
     const grant = verified.credential?.app_grant ? await storage.getAppGrant(verified.credential.app_grant) : null;

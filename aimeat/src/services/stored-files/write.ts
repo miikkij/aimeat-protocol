@@ -26,7 +26,7 @@
  * @structure
  *   - StorageWriteDeps / StorageFileInput / StorageFileWriteResult — the contract
  *   - APP_OWNED_KEYS / appOwnedKeyRefusal() — the keys only an app's own doors write
- *   - groupBindingRefusal() — a group file names its group
+ *   - (level-check.ts holds what a file's level must meet: groupBindingRefusal(), newLevelRefusal())
  *   - writeStorageFile() — the inline write, in order, with the fence first
  *   - mintStorageUploadUrl() — the presigned representation of the same write
  *   - heldFile() — the file a key names, by its short key too, for the delete and the visibility change
@@ -37,6 +37,9 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-30 — `asOwnerBy` on the write and `asOwner` on the mint: an agent's file under its owner's name that
+ *     names no visibility keeps the visibility, group and workspace links of the file it replaces, and the owner
+ *     is told when the agent may not read that file. The level checks moved to level-check.ts (line limit).
  *   2026-12-29 — removeStorageFile tells the owner when an agent deletes a file it may not read
  *     (classification/unread-delete.ts).
  *   2026-12-26 — groupBindingRefusal takes the writer: a file is not bound to a group of others. A file that
@@ -164,10 +167,10 @@ import { checkStorageQuota } from '../quota/quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import { generateUploadToken, buildUploadMeta } from '../upload/token.js';
 import { emitRecordChange, emitRecordChangePriorUnknown } from '../event-bus.js';
-import { isAnonymousGaii, STORED_VISIBILITY_WORDS } from '../../utils/visibility-words.js';
+import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { groupKnownTo } from '../sharing-groups/reach.js';
+import { newLevelRefusal, type KeyRefusal } from './level-check.js';
 import {
     provenanceForStoredBytes, storageProvenanceMintRefusal,
     type StorageProvenanceInput, type ProvenanceRefusalCode,
@@ -178,11 +181,10 @@ export { storageProvenanceMintRefusal };
 export type { StorageProvenanceInput, ProvenanceRefusalCode };
 import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from './own-files.js';
 import { ownExtensionFileKey } from '../component-address/address.js';
-import { organismVisibilityRefusal, isStoredVisibility } from '../place/visibility.js';
-import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
+import { organismVisibilityRefusal } from '../place/visibility.js';
 import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';
-import { readerFor } from '../classification/reader.js';
+import { readerFor, readerForAgent } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { tellOwnerOfUnreadDelete, unreadBy } from '../classification/unread-delete.js';
 import {
@@ -317,6 +319,13 @@ export interface StorageFileInput {
      * (services/content-record/facts-store.ts), never from a request: the write to those keys is its own.
      */
     pipelineFile?: boolean;
+    /**
+     * The agent that stores this file under its owner's name (owner_scope, owner-target.ts), set by the
+     * upload routes and tool after they asked storage:write-as-owner, never from a request. With no
+     * `visibility`, a file under the key keeps its visibility, group and workspace links; the node's
+     * default is for a new file. The owner is told when the agent may not read the file it replaced.
+     */
+    asOwnerBy?: string;
 }
 
 /** A refusal when the named store cannot take a file of `ownerGaii`; null when it can, or none was named. */
@@ -345,18 +354,6 @@ export type StorageFileWriteResult =
 function publishOutcome(filed: FilePublishFiled | null, closed: ClosedNodeWarning | null = null): StoragePublishOutcome {
     if (!filed) return closed ? { warnings: [closed] } : {};
     return filed.ok ? { publishRequest: filed.publishRequest } : { warnings: [filed.warning] };
-}
-
-/**
- * The two refusals the key fence itself can produce. Narrower than either result type on purpose, so
- * it is assignable to both the write's and the delete's, and neither door can be handed a refusal
- * code it does not answer for. Exported because appOwnedKeyRefusal() returns it to other doors.
- */
-export interface KeyRefusal {
-    ok: false;
-    status: number;
-    code: 'INVALID_INPUT' | 'FORBIDDEN';
-    message: string;
 }
 
 /**
@@ -412,55 +409,6 @@ function checkKey(ownerGaii: string, key: string, extension?: string): KeyRefusa
     return null;
 }
 
-/**
- * A group file names its group. Stored without one it is readable by nobody but its owner
- * (consent.ts answers missing_group_id), and the uploader learns nothing, so it is refused here with
- * what to send instead. Exported for the upload routes that check a request before the shared write:
- * POST /v1/memory/files and the chunked init. The value may come straight from a JSON body, so anything
- * but a non-blank string names no group, and an id with no group behind it answers group_not_found on
- * every read, so it is refused as well. So is a group `writer` neither owns nor is in, unless the file at
- * `key` has that group already: a rewrite adds no reader. That file is read only after a refusal.
- */
-export async function groupBindingRefusal(
-    storage: Pick<Storage, 'getSharingGroup' | 'getStorageFileMeta'>, visibility: unknown, groupId: unknown, writer: string, key: string,
-): Promise<KeyRefusal | null> {
-    if (visibility !== 'group') return null;
-    if (typeof groupId === 'string' && groupId.trim()) {
-        const unknown = await unknownGroupRefusal(storage, visibility, groupId, groupKnownTo(writer));
-        if (!unknown || (await storage.getStorageFileMeta(writer, key))?.groupId === groupId) return null;
-        return { ok: false, ...unknown };
-    }
-    return {
-        ok: false, status: 400, code: 'INVALID_INPUT',
-        message: 'visibility "group" requires group_id, the id of a sharing group whose members will read the file '
-            + '(aimeat_group_list or GET /v1/groups lists yours). Without a group the file opens to nobody. '
-            + 'To share it with a workspace, send visibility "workspace" with workspace_refs. To keep it to yourself, send "private".',
-    };
-}
-
-/**
- * A level the visibility column may hold, and a workspace file that names its workspace. Asked by the
- * write and the presigned mint on the level the node settled on, so every upload door refuses a word
- * no reader understands (the file was stored and then opened to its owner alone) and gives no URL for a
- * workspace file that could not land (review in portions, unit M2).
- */
-export function levelRefusal(visibility: unknown, workspaceRef: string | undefined): KeyRefusal | null {
-    if (visibility === undefined) return null;
-    if (!isStoredVisibility(visibility)) {
-        return {
-            ok: false, status: 400, code: 'INVALID_INPUT',
-            message: `visibility must be one of: ${STORED_VISIBILITY_WORDS.join(', ')}, or "organism:<organism id>"`,
-        };
-    }
-    if (visibility === 'workspace' && !workspaceRef) {
-        return {
-            ok: false, status: 400, code: 'INVALID_INPUT',
-            message: 'visibility "workspace" requires workspace_refs (or workspace_ref) as one or more "<organismId>/<workspaceId>"',
-        };
-    }
-    return null;
-}
-
 /** Store one file under `ownerGaii`, with every gate and side effect the capability carries. */
 export async function writeStorageFile(
     deps: StorageWriteDeps,
@@ -475,24 +423,23 @@ export async function writeStorageFile(
         ?? await pageKeyWriteRefusal(deps, ownerGaii, input.key, writer);
     if (fenced) return fenced;
 
+    // The owner's file an agent replaces, and that file again when the agent named no level for it.
+    const replaced = input.asOwnerBy ? await storage.getStorageFileMeta(ownerGaii, input.key) : null;
+    const kept = input.visibility === undefined ? replaced : null;
     // No visibility named: the node's starting level (plan V5.2), before the publish gate below. A
     // closed node then stores public at 'members' (plan V1.6), at the doors that ask the gate.
+    const named = kept ? kept.visibility : levelOf(config, input.visibility, input.publishGate);
     const closed = input.publishGate
-        ? await closedFileLevel({ storage, config }, ownerGaii, input.key, levelOf(config, input.visibility, input.publishGate))
-        : { visibility: levelOf(config, input.visibility, input.publishGate), warning: null };
+        ? await closedFileLevel({ storage, config }, ownerGaii, input.key, named)
+        : { visibility: named, warning: null };
     const visibility = closed.visibility;
-    // A word no reader understands, or a workspace-visible file that names no workspace, is readable by
-    // nobody but its owner, so it is refused here rather than stored and puzzled over later.
-    const unlevelled = levelRefusal(visibility, input.workspaceRef);
-    if (unlevelled) return unlevelled;
-    // The same for a group file that names no group, on the level the node settled on.
-    const unbound = await groupBindingRefusal(storage, visibility, input.groupId, ownerGaii, input.key);
-    if (unbound) return unbound;
-    // 'organism:<id>' names an organism the account owning this namespace is an active member of.
-    const audience = await organismVisibilityRefusal(storage, visibility, { identity: ownerGaii });
-    if (audience) return { ok: false, ...audience };
+    // A level the file has already adds no reader, so only a new level is asked these three.
+    if (!kept) {
+        const refused = await newLevelRefusal(storage, ownerGaii, input.key, visibility, input.groupId, input.workspaceRef);
+        if (refused) return refused;
+    }
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2), before the publish gate.
-    const capped = await fileCapRefusal({ storage, config }, ownerGaii, input.key, visibility, input.workspaceRef, input.publishGate);
+    const capped = await fileCapRefusal({ storage, config }, ownerGaii, input.key, visibility, kept ? kept.workspaceRef : input.workspaceRef, input.publishGate);
     if (capped) return capped;
 
     // The publish gate (plan doc-mvcn6c7e4e5q, V4). A write that makes the file public, by a caller
@@ -502,7 +449,8 @@ export async function writeStorageFile(
     if (raise.kind === 'refused') return { ok: false, status: raise.status, code: raise.code, message: raise.message };
     const level = raise.kind === 'ask'
         ? keptFileLevel(raise.existing)
-        : {
+        // The stored links stay whatever the level: a file's classification follows its workspace link.
+        : kept ? { visibility, groupId: kept.groupId, workspaceRef: kept.workspaceRef } : {
             visibility,
             groupId: visibility === 'group' ? input.groupId : undefined,
             workspaceRef: visibility === 'workspace' ? input.workspaceRef : undefined,
@@ -566,6 +514,10 @@ export async function writeStorageFile(
         }
     }
 
+    // An agent that replaces a file it may not read tells the owner, as its delete does; asked before the row goes.
+    const reader = input.asOwnerBy && replaced ? readerForAgent(deps, input.asOwnerBy) : null;
+    const unread = replaced ? await unreadBy(reader, [{ holder: ownerGaii, name: input.key, target: fileTarget(ownerGaii, input.key, replaced.workspaceRef) }], { whole: true }) : [];
+
     const record: StorageFileRecord = {
         key: input.key,
         ownerGaii,
@@ -597,6 +549,7 @@ export async function writeStorageFile(
     if (!landed.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: landed.reason };
     const file = landed.value;
     await storeHeldProvenance(storage, held);
+    await tellOwnerOfUnreadDelete(deps, reader, unread, { replaced: true });
 
     deps.emitResourceUpdated?.(ownerGaii, `aimeat://storage/${encodeURIComponent(input.key)}`);
     deps.emitResourceListChanged?.(ownerGaii);
@@ -752,6 +705,11 @@ export interface StorageUploadUrlInput {
      *  the node's complete address. Answered with an upload through the node when the file would go to
      *  the database or the store cannot sign one. */
     direct?: boolean;
+    /**
+     * An agent's file under its owner's name (owner_scope, owner-target.ts): the token says so
+     * (`as_owner`), and a level not named here is decided when the bytes land (StorageFileInput.asOwnerBy).
+     */
+    asOwner?: boolean;
 }
 
 export type StorageUploadUrlResult =
@@ -786,7 +744,11 @@ export async function mintStorageUploadUrl(
     // No visibility named: the node's starting level (plan V5.2), decided before the publish gate's
     // carry so a default of public asks the owner as an explicit one does.
     // A closed node then mints public at 'members' (plan V1.6), at the doors that ask the gate.
-    const named = levelOf(config, given.visibility, given.publishGate);
+    // An agent's file under its owner's name that names none keeps the level of the file it replaces:
+    // the checks below read that file as it is now, and the write reads it again with the bytes.
+    const keeps = given.asOwner === true && given.visibility === undefined;
+    const kept = keeps ? await deps.storage.getStorageFileMeta(ownerGaii, given.key) : null;
+    const named = kept ? kept.visibility : levelOf(config, given.visibility, given.publishGate);
     const closed = given.publishGate
         ? await closedFileLevel({ storage: deps.storage, config }, ownerGaii, given.key, named)
         : { visibility: named, warning: null };
@@ -797,20 +759,19 @@ export async function mintStorageUploadUrl(
         ?? await pageKeyWriteRefusal(deps, ownerGaii, input.key, writer);
     if (fenced) return fenced;
     // Refused at the mint as at the write, so no URL is handed out for a file that cannot land.
-    const unlevelled = levelRefusal(levelOf(config, input.visibility, input.publishGate), input.workspaceRef);
-    if (unlevelled) return unlevelled;
-    const unbound = await groupBindingRefusal(deps.storage, input.visibility, input.groupId, ownerGaii, input.key);
-    if (unbound) return unbound;
-    const audience = await organismVisibilityRefusal(deps.storage, input.visibility, { identity: ownerGaii });
-    if (audience) return { ok: false, ...audience };
+    if (!kept) {
+        const refused = await newLevelRefusal(deps.storage, ownerGaii, input.key, input.visibility, input.groupId, input.workspaceRef);
+        if (refused) return refused;
+    }
     if (input.provenance) {
         const refused = await storageProvenanceMintRefusal(deps, input.provenance);
         if (refused) return refused;
     }
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2): no URL for a file that could not land.
-    const capped = await fileCapRefusal({ storage: deps.storage, config }, ownerGaii, input.key, input.visibility, input.workspaceRef, input.publishGate);
+    const capped = await fileCapRefusal({ storage: deps.storage, config }, ownerGaii, input.key, input.visibility, kept ? kept.workspaceRef : input.workspaceRef, input.publishGate);
     if (capped) return capped;
-    const carry = await mintPublishCarry({ storage: deps.storage, config }, ownerGaii, input.key, input.visibility, input.publishGate);
+    // With a kept level the requester rides along whatever the level is now: the file may be public when the bytes land.
+    const carry = await mintPublishCarry({ storage: deps.storage, config }, ownerGaii, input.key, keeps ? 'public' : input.visibility, input.publishGate);
     if (!carry.ok) return carry;
     // No URL for a store that cannot take the file.
     const storeRefused = await storeChoiceRefusal(deps, ownerGaii, input.store);
@@ -832,7 +793,8 @@ export async function mintStorageUploadUrl(
         meta: buildUploadMeta('storage', {
             key: input.key,
             mime_type: contentType,
-            visibility: input.visibility,
+            visibility: keeps ? undefined : input.visibility,
+            as_owner: input.asOwner === true ? true : undefined,
             group_id: input.groupId,
             tags: input.tags,
             workspace_refs: input.workspaceRef || undefined,

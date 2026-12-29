@@ -72,7 +72,8 @@ import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/mid
 import { success, error } from '../middleware/envelope.js';
 import { emitRecordChange } from '../services/event-bus.js';
 import { isSameOwner, resolveIdentity } from '../utils/gaii.js';
-import { appOwnedKeyRefusal, groupBindingRefusal, writeStorageFile } from '../services/stored-files/write.js';
+import { appOwnedKeyRefusal, writeStorageFile } from '../services/stored-files/write.js';
+import { groupBindingRefusal } from '../services/stored-files/level-check.js';
 import { pageKeyWriteRefusal, pageWriterOf } from '../services/stored-files/page-keys.js';
 import { organismVisibilityRefusal } from '../services/place/visibility.js';
 import { normalizeWorkspaceRefs } from '../utils/workspace-ref.js';

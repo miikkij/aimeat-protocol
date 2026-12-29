@@ -23,10 +23,15 @@
  *     6. An agent of another owner holding the word writes under its own owner only: this owner's file
  *        is unchanged.
  *     7. The owner in person with owner_scope writes their own file: the flag adds nothing.
+ *     8. A replaced file keeps the level its owner gave it when the upload names none, on every upload
+ *        path; a named level is applied, and a new file takes the node's default.
+ *     9. A presigned URL for the owner's file is refused once the owner took the word away; the agent's
+ *        own upload URL goes on.
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-storage-write-as-owner
  * @version-history
+ *   v1.1.0 — 2026-12-30 — Claims 8 and 9: the kept level, and the word asked when presigned bytes land.
  *   v1.0.0 — 2026-12-29 — Initial (pitfall data/owner-files-via-owner-signed-app).
  */
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
@@ -207,6 +212,60 @@ await test('7. the owner in person with owner_scope writes their own file', asyn
     assert(r.status === 201 && r.body.data.owner_gaii === aliceGhii(), `owner: ${r.status} ${short(r.body)}`);
     current = 'CV version 7';
     await unchanged('after the owner\'s own upload');
+});
+
+console.log('\nPhase 5: the level the owner gave the file, and the permission when the bytes land');
+
+/** The level of the owner's file, as the owner reads it. */
+async function levelNow(): Promise<string> {
+    const r = await json(`/v1/storage/${encodeURIComponent(KEY)}?mode=handle`, { headers: bearer(alice.token) });
+    assert(r.status === 200, `the owner reads the file's level: ${r.status} ${short(r.body?.error)}`);
+    return r.body.data.visibility as string;
+}
+const put = (url: string, text: string) => fetch(url.replace(/^(?!http)/, BASE), { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: text });
+
+await test('8. a replaced file keeps the level its owner gave it on every upload path; a named level is applied', async () => {
+    const open = await json(`/v1/storage/${encodeURIComponent(KEY)}/visibility`, { method: 'PATCH', headers: bearer(alice.token), body: JSON.stringify({ visibility: 'members' }) });
+    assert(open.status === 200 && await levelNow() === 'members', `the owner opens the file: ${open.status} ${short(open.body?.error)}`);
+
+    const mcp = await callTool(withSession, 'aimeat_storage_upload', { key: KEY, data_base64: b64('CV version 8'), mime_type: 'text/plain', owner_scope: true });
+    assert(!mcp.isError && await levelNow() === 'members', `inline over MCP: ${await levelNow()} ${mcp.text.slice(0, 300)}`);
+    const minted = await callTool(withSession, 'aimeat_storage_upload', { key: KEY, mime_type: 'text/plain', owner_scope: true });
+    const landed = await put(String(minted.data?.upload_url), 'CV version 9');
+    assert(landed.status === 200 && await levelNow() === 'members', `presigned: ${landed.status} ${await levelNow()}`);
+    const rest = await json('/v1/storage', { method: 'POST', headers: bearer(withWord.token), body: JSON.stringify({ key: KEY, data: b64('CV version 10'), mime_type: 'text/plain', owner_scope: true }) });
+    assert(rest.status === 201 && await levelNow() === 'members', `inline over REST: ${rest.status} ${await levelNow()}`);
+    const raw = await fetch(`${BASE}/v1/storage?key=${encodeURIComponent(KEY)}&owner_scope=true`, { method: 'POST', headers: { ...bearer(withWord.token), 'Content-Type': 'text/plain' }, body: 'CV version 11' });
+    assert(raw.status === 201 && await levelNow() === 'members', `raw body: ${raw.status} ${await levelNow()}`);
+    current = 'CV version 11';
+    await unchanged('after the uploads that name no level');
+
+    const named = await callTool(withSession, 'aimeat_storage_upload', { key: KEY, data_base64: b64('CV version 12'), mime_type: 'text/plain', visibility: 'private', owner_scope: true });
+    assert(!named.isError && await levelNow() === 'private', `a named level: ${await levelNow()} ${named.text.slice(0, 300)}`);
+    current = 'CV version 12';
+
+    const fresh = `cv/new-${STAMP}.txt`;
+    const first = await callTool(withSession, 'aimeat_storage_upload', { key: fresh, data_base64: b64('new'), mime_type: 'text/plain', owner_scope: true });
+    assert(!first.isError && first.data?.visibility === 'private', `a new file takes the node's default: ${first.text.slice(0, 300)}`);
+});
+
+await test('9. an upload URL stops working for the owner\'s file when the owner takes storage:write-as-owner away; the agent\'s own upload goes on', async () => {
+    const mint = async (ownerScope: boolean): Promise<string> => {
+        const r = await callTool(withSession, 'aimeat_storage_upload', { key: KEY, mime_type: 'text/plain', ...(ownerScope ? { owner_scope: true } : {}) });
+        assert(!r.isError && typeof r.data?.upload_url === 'string', `mint: ${r.text.slice(0, 300)}`);
+        return String(r.data.upload_url);
+    };
+    const asOwner = await mint(true);
+    const own = await mint(false);
+    const less = await json(`/v1/agents/${withWord.name}/scopes`, { method: 'PATCH', headers: bearer(alice.token), body: JSON.stringify({ scopes: FILE_SCOPES }) });
+    assert(less.status === 200, `the owner takes the permission away: ${less.status} ${short(less.body?.error)}`);
+
+    const refused = await put(asOwner, 'written after the permission was gone');
+    const body = await refused.json() as any;
+    assert(refused.status === 401 && body.error === 'TOKEN_INVALID' && String(body.message).includes(WORD), `the owner's file: ${refused.status} ${short(body)}`);
+    await unchanged('after the refused presigned upload');
+    const ownPut = await put(own, 'the agent\'s own');
+    assert(ownPut.status === 200, `the agent's own file: ${ownPut.status} ${short(await ownPut.json())}`);
 });
 
 await test('cleanup: the two owners are deleted', async () => {

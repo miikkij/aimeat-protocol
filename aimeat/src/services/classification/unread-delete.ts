@@ -14,6 +14,9 @@
  *   it succeeded. Neither ever throws: a delete does not fail for its notice. A delete of several records tells
  *   only of those it removed itself (removedOf): another request may have removed one in between.
  *
+ *   A REPLACED FILE. An agent that stores a file under its owner's name (owner_scope) removes the bytes that
+ *   were there, so the write asks and tells the same way, with words of its own (`opts.replaced`).
+ *
  *   WHO IS ASKED ABOUT. An agent or an ecosystem app of an account on this node. A person, an app in the
  *   person's name, an extension, a receiver and the node's own work read nothing and tell nothing.
  *
@@ -30,6 +33,8 @@
  *   // … the delete …
  *   await tellOwnerOfUnreadDelete(deps, reader, unread);
  * @version-history
+ *   v1.1.0 — 2026-12-30 — `opts.replaced`: the notice of an agent that replaced its owner's file, which it may
+ *     not read, with new bytes (stored-files/write.ts, owner_scope).
  *   v1.0.0 — 2026-12-29 — Initial (wish-the-owner-hears-when-an-agent-deletes-content-it-may-not-rea).
  */
 import type { ContentLabelTarget, Storage } from '../../storage/interface.js';
@@ -99,10 +104,11 @@ function personBehind(holder: string | null, nodeId: string): string | null {
 
 /**
  * Tell each owner once of what was deleted unread. `opts.what` says the address when the agent named one
- * for all of it (a prefix, a project); `opts.final` that this kind of content has no bin. Never throws.
+ * for all of it (a prefix, a project); `opts.final` that this kind of content has no bin; `opts.replaced`
+ * that a stored file was replaced with new bytes instead of deleted, which has no bin either. Never throws.
  */
 export async function tellOwnerOfUnreadDelete(
-  deps: UnreadDeleteDeps, reader: ContentReader | null | undefined, unread: readonly UnreadItem[], opts: { what?: string; final?: boolean } = {},
+  deps: UnreadDeleteDeps, reader: ContentReader | null | undefined, unread: readonly UnreadItem[], opts: { what?: string; final?: boolean; replaced?: boolean } = {},
 ): Promise<void> {
   if (!reader || !unread.length) return;
   try {
@@ -116,7 +122,7 @@ export async function tellOwnerOfUnreadDelete(
       groups.set(id, group);
     }
     const graceDays = deps.config.memoryDeleteGraceDays;
-    const until = !opts.final && graceDays > 0 ? new Date(Date.now() + graceDays * 86_400_000).toISOString().slice(0, 10) : null;
+    const until = !opts.final && !opts.replaced && graceDays > 0 ? new Date(Date.now() + graceDays * 86_400_000).toISOString().slice(0, 10) : null;
     const name = `${isGEAI(reader.principal) ? 'eco:' : ''}${parseGaiiLoose(reader.principal).agent}`;
     for (const { to, held, names } of groups.values()) {
       const mine = to === own;
@@ -127,12 +133,14 @@ export async function tellOwnerOfUnreadDelete(
         : held ? `The operator of this server can restore it until ${until}, unless the bin fills up before that.`
           : `You can restore it until ${until}, unless the bin fills up before that: ask your AI to restore it.`;
       const sent = await notify(deps.storage, to, {
-        type: 'unread_delete',
-        title: `${agent} deleted something it may not read`,
-        body: `Deleted: ${what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. ${after}`,
+        type: opts.replaced ? 'unread_replace' : 'unread_delete',
+        title: `${agent} ${opts.replaced ? 'replaced a file' : 'deleted something'} it may not read`,
+        body: opts.replaced
+          ? `Replaced: ${what}. This agent has the right to store files under your name, but the classification or an AI rule keeps this file from it. The earlier file cannot be restored.`
+          : `Deleted: ${what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. ${after}`,
         ...(mine ? { link: `/v1/profile?tab=agents&agent=${encodeURIComponent(name)}` } : { wordsBy: reader.principal }),
         i18n: {
-          key: !until ? 'unread_delete_final' : held ? 'unread_delete_held' : 'unread_delete',
+          key: opts.replaced ? 'unread_replace' : !until ? 'unread_delete_final' : held ? 'unread_delete_held' : 'unread_delete',
           vars: { agent, what, ...(until ? { until } : {}) },
         },
         existingAccountOnly: true,

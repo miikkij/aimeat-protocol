@@ -106,8 +106,9 @@ import { emitRecordChange } from '../../services/event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { sniffedContentType } from '../../utils/app-content-type.js';
 import {
-  removeStorageFile, appOwnedKeyRefusal, groupBindingRefusal, writeStorageFile, mintStorageUploadUrl, changeStorageFileVisibility,
+  removeStorageFile, appOwnedKeyRefusal, writeStorageFile, mintStorageUploadUrl, changeStorageFileVisibility,
 } from '../../services/stored-files/write.js';
+import { groupBindingRefusal } from '../../services/stored-files/level-check.js';
 import { callerOf } from '../../middleware/caller.js';
 import { storageProvenanceFromBody, uploadProvenanceBlock } from '../storage-provenance-input.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';

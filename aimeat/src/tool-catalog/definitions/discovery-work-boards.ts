@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-30 — aimeat_storage_upload: a file replaced with owner_scope keeps its level unless one is named.
  *   2026-12-29 — aimeat_storage_upload takes owner_scope: the file is stored under the owner's name, with
  *     storage:write-as-owner, as POST /v1/storage takes it.
  *   2026-12-29 — The version check tools name the asked node's answer: aimeat_admin_statistics takes `installations`,
@@ -387,7 +388,7 @@ export const discoveryWorkBoardsTools = [
             // As POST /v1/storage takes it on storage:write (structure programme 2026-11, unit 3b).
             federate: { type: 'boolean', description: 'Marks the file as one you would share with the nodes this node federates with. Today it is only a mark on the file record, shown in the answer to the upload and in the file list (GET /v1/storage): this node sends no file to another node. An inline upload (with data_base64) only, as on POST /v1/storage.' },
             // As POST /v1/storage takes it (services/stored-files/owner-target.ts).
-            owner_scope: { type: 'boolean', description: 'true stores the file under the PERSON\'s own name (your owner\'s), so it replaces their file under this key and their apps and pages read it as theirs; owner_gaii in the answer names them. Inline and presigned alike. Leave it out and the file is stored under your own name. Needs the storage:write-as-owner scope, which "Full access" does not include; without it the call answers SCOPE_DENIED with the address where the person gives it. In the person\'s own session it changes nothing.' },
+            owner_scope: { type: 'boolean', description: 'true stores the file under the PERSON\'s own name (your owner\'s), so it replaces their file under this key and their apps and pages read it as theirs; owner_gaii in the answer names them. A replaced file keeps its visibility, group and workspace links unless you name a visibility. Inline and presigned alike. Leave it out and the file is stored under your own name. Needs the storage:write-as-owner scope, which "Full access" does not include; without it the call answers SCOPE_DENIED with the address where the person gives it. In the person\'s own session it changes nothing.' },
             ...aiProvenanceCatalogInput,
         },
     },

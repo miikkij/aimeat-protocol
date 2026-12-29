@@ -37,7 +37,8 @@ Mirrors the node contract in aimeat/src/services/file-refs/file-refs.ts and aime
 
 Changelog:
   unreleased -- upload_file() takes owner_scope: the file is stored under the owner's name, with the
-    storage:write-as-owner scope. Requires a node whose POST /v1/storage reads it (2026-12-29).
+    storage:write-as-owner scope. Requires a node whose POST /v1/storage reads it (2026-12-29). With it, a
+    visibility is sent only when you name one, so a replaced file keeps its own (2026-12-30).
   unreleased -- upload_file() takes ai_provenance / ai_provenance_id and returns the stored file's
     ai_provenance block. Requires a node whose POST /v1/storage reads them (2026-10-08).
   0.17.0 -- New: read_file() / file_handle() / upload_file() / attachments_of() / inbox_files() /
@@ -160,7 +161,7 @@ def upload_file(
     data: bytes,
     *,
     mime: str = "application/octet-stream",
-    visibility: str = "owner",
+    visibility: str | None = None,
     ai_provenance: Mapping[str, Any] | None = None,
     ai_provenance_id: str | None = None,
     owner_scope: bool = False,
@@ -179,13 +180,18 @@ def upload_file(
 
     `owner_scope=True` stores the file under the OWNER's name instead (it replaces the owner's file
     under this key, and `ref` names the owner). It needs the storage:write-as-owner scope, which "Full
-    access" does not include; without it the node answers 403 SCOPE_DENIED and this raises."""
+    access" does not include; without it the node answers 403 SCOPE_DENIED and this raises. Without a
+    `visibility`, a file it replaces keeps the visibility, group and workspace links the owner gave it,
+    and a new one takes the node's default."""
+    if visibility is None and not owner_scope:
+        visibility = "owner"
     body: dict[str, Any] = {
         "key": key,
         "data": base64.b64encode(data).decode("ascii"),
         "mime_type": mime,
-        "visibility": visibility,
     }
+    if visibility is not None:
+        body["visibility"] = visibility
     if ai_provenance is not None:
         body["ai_provenance"] = dict(ai_provenance)
     if ai_provenance_id:

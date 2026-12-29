@@ -18114,6 +18114,8 @@
   "notiftext.unread_delete_held.body": "Eliminado: {what}. Este agente tiene permiso para eliminar, pero la clasificación o una regla de IA no le permite leer este contenido. Quien administra este servidor puede recuperarlo hasta el {until}, si la papelera no se llena antes.",
   "notiftext.unread_delete_final.title": "{agent} eliminó algo que no puede leer",
   "notiftext.unread_delete_final.body": "Eliminado: {what}. Este agente tiene permiso para eliminar, pero la clasificación o una regla de IA no le permite leer este contenido. No se puede recuperar.",
+  "notiftext.unread_replace.title": "{agent} reemplazó un archivo que no puede leer",
+  "notiftext.unread_replace.body": "Reemplazado: {what}. Este agente tiene permiso para guardar archivos a tu nombre, pero la clasificación o una regla de IA no le permite leer este archivo. El archivo anterior no se puede recuperar.",
   "notiftext.agent_standing_work_resumed.title": "El nuevo agente {agent} retomó el trabajo recurrente de un agente anterior",
   "notiftext.agent_standing_work_resumed.body": "Un agente anterior con el nombre {agent} había hecho programaciones ({schedules}) y flujos de trabajo guardados ({workflows}). Ahora vuelven a ejecutarse a nombre de este agente, con los permisos que le diste. Si este agente no debe hacerlos, elimínalos en la pestaña Programador.",
   "notiftext.eco_recipe_paused.title": "La automatización de {app} inició {max} tareas de agentes en una hora y ahora espera",
@@ -40248,6 +40250,13 @@
         "what": "Leer y eliminar son dos permisos distintos. Un agente puede tener permiso para eliminar aunque la clasificación o una regla de IA le oculte el contenido, así que puede eliminar algo que nunca vio. La eliminación se hace igual que antes. Recibes este aviso para que compruebes si era lo que querías. Un registro va a la papelera y se puede recuperar durante un tiempo. Un archivo y una fila de una tabla no se pueden recuperar.",
         "tipLabel": "Recomendación",
         "tip": "Pregúntale al agente por qué eliminó esto. Si fue un error, pídele a tu IA que recupere el registro. Si este agente no debe eliminar nada, quítale el permiso para eliminar en la página Agentes."
+      },
+      "unread_replace": {
+        "title": "Un agente reemplazó un archivo que no puede leer",
+        "short": "Un agente que puede guardar archivos a tu nombre reemplazó un archivo que la clasificación o una regla de IA no le permite leer.",
+        "what": "Leer un archivo y guardar archivos a tu nombre son dos permisos distintos. Un agente puede tener el segundo aunque la clasificación o una regla de IA le oculte el archivo, así que puede reemplazar un archivo que nunca vio. El archivo nuevo se guarda igual que antes. Recibes este aviso para que compruebes si era lo que querías. El archivo anterior no se puede recuperar.",
+        "tipLabel": "Recomendación",
+        "tip": "Abre el archivo y comprueba que el contenido nuevo es correcto. Si este agente no debe cambiar tus archivos, quítale el permiso para guardar archivos a tu nombre en la página Agentes."
       },
       "agent_standing_work_resumed": {
         "title": "Trabajo recurrente retomado por un agente nuevo",

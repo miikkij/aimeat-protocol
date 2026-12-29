@@ -16,6 +16,8 @@
  *   import { registerCoreStorageTools } from './core-storage.js';
  *   registerCoreStorageTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-30 — An upload under the owner's name says so to the write and the mint, so a replaced file keeps
+ *     its level when none is named (services/stored-files/write.ts asOwnerBy).
  *   2026-12-29 — aimeat_storage_upload takes owner_scope: an agent holding storage:write-as-owner stores the
  *     file under its owner's name, inline and presigned (services/stored-files/owner-target.ts).
  *   2026-12-13 — aimeat_storage_upload answers `uploaded: false` with the grouped publish request when the
@@ -154,6 +156,7 @@ export function registerCoreStorageTools(
                     key, mimeType: mime_type, visibility, groupId: group_id, workspaceRef, provenance,
                     ...(publishGate ? { publishGate } : {}),
                     ...(store ? { store } : {}),
+                    ...(target.asOwner ? { asOwner: true } : {}),
                     ...(direct === true ? { direct: true } : {}),
                 });
                 if (!minted.ok) {
@@ -195,6 +198,7 @@ export function registerCoreStorageTools(
 
             const written = await writeStorageFile(deps, holder, {
                 key, data: fileData, mimeType: mime_type, visibility, groupId: group_id, workspaceRef, provenance,
+                ...(target.asOwner ? { asOwnerBy: agentGaii } : {}),
                 // The mark POST /v1/storage keeps on an inline upload (unit 3b).
                 federate: federate === true,
                 ...(publishGate ? { publishGate } : {}),

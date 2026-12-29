@@ -18114,6 +18114,8 @@
   "notiftext.unread_delete_held.body": "Poistettu: {what}. Tällä agentilla on oikeus poistaa, mutta sisällön luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä sisältöä. Tämän palvelimen ylläpitäjä voi palauttaa sisällön {until} asti, jos roskakori ei täyty sitä ennen.",
   "notiftext.unread_delete_final.title": "{agent} poisti sisältöä, jota se ei saa lukea",
   "notiftext.unread_delete_final.body": "Poistettu: {what}. Tällä agentilla on oikeus poistaa, mutta sisällön luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä sisältöä. Sisältöä ei voi palauttaa.",
+  "notiftext.unread_replace.title": "{agent} korvasi tiedoston, jota se ei saa lukea",
+  "notiftext.unread_replace.body": "Korvattu: {what}. Tällä agentilla on oikeus tallentaa tiedostoja sinun nimissäsi, mutta tiedoston luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä tiedostoa. Aiempaa tiedostoa ei voi palauttaa.",
   "notiftext.agent_standing_work_resumed.title": "Uusi agentti {agent} jatkaa vanhan agentin toistuvia töitä",
   "notiftext.agent_standing_work_resumed.body": "Aiempi agentti, jonka nimi oli myös {agent}, oli tehnyt ajastuksia ({schedules}) ja tallentanut työnkulkuja ({workflows}). Ne käynnistyvät nyt taas tämän agentin nimissä ja niillä oikeuksilla, jotka annoit sille. Jos et halua, että tämä agentti tekee niitä, poista ne Ajastin-välilehdellä.",
   "notiftext.eco_recipe_paused.title": "Sovelluksen {app} automaatio käynnisti tunnissa {max} agenttitehtävää ja odottaa nyt",
@@ -40248,6 +40250,13 @@
         "what": "Lukeminen ja poistaminen ovat kaksi eri oikeutta. Agentilla voi olla oikeus poistaa, vaikka luokitus tai tekoälyä koskeva sääntö piilottaa sisällön siltä. Silloin se voi poistaa jotain, mitä se ei ole nähnyt. Poisto tehdään kuten ennenkin. Saat ilmoituksen, jotta voit tarkistaa, oliko poisto tarkoitettu. Tietue siirtyy roskakoriin, ja sen voi palauttaa jonkin aikaa. Tiedostoa ja taulukon riviä ei voi palauttaa.",
         "tipLabel": "Suositus",
         "tip": "Kysy agentilta, miksi se poisti tämän. Jos poisto oli virhe, pyydä tekoälyäsi palauttamaan tietue. Jos agentin ei pidä poistaa mitään, ota siltä poisto-oikeus pois Agentit-sivulla."
+      },
+      "unread_replace": {
+        "title": "Agentti korvasi tiedoston, jota se ei saa lukea",
+        "short": "Agentti, joka saa tallentaa tiedostoja sinun nimissäsi, korvasi tiedoston, jota se ei saa lukea luokituksen tai tekoälyä koskevan säännön takia.",
+        "what": "Oikeus lukea tiedosto ja oikeus tallentaa tiedostoja sinun nimissäsi ovat kaksi eri oikeutta. Agentilla voi olla jälkimmäinen, vaikka luokitus tai tekoälyä koskeva sääntö piilottaa tiedoston siltä. Silloin se voi korvata tiedoston, jota se ei ole nähnyt. Uusi tiedosto tallennetaan kuten ennenkin. Saat ilmoituksen, jotta voit tarkistaa, oliko korvaaminen tarkoitettu. Aiempaa tiedostoa ei voi palauttaa.",
+        "tipLabel": "Suositus",
+        "tip": "Avaa tiedosto ja tarkista, että uusi sisältö on oikein. Jos agentin ei pidä muuttaa tiedostojasi, ota siltä oikeus tallentaa tiedostoja sinun nimissäsi pois Agentit-sivulla."
       },
       "agent_standing_work_resumed": {
         "title": "Uuden agentin jatkamat toistuvat työt",

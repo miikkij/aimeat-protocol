@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-30 -- POST /v1/storage with owner_scope and no visibility leaves the level to the write: a replaced
+ *     file keeps its own (services/stored-files/write.ts asOwnerBy).
  *   2026-12-29 -- POST /v1/storage takes owner_scope (JSON body, or ?owner_scope=true with a raw body): an agent
  *     holding storage:write-as-owner stores the file under its owner's name (services/stored-files/owner-target.ts).
  *   2026-12-28 -- GET /v1/pub answers an app's icon and screenshot as the app's own endpoints decide who sees
@@ -325,8 +327,12 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             return;
         }
         const holder = target.gaii;
+        const levelFor = (asked: string | undefined): string | undefined => (target.asOwner && asked == null
+            ? undefined : uploadVisibilityOf(config, asked, isAppGrantRoles(req.auth!.roles)));
         let key: string;
-        let visibility: string;
+        // Open only when an agent stores under its owner's name and names no level: the write then keeps
+        // the level of the file it replaces, and gives a new one the default.
+        let visibility: string | undefined;
         let fileData: Buffer;
         let mimeType: string;
         let federateFlag = false;
@@ -347,7 +353,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             federateFlag = reqFederate === true;
             // The node's starting level (plan V5.2), before anything reads the level: 'default' (the
             // SDK's word) is the app-upload default for an app grant; none at all is the file default.
-            const v = uploadVisibilityOf(config, asked as string | undefined, isAppGrantRoles(req.auth!.roles));
+            const v = levelFor(asked as string | undefined);
             const stated = storageProvenanceFromBody(req.body, gaii, 'rest.storage', req.auth!.scopes);
             if (!stated.ok) {
                 res.status(400).json(error(config.nodeId, 'INVALID_PROVENANCE', 'The ai_provenance block does not validate.', undefined, { violations: stated.violations }));
@@ -370,6 +376,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
                     provenance,
                     publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) },
                     ...(store ? { store } : {}),
+                    ...(target.asOwner ? { asOwner: true } : {}),
                     ...(req.body?.direct === true ? { direct: true } : {}),
                 });
                 if (!minted.ok) {
@@ -411,7 +418,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // A repeated `?key=` arrives as an array; it is no key, and the shared write refuses ''.
             const queryKey: unknown = req.query.key;
             key = typeof queryKey === 'string' ? queryKey : queryKey === undefined ? `file-${Date.now()}` : '';
-            visibility = uploadVisibilityOf(config, req.query.visibility as string | undefined, isAppGrantRoles(req.auth!.roles));
+            visibility = levelFor(req.query.visibility as string | undefined);
             // The per-file ceiling is asked while the body is read, not after it is held whole: a body
             // that declares more is refused before a byte is read, and one that grows past it (no
             // declared length) is read and dropped, so the refusal still reaches the client (review
@@ -446,7 +453,8 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             key,
             data: fileData,
             mimeType,
-            visibility: visibility as StorageFileRecord['visibility'],
+            visibility: visibility as StorageFileRecord['visibility'] | undefined,
+            ...(target.asOwner ? { asOwnerBy: gaii } : {}),
             groupId,
             workspaceRef,
             federate: federateFlag === true,

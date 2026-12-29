@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-30 — Storage: a file replaced with owner_scope keeps who may read it.
  *   2026-12-29 — A form anyone may fill in: aimeat_intake_form_define, and defining it again when the page gains a field.
  *   2026-12-29 — Storage: owner_scope on aimeat_storage_upload replaces the person's own file (storage:write-as-owner).
  *   2026-12-29 — Following a workspace document: aimeat_workspace_follow and aimeat_workspace_follows.
@@ -294,6 +295,7 @@ address, and write again when they have allowed it.
 **Storage — files/binaries.** \`aimeat_storage_upload\` / \`aimeat_storage_download\`. Storage returns
 a handle/URL, not bytes — never read large binaries into context. To replace a file the person keeps
 (their CV), upload with \`owner_scope: true\`; it needs storage:write-as-owner, which they give per agent.
+The replaced file keeps who may read it, unless you name a \`visibility\`.
 
 **What others can read of your owner's.** \`aimeat_exposure_report\` lists everything of theirs (yours
 included) that someone else can read: open to anyone, to anyone holding the link, to every signed-in

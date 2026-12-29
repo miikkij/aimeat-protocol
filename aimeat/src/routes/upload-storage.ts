@@ -10,6 +10,8 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.8.0 — 2026-12-30 — An upload under the owner's name (`as_owner`) hands the write its agent, and a level
+ *     the mint did not name stays open, so a replaced file keeps the one it has.
  *   v1.7.0 — 2026-12-22 — A refusal for full storage carries its figures (`details.quota`), as the envelope does.
  *   v1.6.1 — 2026-12-13 — The write asks the token's store with the rights its writer had at the mint
  *     (`store_by_operator`), not as an operator, so a store the operator closed to people after the mint
@@ -160,7 +162,10 @@ export async function handleStorageUpload(
             key: meta.key as string,
             ...(object ? { object } : { data }),
             mimeType: (meta.mime_type as string) ?? 'application/octet-stream',
-            visibility: (meta.visibility as StorageFileRecord['visibility']) ?? 'private',
+            // Under the owner's name (`as_owner`) the write decides a level the mint did not name, from the
+            // file as it is now, and tells the owner of a file the agent replaced unread.
+            visibility: (meta.visibility as StorageFileRecord['visibility'] | undefined) ?? (meta.as_owner === true ? undefined : 'private'),
+            ...(meta.as_owner === true ? { asOwnerBy: actor } : {}),
             groupId: typeof meta.group_id === 'string' ? meta.group_id : undefined,
             workspaceRef: typeof meta.workspace_refs === 'string' ? meta.workspace_refs : undefined,
             tags,

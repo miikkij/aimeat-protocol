@@ -12,6 +12,8 @@
  * @usage
  *   import { generateUploadToken, verifyUploadToken } from './token.js';
  * @version-history
+ *   v1.16.3 — 2026-12-30 — PRESIGNED_META_KEYS.storage carries `as_owner`: the mint admitted an agent to its
+ *     owner's namespace on storage:write-as-owner, so the upload asks that word again.
  *   v1.16.2 — 2026-12-15 — `cred` carries the MCP OAuth grant id too (`mcp_grant`), so an upload URL an
  *     MCP OAuth access token asked for ends with that token's grant (F-fedea8f2e4).
  *   v1.16.1 — 2026-12-13 — PRESIGNED_META_KEYS.storage carries `store_by_operator`: whether the writer
@@ -226,7 +228,10 @@ export const PRESIGNED_META_KEYS = {
     // by the node at the mint, never by a client (services/stored-files/page-keys.ts).
     // `store_by_operator`: whether the writer who named `store` was an operator at the mint, set by the
     // node, never by a client; the upload asks the store again with that and not with operator rights.
-    storage: ['key', 'mime_type', 'visibility', 'group_id', 'tags', 'workspace_refs', 'ai_provenance', 'ai_provenance_id', 'publish_ask', 'store', 'store_by_operator', 'object', 'page_writer'],
+    // `as_owner`: the mint admitted an agent to its owner's namespace on storage:write-as-owner
+    // (owner_scope), set by the node, never by a client. The upload asks that word again
+    // (services/upload/principal.ts), and a `visibility` left out keeps the level the file has.
+    storage: ['key', 'mime_type', 'visibility', 'group_id', 'tags', 'workspace_refs', 'ai_provenance', 'ai_provenance_id', 'publish_ask', 'store', 'store_by_operator', 'object', 'page_writer', 'as_owner'],
     extension: ['update', 'activate'],
     cortex: ['update', 'activate'],
     skill: ['scope', 'visibility', 'organism_id', 'workspace_id'],

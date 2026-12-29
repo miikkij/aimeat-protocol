@@ -1343,7 +1343,8 @@ components:
         operator chose otherwise) for an app grant and `visibility.file_default`
         (AIMEAT_DEFAULT_FILE_VISIBILITY) for anyone else; AIMEAT.assets.upload sends it when the app
         names no level. Omitted entirely, the file gets `visibility.file_default` (private unless the
-        operator chose otherwise), for every caller. Only the upload routes and the presigned mint take
+        operator chose otherwise), for every caller; a file an agent replaces with `owner_scope` keeps
+        its level. Only the upload routes and the presigned mint take
         `default`.
       oneOf:
         - $ref: '#/components/schemas/StoredFileVisibility'
@@ -40212,9 +40213,10 @@ paths:
           description: |
             Invalid token (`TOKEN_INVALID`). Also when the principal the URL was made for no longer
             stands: the agent or ecosystem app was deleted, or registered again under its released
-            name, after the URL was made, or its account is closed. Nothing is stored; ask for a new
-            URL as a principal that exists. An agent that still exists but lost `publish:public`
-            after the URL was made gets the 202 answer below rather than a public file.
+            name, after the URL was made, or its account is closed. Also when the agent no longer has the
+            permission the upload needs, `storage:write-as-owner` included for a file under its owner's
+            name (`owner_scope`). Nothing is stored; ask for a new URL as a principal that exists. An
+            agent that still exists but lost `publish:public` after the URL was made gets the 202 answer below rather than a public file.
         '403':
           description: |
             The target already exists and belongs to another owner (extension and cortex uploads,
@@ -43072,7 +43074,10 @@ paths:
                     with `details.allow_url`, the address where its person gives it, before any byte is
                     read). An ecosystem app, a visitor from another node and the anonymous principal are
                     refused 403 FORBIDDEN. For the owner in person and an app grant it changes nothing.
-                    The owner is always the caller's own: no field names another one.
+                    The owner is always the caller's own: no field names another one. A file the agent
+                    replaces without naming a `visibility` keeps its visibility, group and workspace
+                    links. The owner gets a notice (`unread_replace`) when the agent may not read the
+                    file it replaced.
                 store:
                   type: string
                   maxLength: 100

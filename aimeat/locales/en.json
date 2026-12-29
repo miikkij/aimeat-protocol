@@ -17326,6 +17326,8 @@
   "notiftext.unread_delete_held.body": "Deleted: {what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. The operator of this server can restore it until {until}, unless the bin fills up before that.",
   "notiftext.unread_delete_final.title": "{agent} deleted something it may not read",
   "notiftext.unread_delete_final.body": "Deleted: {what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. It cannot be restored.",
+  "notiftext.unread_replace.title": "{agent} replaced a file it may not read",
+  "notiftext.unread_replace.body": "Replaced: {what}. This agent has the right to store files under your name, but the classification or an AI rule keeps this file from it. The earlier file cannot be restored.",
   "notiftext.agent_standing_work_resumed.title":"The new agent {agent} took over repeating work from an earlier agent",
   "notiftext.agent_standing_work_resumed.body": "An earlier agent with the name {agent} had made scheduled tasks ({schedules}) and saved workflows ({workflows}). They now run again under this agent, with the permissions you gave it. If this agent should not do them, delete them on the Scheduler tab.",
   "notiftext.eco_recipe_paused.title": "The automation of {app} started {max} agent tasks in an hour and waits now",
@@ -39295,6 +39297,13 @@
         "what": "The right to read and the right to delete are two permissions. An agent can have the right to delete while a classification or a rule for AI hides the content from it, so it can remove something it never saw. The delete is done as before. You are told so that you can check that it was meant. A record goes to the bin and can be restored for some time. A file and a row of a table cannot be restored.",
         "tipLabel": "Recommendation",
         "tip": "Ask the agent why it deleted this. If it was a mistake, ask your AI to restore the record. If this agent should not delete anything, take the right to delete away from it on the Agents page."
+      },
+      "unread_replace": {
+        "title": "An agent replaced a file it may not read",
+        "short": "One of the agents that may store files under your name replaced a file whose classification or AI rule keeps it from that agent.",
+        "what": "The right to read a file and the right to store files under your name are two permissions. An agent can have the second while a classification or a rule for AI hides the file from it, so it can replace a file it never saw. The new file is stored as before. You are told so that you can check that it was meant. The earlier file cannot be restored.",
+        "tipLabel": "Recommendation",
+        "tip": "Open the file and check that the new content is right. If this agent should not change your files, take the right to store files under your name away from it on the Agents page."
       },
       "agent_standing_work_resumed": {
         "title": "Repeating work resumed by a new agent",

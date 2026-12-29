@@ -157,6 +157,16 @@ def test_upload_file_owner_scope_is_sent_only_when_asked():
     assert "owner_scope" not in api.posted["json"]
 
 
+def test_upload_file_owner_scope_names_a_visibility_only_when_the_caller_does():
+    # The node then keeps the visibility of the owner's file that is replaced.
+    api = _FakeApi(post_resp=_Resp(201, {"data": {"key": "cv/cv.pdf", "owner_gaii": "alice@n1", "visibility": "members", "size": 3}}))
+    upload_file(api, "cv/cv.pdf", b"abc", owner_scope=True)
+    assert "visibility" not in api.posted["json"]
+    upload_file(api, "cv/cv.pdf", b"abc", owner_scope=True, visibility="private")
+    assert api.posted["json"]["visibility"] == "private"
+    upload_file(api, "out/report.pdf", b"abc")
+    assert api.posted["json"]["visibility"] == "owner"
+
 def test_upload_file_owner_scope_refused_raises():
     api = _FakeApi(post_resp=_Resp(403, {"error": {"code": "SCOPE_DENIED"}}, text="SCOPE_DENIED storage:write-as-owner"))
     with pytest.raises(AimeatFileError, match="403"):
