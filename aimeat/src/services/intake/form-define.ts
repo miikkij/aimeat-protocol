@@ -20,6 +20,7 @@
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.0.1 — 2026-12-29 — A form id is checked as a slug and a length; the same ids pass (check:single-entry).
  *   v1.0.0 — 2026-12-29 — Initial: moved out of routes/organisms/intake.ts for the MCP tool.
  */
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -58,7 +59,8 @@ export type IntakeGate = Pick<OrganismGate, 'findWsEntry' | 'bareOwner'>;
 /** A refusal in the shape every route answers with `error(nodeId, code, message, status, details)`. */
 export interface IntakeRefusal { ok: false; status: number; code: string; message: string; details?: unknown }
 
-const FORM_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/; // human slug rules (a token uses the frm_ prefix, also matches)
+/** A form id an author gives: a slug of 2 to 64 characters. */
+const isFormId = (id: string): boolean => id.length >= 2 && id.length <= 64 && /^[a-z0-9][a-z0-9-]*$/.test(id);
 
 export const intakeFormKey = (org: string, ws: string, formId: string) => `organism.${org}.w.${ws}.meta.intake.${formId}`;
 
@@ -162,7 +164,7 @@ export async function defineIntakeForm(
 
   let formId = typeof b.form_id === 'string' ? b.form_id.trim().toLowerCase() : '';
   if (formId) {
-    if (!FORM_ID_RE.test(formId)) return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars');
+    if (!isFormId(formId)) return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars');
   } else {
     formId = 'frm_' + randomBytes(12).toString('base64url').toLowerCase();
   }

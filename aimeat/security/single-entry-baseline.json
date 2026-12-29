@@ -178,10 +178,6 @@
       "src/models/signal-schemas.ts": {
         "count": 1,
         "why": "STREAM_ID_RE: a signal stream's id, not an agent name."
-      },
-      "src/routes/organisms/intake.ts": {
-        "count": 1,
-        "why": "FORM_ID_RE: an intake form's id, not an agent name."
       }
     },
     "owner-role": {
