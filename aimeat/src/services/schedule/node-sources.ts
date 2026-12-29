@@ -19,6 +19,8 @@
  * @structure readNodeSource(deps, id, by) · teamWaitingText · lateInvoicesText
  * @usage const text = await readNodeSource({ storage, config }, 'team_waiting', { actor, owner });
  * @version-history
+ *   v1.0.2 — 2026-12-30 — The day and the days late are the seller's calendar day (finance/business-day.ts). They
+ *     were the UTC day, one too few between midnight and 02:00 or 03:00 in Finland.
  *   v1.0.1 — 2026-12-27 — The team list passes the rules for the model also when an agent or an app made the
  *     schedule, and an approval's words pass them too.
  *   v1.0.0 — 2026-12-26 — Initial.
@@ -29,7 +31,8 @@ import { localAccountName } from '../../utils/gaii.js';
 import { callerFromAuth, type CallerContext } from '../caller-context.js';
 import { memoryTarget } from '../classification/labels.js';
 import { readerFor } from '../classification/reader.js';
-import { applyOverdue, todayIso } from '../finance/invoice-service.js';
+import { addDays, businessDay, dayReader, utcToday } from '../finance/business-day.js';
+import { applyOverdue } from '../finance/invoice-service.js';
 import { teamWaitingForCaller } from '../team/for-caller.js';
 import type { ScheduleActor } from './actor.js';
 import type { NodeSourceId } from '../../data/schedule-node-sources.js';
@@ -109,16 +112,19 @@ async function teamWaitingText(deps: Deps, by: SourceReader): Promise<string> {
 /** The person's invoices whose due date has passed, the longest overdue first. */
 async function lateInvoicesText(deps: Deps, by: SourceReader): Promise<string> {
     const { storage } = deps;
-    const today = todayIso();
+    const now = new Date().toISOString();
+    const dayOf = await dayReader(storage, by.owner);
     const late = [];
+    // A seller east of UTC may be in the next day already, so one day more is read and the finance rule decides.
     // An invoice whose whole sum was credited asks nobody to pay; the finance rule says which (applyOverdue).
-    for (const inv of await storage.listInvoicesPastDue(by.owner, today, { limit: MAX_INVOICES })) {
-        const now = await applyOverdue(storage, inv);
-        if (now.status === 'overdue') late.push(now);
+    for (const inv of await storage.listInvoicesPastDue(by.owner, addDays(utcToday(), 1), { limit: MAX_INVOICES })) {
+        const read = await applyOverdue(storage, inv);
+        if (read.status === 'overdue') late.push({ ...read, today: dayOf(read.seller, now) });
     }
+    const today = late[0]?.today ?? await businessDay(storage, by.owner);
     return `Today is ${today}.\n${listText(late.map((inv) => ({
         number: inv.invoiceNumber, customer: inv.buyer.name, total: (inv.totalGrossMinor / 100).toFixed(2), currency: inv.currency,
-        due: inv.dueDate, days_late: inv.dueDate ? Math.round((Date.parse(today) - Date.parse(inv.dueDate)) / DAY) : null,
+        due: inv.dueDate, days_late: inv.dueDate ? Math.round((Date.parse(inv.today) - Date.parse(inv.dueDate)) / DAY) : null,
         ...(inv.referenceNumber ? { reference: inv.referenceNumber } : {}),
     })))}`;
 }

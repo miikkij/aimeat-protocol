@@ -15,6 +15,7 @@
  *   SQLite in memory; the model is a stand-in.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schedule-ai-node-sources.test.ts
  * @version-history
+ *   2026-12-30 — The days late are counted on the seller's calendar, also just after midnight.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -75,8 +76,8 @@ async function bell(): Promise<Array<{ title: string; body: string; link?: strin
 }
 
 /** An invoice the owner sent 14 days before its due date, which is `days` from today. */
-async function invoice(buyer: string, days: number): Promise<void> {
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + (days - 14) * 86_400_000 });
+async function invoice(buyer: string, days: number, today = Date.now()): Promise<void> {
+    vi.useFakeTimers({ toFake: ['Date'], now: today + (days - 14) * 86_400_000 });
     try { await sendOne(buyer); } finally { vi.useRealTimers(); }
 }
 async function sendOne(buyer: string): Promise<void> {
@@ -90,6 +91,20 @@ async function sendOne(buyer: string): Promise<void> {
 }
 
 describe('an ai schedule that reads a list of the node', () => {
+    it('counts the days on the seller\'s own calendar: half past midnight in Finland is the new day', async () => {
+        const night = Date.parse('2026-12-29T22:30:00Z');
+        await invoice('Bob Oy', -12, night);
+        await invoice('Dave Oy', -1, night);
+        await invoice('Carol Oy', 0, night);
+        const id = await made();
+        vi.useFakeTimers({ toFake: ['Date'], now: night });
+        try { await runAiJob(n.storage, n.config, await row(id)); } finally { vi.useRealTimers(); }
+        expect(model.asked[0]).toContain('Today is 2026-12-30.');
+        expect(model.asked[0]).toContain('"days_late": 12');
+        expect(model.asked[0]).toMatch(/Dave Oy[^}]*"days_late": 1,/);
+        expect(model.asked[0]).not.toContain('Carol Oy');
+    });
+
     it('gives the model the owner\'s late invoices and no other, and sends the owner the answer', async () => {
         await invoice('Bob Oy', -12);
         await invoice('Carol Oy', 12);

@@ -173,7 +173,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:9da996ee452ccd357ec11e75"
+      "digest": "sha256:1052d21c4414521c344890e3"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-29",
@@ -1090,7 +1090,7 @@
       "aimeat/src/services/schedule/internal/kind-input.ts": "c39cfe9b017b3e93",
       "aimeat/src/services/schedule/internal/known-to.ts": "8b9579501d8aaccb",
       "aimeat/src/services/schedule/internal/write-types.ts": "6532c378b93449c4",
-      "aimeat/src/services/schedule/node-sources.ts": "6a81b365aee5496f",
+      "aimeat/src/services/schedule/node-sources.ts": "01ee384c2459a10b",
       "aimeat/src/services/schedule/occurrences.ts": "441b14ac0e9f88aa",
       "aimeat/src/services/schedule/prompt.ts": "24254de13e962a41",
       "aimeat/src/services/schedule/proposal-schedule.ts": "3d845738a1f4716b",
