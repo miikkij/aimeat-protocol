@@ -1,6 +1,6 @@
 # 12 Updates and releases
 
-> Checked against AIMEAT node 5.0.0 (commit 0619e8d95) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 52a2d885b) on 2026-12-29. Maintained with the code: see the README for how.
 
 This page is for the people who approve and apply updates: the system owner, the sysadmin and the security officer. It says how the project makes a release, what a release consists of, what you can verify about its integrity and what you cannot, how an update and a rollback work, and how security fixes are announced. The step-by-step procedure stays in [Upgrading](../operations/upgrading.md).
 
@@ -84,7 +84,7 @@ What you can verify yourself:
 
 ## Update procedure
 
-The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short: back up the database, `.env` and the node key; tell the users; install the new version the same way as before (npm, source or Docker); start it with the same `.env`; check `GET /v1/build`, `GET /v1/health` and the admin Security page (`aimeat_admin_security_overview`). Read the version's change log entries first, and for a major version read the removal table in the same guide.
+The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short: back up the database, `.env` and the node key; tell the users; install the new version the same way as before (npm, source or Docker); start it with the same `.env`; check `GET /v1/build`, `GET /v1/health` and the admin Security page (`aimeat_admin_security_overview`). Read the version's change log entries first, and for a major version read its whole section in the same guide: what is removed, and what else changes.
 
 ## Database changes and rollback
 
