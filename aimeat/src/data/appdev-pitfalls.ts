@@ -16,6 +16,12 @@
  *     callext-path and ext-manifest-strict, whose answers now name them; +webgl-renderer-throws-without-gpu and
  *     +own-fixed-overlay-under-the-node-marks (appdev-pitfalls-page-checks.ts). html-built-from-values names
  *     DOMParser for the text of received HTML (pitfall registry round, G1 and G2).
+ *   2026-12-29 — The last five entries moved unchanged to appdev-pitfalls-late.ts (line limit, pure extraction).
+ *   2026-12-29 — Five entries marked outdated with retiredBy, because they are general web craft and
+ *     not about AIMEAT: body-background-seam, fixed-fab-drift, flex-nav-wrap (general CSS),
+ *     mobile-means-fullscreen and heavy-widgets-on-a-phone (design advice). Each still opens by its id.
+ *     The other curated SKILL and DROP rows of that round stay active: the research lists keep at least
+ *     twenty curated entries, which two earlier tests hold.
  *   2026-12-28 — data-model-missing, for an app made with Atelier 2.
  *   2026-12-20 — app-name-is-its-address: the display name says what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals.
@@ -154,6 +160,7 @@
 
 import type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
 import { PAGE_CHECK_PITFALLS } from './appdev-pitfalls-page-checks.js';
+import { LATE_PITFALLS } from './appdev-pitfalls-late.js';
 export type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
 
 const E = (e: AppdevPitfallEntry): AppdevPitfallEntry => e;
@@ -167,6 +174,8 @@ const CHECKED = { verifiedAt: '2026-10-17', verifiedVersion: '4.0.3' } as const;
  * describe browser or tool behaviour the node has no code for, so the re-check could not decide them.
  */
 const RECHECKED = { verifiedAt: '2026-11-26', verifiedVersion: '4.3.1' } as const;
+/** What retired the curated CSS entries of 2026-07 to 2026-09 (pitfall registry round, 2026-12-29). */
+const RETIRED_GENERAL_CSS = 'general CSS, not about AIMEAT: general web craft gets no entry (the four questions, (c))';
 
 export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- app basics -------------------------------------------------------
@@ -428,6 +437,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'body-background-seam',
+    status: 'outdated', retiredBy: RETIRED_GENERAL_CSS,
     title: 'A background gradient on body draws a seam one screen down',
     symptom: 'A full-page gradient ends in a hard horizontal line at exactly one viewport height on any page taller than the window. `background-attachment: fixed` produces the same line by another route.',
     fix: 'The body background propagates to the canvas, so `background-size: 100% 100%` resolves against the root element, not the body. Put the background on an ordinary element that grows with the content: `#app { min-height: 100dvh; background: ... }`.',
@@ -628,6 +638,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- mobile ------------------------------------------------------------
   E({
     id: 'mobile-means-fullscreen',
+    status: 'outdated', retiredBy: 'design advice: the Atelier frame gives the phone its layout (bottom bar, sheet)',
     title: '"Mobile-optimized" means native full-screen, not trimmed CSS',
     symptom: 'A focused view (chat, editor, wizard) still shares the screen with app chrome on a phone and feels cramped; incremental CSS trims never satisfy.',
     fix: 'Make the active view take the whole screen under @media (max-width:760px): position: fixed; inset: 0 gated on an is-active class, hide the surrounding chrome, and provide a Back affordance. Give a bottom input row `padding-bottom: var(--aimeat-chrome-bottom, 46px)` so it clears the node\'s own bottom marks.',
@@ -673,6 +684,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'fixed-fab-drift',
+    status: 'outdated', retiredBy: RETIRED_GENERAL_CSS,
     title: 'A fixed FAB drifts off-screen when the body scrolls horizontally',
     symptom: 'A position:fixed;right:16px floating button sits past the visible right edge on a phone: the body became horizontally scrollable (usually via a header overflow) and fixed anchors to the wider area.',
     fix: 'Kill the horizontal overflow at its source (shrinkable flex children, no extra fixed-width header widgets) instead of repositioning the FAB, and clip rather than hide the body\'s horizontal overflow.',
@@ -684,6 +696,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'flex-nav-wrap',
+    status: 'outdated', retiredBy: RETIRED_GENERAL_CSS,
     title: 'A flex nav/toolbar row with a variable item count overflows on mobile',
     symptom: 'A row of tabs/chips, or a slide-deck pager (prev/next + one dot per slide), fits at a few items but pushes the page wider once the count grows.',
     fix: 'Add flex-wrap:wrap (+ a row-gap) so extra items fold to a second line instead of overflowing. Easy to miss because it only bites past a threshold — a pager that fit at 3 dots overflowed at 9.',
@@ -695,6 +708,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'heavy-widgets-on-a-phone',
+    status: 'outdated', retiredBy: 'design advice, not about AIMEAT: general web craft gets no entry (the four questions, (c))',
     title: 'A desktop rich-text editor behind a phone keyboard is unusable',
     symptom: 'On a phone the WYSIWYG toolbar and its Write/Preview tabs take the space the keyboard leaves, and typing a paragraph means fighting the editor.',
     fix: 'At ≤760px open a plain auto-growing <textarea> and do not load the editor at all (/lib/toastui and similar): decide once at mount with matchMedia("(max-width:760px)").',
@@ -841,70 +855,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     verifiedVersion: '4.3.1',
   }),
   // ---- faults of generated code (wish-publish-lint-checks-for-the-faults-of-generated-code) ----
-  E({
-    id: 'key-in-page-source',
-    enforcedBy: 'generated-code-lint:secretFindings',
-    title: 'An API key in the page is public: the publish refuses it',
-    symptom: 'A page carries an API key, a token or a private key (sk-…, AKIA…, ghp_…, xoxb-…, sk_live_…, a PEM private key) so it can call a service from the browser. Every visitor can read the published page, so the key would be public at publish, and the publish is refused with APP_ARTIFACT_BROKEN.',
-    fix: 'Store the key as a secret (aimeat_secret_set, bound to the host it is for) and call the service through an extension action that names {{secret:NAME}}, so the key stays on the node. Revoke the key at its provider, because it already left your machine in the file.',
-    appliesTo: ['app', 'publish'],
-    severity: 'critical',
-    source: 'curated',
-    updatedAt: '2026-11-26',
-    verifiedAt: '2026-11-26',
-    verifiedVersion: '4.3.1',
-  }),
-  E({
-    id: 'html-built-from-values',
-    enforcedBy: 'generated-code-lint:htmlSinkFindings',
-    title: 'Build markup from values with textContent or AIMEAT.escapeHtml, never raw',
-    symptom: 'The page reads data from outside itself (AIMEAT.data, a fetch, a form field, the address) and writes values into innerHTML, outerHTML, insertAdjacentHTML or document.write with no escape anywhere. A value that holds markup, such as a record another member wrote, then runs as part of the page (cross-site scripting). The publish answer warns.',
-    fix: 'Set text with textContent, build elements with createElement, or wrap every value in AIMEAT.escapeHtml(value) before it goes into a template string. For the text of received HTML (a mail body, a feed item) use new DOMParser().parseFromString(html, "text/html").body.textContent: an element of the page given that HTML through innerHTML runs its image onerror on the app\'s page, even when the element is never shown.',
-    appliesTo: ['app'],
-    severity: 'warn',
-    source: 'curated',
-    updatedAt: '2026-11-26',
-    verifiedAt: '2026-11-26',
-    verifiedVersion: '4.3.1',
-  }),
-  // ---- taking money (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja) ----
-  E({
-    id: 'own-payment-check',
-    enforcedBy: 'page-code-lint:paymentLinkFindings',
-    title: 'Sell one thing once with the app\'s products, never with a payment link and a check of your own',
-    symptom: 'An app sells a card, a level or a document to a buyer with no account, and the build grows an outside payment link, an extension that reads the payment provider with a key of its own, a signing key in the extension\'s config, and a second app that only receives the return from the card page because a payment link returns to one fixed address. Each piece is one more place where a paid thing opens without a payment, and the return detour exists only because the link cannot name the page that sold.',
-    fix: 'The owner declares products (aimeat_app_manage action products_set, open: true). The page calls AIMEAT.commerce.finishPurchase() on every load, isPaid(product, ref) to decide what to show and buyProduct(product, { ref }) to sell: the card page is on the owner\'s own Stripe account and returns to the page that opened it. What the server hands out is gated in the app\'s extension on ctx.caller.purchases. Read the build section `payments` or skill aimeat-app-payments first; the template comp-paid-once is the pattern.',
-    appliesTo: ['app', 'ext'],
-    severity: 'critical',
-    source: 'curated',
-    updatedAt: '2026-12-01',
-    verifiedAt: '2026-12-01',
-    verifiedVersion: '4.3.1',
-  }),
-  E({
-    id: 'live-check-accepts-test-path',
-    title: 'A check of a live sale must fail when a test or demo path still opens the paid thing',
-    symptom: 'The live check of a paid app passes every step, because its script expects the owner\'s demo or test path to open the paid thing. On the live address that path is the hole: anyone who finds it has the paid thing for free. The check measured that the shortcut works, when it had to measure that it is closed.',
-    fix: 'Write no test or demo unlock in the app. Test with the owner\'s Stripe test key: the node marks every such purchase as a test purchase and answers it as not paid (reason TEST_PURCHASE) from the day a live key is stored. When you check a live sale, assert the refusals: a purchase that was never paid, an invented purchase id and a test purchase each open nothing, and only a paid one does. Read aimeat_app_manage action sale_check before the sale opens.',
-    appliesTo: ['app', 'ext'],
-    severity: 'critical',
-    source: 'curated',
-    updatedAt: '2026-12-01',
-    verifiedAt: '2026-12-01',
-    verifiedVersion: '4.3.1',
-  }),
-  E({
-    id: 'test-card-proves-no-live-payment',
-    title: 'A test card cannot prove the live payment: the first real purchase is watched',
-    symptom: 'Every step of a paid app works with the payment provider\'s test card, the app is called ready, and the path a real card takes (a live payment, the return, the paid thing opening) has never run. A wrong live key, a missing webhook or a price the provider refuses shows only when the first customer pays.',
-    fix: 'After the owner stores the live key, read sale_check (it names a test key, a missing webhook and a price below the provider\'s minimum). Then one real purchase is made from a browser that is not signed in, the paid thing is seen to open, and the payment is refunded at the provider; the purchase then answers REFUNDED. Tell the owner this step is theirs and that it moves real money for a moment.',
-    appliesTo: ['app'],
-    severity: 'warn',
-    source: 'curated',
-    updatedAt: '2026-12-01',
-    verifiedAt: '2026-12-01',
-    verifiedVersion: '4.3.1',
-  }),
+  ...LATE_PITFALLS,
   ...PAGE_CHECK_PITFALLS,
 ];
 
