@@ -16,7 +16,8 @@
  *
  *   A VERSION KEEPS ITS OWN AUDIENCE. The pointer's audience covers the version it names; an earlier
  *   version answers on the audience recorded on its descriptor file (versionOpenTo), so approving one
- *   version public opens no earlier private one.
+ *   version public opens no earlier private one. A named share to an outside party or to a person on another
+ *   node is judged by its own date and shape instead (./share-versions.ts).
  *
  *   WHERE IT IS KEPT. On the package's `latest.json` pointer, so the package has one audience and every
  *   version read through the data-package routes, the OData feed, the MCP tools and the extension
@@ -31,6 +32,8 @@
  * @usage
  *   if (!(await datapackageReadable(storage, ownerGhii, pointer?.visibility, req.auth))) return null;
  * @version-history
+ *   v1.8.0 — 2026-12-29 — A named share without a pin opens the version it was made on, the later ones, and an
+ *     earlier one only when it adds no table and no column (`sharedFrom`, ./share-versions.ts; Jouni, 2026-12-29).
  *   v1.7.0 — 2026-12-27 — A closed account's public and members packages, and one decided against, open to nobody; an organism's, a
  *     party's share and a contract go on (consumer accounts phase 5).
  *   v1.6.0 — 2026-12-22 — A principal of the owner reads one private package with the word for it,
@@ -63,6 +66,7 @@ import { localAccountName, isOwnerInPerson } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { packageReadScope } from '../../utils/package-read-scope.js';
 import { packageWithheld } from '../stored-files/withheld-file.js';
+import { sharedVersionOpens, type SharedFrom } from './share-versions.js';
 
 /** What a data package's `visibility` takes. */
 export const DATAPACKAGE_LEVELS: readonly AudienceLevel[] = ['private', 'members', 'organism', 'public'];
@@ -116,6 +120,8 @@ export interface PartyReaderFacts {
   versions?: string[];
   /** The share reads what a public reader reads (services/parties/shares.ts `publicOnly`). */
   publicOnly?: boolean;
+  /** When a share without a pin was made: it opens an earlier version by ./share-versions.ts. Absent for a pin, a purchase and `publicOnly`. */
+  sharedFrom?: SharedFrom;
 }
 
 /**
@@ -241,13 +247,16 @@ export async function versionOpenTo(
   name?: string,
 ): Promise<boolean> {
   const bareHash = (h: string) => h.replace(/^sha256:/, '');
-  // A party reads every version of the shared package, or the one version its share pins. The caller
-  // has already admitted it to the package (datapackageReadable with the name).
+  // A party reads the one version its share pins, or the versions its share covers from the day it was
+  // made (./share-versions.ts). The caller has already admitted it to the package (datapackageReadable
+  // with the name).
   if (reader?.party?.versions && !reader.party.versions.some(v => bareHash(v) === bareHash(contentHash))) return false;
   if (reader?.party) {
-    if (reader.party.pinnedVersion && bareHash(reader.party.pinnedVersion) !== bareHash(contentHash)) return false;
+    const { pinnedVersion, publicOnly, sharedFrom, packageName } = reader.party;
+    if (pinnedVersion && bareHash(pinnedVersion) !== bareHash(contentHash)) return false;
     // A share that reads what a public reader reads opens the versions a public reader opens.
-    return reader.party.publicOnly ? versionOpenTo(storage, ownerGhii, null, pointer, contentHash, versionFile) : true;
+    if (publicOnly) return versionOpenTo(storage, ownerGhii, null, pointer, contentHash, versionFile);
+    return !sharedFrom || sharedVersionOpens(storage, ownerGhii, packageName, sharedFrom, pointer?.contentHash, contentHash);
   }
   // A contract reads the versions of the interface it was signed on, and no other (plan D5.1).
   if (reader?.contract) return reader.contract.versions.some(v => bareHash(v) === bareHash(contentHash));

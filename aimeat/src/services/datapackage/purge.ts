@@ -24,6 +24,7 @@
  *   if (!before.pointer) await removeNewPackage(deps, ownerGhii, name, before.record);
  *   else await returnToVersionBefore(deps, ownerGhii, name, before);
  * @version-history
+ *   2026-12-29 — The record of returns moved to ../datapackage-record/version-returns.ts.
  *   2026-12-26 — Initial. removeCatalogueEntry and the purge block moved from ./withdraw.ts unchanged
  *     (purgePackageFiles); removeNewPackage for an import refused after it wrote (security review U5,
  *     decision 7, hint u008). returnToVersionBefore for a package that stood before the refused write.
@@ -35,7 +36,7 @@ import { audienceRecordKey, forgetRecordedVersion, recordPackageWithdrawal, trus
 import { recordVersionLabelSource } from '../datapackage-record/source-labels.js';
 import { bare, emitPackageChange, latestKey, packageKeyRoot } from '../datapackage-record/contract.js';
 import { readPointer, setVersionAudience } from './version-audience.js';
-import { recordVersionReturn } from './internal/version-returns.js';
+import { recordVersionReturn } from '../datapackage-record/version-returns.js';
 import { forgetPackageVersions } from '../datapackage-record/package-versions.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -119,7 +120,7 @@ export async function packageBefore(deps: StoreDeps, ownerGhii: string, name: st
  * setVersionAudience). The version the refused run published is removed when the run made it (its
  * descriptor was not stored before), with its label source record and, when the record named it only since
  * the run, its entry on the audience record; a version that was stored before stays, and the return is recorded in
- * the history (./internal/version-returns.ts). A package withdrawn before keeps its withdrawal. A version
+ * the history (../datapackage-record/version-returns.ts). A package withdrawn before keeps its withdrawal. A version
  * published or a withdrawal made since the run stands, and nothing moves. Scope-free: the caller's run
  * published the version a moment ago.
  */

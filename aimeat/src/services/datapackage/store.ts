@@ -28,6 +28,8 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-29 — The record of returns is read from ../datapackage-record/version-returns.ts, where the versions a
+ *     named share opens are decided too (security review portion 90, A-1).
  *   2026-12-29 — The provenance block is built from the fields a publisher may state
  *     (./internal/stated-provenance.ts; security review portion 90, A-3). A data product states the
  *     version's personal columns too, which the audience record keeps (A-5).
@@ -150,7 +152,7 @@ import {
 import { inferSchema, toCsv, fromCsv, validateRows, type ValidationIssue } from './table.js';
 import { checkContent, periodOf, readContent, timeColumnOf } from '../datapackage-record/content.js';
 import { frictionlessLicence } from './licences.js';
-import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
+import { recordVersionReturn, readVersionReturns } from '../datapackage-record/version-returns.js';
 import { linkSourceImages } from './internal/images.js';
 import { longTextRefusal } from './internal/text-limits.js';
 import { statedProvenance } from './internal/stated-provenance.js';

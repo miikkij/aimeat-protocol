@@ -11,7 +11,9 @@
  *        expired: else 403 NOT_SHARED, SHARE_EXPIRED or SHARE_ENDED (revoked, declined, the party
  *        deleted, the package withdrawn);
  *     3. the version: a share that pins one serves that one (a read without a version is pointed at
- *        it), and another version is 403 VERSION_NOT_SHARED;
+ *        it), and one without a pin serves the version it was made on, the later ones, and an earlier one
+ *        that adds no table, no column and no rows behind figures (../datapackage-record/share-versions.ts); another version is
+ *        403 VERSION_NOT_SHARED;
  *     4. the key in the address only for a share that allows it: 403 URL_KEY_NOT_ALLOWED;
  *     5. the terms, when the share requires them: 403 TERMS_NOT_ACCEPTED with the address to accept;
  *     6. for a share an EXCHANGE purchase made, the versions of the purchased interface: 403
@@ -19,9 +21,12 @@
  *   The answer is a package reader that admits this party to this package and nothing else
  *   (services/datapackage-record/audience.ts): it is never a node account, so the members and organism levels
  *   refuse it, and it carries no owner, so no owner rule reads it as the owner's principal.
- * @structure PartyReadTarget · PartyReadVerdict · shareOfUnversionedRead · shareReader · partyReadVerdict
+ * @structure PartyReadTarget · PartyReadVerdict · shareOfUnversionedRead · shareOfVersion · shareReader ·
+ *   partyReadVerdict
  * @usage const v = await partyReadVerdict(deps, ctx, { name, version, what: 'rows' }); if (!v.ok) refuse(v);
  * @version-history
+ *   2026-12-29 — A share without a pin no longer opens every earlier version (shareOfVersion, `sharedFrom` on
+ *     the reader; Jouni, 2026-12-29).
  *   2026-12-22 — While the owner's account is closed, a party with a purchase reads through the purchased
  *     share only; any other package answers 403 ACCOUNT_DISABLED as before (Jouni, 2026-12-22).
  *   2026-11-08 — shareReader and shareOfUnversionedRead are exported, so the party and visitor listings
@@ -40,7 +45,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { DatapackageReader } from '../datapackage-record/audience.js';
 import { bare } from '../datapackage-record/contract.js';
 import { OWNER_DEACTIVATED, type PartyContext } from './verify.js';
-import { packageOfPattern, partySharesOf, shareMetaOf, standingShares, type ShareContract } from './shares.js';
+import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { sharedVersionOpens } from '../datapackage-record/share-versions.js';
+import { packageOfPattern, partySharesOf, sharedFromOf, shareMetaOf, standingShares, type ShareContract } from './shares.js';
 import { logPartyRead, takeReadSlot } from './activity.js';
 import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
 
@@ -73,8 +80,38 @@ export function shareOfUnversionedRead(live: ConsentRecord[]): ConsentRecord {
 }
 
 /**
- * The package reader one share admits: the package it names, the version it pins, the versions of the
- * purchased interface (`versions`, for a share a purchase made) and `publicOnly`. The read gate and the
+ * The live share a read of `version` goes through, the first that covers it: one that pins it, or one without
+ * a pin that opens it (services/datapackage-record/share-versions.ts). A purchase's share and a `publicOnly`
+ * one are taken here and judged where the versions they cover are known. Otherwise the refusal, 403
+ * VERSION_NOT_SHARED. The gate of a party and of a visitor (./visitor-read.ts) ask it.
+ */
+export async function shareOfVersion(
+    deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, name: string, live: ConsentRecord[], version: string,
+): Promise<{ share: ConsentRecord } | { message: string; details?: { shared_version: string } }> {
+    let current: string | undefined;
+    let looked = false;
+    for (const share of live) {
+        const meta = shareMetaOf(share);
+        if (meta.pinnedVersion) {
+            if (sameVersion(meta.pinnedVersion, version)) return { share };
+            continue;
+        }
+        if (meta.contract || meta.publicOnly) return { share };
+        if (!looked) { current = (await trustedPackageOf(deps.storage, deps.config.nodeId, ownerGhii, name))?.trusted.current; looked = true; }
+        if (await sharedVersionOpens(deps.storage, ownerGhii, name, sharedFromOf(share), current, version)) return { share };
+    }
+    const pinned = shareMetaOf(live[0]!).pinnedVersion;
+    if (pinned && live.every(c => shareMetaOf(c).pinnedVersion)) return { message: `This share covers version ${pinned} of the package only.`, details: { shared_version: pinned } };
+    return {
+        message: 'This share does not cover that version. It covers the version that was the newest when the share was made and every later one. '
+            + 'The version you asked for is from before that, and it has a table or a column that version does not have, or rows where that version has figures. Read without a version for the newest one, or ask the owner to share this version.',
+    };
+}
+
+/**
+ * The package reader one share admits: the package it names, the version it pins or, without a pin, when it
+ * was made (`sharedFrom`), the versions of the purchased interface (`versions`, for a share a purchase made)
+ * and `publicOnly`. The read gate and the
  * listings of a party's or a visitor's shares (services/datapackage/visible.ts) build it here, so a list
  * never names what the read through the same share refuses.
  */
@@ -86,6 +123,7 @@ export function shareReader(sub: string, ownerGhii: string, name: string, share:
             ownerGhii, packageName: name, shareId: share.id,
             ...(meta.pinnedVersion ? { pinnedVersion: meta.pinnedVersion } : {}), ...(versions ? { versions } : {}),
             ...(meta.publicOnly ? { publicOnly: true } : {}),
+            ...(!meta.pinnedVersion && !meta.contract && !meta.publicOnly ? { sharedFrom: sharedFromOf(share) } : {}),
         },
     };
 }
@@ -122,14 +160,12 @@ export async function partyReadVerdict(
         return refuse(403, 'SHARE_ENDED', 'The owner ended your access to this data package. Copies you already have stay with you; new reads are refused.', shares[0]!.id);
     }
 
-    let share: ConsentRecord | undefined;
+    let share: ConsentRecord;
     let version = target.version;
     if (version) {
-        share = live.find(c => { const pin = shareMetaOf(c).pinnedVersion; return !pin || sameVersion(pin, version!); });
-        if (!share) {
-            const pinned = shareMetaOf(live[0]!).pinnedVersion;
-            return refuse(403, 'VERSION_NOT_SHARED', `This share covers version ${pinned} of the package only.`, live[0]!.id, { shared_version: pinned });
-        }
+        const found = await shareOfVersion(deps, ctx.ownerGhii, target.name, live, version);
+        if (!('share' in found)) return refuse(403, 'VERSION_NOT_SHARED', found.message, live[0]!.id, found.details);
+        share = found.share;
     } else {
         share = shareOfUnversionedRead(live);
         version = shareMetaOf(share).pinnedVersion;

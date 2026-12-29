@@ -17,13 +17,21 @@
  *     2. the owner's account is deactivated: 403 ACCOUNT_DISABLED until it is active again; then the
  *        visitor's rate (AIMEAT_PARTY_READS_PER_MINUTE): 429 RATE_LIMITED;
  *     3. no live share: 403 SHARE_EXPIRED or SHARE_ENDED;
- *     4. the version: a share that pins one serves that one, another is 403 VERSION_NOT_SHARED.
+ *     4. the version, as for a party (./read-gate.ts shareOfVersion): one the share does not cover is 403
+ *        VERSION_NOT_SHARED.
+ *   A refusal of 2 to 4 is given only when the reader opens the package in no other way (`opensOtherwise`):
+ *   a public package, one open to members or to an organism, and one under a contract need no share, so an
+ *   ended share does not close them. The answer is then 'none', and the read log gets no refusal.
  *   The answer is a package reader that admits this visitor to this package only
  *   (services/datapackage-record/audience.ts PartyReaderFacts): it carries no owner, so no owner rule and no
  *   members or organism level reads it as anyone's principal.
  * @structure VisitorReadTarget · VisitorReadVerdict · visitorReadVerdict
  * @usage const v = await visitorReadVerdict(deps, visitorGhii, ownerGhii, { name, version, what });
  * @version-history
+ *   v1.3.0 — 2026-12-29 — `opensOtherwise`: an ended, expired or version-bound share no longer refuses a package
+ *     the reader opens without it (security review portion 92, K-2).
+ *   v1.2.0 — 2026-12-29 — A share without a pin no longer opens every earlier version (./read-gate.ts
+ *     shareOfVersion; Jouni, 2026-12-29).
  *   v1.1.0 — 2026-12-22 — The share waits while the owner's account is deactivated; the reader, the share of
  *     a read without a version and the standing shares come from ./read-gate.ts and ./shares.ts (security
  *     review portion 30, F-93d152c359, coherence remark 1).
@@ -32,9 +40,8 @@
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { DatapackageReader } from '../datapackage-record/audience.js';
-import { bare } from '../datapackage-record/contract.js';
 import { packageOfPattern, shareMetaOf, standingShares } from './shares.js';
-import { shareOfUnversionedRead, shareReader } from './read-gate.js';
+import { shareOfUnversionedRead, shareOfVersion, shareReader } from './read-gate.js';
 import { logPartyRead, takeReadSlot } from './activity.js';
 import { deactivatedSince } from '../account/deactivated.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
@@ -46,11 +53,14 @@ export type VisitorReadVerdict =
     | { ok: true; reader: DatapackageReader; share: ConsentRecord; version?: string; served: (rows?: number) => void }
     | { ok: false; status: 403 | 429; code: string; message: string; details?: Record<string, unknown> };
 
-const sameVersion = (a: string, b: string): boolean => bare(a) === bare(b);
-
-/** Decide one read of `target` of `ownerGhii` by the visitor whose home GHII is `visitorGhii`. */
+/**
+ * Decide one read of `target` of `ownerGhii` by the visitor whose home GHII is `visitorGhii`.
+ * `opensOtherwise` answers whether the reader opens this package, at this version, without the share. It is
+ * asked only where the share refuses, and yes makes the answer 'none': the ordinary rules decide the read.
+ */
 export async function visitorReadVerdict(
     deps: { storage: Storage; config: AimeatConfig }, visitorGhii: string, ownerGhii: string, target: VisitorReadTarget,
+    opensOtherwise?: () => Promise<boolean>,
 ): Promise<VisitorReadVerdict> {
     const { storage, config } = deps;
     const shares = (await storage.listConsents(ownerGhii, { recipient: visitorGhii }))
@@ -60,7 +70,9 @@ export async function visitorReadVerdict(
     const what = `${target.name}/${target.what}`;
     const log = (verdict: 'served' | 'refused', share: string | null, extra: { rows?: number; code?: string; version?: string } = {}) =>
         logPartyRead(storage, ownerGhii, { at: new Date().toISOString(), share, party: visitorGhii, uid, what, verdict, ...extra });
-    const refuse = (status: 403 | 429, code: string, message: string, share: string | null, details?: Record<string, unknown>): VisitorReadVerdict => {
+    const refuse = async (status: 403 | 429, code: string, message: string, share: string | null, details?: Record<string, unknown>): Promise<VisitorReadVerdict> => {
+        // A share adds a way to read and takes none away: a read that needs no share is not refused by one.
+        if (await opensOtherwise?.()) return 'none';
         log('refused', share, { code });
         return { ok: false, status, code, message, ...(details ? { details } : {}) };
     };
@@ -82,14 +94,12 @@ export async function visitorReadVerdict(
         return refuse(403, 'SHARE_ENDED', 'The owner ended your access to this data package. Copies you already have stay with you; new reads are refused.', shares[0]!.id);
     }
 
-    let share: ConsentRecord | undefined;
+    let share: ConsentRecord;
     let version = target.version;
     if (version) {
-        share = live.find(c => { const pin = shareMetaOf(c).pinnedVersion; return !pin || sameVersion(pin, version!); });
-        if (!share) {
-            const pinned = shareMetaOf(live[0]!).pinnedVersion;
-            return refuse(403, 'VERSION_NOT_SHARED', `This share covers version ${pinned} of the package only.`, live[0]!.id, { shared_version: pinned });
-        }
+        const found = await shareOfVersion(deps, ownerGhii, target.name, live, version);
+        if (!('share' in found)) return refuse(403, 'VERSION_NOT_SHARED', found.message, live[0]!.id, found.details);
+        share = found.share;
     } else {
         share = shareOfUnversionedRead(live);
         version = shareMetaOf(share).pinnedVersion;

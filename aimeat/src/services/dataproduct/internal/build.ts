@@ -21,6 +21,9 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-29 — A run that puts figures in place of rows tells the owner that the earlier versions with the
+ *     rows are still stored, and a history starts again in it, which a preview says too (./earlier-rows.ts;
+ *     Jouni, 2026-12-29).
  *   2026-12-29 — A version records which of its columns show personal data, a history asks about the ones that
  *     came through another package or a memory record, and a preview names them (security review portion 90, A-5).
  *   2026-12-24 — A `url` source is read by source-url.ts, once for one request.
@@ -76,6 +79,7 @@ import {
     audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, passedAsKnown, personalNames, personalOutputs, personalRefusal,
     pruneHistory,
 } from './history.js';
+import { historyStartsAgain, rowsBefore, tellEarlierRows } from './earlier-rows.js';
 import { zoneOf } from '../../dataproduct-record/history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
@@ -128,6 +132,8 @@ export interface Prepared {
     today: Combined['resources'];
     /** What a product with a history builds on, and what its history is made of after this build. */
     history?: BuiltHistory;
+    /** The version with rows this build puts figures in place of (./earlier-rows.ts). */
+    rowsBefore?: string;
 }
 
 interface BuiltHistory {
@@ -136,6 +142,8 @@ interface BuiltHistory {
     /** The version the package stood on when the earlier days were read. */
     current?: string;
     labelSources: ResolvedSource['labelSources'];
+    /** This build turns the product from rows to figures, so the days collected before are not in it (./history.ts historyBase). */
+    startsAgain?: true;
 }
 
 /** Where a missing column of a source is published: its output name, and its table when each source has its own. */
@@ -186,6 +194,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
         history = {
             since: earlier!.base?.since ?? new Date().toISOString(), state, labelSources: earlier!.base?.labelSources ?? [],
             ...(earlier!.current ? { current: earlier!.current } : {}),
+            ...(earlier!.daysIn ? { startsAgain: true } : {}),
         };
     }
     // A personal column of an earlier day counts too, whatever source the definition reads it from now.
@@ -241,7 +250,11 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
             ? { content: { kind: 'time_series' as const, timeColumn: def.history.column, history: { keepMonths: def.history.keep_months, since: history.since } } }
             : def.content ? { content: def.content } : {}),
     };
-    return { sources, combined, today: compared.resources, personal, input, allowed, changes, shapes, ...(history ? { history } : {}), ...(refusal ? { refusal } : {}) };
+    const withRows = earlier?.daysIn ?? rowsBefore(def, current);
+    return {
+        sources, combined, today: compared.resources, personal, input, allowed, changes, shapes, ...(history ? { history } : {}),
+        ...(withRows ? { rowsBefore: withRows } : {}), ...(refusal ? { refusal } : {}),
+    };
 }
 
 /** The refusal of a build that changes the shape, with the owner's own apps and products it reaches. */
@@ -275,6 +288,7 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
         transformations: combined.transformations,
         validation: { ok: issues.length === 0, issues },
         ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
+        ...(prepared.history?.startsAgain ? { warnings: [historyStartsAgain(def)] } : {}),
         published: false,
     };
     if (prepared.refusal) return { ...base, publish_check: { ok: false, code: prepared.refusal.code, message: prepared.refusal.message } };
@@ -363,6 +377,10 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
     // The gate's request, or the one a confirmation the run may not give on its own files.
     const asked = await askAfterPublish(store, ctx.caller.owner, ownerGhii, def.name, out, gate, () => requesterOf(store, ctx.caller, ctx.app))
         ?? closedNodeWarnings(gate.warning);
+    // Asked after the retention, which may have removed them. A version that waits for the owner's word and is stored already told it.
+    const earlier = prepared.rowsBefore && !(out.unchanged && out.personalAsk?.storedOnly)
+        ? await tellEarlierRows(ctx.deps, ownerGhii, def, prepared.rowsBefore, !!prepared.history?.startsAgain) : undefined;
+    const warnings = [...(asked.warnings ?? []), ...(earlier ? [earlier] : [])];
     const outcome: RunOutcome = {
         package_id: out.descriptor.aimeat.packageId, content_hash: out.contentHash, descriptor_url: out.descriptorUrl,
         odps_url: odpsAddress(ctx.deps.config.baseUrl, ctx.caller.owner, def.name, out.contentHash),
@@ -370,7 +388,7 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
         sources: prepared.sources.map(s => ({ id: s.id, rows: s.rows.length, fetchedAt: s.fetchedAt })),
         ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
         ...(asked.publish_request ? { publish_request: asked.publish_request } : {}),
-        ...(asked.warnings?.length ? { warnings: asked.warnings } : {}),
+        ...(warnings.length ? { warnings } : {}),
     };
     return { outcome, remember: { sourceShapes: prepared.shapes } };
 }

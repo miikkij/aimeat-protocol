@@ -19,6 +19,9 @@
  * @structure RetentionPolicy · VersionAge · doomedVersions · pinnedVersionsOf · pruneOldVersions
  * @usage const removed = await pruneOldVersions(deps, ownerGhii, name, policy, contentHash);
  * @version-history
+ *   2026-12-29 — `since` goes by when a version was made, not by when its files were last written, so another
+ *     audience on a version from before a history does not put it among the ones the history trims
+ *     (security review portion 90, A-1).
  *   2026-12-23 — pruneOldVersions takes `since`, so a data product's collected history trims only the
  *     versions made since it began (dataproduct/internal/history.ts).
  *   2026-12-22 — The contract range is read again after versions were removed (services/datapackage-record/package-versions.ts
@@ -30,7 +33,7 @@
  *     the pure half, shared with the versions list; a version a live named share pins is kept (D6.4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { bare, packageKeyRoot, type PublishInput } from '../datapackage-record/contract.js';
+import { bare, descriptorKey, packageKeyRoot, type Descriptor, type PublishInput } from '../datapackage-record/contract.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -89,6 +92,19 @@ export async function pinnedVersionsOf(deps: StoreDeps, ownerGhii: string, name:
     return out;
 }
 
+/** When a version was made (ms), as its descriptor says; the time of its files when the descriptor does not say it. */
+async function madeAt(deps: StoreDeps, ownerGhii: string, name: string, v: VersionAge): Promise<number> {
+    const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, v.hash));
+    if (!file) return v.at;
+    try {
+        const at = Date.parse((JSON.parse(file.data.toString('utf8')) as Descriptor).created);
+        return Number.isFinite(at) ? at : v.at;
+    } catch (err) {
+        logger.warn('datapackage: a version descriptor is not readable JSON', { package: `${ownerGhii}/${name}`, version: v.hash, error: String(err) });
+        return v.at;
+    }
+}
+
 /**
  * Apply the owner's retention policy after a new version is live: keep the newest N versions, or
  * everything published within the last N months, and remove the rest, except a version a live named
@@ -96,7 +112,7 @@ export async function pinnedVersionsOf(deps: StoreDeps, ownerGhii: string, name:
  */
 export async function pruneOldVersions(
     deps: StoreDeps, ownerGhii: string, name: string, policy: RetentionPolicy, currentHash: string,
-    /** since: only the versions stored at or after this moment (ms) are counted and removed. */
+    /** since: only the versions made at or after this moment (ms) are counted and removed. */
     opts: { since?: number } = {},
 ): Promise<string[]> {
     const keep = Number(policy.keep);
@@ -118,10 +134,16 @@ export async function pruneOldVersions(
     }
 
     const current = bare(currentHash);
-    const ordered = [...versions.entries()]
+    let ordered = [...versions.entries()]
         .filter(([hash, v]) => hash !== current && !(opts.since !== undefined && v.at < opts.since))   // rule 2
         .sort((a, b) => b[1].at - a[1].at)      // newest first
         .map(([hash, v]) => ({ hash, at: v.at }));
+    // Another audience writes the files of a version again, so their time can be later than the version's own,
+    // which its descriptor keeps. Read only when there are versions enough to remove one.
+    if (opts.since !== undefined && doomedVersions(ordered, policy, Date.now(), new Set()).length) {
+        const made = await Promise.all(ordered.map(v => madeAt(deps, ownerGhii, name, v)));
+        ordered = ordered.filter((_, i) => made[i]! >= opts.since!);
+    }
     const pinned = await pinnedVersionsOf(deps, ownerGhii, name);
     const doomed = doomedVersions(ordered, policy, Date.now(), new Set(pinned.keys()));
 

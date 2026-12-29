@@ -19,7 +19,8 @@
  *
  *   PERSONAL DATA. The history also keeps what the source later deletes, so a product with a personal
  *   column collects it only when the owner confirmed it (`confirm_personal`); an app does not confirm its
- *   own. The confirmation is for the source column and the keeping time it was asked about: another
+ *   own. A lowest, highest, summed or average value of a personal column is one too; a count is not. A
+ *   definition stored before a column was asked about stops at its next run until the owner confirms. The confirmation is for the source column and the keeping time it was asked about: another
  *   source column under the same name, or a longer time, asks again. A column taken out of the product
  *   leaves the earlier days too.
  *
@@ -29,6 +30,12 @@
  *   an earlier day stays personal. Both are on the package's own record, written with the version
  *   (../datapackage/audience-record.ts HistoryOrigin), so they outlive the product's definition.
  *
+ *   FROM ROWS TO FIGURES THE HISTORY STARTS AGAIN (Jouni, 2026-12-29). A product that now publishes figures
+ *   (`aggregate`) does not go on from a version with rows: its earlier days would put the rows beside the
+ *   figures. Its `since` is the run that made the change, and nothing of the days left out, their audience,
+ *   personal columns and labels, is carried on. Those days stay in the versions before it. In every other
+ *   change, from figures to rows too, the history goes on.
+ *
  *   EARLIER VERSIONS. Every version has the whole history, so the versions since the collecting began
  *   are kept to the newest HISTORY_VERSIONS; the ones from before it, and one a share pins, stay.
  * @structure HISTORY_VERSIONS · columnTaken · personalRefusal · dayIn · markDay · historyBase ·
@@ -37,6 +44,10 @@
  *   const base = await historyBase(deps, ownerGhii, def);
  *   const merged = mergeHistory(base, markDay(resources, column, day), def.history, day);
  * @version-history
+ *   2026-12-29 — A product that turns from rows to figures starts its history again (historyBase `daysIn`; security
+ *     review portion 90, A-1; Jouni, 2026-12-29).
+ *   2026-12-29 — A sum and an average of a personal column are asked about (security review portion 90, A-4;
+ *     Jouni, 2026-12-29).
  *   2026-12-29 — historyBase goes on from the version the last run recorded, not from the newest one that
  *     says it has a history (security review portion 90, A-3). It asks the owner also about a personal
  *     column that came through another package of theirs or straight from a memory record (A-5).
@@ -55,6 +66,7 @@ import { stableStringify } from '../../../utils/stable-json.js';
 import { DataProductError, type DataProductDefinition, type HistorySpec, type SourceSpec } from '../../dataproduct-record/definition.js';
 import { audienceFits, narrowest, type SourceDeps } from './source-common.js';
 import type { Combined } from './combine.js';
+import { figuresOverRows } from './earlier-rows.js';
 
 type Row = Record<string, unknown>;
 type Resource = Combined['resources'][number];
@@ -79,13 +91,19 @@ function originOf(spec: SourceSpec | undefined, from: string): string {
     return `${spec.kind}:${createHash('sha256').update(stableStringify(reads)).digest('hex').slice(0, 16)}#${path}`;
 }
 
-/** The columns of the published tables that show these columns: as they are, or through a summary that shows a value. */
+/** The measures that say how many rows or values there are, and no value itself. */
+const COUNTS: ReadonlySet<string> = new Set(['count', 'count_distinct']);
+
+/**
+ * The columns of the published tables that show these columns: as they are, or through a summary that shows a
+ * value. A sum and an average are such a summary, because of one row they are that row's value (Jouni, 2026-12-29).
+ */
 function publishedColumns<T extends { name: string }>(def: Pick<DataProductDefinition, 'aggregate'>, columns: T[]): T[] {
     if (!def.aggregate?.length) return columns;
     const shownAs = (column: string | undefined, name: string) => columns.filter(p => p.name === column).map(p => ({ ...p, name }));
     return def.aggregate.flatMap(a => [
         ...a.by.flatMap(b => shownAs(b.column, b.name)),
-        ...a.measures.filter(m => m.fn === 'min' || m.fn === 'max').flatMap(m => shownAs(m.column, m.name)),
+        ...a.measures.filter(m => !COUNTS.has(m.fn)).flatMap(m => shownAs(m.column, m.name)),
     ]);
 }
 
@@ -125,7 +143,8 @@ export function personalRefusal(spec: HistorySpec, columns: PersonalColumn[], ma
     if (!open.length || (spec.confirm_personal && mayConfirm)) return undefined;
     return new DataProductError('HISTORY_PERSONAL_DATA',
         `Personal data: ${open.join(', ')}. A history keeps also what is deleted from the source later, so the owner confirms it first. `
-        + 'Nothing was written. Leave those columns out, turn the history off, or, when the owner agrees, define it again with history.confirm_personal: true.', 409,
+        + 'A figure counts too: a sum or an average of few rows can be one person\'s own value. '
+        + 'Nothing was written, and readers keep the last version. Leave those columns out, publish a count in place of the figure, turn the history off, or, when the owner agrees, define it again with history.confirm_personal: true.', 409,
         undefined, { columns: open });
 }
 
@@ -167,8 +186,14 @@ export interface HistoryBase {
  * owner is asked about a public version. The version the package stands on is the base when that one is not
  * there (a refused write was taken back) or none is recorded. Null when the history starts now. `current`
  * is the version the package stands on, which the publish must still find there.
+ *
+ * A history of figures does not go on from a version with rows: it starts now, and `daysIn` names that
+ * version, which keeps the days. One version has rows only or figures only (./combine.ts), so this is asked
+ * of the version and holds for each of its tables.
  */
-export async function historyBase(deps: SourceDeps, ownerGhii: string, def: DataProductDefinition): Promise<{ base: HistoryBase | null; current?: string }> {
+export async function historyBase(
+    deps: SourceDeps, ownerGhii: string, def: DataProductDefinition,
+): Promise<{ base: HistoryBase | null; current?: string; daysIn?: string }> {
     const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, def.name, await readPointer(deps, ownerGhii, def.name));
     let last: { hash: string; descriptor: Descriptor; content: PackageContent } | null = null;
     for (const hash of new Set([trusted.history?.version, trusted.current].filter((h): h is string => !!h).map(bare))) {
@@ -181,6 +206,7 @@ export async function historyBase(deps: SourceDeps, ownerGhii: string, def: Data
     const current = trusted.current ? { current: trusted.current } : {};
     if (!last) return { base: null, ...current };
     const { hash: version, descriptor, content } = last;
+    if (figuresOverRows(def, descriptor.aimeat.transformations)) return { base: null, daysIn: version, ...current };
     const tables: HistoryBase['tables'] = new Map();
     for (const r of descriptor.resources) {
         const file = await deps.storage.getStorageFile(ownerGhii, resourceKey(def.name, version, r.name));

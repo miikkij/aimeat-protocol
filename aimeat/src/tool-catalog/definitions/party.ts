@@ -9,6 +9,7 @@
  * @structure partyTools · PARTY_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-29 — `pinned_version` says which versions a share without it opens (security review portion 90, A-1).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app-record/app-ref.ts).
  *   v1.2.0 — 2026-11-01 — "share" takes `email` and `locale`, "send_link" sends a share's one-time link
@@ -50,7 +51,7 @@ export const partyTools = [
             kind: { type: 'string', enum: ['program', 'person', 'dataspace'], description: 'For create, share and update: a program (the default), a person, or a data space participant. A person accepts the terms before reading.' },
             display_name: { type: 'string', description: 'For create, share and update: the name the person recognises, e.g. "Matti Virtanen, Power BI".', zod: z.string().max(120) },
             contact: { type: 'string', description: 'For create, share and update: how to reach the party. For a person this is personal data you hold.', zod: z.string().max(320) },
-            pinned_version: { type: 'string', description: 'For share: one version of the package (sha256:<hex>) instead of the newest.', zod: z.string().max(80) },
+            pinned_version: { type: 'string', description: 'For share: only this version of the package (sha256:<hex>). Without it the share opens the version that is the newest now and every later one, and an earlier one only when it has no table and no column the version of now lacks, never one with rows when the version of now has a data product\'s figures.', zod: z.string().max(80) },
             allow_url_key: { type: 'boolean', description: 'For share: let the CSV address contain the key (for Google Sheets, which cannot send headers). Off by default.' },
             terms_required: { type: 'boolean', description: 'For share: the party accepts the terms before the first read. Default: true for a person, false for a program.' },
             new_key: { type: 'boolean', description: 'For share: make a new key for a party that already has one.' },

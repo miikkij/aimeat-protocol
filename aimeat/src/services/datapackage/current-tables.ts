@@ -12,6 +12,7 @@
  * @structure CurrentTables · currentTablesOf · columnHadValue
  * @usage const now = await currentTablesOf(deps, ownerGhii, name);   // null: nothing published
  * @version-history
+ *   2026-12-29 — The answer has the version's `transformations`, which say whether it holds rows or figures.
  *   v1.0.0 — 2026-12-22 — Initial (the data contract of a data product).
  */
 import type { Descriptor, DescriptorResource } from '../datapackage-record/contract.js';
@@ -24,6 +25,8 @@ import { fromCsv } from './table.js';
 export interface CurrentTables {
     contentHash: string;
     tables: Array<Pick<DescriptorResource, 'name' | 'schema' | 'rowCount'>>;
+    /** What was done to the sources to make the version, as its descriptor says. */
+    transformations?: Array<{ by: string; what: string }>;
 }
 
 /** The newest version's tables, or null when none is published or the package is withdrawn. */
@@ -33,7 +36,11 @@ export async function currentTablesOf(deps: StoreDeps, ownerGhii: string, name: 
     const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, trusted.current));
     if (!file) return null;
     const descriptor = JSON.parse(file.data.toString('utf8')) as Descriptor;
-    return { contentHash: trusted.current, tables: descriptor.resources.map(r => ({ name: r.name, schema: r.schema, rowCount: r.rowCount })) };
+    const { transformations } = descriptor.aimeat;
+    return {
+        contentHash: trusted.current, tables: descriptor.resources.map(r => ({ name: r.name, schema: r.schema, rowCount: r.rowCount })),
+        ...(transformations ? { transformations } : {}),
+    };
 }
 
 /** Did `column` of `table` hold a value in any row of this version? */

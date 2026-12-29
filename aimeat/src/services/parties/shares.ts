@@ -8,7 +8,7 @@
  *
  *   WHAT THE RECORD SAYS:
  *     data_pattern   `datapkg:<package>`: the package by name, so a later version of it is shared too
- *                    unless the share pins one. Chosen over the package's key root (`datapkg/<name>`)
+ *                    unless the share pins one, and an earlier one only as `sharedFrom` says. Chosen over the package's key root (`datapkg/<name>`)
  *                    because a consent's pattern is otherwise a memory-key glob, and a name with the
  *                    `datapkg:` prefix matches no memory key, so no memory consent check can read it
  *                    as a grant to memory.
@@ -16,7 +16,8 @@
  *     expires        required; absent is now + AIMEAT_SHARE_MAX_DAYS, later than that is refused.
  *     metadata       written by the node, never taken from the request: `partyUid` (the party the
  *                    share belongs to; a party made again under the name gets none of it),
- *                    `pinnedVersion` (sha256:<hex> or absent), `allowUrlKey` (the CSV address may
+ *                    `pinnedVersion` (sha256:<hex> or absent), `sharedFrom` when there is no pin (the time
+ *                    and the version the package stood on), `allowUrlKey` (the CSV address may
  *                    carry the key, for Google Sheets; off by default), `termsRequired`, and later
  *                    `termsAcceptedAt`, `declinedAt`, `endedReason`.
  *
@@ -44,6 +45,9 @@
  *   revokeShares · noteSharesEnded · onSharesEnded · sharesEnded · setShareMeta · connectionFileOf · shareView
  * @usage const n = await normalizePartyShare(deps, caller, input); if (!n.ok) return n;
  * @version-history
+ *   2026-12-29 — `sharedFrom` (node-written) and sharedFromOf: a share without a pin records when it was made and
+ *     the version the package stood on, with whether it had figures, which decide the earlier versions it opens
+ *     (Jouni, 2026-12-29).
  *   2026-12-23 — revokeShares and noteSharesEnded: the writes of endSharesListed, and what follows them, for a
  *     caller that ends shares inside a storage transaction (security review portion 48).
  *   2026-11-08 — onSharesEnded and sharesEnded: a step that runs after an owner's named share ended,
@@ -75,6 +79,7 @@ import { logger } from '../../utils/logger.js';
 import { auditDataAccess } from '../consent-audit/audit.js';
 import { descriptorKey, PACKAGE_NAME_RE, bare, type Descriptor } from '../datapackage-record/contract.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
+import { sharedFromVersion, type SharedFrom } from '../datapackage-record/share-versions.js';
 import { edmName } from '../datapackage-record/odata.js';
 import { PARTY_MANAGE_SCOPE, parsePartyRef, partyRefOf, type PartyRecord } from './contract.js';
 import { locateAgreement, negotiationKey } from '../dataspace-record/contract.js';
@@ -118,13 +123,15 @@ export interface ShareMeta {
      * agreement's share stands only while that share is live (standingShares).
      */
     sourceShare?: string;
+    /** When the share was made and the version the package stood on then; on a share without a pin (sharedFromOf). */
+    sharedFrom?: SharedFrom;
 }
 
 /** What binds a share to a contract: the offering bought and the interface version its reads cover. */
 export interface ShareContract { offeringId: string; entitlementId: string; ifaceVersion: number }
 
 /** The metadata keys the node writes on a share; a request's own values under them are dropped. */
-const NODE_KEYS = ['partyUid', 'pinnedVersion', 'allowUrlKey', 'termsRequired', 'termsAcceptedAt', 'declinedAt', 'endedReason', 'contract', 'dspAgreement', 'visitor', 'publicOnly', 'sourceShare'] as const;
+const NODE_KEYS = ['partyUid', 'pinnedVersion', 'allowUrlKey', 'termsRequired', 'termsAcceptedAt', 'declinedAt', 'endedReason', 'contract', 'dspAgreement', 'visitor', 'publicOnly', 'sourceShare', 'sharedFrom'] as const;
 
 export function shareMetaOf(c: Pick<ConsentRecord, 'metadata'>): ShareMeta {
     const m = (c.metadata ?? {}) as Record<string, unknown>;
@@ -141,7 +148,22 @@ export function shareMetaOf(c: Pick<ConsentRecord, 'metadata'>): ShareMeta {
         ...(m.visitor === true ? { visitor: true } : {}),
         ...(m.publicOnly === true ? { publicOnly: true } : {}),
         ...(typeof m.sourceShare === 'string' && m.sourceShare ? { sourceShare: m.sourceShare } : {}),
+        ...(sharedFromIn(m.sharedFrom) ? { sharedFrom: sharedFromIn(m.sharedFrom)! } : {}),
     };
+}
+
+function sharedFromIn(v: unknown): SharedFrom | null {
+    const f = v as Partial<SharedFrom> | null | undefined;
+    return f && typeof f.at === 'string' && Number.isFinite(Date.parse(f.at))
+        ? { at: f.at, ...(typeof f.version === 'string' && f.version ? { version: f.version } : {}), ...(f.figures === true ? { figures: true } : {}) } : null;
+}
+
+/**
+ * What decides which versions a share without a pin opens (services/datapackage-record/share-versions.ts). A
+ * share stored before 2026-12-29 has only the date it was granted.
+ */
+export function sharedFromOf(share: Pick<ConsentRecord, 'metadata' | 'grantedAt'>): SharedFrom {
+    return shareMetaOf(share).sharedFrom ?? { at: share.grantedAt };
 }
 
 /** A GHII of an account on another node, which a share to a visitor names: `bob@their-node`. */
@@ -190,7 +212,9 @@ async function sourceShareIdOf(storage: Storage, ownerGhii: string, c: ConsentRe
 /**
  * The live shares of `shares` that still stand. A share a Dataspace agreement on a share offer made
  * stands only while the share it stood on is live, so revoking, declining or ending that share also
- * ends the reads through the agreement (secaudit2026nov08 round 14). Every other live share stands.
+ * ends the reads through the agreement (secaudit2026nov08 round 14). Without a pin it also opens the
+ * versions that share opens and no others, so it is answered with that share's `sharedFrom`. Every other
+ * live share stands.
  */
 export async function standingShares(storage: Storage, ownerGhii: string, shares: ConsentRecord[], nowMs = Date.now()): Promise<ConsentRecord[]> {
     const out: ConsentRecord[] = [];
@@ -200,6 +224,7 @@ export async function standingShares(storage: Storage, ownerGhii: string, shares
         if (sourceId !== undefined) {
             const source = await storage.getConsent(sourceId);
             if (!source || ownerGhiiOf(source.ownerGaii) !== ownerGhiiOf(c.ownerGaii) || !isLiveShare(source, nowMs)) continue;
+            if (!shareMetaOf(c).pinnedVersion) { out.push({ ...c, metadata: { ...c.metadata, sharedFrom: sharedFromOf(source) } }); continue; }
         }
         out.push(c);
     }
@@ -265,7 +290,7 @@ export async function normalizePartyShare(
     const termsRequired = flag('terms_required', 'termsRequired') ?? (party.kind === 'person');
     return {
         ok: true, fileUnder: ownerGhii, scope: 'local', expires: terms.expires, party, packageName: terms.packageName,
-        metadata: { ...terms.own, partyUid: party.uid, ...(terms.pinnedVersion ? { pinnedVersion: terms.pinnedVersion } : {}), allowUrlKey, termsRequired },
+        metadata: { ...terms.own, partyUid: party.uid, ...terms.covers, allowUrlKey, termsRequired },
     };
 }
 
@@ -297,16 +322,21 @@ export async function normalizeVisitorShare(
     if (!terms.ok) return terms;
     return {
         ok: true, fileUnder: ownerGhii, scope: 'local', expires: terms.expires, packageName: terms.packageName,
-        metadata: { ...terms.own, visitor: true, ...(terms.pinnedVersion ? { pinnedVersion: terms.pinnedVersion } : {}), allowUrlKey: false, termsRequired: false },
+        metadata: { ...terms.own, visitor: true, ...terms.covers, allowUrlKey: false, termsRequired: false },
     };
 }
 
-/** The package, the pinned version and the end every named share checks, and the request's own metadata. */
+/**
+ * The package, the versions covered (the pinned one, or those from the one the package stands on now) and the
+ * end every named share checks, and the request's own metadata.
+ */
 async function packageShareTerms(
     deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string,
     input: { dataPattern: string; expires?: string | null; metadata?: Record<string, unknown> },
-): Promise<{ ok: true; packageName: string; pinnedVersion?: string; expires: string; own: Record<string, unknown> } | { ok: false; status: number; code: string; message: string }> {
+): Promise<{ ok: true; packageName: string; covers: Pick<ShareMeta, 'pinnedVersion' | 'sharedFrom'>; expires: string; own: Record<string, unknown> } | { ok: false; status: number; code: string; message: string }> {
     const { storage, config } = deps;
+    // Taken before the package is read, so a version published after the read is a later one.
+    const at = new Date().toISOString();
     const packageName = packageOfPattern(input.dataPattern);
     if (!packageName) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'A named share names one data package: data_pattern "datapkg:<package name>".' };
     // The version and the withdrawal are the service's record, never the pointer file an app can rewrite.
@@ -341,7 +371,8 @@ async function packageShareTerms(
 
     const own = Object.fromEntries(Object.entries(asked).filter(([k]) =>
         !(NODE_KEYS as readonly string[]).includes(k) && !['pinned_version', 'allow_url_key', 'terms_required'].includes(k)));
-    return { ok: true, packageName, ...(pinnedVersion ? { pinnedVersion } : {}), expires, own };
+    const covers = pinnedVersion ? { pinnedVersion } : { sharedFrom: await sharedFromVersion(storage, ownerGhii, packageName, at, pkg.trusted.current) };
+    return { ok: true, packageName, covers, expires, own };
 }
 
 /**

@@ -17,6 +17,7 @@
  * @structure SummaryInput · summarise
  * @usage const tables = summarise(def.aggregate, inputs, transformations);
  * @version-history
+ *   2026-12-29 — The words of a summary's transformation are what madeFigures reads, said where they are written.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import type { FieldType, TableSchema } from '../../datapackage-record/contract.js';
@@ -31,6 +32,7 @@ export interface SummaryInput { name: string; rows: Row[]; schema: TableSchema; 
 export interface SummaryTable { name: string; rows: Row[]; schema: TableSchema; inferred: string[] }
 
 const BY = 'dataproduct';
+
 const isEmpty = (v: unknown): boolean => v === null || v === undefined || v === '';
 const DATED = /^(\d{4}-\d{2}-\d{2})(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$)/;
 
@@ -142,6 +144,7 @@ export function summarise(
                 ...spec.measures.map(m => [m.name, valueOf(m, m.where?.length ? g.rows.filter(r => m.where!.every(f => passes(r[f.column], f))) : g.rows)]),
             ]) as Row);
 
+        // madeFigures (services/datapackage-record/share-versions.ts) reads these words: they say that the version has figures.
         transformations.push({ by: BY, what: spec.by.length ? `grouped ${input.name} by ${spec.by.map(groupWords).join(', ')} into ${spec.resource}` : `summarised ${input.name} into ${spec.resource}` });
         for (const m of spec.measures) {
             transformations.push({ by: BY, what: `${m.name} is the ${m.fn} of ${m.column ?? 'rows'}${m.where?.length ? ` where ${whereWords(m.where)}` : ''}` });

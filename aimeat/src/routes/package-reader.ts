@@ -9,6 +9,9 @@
  *        GHII admits them (services/parties/visitor-read.ts). A visitor with no share reads only what
  *        a visitor may read anyway; anything else is 403 NOT_SHARED, the same for a package that does
  *        not exist, so the answer tells nothing about which packages exist.
+ *     1c. A member account of a person of another server: a named share to the person's home account.
+ *        In 1b and 1c the share only adds a way in. When it ended, expired or names another version, its
+ *        refusal is sent only where path 2 and path 3 do not open the package (opensWithoutShare).
  *     2. An account with an EXCHANGE contract on the package (services/datapackage/contract-read.ts),
  *        when the package's audience does not already admit it: the contract admits it to the versions
  *        of the interface it pins (plan doc-mvwxcas3dom3, D5.3).
@@ -19,6 +22,8 @@
  * @structure PackageReadOpts · PackageReader · packageReaderFor
  * @usage const who = await packageReaderFor(req, res, deps, { owner, name, what }); if (!who) return;
  * @version-history
+ *   2026-12-29 — An ended, expired or version-bound share refuses a member account or a visitor no package that
+ *     is open to them without it (security review portion 92, K-2).
  *   2026-12-16 — Path 1c: a member account reads by a named share to its person's home account, as the person
  *     visiting from home does (federation phase A.5).
  *   2026-12-14 — Path 2 asks contractReadOf (services/datapackage/contract-read.ts), which now holds the
@@ -38,6 +43,7 @@ import { contractReadOf } from '../services/datapackage/contract-read.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf } from '../utils/gaii.js';
 import { homeOfMemberAccount } from '../services/federation/member-account/forward-home.js';
 import { visitorReadVerdict } from '../services/parties/visitor-read.js';
+import { openPackage } from '../services/datapackage/store.js';
 import { readPointer } from '../services/datapackage/version-audience.js';
 import { datapackageReadable } from '../services/datapackage-record/audience.js';
 import { trustedAudienceOf } from '../services/datapackage-record/audience-record.js';
@@ -60,6 +66,16 @@ export interface PackageReader {
 
 const refOf = (owner: string, name: string, version?: string): string => `pkg:${owner}/${name}${version ? `@${version}` : ''}`;
 
+/**
+ * Does the session open the package, at the version the request names, without a named share: by its
+ * EXCHANGE contract (path 2) or by the package's and the version's own audience (path 3)?
+ */
+async function opensWithoutShare(deps: { storage: Storage; config: AimeatConfig }, auth: NonNullable<Request['auth']>, opts: PackageReadOpts): Promise<boolean> {
+    const c = await contractReadOf(deps, auth, { owner: opts.owner, name: opts.name, ...(opts.version ? { version: opts.version } : {}) });
+    if (c) return c.ok;
+    return !!(await openPackage(deps, refOf(opts.owner, opts.name, opts.version), deps.config.nodeId, auth as DatapackageReader));
+}
+
 /** Decide who reads. Null when a refusal was sent. */
 export async function packageReaderFor(
     req: Request, res: Response, deps: { storage: Storage; config: AimeatConfig }, opts: PackageReadOpts,
@@ -75,7 +91,7 @@ export async function packageReaderFor(
     if (auth && isForeignPrincipal(auth)) {
         const visitor = resolveIdentity(auth, deps.config.nodeId);
         const ownerGhii = opts.owner.includes('@') ? opts.owner : `${opts.owner}@${deps.config.nodeId}`;
-        const v = await visitorReadVerdict(deps, visitor, ownerGhii, { name: opts.name, ...(opts.version ? { version: opts.version } : {}), what: opts.what });
+        const v = await visitorReadVerdict(deps, visitor, ownerGhii, { name: opts.name, ...(opts.version ? { version: opts.version } : {}), what: opts.what }, () => opensWithoutShare(deps, auth, opts));
         if (v !== 'none') {
             if (!v.ok) { sendReadRefusal(res, deps.config.nodeId, opts.odata, v.status, v.code, v.message, v.details); return null; }
             res.setHeader('Cache-Control', 'private, no-store');
@@ -95,7 +111,7 @@ export async function packageReaderFor(
         const home = await homeOfMemberAccount(deps.storage, ownerGhiiOf(resolveIdentity(auth, deps.config.nodeId)));
         if (home) {
             const ownerGhii = opts.owner.includes('@') ? opts.owner : `${opts.owner}@${deps.config.nodeId}`;
-            const v = await visitorReadVerdict(deps, home, ownerGhii, { name: opts.name, ...(opts.version ? { version: opts.version } : {}), what: opts.what });
+            const v = await visitorReadVerdict(deps, home, ownerGhii, { name: opts.name, ...(opts.version ? { version: opts.version } : {}), what: opts.what }, () => opensWithoutShare(deps, auth, opts));
             if (v !== 'none') {
                 if (!v.ok) { sendReadRefusal(res, deps.config.nodeId, opts.odata, v.status, v.code, v.message, v.details); return null; }
                 res.setHeader('Cache-Control', 'private, no-store');
