@@ -20295,6 +20295,7 @@
         "not_member": "Tietoja organismeista, joiden jäsen käyttäjä ei enää ole",
         "workspace_deleted": "Tietoja työtiloista, jotka on poistettu yhteisestä organismista",
         "place_setting": "Organismien ja työtilojen asetuksia",
+        "price_or_access": "Hintoja ja lukuoikeuksia: käyttäjä asettaa ne uudelleen",
         "app_moved": "Tietoja sovelluksesta, joka on siirtynyt tai jonka nimi on nyt toisella sovelluksella",
         "own_file_store": "Tiedostoja käyttäjän omassa tiedostovarastossa, jota varmuuskopio ei sisällä",
         "moderated": "Sisältöä, jonka operaattori on poistanut"
@@ -20436,7 +20437,7 @@
       "readOnlyRowWaits": "ajastukset ja työnkulut",
       "readOnlyRowWaitsVal": "odottavat, kunnes sallit muutokset",
       "readOnlyRowOpen": "yhä sallittu",
-      "readOnlyRowOpenVal": "lukeminen, tietojen vienti, tilauksen lopettaminen ja tilin poistaminen",
+      "readOnlyRowOpenVal": "lukeminen, tietojen vienti, tilauksen lopettaminen, annetun pääsyn poistaminen ja tilin poistaminen",
       "askWriteBody": "{name} voi taas tehdä muutoksia, ja odottavat ajastukset ja työnkulut jatkuvat.",
       "askWriteBodyOff": "Tilin {name} vain luku -tila päättyy. Tili pysyy poissa käytöstä, kunnes palautat sen käyttöön.",
       "doneReadOnly": "Tili {name} on vain luku -tilassa.",

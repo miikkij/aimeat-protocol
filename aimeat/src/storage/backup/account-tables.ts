@@ -38,7 +38,7 @@ export interface AccountTable {
   content: readonly string[];
   /** The column with bytes. */
   bytes?: string;
-  /** Columns written empty: a sealed credential of another service does not come back. */
+  /** Columns written empty: a sealed credential of another service, a check that was made, and the organism whose managers had rights over an app. Each is given again, not restored. */
   empty?: readonly string[];
 }
 
@@ -46,7 +46,7 @@ const same = (...columns: string[]): readonly [readonly string[], readonly strin
 
 /** In the order the rows are written: an app before what its space holds. */
 export const ACCOUNT_TABLES: readonly AccountTable[] = [
-  { id: 'identity', names: ['AppIdentity', 'app_identity'], key: same('appId'), mine: [['ownerGhii', 'identities']], unit: ['ownerGhii', 'filename'], content: [] },
+  { id: 'identity', names: ['AppIdentity', 'app_identity'], key: same('appId'), mine: [['ownerGhii', 'identities']], unit: ['ownerGhii', 'filename'], content: [], empty: ['organismId', 'custody'] },
   { id: 'app', names: ['App', 'apps'], key: same('ownerGaii', 'filename', 'versionNumber'), mine: [['ownerGaii', 'identities']], unit: ['ownerGaii', 'filename'], content: [], bytes: 'data' },
   { id: 'draft', names: ['AppDraft', 'app_drafts'], key: same('ownerGaii', 'filename'), mine: [['ownerGaii', 'identities']], unit: ['ownerGaii', 'filename'], content: [], bytes: 'data' },
   // A row another person wrote into the account's app is that person's (author), and it stays out.
@@ -66,7 +66,7 @@ export const ACCOUNT_TABLES: readonly AccountTable[] = [
   { id: 'workspace_row', names: ['WorkspaceRow', 'workspace_rows'], key: same('organismId', 'wsId', 'namespace', 'rowId'), mine: [['createdBy', 'identities'], ['organismId', 'organisms']], unit: ['organismId', 'wsId'], content: ['body'] },
   // Each person has a copy of a message of their own; the other person's copy is not touched.
   { id: 'message', names: ['DirectMessage', 'direct_messages'], key: [['id'], ['id', 'ownerGhii']], mine: [['ownerGhii', 'identities']], unit: ['conversationId'], content: [] },
-  { id: 'company', names: ['Company', 'companies'], key: same('id'), mine: [['ownerGhii', 'identities']], unit: ['id'], content: [], empty: ['einvoiceAccountId', 'einvoiceAccountKeyEnc'] },
+  { id: 'company', names: ['Company', 'companies'], key: same('id'), mine: [['ownerGhii', 'identities']], unit: ['id'], content: [], empty: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'verification', 'signatories'] },
   { id: 'year', names: ['FinanceFiscalYear', 'finance_fiscal_years'], key: same('id'), mine: [['ownerGhii', 'identities']], unit: ['id'], content: [] },
   { id: 'invoice', names: ['FinanceInvoice', 'finance_invoices'], key: same('id'), mine: [['ownerGhii', 'identities']], unit: ['id'], content: [] },
   { id: 'voucher', names: ['FinanceVoucher', 'finance_vouchers'], key: same('id'), mine: [['ownerGhii', 'identities']], unit: ['id'], content: [] },

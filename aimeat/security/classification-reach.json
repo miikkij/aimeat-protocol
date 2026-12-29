@@ -3844,6 +3844,14 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's network policy record."
     },
+    "src/services/node-backup/internal/account-write.ts": {
+      "reads": {
+        "getStorageFileMeta": 1,
+        "getMemory": 1,
+        "getWorkspaceRow": 1
+      },
+      "why": "Reviewed 2026-12-29 (consumer accounts phase 7), the node's own read: a restore of one account reads the present record, file entry or row right before it replaces it, to keep who may read it and to keep the present content as an earlier version. Nothing is shown; the operator sees names and never content."
+    },
     "src/services/node-admin/event-targets/store.ts": {
       "reads": {
         "getMemory": 2

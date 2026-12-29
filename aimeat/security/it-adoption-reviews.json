@@ -211,7 +211,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:f7f45dc60585e8784c86eec9"
+      "digest": "sha256:922c34dc7ba34df0c7e0acff"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-29",
@@ -224,7 +224,7 @@
         "aimeat/src/server-bootstrap/bus-relay-start.ts",
         "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:e5e732fa50140fe57419bce5"
+      "digest": "sha256:5d9a3496cd9ba215ceededdb"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-29",
@@ -307,7 +307,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:630c63794a97840213c05cee"
+      "digest": "sha256:4bda2526b2bf51d99627c30e"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-29",
@@ -597,7 +597,7 @@
       "aimeat/src/services/agent/stop-report.ts": "8940ef5ac3990c95"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "0251a262bdf8402b",
+      "docs/operations/backup-and-restore.md": "54f8590b9c54e530",
       "aimeat/src/auth/node-keys.ts": "9772669613ce429e",
       "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
@@ -661,7 +661,7 @@
       "docs/data-ownership.md": "277c3edb7913677d",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "aimeat/src/routes/owners/exports.ts": "c633d732f54a0330",
+      "aimeat/src/routes/owners/exports.ts": "95b2ae7f0de0c56c",
       "aimeat/src/services/app/transfer/erasure-plan.ts": "e904d00bff01b01e"
     },
     "README.md": {

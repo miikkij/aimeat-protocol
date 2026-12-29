@@ -20295,6 +20295,7 @@
         "not_member": "Contenido de organismos de los que la persona ya no es miembro",
         "workspace_deleted": "Contenido de espacios de trabajo eliminados de un organismo con más miembros",
         "place_setting": "Ajustes de organismos y espacios de trabajo",
+        "price_or_access": "Precios y permisos de lectura: la persona los configura otra vez",
         "app_moved": "Contenido de una aplicación que se movió o cuyo nombre tiene ahora otra aplicación",
         "own_file_store": "Archivos del almacén propio de la persona, que la copia no contiene",
         "moderated": "Contenido que un operador quitó"
@@ -20436,7 +20437,7 @@
       "readOnlyRowWaits": "programaciones y flujos de trabajo",
       "readOnlyRowWaitsVal": "esperan hasta que permitas los cambios",
       "readOnlyRowOpen": "sigue permitido",
-      "readOnlyRowOpenVal": "leer, exportar, terminar una suscripción y eliminar la cuenta",
+      "readOnlyRowOpenVal": "leer, exportar, terminar una suscripción, quitar un acceso que dio y eliminar la cuenta",
       "askWriteBody": "{name} puede hacer cambios otra vez, y las programaciones y los flujos de trabajo en espera continúan.",
       "askWriteBodyOff": "La cuenta {name} deja de estar en solo lectura. Sigue desactivada hasta que la reactives.",
       "doneReadOnly": "La cuenta {name} está en solo lectura.",

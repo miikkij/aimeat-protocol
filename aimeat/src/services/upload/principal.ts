@@ -18,6 +18,7 @@
  *     - its account refuses it: no account holds the name, the account is deactivated, or the
  *       account is newer than the token. Asked of the principal's account and, when the URL lands in
  *       another account's bucket (a shared app publish), of that account too;
+ *     - one of those accounts is read only now (services/account/read-only.ts);
  *     - the credential that asked for it was signed out or revoked: its session, its app grant or its
  *       personal access token (auth/credential-revoked.ts credentialIdsRevoked, the same three reads a
  *       bearer gets). The token carries their ids (`credential`, services/upload/token.ts);
@@ -43,6 +44,7 @@
  *   const refused = await uploadPrincipalRefusal(storage, verified);
  *   if (refused) return res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
  * @version-history
+ *   v1.4.0 — 2026-12-29 — Asks whether the account is read only now (consumer accounts phase 7).
  *   v1.3.0 — 2026-12-23 — An upload an app asked for names the app's grant in the request context, so a
  *     provenance declaration on it is asked of the app (security review portion 38, F-716234f5ea).
  *   v1.2.0 — 2026-12-13 — An app space token asks the app owner's account, the app, the writer's right
@@ -63,6 +65,7 @@ import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { noteAppGrant } from '../../utils/request-context.js';
+import { readOnlyRefusal } from '../account/read-only.js';
 import { principalWritesSpace } from '../app-space/access.js';
 
 /** The answer a refused upload carries: what happened and what to do, in plain words. */
@@ -71,6 +74,7 @@ const ACCOUNT = 'The account this upload URL was made for is closed or no longer
 const SPACE_GONE = 'The app this upload URL was made for no longer exists. Nothing was stored.';
 const SPACE_RIGHT = 'The writer this upload URL was made for no longer writes in this app space. Nothing was stored. '
     + 'The app\'s owner gives the right back on the app\'s page; then ask for a new upload URL.';
+const READ_ONLY = 'The account this upload URL was made for is read only now. Nothing was stored. The operator of this server lets the account write again.';
 const SIGNED_OUT = 'The sign-in or access token this upload URL was made with was signed out or revoked. Nothing was stored. Sign in again and ask for a new upload URL.';
 const wordGone = (words: readonly string[]) =>
     `The agent this upload URL was made for no longer has the ${words.join(' or ')} permission. Nothing was stored. `
@@ -146,6 +150,9 @@ export async function uploadPrincipalRefusal(
     } else if (localAccountOf(verified.sub) !== localAccountOf(actor) && await accountGone(storage, verified.sub, issued)) {
         return ACCOUNT;
     }
+    // The address was made before the operator set the account to read only (services/account/read-only.ts).
+    const holder = space ? (await storage.getAppIdentity(space.appId))?.ownerGhii : verified.sub;
+    if (await readOnlyRefusal(storage, actor) || await readOnlyRefusal(storage, holder)) return READ_ONLY;
     if (verified.credential && await credentialIdsRevoked(verified.credential)) return SIGNED_OUT;
     const words = space ? SPACE_WORDS : UPLOAD_WORDS[verified.utype];
     if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);

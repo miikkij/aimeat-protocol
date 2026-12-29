@@ -12,12 +12,13 @@
  *   NOTHING IS REMOVED BY ITSELF but the copies a restore makes of what it replaces: the newest
  *   SAFETY_COPIES stay. A backup somebody made stays until somebody removes it.
  * @structure BackupKind · StoredBackup · backupFolder · backupDir · backupFileName · backupPath · originMark · isMadeHere · listBackups ·
- *   removeBackup · keepNewestSafetyCopies · clearLeftovers · uploads (startUpload, addUploadPart,
+ *   removeBackup · keepNewestSafetyCopies · clearLeftovers · clearUnfinishedReadings · uploads (startUpload, addUploadPart,
  *   finishUpload) · PendingRestore · writePending / readPending / clearPending · RestoreNote ·
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
- *   v1.3.0 — 2026-12-29 — clearLeftovers takes the folder of an unfinished restore of one account too.
+ *   v1.3.0 — 2026-12-29 — clearLeftovers takes the folder of an unfinished restore of one account too, and
+ *     clearUnfinishedReadings takes it at start.
  *   v1.2.0 — 2026-12-25 — A waiting restore names the file it was checked with, and an upload never replaces a file.
  *   v1.1.1 — 2026-12-25 — backupFolder: reading the list no longer makes the folder.
  *   v1.1.0 — 2026-12-24 — The path of a backup or an upload is built from the name in the folder's own listing,
@@ -142,9 +143,25 @@ export async function keepNewestSafetyCopies(config: DirConfig): Promise<void> {
 /** What a backup or an upload that never finished left behind, when it is older than a day. */
 export function clearLeftovers(config: DirConfig, now = Date.now()): void {
   const dir = backupDir(config);
-  // account-…: the folder in which a restore of one account keeps the account's rows while it runs.
-  for (const name of readdirSync(dir).filter(n => /\.part$|^up_[0-9a-f]{16}$|^copy-[0-9a-f]{12}\.db|^account-[0-9a-f]{12}$/.test(n))) {
+  for (const name of readdirSync(dir).filter(n => /\.part$|^up_[0-9a-f]{16}$|^copy-[0-9a-f]{12}\.db|^account-\d+-[0-9a-f]{12}$/.test(n))) {
     if (now - statSync(join(dir, name)).mtimeMs > 24 * 3600 * 1000) rmSync(join(dir, name), { force: true, recursive: true });
+  }
+}
+
+const runs = (pid: number): boolean => {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; }
+};
+
+/**
+ * At start: the folders (account-<process>-…) in which a restore of one account kept the unpacked backup when its
+ * process ended. They hold everybody's rows in the open, so they do not wait for a day. This process has started none.
+ */
+export function clearUnfinishedReadings(config: DirConfig): void {
+  const dir = backupFolder(config);
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const pid = /^account-(\d+)-[0-9a-f]{12}$/.exec(name)?.[1];
+    if (pid && (Number(pid) === process.pid || !runs(Number(pid)))) rmSync(join(dir, name), { force: true, recursive: true });
   }
 }
 

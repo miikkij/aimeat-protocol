@@ -23,14 +23,19 @@ import { ACCOUNT_TABLES, tableOf, type AccountTableId } from '../../../storage/b
 import { keyOf, type Cells, type StagedRow } from '../../../storage/backup/account-stage.js';
 import { contentState, type NewRow, type PresentRow } from '../../../storage/backup/account-present.js';
 import { whenMs } from '../../../storage/backup/ended-rights.js';
+import { localAccountOf } from '../../../utils/gaii.js';
 import type { WorkspaceRegistryEntry } from '../../place/meta-read.js';
 import { organismNamespace } from '../../place/own-namespace.js';
+import { appToolsKey } from '../../../models/app-tool-schemas.js';
+import { appDataMapId } from '../../app-record/app-ref.js';
+import { appDataMapKey } from '../../data-map-record/data-map-types.js';
+import { isStaffAccount } from '../../moderation/staff.js';
 import { decisionOnRecord } from '../../moderation/targets-of-record.js';
 import { standingDecision } from '../../moderation/standing.js';
 import { legacyPacingWriteRefusal } from '../../morsel/legacy-pacing-write.js';
 import { isPipelineFileKey } from '../../stored-files/own-files.js';
 import type { Ctx, OpenedBackup } from './account-read.js';
-import { placeOfRecord, placeOfWorkspace, type ItemKind, type LeftOutReason } from './account-scope.js';
+import { isPriceOrAccess, placeOfRecord, placeOfWorkspace, readersNow, type ItemKind, type LeftOutReason } from './account-scope.js';
 
 export type ItemState = 'missing' | 'changed';
 
@@ -53,6 +58,8 @@ export interface Piece {
   now: PresentRow | null;
   /** The deleted workspace it belongs to, as `<organism>/<workspace>`. */
   lost?: string;
+  /** The app that must be there again before it is written. */
+  withApp?: string;
 }
 
 /** What was not taken, by reason. */
@@ -70,11 +77,17 @@ function parsed(key: string, v: unknown): unknown {
   }
 }
 
+/** What the node decided against content holds here also where moderation.binding_decisions is off: this is the operator's own act, not the person's. */
+const decisions = (ctx: Ctx) => ({ ...ctx.config, bindingDecisions: true });
+
 /** A row with its bytes, ready to be written. */
 export function newRow(b: OpenedBackup, id: AccountTableId, row: StagedRow): NewRow {
   const t = tableOf(id);
   const cells: Cells = { ...row.cells };
   for (const c of t.empty ?? []) if (c in cells) cells[c] = null;
+  // A message that waited to be sent is a copy now: the delivery round (message-delivery/delivery.ts) must not send it.
+  if (id === 'message' && cells.direction === 'outbound' && (cells.status === 'queued' || cells.status === 'failed')) Object.assign(cells, { status: 'undeliverable', error: 'restored_from_backup' });
+  if (id === 'memory' && cells.visibility) Object.assign(cells, readersNow(b.scope, text(cells.visibility), text(cells.workspaceRef)));
   return { t, cells, bytes: t.bytes ? b.stage.bytes(row.at) ?? Buffer.alloc(0) : null };
 }
 
@@ -110,7 +123,7 @@ export async function appIsHere(b: OpenedBackup, appId: string): Promise<boolean
 }
 
 /** The apps: which come back, and whose space (`app:<id>`) has a place to come back to. */
-async function* apps(ctx: Ctx, b: OpenedBackup, left: (why: LeftOutReason, n?: number) => void, spaces: Map<string, 'here' | 'comes_back'>): AsyncGenerator<Piece> {
+async function* apps(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Map<string, 'here' | 'comes_back'>, settings: Map<string, string>): AsyncGenerator<Piece> {
   const identity = tableOf('identity');
   const app = tableOf('app');
   const idOf = new Map<string, StagedRow>();
@@ -139,12 +152,14 @@ async function* apps(ctx: Ctx, b: OpenedBackup, left: (why: LeftOutReason, n?: n
       const at = own?.unit ?? r.unit;
       const elsewhere = own && spaces.has(text(own.cells.appId))
         && !(await b.db.look(identity, identity.unit, [own.unit], {})).has(own.unit);
-      if (blocked.has(at) || elsewhere) { left('app_moved'); continue; }
+      // An app that was in somebody's custody then: who holds it is settled there, not here.
+      if (blocked.has(at) || elsewhere || own?.cells.custody) { left('app_moved'); continue; }
       const name = text(r.cells.filename);
-      if (await standingDecision(ctx.storage, ctx.config, 'app', `${text(r.cells.ownerName)}/${name}`)) { left('moderated'); continue; }
+      if (await standingDecision(ctx.storage, decisions(ctx), 'app', `${text(r.cells.ownerName)}/${name}`)) { left('moderated'); continue; }
       const versions = b.stage.unit('app', r.unit);
       const last = versions.reduce((a, v) => (Number(v.cells.versionNumber) > Number(a.cells.versionNumber) ? v : a));
       if (own && !spaces.has(text(own.cells.appId))) spaces.set(text(own.cells.appId), 'comes_back');
+      for (const key of [appToolsKey(name), appDataMapKey(appDataMapId(name))]) settings.set(key, name);
       yield {
         id: digest('app', r.unit), kind: 'app', state: 'missing', holder: text(r.cells.ownerGaii), name, written_at: isoOf(last.cells.createdAt),
         table: 'app', row: last, rows: versions, now: null,
@@ -166,10 +181,10 @@ type Spaces = ReadonlyMap<string, 'here' | 'comes_back'>;
 /** An app's space comes back when the app is here or comes back itself. */
 const spaceIsOpen = (spaces: Spaces, holder: string) => !holder.startsWith('app:') || spaces.has(holder.slice(4).replace(/~draft$/, ''));
 
-async function* records(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): AsyncGenerator<Piece> {
+async function* records(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces, settings: ReadonlyMap<string, string>): AsyncGenerator<Piece> {
   const t = tableOf('memory');
   for (const part of b.stage.rows('memory')) {
-    const now = await b.db.look(t, t.key[b.db.side], keysOf(part), { content: t.content, extra: ['deletedAt'] });
+    const now = await b.db.look(t, t.key[b.db.side], keysOf(part), { content: t.content, extra: ['deletedAt', 'deletedBy'] });
     // What an account wrote into an organism long ago can be stored under the organism itself by now.
     const inOrganism = part.flatMap((r) => {
       const org = /^organism\.([^.]+)\./.exec(text(r.cells.key))?.[1];
@@ -187,12 +202,15 @@ async function* records(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): 
       if (moved.has(r.key)) continue;
       const over = recordIsOver(r.cells);
       if (over) { left(over); continue; }
+      // An old price or an old list of readers comes back only together with its app.
+      if (isPriceOrAccess(key) && !settings.has(key)) { left('price_or_access'); continue; }
       const place = placeOfRecord(b.scope, holder, key);
       if ('out' in place) { left(place.out); continue; }
       if (!spaceIsOpen(spaces, holder)) { left('app_moved'); continue; }
       const value = parsed(key, r.cells.value);
       if (value === undefined || legacyPacingWriteRefusal(key, value, { restoring: true })) { left('server_record'); continue; }
-      if (await decisionOnRecord(ctx.storage, ctx.config, { ownerGaii: holder, key })) { left('moderated'); continue; }
+      if (there?.cells.deletedAt && await binnedByStaff(ctx, b, there.cells.deletedBy)) { left('moderated'); continue; }
+      if (await decisionOnRecord(ctx.storage, decisions(ctx), { ownerGaii: holder, key })) { left('moderated'); continue; }
       const ws = /^organism\.([^.]+)\.w\.([^.]+)\./.exec(key);
       const lost = ws && b.scope.lost.has(`${ws[1]}/${ws[2]}`) ? `${ws[1]}/${ws[2]}` : undefined;
       // What is left of a deleted workspace is newer than the backup and stays as it is.
@@ -200,10 +218,15 @@ async function* records(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): 
       yield {
         id: lost ? digest('lost', lost) : digest('memory', r.key, state === 'changed' ? there!.state : ''),
         kind: place.kind, state, holder, name: lost ? b.scope.lost.get(lost)!.name ?? lost : key, written_at: isoOf(r.cells.updatedAt),
-        table: 'memory', row: r, rows: [r], now: there, ...(lost ? { lost } : {}),
+        table: 'memory', row: r, rows: [r], now: there, ...(lost ? { lost } : {}), ...(settings.has(key) ? { withApp: settings.get(key)! } : {}),
       };
     }
   }
+}
+
+/** Somebody of the server's staff put it in the bin, and it was not the person. */
+async function binnedByStaff(ctx: Ctx, b: OpenedBackup, by: unknown): Promise<boolean> {
+  return text(by) !== '' && localAccountOf(text(by)) !== b.scope.who.owner && await isStaffAccount(ctx.storage, text(by));
 }
 
 async function* files(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): AsyncGenerator<Piece> {
@@ -223,7 +246,9 @@ async function* files(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): As
       const ref = text(r.cells.blobRef);
       if (ref && b.storedFile(ref) === null) { left('own_file_store'); continue; }
       if (!spaceIsOpen(spaces, holder)) { left('app_moved'); continue; }
-      if (await standingDecision(ctx.storage, ctx.config, 'file', `${holder}::${key}`)) { left('moderated'); continue; }
+      const place = key.startsWith('organism.') ? placeOfRecord(b.scope, holder, key) : null;
+      if (place && 'out' in place) { left(place.out); continue; }
+      if (await standingDecision(ctx.storage, decisions(ctx), 'file', `${holder}::${key}`)) { left('moderated'); continue; }
       const state = there ? 'changed' : 'missing';
       yield {
         id: digest('file', r.key, there ? `${there.state}.${about(there.cells)}` : ''), kind: holder.startsWith('app:') ? 'app_data' : 'file', state, holder, name: key,
@@ -286,9 +311,10 @@ export async function* piecesOf(ctx: Ctx, b: OpenedBackup, leftOut: LeftOut): As
   if (b.found.removed_agents > 0) left('removed_agent', b.found.removed_agents);
   findLostWorkspaces(b);
   const spaces = new Map<string, 'here' | 'comes_back'>();
-  yield* apps(ctx, b, left, spaces);
+  const settings = new Map<string, string>();
+  yield* apps(ctx, b, left, spaces, settings);
   yield* rowsOfSpaces(b, left, spaces, 'app_row');
-  yield* records(ctx, b, left, spaces);
+  yield* records(ctx, b, left, spaces, settings);
   yield* files(ctx, b, left, spaces);
   yield* rowsOfSpaces(b, left, spaces, 'workspace_row');
   for (const t of ACCOUNT_TABLES) if (['message', 'company', 'year', 'invoice', 'voucher', 'quote', 'link'].includes(t.id)) yield* onlyGone(b, t.id);

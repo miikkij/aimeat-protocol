@@ -164,13 +164,22 @@ curl -X POST $NODE/v1/admin/owners/alice/restore -H "Authorization: Bearer $TOKE
 
 **What comes back:** the person's memory and that of their present agents, their chats, files, apps with
 every version and what the person's apps keep, the workspaces of an organism whose only member they are, their
-messages, their companies' books and the links of their knowledge. In an organism with other members, only what
-this account itself wrote comes back, and only into a workspace that is still there.
+messages, their companies' books and the links of their knowledge. In an organism with other members, only the
+table rows this account itself wrote come back, and only into a workspace that is still there. The pages and
+records there belong to the organism, and its workspace has its own bin.
 
 **What does not:** passwords, keys and permissions, connections to other services, agents that were removed
 and what they stored, content an operator removed, content that was already in the bin or whose time had
 ended, the settings of an organism or a workspace, what another person wrote, and the files of a storage the
-person keeps of their own. The result counts these by reason.
+person keeps of their own. A price and the list of who may read an app's data come back only together with
+their app. The result counts these by reason.
+
+- **An app that comes back** is not bound to its organism again. The person binds it.
+- **An organism the person shared with others when the backup was made** gives back only the
+  rows the person wrote, also when the others have left it since.
+- **An agent that was removed and made again under the same name** does not get what the earlier one stored.
+- **A company comes back without its register check** and without the people who sign for it. The person adds
+  them again.
 
 - **A deleted account is not restored**, because the deletion was somebody's decision and it holds. Open a
   closed account again instead. When the name belonged to another account at the time of the backup, the

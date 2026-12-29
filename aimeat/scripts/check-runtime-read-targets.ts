@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.9.0 — 2026-12-29 — Three more members, the restore of one account (SQLite), whose tables come from
+ *     the fixed ACCOUNT_TABLES list, never input.
  *   v1.13.0 — 2026-12-28 — Two more members, the clauses that leave withheld items out of the question whether
  *     an anonymous visitor reads a record (SQLite): they read a quoted JSON list with json_each, no table.
  *   v1.12.0 — 2026-12-26 — Ten more members (SQLite and Postgres): the erased name in the usage rows, event
@@ -218,6 +220,20 @@ const ALLOWED: Record<string, string> = {
         + 'storage/backup/ended-rights.ts, never input, and pass through quoteIdent(); only the operator '
         + 'restores. Deleted memory rows are read on purpose, because a deleted record is an ended right. '
         + 'The rows are written back or compared and never shown. Written 2026-12-25.',
+    'src/storage/backup/account-stage.ts:each':
+        'A restore of one account reads that account\'s rows out of the unpacked backup, never the live '
+        + 'database. The tables and columns come only from the fixed ACCOUNT_TABLES list in '
+        + 'storage/backup/account-tables.ts and the backup\'s own catalog, and pass through quoteIdent(); '
+        + 'only the operator restores. Deleted rows are read on purpose, to count what was in the bin. '
+        + 'Written 2026-12-29.',
+    'src/storage/backup/account-stage.ts:stageFromSqlite':
+        'The same reading counts the rows of agents the account no longer has. The table is one of the '
+        + 'fixed ACCOUNT_TABLES list, never input, and only the number is kept. Written 2026-12-29.',
+    'src/storage/backup/account-present.ts:one':
+        'A restore of one account asks whether a row of the backup is in the database now. The table and '
+        + 'columns come only from the fixed ACCOUNT_TABLES list, never input, and pass through '
+        + 'quoteIdent(). Deleted rows are found on purpose: a record in the bin is one that is missing. '
+        + 'Its state and digest are compared and no content is shown. Written 2026-12-29.',
 };
 
 export function main(): boolean {

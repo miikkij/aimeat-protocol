@@ -593,20 +593,6 @@
   {
     "type": "dependency",
     "from": "src/services/scheduler.ts",
-    "to": "src/services/account/deactivated.ts",
-    "unresolvedTo": "./account/deactivated.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "foundation-imports-no-area-folder"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/services/scheduler.ts",
     "to": "src/services/account/late-write.ts",
     "unresolvedTo": "./account/late-write.js",
     "dependencyTypes": [

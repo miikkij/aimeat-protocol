@@ -302,6 +302,10 @@
       "class": "operator",
       "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name."
     },
+    "aimeat_admin_account_restore": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name or the backup's."
+    },
     "aimeat_admin_account_limits": {
       "class": "operator",
       "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the account's name."

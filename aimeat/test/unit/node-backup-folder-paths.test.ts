@@ -7,6 +7,7 @@
  *   A start and a look at the list only read: they work where the folder cannot be made.
  * @usage pnpm exec vitest run test/unit/node-backup-folder-paths.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-29 — A start clears what an unfinished restore of one account left, and nothing else.
  *   v1.1.0 — 2026-12-25 — A server whose backup folder cannot be made starts and shows its list.
  *   v1.0.0 — 2026-12-24 — Initial (code scanning alerts 1937 to 1949).
  */
@@ -17,7 +18,7 @@ import { join } from 'node:path';
 import { backupHere } from '../../src/cli/node-backup.js';
 import { backupsView } from '../../src/services/node-backup/desk.js';
 import { returnFiles, waitingFiles } from '../../src/services/node-backup/files.js';
-import { addUploadPart, backupPath, finishUpload, originMark, removeBackup, startUpload } from '../../src/services/node-backup/folder.js';
+import { addUploadPart, backupPath, clearUnfinishedReadings, finishUpload, originMark, removeBackup, startUpload } from '../../src/services/node-backup/folder.js';
 
 const root = mkdtempSync(join(tmpdir(), 'aimeat-backup-paths-'));
 const config = { backupDir: join(root, 'backups') } as Parameters<typeof backupPath>[0];
@@ -51,6 +52,26 @@ describe('an id reaches only a file of the backup folder', () => {
       expect(await addUploadPart(config, other, 0, Buffer.from('abc')), other).toEqual({ problem: 'NO_SUCH_UPLOAD', size: 0 });
       expect(await finishUpload(config, other), other).toBeNull();
     }
+  });
+});
+
+describe('what an unfinished restore of one account left', () => {
+  it('goes at start when the process that made it is gone, and nothing else does', () => {
+    const at = (name: string) => join(config.backupDir, name);
+    // No process has this number: Linux gives at most 4194304 and Windows only multiples of four.
+    const left = 'account-999999999-0123456789ab';
+    const others = [good, 'account-notes', 'account-12-xyz', `account-${process.ppid}-0123456789ab`];
+    for (const name of [left, ...others.slice(1)]) { mkdirSync(at(name), { recursive: true }); writeFileSync(join(at(name), 'rows.db'), 'x'); }
+    clearUnfinishedReadings(config);
+    expect(existsSync(at(left))).toBe(false);
+    expect(others.filter(n => !existsSync(at(n)))).toEqual([]);
+    for (const name of others.slice(1)) rmSync(at(name), { recursive: true });
+  });
+
+  it('makes no folder where there is none', () => {
+    const none = { ...config, backupDir: join(root, 'not-made') };
+    clearUnfinishedReadings(none);
+    expect(existsSync(none.backupDir)).toBe(false);
   });
 });
 

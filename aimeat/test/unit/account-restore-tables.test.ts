@@ -19,6 +19,9 @@ import type { Storage } from '../../src/storage/interface.js';
 import { ACCOUNT_TABLES, LEFT_OUT, tableOf } from '../../src/storage/backup/account-tables.js';
 import { openAccountRows, type AccountRows } from '../../src/storage/backup/account-present.js';
 import { CASCADE_TABLES_IN_EXPORT } from '../../src/services/owner-export/erasure-map.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('account-restore-tables');
 
 describe('the tables of an account', () => {
   it('are each restored or left out with a reason', () => {
@@ -67,15 +70,21 @@ describe.each(names)('%s rows of one account', (name) => {
     const t = tableOf('history');
     const holder = { owner, made, identity: ghii };
 
-    expect(await rows.add([{ t, cells: cells(ghii), bytes: null }], holder)).toEqual([true]);
-    expect(await rows.add([{ t, cells: cells(ghii), bytes: null }], holder)).toEqual([false]);
+    expect(await rows.add([{ t, cells: cells(ghii), bytes: null }], holder, 1)).toEqual([true]);
+    expect(await rows.add([{ t, cells: cells(ghii), bytes: null }], holder, 0)).toEqual([false]);
+    // A row that has to be new and is not: what was written with it is undone.
+    expect(await rows.add([{ t, cells: { ...cells(ghii), key: 'c.d' }, bytes: null }, { t, cells: cells(ghii), bytes: null }], holder, 2)).toEqual([true, false]);
+    expect(await storage.listMemoryHistory(ghii, 'c.d')).toEqual([]);
+    // One that may be there already does not undo the others.
+    expect(await rows.add([{ t, cells: { ...cells(ghii), key: 'c.d' }, bytes: null }, { t, cells: cells(ghii), bytes: null }], holder, 1)).toEqual([true, false]);
+    expect((await storage.listMemoryHistory(ghii, 'c.d')).length).toBe(1);
     expect((await storage.listMemoryHistory(ghii, 'a.b')).map(v => [v.version, v.value])).toEqual([[3, 'kept']]);
 
     const agent = `helper#${ghii}`;
-    expect(await rows.add([{ t, cells: cells(agent), bytes: null }], { ...holder, identity: agent })).toBeNull();
-    expect(await rows.add([{ t, cells: { ...cells(ghii), version: 4 }, bytes: null }], { ...holder, made: '2020-01-01T00:00:00.000Z' })).toBeNull();
+    expect(await rows.add([{ t, cells: cells(agent), bytes: null }], { ...holder, identity: agent }, 1)).toBeNull();
+    expect(await rows.add([{ t, cells: { ...cells(ghii), version: 4 }, bytes: null }], { ...holder, made: '2020-01-01T00:00:00.000Z' }, 1)).toBeNull();
     await storage.deleteOwner(owner);
-    expect(await rows.add([{ t, cells: { ...cells(ghii), version: 5 }, bytes: null }], holder)).toBeNull();
+    expect(await rows.add([{ t, cells: { ...cells(ghii), version: 5 }, bytes: null }], holder, 1)).toBeNull();
     // The row of version 3 goes with the erasure's own list (services/owner-export/erasure-map.ts), not with this call.
     expect((await storage.listMemoryHistory(ghii, 'a.b')).map(v => v.version)).toEqual([3]);
     expect(await storage.listMemoryHistory(agent, 'a.b')).toEqual([]);

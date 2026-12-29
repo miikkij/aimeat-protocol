@@ -28,6 +28,7 @@ import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = 28786;
 const STORE_PORT = 28787;
@@ -231,13 +232,16 @@ async function main() {
 
     await test('only the operator: not the person, not an agent with every permission of its owner', async () => {
         for (const token of [alice.token, helper.token, bob.token]) {
-            for (const [method, path, body] of [['GET', at(alice.name), undefined], ['POST', at(alice.name, '/compare'), { backup }], ['POST', at(alice.name), { backup }]] as const) {
-                expectRefusal(await send(method, path, token, body), 403, 'ACCESS_DENIED');
-            }
+            const read = await send('GET', `/v1/admin/owners/${alice.name}/restore`, token);
+            expectRefusal(read, 403, 'ACCESS_DENIED');
+            const compared = await send('POST', `/v1/admin/owners/${alice.name}/restore/compare`, token, { backup });
+            expectRefusal(compared, 403, 'ACCESS_DENIED');
+            const started = await send('POST', `/v1/admin/owners/${alice.name}/restore`, token, { backup });
+            expectRefusal(started, 403, 'ACCESS_DENIED');
         }
         const mcp = await openSession(node.baseUrl, helper.token, 'restore-helper');
         const r = await callTool(mcp, 'aimeat_admin_account_restore', { name: alice.name, action: 'restore', backup });
-        assert(r.isError && /FORBIDDEN|SCOPE_DENIED|not found/i.test(r.text), `the tool: ${r.text.slice(0, 200)}`);
+        assert(r.isError && /FORBIDDEN|SCOPE_DENIED|ACCESS_DENIED|not found/i.test(r.text), `the tool: ${r.text.slice(0, 200)}`);
         assert(await recall(alice.token, 'notes.purged') === null, 'nothing came back');
     });
 
@@ -264,7 +268,7 @@ async function main() {
     await test('a restore brings back what is gone and leaves what she changed', async () => {
         const r = await restore();
         assert(r.not_written_count === 0 && total(r.replaced) === 0, `all came back, nothing replaced: ${JSON.stringify(r)}`);
-        assert(JSON.stringify(await recall(alice.token, 'notes.purged')) === '{"deep":["ä",1]}', 'the purged record');
+        assert(sameJson(await recall(alice.token, 'notes.purged'), { deep: ['ä', 1] }), 'the purged record');
         assert(await recall(alice.token, 'notes.binned') === 'in the bin', 'the record from the bin');
         assert(await recall(helper.token, 'agent.note') === 'by the helper', 'the agent\'s record, read by the agent');
         assert(await recall(alice.token, 'notes.versions') === 2 && (await node.storage.listMemoryHistory(alice.ghii, 'notes.versions')).length === 1, `the record with its earlier version: ${JSON.stringify(await node.storage.listMemoryHistory(alice.ghii, 'notes.versions'))}`);

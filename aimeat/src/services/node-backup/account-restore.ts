@@ -227,6 +227,7 @@ export async function startAccountRestore(ctx: Ctx, actor: Actor, ask: Asked, ch
     const lost = new Set<string>();
     const ghii = ghiiOf(ask.owner, ctx.config.nodeId);
     const account = await accountsNow(ctx.storage, ghii);
+    let whole = false;
     try {
       await withAccountOf(ctx, { owner: ask.owner, path: file.path, key: file.key, onProgress: phase => told({ phase }) }, async (b) => {
         for await (const p of piecesOf(ctx, b, result.left_out)) {
@@ -243,16 +244,17 @@ export async function startAccountRestore(ctx: Ctx, actor: Actor, ask: Asked, ch
           if (!wrote.has(p.id)) { wrote.add(p.id); add(p.state === 'changed' ? result.replaced : result.added, kindOf(p)); }
         }
         for (const at of lost) await registerLost(ctx, b, account, at);
+        whole = true;
       });
     } finally {
       // Also after a stop in the middle: what was written until then is there.
       tell(ghii, kinds, lost.size > 0);
+      if (wrote.size > 0) await log(ctx, actor, ask.owner, 'restore', file.header, whole ? {} : { stopped: 'true' });
     }
     result.unknown_ids = [...new Set([...bring, ...replace])].filter(id => !met.has(id));
     result.restored_at = new Date().toISOString();
     // The comparison is of the time before this restore.
     keep(ask.owner, file.made, { restored: result, comparison: null });
-    if (wrote.size > 0) await log(ctx, actor, ask.owner, 'restore', file.header);
     logger.info('node backup: one account restored', { backup: ask.backup, account: ghii, added: result.added, replaced: result.replaced, not_written: result.not_written_count });
   });
 }
@@ -270,5 +272,5 @@ function tell(ghii: string, tables: ReadonlySet<Piece['table']>, workspaces: boo
   emitChange(BACKUPS_DOMAIN);
 }
 
-const log = (ctx: Ctx, actor: Actor, owner: string, action: string, header: BackupHeader): Promise<void> =>
-  recordOperatorAction(ctx.storage, ctx.config, { ...actor, ownerOf: ghiiOf(owner, ctx.config.nodeId), area: 'account', action, subject: owner, data: { backup_made: header.created_at } });
+const log = (ctx: Ctx, actor: Actor, owner: string, action: string, header: BackupHeader, more: Record<string, string> = {}): Promise<void> =>
+  recordOperatorAction(ctx.storage, ctx.config, { ...actor, ownerOf: ghiiOf(owner, ctx.config.nodeId), area: 'account', action, subject: owner, data: { backup_made: header.created_at, ...more } });

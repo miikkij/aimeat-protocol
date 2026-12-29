@@ -46,8 +46,8 @@ export interface AccountRows {
   made(owner: string): Promise<Cell>;
   /** The rows whose columns `by` hold one of `keys` (each a JSON list), by that key. */
   look(t: AccountTable, by: readonly string[], keys: readonly string[], want: { extra?: readonly string[]; content?: readonly string[] }): Promise<Map<string, PresentRow>>;
-  /** Add the rows together. Answers which were added, or null when the account or the agent is gone. */
-  add(rows: readonly NewRow[], holder: Holder): Promise<boolean[] | null>;
+  /** Add the rows together. Nothing is written when one of the first `must` is there already. Answers which were added, or null when the account or the agent is gone. */
+  add(rows: readonly NewRow[], holder: Holder, must: number): Promise<boolean[] | null>;
   /** Write `set` into the row `key` names while its column `guard` still holds `was`. Null when the account is gone. */
   replace(t: AccountTable, key: string, set: Cells, guard: string, was: Cell, holder: Holder): Promise<boolean | null>;
   close(): Promise<void>;
@@ -60,6 +60,13 @@ const asText = (v: Cell | undefined): string => (v === null || v === undefined ?
 export function contentState(t: AccountTable, cells: Cells, bytes: Buffer | null, columns: readonly string[]): string {
   return columns.map(c => sha(c === t.bytes ? bytes ?? '' : asText(cells[c]))).join('.');
 }
+
+/** Ends the transaction without a trace: a row that had to be new was there. */
+class NotNew extends Error {
+  constructor(readonly added: boolean[]) { super('a row was there already'); }
+}
+/** What `add` answers when its transaction was undone. */
+const undone = (err: unknown): boolean[] => { if (err instanceof NotNew) return err.added; throw err; };
 
 const isAgent = (identity: string) => identity.includes('#') && !identity.startsWith('eco:');
 
@@ -112,7 +119,7 @@ async function openPg(url: string): Promise<AccountRows> {
       }
       return found;
     },
-    add: (rows, holder) => together(holder, async () => {
+    add: (rows, holder, must) => together(holder, async () => {
       const added: boolean[] = [];
       for (const { t, cells, bytes } of rows) {
         const types = await typesOf(t.names[0]);
@@ -122,9 +129,10 @@ async function openPg(url: string): Promise<AccountRows> {
           `INSERT INTO ${quoteIdent(t.names[0])} (${all.map(quoteIdent).join(', ')}) VALUES (${all.map((k, i) => (k === t.bytes ? `$${i + 1}::bytea` : `$${i + 1}::text::${types.get(k)}`)).join(', ')}) ON CONFLICT DO NOTHING`,
           all.map(k => (k === t.bytes ? bytes : cells[k])));
         added.push(r.rowCount === 1);
+        if (r.rowCount !== 1 && added.length <= must) throw new NotNew(added);
       }
       return added;
-    }),
+    }).catch(undone),
     replace: (t, key, set, guard, was, holder) => together(holder, async () => {
       const types = await typesOf(t.names[0]);
       const names = Object.keys(set).filter(k => types.has(k));
@@ -188,12 +196,15 @@ function openSqlite(path: string): AccountRows {
       }
       return found;
     },
-    add: (rows, holder) => together(holder, () => rows.map(({ t, cells, bytes }) => {
+    add: (rows, holder, must) => together(holder, () => rows.reduce<boolean[]>((added, { t, cells, bytes }) => {
       const names = Object.keys(cells).filter(k => columnsOf(t.names[1]).has(k));
       const all = bytes === null || !t.bytes ? names : [...names, t.bytes];
-      return db.prepare(`INSERT INTO ${quoteIdent(t.names[1])} (${all.map(quoteIdent).join(', ')}) VALUES (${all.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`)
+      const isNew = db.prepare(`INSERT INTO ${quoteIdent(t.names[1])} (${all.map(quoteIdent).join(', ')}) VALUES (${all.map(() => '?').join(', ')}) ON CONFLICT DO NOTHING`)
         .run(...all.map(k => (k === t.bytes ? bytes : cells[k]))).changes === 1;
-    })),
+      added.push(isNew);
+      if (!isNew && added.length <= must) throw new NotNew(added);
+      return added;
+    }, [])).catch(undone),
     replace: (t, key, set, guard, was, holder) => together(holder, () => {
       const names = Object.keys(set).filter(k => columnsOf(t.names[1]).has(k));
       return db.prepare(`UPDATE ${quoteIdent(t.names[1])} SET ${equal(names).join(', ')} WHERE ${equal(t.key[1]).join(' AND ')} AND ${quoteIdent(guard)} IS ?`)

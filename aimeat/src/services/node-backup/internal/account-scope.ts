@@ -37,7 +37,7 @@ export type ItemKind = 'app' | 'app_data' | 'memory' | 'chat' | 'workspace' | 'f
 
 /** Why something the backup has of the account is not brought back. */
 export type LeftOutReason = 'removed_agent' | 'server_record' | 'secret' | 'expired' | 'in_bin' | 'not_member' | 'workspace_deleted'
-  | 'place_setting' | 'app_moved' | 'own_file_store' | 'moderated';
+  | 'place_setting' | 'price_or_access' | 'app_moved' | 'own_file_store' | 'moderated';
 
 interface OrganismNow {
   /** The person is its only member. */
@@ -49,6 +49,8 @@ interface OrganismNow {
 export interface AccountScope {
   who: StageAccount;
   organisms: ReadonlyMap<string, OrganismNow>;
+  /** When each of the person's agents was made. */
+  agents: ReadonlyMap<string, string>;
   /** Workspaces of the backup that are gone from an organism whose only member is the person: `<organism>/<ws>`. */
   lost: Map<string, WorkspaceRegistryEntry>;
 }
@@ -73,7 +75,7 @@ export async function scopeOf({ storage, config }: { storage: Storage; config: A
       apps: new Set(),
       organisms: new Set([...organisms].filter(([, o]) => o.alone).flatMap(([id]) => [id, organismNamespace(id)])),
     },
-    organisms, lost: new Map(),
+    organisms, agents: new Map(agents.map(a => [a.gaii, a.createdAt])), lost: new Map(),
   };
 }
 
@@ -88,6 +90,18 @@ export function placeOfWorkspace(scope: AccountScope, organismId: string, ws: st
   if (organism.workspaces.has(ws)) return { lost: false };
   return scope.lost.has(`${organismId}/${ws}`) ? { lost: true } : { out: 'workspace_deleted' };
 }
+
+/** Who may read a thing that comes back: what an organism or a workspace opened is kept only where the person has a place in it now. */
+export function readersNow(scope: AccountScope, visibility: string, ref: string): { visibility: string; workspaceRef: string | null } {
+  const organism = /^organism:(.+)$/.exec(visibility)?.[1];
+  if (organism) return { visibility: scope.organisms.has(organism) ? visibility : 'private', workspaceRef: ref || null };
+  if (visibility !== 'workspace') return { visibility, workspaceRef: ref || null };
+  const kept = ref.split(/\s+/).filter((at) => { const [org, ws] = at.split('/'); return Boolean(org && ws) && !('out' in placeOfWorkspace(scope, org, ws)); });
+  return kept.length > 0 ? { visibility, workspaceRef: kept.join(' ') } : { visibility: 'private', workspaceRef: null };
+}
+
+/** A record that says at what price something is sold, or who reads an app's data. An agent's offers, an app's tools and its data map. */
+export const isPriceOrAccess = (key: string): boolean => /^agents\..+\.offers$/.test(key) || /^apps\..+\.(tools|datamap)$/.test(key);
 
 export function placeOfRecord(scope: AccountScope, holder: string, key: string): { out: LeftOutReason } | { kind: ItemKind } {
   if (isSecretRecordKey(key)) return { out: 'secret' };

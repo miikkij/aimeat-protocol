@@ -14,6 +14,8 @@
  *   It starts its own node in this process (28755).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-shop-account-calls
  * @version-history
+ *   v1.1.0 — 2026-12-29 — What a read-only account ends and takes away, an upload address made before it, a new
+ *     agent's approval, and the refusal an app reads (security reading of the read-only account).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 7).
  */
 import { setActiveEmailService, type EmailService } from '../src/services/email.js';
@@ -21,6 +23,8 @@ import { NODE_MODE_DEFAULTS } from '../src/config/node-mode.js';
 import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { setupOperator } from './helpers/owner-login.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
+import { appTokenByGrant } from './helpers/app-grant.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 
@@ -44,6 +48,7 @@ let op: Person, alice: Person, bob: Person;
 let shop: McpAgent, helper: McpAgent;
 let shopMcp: McpSession, helperMcp: McpSession;
 let bundle = '';
+let appToken = '', lateUpload = '', bobUpload = '';
 let before = '';
 
 const send = (method: string, path: string, token: string | undefined, body?: unknown): Promise<Answer> =>
@@ -133,6 +138,11 @@ async function main() {
         helper = await makeAgent(node.baseUrl, alice, ['*'], 'helper');
         helperMcp = await openSession(node.baseUrl, helper.token, 'shop-helper');
         await makeAgent(node.baseUrl, bob, ['*'], 'helper');
+        await makeAgent(node.baseUrl, alice, ['memory:read'], 'spare');
+        ok(await send('POST', '/v1/access/tokens', alice.token, { label: 'laptop', scopes: ['memory:read'] }), 'an access token', 201);
+        appToken = await appTokenByGrant(node.baseUrl, { owner: alice.name, ownerToken: alice.token, filename: 'probe.html', scope: 'memory:read memory:write' });
+        const address = async (who: Person) => ok(await send('POST', '/v1/apps', who.token, { filename: 'late.html', name: 'Late', description: 'Sent later', mode: 'presigned' }), 'an upload address').upload_url as string;
+        [lateUpload, bobUpload] = [await address(alice), await address(bob)];
         before = await neighbour();
     });
 
@@ -150,7 +160,7 @@ async function main() {
         }
         for (const [tool, args] of [['aimeat_admin_account_state', { name: bob.name }], ['aimeat_admin_account_read_only', { name: bob.name, on: true }]] as const) {
             const r = await callTool(helperMcp, tool, args);
-            assert(r.isError && /FORBIDDEN|SCOPE_DENIED|not found/i.test(r.text), `${tool}: ${r.text.slice(0, 200)}`);
+            assert(r.isError && /FORBIDDEN|SCOPE_DENIED|ACCESS_DENIED|not found/i.test(r.text), `${tool}: ${r.text.slice(0, 200)}`);
         }
         assert((await stateOf(bob)).state === 'active', 'nothing was set');
     });
@@ -171,6 +181,57 @@ async function main() {
         const tool = await callTool(helperMcp, 'aimeat_memory_write', { key: 'notes.second', value: 'x', owner_scope: true });
         assert(tool.isError && /ACCOUNT_READ_ONLY/.test(tool.text), `the MCP tool: ${tool.text.slice(0, 300)}`);
         assert((await recall(alice.token, 'notes.second')).status === 404, 'nothing was written');
+    });
+
+    await test('read only: an upload address made before it stores nothing, and a new agent is not approved', async () => {
+        const put = async (url: string) => (await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: '<html><body>late</body></html>' })).status;
+        assert(await put(lateUpload) === 401 && !await node.storage.getApp(alice.ghii, 'late.html'), 'her address stores nothing');
+        assert(await put(bobUpload) < 300 && !!await node.storage.getApp(bob.ghii, 'late.html'), 'bob\'s address stores his app');
+        let why = '';
+        try { await connectAgentByDevice(node.baseUrl, { owner: alice.name, ownerToken: alice.token, name: 'fresh', scopes: ['memory:read'] }); } catch (err) { why = String(err); }
+        assert(/verify \(approve\) 403.*ACCOUNT_READ_ONLY/.test(why) && !await node.storage.getAgent(`fresh#${alice.ghii}`), `no new agent: ${why}`);
+        const back = await connectAgentByDevice(node.baseUrl, { owner: alice.name, ownerToken: alice.token, name: 'spare', scopes: ['memory:read'] });
+        assert((await send('GET', '/v1/memory?limit=1', back.token)).status === 200, 'an agent she has connects again and reads');
+    });
+
+    await test('read only: an app is refused without the operator\'s reason', async () => {
+        const e = refused(await send('POST', '/v1/memory', appToken, { key: 'notes.app', value: 1 }), 403, 'ACCOUNT_READ_ONLY', 'the app');
+        assert(!JSON.stringify(e).includes('maksamatta'), `no reason for the app's maker: ${JSON.stringify(e)}`);
+    });
+
+    await test('read only: she takes away what she gave, and gives nothing new', async () => {
+        const tokens = ok(await send('GET', '/v1/access/tokens', alice.token), 'her tokens').tokens as any[];
+        ok(await send('DELETE', `/v1/access/tokens/${tokens[0].id}`, alice.token), 'an access token revoked');
+        // It holds two words and not all of them, so the route itself says there is nothing to narrow.
+        expectRefusal(await send('POST', '/v1/agents/spare/scope-narrowing', alice.token, {}), 409, 'NOT_WILDCARD');
+        const stop = await callTool(helperMcp, 'aimeat_agent_delete', { target_agent_name: 'spare' });
+        // The tool answers with its own rule: an agent removes only the agents it registered.
+        assert(/only delete agents you registered/.test(stop.text), `the tool itself answers: ${stop.text.slice(0, 300)}`);
+        ok(await send('DELETE', '/v1/agents/spare', alice.token), 'an agent removed');
+        assert(!await node.storage.getAgent(`spare#${alice.ghii}`), 'and it is gone');
+        const grant = (await node.storage.listAppGrantsByOwner(alice.name)).find(g => g.app.endsWith('probe.html'))!;
+        ok(await send('DELETE', `/v1/app-grants/${grant.grantId}`, alice.token), 'an app\'s permission taken away');
+        assert((await send('GET', '/v1/memory?limit=1', appToken)).status === 401, 'and the app is out');
+        for (const [method, path, body] of [
+            ['POST', '/v1/access/tokens', { label: 'new', scopes: ['memory:read'] }], ['POST', '/v1/agents', { name: 'fresh', owner: alice.name, scopes: ['memory:read'] }],
+            ['POST', '/v1/agent-stop/start', {}], ['POST', '/v1/consent', {}],
+        ] as const) refused(await send(method, path, alice.token, body), 403, 'ACCOUNT_READ_ONLY', `${method} ${path}`);
+    });
+
+    await test('read only: a renewal goes off and not on', async () => {
+        for (const [method, path, more, own] of [['PUT', '/v1/package-sales/subscriptions/auto-renew', { repository: 'none-such', group_id: 'none', node_id: 'none' }, 'NOT_FOUND'], ['POST', '/v1/package-catalogue/auto-renew', { group_id: 'none' }, 'NO_REPOSITORY']] as const) {
+            const off = await send(method, path, alice.token, { ...more, auto_renew: false });
+            refused(off, 404, own, `${path} answers itself: there is nothing to renew`);
+            refused(await send(method, path, alice.token, { ...more, auto_renew: true }), 403, 'ACCOUNT_READ_ONLY', `${path} on`);
+        }
+        const tool = (action: string, on: boolean) => callTool(helperMcp, 'aimeat_package_buy', { action, group_id: 'none', auto_renew: on });
+        assert(!/ACCOUNT_READ_ONLY/.test((await tool('catalogue_auto_renew', false)).text), 'off over MCP');
+        const held = await callTool(helperMcp, 'aimeat_package_buy', { action: 'purchases' });
+        assert(!held.isError, `she reads what she bought: ${held.text.slice(0, 200)}`);
+        assert(/ACCOUNT_READ_ONLY/.test((await tool('catalogue_auto_renew', true)).text), 'not on');
+        // The command line's handler reads the package before it opens a checkout, so there the missing package answers first.
+        const bought = await tool('checkout', false);
+        assert(bought.isError && /ACCOUNT_READ_ONLY|NOT_FOUND/.test(bought.text), `and no purchase that names it: ${bought.text.slice(0, 200)}`);
     });
 
     await test('read only: she signs in, reads, lists, exports and ends a subscription', async () => {

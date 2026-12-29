@@ -30,6 +30,7 @@ import type { RestoreSource } from '../../../storage/backup/pg-restore.js';
 import { verifyBackup, type BackupPhase } from '../create.js';
 import { backupDir, isMadeHere } from '../folder.js';
 import { frameSource } from '../restore.js';
+import { settlePast } from './account-past.js';
 import { scopeOf, type AccountScope } from './account-scope.js';
 
 export type AccountRestoreCode = 'OTHER_SERVER' | 'NOT_IN_BACKUP' | 'OTHER_ACCOUNT' | 'NOT_FOUND';
@@ -57,7 +58,7 @@ export interface ReadAsk { owner: string; path: string; key?: Buffer; onProgress
 const nameOf = (ref: string) => createHash('sha256').update(ref).digest('hex');
 
 /** The folder of one reading. clearLeftovers (folder.ts) removes one a stopped server left. */
-const readingFolder = (config: AimeatConfig): string => join(backupDir(config), `account-${randomBytes(6).toString('hex')}`);
+const readingFolder = (config: AimeatConfig): string => join(backupDir(config), `account-${process.pid}-${randomBytes(6).toString('hex')}`);
 
 /** Read the files after the tables: the wanted ones to the disk, the others past. Ends at the digest. */
 async function readFiles(source: RestoreSource, wanted: ReadonlySet<string>, dir: string): Promise<string> {
@@ -126,7 +127,7 @@ export async function withAccountOf<T>(ctx: Ctx, ask: ReadAsk, work: (b: OpenedB
       throw new AccountRestoreError('OTHER_ACCOUNT', `The account named ${ask.owner} in the backup is another account: it was deleted, and the name was taken again later. Its content is not given to the present account.`);
     }
     return await work({
-      scope, stage, db, made, found,
+      scope: await settlePast(ctx, scope, stage, found), stage, db, made, found,
       storedFile: (ref) => { const at = join(dir, nameOf(ref)); return existsSync(at) ? readFileSync(at) : null; },
     });
   } finally {

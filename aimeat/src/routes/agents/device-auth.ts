@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-29 — A new agent is not approved into a read-only account (consumer accounts phase 7).
  *   2026-12-26 — GET /verify/info says no existing agent when that agent is unlisted and hidden from the
  *     caller (visibility.hide_unlisted_agents; consumer accounts phase 3).
  *   2026-12-26 — device-token opens the sealed credentials of an approved agent; when they do not open here
@@ -179,6 +180,7 @@ import { withCurrentScopes } from '../../auth/effective-scopes.js';
 import { rateLimit, limitCallerKey } from '../../middleware/rate-limit.js';
 import { rateBuckets } from '../../services/rate-buckets.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { readOnlyRefusal } from '../../services/account/read-only.js';
 import { emitChange } from '../../services/event-bus.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contact-record/verified-email.js';
 import { DEVICE_AUTH_EXPIRY_MS, DEVICE_AUTH_EXPIRY_SECONDS } from './constants.js';
@@ -867,6 +869,10 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     // taking the agent over: the approval records an account event, and the owner may sign the
     // agent's other sessions out with it (`end_other_sessions`; services/sign-in/device-return-proof.ts).
     const existingAgent = await storage.getAgent(buildGAII(request.agentName, request.ownerName, config.nodeId));
+    // A new agent is a write in the account's name. The session came in the body, where the guard of a read-only
+    // account does not look (middleware/account-read-only-guard.ts). An agent the account has may come back and read.
+    const readOnly = existingAgent ? null : await readOnlyRefusal(storage, `${request.ownerName}@${config.nodeId}`, true);
+    if (readOnly) { res.status(403).json(error(config.nodeId, readOnly.code, readOnly.message, 403, readOnly.details)); return; }
     const takeover = !!existingAgent
       && !(await returnProven(storage, `${request.ownerName}@${config.nodeId}`, request.userCode, existingAgent.gaii));
     // A session on a personal access token approves as the owner and stays able to; the approval

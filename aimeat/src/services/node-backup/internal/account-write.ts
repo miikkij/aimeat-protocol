@@ -34,6 +34,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { afterDocumentKeyBack } from '../../workspace/records-delete-op.js';
 import { logger } from '../../../utils/logger.js';
 import type { Ctx, OpenedBackup } from './account-read.js';
+import { readersNow } from './account-scope.js';
 import { appIsHere, newRow, type Piece } from './account-walk.js';
 
 /** taken: another thing has its number or its name now. moved_on: it changed after the comparison. app_not_here: its app did not come back. holder_gone: the agent is removed. */
@@ -48,9 +49,9 @@ const holderOf = (b: OpenedBackup, identity: string) => ({ owner: b.scope.who.ow
 const isConstraint = (err: unknown): boolean => /^(23|SQLITE_CONSTRAINT)/.test(String((err as { code?: unknown } | null)?.code ?? ''));
 
 /** Null when the account is gone: that ends the whole restore. */
-async function add(b: OpenedBackup, identity: string, rows: NewRow[]): Promise<boolean[] | 'holder_gone' | 'taken'> {
+async function add(b: OpenedBackup, identity: string, rows: NewRow[], must = rows.length): Promise<boolean[] | 'holder_gone' | 'taken'> {
   try {
-    const added = await b.db.add(rows, holderOf(b, identity));
+    const added = await b.db.add(rows, holderOf(b, identity), must);
     if (added) return added;
   } catch (err) {
     if (!isConstraint(err)) throw err;
@@ -67,15 +68,15 @@ async function addMissing(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p: Pi
     // The app's id is what its space and its grants are addressed by, so it is written with the app.
     const ids = b.stage.unit('identity', keyOf({ ownerGhii: p.row.cells.ownerGaii, filename: p.row.cells.filename }, tableOf('identity').unit));
     const drafts = b.stage.unit('draft', p.row.unit);
-    const out = await add(b, p.holder, [...ids.map(r => newRow(b, 'identity', r)), ...p.rows.map(r => newRow(b, 'app', r)), ...drafts.map(r => newRow(b, 'draft', r))]);
-    return typeof out === 'string' ? out : out[ids.length] ? null : 'taken';
+    const out = await add(b, p.holder, [...p.rows.map(r => newRow(b, 'app', r)), ...ids.map(r => newRow(b, 'identity', r)), ...drafts.map(r => newRow(b, 'draft', r))], p.rows.length);
+    return typeof out === 'string' ? out : out.slice(0, p.rows.length).every(Boolean) ? null : 'taken';
   }
   if (p.table === 'memory') {
     const key = text(p.row.cells.key);
     if (p.now?.cells.deletedAt) {
       if (!await account.write(() => storage.restoreMemory(p.holder, key))) return 'moved_on';
     } else {
-      const out = await add(b, p.holder, [newRow(b, 'memory', p.row), ...b.stage.unit('history', p.row.unit).map(r => newRow(b, 'history', r))]);
+      const out = await add(b, p.holder, [newRow(b, 'memory', p.row), ...b.stage.unit('history', p.row.unit).map(r => newRow(b, 'history', r))], 1);
       if (typeof out === 'string') return out;
       if (!out[0]) return 'taken';
     }
@@ -105,14 +106,15 @@ async function writeFile(ctx: Ctx, b: OpenedBackup, p: Piece): Promise<NotAddedR
   const present = there ? await storage.getStorageFileMeta(identity, key) : null;
   // SQLite keeps the tags as a JSON list, PostgreSQL as an array of its own form.
   const tags = text(c.tags).startsWith('[') ? JSON.parse(text(c.tags)) as string[] : pgList(text(c.tags));
+  const back = readersNow(b.scope, text(c.visibility), text(c.workspaceRef));
   const file: StorageFileRecord = {
     key, ownerGaii: identity, mimeType: text(c.mimeType), size: data.length, data,
     // The time of this content: a file in a store is compared by it (account-walk.ts), and the next look would find a change otherwise.
     createdAt: new Date(whenMs(text(c.createdAt))).toISOString(),
-    // Who may read it stays as it is now. A file that was gone comes back as it was.
-    visibility: present?.visibility ?? text(c.visibility) as StorageFileRecord['visibility'],
+    // Who may read it stays as it is now. A file that was gone comes back as it was, for the places the person still has.
+    visibility: present?.visibility ?? back.visibility as StorageFileRecord['visibility'],
     groupId: present ? present.groupId : text(c.groupId) || undefined,
-    workspaceRef: present ? present.workspaceRef : text(c.workspaceRef) || undefined,
+    workspaceRef: present ? present.workspaceRef : back.workspaceRef ?? undefined,
     tags: present?.tags ?? tags, federate: present?.federate ?? ['1', 't', 'true'].includes(text(c.federate)),
     aiProvenanceId: text(c.aiProvenanceId) || undefined,
   };
@@ -169,6 +171,10 @@ async function replaceChanged(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p
 /** Write one piece. Answers why it was not written, or null when it was. Throws AccountGoneError when the account is gone. */
 export async function writePiece(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p: Piece): Promise<NotAddedReason | null> {
   if (p.holder.startsWith('app:') && !await appIsHere(b, p.holder.slice(4).replace(/~draft$/, ''))) return 'app_not_here';
+  if (p.withApp && !await ctx.storage.getApp(b.scope.who.ghii, p.withApp)) return 'app_not_here';
+  // The memberships were read when the work began, and a large backup takes minutes.
+  const organism = p.table === 'workspace_row' ? text(p.row.cells.organismId) : /^organism\.([^.]+)\./.exec(text(p.row.cells.key))?.[1];
+  if (organism && (await ctx.storage.getMembership(organism, b.scope.who.owner))?.status !== 'active') return 'moved_on';
   if (p.table === 'file') return writeFile(ctx, b, p);
   return p.state === 'missing' ? addMissing(ctx, b, account, p) : replaceChanged(ctx, b, account, p);
 }

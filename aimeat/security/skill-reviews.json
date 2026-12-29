@@ -193,14 +193,14 @@
       "note": "What a proposal needs, who approves, the limits, when a rule asks to be looked at again and where an AI reads the rules are decided in these four files."
     },
     "node:aimeat-team-work": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/team/proposals.ts",
         "aimeat/src/services/team-record/proposals-store.ts",
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team-record/start-store.ts"
       ],
-      "digest": "sha256:06eec9de4368d74015d3f019",
+      "digest": "sha256:e6210b45af6d1c6ef3d51717",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
@@ -425,13 +425,13 @@
       "digest": "sha256:e732fe42896ae5b5198a8829"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/node-docs/first-steps.ts"
       ],
-      "digest": "sha256:557ccc501e5e1ed7f1e4388d"
+      "digest": "sha256:1c5c39cbc8d0f61cb3bac6a0"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-27",
@@ -464,7 +464,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -472,7 +472,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:7be2c25f46fef54a660d37e7"
+      "digest": "sha256:af1cece440d680f2f3ab76bd"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-27",
@@ -692,7 +692,7 @@
       "digest": "sha256:9bda9aa2368963975b22a814"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -702,7 +702,7 @@
         "aimeat/src/services/workflow/internal/team-run.ts",
         "aimeat/src/services/workflow/internal/engine-rerun.ts"
       ],
-      "digest": "sha256:c56e3f93781677322fdb2378"
+      "digest": "sha256:61b4bcc491c92d4a4279e584"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-26",
@@ -1000,7 +1000,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "af081a5a8cf86df0",
+      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
       "aimeat/src/routes/ghii/register-login.ts": "67742b2b5e96315b",
       "aimeat/src/services/node-docs/first-steps.ts": "ce4fcd4576f51d22"
     },
@@ -1019,7 +1019,7 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "af081a5a8cf86df0",
+      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
       "aimeat/src/tool-catalog/scopes.ts": "d6b5855fcefa6c04",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "239b4a4d4fde62a1",
@@ -1043,7 +1043,7 @@
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "7e04faba45556458",
       "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
-      "aimeat/src/services/scheduler.ts": "91dcb71d69b3681e",
+      "aimeat/src/services/scheduler.ts": "fe321560682c3dbd",
       "aimeat/src/services/ai/internal/route-plan.ts": "1a28081930fe2541",
       "aimeat/src/services/workflow/internal/team-doer.ts": "8d5741fd0c34d89c",
       "aimeat/src/services/workflow/internal/team-run.ts": "5cd4129a948991ec",

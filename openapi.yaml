@@ -3910,7 +3910,7 @@ components:
             compared_at: { type: string, format: date-time }
             missing: { $ref: '#/components/schemas/AccountRestoreCounts' }
             changed: { $ref: '#/components/schemas/AccountRestoreCounts' }
-            left_out: { type: object, additionalProperties: { type: integer }, description: 'What a restore never brings back, by reason: removed_agent, server_record, secret, expired, in_bin, not_member, workspace_deleted, place_setting, app_moved, own_file_store, moderated.' }
+            left_out: { type: object, additionalProperties: { type: integer }, description: 'What a restore never brings back, by reason: removed_agent, server_record, secret, expired, in_bin, not_member, workspace_deleted, place_setting, price_or_access, app_moved, own_file_store, moderated.' }
             items:
               type: array
               items:
@@ -68536,11 +68536,13 @@ paths:
       operationId: adminOwnerReadOnly
       summary: Keep one account read only, or let it write again (operator)
       description: |
-        With `on: true` the person signs in, reads, exports, ends a subscription and deletes the account.
-        Every other write in the account's name is refused with 403 ACCOUNT_READ_ONLY (the reason in
-        `details.operator_reason`), over REST and MCP,
-        for the person, their agents and their apps, and its schedules and workflows wait. Nothing is
-        deleted, and what other people do with the account goes on. `on: false` lifts it. Sending the
+        With `on: true` the person signs in, reads, exports, ends a subscription or its renewal, takes away
+        an access they gave (an agent, an access token, an app's permission, a share) and deletes the account.
+        Every other write in the account's name is refused with 403 ACCOUNT_READ_ONLY, over REST and MCP,
+        for the person, their agents and their apps, and its schedules and workflows wait. The person and
+        their agents read the reason in `details.operator_reason`; an app does not. Nothing is
+        deleted, and what other people do with the account goes on: a sale, a message to it, and what an
+        outside program sends to an incoming webhook of the account. `on: false` lifts it. Sending the
         same call again changes nothing and answers `changed: false`. Closing and opening the account
         leaves this state as it is. Each change is written to the person's account history
         (`operator_acted`), the operator's usage stream and the SIEM export. An operator JWT, or the

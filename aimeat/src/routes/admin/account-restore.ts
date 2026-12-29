@@ -66,13 +66,14 @@ export function adminAccountRestoreRouter(config: AimeatConfig, storage: Storage
 
   router.post('/v1/admin/owners/:name/restore/compare', requireAuth(), requireOperator(storage), validateBody(CompareBody, config.nodeId), async (req, res) => {
     const name = req.params.name as string;
-    started(res, name, await startAccountCheck(ctx, actorOf(req), { owner: name, ...req.body as z.infer<typeof CompareBody> }));
+    const { backup, password } = req.body as z.infer<typeof CompareBody>;
+    started(res, name, await startAccountCheck(ctx, actorOf(req), { owner: name, backup, password }));
   });
 
   router.post('/v1/admin/owners/:name/restore', requireAuth(), requireOperator(storage), validateBody(RestoreBody, config.nodeId), async (req, res) => {
     const name = req.params.name as string;
-    const { missing, replace, ...ask } = req.body as z.infer<typeof RestoreBody>;
-    started(res, name, await startAccountRestore(ctx, actorOf(req), { owner: name, ...ask }, { missing, replace }));
+    const { backup, password, missing, replace } = req.body as z.infer<typeof RestoreBody>;
+    started(res, name, await startAccountRestore(ctx, actorOf(req), { owner: name, backup, password }, { missing, replace }));
   });
 
   return router;

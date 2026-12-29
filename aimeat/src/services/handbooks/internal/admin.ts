@@ -628,8 +628,8 @@ numbers are its own. \`aimeat_admin_account_limits_set\` gives it a larger or a 
 the server's setting again. Nothing the account has is deleted. The person sees the change in their history.
 
 **An account that only reads.** \`aimeat_admin_account_read_only\` with on: true keeps one account read only:
-the person signs in, reads, exports, ends a subscription and deletes the account, and nothing acting in the
-account's name writes. The reason you give is what the person reads. on: false lets it write again.
+the person signs in, reads, exports, ends a subscription, takes away an access they gave and deletes the
+account, and nothing acting in the account's name writes. The reason you give is what the person reads. on: false lets it write again.
 \`aimeat_admin_account_state\` says whether an account is active, read_only, closed or deleted. To stop
 sign-in too, deactivate the account (below).
 

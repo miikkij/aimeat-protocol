@@ -54,7 +54,7 @@ import { noteAgentRefusal } from '../services/agent-record/refusals.js';
 import { noteScopeUse } from '../services/scope/use.js';
 import { noteStandingUse } from '../services/ai-standing/use.js';
 import { requiredScopesForTool } from '../tool-catalog/scopes.js';
-import { ownerGhiiOf } from '../utils/gaii.js';
+import { isGEAI, ownerGhiiOf } from '../utils/gaii.js';
 import { noteCurrentTool } from '../utils/request-context.js';
 import type { Storage, UsageActorKind } from '../storage/interface.js';
 import { readOnlyRefusal, toolOpenWhenReadOnly } from '../services/account/read-only.js';
@@ -156,7 +156,7 @@ export function wrapToolHandler(register: AnyFn, principal: () => string, storag
         // a limited account keeps the read-only tools and its export; a blocked act is refused alone.
         // An account the operator keeps read only is asked after it (services/account/read-only.ts).
         const held = watchHoldFor(gaii, name)
-          ?? (storage && !toolOpenWhenReadOnly(name) ? await readOnlyRefusal(storage, gaii) : null);
+          ?? (storage && !toolOpenWhenReadOnly(name, handlerArgs[0]) ? await readOnlyRefusal(storage, gaii, !isGEAI(gaii)) : null);
         if (held) {
           outcome = 'refused';
           reason = held.code;

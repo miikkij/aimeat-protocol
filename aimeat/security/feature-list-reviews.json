@@ -45,7 +45,7 @@
       "digest": "sha256:52bbf3ff5e25bfa2f2c878b2"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -66,7 +66,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:b59e8c4add8961617141ca38"
+      "digest": "sha256:1c059b76e2ba33a83da4ff25"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-29",
@@ -154,7 +154,7 @@
       "digest": "sha256:b8174b84118f69ae47861990"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/hooks/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -172,7 +172,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:ec6ed158b827dec6401ed475"
+      "digest": "sha256:db36459548e5ac50d9d28365"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-28",
@@ -383,7 +383,7 @@
         "aimeat/src/services/telemetry/prometheus.ts",
         "aimeat/src/services/config/consul-config.ts"
       ],
-      "digest": "sha256:8529732f158f9b2e92c91498"
+      "digest": "sha256:dff51614f44e74ff7c4e1dbe"
     },
     "20. Security": {
       "reviewedOn": "2026-12-29",
@@ -911,7 +911,7 @@
       "aimeat/src/services/credentials/vc-issuer.ts": "4fe67afa2e6d4e6d"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "af081a5a8cf86df0",
+      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
       "aimeat/src/routes/agents/rekey.ts": "0bec9b9c830685d1",
       "aimeat/src/routes/agents/avatar.ts": "09d923ae18a2742b",
       "aimeat/src/routes/agents/permission-allow.ts": "f288c8d912f2dea3",
@@ -1072,7 +1072,7 @@
       "aimeat/src/services/schedule/ai-read.ts": "20defd913e2f9ec9",
       "aimeat/src/services/schedule/catch-up.ts": "700bc515e2e46736",
       "aimeat/src/services/schedule/constraints.ts": "c6e7802641546022",
-      "aimeat/src/services/schedule/extension-job-off.ts": "247fb157ec8a00ff",
+      "aimeat/src/services/schedule/extension-job-off.ts": "698b0722cdfd668e",
       "aimeat/src/services/schedule/extension-job.ts": "91302c348db310a1",
       "aimeat/src/services/schedule/extension-keep.ts": "6a3ef9824cca4e9d",
       "aimeat/src/services/schedule/failures.ts": "d9dbe1b8cae37b6c",

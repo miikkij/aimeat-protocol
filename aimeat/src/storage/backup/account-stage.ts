@@ -47,6 +47,10 @@ export interface StageFound {
   made: Cell;
   /** Rows of an agent or an outside app of the account that is not here any more. */
   removed_agents: number;
+  /** When each of the account's agents was made, as the backup has it. */
+  agents: Map<string, Cell>;
+  /** The active members, at the time of the backup, of each organism whose only member is the account now. */
+  members: Map<string, Set<string>>;
 }
 
 /** Rows between two pauses for the server's other work. */
@@ -97,6 +101,19 @@ export class AccountStage {
     return (this.db.prepare('SELECT bytes FROM staged WHERE n = ?').get(at) as { bytes: Buffer | null } | undefined)?.bytes ?? null;
   }
 
+  /** Take out every row these identities hold. Answers how many. */
+  dropHeldBy(identities: readonly string[]): number {
+    return this.db.prepare(`DELETE FROM staged WHERE json_extract(cells, '$.ownerGaii') IN (SELECT value FROM json_each(?))`).run(JSON.stringify(identities)).changes;
+  }
+
+  /** Take out the workspace rows of an organism that none of these identities made. */
+  dropRowsOfOthers(organismId: string, identities: readonly string[]): void {
+    this.db.prepare(`DELETE FROM staged WHERE id = 'workspace_row' AND json_extract(cells, '$.organismId') = ?
+      AND coalesce(json_extract(cells, '$.createdBy'), '') NOT IN (SELECT value FROM json_each(?))`).run(organismId, JSON.stringify(identities));
+  }
+
+  rewrite(at: number, cells: Cells): void { this.db.prepare('UPDATE staged SET cells = ? WHERE n = ?').run(JSON.stringify(cells), at); }
+
   begin(): void { this.db.exec('BEGIN'); }
   commit(): void { this.db.exec('COMMIT'); }
   close(): void { this.db.close(); }
@@ -111,11 +128,15 @@ function noteApp(t: AccountTable, cells: Cells, who: StageAccount): void {
   who.apps.add(`app:${String(cells.appId)}~draft`);
 }
 
+function noteMember(found: StageFound, organismId: string, member: string): void {
+  found.members.set(organismId, (found.members.get(organismId) ?? new Set<string>()).add(member));
+}
+
 const HELD_BY_AGENTS: ReadonlySet<AccountTableId> = new Set(['memory', 'file', 'app']);
 
 /** `source` stands after the `postgres` entry. Stops before the first entry that is no table. */
 export async function stageFromPg(source: RestoreSource, stage: AccountStage, who: StageAccount): Promise<StageFound> {
-  const found: StageFound = { made: null, removed_agents: 0 };
+  const found: StageFound = { made: null, removed_agents: 0, agents: new Map(), members: new Map() };
   const byName = new Map(ACCOUNT_TABLES.map(t => [t.names[0], t]));
   for (;;) {
     const f = await source.peek();
@@ -126,8 +147,10 @@ export async function stageFromPg(source: RestoreSource, stage: AccountStage, wh
     const t = byName.get(name);
     const take = (row: Array<string | null>, late: Map<string, Buffer>): void => {
       if (name === 'Owner' && row[columns.indexOf('name')] === who.owner) found.made = row[columns.indexOf('createdAt')];
-      if (!t) return;
       const at = (column: string) => row[columns.indexOf(column)] ?? '';
+      if (name === 'Agent' && who.identities.has(at('gaii'))) found.agents.set(at('gaii'), at('createdAt'));
+      if (name === 'OrganismMembership' && at('status') === 'active' && who.organisms.has(at('organismId'))) noteMember(found, at('organismId'), at('ghii'));
+      if (!t) return;
       if (!t.mine.some(([column, by]) => setOf(who, by).has(at(column)))) {
         if (HELD_BY_AGENTS.has(t.id) && at('ownerGaii').endsWith(`#${who.ghii}`)) found.removed_agents++;
         return;
@@ -184,7 +207,11 @@ export async function stageFromSqlite(file: string, stage: AccountStage, who: St
           .get(-tail.length, tail, JSON.stringify([...who.identities])) as { n: number }).n;
       }
     }
-    return { made, removed_agents: removed };
+    const found: StageFound = { made, removed_agents: removed, agents: new Map(), members: new Map() };
+    for (const a of db.prepare('SELECT gaii, createdAt FROM agents WHERE gaii IN (SELECT value FROM json_each(?))').all(JSON.stringify([...who.identities])) as Array<{ gaii: string; createdAt: Cell }>) found.agents.set(a.gaii, a.createdAt);
+    for (const m of db.prepare(`SELECT organismId, ghii FROM organism_memberships WHERE status = 'active' AND organismId IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify([...who.organisms])) as Array<{ organismId: string; ghii: string }>) noteMember(found, m.organismId, m.ghii);
+    return found;
   } finally { db.close(); }
 }
 

@@ -19510,6 +19510,7 @@
         "not_member": "Content of organisms the person is no longer a member of",
         "workspace_deleted": "Content of workspaces deleted from an organism with other members",
         "place_setting": "Settings of organisms and workspaces",
+        "price_or_access": "Prices and reading permissions: the person sets them again",
         "app_moved": "Content of an app that has moved, or whose name another app has now",
         "own_file_store": "Files in the person's own file store, which a backup does not hold",
         "moderated": "Content an operator has removed"
@@ -19651,7 +19652,7 @@
       "readOnlyRowWaits": "schedules and workflows",
       "readOnlyRowWaitsVal": "wait until you allow changes",
       "readOnlyRowOpen": "still allowed",
-      "readOnlyRowOpenVal": "reading, exporting, ending a subscription and deleting the account",
+      "readOnlyRowOpenVal": "reading, exporting, ending a subscription, taking away an access they gave and deleting the account",
       "askWriteBody": "{name} can make changes again, and the waiting schedules and workflows continue.",
       "askWriteBodyOff": "The read-only state of {name} ends. The account stays deactivated until you reactivate it.",
       "doneReadOnly": "The account {name} is read only.",

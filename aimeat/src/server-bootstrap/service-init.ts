@@ -12,6 +12,7 @@
  * @usage const services = await initializeServices(config, storage);
  * @version-history
  *   2026-12-29 — The notices of a followed workspace document are installed (services/workspace-follow/notices.ts).
+ *   2026-12-29 — What an unfinished restore of one account left is cleared at start (consumer accounts phase 7).
  *   2026-12-26 — The daily package job clears the names of erased accounts from the withdrawn versions.
  *   2026-12-26 — settleRowsLeftOnce(), after the node listens: the rows older account erasures left (Jouni, 2026-12-26).
  *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
@@ -260,6 +261,7 @@ import { sealPlaintextTotpSecrets } from '../services/sign-in/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
+import { clearUnfinishedReadings } from '../services/node-backup/folder.js';
 import { queueAfterListen } from './after-listen.js';
 import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
 import { settleRowsLeftOnce } from '../services/owner/rows-left-once.js';
@@ -423,6 +425,8 @@ export async function initializeServices(
   resumeReencryptAtBoot(storage, config);
   // What the node sends to an agent's own receivers, stored in clear before 2026-12-25, is sealed. Idempotent.
   queueAfterListen('secrets of agent webhooks and delivery targets', () => sealStoredAgentSecrets(storage, config));
+  // An unpacked backup that a restore of one account left when its process ended.
+  clearUnfinishedReadings(config);
   // The files of a restored backup go back into their file store once the node listens (services/node-backup/files.ts).
   if (waitingFiles(config) > 0) queueAfterListen('files of a restored backup', () => returnFiles({ storage, config }));
 
