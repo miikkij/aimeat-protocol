@@ -12,7 +12,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { isOpenQuestion } from '../../src/services/notifications/retention.js';
 import { FOLLOW_NOTICE_TYPE } from '../../src/services/notifications/withheld.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { serviceNamespaceOf } from '../../src/utils/service-namespace.js';
-import { flushFollowNotices, installFollowNotices, MIN_GAP_MS } from '../../src/services/workspace-follow/notices.js';
+import { flushFollowNotices, GATHER_MS, installFollowNotices, MIN_GAP_MS } from '../../src/services/workspace-follow/notices.js';
 import { addFollow, changeFollows, followKeyOf, followsOf, type Follow } from '../../src/services/workspace-follow/store.js';
 
 requirePostgresWhenAsked('workspace-follow-notices');
@@ -147,15 +147,26 @@ describe('the notice of a followed document', () => {
     it('is one piece of work for a document written again and again while notices are being written', async () => {
         for (const p of provs) {
             const at = await aPlace(p);
-            const reads = vi.spyOn(at.storage, 'getMemoryByKeysAnyOwner');
-            try {
-                written(at);
-                const run = flushFollowNotices(at.config.nodeId);
-                for (let n = 0; n < 20; n++) { written(at); void flushFollowNotices(at.config.nodeId); }
-                await run;
-                expect(reads.mock.calls.filter(([keys]) => keys.includes(at.key)).length, p.name).toBe(2);
-                expect(await notices(at), p.name).toHaveLength(1);
-            } finally { reads.mockRestore(); }
+            // The reads of THIS node: the nodes of the tests before it listen in the same process and use the same
+            // storage. Each read is slower than GATHER_MS, so those nodes run too, as they do on a slow machine.
+            let reads = 0;
+            const counted = new Proxy(at.storage, { get(target, name) {
+                const v = Reflect.get(target, name) as unknown;
+                if (typeof v !== 'function') return v;
+                if (name !== 'getMemoryByKeysAnyOwner') return v.bind(target) as unknown;
+                return async (keys: string[]) => {
+                    if (keys.includes(at.key)) reads++;
+                    await new Promise((r) => setTimeout(r, GATHER_MS + 100));
+                    return target.getMemoryByKeysAnyOwner(keys);
+                };
+            } });
+            installFollowNotices({ storage: counted, config: at.config });
+            written(at);
+            const run = flushFollowNotices(at.config.nodeId);
+            for (let n = 0; n < 20; n++) { written(at); void flushFollowNotices(at.config.nodeId); }
+            await run;
+            expect(reads, p.name).toBe(2);
+            expect(await notices(at), p.name).toHaveLength(1);
         }
     }, 60_000);
 
