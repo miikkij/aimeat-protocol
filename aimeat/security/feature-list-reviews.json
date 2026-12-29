@@ -129,7 +129,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:e57178926b4a20fe082be1d3"
+      "digest": "sha256:37cbec41f4df01827e7cc756"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -172,7 +172,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:db36459548e5ac50d9d28365"
+      "digest": "sha256:a26ba90f00c3a29937c8d46c"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-29",
@@ -998,7 +998,7 @@
       "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "8e645fbdd908b3e5",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "e4a938d2e9e403f1",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "da2396728761d0b6",
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
@@ -1038,7 +1038,7 @@
       "aimeat/src/services/living/internal/pulse-store.ts": "1b817ce89ca0acf1",
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
-      "aimeat/src/services/living/pulse.ts": "7af3c50dd338f558",
+      "aimeat/src/services/living/pulse.ts": "1fd572fc08a71aa7",
       "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
     },
     "7. The agent fleet": {

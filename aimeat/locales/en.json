@@ -28246,6 +28246,7 @@
     "shareHeld": "The share is on. The content of these pages has risk marks, and other people's AIs do not get it: {pages}. Look at the marks before you give the link out.",
     "shareHeldOpen": "Open the marks",
     "shareImported": "The share is on. These pages show content of materials that their makers share with fewer people: {pages}. Anyone with the link can now see it. Check the pages before you give the link out.",
+    "sharePageWaiting": "not published yet, opens when it is",
     "shareAccessTitle": "Access to shared pages",
     "shareAccessOpen": "Anyone with the link (default)",
     "shareAccessPassword": "Anyone with the link and the password",

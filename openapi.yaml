@@ -72710,7 +72710,7 @@ paths:
                   type: [boolean, 'null']
                   description: true makes a new feed key for the calendar format (shown once in the answer, ends the one before); null clears it; absent keeps it
       responses:
-        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, for the pages a call opens that are held from AIs for their content risk marks `held_items` ([{ space, id }], at most 50), `held_count` and `held_note` (the share is stored all the same), for the pages a call opens to anyone that show content of an imported material with fewer readers `imported_items` (the same shape, at most 50), `imported_count` and `imported_note`, and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
+        '200': { description: 'The merged share state (redacted: has_password and has_ics_key, never a hash), `viewer_url`, for the pages a call opens that are held from AIs for their content risk marks `held_items` ([{ space, id }], at most 50), `held_count` and `held_note` (the share is stored all the same), for the pages a call opens to anyone that show content of an imported material with fewer readers `imported_items` (the same shape, at most 50; `waiting: true` on a page that is not published yet and opens when it is), `imported_count` and `imported_note`, and for one shared page `ends_at` and, when it is an HTML page, `window_url`. With ics_key true also `ics_key` and `ics_url`, once.' }
         '202': { $ref: '#/components/responses/PublishRequested' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }

@@ -5365,7 +5365,7 @@
       "reads": {
         "listAllMemoryByKeyShape": 1
       },
-      "why": "Written 2026-12-29 (review portion 92), the node's own read: which pages of an import a share just opened. The answer names each page's space and id, which the sharer runs already, and nothing of its content."
+      "why": "Written 2026-12-29 (review portion 92), the node's own read: which pages of an import a share just opened, published or waiting as a draft. The answer names each page's space and id, which the sharer runs already, and nothing of its content."
     },
     "src/services/workspace/internal/transfer-rows.ts": {
       "reads": {

@@ -99,7 +99,7 @@ metadata:
    schedule of an extension the node does not ship is logged as skipped with outcome \`stopped\` and a
    message that names the setting, and it runs again at its next time when extensions are on; a
    workflow step that calls such an extension fails with \`FEATURE_DISABLED\`. A schedule
-   set to run once whose time comes during a deactivation, while extensions are off, while the node is
+   set to run once whose time comes during a deactivation, while the account is read only, while extensions are off, while the node is
    down or when the server cannot reserve the run is turned off, and the owner gets a notice: they run
    it now or turn it on again.
    An \`ai\` or \`function\` schedule logged as skipped with outcome \`stopped\` and a message starting

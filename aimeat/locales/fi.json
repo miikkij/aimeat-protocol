@@ -29191,6 +29191,7 @@
     "shareHeld": "Jako on päällä. Näiden sivujen sisällössä on riskimerkintöjä, ja muiden tekoälyt eivät saa sitä: {pages}. Katso merkinnät, ennen kuin annat linkin.",
     "shareHeldOpen": "Avaa merkinnät",
     "shareImported": "Jako on päällä. Näillä sivuilla näkyy aineistoja, jotka tekijä on jakanut pienemmälle joukolle: {pages}. Nyt ne näkee jokainen, jolla on linkki. Tarkista sivut, ennen kuin annat linkin.",
+    "sharePageWaiting": "näkyy vasta, kun sivu julkaistaan",
     "shareAccessTitle": "Jaettujen sivujen käyttöoikeus",
     "shareAccessOpen": "Kuka tahansa, jolla on linkki (oletus)",
     "shareAccessPassword": "Kuka tahansa, jolla on linkki ja salasana",

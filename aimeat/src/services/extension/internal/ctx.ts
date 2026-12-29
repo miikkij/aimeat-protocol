@@ -175,7 +175,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ExtensionCtx } from '../runtime.js';
 import { enforceExtensionMemoryLimits } from '../../quota/quota.js';
-import { afterBinnedDropped, keepNewestBinned } from '../../quota/bin-room.js';
+import { afterBinnedDropped, keepNewestBinnedAfter } from '../../quota/bin-room.js';
 import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../../utils/reserved-keys.js';
 import { ownDoorRefusal } from '../../../utils/own-door-keys.js';
 import { extensionCrossNotify, safeNotificationLink } from './notify.js';
@@ -677,7 +677,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                     recordMemoryTouch({ ownerGaii: extMemoryOwner, key, writerPrincipal: extMemoryOwner, kind: 'delete' });
                     // Deleted keys count in no limit, so they are held to the namespace's own again, the oldest first.
                     const maxMb = config.extensionNamespaceMaxMb ?? 0;
-                    await afterBinnedDropped({ storage, config }, extMemoryOwner, await keepNewestBinned(storage, extMemoryOwner, '', key,
+                    await afterBinnedDropped({ storage, config }, extMemoryOwner, await keepNewestBinnedAfter(storage, extMemoryOwner, key,
                         { maxKeys: config.memoryMaxKeysPerAgent, maxBytes: maxMb > 0 ? maxMb * 1024 * 1024 : Infinity }));
                 }
                 return gone;

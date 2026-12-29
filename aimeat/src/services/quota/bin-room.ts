@@ -31,7 +31,7 @@
  *   services/app-space/memory.ts deleteSpaceKey). No account holds that space, so nobody's bin counts it.
  *   So has an extension's own namespace `ext:<name>` (services/extension/internal/ctx.ts ctx.memory.delete).
  * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · keepBinnedWithin · keepNewestBinned ·
- *   afterBinnedDropped
+ *   keepNewestBinnedAfter · afterBinnedDropped
  * @usage const { keys } = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
  *   await afterBinnedDropped(deps, holder, keys);                          // after it committed
  * @version-history
@@ -152,6 +152,23 @@ export async function keepNewestBinned(
     if (rows.length < PASS) break;
   }
   return gone;
+}
+
+/**
+ * keepNewestBinned for a delete that is committed already and has no transaction of its own, as an
+ * extension's delete in its namespace. Below the limits it reads one sum and takes no lock. Past them the
+ * sum is read again and the removal made one at a time for each holder: two deletes that both counted the
+ * same excess removed it twice, down to a bin with one record (change-prover, portion 92).
+ */
+export async function keepNewestBinnedAfter(
+  storage: Storage, holder: string, newest: string, limits: { maxKeys: number; maxBytes: number },
+): Promise<string[]> {
+  const held = await storage.sumBinnedMemory(holder, '');
+  if (held.keys <= limits.maxKeys && held.bytes <= limits.maxBytes) return [];
+  return storage.transaction(async () => {
+    await storage.lockAppSpaceWrites(`bin:${holder}`);
+    return keepNewestBinned(storage, holder, '', newest, limits);
+  });
 }
 
 /** What follows once the removal is committed: the comments of ended documents, and a line in the log. */

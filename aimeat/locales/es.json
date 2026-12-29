@@ -29191,6 +29191,7 @@
     "shareHeld": "El contenido ya se comparte. Estas páginas tienen marcas de riesgo, y las IA de otras personas no reciben su contenido: {pages}. Revisa las marcas antes de dar el enlace.",
     "shareHeldOpen": "Abrir las marcas",
     "shareImported": "El contenido ya se comparte. Estas páginas muestran contenido de materiales que sus autores comparten con menos personas: {pages}. Ahora lo ve cualquiera que tenga el enlace. Revisa las páginas antes de darlo.",
+    "sharePageWaiting": "se verá cuando se publique",
     "shareAccessTitle": "Acceso a las páginas compartidas",
     "shareAccessOpen": "Cualquiera que tenga el enlace (predeterminado)",
     "shareAccessPassword": "Quien tenga el enlace y la contraseña",

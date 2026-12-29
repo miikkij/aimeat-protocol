@@ -250,10 +250,10 @@ export function renderSettingsPanel(ctx) {
 /** How far "Extend" moves a page's end date: the 90 days an HTML page's open link lasts (src/services/page/html-page.ts). */
 const SHARE_EXTEND_DAYS = 90;
 
-/** The names of the pages an answer names (held or imported), as the list above names them; a page that is not loaded goes by its id. */
+/** The names of the pages an answer names (held or imported), as the list above names them; a page that is not loaded goes by its id, and one that opens only when it is published says so. */
 const pageNames = (items, count, objectsFor) => items.map((h) => {
   const page = objectsFor(h.space).find((d) => d.id === h.id);
-  return page ? recordName(page, undefined, ['title']) : h.id;
+  return `${page ? recordName(page, undefined, ['title']) : h.id}${h.waiting ? ` (${t('organisms.sharePageWaiting')})` : ''}`;
 }).join(', ') + (count > items.length ? ' …' : '');
 
 export function renderShareTab(ctx) {
