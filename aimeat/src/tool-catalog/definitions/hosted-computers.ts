@@ -23,7 +23,7 @@ export const hostedComputerTools = [
             + 'Action "replace_key" with a new `public_key`: for a computer that was made again, or that the person removed. The keys that were on it end at once, and its agents wait for the same `connector_id`. '
             + 'Action "remove": ends the order. Every key on the computer ends, the agents and their data stay, and the agents wait for the person\'s next computer. It works on a closed and on a read-only account, and a repeated call answers changed: false. '
             + 'The person\'s account history names each change. To stop a computer for a while, stop it where it runs: the work waits, and `notice` tells the person why. '
-            + 'Refusals: OPERATOR_ANCHORS_OFF (whoever runs the server has not set agents.operator_anchors; add and replace_key only), KEY_DIFFERS (that order has another key), KEY_ENDED (that key was ended), KEY_IN_USE (another computer has that key: each makes its own), COMPUTER_REMOVED (that order ended), ACCOUNT_READ_ONLY, ACCOUNT_DISABLED, NOT_FOUND.',
+            + 'Refusals: OPERATOR_ANCHORS_OFF (whoever runs the server has not set agents.operator_anchors; add and replace_key only), FEATURE_DISABLED (computers cannot connect to this node: connect_tunnel.enabled is off; a new order only), KEY_DIFFERS (that order has another key), KEY_ENDED (that key was ended), KEY_IN_USE (another computer has that key: each makes its own), COMPUTER_REMOVED (that order ended), ACCOUNT_READ_ONLY, ACCOUNT_DISABLED, NOT_FOUND.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Computers You Run for Accounts', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

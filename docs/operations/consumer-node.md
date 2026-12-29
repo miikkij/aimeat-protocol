@@ -43,6 +43,8 @@ Follow [Production deployment](production-deployment.md). Two names need extra c
   person who opens it.
 - **The page host** (`AIMEAT_PAGE_HOST`) is for the HTML pages customers make in their workspaces.
 
+Let the proxy pass WebSocket connections on `/v1/connect/tunnel`. The customers' computers connect there.
+
 ## 3. Write the settings
 
 One `.env` file in the folder the node starts in, readable by the node's user only (`chmod 600`):
@@ -302,6 +304,7 @@ Set these on the node, then restart it:
 | Setting | Value | Why |
 |---|---|---|
 | `AIMEAT_AGENT_OPERATOR_ANCHORS` | `true` | Without it the node refuses to give an account a computer |
+| `AIMEAT_CONNECT_TUNNEL_ENABLED` | `true` | Consumer mode gives this value. On a node without the mode, set it: a computer connects through it. While it is off, a new order gets 503 `FEATURE_DISABLED` |
 | `AIMEAT_SITE_STORE_COMPUTER_URL` | the page of your shop | The customer's page "Your computers" and their AI offer it. Empty: none is offered |
 
 **From an order to a working computer**

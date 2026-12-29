@@ -313,7 +313,7 @@ A company's owner can write what the company tells anyone (opening hours, servic
 - The connector reports the computer's host name to the node unless `AIMEAT_INSTALL_NAME` is set.
 - On Windows the connector folder inherits the parent folder's access list; the connector warns but does not fix it.
 - An adopted command whose files kept old timestamps (for example from an archive) can be adopted as an existing install would be (`aimeat/src/cli/connect/command-trust.ts`, known residual).
-- The forward tunnel is off by default on the node (`AIMEAT_CONNECT_TUNNEL_ENABLED=false`); connectors then use one HTTPS request per call.
+- The forward tunnel is off by default on the node (`AIMEAT_CONNECT_TUNNEL_ENABLED=false`), and on by default in consumer mode. While it is off, connectors use one HTTPS request per call.
 - A web chat that runs in a vendor's cloud can connect only to a node reachable from the internet.
 - A node-wide MCP server with a price refuses its calls, because a proxied call cannot take payment yet (`aimeat/src/tool-catalog/definitions/mcp-proxy.ts`).
 - The classification check on calls to outside MCP servers reads the text of an AI's arguments with the detection rules. It does not know which record the text came from, so content no rule matches is sent, and with the default labels and no agent clearance it stops nothing. A call where a rule an agent or app added ran out of its time budget, or a rule reached its time limit, is sent unchecked and marked. A person's own call is not checked.

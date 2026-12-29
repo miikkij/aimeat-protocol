@@ -8,6 +8,7 @@
  *   mode's and is never read back as the operator's, and a setting that contradicts the mode is named.
  * @usage pnpm exec vitest run test/unit/node-mode.test.ts
  * @version-history
+ *   2026-12-30 — The consumer mode lets a computer connect.
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 4).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -47,6 +48,11 @@ describe('the consumer mode', () => {
         const standard = running();
         const same = consumer.filter(d => standard[d.key] === d.value).map(d => d.variable);
         expect(same).toEqual(['AIMEAT_MEMBERS_SEE_EACH_OTHER', 'AIMEAT_CONTENT_RISK', 'AIMEAT_METRICS_ACCESS']);
+    });
+
+    it('lets a customer\'s computer connect, and names a setting that stops it', () => {
+        expect(running({ AIMEAT_NODE_MODE: 'consumer' }).connectTunnelEnabled).toBe(true);
+        expect(nodeModeConflicts(running({ AIMEAT_NODE_MODE: 'consumer', AIMEAT_CONNECT_TUNNEL_ENABLED: 'false' })).join()).toContain('AIMEAT_CONNECT_TUNNEL_ENABLED');
     });
 
     it('names no conflict on its own defaults', () => {

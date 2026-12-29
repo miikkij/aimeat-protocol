@@ -29,6 +29,7 @@
  *   applyNodeMode(process.env);                        // in loadConfig, after applyStartSettings
  *   for (const c of nodeModeConflicts(config)) logger.warn(c);
  * @version-history
+ *   2026-12-30 — Consumer: AIMEAT_CONNECT_TUNNEL_ENABLED, without which no computer connects.
  *   2026-12-28 — Consumer: AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS (security review portion 87; Jouni, 2026-12-28).
  *   2026-12-27 — Consumer: AIMEAT_HIDE_CLOSED_CONTENT, AIMEAT_REPORTER_MIN_AGE_DAYS, AIMEAT_BINDING_DECISIONS
  *     and AIMEAT_PUBLIC_REPORTS (phase 5).
@@ -89,6 +90,8 @@ const CONSUMER: readonly ModeDefault[] = [
   { variable: 'AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED', key: 'messagesOneUntilAccepted', value: true, lost: 'a stranger can send a person any number of messages before the person answers' },
   { variable: 'AIMEAT_QUOTA_PER_ACCOUNT', key: 'quotaPerAccount', value: true, lost: 'an account gets one more quota with every agent it adds' },
   { variable: 'AIMEAT_AGENTS_MAX_PER_ACCOUNT', key: 'agentsMaxPerAccount', value: 20 },
+  // A person's agents work on a computer that connects to the node: their own, or one the operator runs for them.
+  { variable: 'AIMEAT_CONNECT_TUNNEL_ENABLED', key: 'connectTunnelEnabled', value: true, lost: 'no computer can connect, so a person\'s agents have nowhere to work' },
   // A person's own computer is switched off at night, and their agent's work waits for it.
   { variable: 'AIMEAT_AGENTS_WAIT_FOR_COMPUTER_HOURS', key: 'agentsWaitForComputerHours', value: 72 },
   // What the operator watches, and who reads the node's own figures.

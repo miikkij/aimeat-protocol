@@ -44,7 +44,7 @@ import { operatorActor } from '../../src/services/operator-record/access-audit.j
 import { agentSessionCaller, type CallerContext } from '../../src/services/caller-context.js';
 
 const NODE = 'node-hosted-sec';
-const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', agentOperatorAnchors: true } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', agentOperatorAnchors: true, connectTunnelEnabled: true } as AimeatConfig;
 const actor = operatorActor(`shop#keeper@${NODE}`);
 const ghii = `alice@${NODE}`;
 const key = () => randomBytes(32).toString('base64url');

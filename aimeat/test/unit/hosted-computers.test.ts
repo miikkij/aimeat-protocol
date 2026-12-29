@@ -7,6 +7,7 @@
  *   change. The path with real connector sockets is test/e2e-hosted-computers.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/hosted-computers.test.ts
  * @version-history
+ *   2026-12-30 — A new order while the connector tunnel is off.
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 9).
  */
 import { randomBytes } from 'node:crypto';
@@ -34,7 +35,7 @@ import { operatorActor } from '../../src/services/operator-record/access-audit.j
 import type { CallerContext } from '../../src/services/caller-context.js';
 
 const NODE = 'node-hosted';
-const config = { ...loadConfig().config, nodeId: NODE, agentOperatorAnchors: true } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, agentOperatorAnchors: true, connectTunnelEnabled: true } as AimeatConfig;
 const actor = operatorActor(`shop#keeper@${NODE}`);
 const key = () => randomBytes(32).toString('base64url');
 const gaiiOf = (name: string, owner = 'alice') => `${name}#${owner}@${NODE}`;
@@ -137,6 +138,10 @@ describe('an order', () => {
     await storage.updateOwner('bob', { readOnlyAt: null, disabledAt: new Date().toISOString() } as never);
     expect(refusal(await add('order-2', key(), {}, 'bob'))).toBe('409 ACCOUNT_DISABLED');
     expect(refusal(await addHostedComputer({ config: { ...config, agentOperatorAnchors: false } as AimeatConfig, storage }, actor, 'alice', 'order-3', { public_key: key() }))).toMatch(/ OPERATOR_ANCHORS_OFF$/);
+    // No computer can connect to a node without the connector tunnel: a new order would wait for ever.
+    const noTunnel = { config: { ...config, connectTunnelEnabled: false } as AimeatConfig, storage };
+    expect(refusal(await addHostedComputer(noTunnel, actor, 'alice', 'order-4', { public_key: key() }))).toMatch(/^503 FEATURE_DISABLED$/);
+    expect(refusal(await hostedComputerView(deps, 'alice', 'order-4'))).toMatch(/ NOT_FOUND$/);
     expect(await anchorsOf()).toHaveLength(1);
     expect((await hostedComputersPage(deps, {})).total).toBe(1);
     // An order that ran before the account was closed can still be read and ended.

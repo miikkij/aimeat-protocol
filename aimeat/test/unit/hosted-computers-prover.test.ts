@@ -19,7 +19,7 @@ import { addHostedComputer, endHostedComputer, hostedComputerView, replaceHosted
 import { operatorActor } from '../../src/services/operator-record/access-audit.js';
 
 const NODE = 'node-hosted-prover';
-const config = { ...loadConfig().config, nodeId: NODE, agentOperatorAnchors: true } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, agentOperatorAnchors: true, connectTunnelEnabled: true } as AimeatConfig;
 const actor = operatorActor(`shop#keeper@${NODE}`);
 const key = () => randomBytes(32).toString('base64url');
 const worker = `worker#alice@${NODE}`;

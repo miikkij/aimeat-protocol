@@ -36,6 +36,7 @@
  *   replaceHostedKey() · endHostedComputer()
  * @usage const r = await addHostedComputer({ config, storage }, actor, 'alice', 'order-17', { public_key, name });
  * @version-history
+ *   2026-12-30 — A new order is refused while the connector tunnel is off: its computer could never connect.
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 9).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -50,6 +51,7 @@ import { endComputer, type ComputerRemoved } from '../agents/remove-computer.js'
 import { HOSTED_REF, everyHostedComputer, hostedComputerRecords, type HostedComputer } from '../computer-record/hosted.js';
 import { expectConnector, forgetConnector, listConnectors, liveConnectorOf, type ConnectorView } from '../connector/registry.js';
 import { INSTALL_NAME_MAX } from '../connect-tunnel/roster.js';
+import { tunnelOff } from '../connect-tunnel/switched-off.js';
 import { emitChange } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
 import { recordOperatorAction } from '../operator-record/access-audit.js';
@@ -302,6 +304,8 @@ export async function addHostedComputer(deps: Deps, actor: ConnectorActor, owner
     let c = await records.get(ghii, ref);
     let isNew = false;
     if (!c) {
+      const off = tunnelOff(config);
+      if (off) return off;
       const used = await keyRefusal(deps, owner, ref, key);
       if (used) return used;
       if ((await storage.getOwner(owner))?.readOnlyAt) return refuse(409, 'ACCOUNT_READ_ONLY', `The account ${owner} is read only, so it gets no new computer. Let it write again first.`);

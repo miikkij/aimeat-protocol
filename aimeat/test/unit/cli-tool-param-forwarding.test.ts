@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-30 — aimeat_admin_computers is probed on 'add'; its list is measured in hosted-computers-dispatch.test.ts.
  *   2026-12-29 — aimeat_admin_account_restore is probed on 'restore'; its other actions are measured in account-restore-dispatch.test.ts.
  *   2026-12-29 — aimeat_workspace_follow's follow chooses the method, measured in e2e-workspace-follow.ts.
  *   2026-12-27 — aimeat_app_delete's reason rides with `owner`, measured in query-value-refusals.test.ts.
@@ -230,6 +231,7 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_admin_domain_decide: { always: { decision: 'decline' } },
     // action='status' (the default) is a GET that takes the list's filters; 'restore' carries the backup, its
     // password and what comes back in the body of POST /v1/admin/owners/:name/restore.
+    aimeat_admin_computers: { always: { action: 'add', name: 'zqxnamezqx', ref: 'zqxrefzqx', public_key: 'zqxpublic_keyzqx' } },
     aimeat_admin_account_restore: { always: { action: 'restore', backup: 'zqxbackupzqx' } },
     // action='plan' (the enum sentinel) is a GET that carries nothing; `parts` rides on 'start', the
     // POST. The other actions are covered by e2e-owner-export-job.
@@ -557,6 +559,8 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
         workspace_id: 'Same condition.',
     },
+    aimeat_admin_computers: Object.fromEntries(['limit', 'cursor']
+        .map(p => [p, "Conditional, not dropped: it rides only on action='list', in the query of GET /v1/admin/computers, and the probe holds `action` at 'add'. Measured in test/unit/hosted-computers-dispatch.test.ts."])),
     aimeat_admin_account_restore: Object.fromEntries(['state', 'kind', 'offset', 'limit']
         .map(p => [p, "Conditional, not dropped: it rides only on action='status', in the query of GET /v1/admin/owners/:name/restore, and the probe holds `action` at 'restore'. Measured in test/unit/account-restore-dispatch.test.ts."])),
     aimeat_app_delete: {

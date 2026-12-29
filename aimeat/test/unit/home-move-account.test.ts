@@ -120,7 +120,7 @@ describe('an approved backup computer', () => {
 
 it('a computer the old home\'s operator runs stays there: its key and the keys on it do not move', async () => {
   const hilma = await w.person('hilma');
-  const deps = { storage: w.h, config: { ...w.depsH().config, agentOperatorAnchors: true } };
+  const deps = { storage: w.h, config: { ...w.depsH().config, agentOperatorAnchors: true, connectTunnelEnabled: true } };
   const order = await addHostedComputer(deps, { operatorGhii: `keeper@${w.H}`, actorGaii: `shop#keeper@${w.H}` }, 'hilma', 'order-1', { public_key: randomBytes(32).toString('base64url') });
   if (!order.ok) throw new Error(order.code);
   await w.agent(w.h, 'hilma', w.H, 'hosted', ['memory:read']);

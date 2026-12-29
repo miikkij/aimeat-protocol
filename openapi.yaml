@@ -68816,7 +68816,7 @@ paths:
         '401': { description: 'AUTH_REQUIRED: no sign-in.' }
         '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin. OPERATOR_ANCHORS_OFF: agents.operator_anchors is off (the two PUT calls only).' }
         '404': { description: 'NOT_FOUND: no such account, or it has no computer with that reference.' }
-        '503': { description: 'RETRY: another call changed the computer meanwhile; send the call again.' }
+        '503': { description: 'RETRY: another call changed the computer meanwhile; send the call again. FEATURE_DISABLED: a new order while no computer can connect to this node (connect_tunnel.enabled is off); the operator turns it on first.' }
         '409': { description: 'KEY_DIFFERS: the order has another key; replace it with its own call. KEY_ENDED: that key was ended on this node. KEY_IN_USE: another computer has that key. COMPUTER_REMOVED: the order ended, so a new computer needs a new reference. ACCOUNT_READ_ONLY or ACCOUNT_DISABLED: the account gets no new computer.' }
     delete:
       operationId: adminHostedComputerRemove
