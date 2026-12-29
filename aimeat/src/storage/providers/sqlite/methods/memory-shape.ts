@@ -12,6 +12,7 @@
  * @structure ShapeHost · truthy · INBOX_WHERE · memoryShapeMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — newestMemoryChange: MAX(updatedAt) over countMemory's rows.
  *   2026-12-26 — A `valueContains` read passes over a row whose value is not JSON (security review portion 59).
  *   2026-12-16 — listAllMemoryByKeyShape takes `valueContains` and `includeArchived` (security review
  *     portion 23, F-824f202dd5).
@@ -97,5 +98,18 @@ export const memoryShapeMethods = {
     sql += ' ORDER BY key, ownerGaii';
     if (opts?.limit !== undefined) { sql += ' LIMIT ?'; params.push(opts.limit); }
     return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(r => this.deserializeMemory(r));
+  },
+
+  /** The filters of countMemory (repos/memory.ts): owners, prefix, visibility, not archived, not in the bin. */
+  async newestMemoryChange(this: ShapeHost, ownerGaiis: string[], opts?: { prefix?: string; visibility?: string }): Promise<string | null> {
+    if (ownerGaiis.length === 0) return null;
+    let sql = `SELECT MAX(updatedAt) AS newest FROM memory WHERE ownerGaii IN (${ownerGaiis.map(() => '?').join(',')}) AND archived = 0 AND deletedAt IS NULL`;
+    const params: unknown[] = [...ownerGaiis];
+    if (opts?.prefix) { sql += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
+    if (opts?.visibility) { sql += ' AND visibility = ?'; params.push(opts.visibility); }
+    const row = this.db.prepare(sql).get(...params) as { newest: string | null } | undefined;
+    if (!row || !row.newest) return null;
+    const at = new Date(row.newest);
+    return Number.isFinite(at.getTime()) ? at.toISOString() : String(row.newest);
   },
 };

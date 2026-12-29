@@ -26,6 +26,8 @@
  *   loginWatcher(callbacks, liveSession) for a mounted pill · onLoginWhileOpen(callbacks) for one call.
  * @usage import { loginWatcher, onLoginWhileOpen } from './on-login.js';
  * @version-history
+ *   2026-12-29 — warnLoginOnly(opts, onAppPage): one console warning when an app's login button has onLogin
+ *     and no onSession (appdev pitfall handle-both-auth-paths). The callbacks run as before.
  *   2026-11-28 — Comments only: the typedefs AuthSession (what a callback receives) and
  *     MountLoginOptions (what the login button takes), which the library reference serves.
  *   v1.1.0 — 2026-09-13 — onSession(session, { restored }) is the handler that fires on a restore too;
@@ -140,6 +142,30 @@ export function loginWatcher(callbacks, liveSession) {
     },
     logout: function () { reported = null; },
   };
+}
+
+// The onLogin-only warning is written once per page load, however often the button is mounted again.
+var loginOnlyWarned = false;
+
+/**
+ * Say once in the console that a login button given onLogin and no onSession never starts the
+ * signed-in view for a restored session: onLogin runs after a sign-in only, so a person who comes
+ * back with a saved session sees an app that never read their data (appdev pitfall
+ * handle-both-auth-paths, which came back twice after it was retired). Only on an app's page:
+ * the node's own pages use onLogin for a sign-in on purpose. Nothing else changes; the callbacks
+ * run as before.
+ * @param {{ onLogin?: any, onSession?: any }} opts  the options mountLoginButton was given
+ * @param {boolean} onAppPage  the page is an app served by the node (its app reference or an app origin)
+ * @returns {boolean} whether the warning was written now
+ */
+export function warnLoginOnly(opts, onAppPage) {
+  if (loginOnlyWarned || !onAppPage || !opts) return false;
+  if (typeof opts.onLogin !== 'function' || typeof opts.onSession === 'function') return false;
+  loginOnlyWarned = true;
+  console.warn('[aimeat-auth] mountLoginButton got onLogin and no onSession. onLogin runs after a sign-in only, never '
+    + 'for a session restored on page load, so a returning person never reaches the signed-in view. Pass onSession, '
+    + 'or the same function as both onLogin and onSession (appdev pitfall handle-both-auth-paths).');
+  return true;
 }
 
 /**

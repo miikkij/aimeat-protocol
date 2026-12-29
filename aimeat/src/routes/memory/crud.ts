@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — GET /v1/memory?count=true&newest=true adds `newest_updated_at`, the newest change among the
+ *     rows counted, on every count path (services/memory/count-newest.ts). Without newest the answer is { count }.
  *   2026-12-27 — The quota a list answers is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — POST accepts the tags a record already has whatever their number; a new list keeps the limit.
  *   2026-12-27 — With quota.per_account the `quota` of a list is what the account's one quota is checked
@@ -137,6 +139,7 @@ import { listMemoryMetaFor, listMemoryMetaPage, searchMemoryRecords } from '../.
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { memoryPageWithValues, shownMemoryBytes } from '../../services/memory/list-page.js';
 import { sortMetaRows } from '../../services/db/memory-tab-summary.js';
+import { newestOf, newestUnder } from '../../services/memory/count-newest.js';
 import { accountUsage } from '../../services/quota-record/account-scope.js';
 import { limitsFor } from '../../services/quota-record/own-limits.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
@@ -429,6 +432,11 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // stays fast (groups + filtering work on metadata; values are fetched per-row on expand). The
     // default response keeps `value` inline — MCP tools and agents rely on it.
     const metaOnly = req.query.include === 'meta';
+    // ?newest=true beside ?count=true: the answer adds `newest_updated_at`, the newest change among the
+    // rows counted, so a count that stayed the same still shows an in-place update (count-newest.ts).
+    const wantsNewest = req.query.newest === 'true';
+    const countAnswer = (count: number, rows: ReadonlyArray<{ updatedAt?: Date | string | null }>) =>
+      (wantsNewest ? { count, newest_updated_at: newestOf(rows) } : { count });
 
     // ?count=true — return ONLY the count (no items/values). Uses a cheap COUNT(DISTINCT key)
     // server-side (no record values loaded or transferred) for the common no-filter case (e.g. a
@@ -458,7 +466,18 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
           ['domain:memory', ...(owner ? [`owner:${owner}:memory`] : [])],
         );
       }
-      res.json(success(config.nodeId, { count }));
+      if (!wantsNewest) {
+        res.json(success(config.nodeId, { count }));
+        return;
+      }
+      // Cached as the count is, under the same tags: any memory write drops it before its TTL.
+      const scopeOf = ownerScope && !agentParam ? req.auth!.owner : null;
+      const newest = await cached(
+        scopeOf ? `memnewest:owner:${scopeOf}:${filterKey}` : `memnewest:${gaii}:${filterKey}`, TTL.dashboard,
+        () => newestUnder(storage, config.nodeId, { ownerScopeOf: scopeOf, gaii }, { prefix, visibility }),
+        ['domain:memory', ...(scopeOf ? [`owner:${scopeOf}:memory`] : (localAccountName(gaii) ? [`owner:${localAccountName(gaii)}:memory`] : []))],
+      );
+      res.json(success(config.nodeId, { count, newest_updated_at: newest }));
       return;
     }
 
@@ -514,7 +533,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // A count is a count of what MATCHES, never of what was returned — so it is answered before
       // the limit is applied, or `?count=true&limit=10` would report ten for a keyspace of a thousand.
       if (req.query.count === 'true') {
-        res.json(success(config.nodeId, { count: allMeta.length }));
+        res.json(success(config.nodeId, countAnswer(allMeta.length, allMeta)));
         return;
       }
       // ?sort and ?offset page one key space for the Memory page (additive): the order is decided
@@ -577,7 +596,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       const matched = await reader.show(await organismView(await admitAsOwner(meta)), r => memoryTarget(r.ownerGaii, r.key));
       // ?count=true with tag/maxFlags filters: before the limit, like the meta path.
       if (req.query.count === 'true') {
-        res.json(success(config.nodeId, { count: matched.length }));
+        res.json(success(config.nodeId, countAnswer(matched.length, matched)));
         return;
       }
       records = await memoryPageWithValues(storage, matched.slice(0, limit), reader);
@@ -599,7 +618,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // ?count=true with tag/maxFlags filters — count from the materialized list (rare path). Before
       // the limit, like the meta path: a count answers "how many are there", not "how many did I ask for".
       if (req.query.count === 'true') {
-        res.json(success(config.nodeId, { count: records.length }));
+        res.json(success(config.nodeId, countAnswer(records.length, records)));
         return;
       }
       total = records.length;

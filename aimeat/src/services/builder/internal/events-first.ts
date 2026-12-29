@@ -35,6 +35,7 @@
  * @structure EVENTS_FIRST_DOMAINS · atelierEventsFirst() · classicLiveUpdatesSection()
  * @usage import { atelierEventsFirst, classicLiveUpdatesSection } from './events-first.js';
  * @version-history
+ *   v1.4.1 — 2026-12-29 — The live section says keyPrefix catches an in-place update (aimeat-live 1.4.0).
  *   v1.4.0 — 2026-12-22 — `datapackage:<name>` joins the list: a new version of the one data package
  *     an app may read.
  *   v1.3.1 - 2026-12-11 - Header only: one build specification remains (Atelier); the description
@@ -105,11 +106,11 @@ export function classicLiveUpdatesSection(): string {
   // and repaint over the user, on any account with more than a couple of active agents.
   body += '`AIMEAT.live.subscribe(["memory"], reload)` means "call me whenever ANY of this owner\'s memory changed". On an account with an active agent fleet that is near-continuous, so a handler that re-fetches a full listing turns one agent\'s activity into a permanent poll. Gate it:\n';
   body += '```javascript\n';
-  body += '// fire only when the number of keys under a prefix actually changed:\n';
+  body += '// fire only when the records under a prefix actually changed:\n';
   body += 'AIMEAT.live.subscribe(["memory"], reload, { keyPrefix: "crews.", ownerScope: true });\n';
   body += 'AIMEAT.live.subscribe(["memory"], reload, { minIntervalMs: 10000 });   // or just rate-limit\n';
   body += '```\n';
-  body += 'The change frame contains a DOMAIN name, never the key that changed, so `keyPrefix` is a client-side count gate: it catches a NEW key, not an in-place update of an existing one. Use `minIntervalMs` for update-sensitive views.\n';
+  body += 'The change frame contains a DOMAIN name, never the key that changed, so `keyPrefix` is a client-side gate: after each event it compares the key count and the newest change under the prefix, and catches a new key, a removed one and an in-place update of an existing one.\n';
   body += '**Never let a live event repaint a surface the user is currently reading.** If a dialog/detail view is open, refresh its data in the background and leave the visible content alone — only an explicit user action should replace it. Rebuilding a list or blanking a pane to "Loading…" on every event is what makes an app flicker, and it looks like a crash, not a refresh. Also: render into a detached element and swap it in one operation instead of clearing then filling.\n\n';
   return body;
 }

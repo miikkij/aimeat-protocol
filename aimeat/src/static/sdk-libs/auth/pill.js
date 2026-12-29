@@ -14,6 +14,9 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.3.3 — 2026-12-29 — A mount with onLogin and no onSession on an app's page writes one console warning that
+ *     names onSession (on-login.js warnLoginOnly; appdev pitfall handle-both-auth-paths). The pill, its callbacks
+ *     and when they run are as before.
  *   v2.3.2 — 2026-12-20 — The compact account button's name starts with the initials it shows
  *     ("JM, Account"); it said only "Account".
  *   v2.3.1 — 2026-12-14 — A page load on an app origin asks whether the node answers once, not twice:
@@ -91,7 +94,8 @@ import { ensureClusterStyles, clampPopover } from './cluster.js';
 import { guardInk, watchInk } from './ink.js';
 import { load, remove } from './crypto.js';
 import { emit } from './events.js';
-import { loginWatcher } from './on-login.js';
+import { loginWatcher, warnLoginOnly } from './on-login.js';
+import { appRef } from '../_core/app-ref.js';
 import { settleNoSession, nodeUnreachable } from './last-identity.js';
 
 // The signed-out compact trigger: three sliders, the usual mark for "adjust how this looks". Inline
@@ -126,6 +130,9 @@ export function mountPill(auth, selector, opts = {}) {
     container = document.querySelector(selector);
     if (!container) { console.error('AIMEAT: mountLoginButton container not found for selector:', selector, '— pass a CSS selector string, a DOM element, or an options object.'); return; }
   }
+
+  // onLogin without onSession on an app's page: one console line naming the fix (on-login.js). Nothing else changes.
+  warnLoginOnly(opts, !!appRef() || isAppOrigin());
 
   // Languages the APP says it has: opts.locales, else <meta name="aimeat-locales" content="en fi">.
   // Empty when the app declares none or only one, and then no language control renders at all.

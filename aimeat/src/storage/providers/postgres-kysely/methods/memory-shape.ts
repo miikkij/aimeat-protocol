@@ -10,6 +10,7 @@
  * @structure ShapeHost · truthy · inboxWhere · keyShapeWhere · memoryShapeMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — newestMemoryChange: max("updatedAt") over countMemory's rows.
  *   2026-12-16 — listAllMemoryByKeyShape takes `valueContains` and `includeArchived` (security review
  *     portion 23, F-824f202dd5).
  *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
@@ -104,5 +105,16 @@ export const memoryShapeMethods = {
   async listAllMemoryByKeyShape(this: ShapeHost, prefix: string, suffix: string, opts?: KeyShapeOpts): Promise<MemoryRecord[]> {
     const rows = await keyShapeWhere(this.db.selectFrom('Memory').selectAll(), prefix, suffix, opts).execute();
     return rows.map(rowToRecord);
+  },
+
+  /** The filters of countMemory (methods/memory.ts): owners, prefix, visibility, not archived, not in the bin. */
+  async newestMemoryChange(this: ShapeHost, ownerGaiis: string[], opts?: { prefix?: string; visibility?: string }): Promise<string | null> {
+    if (ownerGaiis.length === 0) return null;
+    let q = this.db.selectFrom('Memory').select(sql<Date | string | null>`max("updatedAt")`.as('newest'))
+      .where('ownerGaii', 'in', ownerGaiis).where('archived', '=', false).where('deletedAt', 'is', null);
+    if (opts?.prefix) q = q.where('key', 'like', likePrefix(opts.prefix));
+    if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
+    const r = await q.executeTakeFirst();
+    return r?.newest ? new Date(r.newest).toISOString() : null;
   },
 };

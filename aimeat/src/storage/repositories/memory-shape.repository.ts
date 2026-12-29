@@ -22,6 +22,8 @@
  * @structure InboxCounts · InboxRowOpts · KeyShapeOpts · MemoryShapeRepository
  * @usage implemented by both storage providers (methods/memory-shape.ts); called through Storage.
  * @version-history
+ *   2026-12-29 — newestMemoryChange: the newest updatedAt under a prefix, beside countMemory, so a
+ *     live subscriber's key-prefix gate sees an in-place update (aimeat-live 1.4.0).
  *   2026-12-16 — KeyShapeOpts.valueContains and .includeArchived: the app delete's AI settings step reads
  *     only the records that name the app's filename, archived ones included (security review portion 23,
  *     F-824f202dd5).
@@ -97,4 +99,10 @@ export interface MemoryShapeRepository {
    * them when given, and with `valueEquals` when given), as listAllMemory orders them.
    */
   listAllMemoryByKeyShape(prefix: string, suffix: string, opts?: KeyShapeOpts): Promise<MemoryRecord[]>;
+  /**
+   * The newest `updatedAt` (ISO 8601) among the rows countMemory(ownerGaiis, opts) counts: under
+   * `prefix`, of `visibility`, not archived and not in the bin. Null when there is none. With the
+   * count it tells an in-place update from no change (GET /v1/memory?count=true&newest=true).
+   */
+  newestMemoryChange(ownerGaiis: string[], opts?: { prefix?: string; visibility?: string }): Promise<string | null>;
 }

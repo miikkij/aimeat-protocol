@@ -11,6 +11,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-agents.js"></script>
  *   const { task, deliverable } = await AIMEAT.agents.run('my-agent', { description: '…' });
  * @version-history
+ *   v1.5.2 — 2026-12-29 — When tags is among the fields createTask did not store, its console line adds "carry an
+ *     app marker in title or scope" with an example of each (registry entry app/createtask-has-no-tags-field).
+ *     The returned task and its ignored_fields are as before.
  *   v1.5.1 — 2026-12-25 — Security review portion 56: an agent list the previous person asked for is
  *     never kept for the next one. cancelTask() answers marked: false when the node refused the cancel
  *     marker and only the direct stop worked, and throws when neither did; cancelRun() throws the refusal.
@@ -178,7 +181,11 @@ var agents = {
       var ignored = notSent.concat(Array.isArray(data.ignored_fields) ? data.ignored_fields : []);
       if (ignored.length && data.task) {
         data.task.ignored_fields = ignored;
-        console.warn('[aimeat-agents] createTask: not stored on the task: ' + ignored.join(', '));
+        // tags is the field apps reach for to find their own tasks again: the line names what is stored.
+        console.warn('[aimeat-agents] createTask: not stored on the task: ' + ignored.join(', ')
+          + (ignored.indexOf('tags') >= 0
+            ? '. To find the app\'s own tasks again, carry an app marker in title or scope: title \'[my-app] ...\' or scope [{ name: \'app\', value: \'my-app\' }].'
+            : ''));
       }
       return data.task;
     };

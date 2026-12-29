@@ -14,6 +14,9 @@
  *   // A public workspace's records, also for a visitor who is not signed in:
  *   AIMEAT.live.subscribe(['workspace:<organismId>/<ws>'], () => reloadRecords());
  * @version-history
+ *   v1.4.0 — 2026-12-29 — keyPrefix sees a record written again in place: the gate compares the count and the newest
+ *     updated_at under the prefix (GET /v1/memory?count=true&newest=true), not the count alone, which moved only when
+ *     a key was added or removed (appdev pitfall realtime/live-keyprefix-misses-in-place-updates).
  *   v1.3.1 — 2026-12-27 — Changes that keep coming are told while they come, once a second. Each one started
  *     the wait again, so on a busy node a subscriber could hear nothing until the changes stopped.
  *   v1.3.0 — 2026-12-25 — The stream follows the signed-in person: a sign-in opens it at once and replaces
@@ -364,15 +367,15 @@ function disconnect() {
  * Returns an unsubscribe function.
  *
  * opts (all optional, all additive — a two-argument call behaves exactly as before):
- *   keyPrefix    — string | string[]. Only fire when the number of the caller's memory keys
- *                  under one of these prefixes has CHANGED since the last check. The server's
- *                  change frame carries a domain name only (see services/event-bus.ts), never
- *                  the key that changed, so this is a client-side gate: on each 'memory' event
- *                  the lib asks for a cheap server-side COUNT (`?count=true`, no values, its
- *                  cache invalidated by any write) and stays quiet when the count is unmoved.
- *                  LIMITATION, by design of the frame: a NEW key is detected, an in-place
- *                  UPDATE of an existing key is not. For update-sensitive views pass
- *                  minIntervalMs instead of (or with) keyPrefix.
+ *   keyPrefix    — string | string[]. Only fire when the caller's memory keys under one of
+ *                  these prefixes CHANGED since the last check: a key added or removed, or a
+ *                  record written again in place. The server's change frame carries a domain
+ *                  name only (see services/event-bus.ts), never the key that changed, so this is
+ *                  a client-side gate: on each 'memory' event the lib asks for a cheap
+ *                  server-side signature (`?count=true&newest=true`: the count and the newest
+ *                  updated_at under the prefix, no values, its cache invalidated by any write)
+ *                  and stays quiet when neither moved. A node older than this asks the count
+ *                  only, and there an in-place update is not seen.
  *   agent        — GAII to scope the count to one agent's namespace.
  *   ownerScope   — count across the owner's GHII + agents (an app-grant token needs this).
  *   minIntervalMs— never invoke the callback more often than this. A change that arrives inside the
@@ -396,7 +399,7 @@ function subscribe(domains, fn, opts) {
     ? (Array.isArray(opts.keyPrefix) ? opts.keyPrefix.slice() : [opts.keyPrefix])
     : null;
   var minInterval = opts.minIntervalMs > 0 ? opts.minIntervalMs : 0;
-  var counts = Object.create(null);   // prefix -> last seen count
+  var counts = Object.create(null);   // prefix -> last seen signature ("count|newest updated_at")
   var lastCall = 0;
   var probing = false;
   var primed = !prefixes;             // with keyPrefix, the first event only records a baseline
@@ -446,21 +449,24 @@ function subscribe(domains, fn, opts) {
     var dset = take();
     probing = true;
     Promise.all(prefixes.map(function (p) {
-      var qs = 'count=true&prefix=' + encodeURIComponent(p) +
+      var qs = 'count=true&newest=true&prefix=' + encodeURIComponent(p) +
         (opts.agent ? '&agent=' + encodeURIComponent(opts.agent)
           : (opts.ownerScope ? '&owner_scope=true' : ''));
       return getSession().fetch('/v1/memory?' + qs)
         .then(function (r) {
           var c = r && r.data && typeof r.data.count === 'number' ? r.data.count : null;
-          return { prefix: p, count: c };
+          // The signature: the count and the newest change under the prefix. A node that does not
+          // answer newest_updated_at gives the count alone, and the gate works as it did before.
+          var at = c != null && typeof r.data.newest_updated_at === 'string' ? r.data.newest_updated_at : '';
+          return { prefix: p, count: c, sig: c == null ? null : c + '|' + at };
         })
-        .catch(function () { return { prefix: p, count: null }; });
+        .catch(function () { return { prefix: p, count: null, sig: null }; });
     })).then(function (res) {
       probing = false;
       var changed = false;
       res.forEach(function (r) {
-        if (r.count == null) return;                 // probe failed: do not claim a change
-        if (counts[r.prefix] !== r.count) { changed = true; counts[r.prefix] = r.count; }
+        if (r.sig == null) return;                   // probe failed: do not claim a change
+        if (counts[r.prefix] !== r.sig) { changed = true; counts[r.prefix] = r.sig; }
       });
       // A failed/unavailable probe must not silence a real update forever: if we could not
       // establish any baseline, fall through and let the subscriber decide.

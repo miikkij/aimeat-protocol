@@ -27115,6 +27115,14 @@ paths:
           schema:
             type: boolean
           description: 'When true, return only `{ count }` (no items/values) — cheap for stat displays.'
+        - name: newest
+          in: query
+          schema:
+            type: boolean
+          description: >-
+            With `count=true`: the answer adds `newest_updated_at`, the newest `updated_at` (ISO 8601) among the
+            records counted, or null when there are none. The count moves when a key is added or removed; the two
+            together also move when a record is written again in place (the aimeat-live keyPrefix gate reads them).
         - name: agent
           in: query
           schema:
@@ -27166,7 +27174,8 @@ paths:
           $ref: '#/components/responses/RepeatedParameter'
         '200':
           description: |
-            Memory listing with quota info. With `count=true`, `data` holds `count` alone. With
+            Memory listing with quota info. With `count=true`, `data` holds `count` alone, and with
+            `count=true&newest=true` `count` and `newest_updated_at`. With
             `include=meta`, each item has `bytes` in place of `value`. With `include=meta`,
             `limit` and `cursor`, `data` is `{ items, next_cursor, limit }` and nothing else.
           content:
