@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — An import takes a backup's package manifest with the old pacing name (node 5.0.0).
  *   2026-12-27 — A batch and an import measure against the account's own limits (consumer accounts phase 6).
  *   2026-12-26 — A company's public facts are written and removed with company:write (F-625e24d7b2).
  *   2026-12-27 — With quota.per_account the figures and the words of a full memory are the whole account's
@@ -593,7 +594,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         const odps = odpsWriteRefusal(key, (entry as { value?: unknown }).value, (await storage.getMemory(gaii, key))?.value, { restoring: true });
         if (odps) { failed.push({ key, reason: `${odps.code}: ${odps.message}` }); continue; }
       }
-      const legacyPacing = legacyPacingWriteRefusal(key, (entry as { value?: unknown }).value);
+      const legacyPacing = legacyPacingWriteRefusal(key, (entry as { value?: unknown }).value, { restoring: true });
       if (legacyPacing) { failed.push({ key, reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
       const manifest = await manifestRefusal(gaii, key, (entry as { value?: unknown }).value, (entry as { tags?: string[] }).tags, req.auth!,
         String(entry.visibility === undefined ? memoryVisibilityDefault(config) : entry.visibility));

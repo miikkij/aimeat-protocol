@@ -19,6 +19,8 @@
  *   publish gate. Agents are registered with every scope, the default lane's value.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-knowledge-package-rules
  * @version-history
+ *   2026-12-29 — A manifest stored with sharing.morsel_price stays its owner's to change: closed entry, link,
+ *     new entry, merge PATCH, copy, bin and backup import (node 5.0.0).
  *   2026-12-25 — A lookup by id answers the caller's own copy before another account's older public one.
  *   2026-12-13 — The operator's moderation (security review of 2026-12-13): the operator reviews,
  *     deletes and lists a package imported in person, and a younger copy of another account at its key
@@ -533,6 +535,68 @@ await test('a lookup by id answers the caller\'s own copy; a stranger and a visi
   assert(clone.status === 201, `the clone: ${clone.status} ${JSON.stringify(clone.body.error ?? '')}`);
   const cloned = await json(`/v1/knowledge/${clone.body.data.cloned_package_id}`, as(other.ownerToken));
   assert(cloned.body.data?.manifest?.name === first, `the clone copies the other account's package: ${cloned.body.data?.manifest?.name}`);
+});
+
+// ─── A package stored before node 5.0.0 with its pacing amount under the old name ───
+
+await test('a manifest stored with sharing.morsel_price is changed by its owner on every write path, and a new write with the old name is refused', async () => {
+  const auth = { Authorization: `Bearer ${ownerToken}` };
+  const id = `old-name-${TAG}`;
+  const key = `packages/${id}/manifest`;
+  const at = (k: string) => `/v1/memory/${encodeURIComponent(k)}`;
+  const old = { ...nov26Pkg('old name'), sharing: { catalog_listed: false, allow_clone: true, morsel_price: 3 }, entries: [{ key: 'e1', title: 'e1', visibility: 'public' }], links: [] };
+  // A backup of a 4.x node brings the stored form back, which is how the old record gets here.
+  const store = async () => {
+    const imp = await json('/v1/memory/import', { method: 'POST', headers: auth, body: JSON.stringify({ mode: 'overwrite', entries: [
+      { key, value: old, visibility: 'public', tags: ['knowledge-package'] }, { key: `packages/${id}/e1`, value: { text: 'open text' }, visibility: 'public' }] }) });
+    assert(imp.status === 200 && !JSON.stringify(imp.body).includes('MORSEL_PRICE_REMOVED'), `import: ${imp.status} ${JSON.stringify(imp.body).slice(0, 400)}`);
+    const held = (await json(at(key), { headers: auth })).body.data?.value;
+    assert(held?.sharing?.morsel_price === 3, `the old form is stored: ${JSON.stringify(held?.sharing)}`);
+  };
+  const renamed = async (what: string) => {
+    const s = (await json(at(key), { headers: auth })).body.data?.value?.sharing;
+    assert(s?.toll_morsels === 3 && !('morsel_price' in s), `${what}: ${JSON.stringify(s)}`);
+  };
+
+  await store();
+  assert((await json(`/v1/memory/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(`packages/${id}/e1`)}`)).status === 200, 'the entry is public first');
+  const closed = await json(`/v1/knowledge/${id}/entries/e1/visibility`, { method: 'PATCH', headers: auth, body: JSON.stringify({ visibility: 'private' }) });
+  assert(closed.status === 200, `close the entry: ${closed.status} ${JSON.stringify(closed.body?.error)}`);
+  const anon = await json(`/v1/memory/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(`packages/${id}/e1`)}`);
+  assert(anon.status !== 200 && !JSON.stringify(anon.body).includes('open text'), `the closed entry was served: ${anon.status}`);
+  await renamed('after the entry was closed');
+
+  await store();
+  const link = await json(`/v1/knowledge/${id}/link`, { method: 'POST', headers: auth, body: JSON.stringify({ target: 'notes.x', relation: 'related-to', description: 'x' }) });
+  assert(link.status === 201, `link: ${link.status} ${JSON.stringify(link.body?.error)}`);
+  await renamed('after the link');
+
+  await store();
+  const added = await json(`/v1/knowledge/${id}/entries`, { method: 'POST', headers: auth, body: JSON.stringify({ entry_key: 'e2', content: 'two' }) });
+  assert(added.status === 201 && added.body.data.manifest_updated === true, `new entry: ${added.status} ${JSON.stringify(added.body?.error ?? added.body?.data)}`);
+  await renamed('after the new entry');
+
+  await store();
+  const patched = await json(at(key), { method: 'PATCH', headers: auth, body: JSON.stringify({ patch: { name: 'New title' } }) });
+  assert(patched.status === 200, `patch: ${patched.status} ${JSON.stringify(patched.body?.error)}`);
+  await renamed('after the patch');
+
+  await store();
+  const copied = await json('/v1/memory/copy', { method: 'POST', headers: { Authorization: `Bearer ${member.agentToken}` }, body: JSON.stringify({ source_gaii: owner.ghii, key, visibility: 'private' }) });
+  assert(copied.status === 200 || copied.status === 201, `copy: ${copied.status} ${JSON.stringify(copied.body?.error)}`);
+  const gone = await json(at(key), { method: 'DELETE', headers: auth });
+  assert(gone.status === 200, `delete: ${gone.status}`);
+  const back = await json(`${at(key)}/restore`, { method: 'POST', headers: auth, body: '{}' });
+  assert(back.status === 200, `restore: ${back.status} ${JSON.stringify(back.body?.error)}`);
+  const shown = await json(`/v1/knowledge/${id}`, { headers: auth });
+  assert(shown.body.data?.manifest?.sharing?.toll_morsels === 3, `the restored package reads: ${JSON.stringify(shown.body.data?.manifest?.sharing)}`);
+
+  // The old name in a request is refused as before, also in a patch, and changes nothing.
+  for (const [method, path, body] of [['POST', '/v1/memory', { key, value: old, visibility: 'public' }], ['PATCH', at(key), { patch: { sharing: { morsel_price: 9 } } }]] as const) {
+    expectRefusal(await json(path, { method, headers: auth, body: JSON.stringify(body) }), 400, 'MORSEL_PRICE_REMOVED');
+  }
+  const after = await json(`/v1/knowledge/${id}`, { headers: auth });
+  assert(after.body.data?.manifest?.sharing?.toll_morsels === 3, 'a refused write changed the package');
 });
 
 finish();

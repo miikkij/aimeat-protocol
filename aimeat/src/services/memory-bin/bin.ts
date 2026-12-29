@@ -21,6 +21,7 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-29 — A knowledge package with the old pacing name comes back from the bin (node 5.0.0).
  *   2026-12-28 — A record of a skill, a knowledge package or a data package a moderator decided against stays
  *     in the bin, as a decided record does (security review portion 85, H-3).
  *   2026-12-27 — An agent without memory:write-reserved puts no package's record list back, and the answer
@@ -637,9 +638,10 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
   // A restore writes the record back, so it answers to the write path's rule on the old morsel
   // price: a tool manifest or an offers document deleted with `price.morsels` in it stays in the
   // bin from 4.0.0, as the same document is refused on POST, PUT and PATCH (feature-list audit #205).
+  // A knowledge package comes back: every read answers its old pacing name as the new one.
   let level: MemoryRecord['visibility'] | undefined;
   if (found) {
-    const legacy = legacyPacingWriteRefusal(req.key, binned);
+    const legacy = legacyPacingWriteRefusal(req.key, binned, { restoring: true });
     if (legacy) return { ok: false, code: legacy.code, message: legacy.message, status: legacy.status };
     // What a moderator deleted stays in the bin until a moderator changes the decision: one against the record,
     // or against the skill or the package it is a part of (moderation/targets-of-record.ts).

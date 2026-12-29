@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-29 — A package manifest stored with sharing.morsel_price is patched under the new name (node 5.0.0).
  *   2026-12-27 — The key limit is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — A patch takes the tags the record already has whatever their number (utils/memory-tags.ts).
  *   2026-12-26 — A patch of a company's public facts asks company:write (F-625e24d7b2).
@@ -145,7 +146,8 @@ import { undeclaredSpaceForKey } from '../place/undeclared-space.js';
 import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { offerSignalsRefusal } from '../../utils/signal-limits.js';
 import { legacyPacingWriteRefusal } from '../morsel/legacy-pacing-write.js';
-import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge-record/manifest-write.js';
+import { manifestWithTollName } from '../morsel/toll-morsels-names.js';
+import { isPackageManifestKey, knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge-record/manifest-write.js';
 import { decisionToolRefusal } from '../app-tools-record/decision-binding.js';
 import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
@@ -393,7 +395,9 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 { holds: typeName(heldBase.value) });
         }
 
-        let merged = applyMergePatch(heldBase ? heldBase.value : (existing?.value ?? {}), patch);
+        const base = heldBase ? heldBase.value : (existing?.value ?? {});
+        // A package manifest stored before the pacing amount got its new name takes a patch of its other fields.
+        let merged = applyMergePatch(isPackageManifestKey(key) ? manifestWithTollName(base) : base, patch);
         if (key.startsWith('organism.')) {
             // An item held from this writer, written back as the read gave it: without its words
             // (services/content-risk/risk-echo.ts). Over a stored record the merge keeps the words the patch

@@ -4713,9 +4713,9 @@ components:
           maxLength: 512
         scope:
           type: string
-          enum: [local, federation, auth]
+          maxLength: 32
           description: >-
-            The reach (AIMEAT Core 2027-01 AUTHZ-18). `local`: the recipient reads matching records on
+            The reach, one of `local`, `federation` and `auth` (AIMEAT Core 2027-01 AUTHZ-18). `local`: the recipient reads matching records on
             this node. `federation`: as local, and matching records that are also public may be
             replicated to peers and listed in the directory. `auth`: another node may sign the person
             in with the credentials this node holds. The older names `private` and `dmz` are
@@ -27932,8 +27932,9 @@ paths:
         app tool manifest (`apps.{app}.tools`) or an offers document
         (`agents.{agent}.offers`) that still holds the 3.x morsel price stays in
         the bin with 400 MORSEL_PRICE_REMOVED, as the same document is refused on
-        POST, PUT and PATCH. A knowledge package manifest whose two pacing names
-        disagree is refused the same way.
+        POST, PUT and PATCH. A knowledge package manifest with the old name
+        `sharing.morsel_price` comes back, and reads answer it as
+        `sharing.toll_morsels`.
 
 
         A restored key counts toward its principal's key limit again, so a restore
@@ -83512,9 +83513,8 @@ paths:
           application/json:
             schema:
               type: object
-              required: [digest]
               properties:
-                digest: { type: string, pattern: '^[0-9a-f]{64}$', description: The digest of the preview the publish was decided from. }
+                digest: { type: string, pattern: '^[0-9a-f]{64}$', description: The digest of the preview the publish was decided from. A body without it is refused (400 DIGEST_REQUIRED). }
       responses:
         '200':
           description: '`network`: the network with its new `rules_version` and roles; `changes`: what the publish changed.'

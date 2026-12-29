@@ -11,7 +11,7 @@
  *   document can be written through POST, PUT or PATCH /v1/memory and the bulk routes, and a removed
  *   field is removed on every route or it is not removed (security DNA invariant: a rule is enforced on
  *   every route).
- * @structure LegacyPacingWriteRefusal · legacyPacingWriteRefusal(key, value)
+ * @structure LegacyPacingWriteRefusal · legacyPacingWriteRefusal(key, value, { restoring })
  * @usage
  *   const legacy = legacyPacingWriteRefusal(key, value);
  *   if (legacy) return res.status(legacy.status).json(error(config.nodeId, legacy.code, legacy.message));
@@ -24,6 +24,8 @@
  *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts): the routes that
  *   write the manifest are the ones listed above.
  * @version-history
+ *   2026-12-29 — `restoring`: a package manifest that was stored before the rename comes back from the
+ *     bin, a copy, a backup or another home, and is read under the new name.
  *   2026-12-28 — Node 5.0.0: a knowledge package manifest with sharing.morsel_price is refused.
  *   2026-12-25 — The version question is gone: the old price is refused on every write.
  *   2026-12-17 — A tool manifest whose inputSchema holds an unsafe pattern is refused with
@@ -35,7 +37,7 @@
  */
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { legacyToolPriceRefusal } from '../../models/app-tool-schemas.js';
-import { checkKnowledgeSharing, type TollNameRefusal } from './toll-morsels-names.js';
+import { checkKnowledgeSharing, manifestWithTollName, type TollNameRefusal } from './toll-morsels-names.js';
 import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from '../../utils/schema-pattern.js';
 
 export interface LegacyPacingWriteRefusal {
@@ -69,11 +71,13 @@ const record = (v: unknown): Record<string, unknown> | null =>
 /**
  * The refusal for writing `value` under `key` when it carries the old morsel price, or null. Any key
  * other than the two listing sources and a knowledge package manifest returns null at once.
+ * `restoring`: the value is a stored record that comes back as it was (the bin, a copy, a backup, a home
+ * move). A package manifest may then hold the old name, which every read answers as toll_morsels.
  */
-export function legacyPacingWriteRefusal(key: string, value: unknown): LegacyPacingWriteRefusal | null {
+export function legacyPacingWriteRefusal(key: string, value: unknown, opts: { restoring?: boolean } = {}): LegacyPacingWriteRefusal | null {
   // A knowledge package manifest written as plain memory (the MCP packager prompt writes it with
   // aimeat_memory_write): sharing.morsel_price is refused, and the message names sharing.toll_morsels.
-  if (/^packages\/[^/]+\/manifest$/.test(key)) return checkKnowledgeSharing(record(value)?.sharing);
+  if (/^packages\/[^/]+\/manifest$/.test(key)) return checkKnowledgeSharing(record(opts.restoring ? manifestWithTollName(value) : value)?.sharing);
   const isTools = /^apps\..+\.tools$/.test(key);
   const isOffers = /^agents\..+\.offers$/.test(key);
   if (isTools) {

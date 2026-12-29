@@ -6,6 +6,7 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-29 — A link is added to a manifest stored with sharing.morsel_price (node 5.0.0).
  *   2026-12-27 — broken-links counts a target kept from the public as missing (consumer accounts phase 5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — A link keeps the manifest's own record as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -94,7 +95,7 @@ import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../
 import { localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
+import { manifestWithTollName, presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { callerOf } from '../../middleware/caller.js';
 import { packageLinksFor } from '../../services/knowledge/package-links.js';
 import { withoutWithheldRecords } from '../../services/known/withheld.js';
@@ -272,7 +273,7 @@ export function registerPackagesCoreRoutes(
     let current: MemoryRecord | null = existing;
     let written = false;
     for (let attempt = 0; attempt < LINK_WRITE_ATTEMPTS && current; attempt++) {
-      const manifestValue = structuredClone(current.value) as KnowledgeManifest;
+      const manifestValue = manifestWithTollName(structuredClone(current.value) as KnowledgeManifest);
       manifestValue.links = manifestValue.links ?? [];
       manifestValue.links.push({ target, relation, description, linked_at: now });
       manifestValue.updated = now;

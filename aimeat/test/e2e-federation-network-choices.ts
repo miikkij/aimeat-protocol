@@ -28,6 +28,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-choices
  * @version-history
+ *   2026-12-29 — A publish with an empty body answers DIGEST_REQUIRED too (node 5.0.0).
  *   2026-12-28 — A publish without a digest is refused (node 5.0.0); the test asserted that it passed.
  *   2026-12-26 — A stranger's choice, accept and refuse answer 404 NOT_FOUND, as for no agreement; a member
  *     of the network's organism still reads NOT_THE_DECIDER.
@@ -230,6 +231,8 @@ try {
     const before = (await hubOf(K, NET_A)).rules_version;
     const r = await call(K, 'POST', `/v1/federation/networks/${NET_A}/publish`);
     assert(r.status === 400 && r.body.error?.code === 'DIGEST_REQUIRED', `refused: ${said(r)}`);
+    const empty = await call(K, 'POST', `/v1/federation/networks/${NET_A}/publish`, {});
+    assert(empty.status === 400 && empty.body.error?.code === 'DIGEST_REQUIRED', `an empty body: ${said(empty)}`);
     const mcp = await callTool(ai, 'aimeat_federation_network', { action: 'publish_rules', network: NET_A });
     assert(mcp.isError && mcp.text.includes('DIGEST_REQUIRED'), `MCP refuses it too: ${mcp.text.slice(0, 200)}`);
     assert((await hubOf(K, NET_A)).rules_version === before, 'the rules in force are the same');

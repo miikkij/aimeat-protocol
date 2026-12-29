@@ -3,6 +3,7 @@
  * @description E2E tests for MCP consent module — 3 tools + 1 resource.
  *   Tests consent grant, list, revoke, and the consent resource template.
  * @version-history
+ *   2026-12-29 — 11b: POST /v1/consent and aimeat_consent_grant refuse the reaches private and dmz (node 5.0.0).
  *   2026-12-15 — Rule 2b: the revoked consent and the refused admin-role grant are read back.
  *   v1.2.1 — 2026-11-15 — Audit L072: a second owner's consent exists before 2 and 4, which assert
  *     the list holds the caller's consents only (0, then exactly 1).
@@ -513,6 +514,20 @@ await test('11. aimeat_consent_grant role write from an agent is refused with WR
     const consents = JSON.parse(list.body.result.content[0].text);
     const rows = Array.isArray(consents) ? consents : (consents.consents ?? []);
     assert(!rows.some((c: any) => c.data_pattern === pattern || c.dataPattern === pattern), 'a refused write grant stored a consent');
+});
+
+await test('11b. the removed reaches private and dmz are refused on REST (400 INVALID_INPUT, naming local) and MCP, and nothing is granted', async () => {
+    const pattern = 'reach.removed.*';
+    for (const scope of ['private', 'dmz']) {
+        const r = await json('/v1/consent', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ recipient: '*', data_pattern: pattern, purpose: 'reach', scope }) });
+        expectRefusal(r, 400, 'INVALID_INPUT');
+        assert(r.body.error.message.includes('local'), `the message names local: ${r.body.error.message}`);
+        const mcp = await mcpRpc('tools/call', { name: 'aimeat_consent_grant', arguments: { target_gaii: `ghii:someone@${NODE_ID}`, data_pattern: pattern, purpose: 'reach', scope } }, 113);
+        const text = String(mcp.body.result?.content?.[0]?.text ?? JSON.stringify(mcp.body.error));
+        assert((mcp.body.result?.isError === true || !!mcp.body.error) && text.includes('local'), `MCP ${scope}: ${text.slice(0, 300)}`);
+    }
+    const list = await json('/v1/consent', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!JSON.stringify(list.body).includes(pattern), 'a refused consent was stored');
 });
 
 await test('12. aimeat_consent_grant refuses a role that is neither read nor write', async () => {

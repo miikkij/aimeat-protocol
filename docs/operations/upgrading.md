@@ -57,7 +57,7 @@ This section is for a node on 4.x. It covers everything after 4.9.0, the last 4.
 
 | Old form | Use instead | In 4.x | From 5.0.0 |
 |---|---|---|---|
-| The consent reaches `private` and `dmz` (`POST /v1/consent`, `aimeat_consent_grant`) | `local`, which means the same: the recipient reads on this node | accepted with the Deprecation headers and stored as `local` | 400 `INVALID_INPUT`, and the message says `local` |
+| The consent reaches `private` and `dmz` (`POST /v1/consent`, `aimeat_consent_grant`) | `local`, which means the same: the recipient reads on this node | accepted with the Deprecation headers and stored as `local` | 400 `INVALID_INPUT`, and the message says `local`; the MCP tool refuses it by its input schema, which names the three words |
 | A knowledge package's `sharing.morsel_price` (`POST /v1/knowledge/import`, and a manifest written as memory under `packages/{id}/manifest`) | `sharing.toll_morsels` | accepted with the Deprecation headers; the import stored it as `toll_morsels` | 400 `MORSEL_PRICE_REMOVED` |
 | A capability's `cost.morsels` (`POST` and `PUT /v1/capabilities`) | `cost.toll_morsels` | the same | 400 `MORSEL_PRICE_REMOVED` |
 | An agent with `commerce:sell` and no buying permission that places a hold (a reservation of the buyer's money), or releases one for the buyer (`POST /v1/commerce/holds`, `POST /v1/commerce/holds/{id}/release`) | give the agent `commerce:buy` | allowed | 403 `SCOPE_DENIED`. The seller's own agent still releases a hold with `commerce:sell` |

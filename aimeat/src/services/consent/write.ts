@@ -30,6 +30,7 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-29 — A named share of a data package refuses an unknown reach too; its own `local` hid it.
  *   2026-12-28 — Node 5.0.0: the reaches `private` and `dmz` are refused; the message says `local`.
  *   2026-12-27 — accountConsentHolders starts its direct storage read first.
  *   2026-12-26 — revokeConsent answers 404 for a consent the caller has no relation to (known-to.ts).
@@ -423,6 +424,11 @@ export async function grantConsent(
                 : 'recipient must be "*", a GAII, a party (party:<owner>/<name>@<node>), or prefixed with "organism.", "ghii:", "domain:", or "node:"',
         };
     }
+    // The reach (Core 2027-01 AUTHZ-18): one of three, and the default `local`, so a consent made
+    // without a reach never makes a record replicable. Asked of what was sent, before a named share
+    // below puts its own `local` there, so a share refuses an unknown reach as every consent does.
+    const reachProblem = input.scope === undefined ? null : consentReachProblem(input.scope);
+    if (reachProblem) return { ok: false, status: 400, code: 'INVALID_INPUT', message: reachProblem };
     // A named share to an outside party (services/parties/shares.ts): the party, the package, the
     // version, the expiry and party:manage are checked here, before anything is written, and the share is
     // filed under the owner's GHII with the metadata the node writes and the reach `local`.
@@ -440,10 +446,6 @@ export async function grantConsent(
         fileUnder = share.fileUnder;
         input = { ...input, scope: share.scope, expires: share.expires, metadata: share.metadata };
     }
-    // The reach (Core 2027-01 AUTHZ-18): one of three, and the default `local`, so a consent made
-    // without a reach never makes a record replicable.
-    const reachProblem = input.scope === undefined ? null : consentReachProblem(input.scope);
-    if (reachProblem) return { ok: false, status: 400, code: 'INVALID_INPUT', message: reachProblem };
     const reach = input.scope === undefined ? DEFAULT_CONSENT_REACH : consentReachOf(input.scope);
 
     // What the recipient may do, from the explicit `role` and never from the purpose text, decided

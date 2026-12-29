@@ -36,6 +36,7 @@
  *   const out = await addKnowledgePackageEntry({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-29 — A manifest stored with sharing.morsel_price takes the new entry's line (node 5.0.0).
  *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode), so it stays
  *     when the contributor may not declare provenance (security review portion 38).
  *   2026-12-13 — The memory:write-as-owner refusal hands an agent the address where its person allows it
@@ -60,6 +61,7 @@ import { CAS_ATTEMPTS } from '../record-cas.js';
 import { ownerScopeView } from '../owner-scope/scope-read.js';
 import { hasWriteAsOwner } from '../record/write-target.js';
 import { serviceAsk } from '../permission-ask.js';
+import { manifestWithTollName } from '../morsel/toll-morsels-names.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
@@ -244,7 +246,7 @@ export async function addKnowledgePackageEntry(
     let current: MemoryRecord | null = manifest;
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
         if (!current) return refused(`NOT_FOUND: Package not found: ${input.packageId}`);
-        const manifestValue = structuredClone(current.value ?? {}) as KnowledgeManifestValue;
+        const manifestValue = manifestWithTollName(structuredClone(current.value ?? {}) as KnowledgeManifestValue);
         const manifestEntries: KnowledgeEntryRef[] = manifestValue.entries ?? [];
         const alreadyIndexed = manifestEntries.some(
             e => e.key === fullEntryKey || e.key === input.entryKey,

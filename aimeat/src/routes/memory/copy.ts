@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-29 — A stored package manifest with the old pacing name is copied (node 5.0.0).
  *   2026-12-27 — A copy never writes a package's record list for an agent (security review portion 73).
  *   2026-12-26 — A copy onto a company's public facts asks company:write (F-625e24d7b2).
  *   2026-12-27 — The quota of a copy is asked with the config: it can be the whole account's (consumer accounts phase 5).
@@ -273,7 +274,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // The value is a stored record's, so an address in it from before a limit is copied as it is.
     const odps = odpsWriteRefusal(key, sourceRecord.value, existing?.value, { restoring: true });
     if (odps) { res.status(odps.status).json(error(config.nodeId, odps.code, odps.message, odps.status, odps.details)); return; }
-    const legacyPacing = legacyPacingWriteRefusal(key, sourceRecord.value);
+    const legacyPacing = legacyPacingWriteRefusal(key, sourceRecord.value, { restoring: true });
     if (legacyPacing) { res.status(legacyPacing.status).json(error(config.nodeId, legacyPacing.code, legacyPacing.message)); return; }
     const badManifest = knowledgeManifestWriteRefusal(key, sourceRecord.value, sourceRecord.tags, existing?.value, existing?.tags);
     if (badManifest) { res.status(badManifest.status).json(error(config.nodeId, badManifest.code, badManifest.message, badManifest.status, badManifest.details)); return; }

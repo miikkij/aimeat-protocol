@@ -15,6 +15,8 @@
  * @usage
  *   const { manifest } = await setKnowledgeSharing({ storage, config }, found, packageId, { audience: 'public' });
  * @version-history
+ *   2026-12-29 — A manifest stored with sharing.morsel_price is written back under the new name on every
+ *     change, so its owner can close an entry (node 5.0.0).
  *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   v1.2.0 — 2026-12-14 — `bound` (KnowledgeWriteBinding): an approved publish request writes the
  *     manifest on the version it read and an entry's record on the version it checked; a write that
@@ -33,7 +35,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { recordPublicActivity } from '../activity/public-activity.js';
-import { presentKnowledgeManifest } from '../morsel/toll-morsels-names.js';
+import { manifestWithTollName } from '../morsel/toll-morsels-names.js';
 import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge-record/audience.js';
 import { logger } from '../../utils/logger.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
@@ -64,10 +66,11 @@ export interface KnowledgeSharingChange {
 }
 
 /** The manifest value of a record, as an object this module may change. */
+/** The stored manifest, with its pacing amount under the name a write takes (manifestWithTollName). */
 function manifestOf(record: MemoryRecord): KnowledgeManifest {
-  return typeof record.value === 'string'
-    ? JSON.parse(record.value as string)
-    : { ...(record.value as KnowledgeManifest) };
+  return manifestWithTollName(typeof record.value === 'string'
+    ? JSON.parse(record.value as string) as KnowledgeManifest
+    : { ...(record.value as KnowledgeManifest) });
 }
 
 /**
@@ -113,11 +116,7 @@ export async function setKnowledgeSharing(
   const { storage, config } = deps;
   const { audience, catalog_listed, allow_clone } = change;
   const manifest = manifestOf(row.record);
-  // A manifest stored before 4.0.0 carries sharing.morsel_price; the write-back stores it as
-  // sharing.toll_morsels, the name the response and every later read use.
-  manifest.sharing = manifest.sharing
-    ? presentKnowledgeManifest(manifest).sharing
-    : { catalog_listed: false, allow_clone: false, toll_morsels: 0 };
+  manifest.sharing = manifest.sharing ? { ...manifest.sharing } : { catalog_listed: false, allow_clone: false, toll_morsels: 0 };
 
   if (audience !== undefined) {
     manifest.sharing.catalog_listed = audience === 'public';

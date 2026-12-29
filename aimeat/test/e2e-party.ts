@@ -19,6 +19,7 @@
  *   Invariant 19: deleting a party ends its token at once; a name made again inherits no share.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=party
  * @version-history
+ *   2026-12-29 — A share refuses an unknown reach (node 5.0.0).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D2).
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
@@ -160,6 +161,16 @@ await test('D2.8 a party never passes the members or organism audience without a
         const od = await call(`/v1/odata/${A.name}/${pkg}`, { basic: `${A.name}/matti:${mattiKey}` });
         assert(od.status === 403, `${pkg} OData: ${show(od)}`);
     }
+});
+
+await test('A share with an unknown reach is 400 INVALID_INPUT that names local, also for the removed private and dmz, and stores nothing', async () => {
+    const consents = async () => JSON.stringify(((await call('/v1/consent', { token: A.token })).body.data.consents as Array<{ id: string }>).map(c => c.id).sort());
+    const before = await consents();
+    for (const scope of ['private', 'dmz', 'elsewhere']) {
+        const r = await share(A.token, A.name, 'matti', MEMBERS_PKG, { scope });
+        assert(r.status === 400 && codeOf(r) === 'INVALID_INPUT' && r.text.includes('local'), `scope ${scope}: ${show(r)}`);
+    }
+    assert(await consents() === before, 'a refused share was stored');
 });
 
 await test('L2 a party token is not a node session: five representative routes answer 401', async () => {
