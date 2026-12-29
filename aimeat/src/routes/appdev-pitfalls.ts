@@ -10,6 +10,8 @@
  * @structure appdevPitfallsRouter(config, storage) → Router
  * @usage app.use(appdevPitfallsRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-29 — POST /learned takes way_out and PATCH /learned/:category/:slug sets it (400 for a wrong
+ *     shape); GET /index takes enforced=1 and answers the held-back entries under enforced and covered.
  *   2026-12-26 — PATCH /learned/:category/:slug hands setPitfallFlags the caller's reader and view: it
  *     answers 403 SCOPE_DENIED when an agent changes who may read an entry it reads as absent, and 400
  *     when an entry about one app is to be shared, as the report does. POST /learned answers the same
@@ -55,7 +57,7 @@ import {
 import {
   queryLearnedPitfalls, setPitfallFlags, deletePitfallEntry, pitfallIndex,
 } from '../services/appdev/kb.js';
-import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
+import { reportLearnedPitfall, readWayOut } from '../services/appdev/kb-report.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { readerFor } from '../services/classification/reader.js';
 import { readsAsOwner, READ_AS_OWNER_SCOPE } from '../services/owner-scope/scope-read.js';
@@ -96,6 +98,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       model: str(req.query.model, 64),
       applies_to: str(req.query.applies_to, 20),
       areas: str(req.query.areas, 200)?.split(',').map(a => a.trim()).filter(Boolean).slice(0, 12),
+      enforced: req.query.enforced === '1' || req.query.enforced === 'true',
       limit: num(req.query.limit),
       offset: num(req.query.offset),
     }, ownerScopeViewOf(req));
@@ -180,6 +183,8 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       confirm_new: b.confirm_new === true,
       kind: b.kind === 'platform-defect' ? 'platform-defect' : undefined,
       retired_by: str(b.retired_by, 200),
+      // Checked by the service (kb-quality.ts readWayOut): a wrong shape is answered 400 with what each kind takes.
+      way_out: b.way_out,
     }, getSoftwareVersion(), {
       reader: readerFor({ storage, config }, req.auth),
       view: ownerScopeViewOf(req),
@@ -211,8 +216,14 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'retired_by is a string of at most 200 characters; severity is info, warn or critical'));
       return;
     }
-    if (share === undefined && status === undefined && verified === undefined && !retiredBy && !severityValue) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Provide share (boolean), status (active|outdated), retired_by, severity and/or verified (true)'));
+    // The way out, as the report takes it: the review round puts a wish id on a pending entry here.
+    const wayOut = readWayOut(req.body?.way_out);
+    if (!wayOut.ok) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', wayOut.message));
+      return;
+    }
+    if (share === undefined && status === undefined && verified === undefined && !retiredBy && !severityValue && !wayOut.value) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Provide share (boolean), status (active|outdated), retired_by, severity, way_out and/or verified (true)'));
       return;
     }
     // critical is a curator's word: a node operator raises a learned entry to it; anyone else's
@@ -222,7 +233,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       ? { value: severityValue, curator: severityValue === 'critical' && await caller.operator() ? caller.principal : null }
       : undefined;
     const r = await setPitfallFlags(storage, config, readerFor({ storage, config }, req.auth), ownerScopeViewOf(req),
-      req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity });
+      req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity, way_out: wayOut.value });
     if (!r.ok) {
       // The refusal is the service's: a permission the owner grants is asked for by its name.
       if (r.scopeNeeded === READ_AS_OWNER_SCOPE) denyScope403(req, res, [READ_AS_OWNER_SCOPE], r.message);

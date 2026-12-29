@@ -15,6 +15,9 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-29 — ADDITIVE: the group section says to leave an open object in each record for a later
+ *     field (the locked schema), to write a draft others should see at organism:<id>, and that the owner
+ *     decides approvals and a notification reaches only the caller's own owner.
  *   2026-12-26 - ADDITIVE: a purchase through AIMEAT.commerce that still runs is joined by a second press.
  *   2026-12-22 — ADDITIVE: the scope list names datapackage:read:<name>, one data package and nothing else.
  *   2026-12-22 — ADDITIVE: the data map's `reads`, and that an app uses another app's data through a data product.
@@ -206,6 +209,17 @@ import { buildDataMapStep } from './internal/data-map-step.js';
 import { publishWalkthrough } from './internal/app-publish-walkthrough.js';
 import { MAX_INDEX_ON } from '../place/meta-read.js';
 import { MAX_APPEND_BATCH } from '../workspace-rows/row-service.js';
+import type { PitfallCover } from '../../data/appdev-pitfall-types.js';
+
+/** The learned pitfalls the group section says (services/appdev/internal/pitfall-covers.ts). */
+export const GROUP_SECTION_COVERS: PitfallCover = {
+  at: 'build-app-atelier/group',
+  pitfalls: [
+    'auth/app-token-cannot-decide-approvals-or-notify-others',
+    'group-apps/workspace-draft-visibility-organism',
+    'data/app-cannot-change-locked-workspace-schema',
+  ],
+};
 
 export interface BuildAppPromptOptions {
   /** Conversation/UI language for the generated app. Only 'en' and 'fi' are localized. */
@@ -363,6 +377,12 @@ function composeAppPrompt(
   body += '**Assume from day one that a person belongs to more than one.** The moment a second group exists, everything you left in owner memory leaks between them. Ship the switcher with the app rather than after it, keep exactly ONE owner-level key — the pointer saying which group they are in — and put the group\'s NAME somewhere permanently visible. Somebody who has just switched must never have to guess whose data is on the screen; that is worse than not being able to switch at all.\n';
   body += '\n';
   body += '**Declare a space in the workspace before you write into it.** Adding an objectType to your manifest does nothing for the workspaces that already exist: a workspace keeps the spaces it was created with. The node refuses a write or a publish into a space the workspace\'s manifest does not declare, with 422 `UNDECLARED_SPACE`, and stores nothing; `AIMEAT.organism.writeDraft`, `publish` and `publishRecords` throw it as an error whose `code` is `UNDECLARED_SPACE` and whose `details` name the namespace, the spaces the workspace does declare and how to declare one. A retry cannot succeed until the space is declared. The repair adds what is missing and is a no-op once done: `PUT /v1/organisms/:id/workspace` with `add_object_types` + `schemas`, or `aimeat_workspace_update` with `add_spaces` over MCP. Today that route takes an agent or owner session and refuses a published app\'s own sign-in grant with 403 `ACCESS_DENIED`, so the repair runs from the owner\'s agent or the owner\'s own session, not from inside the app. What the app does on load is read the workspace (`AIMEAT.organism.read`), compare its declared spaces with the ones the app ships, and name the missing ones where somebody who can run the repair will see them. Whoever runs it reads the answer\'s error code: only `NOT_CREATOR` (403, a member who is neither the creator nor an admin) is the expected refusal that may pass quietly. Anything else (a 400 for a schema the node rejects, a 404, a 5xx, a network error) means the workspace is still a version behind, so show it to someone who can act on it, and never let it share a catch with that one refusal.\n';
+  body += '\n';
+  // ADDITIVE (2026-12-29): three traps of group apps that learned pitfalls carried, said where the
+  // build reads them (services/appdev/internal/pitfall-covers.ts names them as covered by this section).
+  body += '**Leave room in each record for the fields of a later version.** A space\'s JSON Schema is locked when the workspace is made, and an app cannot change it later (the same route refuses its grant), so a new version that adds a field is refused in every workspace made before it. Give each record one open object (for example `x`, with no fixed properties) from the first schema, and put a later field there.\n';
+  body += '**A draft other members should see is written at `organism:<id>`.** Members read each other\'s drafts in the workspace, but the activity feed shows a change only to those its visibility lets read it: a draft written private never appears in anybody else\'s feed. Members also need a workspace grant before they see anything.\n';
+  body += '**The owner decides the organism\'s approvals, and a notification reaches only your own owner.** An app\'s sign-in lists the pending approvals but cannot approve or reject one (the owner does that, signed in), and `POST /v1/notifications` tells the caller\'s own owner only. So show the queue and say where the owner decides, and reach another member with a message (`POST /v1/messages`), never with an approve button or a bell of theirs.\n';
   body += '\n';
   body += '**If you move data between homes, move it ONCE, and only when the copy was actually written.** Stamp the old record when the new one is written; without the stamp the migration copies the first group\'s data into every group the person visits, which is the leak you were fixing. And never stamp before checking the write succeeded — that turns a failed migration into permanent data loss. Copy rather than delete, so somebody moving between an updated and a not-yet-updated surface keeps working.\n';
   body += '\n';

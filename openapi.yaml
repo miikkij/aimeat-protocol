@@ -6827,6 +6827,19 @@ components:
         url: { type: string, example: /v1/appdev/pitfalls/hardcoded-theme-colors }
       required: [pitfall, severity, message, url]
 
+    AppdevPitfallWayOut:
+      type: object
+      description: >-
+        What will take a learned appdev pitfall off the list. fix or kit: ref is the wish id (wish-...),
+        left out while the wish is not written, and the entry is then stored with pending true; check:
+        ref is the finding id the check carries (a curated id or category/slug); skill: ref is the skill
+        and its section (node:aimeat-extension-builder#7); keep: ref is one sentence on why no check,
+        skill or fix can prevent the trap. A wrong shape is answered 400 INVALID_INPUT.
+      properties:
+        kind: { type: string, enum: [fix, kit, check, skill, keep] }
+        ref: { type: string, maxLength: 300 }
+      required: [kind]
+
     ServedMarkRemoval:
       type: object
       description: >-
@@ -26460,6 +26473,13 @@ paths:
           in: query
           description: Comma-separated areas the draft uses; keeps the entries whose areas or category name one of them.
           schema: { type: string, maxLength: 200 }
+        - name: enforced
+          in: query
+          description: >-
+            1 or true also lists, in data.pitfalls, the entries a publish check enforces and the learned
+            entries a skill, a build section or a shipped check already says. Without it they are named
+            apart (data.enforced, data.covered). An entry named by its id or key in category or q stays.
+          schema: { type: string, enum: ['1', 'true', '0', 'false'] }
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
@@ -26470,9 +26490,12 @@ paths:
         '200':
           description: >-
             data.pitfalls, data.total, data.offset, data.limit, data.facets and data.hint. A learned row
-            has needs_recheck when it trails this node by more than two minor versions, and
-            retired_by when it was retired; a curated row has enforced_by when a publish check
-            enforces it.
+            has needs_recheck when it trails this node by more than two minor versions, retired_by when
+            it was retired, and way_out when its report named one; a curated row has enforced_by when a
+            publish check enforces it, and retired_by when it was retired. Without enforced, data.held_back
+            counts the entries left out of data.pitfalls, data.enforced lists those a check enforces
+            ({ ref, title, enforced_by, open }), data.covered those a served text says
+            ({ ref, title, covered_by, open }), and data.held_back_note says how to list them.
         '400':
           description: INVALID_INPUT — an unknown scope or status.
         '401':
@@ -26567,7 +26590,12 @@ paths:
         operators_told false, and data.platform_defect.how says why. When the caller holds an entry it
         can read under the key, the report updates that one. An entry its owner or another of their
         agents keeps private takes the report's words from an agent without memory:read-as-owner and
-        stays private.
+        stays private. way_out says what will retire the entry; an active entry reported without one,
+        and without one stored, is stored with way_out { pending: true } (a platform defect's as a
+        pending fix) and data.warnings asks for it; it is never refused for the lack of one. An entry
+        that would become public is also checked for an account address of this node and an app of
+        this node named in plain words, and the similarity check reads the resolution and evidence of
+        learned entries.
       tags: [Discovery]
       security:
         - BearerAuth: []
@@ -26597,12 +26625,14 @@ paths:
                 confirm_new: { type: boolean, description: The reporter read the close matches and this is a different entry }
                 kind: { type: string, enum: [pitfall, platform-defect] }
                 retired_by: { type: string, maxLength: 200, description: 'With status outdated: a commit hash, a lint rule id, or an SDK or library version' }
+                way_out:
+                  $ref: '#/components/schemas/AppdevPitfallWayOut'
       responses:
         '200':
           description: >-
             An existing entry was replaced (data.key, category, slug, version, visibility, shared,
             verified_at, verified_version, severity, requested_severity, warnings, notes, supersedes,
-            reactivated, platform_defect)
+            reactivated, platform_defect, way_out)
         '201':
           description: A new entry was written (same shape)
         '400':
@@ -26646,6 +26676,8 @@ paths:
                 verified: { type: boolean, enum: [true], description: Record a re-check against this node now }
                 retired_by: { type: string, maxLength: 200, description: 'With status outdated: what retired the entry' }
                 severity: { type: string, enum: [info, warn, critical], description: 'critical is set by a node operator; from anyone else it is kept as requested_severity' }
+                way_out:
+                  $ref: '#/components/schemas/AppdevPitfallWayOut'
       responses:
         '200':
           description: The updated entry (data.pitfall)

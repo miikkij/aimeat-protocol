@@ -10,10 +10,16 @@
  *   same-owner agent GAII, deduped by key GHII-first.
  * @structure listOwnerScopeMemory · listOwnerScopeShown · findOwnEntry · findEntryToChange · ownPitfallRecords ·
  *   sharedPitfallRecords · listLearnedPitfalls · queryLearnedPitfalls · pitfallIndex · filterPitfalls ·
- *   pitfallFacets · setPitfallFlags · deletePitfallEntry · upsertPitfallManifest · pitfallEntryKey ·
- *   PITFALL_* constants
+ *   learnedRef · heldBackAnswer · pitfallFacets · setPitfallFlags · nodeNamesFor · deletePitfallEntry ·
+ *   upsertPitfallManifest · pitfallEntryKey · PITFALL_* constants
  * @usage import { listLearnedPitfalls, setPitfallFlags } from './kb.js';
  * @version-history
+ *   2026-12-29 -- filterPitfalls leaves out what a check enforces or a served text says
+ *     (internal/pitfall-covers.ts) and names it under held_back; `enforced: true`, or an entry named by
+ *     its id or key, lists it. pitfallIndex answers them as `enforced` and `covered`, as the overview
+ *     does since 2026-11-21 (G0); the owner's page (queryLearnedPitfalls) lists everything by default.
+ *     A learned entry carries its `way_out`, which the flags can set; a curated row its retired_by. The
+ *     share flag reads this node's names for the one-app check (nodeNamesFor).
  *   2026-12-26 -- setPitfallFlags takes the caller's reader and view and answers a result: who may read
  *     an entry the caller reads as absent is the owner's to change (hiddenRecordRelabel), the answer
  *     about such an entry holds none of its words, and an entry about one app is not shared. The flags
@@ -92,7 +98,9 @@ import { ownerScopeView, hiddenRecordRelabel, visibleToSameOwnerReader, READ_AS_
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { withoutWithheldRecords } from '../known/withheld.js';
 import { getSoftwareVersion } from '../../utils/version.js';
-import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP } from './internal/kb-quality.js';
+import { logger } from '../../utils/logger.js';
+import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP, type PitfallWayOut, type NodeNames } from './internal/kb-quality.js';
+import { heldBack, type HeldBack } from './internal/pitfall-covers.js';
 
 /** Who reads an owner-scope listing, for ownerScopeView: the principal and whether it reads as the owner. */
 export interface OwnerScopeViewer {
@@ -144,6 +152,8 @@ export interface LearnedPitfallValue {
     reactivated?: { at: string; version: string; retired_by?: string };
     /** The curated id or another owner's entry this one replaces (an own entry is updated in place). */
     supersedes?: string;
+    /** What will retire the entry (kb-quality.ts WAY_OUT_KINDS); `pending` while it is not known or its wish is not written. */
+    way_out?: PitfallWayOut;
 }
 
 /** The stamp a report or an explicit re-check writes: now, on this node's software version. */
@@ -324,6 +334,7 @@ function toEntry(rec: MemoryRecord, source: 'own' | 'shared'): LearnedPitfallEnt
         ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
         ...(v?.requested_severity ? { requested_severity: v.requested_severity } : {}),
         ...(v?.tags?.length ? { tags: v.tags } : {}),
+        ...(v?.way_out ? { way_out: v.way_out } : {}),
         ...(source === 'own' && v && aboutOneApp(v) ? { names_app: true as const } : {}),
         ...(warning ? { classificationWarning: warning } : {}),
     };
@@ -403,7 +414,16 @@ export interface PitfallLike {
     app_ref?: string;
     verified_at?: string | null;
     verified_version?: string | null;
+    /** A curated entry's publish check (data/appdev-pitfalls.ts enforcedBy). */
+    enforced_by?: string;
+    /** A learned entry's way out. */
+    way_out?: PitfallWayOut;
+    /** The call that opens the entry, on an index row. */
+    open?: string;
 }
+
+/** One entry a list leaves out, named with the check or the text that says it instead. */
+export type HeldBackRow = { ref: string; title: string; open?: string } & HeldBack;
 
 export interface PitfallListQuery {
     /** Default 'active': outdated entries are kept but hidden. */
@@ -430,8 +450,22 @@ export interface PitfallListQuery {
      * an entry is about the platform far more often than about the model that happened to hit it.
      */
     preferModel?: string;
+    /**
+     * true lists every entry. Without it an entry a publish check enforces, or a learned entry a
+     * served skill or check covers (internal/pitfall-covers.ts), leaves the page and is named under
+     * `held_back` instead; an entry named exactly by `category` (a curated id) or by `q` (its id or its
+     * slug) stays.
+     */
+    enforced?: boolean;
     limit?: number;
     offset?: number;
+}
+
+/** The `category/slug` of a learned entry, read from its key; null for a curated one. */
+export function learnedRef(e: PitfallLike): string | null {
+    if (e.source === 'curated') return null;
+    if (e.key?.startsWith(PITFALL_PREFIX)) return e.key.slice(PITFALL_PREFIX.length);
+    return e.category && e.slug ? `${e.category}/${e.slug}` : null;
 }
 
 export interface PitfallFacets {
@@ -464,6 +498,7 @@ export function pitfallFacets(entries: PitfallLike[]): PitfallFacets {
 
 export function filterPitfalls<T extends PitfallLike>(entries: T[], query: PitfallListQuery): {
     pitfalls: T[]; total: number; offset: number; limit: number; facets: PitfallFacets; filtered_facets: PitfallFacets;
+    held_back: HeldBackRow[];
 } {
     const wantStatus = query.status ?? 'active';
     const model = query.model?.trim().toLowerCase();
@@ -486,6 +521,21 @@ export function filterPitfalls<T extends PitfallLike>(entries: T[], query: Pitfa
         out = out.filter(e => [e.title, e.symptom, e.resolution, e.fix, e.app_ref, e.model, e.category, e.slug, e.id]
             .some(v => typeof v === 'string' && v.toLowerCase().includes(q)));
     }
+    // What a check enforces or a served text says leaves the page, named under held_back, unless the
+    // caller asked for everything or named the entry itself (internal/pitfall-covers.ts).
+    const held_back: HeldBackRow[] = [];
+    if (query.enforced !== true) {
+        const named = new Set([query.category?.trim(), q].filter((v): v is string => !!v));
+        const kept: T[] = [];
+        for (const e of out) {
+            const ref = learnedRef(e);
+            const isNamed = [e.id, e.key, ref, e.slug].some(v => typeof v === 'string' && (named.has(v) || named.has(v.toLowerCase())));
+            const why = isNamed ? null : heldBack({ source: e.source, enforced_by: e.enforced_by, ref, way_out: e.way_out });
+            if (why) held_back.push({ ref: e.id ?? ref ?? String(e.key), title: String(e.title ?? e.id ?? e.key), ...(e.open ? { open: e.open } : {}), ...why });
+            else kept.push(e);
+        }
+        out = kept;
+    }
     const byUpdated = (a: PitfallLike, b: PitfallLike) => String(b.updated ?? '').localeCompare(String(a.updated ?? ''));
     const preferred = query.preferModel?.trim().toLowerCase();
     const byPreferred = (a: PitfallLike, b: PitfallLike) => preferred
@@ -504,6 +554,27 @@ export function filterPitfalls<T extends PitfallLike>(entries: T[], query: Pitfa
         limit,
         facets: pitfallFacets(entries),
         filtered_facets: pitfallFacets(out),
+        held_back,
+    };
+}
+
+/** How many held-back rows an answer names, each kind; the count says how many there are. */
+const HELD_BACK_CAP = 100;
+
+/**
+ * The held-back rows of a list as an answer names them: `enforced` (a check names them when it fires)
+ * and `covered` (a served text says them), each capped, with the note that says how to see them all.
+ */
+export function heldBackAnswer(rows: HeldBackRow[]): Record<string, unknown> {
+    if (rows.length === 0) return {};
+    const enforced = rows.filter(r => 'enforced_by' in r);
+    const covered = rows.filter(r => 'covered_by' in r);
+    return {
+        held_back: rows.length,
+        ...(enforced.length ? { enforced: enforced.slice(0, HELD_BACK_CAP) } : {}),
+        ...(covered.length ? { covered: covered.slice(0, HELD_BACK_CAP) } : {}),
+        held_back_note: 'Entries a check enforces (enforced, named by the publish answer when it fires) and entries a skill or a build section already says (covered, read there) are left out of pitfalls. '
+            + 'Each still opens by its key; pass enforced: true to list them all.',
     };
 }
 
@@ -523,7 +594,8 @@ export async function queryLearnedPitfalls(
     const own = await listLearnedPitfalls(storage, config, reader, { view });
     const shared = await listSharedByOthers(storage, config, reader);
     const scope = query.includeShared ? [...own, ...shared] : own;
-    return { ...filterPitfalls(scope, query), community: shared.length };
+    // The owner's page manages every entry it holds, so it lists the covered ones too unless asked not to.
+    return { ...filterPitfalls(scope, { ...query, enforced: query.enforced ?? true }), community: shared.length };
 }
 
 /** One row of the merged index: no bodies, enough to choose which entry to open. */
@@ -546,6 +618,7 @@ function asIndexEntry(source: 'learned' | 'learned-shared', rec: MemoryRecord): 
         // Too far behind the node's version to trust without a look (kb-quality.ts STALE_MINOR_WINDOW).
         ...(needsRecheck({ verified_version: v?.verified_version, created: v?.created ?? rec.createdAt }, getSoftwareVersion()) ? { needs_recheck: true } : {}),
         ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
+        ...(v?.way_out ? { way_out: v.way_out } : {}),
         shared: rec.visibility === 'public',
         // Another owner's entry is read by naming its holder (aimeat_memory_read_public {gaii, key}).
         ...(source === 'learned-shared' ? { owner: rec.ownerGaii } : {}),
@@ -568,6 +641,8 @@ export interface PitfallIndexQuery {
     applies_to?: string;
     /** The areas the draft uses; see PitfallListQuery.areas. */
     areas?: string[];
+    /** true lists the entries a check enforces or a served text covers too; see PitfallListQuery.enforced. */
+    enforced?: boolean;
     limit?: number;
     offset?: number;
 }
@@ -597,6 +672,7 @@ export async function pitfallIndex(
                 status: p.status ?? 'active', updated: p.updatedAt, shared: true,
                 verified_at: p.verifiedAt ?? null, verified_version: p.verifiedVersion ?? null,
                 ...(p.enforcedBy ? { enforced_by: p.enforcedBy } : {}),
+                ...(p.retiredBy ? { retired_by: p.retiredBy } : {}),
                 detail_url: `/v1/appdev/pitfalls/${p.id}`,
                 open: `GET ${config.baseUrl.replace(/\/+$/, '')}/v1/appdev/pitfalls/${p.id}`,
             } as PitfallLike);
@@ -607,6 +683,7 @@ export async function pitfallIndex(
     const page = filterPitfalls(entries, {
         status: wantStatus, category: query.category, model: query.model?.trim().toLowerCase(),
         applies_to: query.applies_to, areas: query.areas, sort: 'severity', limit: query.limit, offset: query.offset,
+        enforced: query.enforced,
     });
     return {
         pitfalls: page.pitfalls,
@@ -614,6 +691,8 @@ export async function pitfallIndex(
         offset: page.offset,
         limit: page.limit,
         facets: page.filtered_facets,
+        // G0 (2026-12-29): what a check enforces or a served text says is named apart, as the overview does.
+        ...heldBackAnswer(page.held_back),
         hint: 'Each row\'s `open` is the exact call that opens it in full.',
     };
 }
@@ -627,6 +706,8 @@ export interface PitfallFlags {
     retired_by?: string;
     /** A new severity; `curator` is the operator principal, the only one that may set critical. */
     severity?: { value: 'info' | 'warn' | 'critical'; curator: string | null };
+    /** A new way out, read by kb-quality.ts readWayOut: the review round puts a wish id on a pending entry this way. */
+    way_out?: PitfallWayOut;
 }
 
 /** `entry` as the caller may see it; `scopeNeeded` is the permission a refusal asks for. */
@@ -659,7 +740,30 @@ function withFlags(stored: LearnedPitfallValue, flags: PitfallFlags, now: string
         }
     }
     if (flags.verified) Object.assign(value, verificationStamp(flags.verified.version));
+    if (flags.way_out) value.way_out = flags.way_out;
     return value;
+}
+
+/** How many apps nodeNamesFor reads: every app of a node the size of the largest one today, with room. */
+const NODE_NAMES_APP_LIMIT = 5000;
+
+/**
+ * This node's id and the names of the apps published on it, for aboutOneApp's plain-word check
+ * (internal/kb-quality.ts namesThisNode). Read when an entry would become public: a report with share
+ * true, or the share flag. A failure to list reads as no apps, so the check falls back to file names.
+ */
+export async function nodeNamesFor(storage: Storage, config: AimeatConfig): Promise<NodeNames> {
+    try {
+        const { apps } = await storage.listApps({ adminView: true, includeOwnerOnly: true, limit: NODE_NAMES_APP_LIMIT });
+        return {
+            nodeId: config.nodeId,
+            appFiles: apps.map(a => a.filename.replace(/\.html$/i, '').toLowerCase()),
+            appNames: apps.map(a => a.manifest?.name).filter((n): n is string => typeof n === 'string' && n.trim() !== ''),
+        };
+    } catch (err) {
+        logger.warn('[appdev] the app names for the one-app check could not be read; file names are checked alone', { error: String(err) });
+        return { nodeId: config.nodeId, appFiles: [], appNames: [] };
+    }
 }
 
 /**
@@ -679,6 +783,8 @@ export async function setPitfallFlags(
     const absent = { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such learned pitfall in your scope' } as const;
     const found = await findEntryToChange(storage, config, reader.identity, key, view);
     if (!found) return absent;
+    // Sharing reads this node's own names too: an account address or an app named in plain words.
+    const names = flags.share === true ? await nodeNamesFor(storage, config) : undefined;
     const refused: { by?: PitfallFlagsResult } = {};
     const written = await updateMemoryRecord(storage, found.ownerGaii, key, (rec) => {
         delete refused.by;
@@ -687,7 +793,7 @@ export async function setPitfallFlags(
         const visibility = flags.share === undefined ? rec.visibility : flags.share ? 'public' : 'owner';
         const hidden = hiddenRecordRelabel(rec, view.principal, view.readsAll, visibility);
         if (hidden) refused.by = { ok: false, status: 403, code: 'SCOPE_DENIED', message: hidden, scopeNeeded: READ_AS_OWNER_SCOPE };
-        else if (visibility === 'public' && rec.visibility !== 'public' && aboutOneApp(stored)) {
+        else if (visibility === 'public' && rec.visibility !== 'public' && aboutOneApp(stored, names)) {
             refused.by = { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
         }
         return refused.by ? UNCHANGED : { value: withFlags(stored, flags, new Date().toISOString()), visibility };

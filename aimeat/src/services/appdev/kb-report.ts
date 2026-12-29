@@ -18,10 +18,17 @@
  *     answer points to App Development Notes; a shared entry names no app;
  *   - status outdated takes `retired_by`; a report that brings a retired entry back says so;
  *   - `evidence` and `seen_version` are asked for (a warning, not a refusal: older clients omit them);
- *   - kind `platform-defect` hands back a ready wish text and tells the node's operator once.
+ *   - kind `platform-defect` hands back a ready wish text and tells the node's operator once;
+ *   - `way_out` says what will retire the entry; without one an active entry is stored pending and the
+ *     answer asks for it (the developer's ruling of 2026-12-29: never refused for the lack of one).
  * @structure PitfallReportInput · PitfallReportResult · reportLearnedPitfall()
  * @usage import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
  * @version-history
+ *   v1.3.0 — 2026-12-29 — `way_out { kind, ref }` (fix, kit, check, skill, keep): a wrong shape is refused
+ *     400, a missing one is stored as pending with a warning, a fix or a kit without its wish id is
+ *     pending, and an entry keeps the way out it had. The similarity check reads the resolution and
+ *     the evidence of learned entries, and an entry that would be public is read for this node's own
+ *     names (an account address, an app named in plain words).
  *   v1.2.0 — 2026-12-26 — One account's platform defects send the operator at most 10 messages in 24
  *     hours, each with the long texts cut and the entry named; past that the report is stored, answers
  *     operators_told false and says why. A report's own words are split once for the similarity check
@@ -49,13 +56,16 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {
     PITFALL_PREFIX, PITFALL_SLUG_RE, slugifyKb, pitfallEntryKey, findEntryToChange,
-    ownPitfallRecords, sharedPitfallRecords, upsertPitfallManifest, verificationStamp,
+    ownPitfallRecords, sharedPitfallRecords, upsertPitfallManifest, verificationStamp, nodeNamesFor,
     type LearnedPitfallValue, type OwnerScopeViewer,
 } from './kb.js';
 import {
     PITFALL_CATEGORIES, isPitfallCategory, nearestPitfallCategory, similarityTo, SIMILARITY_THRESHOLD, aboutOneApp,
-    APP_NOTES_POINTER, SHARED_NAMES_NO_APP, platformDefectWish,
+    APP_NOTES_POINTER, SHARED_NAMES_NO_APP, platformDefectWish, readWayOut, WAY_OUT_ASK, type PitfallWayOut,
 } from './internal/kb-quality.js';
+
+/** The way-out check, for the PATCH route, which sets the same field the report does. */
+export { readWayOut };
 
 export interface PitfallReportInput {
     model: string;
@@ -83,6 +93,8 @@ export interface PitfallReportInput {
     kind?: 'pitfall' | 'platform-defect';
     /** With status outdated: what retired it (a commit hash, a lint rule id, an SDK/library version). */
     retired_by?: string;
+    /** What will retire the entry, as the caller sent it (checked by kb-quality.ts readWayOut). */
+    way_out?: unknown;
 }
 
 /** One entry close to a report: what the refusal lists, so the reporter can choose. */
@@ -108,21 +120,28 @@ export type PitfallReportResult =
         supersedes?: string;
         reactivated?: boolean;
         platform_defect?: { wish_text: string; how: string; operators_told: boolean };
+        /** The way out stored on the entry; `pending` while it is not known or its wish is not written. */
+        way_out?: PitfallWayOut;
     }
     /** `scopeNeeded` is the permission a refusal asks for. */
     | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; scopeNeeded?: typeof READ_AS_OWNER_SCOPE };
 
+/** The texts of an entry the similarity check reads; a curated entry carries its title and symptom only. */
+type Comparable = { symptom?: string; resolution?: string; evidence?: string };
+
 /** Every entry the reporter can read, as candidates for the similarity check and for `supersedes`. */
 async function candidates(
     storage: Storage, config: AimeatConfig, reader: ContentReader, view: OwnerScopeViewer,
-): Promise<Array<PitfallMatch & { symptom?: string }>> {
-    const out: Array<PitfallMatch & { symptom?: string }> = [];
+): Promise<Array<PitfallMatch & Comparable>> {
+    const out: Array<PitfallMatch & Comparable> = [];
     // Read as this reporter may: the owner-scope view and the classification check, as every listing
     // that hands entries to a caller does, because the refusal lists what it found.
+    // A learned entry is compared on its resolution and evidence too (kb-quality.ts similarityTo).
     for (const r of await ownPitfallRecords(storage, config, reader, view)) {
         const v = r.value as Partial<LearnedPitfallValue> | null;
         out.push({
-            ref: r.key, source: 'own', title: v?.title ?? r.key, symptom: v?.symptom, score: 0, status: v?.status ?? 'active',
+            ref: r.key, source: 'own', title: v?.title ?? r.key, symptom: v?.symptom, resolution: v?.resolution, evidence: v?.evidence,
+            score: 0, status: v?.status ?? 'active',
             ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
             open: `aimeat_memory_read ${JSON.stringify({ key: r.key, owner_scope: true })}`,
         });
@@ -130,7 +149,8 @@ async function candidates(
     for (const r of await sharedPitfallRecords(storage, config, reader)) {
         const v = r.value as Partial<LearnedPitfallValue> | null;
         out.push({
-            ref: r.key, source: 'shared', title: v?.title ?? r.key, symptom: v?.symptom, score: 0, status: v?.status ?? 'active',
+            ref: r.key, source: 'shared', title: v?.title ?? r.key, symptom: v?.symptom, resolution: v?.resolution, evidence: v?.evidence,
+            score: 0, status: v?.status ?? 'active',
             ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
             open: `aimeat_memory_read_public ${JSON.stringify({ gaii: r.ownerGaii, key: r.key })}`,
         });
@@ -229,7 +249,14 @@ export async function reportLearnedPitfall(
     const warnings: string[] = [];
     const notes: string[] = [];
 
-    const oneApp = aboutOneApp(input);
+    // A way out of the wrong shape is refused before anything is read; a missing one is stored pending below.
+    const wayOutIn = readWayOut(input.way_out);
+    if (!wayOutIn.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: wayOutIn.message };
+
+    // An entry that would be public is also read for this node's own names: an account address, or
+    // an app of this node named in plain words (kb-quality.ts namesThisNode).
+    const wouldBePublic = input.share === true || (input.share === undefined && existing?.visibility === 'public');
+    const oneApp = aboutOneApp(input, wouldBePublic ? await nodeNamesFor(storage, config) : undefined);
     if (oneApp && input.share === true) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
     }
@@ -280,7 +307,7 @@ export async function reportLearnedPitfall(
     // own {category, slug} is not: the reporter named the entry.
     if (!existing && !input.confirm_new && !input.supersedes?.trim()) {
         pool ??= await candidates(storage, config, opts.reader, view);
-        const scoreOf = similarityTo({ title: input.title, symptom: input.symptom });
+        const scoreOf = similarityTo({ title: input.title, symptom: input.symptom, resolution: input.resolution, evidence: input.evidence });
         const matches: PitfallMatch[] = pool
             .map(c => ({ ...c, score: scoreOf(c) }))
             .filter(c => c.score >= SIMILARITY_THRESHOLD)
@@ -326,6 +353,17 @@ export async function reportLearnedPitfall(
         warnings.push('An outdated entry says what retired it: pass retired_by (a commit hash, a lint rule id, or an SDK or library version).');
     }
 
+    // The way out: what the caller sent, else what the entry had, else pending (a platform defect's is a
+    // fix). An active entry with none is stored and the answer asks for it, as the developer ruled on
+    // 2026-12-29: a report is never refused for the lack of one. A retired entry needs none.
+    const wayOut: PitfallWayOut | undefined = wayOutIn.value
+        ?? prior?.way_out
+        ?? (status === 'active' ? { ...(input.kind === 'platform-defect' ? { kind: 'fix' as const } : {}), pending: true as const } : undefined);
+    if (status === 'active' && !wayOutIn.value && !prior?.way_out) warnings.push(WAY_OUT_ASK);
+    else if (wayOutIn.value?.pending) {
+        warnings.push(`The way out is a ${wayOutIn.value.kind} with no wish yet, so it is stored pending. When the wish is written, put its id on the entry: report again with way_out { kind: "${wayOutIn.value.kind}", ref: "<wish id>" }, or PATCH /v1/appdev/pitfalls/learned/{category}/{slug} { "way_out": ... }.`);
+    }
+
     let severity: LearnedPitfallValue['severity'] = input.severity ?? 'warn';
     let requestedSeverity: 'critical' | undefined;
     let raisedBy: string | undefined;
@@ -362,6 +400,7 @@ export async function reportLearnedPitfall(
         ...(retiredBy ? { retired_by: retiredBy } : {}),
         ...(reactivated ? { reactivated } : {}),
         ...(supersededRef ? { supersedes: supersededRef } : {}),
+        ...(wayOut ? { way_out: wayOut } : {}),
         reported_by: who.principal,
         created: prior?.created ?? now.toISOString(),
         updated: now.toISOString(),
@@ -419,5 +458,6 @@ export async function reportLearnedPitfall(
         ...(supersededRef ? { supersedes: supersededRef } : {}),
         ...(reactivated ? { reactivated: true } : {}),
         ...(platformDefect ? { platform_defect: platformDefect } : {}),
+        ...(wayOut ? { way_out: wayOut } : {}),
     };
 }

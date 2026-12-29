@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-29 -- The fork line adds interactive-widget=resizes-content to the forked genre's viewport.
+ *     coversPitfalls names the learned pitfalls the research step and the fork line say. Additive.
  *   2026-12-27 -- Step 3 names the introduction, the one Help button, the group-card navigation, and the bar's mark and motto (kit 0.85.0). Additive.
  *   2026-12-26 -- Step 3 names the grid for many rows (sheetGrid, kit 0.84.0). Additive, in the same line.
  *   2026-12-25 -- The research step asks part_matches for each thing the app does (sections parts). Additive.
@@ -252,6 +254,11 @@ export const APP_BUILDER_ATELIER_SKILL_ENTRY: BuiltinSkill =
 {
     name: 'aimeat-app-builder-atelier',
     visibility: 'public',
+    // The learned appdev pitfalls the skill says (services/appdev/internal/pitfall-covers.ts).
+    coversPitfalls: [
+      { at: 'node:aimeat-app-builder-atelier#research-first', pitfalls: ['app/skip-research-first-yields-half-baked-app'] },
+      { at: 'node:aimeat-app-builder-atelier#fork-by-copying', pitfalls: ['publish/test-unpublished-page-on-real-app-origin'] },
+    ],
     skillMd: `---
 name: aimeat-app-builder-atelier
 description: Build and publish apps on the ATELIER track — the component-kit way (AIMEAT.atelier, look presets, generated imagery, structural mobile and accessibility guarantees). Use for a game, a page that keeps nothing, and every app already made with it. A NEW app that keeps records is built with node:aimeat-app-builder-atelier-2. An app built on the retired Classic track is moved with the specification's section from-classic.
@@ -274,7 +281,7 @@ motion — is in the kit and is served to your app by the node.
 \`\`\`
 GET /v1/prompts/build-app-atelier   ← the Atelier spec (re-fetch every time, it changes)
 GET /v1/designbook?kind=genre       ← the genres: complete pages in a committed register. A build STARTS here
-GET /v1/app-templates/genre-<id>    ← the genre to fork (swap the words, sources and images; keep the motion rules); FORK BY COPYING: with files of your own save ...?format=raw as the app's file and EDIT it in place; without files aimeat_app_draft_seed { filename, template: "genre-<id>" } then aimeat_app_draft_replace. Writing the genre out again costs minutes and loses details
+GET /v1/app-templates/genre-<id>    ← the genre to fork (swap the words, sources and images; keep the motion rules); FORK BY COPYING: with files of your own save ...?format=raw as the app's file and EDIT it in place; without files aimeat_app_draft_seed { filename, template: "genre-<id>" } then aimeat_app_draft_replace. Writing the genre out again costs minutes and loses details. Add interactive-widget=resizes-content to the forked genre's viewport meta, so a phone's keyboard shrinks the page instead of covering a field pinned to the bottom
 GET /v1/app-templates/genre-living  ← when the numbers depend on each other: the document is a record, not code
 GET /v1/app-templates/shell-atelier ← the frame the genres are built on (read it for the structure; never publish it bare)
 GET /v1/app-templates/shell-phaser-game ← a GAME starts here instead: the play field IS the page (frame 'stage'), HUD, menus and controls drawn over it, no page parts beside the canvas

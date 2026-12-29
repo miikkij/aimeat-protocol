@@ -5,6 +5,8 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — aimeat_appdev_pitfall_report takes way_out { kind, ref }; aimeat_appdev_pitfall_list takes
+ *     enforced and says what it names apart under enforced and covered.
  *   2026-12-28 — aimeat_flag_report says by which name an extension or a cortex is reported (security review portion 85, H-2).
  *   2026-12-27 — aimeat_consent_list and aimeat_access_list name `holder`, who gave each consent (security
  *     review portion 73, 73-5).
@@ -587,7 +589,8 @@ export const capabilitiesGroupsSkillsTools = [
         description: 'Record a pitfall learned while building an app ON AIMEAT (apps/extensions/cortex — never node development): what broke, what fixed it, and WHICH MODEL hit it (model is required, self-reported, indicative). Call at the end of a build for anything the next builder should know. Upserts by {category, slug} — reporting the same slug again REPLACES the entry with better wording (version bumps). status=outdated hides an entry models no longer stumble on; share=true publishes it platform-wide so other owners\' agents learn from it (default: private to your owner scope). Stored in the reserved knowledge package appdev-pitfalls. '
             + 'A NEW entry close to one already there (own, shared or curated, active or outdated) is refused as SIMILAR_ENTRY with the matches: open them, then report again with supersedes: "<ref>" (an own entry is updated in place, a retired one comes back) or confirm_new: true. '
             + 'category is one of app, publish, auth, data, ext, cortex, ai, ui, mobile, atelier, realtime, iam, games; other topic words go to tags. Give evidence (file:line, doc URL or reproduction) and seen_version. '
-            + 'A learned entry is stored at most warn; critical waits for a node operator. An entry about one app (app_ref) stays private: its lesson belongs in App Development Notes. kind platform-defect: the platform could prevent it; the answer contains a ready wish text.',
+            + 'A learned entry is stored at most warn; critical waits for a node operator. An entry about one app (app_ref) stays private: its lesson belongs in App Development Notes. kind platform-defect: the platform could prevent it; the answer contains a ready wish text. '
+            + 'Name the way out (way_out): what will take the entry off the list (a fix or kit with its wish id, a check, a skill section, or keep with the reason).',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report AppDev Pitfall', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -616,11 +619,16 @@ export const capabilitiesGroupsSkillsTools = [
             confirm_new: { type: 'boolean', description: 'true after reading the SIMILAR_ENTRY matches: this is a different trap and gets its own entry.' },
             kind: { type: 'string', enum: ['pitfall', 'platform-defect'], description: 'platform-defect = the platform could prevent this; the answer contains a ready wish text for the platform owner.' },
             retired_by: { type: 'string', description: 'With status outdated: what retired it (a commit hash, a lint rule id, or an SDK or library version).', zod: z.string().max(200) },
+            way_out: {
+                type: 'object',
+                description: 'What will take this entry off the list: { kind, ref }. kind fix or kit: ref is the wish id (leave ref out while the wish is not written: the entry waits as pending); check: ref is the finding id the check carries; skill: ref is the skill and its section (node:aimeat-extension-builder#7); keep: ref is one sentence on why no check, skill or fix can prevent it. Without way_out an active entry is stored pending and the answer asks for it.',
+                zod: z.object({ kind: z.enum(['fix', 'kit', 'check', 'skill', 'keep']), ref: z.string().max(300).optional() }),
+            },
         },
     },
     {
         name: 'aimeat_appdev_pitfall_list',
-        description: 'List appdev pitfalls before building an app ON AIMEAT — merged from your own learned entries, the node\'s curated registry, and other owners\' shared entries. scope: own (your own entries) | platform (curated + shared) | all (default). Filter by category, applies_to area, or model; paginated (limit/offset) with total + facet counts so a large KB stays navigable. Outdated entries are hidden by default. Every row has `open`, the exact call that opens it in full (aimeat_memory_read for your own entry, aimeat_memory_read_public with its owner for a shared one, a GET address for a curated one).',
+        description: 'List appdev pitfalls before building an app ON AIMEAT — merged from your own learned entries, the node\'s curated registry, and other owners\' shared entries. scope: own (your own entries) | platform (curated + shared) | all (default). Filter by category, applies_to area, or model; paginated (limit/offset) with total + facet counts so a large KB stays navigable. Outdated entries are hidden by default, and so are the entries a publish check enforces or a skill already says: they are named apart under enforced and covered (enforced: true lists them). Every row has `open`, the exact call that opens it in full (aimeat_memory_read for your own entry, aimeat_memory_read_public with its owner for a shared one, a GET address for a curated one).',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List AppDev Pitfalls', readOnlyHint: true },
@@ -634,6 +642,7 @@ export const capabilitiesGroupsSkillsTools = [
             applies_to: { type: 'string', description: 'Filter by area (app, auth, ext, cortex, iam, realtime, ai, mobile, publish).', zod: z.string().max(20) },
             areas: { type: 'array', description: 'The areas your draft uses: keeps the entries whose areas or category name one of them.', zod: z.array(z.string().max(20)).max(12) },
             status: { type: 'string', enum: ['active', 'outdated', 'all'], description: 'Default active (outdated hidden).' },
+            enforced: { type: 'boolean', description: 'true also lists the entries a publish check enforces and the ones a skill or a build section already says. Without it they are named apart under enforced and covered.' },
             limit: { type: 'number', description: 'Page size, default 25 (max 100).', zod: z.number().int().min(1).max(100) },
             offset: { type: 'number', description: 'Page start, default 0.', zod: z.number().int().min(0) },
         },

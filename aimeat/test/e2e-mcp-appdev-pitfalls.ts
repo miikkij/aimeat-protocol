@@ -9,6 +9,9 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-appdev-pitfalls).
  * @version-history
+ *   2026-12-29 — The pitfall registry round: a report without a way out is stored pending and asked for,
+ *     a wrong one is refused, PATCH sets one; the list names enforced curated entries and covered own
+ *     entries apart, enforced: true lists them, and each still opens. Additive: no earlier case changed.
  *   2026-12-15 — Rule 2b: after the refused shared app entry, the own list holds the kept entry alone.
  *   2026-11-21 — The platform-defect case says confirm_new: its text matches the new curated entry
  *     display-version-carried, and the case is about the wish text.
@@ -644,6 +647,91 @@ await test('overview: areas narrow both pitfall sections; a stale entry leaves t
     const idx = await json('/v1/appdev/pitfalls/index?scope=own&status=all&limit=100&areas=auth', { headers: h });
     const staleRow = idx.body.data.pitfalls.find((p: any) => p.key === staleKey);
     assert(staleRow?.needs_recheck === true && !idx.body.data.pitfalls.some((p: any) => p.key === viewKeys.ownerPriv), `index: ${JSON.stringify(idx.body.data.pitfalls.map((p: any) => [p.key, p.needs_recheck]))}`);
+});
+
+// ── The pitfall registry round (2026-12-29): a way out at report time, and the lists leave out what a
+//    check enforces or a served text already says (G0, E1, E2). ──
+
+await test('report: a new entry without a way out is stored pending and asked for, never refused', async () => {
+    const r = await A.call('aimeat_appdev_pitfall_report', {
+        model: 'kimi-k2.6', category: 'data', slug: 'way-out-pending', title: 'Ledger rows lose their order on a merge',
+        symptom: 'two merged ledgers interleave their rows', resolution: 'sort by the posting time after a merge',
+        evidence: 'steps: merge two ledgers of 40 rows', seen_version: '4.7.0', confirm_new: true,
+    });
+    assert(r.result?.isError !== true, `report without way_out was refused: ${reportText(r).slice(0, 300)}`);
+    const out = reportOut(r);
+    assert(out.way_out?.pending === true && out.warnings.some((w: string) => /way_out \{ kind, ref \}/.test(w)), `pending way out: ${JSON.stringify(out)}`);
+    const read = await A.call('aimeat_memory_read', { key: out.key, owner_scope: true });
+    assert(/"way_out":\s*\{\s*"pending":\s*true\s*\}/.test(reportText(read)), `way_out not stored: ${reportText(read).slice(0, 600)}`);
+    // The overview counts it among the entries that wait for their way out.
+    const ov = JSON.parse((await A.call('aimeat_appdev_overview', { sections: ['pitfalls_learned'] })).result.content[0].text);
+    assert(ov.pitfalls_learned.way_out_pending?.count >= 1 && ov.pitfalls_learned.way_out_pending.own.includes(out.key), `way_out_pending: ${JSON.stringify(ov.pitfalls_learned.way_out_pending)}`);
+});
+
+await test('report: a way out is stored as given; a wrong kind is refused and writes nothing', async () => {
+    const ok = await A.call('aimeat_appdev_pitfall_report', {
+        model: 'kimi-k2.6', category: 'data', slug: 'way-out-given', title: 'Invoice totals round each line first',
+        symptom: 'a total differs from the sum by a cent', resolution: 'round the total once, after the sum',
+        way_out: { kind: 'keep', ref: 'Rounding order is the app\'s own arithmetic; no check can know the intended order.' }, confirm_new: true,
+    });
+    assert(ok.result?.isError !== true && reportOut(ok).way_out?.kind === 'keep', `given way out: ${reportText(ok).slice(0, 300)}`);
+    const bad = await A.call('aimeat_appdev_pitfall_report', {
+        model: 'kimi-k2.6', category: 'data', slug: 'way-out-bad', title: 'Anything for a bad way out',
+        symptom: 'some symptom here', resolution: 'some resolution', way_out: { kind: 'wontfix' }, confirm_new: true,
+    });
+    assert(bad.result?.isError === true && /way_out|kind/.test(reportText(bad)), `a wrong way_out kind was accepted: ${reportText(bad).slice(0, 200)}`);
+    // Over REST the same shape is refused 400 with what each kind takes.
+    const h = { Authorization: `Bearer ${viewOwner.token}` };
+    const rest = await json('/v1/appdev/pitfalls/learned', { method: 'POST', headers: h, body: JSON.stringify({
+        model: 'goose', category: 'data', slug: 'way-out-rest', title: 'Anything for a bad way out', symptom: 'some symptom', resolution: 'some fix',
+        way_out: { kind: 'fix', ref: 'not a wish id' }, confirm_new: true,
+    }) });
+    assert(rest.status === 400 && /wish id/.test(rest.body?.error?.message ?? ''), `REST bad way_out: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+    const own = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'own', status: 'all', limit: 100 })).result.content[0].text);
+    assert(!own.pitfalls.some((p: any) => p.slug === 'way-out-bad'), 'a refused report was written');
+    // PATCH puts a wish id on the pending entry, as the review round does; a wrong shape is refused.
+    const { body: signed } = await ownerSignIn(BASE, `pfowna${stamp}`, 'PitfallKb1!');
+    const ha = { Authorization: `Bearer ${signed.data.token}` };
+    const patched = await json('/v1/appdev/pitfalls/learned/data/way-out-pending', { method: 'PATCH', headers: ha, body: JSON.stringify({ way_out: { kind: 'fix', ref: 'wish-ledger-merge-order' } }) });
+    assert(patched.status === 200 && patched.body.data.pitfall.way_out?.ref === 'wish-ledger-merge-order', `PATCH way_out: ${patched.status} ${JSON.stringify(patched.body?.error ?? patched.body?.data)}`);
+    const badPatch = await json('/v1/appdev/pitfalls/learned/data/way-out-pending', { method: 'PATCH', headers: ha, body: JSON.stringify({ way_out: { kind: 'check' } }) });
+    assert(badPatch.status === 400, `PATCH a check without its finding id: ${badPatch.status}`);
+});
+
+await test('list: what a publish check enforces is named apart, and enforced: true lists it (G0)', async () => {
+    const plat = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'platform', limit: 100 })).result.content[0].text);
+    assert(!plat.pitfalls.some((p: any) => p.enforced_by), `an enforced row is still in pitfalls: ${JSON.stringify(plat.pitfalls.filter((p: any) => p.enforced_by).map((p: any) => p.id))}`);
+    assert(Array.isArray(plat.enforced) && plat.enforced.some((e: any) => e.ref === 'inline-js-does-not-parse' && e.enforced_by === 'artifact-lint:checkInlineScripts'), `enforced list: ${JSON.stringify(plat.enforced?.slice(0, 3))}`);
+    assert(/enforced: true/.test(plat.held_back_note), `held_back_note: ${plat.held_back_note}`);
+    const all = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'platform', limit: 100, enforced: true })).result.content[0].text);
+    assert(all.pitfalls.some((p: any) => p.id === 'inline-js-does-not-parse'), 'enforced: true did not list the enforced entry');
+    // The REST index answers the same, and the entry still opens by its id.
+    const h = { Authorization: `Bearer ${viewOwner.token}` };
+    const idx = await json('/v1/appdev/pitfalls/index?scope=platform&limit=100', { headers: h });
+    assert(idx.status === 200 && !idx.body.data.pitfalls.some((p: any) => p.enforced_by) && idx.body.data.enforced.length === plat.enforced.length, `REST index: ${idx.status}`);
+    const one = await json('/v1/appdev/pitfalls/inline-js-does-not-parse');
+    assert(one.status === 200 && one.body.data.pitfall.id === 'inline-js-does-not-parse', `the enforced entry no longer opens: ${one.status}`);
+});
+
+await test('list: an own entry a served skill already says is named with the skill, and opens by its key (E2)', async () => {
+    const r = await A.call('aimeat_appdev_pitfall_report', {
+        model: 'kimi-k2.6', category: 'ext', slug: 'extension-schedule-installer-only', title: 'A reminder schedule for every user of an app',
+        symptom: 'only the installer is ever reminded', resolution: 'a reminder each user gets is a calendar event',
+        way_out: { kind: 'skill', ref: 'node:aimeat-extension-builder#7' }, confirm_new: true,
+    });
+    assert(r.result?.isError !== true, `report: ${reportText(r).slice(0, 300)}`);
+    const key = reportOut(r).key;
+    const own = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'own', limit: 100 })).result.content[0].text);
+    assert(!own.pitfalls.some((p: any) => p.key === key), 'the covered entry is still listed');
+    const row = (own.covered ?? []).find((c: any) => c.ref === 'ext/extension-schedule-installer-only');
+    assert(row?.covered_by === 'node:aimeat-extension-builder#7' && String(row.open).startsWith('aimeat_memory_read '), `covered row: ${JSON.stringify(own.covered)}`);
+    const opened = await A.call('aimeat_memory_read', JSON.parse(String(row.open).replace(/^aimeat_memory_read /, '')));
+    assert(opened.result?.isError !== true, `the covered entry does not open: ${reportText(opened).slice(0, 200)}`);
+    const every = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'own', limit: 100, enforced: true })).result.content[0].text);
+    assert(every.pitfalls.some((p: any) => p.key === key), 'enforced: true did not list the covered entry');
+    // The overview's learned section names it apart too.
+    const ov = JSON.parse((await A.call('aimeat_appdev_overview', { sections: ['pitfalls_learned'] })).result.content[0].text);
+    assert(!ov.pitfalls_learned.items.some((p: any) => p.key === key) && (ov.pitfalls_learned.covered ?? []).some((c: any) => c.ref === 'ext/extension-schedule-installer-only'), `overview: ${JSON.stringify(ov.pitfalls_learned.covered)}`);
 });
 
 console.log('\n' + '─'.repeat(40));

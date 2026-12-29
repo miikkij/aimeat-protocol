@@ -14,9 +14,12 @@
  *   Atelier text never named app tools, and it asked for a bound skill without saying what the skill
  *   holds, so builds made forms and stopped (wish-atelier-ohjaa-teko-lykiihdytykseen-skilli-suora-
  *   kirjoitus-ja; the rules come from that research, brief-vanhat-apit-tekoalyn-kaytettaviksi).
- * @structure ATELIER_AI_PATH_SECTION · AI_PATH_SECTION · APP_TOOLS_SECTION · AI_PATH_NONE_META
+ * @structure ATELIER_AI_PATH_SECTION · AI_PATH_SECTION · AI_PATH_COVERS · APP_TOOLS_SECTION · AI_PATH_NONE_META
  * @usage body += ATELIER_AI_PATH_SECTION; atelierPlatformPiece('app-tools', …) answers APP_TOOLS_SECTION.
  * @version-history
+ *   2026-12-29 — ADDITIVE: AI_PATH_SECTION says to write what the person's AI must read with visibility
+ *     owner, and to name a file's owner for aimeat_storage_download; AI_PATH_COVERS names the learned
+ *     pitfall that says it (services/appdev/internal/pitfall-covers.ts).
  *   2026-11-28 — A personal app's tools are judged, never ruled out: the first wording of the entry
  *     below said such an app needs no extension and no app tool, which was too absolute (Jouni,
  *     2026-11-28). The builder judges whether the solution needs them and says which it chose.
@@ -30,6 +33,14 @@
  *     the fields a tool refuses (skill.toolFieldIssues). Additive.
  *   v1.0.0 — 2026-11-20 — Initial.
  */
+
+import type { PitfallCover } from '../../../data/appdev-pitfall-types.js';
+
+/** The learned pitfalls AI_PATH_SECTION says (services/appdev/internal/pitfall-covers.ts). */
+export const AI_PATH_COVERS: PitfallCover = {
+  at: 'build-app-atelier/ai-path',
+  pitfalls: ['data/agent-reads-app-data-needs-owner-visibility'],
+};
 
 /** The declaration of a page whose owner chose no AI part: a presentation (services/app/internal/ai-path-step.ts reads it). */
 export const AI_PATH_NONE_META = '<meta name="aimeat-ai-path" content="none">';
@@ -67,6 +78,9 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
   + '7. **The app is only an experience** (an arcade game, a demo, a template): the agent face is enough. A game with shared rooms or with content a person makes is 4 or 5.\n\n'
   + 'People keep these for themselves unless they say otherwise: sending anything outward, paying, publishing, accepting a decision, and judging another person. '
   + 'The AI writes a proposal for these, and the person approves it in the app. The number of tools follows the verbs on the data, never the number of fields or screens.\n\n'
+  // ADDITIVE (2026-12-29), from a learned pitfall: the owner's agent answered 404 for the app's private record and file.
+  + '**Write what the person\'s AI must read with visibility `owner`.** A record written private (the default of `AIMEAT.data.set`) and a file uploaded private reach the owner\'s agent only when it may read as the owner: '
+  + 'write them with `{ visibility: \'owner\' }`, and where the skill or a prompt sends the AI to a file, name the file\'s owner (`session.ghii`) for `aimeat_storage_download { key, owner }`, because without `owner` the key is looked up in the agent\'s own space.\n\n'
   + '**What the bound skill holds.** It is written for the person who OPERATES the app through their AI, not for the next builder: '
   + 'where each kind of data is stored (the keys with the app\'s prefix, or the workspace and its spaces, as the data map says); the record shape with a short example, '
   + 'and what the app derives itself and must not be written; the rules the app checks, so a direct write keeps them; which acts the person confirms and how the AI proposes them; '

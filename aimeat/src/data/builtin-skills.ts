@@ -12,6 +12,9 @@
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
+ *   2026-12-29 — BuiltinSkill.coversPitfalls: the learned appdev pitfalls a skill says, by section, which
+ *     the research lists leave out (services/appdev/internal/pitfall-covers.ts). aimeat-game-apps: a 2D
+ *     canvas redrawn every frame sets no ctx.filter. Additive.
  *   2026-12-27 — diagnose-a-workflow moves to builtin-skills.diagnose-workflow.ts, its text unchanged by the move.
  *   2026-12-26 -- install-skills-locally: step 5 tells the owner the tools in `allowed-tools`, which Claude
  *     Code runs without asking; `aimeat skill install` now prints them (cli/skill-install.ts).
@@ -385,6 +388,7 @@ import { TEAM_WORK_SKILL_ENTRY } from './builtin-skills.team-work.js';
 import { AI_ONBOARDING_SKILL_ENTRY } from './builtin-skills.ai-onboarding.js';
 import { HANDOVER_SKILL_ENTRY } from './builtin-skills.handover.js';
 import { DIAGNOSE_WORKFLOW_SKILL_ENTRY } from './builtin-skills.diagnose-workflow.js';
+import type { PitfallCover } from './appdev-pitfall-types.js';
 
 export interface BuiltinSkill {
   name: string;
@@ -392,6 +396,12 @@ export interface BuiltinSkill {
   /** Registry visibility at seed time. Default 'members'; 'public' additionally allows
    *  anonymous reads and lists the skill in the Agent Skills discovery index. */
   visibility?: 'members' | 'public';
+  /**
+   * The learned appdev pitfalls this skill says, each list with the section that says it. The
+   * research lists leave such an entry out and name the section (services/appdev/internal/
+   * pitfall-covers.ts). Not seeded: the registry copy of a skill carries its text only.
+   */
+  coversPitfalls?: readonly PitfallCover[];
 }
 
 export const BUILTIN_SKILLS: BuiltinSkill[] = [
@@ -794,6 +804,7 @@ Check before an installed skill is used for a new task, not only when someone as
   {
     name: 'aimeat-game-apps',
     visibility: 'public',
+    coversPitfalls: [{ at: 'node:aimeat-game-apps#pick-the-right-engine', pitfalls: ['performance/canvas-filter-in-animation'] }],
     skillMd: `---
 name: aimeat-game-apps
 description: Build 2D games and creative-canvas apps on an AIMEAT node with the self-hosted library packs — phaser4 through aimeat-phaser (full game engine), pixi (fast 2D WebGL rendering) and p5 (creative coding). Covers pack selection, the correct modern API idioms per engine, the asset strategy (code in the page, art and game data as public files), AIMEAT high-score/leaderboard glue, and realtime multiplayer wiring. Use when the owner wants a game, arcade, generative-art or heavy-2D-animation app.
@@ -830,6 +841,9 @@ from an external CDN; the include line in the pack doc points at this node's /li
   mode only, and no \`preload()\`: assets are awaited in an async \`setup()\`. The component template
   \`comp-p5-sketch\` is a working start. The old \`p5\` pack is v1 and stays only for the sketches that name it.
 - Plain drawing (brush/undo/save): the \`aimeat-canvas\` cortex is lighter than any of these.
+- **A 2D canvas you redraw every frame never sets \`ctx.filter\`.** Every call drawn while a filter is
+  set goes through an offscreen layer, and the cost is in painting, so a JavaScript profile shows an
+  idle thread while frames take 80 to 150 ms. Apply a colour change to the colours themselves.
 
 ## Asset strategy: the code in the page, the content in files
 

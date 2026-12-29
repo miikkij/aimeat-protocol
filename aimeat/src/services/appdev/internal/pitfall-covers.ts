@@ -1,0 +1,97 @@
+/**
+ * @file src/services/appdev/internal/pitfall-covers.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Which appdev pitfalls the research lists leave out, and what they name in their
+ *   place: a curated entry a publish check enforces (its `enforcedBy`), a learned entry a served text
+ *   says (a skill's `coversPitfalls`, a library pack's `coversPitfalls`, a section of a build
+ *   specification, services/builder/section-covers.ts), and a learned entry a shipped check carries
+ *   (CHECKED_PITFALLS, or its own way out of kind check naming a finding the node emits). Nothing is
+ *   written to any entry: a learned entry belongs to the owner who reported it, so the rule is read
+ *   at listing time and crosses no identity. Every entry still opens by its key.
+ *
+ *   WHY. Of the 30 learned entries reported after the cleanup of 2026-11-22, 25 were still active on
+ *   2026-12-29. A fold into a skill retired nothing (VERIFY_SECTION was folded from six entries on
+ *   2026-11-21 and five stayed active), and aimeat_appdev_pitfall_list listed all 33 curated entries a
+ *   publish check already names beside the traps, while the overview had left them out since 2026-11-21.
+ * @structure CHECKED_PITFALLS · allPitfallCovers · coveredBy · checkedBy · shippedFindingIds · heldBack · HeldBack
+ * @usage import { heldBack } from './internal/pitfall-covers.js';
+ * @version-history
+ *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, G0 and E2).
+ */
+
+import type { PitfallCover } from '../../../data/appdev-pitfall-types.js';
+import { BUILTIN_SKILLS } from '../../../data/builtin-skills.js';
+import { getLibraryPacks } from '../../../data/library-packs.js';
+import { getAppdevPitfalls } from '../../../data/appdev-pitfalls.js';
+import { SECTION_COVERS } from '../../builder/section-covers.js';
+import type { PitfallWayOut } from './kb-quality.js';
+
+/**
+ * Learned entries a shipped check of the node already carries, with the check: `<module under
+ * src>:<function or code>`. A check that names the entry's key in its finding (`pitfall:`) is
+ * listed here when it ships, in the same commit (skill aimeat-dev-notes, "a fold retires").
+ */
+export const CHECKED_PITFALLS: Readonly<Record<string, string>> = {
+  // The update answer of an extension that held the permission to email any address files the
+  // operator's question again for the new code and carries approval_request (code-changed).
+  'ext/extension-update-drops-email-policy': 'services/extension/email-policy-ask:askOperatorsForEmailPolicy',
+};
+
+/** Every served text that covers a learned entry: the skills, the build specifications and the library guides. */
+export function allPitfallCovers(): PitfallCover[] {
+  const out: PitfallCover[] = [];
+  for (const s of BUILTIN_SKILLS) for (const c of s.coversPitfalls ?? []) out.push(c);
+  out.push(...SECTION_COVERS);
+  for (const p of getLibraryPacks()) {
+    if (p.coversPitfalls?.length) out.push({ at: `library-pack:${p.id}`, pitfalls: p.coversPitfalls });
+  }
+  return out;
+}
+
+let coverIndex: Map<string, string> | null = null;
+let findingIds: Set<string> | null = null;
+
+/** The text that covers one learned entry (`category/slug`), or undefined. The first cover named wins. */
+export function coveredBy(ref: string): string | undefined {
+  if (!coverIndex) {
+    coverIndex = new Map();
+    for (const c of allPitfallCovers()) for (const p of c.pitfalls) if (!coverIndex.has(p)) coverIndex.set(p, c.at);
+  }
+  return coverIndex.get(ref);
+}
+
+/** The shipped check that carries one learned entry, or undefined. */
+export function checkedBy(ref: string): string | undefined {
+  return Object.hasOwn(CHECKED_PITFALLS, ref) ? CHECKED_PITFALLS[ref] : undefined;
+}
+
+/** The finding ids the node's checks carry: every curated entry a check enforces, and the learned keys of CHECKED_PITFALLS. */
+export function shippedFindingIds(): ReadonlySet<string> {
+  if (!findingIds) {
+    findingIds = new Set([...getAppdevPitfalls().filter(p => p.enforcedBy).map(p => p.id), ...Object.keys(CHECKED_PITFALLS)]);
+  }
+  return findingIds;
+}
+
+/** Why an entry is left out of a research list: the check that enforces it, or the text that covers it. */
+export type HeldBack = { enforced_by: string } | { covered_by: string };
+
+/**
+ * Whether a list leaves this entry out, and why. A curated entry with `enforced_by` is enforced; a
+ * learned entry (`ref` its `category/slug`) is covered by a served text, carried by a shipped check,
+ * or its own way out names a check whose finding the node emits. Anything else is listed.
+ */
+export function heldBack(entry: {
+  source?: string; enforced_by?: string; ref?: string | null; way_out?: PitfallWayOut | null;
+}): HeldBack | null {
+  if (entry.source === 'curated') return entry.enforced_by ? { enforced_by: entry.enforced_by } : null;
+  if (!entry.ref) return null;
+  const check = checkedBy(entry.ref);
+  if (check) return { enforced_by: check };
+  const text = coveredBy(entry.ref);
+  if (text) return { covered_by: text };
+  const way = entry.way_out;
+  if (way?.kind === 'check' && way.ref && shippedFindingIds().has(way.ref)) return { enforced_by: way.ref };
+  return null;
+}

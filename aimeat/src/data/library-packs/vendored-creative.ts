@@ -9,6 +9,9 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.5.0 — 2026-12-29 — three-world aiDoc: the canvas parent's definite height, a resized render
+ *     target's depth texture, and an addon bundled into the app against window.THREE; coversPitfalls
+ *     names the three learned pitfalls they say. Additive.
  *   v1.4.3 — 2026-12-22 — pixi.js 8.24.0 in place.
  *   v1.4.2 — 2026-12-21 — The three and three-world aiDocs say that the renderer throws without WebGL
  *     and the app shows a message instead (three apps on aimeat.io broke on it, 2026-12-21).
@@ -101,9 +104,13 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       '- Lights are physically-based by default: DirectionalLight intensity ~1-3, PointLight uses distance falloff; HemisphereLight for cheap ambient.',
       '- Textures from canvas: new THREE.CanvasTexture(canvas) with texture.colorSpace = THREE.SRGBColorSpace; set repeat + wrapS/wrapT = THREE.RepeatWrapping.',
       'Resize: camera.aspect + updateProjectionMatrix + renderer.setSize; cap renderer.setPixelRatio(Math.min(devicePixelRatio, 2)) on mobile.',
+      '  Give the canvas\'s parent a DEFINITE height (height: clamp(260px, 52vh, 640px)): a canvas at height:100% in a parent with no definite height (flex: 1, min-height, auto) grows the page on every ResizeObserver tick.',
+      '- A render target reused at another size: after setSize, set depthTexture.image.width and .height to the new size and depthTexture.needsUpdate = true before another pass samples it, or the framebuffer is incomplete on some GPUs; reuse a cube render target only at its own size.',
       'Dispose geometries/materials/textures you remove. No GLTFLoader in bundle v1 (external models are not in this bundle yet).',
+      'An addon the bundle lacks (a loader): bundle it INTO the app with esbuild, with \'three\' aliased to a file that holds module.exports = window.THREE, so it shares this THREE; run it after this script has loaded, pin three 0.185.1, and use no addon path that calls eval or new Function (a published app\'s CSP refuses them).',
       'Do not load this together with the r128 `three` pack — both define window.THREE.',
     ].join('\n'),
+    coversPitfalls: ['app/canvas-height-100-percent-grows-forever', 'rendering/three-render-target-pool-resize-attachments', 'app/bundle-three-addons-app-plane'],
     changelog: [
       { version: '0.185.1', date: '2026-08-04', summary: 'Initial vendoring: three 0.185.1 (r185) + OrbitControls + Sky + RGBELoader esbuild-bundled to one IIFE at /lib/three-world@1.min.js (built by scripts/vendor-three-world.mjs). First consumer: the UNIVERSE world-builder app. The r128 `three` pack stays frozen and untouched.' },
     ],

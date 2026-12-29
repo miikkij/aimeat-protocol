@@ -13,6 +13,8 @@
  * @structure LIVING_PACKS: LibraryPack[]
  * @usage Imported by ./sdk.ts (registry assembly). Do not import directly.
  * @version-history
+ *   v1.6.1 - 2026-12-29 - The aiDoc says a machine on a page in two languages has no block of its own, and a
+ *     number there goes through a format with locale "auto"; coversPitfalls names the learned pitfall. No library changed.
  *   v1.6.0 - 2026-12-25 - aimeat-living 0.9.0: whose document it is (`author`), the one question another
  *     person's document asks, d.permission(), d.withdraw() and `triage.review`.
  *   v1.5.5 - 2026-12-14 - The aiDoc gains a calls part: mount, validate, describe, types, chain, read
@@ -171,6 +173,9 @@ export const LIVING_PACKS: LibraryPack[] = [
       '   Entry and exit assign to value nodes; guards and crossings are ordinary formulas; after: { 5000:',
       '   "fine" } is a timer. The machine\'s output is its state as a dotted path, so if(state = "hot", …)',
       '   works from any other node.',
+      '   A machine drawn into a block shows its state ids as chips, which are identifiers and stay in one language.',
+      '   On a page in two languages give the machine no block, and let each state\'s entry write a language map',
+      '   into a value node that has the block, as `advice` above.',
       '',
       'A LABEL IS A LANGUAGE MAP. Any human-facing string in the record may be written as',
       '{ "fi": "Ilma ovella", "en": "Air at the door" } instead of a plain string — a label, a hint, a',
@@ -185,6 +190,9 @@ export const LIVING_PACKS: LibraryPack[] = [
       'language — decimals and unit placement are facts about the measurement — except `locale: "auto"`,',
       'which writes the separators in whatever language the page is reading. Changing language moves the words',
       'only: values stay where the person left them and the machine stays in the state it reached.',
+      'So on a page in two languages show a number through a node whose format says `locale: "auto"`',
+      '(for example "format": { "decimals": 2, "locale": "auto" } on a figure or a gauge), or its decimal point',
+      'stays the same in every language.',
       '',
       'ROWS ARE ARRAYS, and this is the half of a spreadsheet that makes a document worth writing. A node\'s',
       'value may be a LIST, and every arithmetic and comparison goes down it element by element: `pv - load`',
@@ -317,6 +325,7 @@ export const LIVING_PACKS: LibraryPack[] = [
       'unit table. Move a node and the library does the rest, recomputing only what depends on it and',
       'reporting exactly which nodes changed.',
     ].join('\n'),
+    coversPitfalls: ['app/living-machine-chips-and-number-format'],
     changelog: [
       { version: '0.9.0', date: '2026-12-25', summary: 'A document that somebody else wrote asks its reader once before it gives tasks to their agents, sends to an address or uses their decision model by itself. Pass { author } to mount() with the writer\'s full name from where the record was read; the reader\'s own documents work as before. d.permission() and d.withdraw() are new, and a verdict the node did not record is said on the decide row (`review`).' },
       { version: '0.8.0', date: '2026-09-19', summary: 'A judgement about text can move the machine. A `decide` node asks the decision model closed questions about another node\'s text when that text changes and then stops changing, never on a render, and exposes the answers as fields a formula or a guard reads. With `machine` and `event` it offers the model only the events the machine accepts in its current state and sends the winner when its confidence reaches the record\'s threshold; below it nothing moves, the proposal waits, and a person decides on the drawn row, with the verdict recorded on the decision. Without the decision library, a session or a key it says why in words and invents no answer. Questions are written in English and `gates` says what the answer decides; both are recorded with every decision, with the thresholds in force.' },

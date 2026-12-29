@@ -11,6 +11,7 @@
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
+ *   v1.5.4 — 2026-12-29 — coversPitfalls names the learned pitfall the skill says. The text is unchanged.
  *   v1.5.3 — 2026-12-25 — A change that waits for the operator (security review, decisions of portions 53
  *     and 54).
  *   v1.5.2 — 2026-12-25 — The permission the verbs read and delete also need, and what a test PATCH answers
@@ -33,6 +34,8 @@ import type { BuiltinSkill } from './builtin-skills.js';
 export const RECEIVERS_SKILL_ENTRY: BuiltinSkill = {
     name: 'aimeat-receivers',
     visibility: 'public',
+    // The learned appdev pitfall the skill says (services/appdev/internal/pitfall-covers.ts).
+    coversPitfalls: [{ at: 'node:aimeat-receivers#never-do-this-instead', pitfalls: ['data/outside-program-writes-use-a-receiver'] }],
     skillMd: `---
 name: aimeat-receivers
 description: How to let an outside program (an AWS Lambda, a home sensor, a CRM or ERP export, a scheduled script, another service's outgoing webhook) write into a person's AIMEAT data by itself, through an incoming webhook - an address and an API key that reach exactly one place. Use when the person wants something outside to push data in, asks how a server or a script writes into AIMEAT without signing in, or a program's writes "do not show up".

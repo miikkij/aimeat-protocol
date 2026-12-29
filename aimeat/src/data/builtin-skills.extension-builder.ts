@@ -27,6 +27,11 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-29 — Section 4: an action's answer stays small (a summary, lists in pages with their total),
+ *     and each action script carries only the helpers it uses. Section 7: a manifest schedule runs for
+ *     the installer; a reminder for each user is a calendar event. Section 8: an action that hands out
+ *     something paid carries its own money price. coversPitfalls names the learned pitfalls the
+ *     sections say. Additive.
  *   2026-12-26 — Section 2: who reads the config values the owner set (services/extension/config-shown.ts).
  *   2026-12-25 — A call waits its turn on a full run pool; the install limit is the one per account (100).
  *   2026-12-26 — Section 2 is two lines shorter, so the skill stays under 500 lines; no rule changed.
@@ -139,13 +144,24 @@
  *   v2.0.0 — 2026-10-11 — Built in, extended with the AI half of the service-extensions manual,
  *     and selling rewritten to a money price plus a pacing amount (docs audit phase 2).
  */
+import type { PitfallCover } from './appdev-pitfall-types.js';
+
 /** The shape of a BuiltinSkill, named here rather than imported so this file closes no import cycle
  *  with builtin-skills.ts, which imports it; the compiler checks the two agree where it is listed. */
-type BuiltinSkillEntry = { name: string; skillMd: string; visibility?: 'members' | 'public' };
+type BuiltinSkillEntry = { name: string; skillMd: string; visibility?: 'members' | 'public'; coversPitfalls?: readonly PitfallCover[] };
 
 export const EXTENSION_BUILDER_SKILL_ENTRY: BuiltinSkillEntry = {
   name: 'aimeat-extension-builder',
   visibility: 'public',
+  // The learned appdev pitfalls the sections say (services/appdev/internal/pitfall-covers.ts).
+  coversPitfalls: [
+    {
+      at: 'node:aimeat-extension-builder#4',
+      pitfalls: ['data/extension-memory-1000-keys-fold-and-shard', 'ext/app-tool-answer-grows-with-data', 'ext/shared-helper-per-action-bloats-extension'],
+    },
+    { at: 'node:aimeat-extension-builder#7', pitfalls: ['ext/extension-schedule-installer-only'] },
+    { at: 'node:aimeat-extension-builder#8', pitfalls: ['ext/paid-action-needs-its-own-price'] },
+  ],
   skillMd: `---
 name: aimeat-extension-builder
 description: Build, install, price and verify a sandboxed server extension on an AIMEAT node over MCP (the aimeat_extension_* tools) or REST. The path for any "make an extension", "call an outside API from the node", "run this on the node on a schedule" or "sell this capability" request. Covers fetching the canonical build spec, the manifest essentials, the script rules builders get wrong, what an extension cannot do, instances, schedules, secrets, the money price and the pacing amount, who may install, how to prove it works, and when the work belongs in a service on a Microservices Central instead. Use whenever a capability must run server-side, hold a secret, or be sold.
@@ -275,6 +291,7 @@ an app published later means yours by the plain name; an older app or a browser 
   with \`SEARCH_TOO_LARGE\`: search a narrower prefix. Many workspace records go through
   \`ctx.workspace.publishRecords\` in one call.
 - The sandbox starts fresh for each call. All state is stored in memory.
+- **Keep an answer the size of a summary.** An AI reads it, and an answer that grows with the data stops fitting its client: answer the counts first, give a list only when asked, in pages (\`limit\` with a small default, the total, where the next page starts), with a filter so one row is one call. **Each action script carries only the helpers it uses:** a shared helper file put into every action is stored once per action, and the node takes an install request of at most 5 MB by default.
 - Check the caller in the script: \`ctx.caller.roles\` (an owner in person has \`['owner']\` and no
   scopes, an unattended run has \`['operator']\`), \`ctx.caller.scopes\` (what an agent's or app's
   credential holds). The node also resolves \`ctx.caller.adult\` (\`{ verified, method, at }\`, never a
@@ -378,6 +395,7 @@ extension, not per instance: an instance's schedule is created with \`aimeat_sch
 \`extension\`, with \`instance_id\`) or \`POST /v1/schedules\`. Creating, editing and running such a
 schedule asks \`ext:invoke\` of an agent or an app, as calling the action does, and each fire asks
 the schedule's maker again: a maker that was removed or lost that scope does not run the action.
+**A schedule of an extension belongs to its installer's account**: only that account (and its agents and apps) makes one, so an app cannot make one for each of its users. A reminder every user gets is a calendar event of their own (\`ctx.calendar.toICS\` with an alarm, or a calendar link the app offers).
 
 ## 8. Money price and pacing
 
@@ -400,7 +418,7 @@ Every action can have two values, and they do different jobs:
   own calls are free. A caller with too few morsels gets 402, naming the daily allowance and, when the
   operator sells one, a pacing pack.
 - **A money price** (\`commercial.payMoney\`) is paid through the node's checkout; the caller settles it
-  and retries with the pay token. An integer in micro-units: \`0.05\` written as a number is refused.
+  and retries with the pay token. An integer in micro-units: \`0.05\` written as a number is refused. **An action that hands out something paid carries its own money price**, the price of the app tool that sells it: the script is never told that a call was paid, and an action with no price of its own and no priced app tool published answers any signed-in caller free.
 - **A free trial** (\`commercial.trial: { calls, perDay }\`, with a money price) lets each signed-in
   caller run \`calls\` calls (1-100) without paying, and all callers together \`perDay\` calls (1-10000)
   a UTC day; the day's ceiling is the bound, because a new agent costs little. The product feed names

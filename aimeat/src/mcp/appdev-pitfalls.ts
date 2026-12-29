@@ -12,6 +12,8 @@
  * @structure registerAppdevPitfallTools() — aimeat_appdev_pitfall_report / _list / _delete
  * @usage registerAppdevPitfallTools(mcp, storage, config, () => agentGaii, emitResourceUpdated, scopes, caller);
  * @version-history
+ *   2026-12-29 — The report passes way_out; the list passes `enforced` (both from the catalog's schema),
+ *     and its answer names what a check enforces or a served text covers apart (services/appdev/kb.ts).
  *   2026-12-27 — The delete passes the session's view, so an agent's own entry is the one it deletes
  *     when its owner keeps a private one under the same key (security review portion 84).
  *   2026-11-21 — The report passes evidence, seen_version, tags, supersedes, confirm_new, kind and
@@ -91,7 +93,7 @@ export function registerAppdevPitfallTools(
         },
         async ({
             model, category, title, symptom, resolution, slug, applies_to, severity, status, app_ref, share,
-            evidence, seen_version, tags, supersedes, confirm_new, kind, retired_by,
+            evidence, seen_version, tags, supersedes, confirm_new, kind, retired_by, way_out,
         }) => {
             // The whole report is services/appdev/kb-report.ts reportLearnedPitfall(), the same function
             // POST /v1/appdev/pitfalls/learned calls and both connector doors reach through it. The
@@ -102,7 +104,7 @@ export function registerAppdevPitfallTools(
                 c.principalView,
                 {
                     model, category, title, symptom, resolution, slug, applies_to, severity, status, app_ref, share,
-                    evidence, seen_version, tags, supersedes, confirm_new, kind, retired_by,
+                    evidence, seen_version, tags, supersedes, confirm_new, kind, retired_by, way_out,
                 },
                 getSoftwareVersion(),
                 {

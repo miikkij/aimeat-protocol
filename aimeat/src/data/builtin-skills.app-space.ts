@@ -13,6 +13,7 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.3.4 — 2026-12-29 — coversPitfalls names the learned pitfalls the skill says. The text is unchanged.
  *   v1.3.3 — 2026-12-29 — What is kept of deleted keys, and when the oldest go (security review portion 92).
  *   v1.3.2 — 2026-12-26 — What a refusal says about an unlisted app behind a code.
  *   v1.3.1 — 2026-12-26 — The space of an app only its owner opens.
@@ -30,6 +31,11 @@ export const APP_SPACE_SKILL_ENTRY: BuiltinSkill =
 {
     name: 'aimeat-app-space',
     visibility: 'public',
+    // The learned appdev pitfalls the skill says (services/appdev/internal/pitfall-covers.ts).
+    coversPitfalls: [{
+        at: 'node:aimeat-app-space#what-goes-in-it-and-what-never-does',
+        pitfalls: ['data/shared-content-in-publisher-memory', 'data/team-data-in-app-space'],
+    }],
     skillMd: `---
 name: aimeat-app-space
 description: An app's own space on an AIMEAT node, for whoever builds or runs an app. What goes in it (the app's own content every user shares) and what never does (a person's own data, a team's data), the MCP tools, REST and AIMEAT.appSpace, who reads each part, the live and draft sides, row spaces for leaderboards and guest books, the limits, and moving an older app's files and asset manifest into the space with aimeat_app_space_adopt. Use when an app needs shared content, a public board, or when its content sits in the owner's personal memory or storage.

@@ -17,6 +17,7 @@
  *   about what the author meant. → docs/pitfalls.md on the hook reading the worktree.
  * @structure PackChange · PackProof · LibraryPack
  * @version-history
+ *   2026-12-29 — LibraryPack.coversPitfalls: the learned appdev pitfalls the aiDoc says.
  *   2026-12-19 — LibraryPack.need, useWhen and notWhen: the opening every guide starts with, and the
  *     line of the build specification's need table (./guide-openings.ts holds the values).
  *   2026-12-19 — LibraryPack.example: the smallest working example, which the need search answers.
@@ -83,6 +84,11 @@ export interface LibraryPack {
   apiSurface: string;
   /** The acceleration payload: a 10–40 line usage doc an AI reads BEFORE writing code with the pack. */
   aiDoc: string;
+  /**
+   * The learned appdev pitfalls the aiDoc says, each as `category/slug`. The research lists leave
+   * them out and name `library-pack:<id>` (services/appdev/internal/pitfall-covers.ts).
+   */
+  coversPitfalls?: readonly string[];
   /** What changed and what it means for existing apps — newest last. */
   changelog: PackChange[];
   /** app-templates id of the demo that proves the pack (required for status 'stable'). */

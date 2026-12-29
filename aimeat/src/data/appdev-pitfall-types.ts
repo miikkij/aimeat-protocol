@@ -6,9 +6,12 @@
  *   moved verbatim from appdev-pitfalls.ts on 2026-10-17 to keep that registry under 800 lines when
  *   team-data-in-personal-memory joined it. appdev-pitfalls.ts re-exports both, so every importer
  *   keeps its import.
- * @structure AppdevPitfallScope · AppdevPitfallEntry
+ * @structure AppdevPitfallScope · AppdevPitfallEntry · PitfallCover
  * @usage import type { AppdevPitfallEntry } from './appdev-pitfall-types.js';
  * @version-history
+ *   v1.2.0 — 2026-12-29 — retiredBy: what retired an outdated curated entry, as a learned entry's
+ *     retired_by says. PitfallCover: served text that says what a learned entry says, so the research
+ *     lists leave the entry out and name the text (services/appdev/internal/pitfall-covers.ts).
  *   v1.1.0 — 2026-11-21 — enforcedBy: the publish check that enforces an entry, which leaves it out
  *     of the research overview.
  *   v1.0.0 — 2026-10-17 — Moved verbatim from appdev-pitfalls.ts.
@@ -57,4 +60,26 @@ export interface AppdevPitfallEntry {
    * builder reads before building (services/appdev/overview.ts).
    */
   enforcedBy?: string;
+  /**
+   * With status outdated: what retired the entry (the skill section or check that now says it, or
+   * "general web craft" for advice that is not about AIMEAT). GET /v1/appdev/pitfalls/{id} still opens it.
+   */
+  retiredBy?: string;
+}
+
+/**
+ * Served text that says what a learned pitfall says. A learned entry it names leaves the research
+ * lists (aimeat_appdev_pitfall_list, GET /v1/appdev/pitfalls/index, the overview's learned section)
+ * and is named there with `covered_by`; it still opens by its key, and `enforced: true` lists it
+ * again. Nothing is written to the entry, which belongs to the owner who reported it.
+ */
+export interface PitfallCover {
+  /**
+   * Where the text is served, as a builder asks for it: a skill and its section
+   * (`node:aimeat-extension-builder#4`), a section of the build specification
+   * (`build-app-atelier/verify`) or a library's guide (`library-pack:three`).
+   */
+  at: string;
+  /** The learned entries the text covers, each as `category/slug`. */
+  pitfalls: readonly string[];
 }

@@ -15,9 +15,17 @@
  *   and 32 entries about one app in a list every builder reads.
  * @structure PITFALL_CATEGORIES · isPitfallCategory · nearestPitfallCategory · STALE_MINOR_WINDOW · STAMPS_BEGAN ·
  *   needsRecheck · pitfallTokens · similarityTo · similarityScore · SIMILARITY_THRESHOLD · namesOneApp ·
- *   aboutOneApp · platformDefectWish · APP_NOTES_POINTER · SHARED_NAMES_NO_APP
+ *   NodeNames · namesThisNode · aboutOneApp · platformDefectWish · APP_NOTES_POINTER · SHARED_NAMES_NO_APP ·
+ *   WAY_OUT_KINDS · PitfallWayOut · readWayOut · WAY_OUT_ASK
  * @usage import { similarityScore, needsRecheck, PITFALL_CATEGORIES } from './kb-quality.js';
  * @version-history
+ *   v1.3.0 — 2026-12-29 — The similarity score also reads the resolution and the evidence when both
+ *     entries have them, and a file path both name adds 0.1; the old score is the floor, so no pair
+ *     scores lower. In that deeper score a word also drops a final e, so "space" meets "spaces" and
+ *     "schedule" meets "scheduled"; the title-and-symptom score is unchanged. aboutOneApp reads the evidence, and with NodeNames finds an account address of this
+ *     node and an app of this node named in plain words. The way out of an entry (WAY_OUT_KINDS,
+ *     readWayOut): the review of 2026-12-29 found 25 of 30 new entries still active five weeks on,
+ *     because nothing said what would retire them.
  *   v1.2.0 — 2026-12-26 — namesOneApp finds the page first and reads the owner's name back from it, in
  *     a time that grows with the text (40,000 characters took half a second); the answer is the same.
  *     nearestPitfallCategory reads an alias by its own name only: the category `constructor` answered
@@ -137,6 +145,18 @@ function stem(word: string): string {
     return word;
 }
 
+/**
+ * The words of the deeper score: pitfallTokens, and a final e dropped, because "spaces" loses its
+ * "es" in stem() and "space" keeps its "e", so the two never met. Only the deeper score reads these:
+ * the title-and-symptom score of every pair stays as it was, which the curated registry and every
+ * earlier refusal were measured on.
+ */
+function deepTokens(text: string): Set<string> {
+    const out = new Set<string>();
+    for (const w of pitfallTokens(text)) out.add(w.length > 4 && w.endsWith('e') ? w.slice(0, -1) : w);
+    return out;
+}
+
 /** The comparable words of a text: lower case, letters and digits, three characters or more. */
 export function pitfallTokens(text: string | null | undefined): Set<string> {
     const out = new Set<string>();
@@ -155,17 +175,61 @@ function dice(a: Set<string>, b: Set<string>): number {
     return (2 * shared) / (a.size + b.size);
 }
 
-/** What the similarity score reads of an entry. */
-type Comparable = { title?: string | null; symptom?: string | null };
+/**
+ * What the similarity score reads of an entry. `resolution` and `evidence` are read only when both
+ * entries have one of them: a curated entry has neither, so its score against anything is the one it
+ * had before 2026-12-29.
+ */
+type Comparable = { title?: string | null; symptom?: string | null; resolution?: string | null; evidence?: string | null };
 
-const wordSets = (e: Comparable) => ({ title: pitfallTokens(e.title), all: pitfallTokens(`${e.title ?? ''} ${e.symptom ?? ''}`) });
+/** A source file named in a text (`services/app/x.ts:12` names `services/app/x.ts`), without the repository's leading folders. */
+const SOURCE_PATH = /[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)+\.(?:ts|js|mjs|cjs|css|html|json|md|py|yaml|yml)\b/gi;
 
-/** The score of one entry against each it is given: a report is compared with every entry there is, so its own words are split once. */
+function sourcePaths(text: string): Set<string> {
+    const out = new Set<string>();
+    for (const m of text.matchAll(SOURCE_PATH)) out.add(m[0].toLowerCase().replace(/^(?:aimeat\/)?(?:src\/)?/, ''));
+    return out;
+}
+
+/**
+ * What a shared source path adds to the deeper score. Two entries that name the same file are about
+ * the same code; on the 92 learned entries read on 2026-12-29 one pair named a shared file, and the
+ * bonus turned its score into a question to the reporter, never a verdict.
+ */
+const SHARED_PATH_BONUS = 0.1;
+
+const wordSets = (e: Comparable) => {
+    const deep = `${e.resolution ?? ''} ${e.evidence ?? ''}`.trim();
+    return {
+        title: pitfallTokens(e.title),
+        all: pitfallTokens(`${e.title ?? ''} ${e.symptom ?? ''}`),
+        deepTitle: deep ? deepTokens(e.title ?? '') : null,
+        deep: deep ? deepTokens(`${e.title ?? ''} ${e.symptom ?? ''} ${deep}`) : null,
+        paths: deep ? sourcePaths(`${e.symptom ?? ''} ${deep}`) : null,
+    };
+};
+
+/**
+ * The score of one entry against each it is given: a report is compared with every entry there is, so its own words are split once.
+ * The score is the average of the title overlap and the title-and-symptom overlap. When both entries
+ * carry a resolution or evidence, the same average over every text they have, plus SHARED_PATH_BONUS
+ * when they name one source file, is also taken, and the higher of the two is the score: reading more
+ * of an entry never makes a pair less alike. The same trap told in other words scored 0.17 to 0.31
+ * against the 0.35 threshold in the review of 2026-12-29 (kb-report.ts asked nothing).
+ */
 export function similarityTo(a: Comparable): (b: Comparable) => number {
     const mine = wordSets(a);
     return (b) => {
         const theirs = wordSets(b);
-        return Math.round(((dice(mine.title, theirs.title) + dice(mine.all, theirs.all)) / 2) * 1000) / 1000;
+        const titles = dice(mine.title, theirs.title);
+        let score = (titles + dice(mine.all, theirs.all)) / 2;
+        if (mine.deep && theirs.deep) {
+            let shared = false;
+            for (const p of mine.paths!) if (theirs.paths!.has(p)) { shared = true; break; }
+            const deepScore = (dice(mine.deepTitle!, theirs.deepTitle!) + dice(mine.deep, theirs.deep)) / 2;
+            score = Math.max(score, Math.min(1, deepScore + (shared ? SHARED_PATH_BONUS : 0)));
+        }
+        return Math.round(score * 1000) / 1000;
     };
 }
 
@@ -211,11 +275,71 @@ export const APP_NOTES_POINTER = `${APP_NOTES_PLACE} This entry was kept private
 export const SHARED_NAMES_NO_APP = 'A shared entry names no app: leave out app_ref and the app\'s file name, and write the trap as it bites any app, or keep it private (share false). '
     + APP_NOTES_PLACE;
 
-/** True when an entry is about one app: it says which one, or a text of it names an app's file. */
-export function aboutOneApp(entry: { title?: unknown; symptom?: unknown; resolution?: unknown; app_ref?: unknown }): boolean {
-    return (typeof entry.app_ref === 'string' && entry.app_ref.trim() !== '')
-        || namesOneApp(`${entry.title}\n${entry.symptom}\n${entry.resolution}`);
+/**
+ * What this node calls its own: its id, for an account address (`alice@<nodeId>`), and the apps
+ * published on it, for an app named in plain words. kb-report.ts reads them when a report or a share
+ * would make an entry public (nodeNamesFor); a listing passes none and reads the file names only.
+ */
+export interface NodeNames {
+    nodeId: string;
+    /** Each app's file name without `.html`, lower case (`budget-loop`). */
+    appFiles: readonly string[];
+    /** Each app's display name. */
+    appNames: readonly string[];
 }
+
+/** Names the platform gives its own parts: a stem that starts with one is the platform's, not an app's. */
+const PLATFORM_STEM = /^(?:aimeat|genre|shell|atelier|sdk|lib|app|test|demo|example|my)-/;
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * True when a text names an account of this node or an app published on it, in words a person
+ * reads. Only what cannot be an ordinary word is matched, so the check refuses nothing by chance:
+ * an address `name@<nodeId>`; an app's file name that holds a dash or a digit (`budget-loop`,
+ * `lab2`), as a whole word, unless it starts like a platform part (PLATFORM_STEM); and a display
+ * name written in capitals (`NOVA DESK`, `ORBITA`), case for case. A display name in ordinary case
+ * ("Sales Pipeline") is not matched, because the same words are ordinary English.
+ */
+export function namesThisNode(text: string, names: NodeNames): boolean {
+    if (names.nodeId && new RegExp(`[a-z0-9_.-]@${escapeRe(names.nodeId)}(?![a-z0-9-])`, 'i').test(text)) return true;
+    const lower = text.toLowerCase();
+    for (const stem of names.appFiles) {
+        if (stem.length < 4 || !/[-0-9]/.test(stem) || PLATFORM_STEM.test(stem)) continue;
+        let at = lower.indexOf(stem);
+        while (at >= 0) {
+            const before = at === 0 ? '' : lower[at - 1];
+            const after = lower[at + stem.length] ?? '';
+            if (!/[a-z0-9_-]/.test(before) && !/[a-z0-9_-]/.test(after)) return true;
+            at = lower.indexOf(stem, at + 1);
+        }
+    }
+    for (const name of names.appNames) {
+        const n = name.trim();
+        if (n.replace(/[^A-Z]/g, '').length < 4 || n !== n.toUpperCase()) continue;
+        if (new RegExp(`(?<![A-Za-z0-9])${escapeRe(n)}(?![A-Za-z0-9])`).test(text)) return true;
+    }
+    return false;
+}
+
+/**
+ * True when an entry is about one app: it says which one, or a text of it names an app's file. The
+ * evidence is read too: three shared entries named an app's file only there (review of 2026-12-29).
+ * With `names`, an account address of this node and an app of this node in plain words count as well.
+ */
+export function aboutOneApp(
+    entry: { title?: unknown; symptom?: unknown; resolution?: unknown; evidence?: unknown; app_ref?: unknown },
+    names?: NodeNames,
+): boolean {
+    if (typeof entry.app_ref === 'string' && entry.app_ref.trim() !== '') return true;
+    // A path in this repository (aimeat/public/spa.html) is evidence about the platform, not an app.
+    const evidence = typeof entry.evidence === 'string' ? entry.evidence.replace(REPO_PATH, ' ') : undefined;
+    const text = [entry.title, entry.symptom, entry.resolution, evidence].filter(v => typeof v === 'string').join('\n');
+    return namesOneApp(text) || (!!names && namesThisNode(text, names));
+}
+
+/** A path under one of this repository's top folders, with or without the leading `aimeat/`. */
+const REPO_PATH = /(?<![a-z0-9_.-])(?:aimeat\/)?(?:src|public|docs|test|tools|scripts|skills|python)\/[a-z0-9_./-]+/gi;
 
 /** The ready text of a wish for a platform defect, which the reporter hands to the platform owner. */
 export function platformDefectWish(input: {
@@ -232,4 +356,63 @@ export function platformDefectWish(input: {
         '',
         'Wanted: the platform prevents this (a check, a default or a refusal with its reason), so the entry can be retired.',
     ].join('\n');
+}
+
+/* ── The way out ─────────────────────────────────────────────────────────────────────────────
+ * What will retire an entry, said when it is reported. Of the 30 learned entries reported after the
+ * cleanup of 2026-11-22, 25 were still active on 2026-12-29: 28 SKILL rows and 6 CHECK rows of that
+ * review were already covered by shipped text or a shipped answer, and nothing had said so. */
+
+/**
+ * fix or kit: a change to the platform or to the kit, `ref` the wish id; check: a check will carry the
+ * entry, `ref` the finding id it carries; skill: a skill or a section says it, `ref` the skill and the
+ * section; keep: no mechanism can prevent it, `ref` one sentence saying why.
+ */
+export const WAY_OUT_KINDS = ['fix', 'kit', 'check', 'skill', 'keep'] as const;
+export type WayOutKind = (typeof WAY_OUT_KINDS)[number];
+
+/** An entry's way out. `pending` is set when the way out is a fix or a kit with no wish yet, or not given at all. */
+export interface PitfallWayOut {
+    kind?: WayOutKind;
+    ref?: string;
+    pending?: true;
+}
+
+/** What the answer says to a report that names no way out. */
+export const WAY_OUT_ASK = 'Name the way out of this entry, what will take it off the list: way_out { kind, ref } with kind fix or kit '
+    + '(ref: the wish id), check (ref: the finding id the check carries), skill (ref: the skill and its section, for example '
+    + 'node:aimeat-extension-builder#7) or keep (ref: one sentence on why no check, skill or fix can prevent it). '
+    + 'The entry was stored with its way out pending.';
+
+const WISH_ID = /^wish-[a-z0-9][a-z0-9-]*$/;
+const FINDING_ID = /^[a-z0-9][a-z0-9_/-]*$/;
+
+/**
+ * The way out a caller sent, checked: absent is fine (the caller stores it pending and warns), a
+ * wrong shape is refused with what each kind takes. A fix or a kit without its wish id is pending; a
+ * check, a skill and a keep need their ref.
+ */
+export function readWayOut(raw: unknown): { ok: true; value?: PitfallWayOut } | { ok: false; message: string } {
+    if (raw === undefined || raw === null) return { ok: true };
+    const kinds = WAY_OUT_KINDS.join(', ');
+    if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, message: `way_out is an object { kind, ref } with kind one of ${kinds}` };
+    const { kind, ref } = raw as { kind?: unknown; ref?: unknown };
+    if (typeof kind !== 'string' || !(WAY_OUT_KINDS as readonly string[]).includes(kind)) {
+        return { ok: false, message: `way_out.kind is one of ${kinds}` };
+    }
+    if (ref !== undefined && (typeof ref !== 'string' || ref.length > 300)) return { ok: false, message: 'way_out.ref is a string of at most 300 characters' };
+    const r = typeof ref === 'string' ? ref.trim() : '';
+    const k = kind as WayOutKind;
+    if (k === 'fix' || k === 'kit') {
+        if (!r) return { ok: true, value: { kind: k, pending: true } };
+        if (!WISH_ID.test(r)) return { ok: false, message: `way_out.ref of a ${k} is the wish id (wish-...), or leave it out while the wish is not written` };
+        return { ok: true, value: { kind: k, ref: r } };
+    }
+    if (!r) {
+        const what = { check: 'the finding id the check carries (its pitfall)', skill: 'the skill and its section', keep: 'one sentence on why nothing can prevent the trap' }[k];
+        return { ok: false, message: `way_out.ref of a ${k} is ${what}` };
+    }
+    if (k === 'check' && !FINDING_ID.test(r)) return { ok: false, message: 'way_out.ref of a check is the finding id it carries: a curated id or category/slug' };
+    if (k === 'keep' && r.length < 20) return { ok: false, message: 'way_out.ref of a keep is one sentence on why nothing can prevent the trap' };
+    return { ok: true, value: { kind: k, ref: r } };
 }

@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.4.3 -- 2026-12-29 -- aimeat-phaser-controls-hud, the touch overlay: a control of the game's own
+ *     used while another finger is down acts on pointerdown (a second finger makes no click). Additive.
  *   v1.4.2 -- 2026-12-27 -- aimeat-phaser-saves: store.onPlayerChange (phaser save.js 1.5.0).
  *   v1.4.1 -- 2026-12-26 -- aimeat-phaser-controls-hud: the node names the sender of a packet, and the
  *     example compares it with link.host() before it applies the host's snapshot.
@@ -270,6 +272,8 @@ and every caller inside the same 300 ms window gets the same promise.
 export const PHASER_CONTROLS_HUD_SKILL: BuiltinSkill = {
   name: 'aimeat-phaser-controls-hud',
   visibility: 'public',
+  // The learned appdev pitfall the touch overlay section says (services/appdev/internal/pitfall-covers.ts).
+  coversPitfalls: [{ at: 'node:aimeat-phaser-controls-hud#the-touch-overlay', pitfalls: ['games/second-finger-makes-no-click'] }],
   skillMd: `---
 name: aimeat-phaser-controls-hud
 description: "Input and the heads-up display for a Phaser 4 game on an AIMEAT node: AIMEAT.phaser.controls() folds keyboard, gamepad and an on-screen touch pad into one state per frame with press edges and rebinding; hud() and toast() draw score, lives, level, timer and a passing message on the page's own colours; settingsPanel() is the DOM settings page; net() puts that same input state on the wire so two people play one game. Triggers on: input, controls, keyboard, arrow keys, WASD, gamepad, joystick, touch controls, virtual joystick, rebind, key bindings, HUD, score display, lives, timer, toast, settings page, multiplayer, two players, room, näppäimet, ohjaimet, peliohjain, kosketusohjaus, näppäinasetukset, pistenäyttö, asetukset, moninpeli, kaksinpeli."
@@ -350,6 +354,12 @@ A stick pad on the left and two round buttons (Jump, Act) on the right, named in
 page's language (en, fi, es), mounted over the canvas as ordinary DOM and styled by the library's stylesheet on the page's own colours. Only
 the parts themselves take pointer events, so a tap between them still reaches the game, and
 each part sets \`touch-action: none\` so dragging the stick never scrolls the page behind it.
+
+**A control of your own that is used while another finger is down acts on \`pointerdown\`.** A
+browser makes a click only from the first finger on the screen: with a thumb on the stick, a
+button that waits for \`click\` (or \`AIMEAT.input.tappable\`) never fires. Listen to \`pointerdown\`
+(and \`pointerup\` or \`pointercancel\` for a held button, with \`setPointerCapture\`), call
+\`preventDefault\` there, and give the element \`touch-action: none\`. Keep \`click\` for menus.
 
 Whether it SHOWS is a stylesheet question: the module writes \`data-ak-touch="auto|on|off"\`
 and the media query answers \`auto\`, so a device that changes its pointer mid-session needs

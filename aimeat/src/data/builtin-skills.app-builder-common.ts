@@ -19,9 +19,13 @@
  *   build reaches them: the Agent Skills standard keeps a SKILL.md under 500 lines, and the Atelier
  *   skill had no room for 140 more. The Classic skill's sections on the AI label and on asking for an
  *   AI capability are not here: the platform sections `ai-disclosure` and `ai` carry the same.
- * @structure APP_BUILDER_COMMON · PUBLISH_CHECKS_SECTION · AFTER_PUBLISH_SECTION · VERIFY_SECTION · DATES_NUMBERS_SECTION
+ * @structure APP_BUILDER_COMMON · PUBLISH_CHECKS_SECTION · AFTER_PUBLISH_SECTION · VERIFY_SECTION · VERIFY_SECTION_COVERS ·
+ *   DATES_NUMBERS_SECTION · DATES_NUMBERS_SECTION_COVERS
  * @usage import { APP_BUILDER_COMMON } from './builtin-skills.app-builder-common.js';  // inside a skillMd
  * @version-history
+ *   v1.4.0 — 2026-12-29 — VERIFY_SECTION step 2 scrolls a page with the wheel. DATES_NUMBERS_SECTION:
+ *     a count goes after a colon, and a schedule's next run shows the year. VERIFY_SECTION_COVERS and
+ *     DATES_NUMBERS_SECTION_COVERS name the learned pitfalls the two sections say. ADDITIVE.
  *   v1.3.3 — 2026-12-20 — VERIFY_SECTION gains step 7, the keyboard walk (focus order, a dialog that
  *     keeps and gives back the focus, names, one h1); ADDITIVE, in step with skill
  *     aimeat-frontend-verify and the Atelier specification's Finishing.
@@ -40,6 +44,7 @@
  */
 import { MODEL_QUALITY_ADVICE } from '../services/ai/model-recommendation.js';
 import { PITFALL_FOUR_QUESTIONS } from '../services/builder/flow-constants.js';
+import type { PitfallCover } from './appdev-pitfall-types.js';
 
 export const APP_BUILDER_COMMON = `## Which model builds it
 
@@ -160,7 +165,10 @@ not checked, and ask the owner to open the app and tell you what they see.
    button, the real chooser, the canvas where it opens. A test that opens the editor, picks a
    colour or zooms through a helper proves the helper. Keep such precision tests apart from the
    one that walks the person's path, and walk it with the edge sizes too: one item, items that do
-   not touch, and data the size production has. Try a touch drag, save, and reload.
+   not touch, and data the size production has. Try a touch drag, save, and reload. A page meant to
+   scroll is scrolled with the wheel (\`page.mouse.wheel(0, 900)\`, then read \`window.scrollY\`), at a
+   wide size too: a locator's click scrolls the page even when the page cannot scroll for a person
+   (\`overflow: hidden\` left on the root by a full-window layout).
 3. **Read the whole console, while the app works.** Three things, all read before the word
    "clean": console calls of type error and warning; uncaught exceptions; and the browser's own
    log at levels error AND warning (a WebGL warning, a deprecation, a Permissions-Policy line and a
@@ -200,6 +208,23 @@ not checked, and ask the owner to open the app and tell you what they see.
    see running (a microphone, a camera, fullscreen, a real hidden tab), each named once.
 `;
 
+/**
+ * The learned pitfalls VERIFY_SECTION says, so the research lists name the section in their place
+ * (services/appdev/internal/pitfall-covers.ts). The first five are the ones it was folded from on
+ * 2026-11-21, which stayed active for five weeks because nothing said the fold had happened.
+ */
+export const VERIFY_SECTION_COVERS: PitfallCover = {
+  at: 'build-app-atelier/verify',
+  pitfalls: [
+    'app/playwright-chromium-is-not-the-owners-browser',
+    'app/playwright-driving-aimeat-apps',
+    'auth/verify-app-signup-in-real-consent-popup',
+    'publish/automation-browser-never-hides-or-goes-fullscreen',
+    'publish/console-check-that-misses-browser-warnings',
+    'ui/playwright-scroll-hides-overflow-lock',
+  ],
+};
+
 /** Atelier platform section `dates-numbers` (services/builder/atelier-platform.ts). */
 export const DATES_NUMBERS_SECTION = `## Dates, times and numbers: never from the language
 
@@ -233,12 +258,18 @@ does not inflect, it cannot produce \`eilen\`, and one \`{n}\` cannot handle a l
 changes with the number — Polish writes \`1 dzień\` but \`2 dni\`, Russian \`1 день\`, \`2 дня\`,
 \`5 дней\`. CLDR knows every one of those rules; a key does not.
 
-Three things that are easy to get wrong:
+**A count goes after a colon.** "Chosen: {n}", "Valittuna: {n}", "Elegidos: {n}": the noun then never
+has to agree with the number, which an inline string map cannot do ("1 recipients", "1 konehakua").
+Check every counted string with ONE row before you call it done: three rows prove nothing about one.
+
+Four things that are easy to get wrong:
 
 - **A moment is not a calendar date.** A message arrived at an instant and belongs on the reader's
   clock. A heat-map square, a month rail or "the day this was counted into" is a day on a calendar:
   re-read it in someone's zone and it labels itself the day before for anyone west of the node, so
   a heading disagrees with the rows under it.
+- **A schedule's next run shows the year.** "04.08." reads as this week when it is next year: write
+  a next or a last run with \`AIMEAT.fmt.dateTime(iso)\`, never a day and a month alone.
 - **\`money()\` refuses morsels, on purpose.** A morsel is a pacer, not a currency: it paces what
   agents may push into a person's store, it accrues while they are idle, and it buys nothing. The
   two are numbers of the same size on the same screens. \`morsels()\` is the one that formats them.
@@ -246,3 +277,9 @@ Three things that are easy to get wrong:
   this exists to prevent, and on the platform itself it had thirty copies that disagreed with each
   other about what English meant.
 `;
+
+/** The learned pitfalls DATES_NUMBERS_SECTION says (services/appdev/internal/pitfall-covers.ts). */
+export const DATES_NUMBERS_SECTION_COVERS: PitfallCover = {
+  at: 'build-app-atelier/dates-numbers',
+  pitfalls: ['i18n/counted-strings-break-at-one'],
+};

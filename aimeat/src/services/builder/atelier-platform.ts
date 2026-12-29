@@ -20,10 +20,12 @@
  *   argument about how a page is made, and a builder reads a platform section only when the app is
  *   in its situation. The one section written here is `server-side`: Classic taught server-side work
  *   as its tier T3, a rung on a ladder Atelier does not have.
- * @structure ATELIER_PLATFORM · SERVER_SIDE_SECTION · atelierPlatformPiece(id, baseUrl) ·
+ * @structure ATELIER_PLATFORM · SERVER_SIDE_SECTION · SERVER_SIDE_COVERS · atelierPlatformPiece(id, baseUrl) ·
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.15.0 — 2026-12-29 — `server-side`: an outside API is probed with a GET and an Origin header
+ *     before an extension is chosen. SERVER_SIDE_COVERS names the learned pitfall that says it.
  *   v1.14.0 — 2026-12-28 — `lib` names the organism and live libraries.
  *   v1.13.0 — 2026-12-24 — The section `source-material` (atelier-source-material.ts): data and content
  *     from others, found by its terms, read in the app and shown with its source.
@@ -59,6 +61,7 @@
  *   v1.0.0 — 2026-11-19 — Initial, with `server-side`, `from-classic`, the paste delivery, and three
  *     sections from the retired Classic skill (`dates-numbers`, `publish-checks`, `after-publish`).
  */
+import type { PitfallCover } from '../../data/appdev-pitfall-types.js';
 import { buildAppPrompt } from './app-prompt.js';
 import { splitBuildAppSpec } from './internal/app-layers.js';
 import { AFTER_PUBLISH_SECTION, DATES_NUMBERS_SECTION, PUBLISH_CHECKS_SECTION, VERIFY_SECTION } from '../../data/builtin-skills.app-builder-common.js';
@@ -163,6 +166,10 @@ export const SERVER_SIDE_SECTION = '## Server-side work: an extension, and when 
   + 'from the signed-in person\'s secret store. The page never holds the key and never asks for one: it tells the person the name and the host to store it for. '
   + 'When one key serves everyone who uses the page (a company\'s API key), the person who installed the extension stores it once in their own store with its host and names it for the extension '
   + '(`aimeat_extension_config_set { name, shared_vault_secrets: ["NAME"] }`, or the Extensions page): then every user\'s call goes out with it, only to that host, and the other users are asked for nothing.\n\n'
+  // ADDITIVE (2026-12-29), from a learned pitfall: a HEAD probe sent a build to an extension for an API the browser could call.
+  + '**An open outside API needs no extension.** Before you decide the browser cannot call a service, probe it as a browser does: a GET with an Origin header, '
+  + '`curl -s -D - -o /dev/null -H "Origin: https://<app>.apps.<node>" <url>`. Many hosts answer `Access-Control-Allow-Origin` only to a GET that sends an Origin (the answer then says `Vary: Origin`), '
+  + 'so a HEAD request, or a GET without Origin, shows no CORS header for an API the page may call directly.\n\n'
   + 'The page does not call the extension\'s address itself. It calls the cortex library that wraps the extension, or the kit block that already does, and the cortex calls the extension. '
   + 'Before you write one, look for one: `aimeat_appdev_overview` lists the person\'s extensions, `aimeat_extension_list` what is installed, and the exchange what somebody already offers. '
   + 'Build it with skill `node:aimeat-extension-builder` (`aimeat_skill_get`), which covers the manifest, the scripts, the install and the checks; over MCP the skill is the specification. '
@@ -172,6 +179,12 @@ export const SERVER_SIDE_SECTION = '## Server-side work: an extension, and when 
   + 'More data than memory records hold is no reason for a service: a register of thousands of records goes in a row space (section `row-spaces`), and `microservices.stores_first` names every store on this node with its limits. '
   + 'The app still calls the cortex, the cortex the extension, and the extension the service. Suggest a service in one sentence with the reason, and build it only on the person\'s yes. '
   + 'A whole application made elsewhere (many files, a build step) can run on the Central\'s own address and be shown inside this app with `aimeat-embed`: `microservices.applications` is there when a Central is named, and skill `node:aimeat-msc-applications` says how.\n';
+
+/** The learned pitfalls SERVER_SIDE_SECTION says (services/appdev/internal/pitfall-covers.ts). */
+export const SERVER_SIDE_COVERS: PitfallCover = {
+  at: 'build-app-atelier/server-side',
+  pitfalls: ['app/head-request-hides-cors-headers'],
+};
 
 /** Every id the platform answers to, the index first. */
 export function atelierPlatformIds(): string[] {

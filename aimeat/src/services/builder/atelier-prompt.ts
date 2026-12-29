@@ -28,6 +28,8 @@
  *   import { buildAtelierPrompt, buildAtelierSpecToken } from './atelier-prompt.js';
  *   const { full, body } = buildAtelierPrompt(config, { lang: 'en', mode: 'new' });
  * @version-history
+ *   v1.62.0 — 2026-12-29 — ADDITIVE: "Never" names a password field of the app's own. ATELIER_SPEC_COVERS
+ *     names the learned pitfalls the specification says (services/appdev/internal/pitfall-covers.ts).
  *   v1.61.1 — 2026-12-28 — The body answered with a pasted text is the one in that text.
  *   v1.61.0 — 2026-12-28 — The data model, its components and its first step are in the specification of Atelier 2
  *     (atelier-2-prompt.ts) and no longer here: this one gets repairs only (Jouni, 2026-12-28).
@@ -259,6 +261,7 @@ import { ATELIER_AI_PATH_SECTION } from './internal/atelier-ai-path.js';
 import { ATELIER_SCREENS_SECTION } from './internal/atelier-screens.js';
 import { ATELIER_MOMENTS_SECTION } from './internal/atelier-moments.js';
 import { ATELIER_SCREENSHOT_SIZES, ATELIER_SIZE_MATRIX } from '../app-record/publish-finish.js';
+import type { PitfallCover } from '../../data/appdev-pitfall-types.js';
 
 /** Slot the publish gate's token is substituted into (mirrors build-app-prompt.ts). */
 const SPEC_TOKEN_SLOT = '{{aimeat_spec_token}}';
@@ -925,10 +928,26 @@ function composeBody(config: AimeatConfig): string {
     + '- Hand-written ARIA, focus management or animation code — the components include them.\n'
     + '- A theme, palette or language control — the login pill owns all three.\n'
     + '- An invented script/style URL — everything the app loads is named in the shell.\n'
-    + '- The retired Classic build spec or its shells — an app built on Classic is moved with section `from-classic`.\n';
+    + '- The retired Classic build spec or its shells — an app built on Classic is moved with section `from-classic`.\n'
+    // ADDITIVE 2026-12-29, from a learned pitfall: a node's usage watch records a page that asks for a
+    // password as a possible phishing page against its owner.
+    + '- A password field of your own — sign-in is the node\'s (the login pill), and a key of another service is a secret the person stores with the node.\n';
 
   return body;
 }
+
+/**
+ * The learned pitfalls the Atelier specification itself says (services/appdev/internal/pitfall-covers.ts):
+ * the home-screen icon, the run without the JavaScript compiler, and the Never list.
+ */
+export const ATELIER_SPEC_COVERS: PitfallCover = {
+  at: 'build-app-atelier',
+  pitfalls: [
+    'publish/app-icon-not-from-storage-upload',
+    'performance/frame-work-with-no-budget-on-a-browser-without-jit',
+    'auth/own-password-form-flagged-by-usage-watch',
+  ],
+};
 
 /** Interview + language header around the body, for mode=new. */
 function composeFull(config: AimeatConfig, body: string, opts: AtelierPromptOptions): string {

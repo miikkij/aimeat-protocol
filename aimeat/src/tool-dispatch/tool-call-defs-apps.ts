@@ -6,6 +6,7 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-29 -- aimeat_appdev_pitfall_report forwards way_out; aimeat_appdev_pitfall_list sends enforced.
  *   2026-12-26 -- aimeat_app_delete sends an empty `version` on, which the route refuses; it was dropped and
  *     the whole app was deleted (security review, decision U3-9).
  *   2026-12-24 -- aimeat_appdev_overview names similar_apps in its answer.
@@ -553,6 +554,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             applies_to: { type: 'string', description: 'Filter by area.' },
             areas: { type: 'array', description: 'The areas your draft uses; keeps the entries that touch one.' },
             status: { type: 'string', enum: ['active', 'outdated', 'all'], description: 'Default active.' },
+            enforced: { type: 'boolean', description: 'true also lists the entries a check enforces or a skill already says.' },
             limit: { type: 'number', description: 'Page size, default 25 (max 100).' },
             offset: { type: 'number', description: 'Page start, default 0.' },
         },
@@ -563,6 +565,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             applies_to: optionalString(input, 'applies_to'),
             areas: optionalArray(input, 'areas')?.map(a => String(a)).join(',') || undefined,
             status: optionalString(input, 'status'),
+            enforced: optionalBoolean(input, 'enforced'),
             limit: optionalNumber(input, 'limit'),
             offset: optionalNumber(input, 'offset'),
         })}`),
@@ -603,6 +606,7 @@ export const appTools: ConnectCliToolDefinition[] = [
             confirm_new: { type: 'boolean', description: 'true after reading the SIMILAR_ENTRY matches: a different trap.' },
             kind: { type: 'string', enum: ['pitfall', 'platform-defect'], description: 'platform-defect: the platform could prevent this.' },
             retired_by: { type: 'string', description: 'With status outdated: what retired it.' },
+            way_out: { type: 'object', description: 'What will take the entry off the list: { kind: fix | kit | check | skill | keep, ref }.' },
         },
         handler: ({ client }, input) => {
             // POST /v1/appdev/pitfalls/learned runs the node MCP tool's own function. This door wrote
@@ -628,6 +632,8 @@ export const appTools: ConnectCliToolDefinition[] = [
             if (share !== undefined) body.share = share;
             const confirmNew = optionalBoolean(input, 'confirm_new');
             if (confirmNew !== undefined) body.confirm_new = confirmNew;
+            const wayOut = optionalRecord(input, 'way_out');
+            if (wayOut) body.way_out = wayOut;
             return client.post('/v1/appdev/pitfalls/learned', body);
         },
     },

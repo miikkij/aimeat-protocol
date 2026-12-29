@@ -14,6 +14,9 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-29 — pitfalls_learned leaves out an entry a skill, a build section or a shipped check already
+ *     says, and names it under `covered` or `enforced` (services/appdev/internal/pitfall-covers.ts);
+ *     way_out_pending counts the active entries that name no way out yet.
  *   2026-12-27 — similar_apps carries the content risk marks of other accounts' words for an AI.
  *   2026-12-25 — opts.needs answers part_matches too: the kit's components, the Design Book's and Cultivar's parts
  *     and the libraries in one ordered list (part-need.ts). opts.caller is who asks, for Cultivar's reach. sections: ['parts'] answers that list alone.
@@ -81,7 +84,7 @@ import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { getLibraryPacks } from '../../data/library-packs.js';
 import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { getAppdevPitfalls, getAppdevPitfallIndex, getAppdevPitfallFacets } from '../../data/appdev-pitfalls.js';
-import { filterPitfalls, listLearnedPitfalls, listOwnerScopeShown, type OwnerScopeViewer } from './kb.js';
+import { filterPitfalls, heldBackAnswer, listLearnedPitfalls, listOwnerScopeShown, type OwnerScopeViewer } from './kb.js';
 import { needsRecheck, STALE_MINOR_WINDOW } from './internal/kb-quality.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { ownerScopeView } from '../owner-scope/scope-read.js';
@@ -370,6 +373,9 @@ export async function buildAppdevOverview(
             status: 'active', sort: 'severity', preferModel: model, limit: CAP, ...(areas.size > 0 ? { areas: [...areas] } : {}),
         });
         const ownStale = stale.filter(e => e.source === 'own');
+        // E1 (2026-12-29): how many active entries wait for their way out, so the review round sees growth.
+        const pending = entries.filter(e => (e.status ?? 'active') === 'active' && e.way_out?.pending);
+        const ownPending = pending.filter(e => e.source === 'own');
         out.pitfalls_learned = {
             needs_recheck: {
                 count: stale.length,
@@ -390,6 +396,15 @@ export async function buildAppdevOverview(
             })),
             total: page.total,
             truncated: page.total > CAP,
+            // E2 (2026-12-29): an entry a skill, a build section or a check already says is named apart.
+            ...heldBackAnswer(page.held_back),
+            ...(pending.length > 0 ? {
+                way_out_pending: {
+                    count: pending.length,
+                    ...(ownPending.length > 0 ? { own: ownPending.slice(0, CAP).map(e => e.key) } : {}),
+                    note: 'These entries name no way out yet, or wait for their wish. Put it on the entry: PATCH /v1/appdev/pitfalls/learned/{category}/{slug} { "way_out": { "kind", "ref" } }, or report it again with way_out.',
+                },
+            } : {}),
             sources: page.filtered_facets.source,
             model_facets: page.filtered_facets.model,
             order: 'critical first; inside a severity, entries written by the model you named first, then newest',
