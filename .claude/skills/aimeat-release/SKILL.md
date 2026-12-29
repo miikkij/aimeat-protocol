@@ -74,7 +74,7 @@ English, and every claim is checked against its source before the release is cre
     a new check or refusal that is on by default (read its default in the code, and name the setting
     with the value it really takes); a removed feature. End the section with the line that migrations
     run by themselves at start.
-  - the closing line: the full list in English, Finnish and Spanish at https://aimeat.io/v1/changelog.
+  - the closing line: the full list in English and Finnish at https://aimeat.io/v1/changelog.
 - **A missed release.** When a `v` tag has no GitHub release, write the notes the same way from that
   tag's `changelog.json`, and pass `--latest` only when it is the newest `v` tag.
 
