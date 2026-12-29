@@ -8,6 +8,7 @@
  * @structure MAX_BLOCKED_CONTACTS · blockContact(deps, ownerGhii, asked)
  * @usage const r = await blockContact({ storage, config }, ghii, 'bob');   // blocks bob@this-node
  * @version-history
+ *   v1.0.2 — 2026-12-29 — A block stores nothing for an account erased meanwhile (security review portion 92).
  *   v1.0.1 — 2026-12-26 — An unlisted agent hidden from the caller answers as one that does not exist.
  *   v1.0.0 — 2026-12-22 — Moved out of routes/messages.ts, with the address check and the limit
  *     (security review portion 32, F-0b28f73b62).
@@ -15,6 +16,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { isAddressableRecipient } from '../../utils/messaging.js';
+import { accountsNow } from '../account/late-write.js';
 import { agentAddressHidden } from '../known/agent.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../account-name/local-identity.js';
 
@@ -28,9 +30,12 @@ export type BlockResult =
 /**
  * Block `asked` for `ownerGhii`: an address, or a bare account name of this node. A sender the account
  * already has a contact row for is always blocked, also when their account is gone or the limit is full.
+ * The row is stored only while the person's own account stands; throws AccountGoneError (410) when it was
+ * erased meanwhile, so that the next holder of the name starts with no block.
  */
 export async function blockContact(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, asked: string): Promise<BlockResult> {
   const { storage, config } = deps;
+  const own = await accountsNow(storage, ownerGhii);
   const name = asked.trim();
   const contactId = name && !name.includes('@') ? `${name}@${config.nodeId}` : name;
   if (!(await storage.getContact(ownerGhii, contactId))) {
@@ -48,5 +53,5 @@ export async function blockContact(deps: { storage: Storage; config: AimeatConfi
       };
     }
   }
-  return { ok: true, contact: await storage.setContactState(ownerGhii, contactId, 'blocked') };
+  return { ok: true, contact: await own.write(() => storage.setContactState(ownerGhii, contactId, 'blocked')) };
 }

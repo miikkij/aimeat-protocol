@@ -12,6 +12,7 @@
  * @structure acceptContact(deps, ownerGhii, contactId) · GONE(contactId)
  * @usage const r = await acceptContact({ storage, config }, ghii, 'bob@node-id');
  * @version-history
+ *   v1.0.1 — 2026-12-29 — Ending a block stores nothing for an account erased meanwhile (security review portion 92).
  *   v1.0.0 — 2026-12-25 — Moved out of routes/messages.ts, with the check that the account exists
  *     (security review, item E2).
  */
@@ -19,7 +20,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { conversationIdFor } from '../../utils/messaging.js';
-import { whileAccountsStand } from '../account/late-write.js';
+import { accountsNow, whileAccountsStand } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { localIdentityExists } from '../account-name/local-identity.js';
 
@@ -49,21 +50,26 @@ async function askedByEarlierHolder(storage: Storage, held: ContactConsentRecord
   return !messages.some(m => m.direction === 'inbound' && Date.parse(m.createdAt) >= Date.parse(madeAt));
 }
 
-/** Accept `contactId` for `ownerGhii`. A block of that contact ends with it. */
+/**
+ * Accept `contactId` for `ownerGhii`. A block of that contact ends with it. The two writes about a block
+ * are made only while the person's own account stands: an erasure has removed the row, and a new one would
+ * be the next holder's. Throws AccountGoneError (410) then.
+ */
 export async function acceptContact(
   deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, contactId: string,
 ): Promise<AcceptResult> {
   const { storage, config } = deps;
   // Who the two are, read first: the write asks for the same accounts again.
   const parties = await Promise.all([ownerGhii, contactId].map(async identity => ({ identity, mark: await accountMark(storage, identity) })));
+  const own = await accountsNow(storage, ownerGhii);
   const held = await storage.getContact(ownerGhii, contactId);
   if (!held) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such contact request' };
   if (await localIdentityExists(storage, config, contactId) === false) return GONE(contactId);
   if (held.state === 'pending' && await askedByEarlierHolder(storage, held)) return GONE(contactId);
   // settleContactState never writes over a block, and this act is the one that ends it.
-  if (held.state === 'blocked') await storage.setContactState(ownerGhii, contactId, 'pending');
+  if (held.state === 'blocked') await own.write(() => storage.setContactState(ownerGhii, contactId, 'pending'));
   const contact = await storage.settleContactState(ownerGhii, contactId, 'accepted', undefined, undefined, whileAccountsStand(storage, parties));
   if (contact) return { ok: true, contact };
-  if (held.state === 'blocked') await storage.setContactState(ownerGhii, contactId, 'blocked');
+  if (held.state === 'blocked') await own.write(() => storage.setContactState(ownerGhii, contactId, 'blocked'));
   return GONE(contactId);
 }

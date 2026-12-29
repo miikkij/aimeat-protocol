@@ -29,6 +29,7 @@
  *   readPendingErasure · reserveErasedName · forgetPendingErasure · reportReservedName
  * @usage if (failed.length) await reserveErasedName(storage, nodeId, { name, agents, pseudonym, steps, at });
  * @version-history
+ *   2026-12-29 — forgetPendingErasure deletes for good, not to the bin (security review portion 92, part K).
  *   2026-12-27 — isErasureReservation moved to erasure-reservation.ts, which imports no other service.
  *   2026-12-15 — Initial (F-2eeac82ed3; the developer's decision of 2026-12-15).
  */
@@ -85,9 +86,12 @@ export async function reserveErasedName(storage: Storage, nodeId: string, p: Pen
   });
 }
 
-/** The record of what an erasure left goes, once a later erasure of the name finished every step. */
+/**
+ * The record of what an erasure left goes, once a later erasure of the name finished every step. For good, not
+ * to the bin: it holds the name, the agents and the pseudonym together.
+ */
 export async function forgetPendingErasure(storage: Storage, nodeId: string, name: string): Promise<void> {
-  await storage.deleteMemory(systemOwner(nodeId), `${ERASURE_PENDING_PREFIX}${name}`);
+  await storage.bulkDeleteMemory([{ ownerGaii: systemOwner(nodeId), key: `${ERASURE_PENDING_PREFIX}${name}` }]);
 }
 
 /** One incident on the Security page for a reserved name. Never throws: the erasure already stands. */

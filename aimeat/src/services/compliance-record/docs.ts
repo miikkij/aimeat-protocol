@@ -42,6 +42,8 @@
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
  *   await writeDoc(storage, nodeId, 'registers', scope, { items }, 'alice@node');
  * @version-history
+ *   2026-12-29 — removeAppDocsOfOwner deletes for good, the documents in the bin too (security review
+ *     portion 92, part K).
  *   2026-12-24 — Security review portion 52: only changed entries are stamped (F-67e7586eb4), `auto` is the
  *     node's (F-816947c890), a write takes the version its caller read (F-48c9ec2d49), each app has its
  *     own documents (F-2a071410e1), also when three share a slug, two write at once, or one of them moves
@@ -64,7 +66,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
-import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { deletedMemoryPages, listAllMemoryPages } from '../../storage/memory-pages.js';
 import { appSlug } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -496,16 +498,21 @@ export async function appDocsOfOwner(storage: Storage, nodeId: string, ownerName
   return out;
 }
 
-/** Remove the documents of every app of an owner who is erased. */
+/**
+ * Remove the documents of every app of an owner who is erased, for good, with their earlier versions. The ones
+ * that lie in the bin go too: an app deleted shortly before left its documents there, under the owner's name.
+ */
 export async function removeAppDocsOfOwner(storage: Storage, nodeId: string, ownerName: string): Promise<number> {
   if (!SAFE.test(ownerName)) return 0;
+  const system = systemGhiiFor(nodeId);
   let n = 0;
   for (const kind of COMPLIANCE_DOC_KINDS) {
     if (!scopeAllows(kind, { kind: 'app', ownerName, app: 'x' })) continue;
-    const { items } = await storage.listAllMemoryMeta({
-      ownerPrefix: systemGhiiFor(nodeId), prefix: `compliance.${kind}.app.${ownerName}.`, limit: 1000, excludeVersionRows: true,
-    });
-    for (const r of items) if (r.ownerGaii === systemGhiiFor(nodeId) && await storage.deleteMemory(r.ownerGaii, r.key)) n++;
+    const of = { ownerPrefix: system, prefix: `compliance.${kind}.app.${ownerName}.` };
+    const rows: Pick<MemoryRecord, 'ownerGaii' | 'key'>[] = [...(await storage.listAllMemoryMeta({ ...of, limit: 1000, excludeVersionRows: true })).items];
+    for await (const page of deletedMemoryPages(storage, of, 200)) rows.push(...page);
+    const keys = new Set(rows.filter(r => r.ownerGaii === system).map(r => r.key));
+    if (keys.size) n += await storage.bulkDeleteMemory([...keys].map(key => ({ ownerGaii: system, key })));
   }
   if (n) emitChange('compliance');
   return n;

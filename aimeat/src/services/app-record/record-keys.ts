@@ -2,6 +2,7 @@
  * @file src/services/app-record/record-keys.ts
  * @description Collision-free app record identities and verified legacy migration.
  * @version-history
+ *   2026-12-29 - eraseAppRecordsOfAuthor also removes the author's records that lie in the bin (security review portion 92, part K).
  *   2026-12-26 - canonicalAppId and equalAppId moved unchanged to utils/app-name-match.ts and are re-exported here.
  *   2026-12-25 - A record another writer removes while the pages are read leaves none out (security review portion 59, F-bc9dc1a667).
  *   2026-12-22 - listAppRecordsOfAuthor: one app owner's records by the start of their keys, not a scan of the node's (security review portion 34, F-a095120cdf).
@@ -13,7 +14,7 @@
  *   v1.0.0 - 2026-09-08 - Keep owner boundaries and filename case.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { deletedMemoryPages, listAllMemoryPages } from '../../storage/memory-pages.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
 import { canonicalAppId, equalAppId } from '../../utils/app-name-match.js';
 
@@ -81,12 +82,38 @@ export async function appRecordsOfAuthor(storage: Storage, ns: string, prefix: s
 }
 
 /**
+ * The start of every key a record about an app of `account` has: the v2 segment is the hex of
+ * "<owner>/<filename>", so every app of the owner starts the same way, and the segment from before v2
+ * is flattened. An app of another owner can share the flattened start, so a caller also reads the app id.
+ */
+const authorKeyPrefixes = (prefix: string, who: string): string[] =>
+  [`${prefix}v2-${Buffer.from(`${who}/`).toString('hex')}`, `${prefix}${legacySegment(who)}-`];
+
+/** The keys of appRecordsOfAuthor that lie in the bin: a record that was cleared, or one moved to its v2 key. */
+async function binnedAppKeysOfAuthor(storage: Storage, ns: string, prefix: string, account: string): Promise<string[]> {
+  const who = account.toLowerCase();
+  if (!who) return [];
+  const keys: string[] = [];
+  for (const start of authorKeyPrefixes(prefix, who)) {
+    for await (const page of deletedMemoryPages(storage, { ownerPrefix: ns, prefix: start }, 200)) {
+      for (const r of page) {
+        const id = canonicalAppId(String((r.value as { appId?: unknown } | null)?.appId ?? ''));
+        if (r.ownerGaii === ns && id.startsWith(`${who}/`)) keys.push(r.key);
+      }
+    }
+  }
+  return keys;
+}
+
+/**
  * Delete for good the records of a namespace whose app id names `account` as the app's author, and
  * their stored versions. For an erasure: a record in the bin would still hold the erased person's
- * text until the sweeper's grace period ends, and the bin can give it back. Returns how many went.
+ * text until the sweeper's grace period ends, and the bin can give it back. So the ones that already
+ * lie there go too, such as a design spec its owner cleared. Returns how many went.
  */
 export async function eraseAppRecordsOfAuthor(storage: Storage, ns: string, prefix: string, account: string): Promise<number> {
-  const refs = (await appRecordsOfAuthor(storage, ns, prefix, account)).map(r => ({ ownerGaii: ns, key: r.key }));
+  const live = (await appRecordsOfAuthor(storage, ns, prefix, account)).map(r => r.key);
+  const refs = [...new Set([...live, ...await binnedAppKeysOfAuthor(storage, ns, prefix, account)])].map(key => ({ ownerGaii: ns, key }));
   if (!refs.length) return 0;
   await storage.bulkDeleteMemory(refs);
   for (const r of refs) await storage.pruneMemoryHistory(r.ownerGaii, r.key, 0);
@@ -101,8 +128,7 @@ export async function eraseAppRecordsOfAuthor(storage: Storage, ns: string, pref
 export async function listAppRecordsOfAuthor(storage: Storage, ns: string, prefix: string, account: string): Promise<{ items: MemoryRecord[] }> {
   const who = account.toLowerCase();
   if (!who) return { items: [] };
-  // The key segment is the hex of "<owner>/<filename>", so every app of the owner starts the same way.
-  const { items } = await scanAppRecords(storage, ns, [`${prefix}v2-${Buffer.from(`${who}/`).toString('hex')}`, `${prefix}${legacySegment(who)}-`]);
+  const { items } = await scanAppRecords(storage, ns, authorKeyPrefixes(prefix, who));
   return { items: items.filter(r => canonicalAppId(String((r.value as { appId?: unknown } | null)?.appId ?? '')).startsWith(`${who}/`)) };
 }
 

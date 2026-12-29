@@ -23,6 +23,7 @@
  * @structure forgetAccountInSharedRecords(deps, name, pseudonym) → what named the person
  * @usage const n = await forgetAccountInSharedRecords({ storage, config }, name, pseudonym);   // services/owner/erasure.ts
  * @version-history
+ *   v1.5.1 — 2026-12-29 — The lock of an app move goes for good, not to the bin (security review portion 92, part K).
  *   v1.5.0 — 2026-12-28 — The records of a library address's holders (security review portions 85 and 86, F-4).
  *   v1.4.0 — 2026-12-27 — The records extensions keep in their own namespace (security review portion 84).
  *   v1.3.0 — 2026-12-24 — The person's uses in the records of other makers' material, and the records of
@@ -58,6 +59,7 @@ export async function forgetAccountInSharedRecords(
   n += await forgetReuseOf(storage, nodeId, ghii);
   n += await forgetAccountInHolderChanges(storage, nodeId, name);
   n += await eraseExtensionRecordsOf(storage, name, ghii, pseudonym);
-  if (await storage.deleteMemory(`system@${nodeId}`, moveLockKey(name))) n++;
+  // For good, not to the bin: the key holds the name.
+  n += await storage.bulkDeleteMemory([{ ownerGaii: `system@${nodeId}`, key: moveLockKey(name) }]);
   return n;
 }
