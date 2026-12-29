@@ -15,6 +15,7 @@
  *   targetOfSpec · placeKey · prefixesOverlap · whereOf · placeOf · sameTarget
  * @usage const input = readStoreInput(config, body, { reach: 'owner', defaultPrefix });
  * @version-history
+ *   2026-12-30 — The address loses its trailing slashes in one pass (stripTrailingSlashes).
  *   v1.1.0 — 2026-11-08 — envStoreTakes: the rule of the environment's store, from file_store.min_mb and
  *     file_store.kinds (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
  *   v1.0.0 — 2026-10-30 — Initial: moved out of owner-file-store-actions.ts and shared with the named node
@@ -23,6 +24,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { BlobSpec } from '../../storage/blob/blob-types.js';
 import { normalizePrefix } from '../../config/file-store.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { takesOrDefault, type StoreTakes } from '../../storage/blob/store-takes.js';
 import { azureSpecFrom, ownerEndpointAllowed } from './internal/file-store-specs.js';
 
@@ -116,7 +118,7 @@ export function targetOfSpec(spec: BlobSpec): StoreTarget {
 
 /** The bucket or container itself, whichever store names it. */
 export function placeKey(t: StoreTarget): string {
-  const host = (e: string) => (e && URL.canParse(e) ? new URL(e).origin + new URL(e).pathname.replace(/\/+$/, '') : '').toLowerCase();
+  const host = (e: string) => (e && URL.canParse(e) ? new URL(e).origin + stripTrailingSlashes(new URL(e).pathname) : '').toLowerCase();
   return t.kind === 's3'
     ? `s3|${host(t.endpoint) || `aws:${t.region}`}|${t.bucket}`
     : `azure|${t.account.toLowerCase()}|${host(t.endpoint)}|${t.container}`;

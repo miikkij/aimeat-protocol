@@ -23,6 +23,7 @@
  * @structure BrowserAccess · checkBrowserAccess · browserAccessView · corsRuleFor · browserOrigins
  * @usage const access = await checkBrowserAccess(config, spec, prefix, 'guarded');
  * @version-history
+ *   2026-12-30 — The address loses its trailing slashes in one pass (stripTrailingSlashes).
  *   2026-12-23 — The origins the operator listed are compared through cleanOrigins, so an entry saved on
  *     the Config page works as the same one in the environment (security review portion 50, C6).
  *   v1.0.0 — 2026-10-31 — Initial: the connection test reports whether direct browser transfer can work,
@@ -32,7 +33,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { BlobSpec } from '../../../storage/blob/blob-types.js';
 import { s3Target } from '../../../storage/blob/s3-client.js';
 import { uriEncode } from '../../../storage/blob/blob-http.js';
-import { safeFetch } from '../../../utils/url-validator.js';
+import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { logger } from '../../../utils/logger.js';
 import { appOriginScheme } from '../../app-address/urls.js';
 import { cleanOrigins } from '../../../config/file-store.js';
@@ -106,7 +107,7 @@ export function browserOrigins(config: AimeatConfig): { origin: string; probe: s
 
 function objectUrl(spec: BlobSpec, key: string): string {
   if (spec.kind === 's3') return s3Target(spec, key).url;
-  const endpoint = (spec.endpoint?.trim() || `https://${spec.accountName}.blob.core.windows.net`).replace(/\/+$/, '');
+  const endpoint = stripTrailingSlashes(spec.endpoint?.trim() || `https://${spec.accountName}.blob.core.windows.net`);
   return `${endpoint}/${uriEncode(spec.container, false)}/${uriEncode(key, true)}`;
 }
 

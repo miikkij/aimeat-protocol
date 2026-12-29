@@ -12,6 +12,7 @@
  * @structure azureSharedKey · azureBlobSas · parseAzureConnection · createAzureStore
  * @usage const store = createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey }, fetch);
  * @version-history
+ *   2026-12-30 — An address loses its trailing slashes in one pass (stripTrailingSlashes; CodeQL #1991, #1992).
  *   2026-12-26 — The download name comes from utils/file-download-headers.ts (security review portion 76).
  *   2026-12-26 — startPieces: a blob written as blocks; a ranged read may name the blob's etag (a file
  *     moves between stores in pieces, blob-pieces.ts).
@@ -27,6 +28,7 @@ import { createHmac } from 'node:crypto';
 import { BlobStoreError, strongEtag, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
 import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 const API_VERSION = '2021-08-06';
 
@@ -116,20 +118,21 @@ export function parseAzureConnection(text: string): Partial<AzureSpec> | null {
   const endpoint = fields.blobendpoint
     || `${protocol}://${accountName}.blob.${fields.endpointsuffix || 'core.windows.net'}`;
   return {
-    accountName, endpoint: endpoint.replace(/\/+$/, ''),
+    accountName, endpoint: stripTrailingSlashes(endpoint),
     ...(fields.accountkey ? { accountKey: fields.accountkey } : { sasToken: fields.sharedaccesssignature.replace(/^\?/, '') }),
   };
 }
 
 export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
-  const endpoint = (spec.endpoint?.trim() || `https://${spec.accountName}.blob.core.windows.net`).replace(/\/+$/, '');
+  const endpoint = stripTrailingSlashes(spec.endpoint?.trim() || `https://${spec.accountName}.blob.core.windows.net`);
   const base = new URL(endpoint);
+  const basePath = stripTrailingSlashes(base.pathname);
   const label = `azure container "${spec.container}" in account ${spec.accountName}`;
 
   async function request(method: string, key: string | null, opts: {
     query?: Record<string, string>; body?: Buffer; headers?: Record<string, string>;
   } = {}): Promise<Response> {
-    const path = `${base.pathname.replace(/\/+$/, '')}/${uriEncode(spec.container, false)}${key !== null ? `/${uriEncode(key, true)}` : ''}`;
+    const path = `${basePath}/${uriEncode(spec.container, false)}${key !== null ? `/${uriEncode(key, true)}` : ''}`;
     const query = opts.query ?? {};
     const headers: Record<string, string> = {
       'x-ms-date': new Date().toUTCString(),
@@ -246,7 +249,7 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
         ...(op.kind === 'read' && op.contentType ? { contentType: op.contentType } : {}),
         ...(op.kind === 'read' && op.filename ? { disposition: attachmentDisposition(op.filename) } : {}),
       });
-      const path = `${base.pathname.replace(/\/+$/, '')}/${uriEncode(spec.container, false)}/${uriEncode(key, true)}`;
+      const path = `${basePath}/${uriEncode(spec.container, false)}/${uriEncode(key, true)}`;
       return `${base.protocol}//${base.host}${path}?${sas}`;
     },
 

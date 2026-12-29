@@ -12,6 +12,7 @@
  * @structure s3Target · s3SignatureFor · s3PresignedUrl · createS3Store
  * @usage const store = createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'b', … }, fetch);
  * @version-history
+ *   2026-12-30 — An address loses its trailing slashes in one pass (stripTrailingSlashes; CodeQL #1993).
  *   2026-12-26 — The download name comes from utils/file-download-headers.ts (security review portion 76).
  *   2026-12-26 — Multipart uploads: startPieces, and the list and the abort of unfinished ones; a ranged
  *     read may name the object's etag (a file moves between stores in pieces, blob-pieces.ts).
@@ -28,6 +29,7 @@ import { BlobStoreError, strongEtag, type BlobFetch, type BlobListPage, type Blo
 import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { escapeHtml } from '../../utils/html-escape.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
@@ -46,9 +48,9 @@ interface Target { url: string; host: string; path: string; query: string }
  * already in the canonical order SigV4 signs: sorted by name, both sides RFC 3986 encoded.
  */
 export function s3Target(spec: S3Spec, key: string, query: Record<string, string> = {}): Target {
-  const endpoint = spec.endpoint?.trim().replace(/\/+$/, '') || `https://s3.${spec.region}.amazonaws.com`;
+  const endpoint = stripTrailingSlashes(spec.endpoint?.trim() ?? '') || `https://s3.${spec.region}.amazonaws.com`;
   const base = new URL(endpoint);
-  const basePath = base.pathname.replace(/\/+$/, '');
+  const basePath = stripTrailingSlashes(base.pathname);
   const pathStyle = spec.pathStyle ?? !!spec.endpoint?.trim();
   const keyPath = key ? `/${uriEncode(key, true)}` : '';
   const host = pathStyle ? base.host : `${spec.bucket}.${base.host}`;

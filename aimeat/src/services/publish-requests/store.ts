@@ -33,6 +33,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-30 — approveUrl takes the trailing slashes off in one pass (stripTrailingSlashes; CodeQL #1995).
  *   2026-12-28 — The notice about an organism asked to be `listed` says the directory (Jouni, 2026-12-28).
  *   2026-12-28 — PublishRequest.opens: a cortex request names the boards that become public with it, and other
  *     boards ask the owner again (security review portion 87, C-1; Jouni, 2026-12-28).
@@ -149,6 +150,7 @@ const questionRef = (id: string) => `publish-request:${id}`;
 import { stableStringify } from '../../utils/stable-json.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { logger } from '../../utils/logger.js';
+import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { PUBLISH_REQUEST_DAYS, publishRequestExpired } from './policy.js';
 import { announcePart } from './internal/parts.js';
 import { OPENS_NOTIF_KEY, opensWords, otherOpens, type PublishOpens } from './internal/opens.js';
@@ -341,7 +343,7 @@ export function inPublishQueue<T>(ownerGhii: string, work: () => Promise<T>): Pr
 
 /** Where the owner answers: the Notifications page, which shows Approve and Decline. */
 export function approveUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/v1/profile?tab=notifications`;
+  return `${stripTrailingSlashes(baseUrl)}/v1/profile?tab=notifications`;
 }
 
 function asRequest(value: unknown): PublishRequest | null {

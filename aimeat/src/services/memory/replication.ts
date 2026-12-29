@@ -19,6 +19,7 @@
  *     genesis push (services/genesis/sync.ts) uses both
  *
  * @version-history
+ *   2026-12-30 — The queue listener is called only when one is registered as a function (CodeQL #1996).
  *   2026-12-27 — A closed account's record and one a moderator decided against are not eligible, so a round
  *     takes them back from the peers (consumer accounts phase 5).
  *   v1.9.0 — 2026-12-24 — A round sends an unchanged record again 72 hours after its last send, so the copy a
@@ -705,7 +706,8 @@ export async function enqueueMemoryReplication(
     });
     enqueued++;
   }
-  if (enqueued > 0) enqueueListeners.get(storage)?.();
+  const drain = enqueued > 0 ? enqueueListeners.get(storage) : undefined;
+  if (typeof drain === 'function') drain();
 }
 
 /**

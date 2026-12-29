@@ -14,6 +14,7 @@
  *   import { fileStoreDefaults } from './file-store.js';
  *   const config = { ...fileStoreDefaults(), ... };
  * @version-history
+ *   2026-12-30 — A folder and an origin lose their trailing slashes in one pass (stripTrailingSlashes; CodeQL #1994).
  *   2026-12-23 — cleanOrigins: the origins a person's store may use are cleaned the same way from the
  *     environment and from the Config page (security review portion 50, C6). Lists are read by textList.
  *   v1.1.0 — 2026-11-08 — fileStoreMinMb and fileStoreKinds: which files the environment's store takes;
@@ -21,6 +22,7 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { textList } from './list-text.js';
+import { stripTrailingSlashes } from '../utils/url-validator.js';
 
 export type FileStoreKind = 'database' | 's3' | 'azure';
 
@@ -91,7 +93,7 @@ function minMbOf(raw: string | undefined): number {
 
 /** A prefix that is empty or ends in exactly one `/`, with no leading `/`. */
 export function normalizePrefix(raw: string | undefined): string {
-  const s = (raw ?? '').trim().replace(/^\/+/, '').replace(/\/+$/, '');
+  const s = stripTrailingSlashes((raw ?? '').trim().replace(/^\/+/, ''));
   return s ? `${s}/` : '';
 }
 
@@ -102,7 +104,7 @@ export function nodeFilePrefix(config: { fileStorePrefix: string; nodeId: string
 
 /** The origins as they are compared: no last slash, lower case. Used by the loader and by every reader of the setting. */
 export function cleanOrigins(origins: readonly string[]): string[] {
-  return origins.map(s => s.trim().replace(/\/+$/, '').toLowerCase()).filter(Boolean);
+  return origins.map(s => stripTrailingSlashes(s.trim()).toLowerCase()).filter(Boolean);
 }
 
 export function fileStoreDefaults(env: NodeJS.ProcessEnv = process.env): FileStoreConfig {

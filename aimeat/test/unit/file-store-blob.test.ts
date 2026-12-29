@@ -8,6 +8,7 @@
  *   removes the object it made, a replaced or deleted file's object is removed, and a move from the
  *   database lands only on a row that still holds the bytes it was read with.
  * @version-history
+ *   2026-12-30 -- An address and a folder with a long run of slashes are read in one pass (CodeQL #1991 to #1994).
  *   2026-12-26 -- The name in a signed read address of both kinds of store (security review portion 76).
  *   v1.0.1 -- 2026-11-08 -- The fake database has moveStorageFileBytes, the write a move makes now; no
  *     assertion changed (secaudit2026nov08b round 15b).
@@ -20,8 +21,11 @@ import { formatBlobRef, parseBlobRef, nodeStoreId, ownerStoreId, type BlobStore 
 import { uriEncode } from '../../src/storage/blob/blob-http.js';
 import { wrapStorageWithFileStores, relocateStorageFile, type FileStoreTarget } from '../../src/storage/blob/file-store-wrap.js';
 import { azureSpecFrom } from '../../src/services/file-store/internal/file-store-specs.js';
-import { nodeFilePrefix, normalizePrefix } from '../../src/config/file-store.js';
+import { cleanOrigins, nodeFilePrefix, normalizePrefix } from '../../src/config/file-store.js';
 import type { Storage, StorageFileRecord } from '../../src/storage/interface.js';
+import { placeKey } from '../../src/services/file-store/store-target.js';
+import { approveUrl } from '../../src/services/publish-requests/store.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 const EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const AWS = { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', region: 'us-east-1', now: new Date('2013-05-24T00:00:00Z') };
@@ -68,6 +72,38 @@ describe('Azure connection forms', () => {
     expect(azureSpecFrom({ account: '', container: '', endpoint: '', credential: 'https://acct.blob.core.windows.net/c?sv=1&sig=x' }).spec)
       .toMatchObject({ accountName: 'acct', container: 'c', sasToken: 'sv=1&sig=x' });
     expect(azureSpecFrom({ account: '', container: '', endpoint: '', credential: null }).missing).toEqual(['account', 'container', 'credential']);
+  });
+});
+
+describe('an address or a folder with slashes at its end', () => {
+  const s3 = { kind: 's3' as const, region: 'us-east-1', bucket: 'files', accessKeyId: '', secretAccessKey: '' };
+  const azure = { kind: 'azure' as const, accountName: 'acct', accountKey: 'a2V5', container: 'c' };
+  const signed = (endpoint: string) => createAzureStore({ ...azure, endpoint }, fetch).signedUrl?.('k', { kind: 'read', expiresInSec: 60 });
+
+  it('loses them, and keeps the slashes inside it', () => {
+    expect(s3Target({ ...s3, endpoint: 'http://127.0.0.1:9000///' }, 'k').url).toBe('http://127.0.0.1:9000/files/k');
+    expect(s3Target({ ...s3, endpoint: 'http://127.0.0.1:9000/a//b//' }, 'k').url).toBe('http://127.0.0.1:9000/a//b/files/k');
+    expect(signed('http://127.0.0.1:10000/acct//')).toMatch(/^http:\/\/127\.0\.0\.1:10000\/acct\/c\/k\?/);
+    expect(parseAzureConnection('AccountName=a;AccountKey=a2V5;BlobEndpoint=http://127.0.0.1:10000/a//')?.endpoint).toBe('http://127.0.0.1:10000/a');
+    expect(placeKey({ kind: 's3', endpoint: 'https://S3.example/x//', region: 'r', bucket: 'b', addressing: 'auto' })).toBe('s3|https://s3.example/x|b');
+    expect(normalizePrefix('//a//b//')).toBe('a//b/');
+    expect(cleanOrigins([' https://S3.example// ', '//'])).toEqual(['https://s3.example']);
+    expect(approveUrl('https://node.example//')).toBe('https://node.example/v1/profile?tab=notifications');
+  });
+
+  it('is read in one pass when a long run of slashes does not end it', () => {
+    const run = `${'/'.repeat(60_000)}x`;
+    const reads: Array<[string, () => unknown]> = [
+      ['s3Target', () => s3Target({ ...s3, endpoint: `http://127.0.0.1:9000${run}` }, '')],
+      ['createAzureStore', () => createAzureStore({ ...azure, endpoint: `http://127.0.0.1:10000${run}` }, fetch)],
+      ['parseAzureConnection', () => parseAzureConnection(`AccountName=a;AccountKey=a2V5;BlobEndpoint=http://127.0.0.1${run}`)],
+      ['placeKey', () => placeKey({ kind: 's3', endpoint: `https://s3.example${run}`, region: 'r', bucket: 'b', addressing: 'auto' })],
+      ['normalizePrefix', () => normalizePrefix(`a${run}`)],
+      ['cleanOrigins', () => cleanOrigins([`https://s3.example${run}`])],
+      ['approveUrl', () => approveUrl(`https://node.example${run}`)],
+    ];
+    const slow = reads.map(([name, read]) => [name, cpuMs(read)] as const).filter(([, ms]) => ms > 500);
+    expect(slow).toEqual([]);
   });
 });
 
