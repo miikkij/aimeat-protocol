@@ -18,6 +18,8 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   2026-12-29 — The service records of an account on a node whose id is one word count too (security
+ *     review portion 90).
  *   2026-12-27 — EXPORT_PARTS, ExportPartId, PartSize moved to export-files/part-names.ts (folder
  *     boundaries).
  *   2026-12-26 — The size of the memories counts the kept versions of published skills, which the memory
@@ -32,8 +34,7 @@
 import type { Storage, StorageFileRecord } from '../../storage/interface.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
-import { isValidGHII } from '../../utils/gaii.js';
-import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { hasServiceNamespace, serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { measureAppSpaces } from './internal/app-spaces.js';
 import { appIdentitiesOf } from './internal/ecosystem-app-data.js';
 import { EXPORT_PARTS, type ExportPartId, type PartSize } from '../export-files/part-names.js';
@@ -86,7 +87,7 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
   };
 
   const apps = p.apps ?? [];
-  for (const ns of [...all, ...apps, ...(isValidGHII(p.ghii) ? [serviceNamespaceOf(p.ghii)] : [])]) {
+  for (const ns of [...all, ...apps, ...(hasServiceNamespace(p.ghii) ? [serviceNamespaceOf(p.ghii)] : [])]) {
     const t = await storage.getMemoryTotals(ns);
     sizes.memories.count += t.keys;
     // The total leaves the kept versions of published skills out, and the export holds them.

@@ -19,6 +19,8 @@
  * @structure MY_USES_PAGE · tellAboutPackage (an onLatestWritten hook) · tellAboutFolder (an onFolderNews hook)
  * @usage import './notices.js';   // from ./service.ts
  * @version-history
+ *   2026-12-29 — Requests are matched all at once (./match-news.ts), and a folder's share is read again when
+ *     somebody is to be told (security review portion 90).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.1.0 — 2026-12-24 — Folders shared from a home computer, and saved searches (./watches.ts).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -36,11 +38,12 @@ import { packageDescriptor } from '../../exchange/datapackage.js';
 import { listNeeds } from '../../exchange/market.js';
 import { notify } from '../../notify.js';
 import { serviceRecords } from '../../service-records.js';
-import { onFolderNews, type FolderRow } from '../../folder-share/lists.js';
+import { folderNow, onFolderNews, type FolderRow } from '../../folder-share/lists.js';
 import { folderFor } from '../../folder-share/transfer.js';
 import { COPY_KEYWORD, cut, type ReuseDeps } from '../contract.js';
 import { changeMaterialUses } from '../receipts.js';
-import { metBy, tellWatchers, type News } from '../watches.js';
+import { tellWatchers } from '../watches.js';
+import { folderMaterial, matchNews, type News } from './match-news.js';
 
 export const MY_USES_PAGE = '/v1/profile?tab=discover&reuse=uses';
 /** The packages one request is told about; after that the asker knows where to search. */
@@ -86,8 +89,9 @@ async function tellHolders(storage: Storage, nodeId: string, owner: string, mate
 async function tellAskers(storage: Storage, nodeId: string, news: News): Promise<void> {
     const { owner } = news;
     const open = (await listNeeds(storage, { openOnly: true })).filter(n => n.requesterOwner !== owner);
-    for (const need of open) {
-        const hit = metBy([need.description], news);
+    const hits = await matchNews(open.map(n => [n.description]), news);
+    for (const [i, need] of open.entries()) {
+        const hit = hits[i];
         if (!hit) continue;
         const { mark } = hit;
         const ghii = `${need.requesterOwner}@${nodeId}`;
@@ -141,9 +145,13 @@ export async function tellAboutPackage(storage: Storage, ownerGhii: string, name
 /** A folder was shared, or got new files. */
 export async function tellAboutFolder(deps: ReuseDeps, row: FolderRow, fresh: readonly string[]): Promise<void> {
     const news: News = {
-        owner: localAccountName(row.ownerGhii), material: `folder:${localAccountName(row.ownerGhii)}/${row.card.id}`, terms: termsOfLicence(row.card.licence), fresh,
+        owner: localAccountName(row.ownerGhii), material: folderMaterial(row), terms: termsOfLicence(row.card.licence), fresh,
         text: { title: row.card.title, description: row.card.description, keywords: [], body: '' },
-        mayHave: who => folderFor(deps, row, { sub: who, owner: who }),
+        // Matching a large folder takes a while, so who may have it is asked of the share as it is then.
+        mayHave: async (who) => {
+            const now = await folderNow(deps, row);
+            return !!now && folderFor(deps, now, { sub: who, owner: who });
+        },
     };
     await tellAskers(deps.storage, deps.config.nodeId, news);
     await tellWatchers(deps, news);

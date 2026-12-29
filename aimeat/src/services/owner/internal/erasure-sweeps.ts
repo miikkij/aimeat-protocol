@@ -12,6 +12,7 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-29 — The shared matters are swept on a node whose id is one word too (security review portion 90).
  *   2026-12-26 — This process forgets the time zone and language the person's browser sent (security
  *     review portion 79, lead 4).
  *   2026-12-26 — A turn of the event loop before each sweep (Jouni, 2026-12-26).
@@ -53,8 +54,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { sweepSigningAfterErasure } from '../../docsign/erasure.js';
 import { logger } from '../../../utils/logger.js';
-import { isValidGHII } from '../../../utils/gaii.js';
-import { SERVICE_NAMESPACE_PREFIX } from '../../../utils/service-namespace.js';
+import { hasServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../../mandate/book.js';
 import { keepErasureNotices, releaseErasureNotices } from '../../federation/publications/erased.js';
 import { erasePublicationsOf } from '../../federation/publications/store.js';
@@ -159,7 +159,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    the service namespace is left for the erasure the operator runs again: without those records it
   //    could not find the matters any more.
   let mattersLeft = false;
-  if (isValidGHII(ghii)) {
+  if (hasServiceNamespace(ghii)) {
     const mattersLine = await sweepLine();
     const people = mattersLine ? await eraseFromMatters(storage, ghii, mattersLine)
       .catch(err => { logger.warn('owner-erasure: the shared matters were not swept after the commit', { name, error: String(err) }); return null; }) : null;

@@ -21,6 +21,10 @@
  *   fifty does not leave another person's single job behind all of them. A per-lane concurrency cap
  *   would be the wrong way to get that fairness — it punishes someone with thirty apps for having
  *   thirty apps — which is why fairness lives in the ORDER here and nowhere else.
+ *
+ *   THE ONE CASE FOR A CAP PER LANE (`perLane`): work whose length somebody outside decides, such as a
+ *   fetch from an address a caller gave. No order helps while one lane holds every slot and none of
+ *   them ends, so such a pool leaves a slot that this lane cannot take.
  * @structure
  *   - SlotAbortedError — a waiter that was cancelled while queued (never while running)
  *   - SlotPool — acquire(lane?, opts?) / release(lane?) / stats
@@ -31,7 +35,10 @@
  *   const jobs = new SlotPool(80);                 // round-robin between owners
  *   await jobs.acquire(ownerGhii, { signal });
  *   try { … } finally { jobs.release(ownerGhii); }
+ *
+ *   const fetches = new SlotPool(3, { perLane: 2 }); // one account never holds all three
  * @version-history
+ *   2026-12-29 — `perLane`: a pool may leave a slot that one lane cannot take (security review portion 90).
  *   2026-12-23 — Comment only: the scheduler's extension jobs wait in lanes, one per account
  *     (security review portion 40, F-9f564fd609).
  *   v1.0.0 — 2026-08-31 — Extracted from services/scheduler.ts (a pure move for the FIFO path), plus
@@ -76,9 +83,27 @@ export class SlotPool {
      */
     private readonly lastStart = new Map<string, number>();
     private tick = 0;
+    /** The most slots one named lane holds at once; no limit by default. */
+    private readonly perLane: number;
+    /** The slots each named lane holds now. Kept only for a pool with `perLane`. */
+    private readonly holding = new Map<string, number>();
 
-    constructor(slots: number) {
+    constructor(slots: number, opts: { perLane?: number } = {}) {
         this.slots = Math.max(1, Math.trunc(slots) || 1);
+        this.perLane = opts.perLane === undefined ? Infinity : Math.max(1, Math.trunc(opts.perLane) || 1);
+    }
+
+    /** Whether this lane holds all the slots one lane may. Work that names no lane has no such limit. */
+    private laneFull(lane: string): boolean {
+        return lane !== FIFO_LANE && (this.holding.get(lane) ?? 0) >= this.perLane;
+    }
+
+    /** Count a slot taken (+1) or given back (-1) by a lane. */
+    private hold(lane: string, change: 1 | -1): void {
+        this.runningCount = Math.max(0, this.runningCount + change);
+        if (this.perLane === Infinity || lane === FIFO_LANE) return;
+        const n = (this.holding.get(lane) ?? 0) + change;
+        if (n > 0) this.holding.set(lane, n); else this.holding.delete(lane);
     }
 
     get capacity(): number { return this.slots; }
@@ -121,8 +146,8 @@ export class SlotPool {
     async acquire(lane = FIFO_LANE, opts?: { signal?: AbortSignal }): Promise<void> {
         if (opts?.signal?.aborted) throw new SlotAbortedError();
 
-        if (this.runningCount < this.slots) {
-            this.runningCount++;
+        if (this.runningCount < this.slots && !this.laneFull(lane)) {
+            this.hold(lane, 1);
             this.lastStart.set(lane, ++this.tick);
             return;
         }
@@ -159,38 +184,40 @@ export class SlotPool {
     /**
      * Give the slot back and hand it to the next lane in turn.
      *
-     * The lane argument is only for symmetry at the call site; which lane goes next is decided by
-     * the wait line, not by who released. Releasing more than was acquired is a programming error
-     * and is clamped rather than allowed to make the pool wider than its slot count.
+     * Which lane goes next is decided by the wait line, not by who released. In a pool with
+     * `perLane` the lane is the one the slot was taken in, because that lane holds one slot less now;
+     * without it the argument is only for symmetry. Releasing more than was acquired is a programming
+     * error and is clamped rather than allowed to make the pool wider than its slot count.
      */
-    release(_lane = FIFO_LANE): void {
-        this.runningCount = Math.max(0, this.runningCount - 1);
+    release(lane = FIFO_LANE): void {
+        this.hold(lane, -1);
 
-        const lane = this.nextLane();
-        if (lane === null) return;
+        const next = this.nextLane();
+        if (next === null) return;
 
-        const queue = this.queues.get(lane)!;
+        const queue = this.queues.get(next)!;
         const waiter = queue.shift()!;
-        if (queue.length === 0) this.queues.delete(lane);
+        if (queue.length === 0) this.queues.delete(next);
 
         // Counted HERE, before the waiter runs. A woken waiter resumes on a later microtask, and a
         // gap between "the slot is free" and "the waiter has taken it" is a gap two releases can
         // both walk through, which is how a pool of 2 runs 3.
-        this.runningCount++;
-        this.lastStart.set(lane, ++this.tick);
+        this.hold(next, 1);
+        this.lastStart.set(next, ++this.tick);
         waiter.cleanup();
         waiter.resolve();
     }
 
     /**
-     * The lane that has waited longest since its last start. Never started sorts first, then oldest
-     * start; ties break on lane name so the choice is deterministic and a unit test can state it.
+     * The lane that has waited longest since its last start, and may take a slot. Never started sorts
+     * first, then oldest start; ties break on lane name so the choice is deterministic and a unit test
+     * can state it.
      */
     private nextLane(): string | null {
         let best: string | null = null;
         let bestStamp = Number.POSITIVE_INFINITY;
         for (const [lane, queue] of this.queues) {
-            if (queue.length === 0) continue;
+            if (queue.length === 0 || this.laneFull(lane)) continue;
             const stamp = this.lastStart.get(lane) ?? -1;
             if (stamp < bestStamp || (stamp === bestStamp && best !== null && lane < best)) {
                 best = lane;

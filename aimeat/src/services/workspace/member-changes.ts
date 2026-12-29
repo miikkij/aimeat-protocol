@@ -36,6 +36,7 @@
  *   const r = await addWorkspaceSpaces({ storage, config }, caller, { orgId, ws, spaces });
  *   if (!isRefusal(r)) res.status(r.status === 'pending_approval' ? 202 : 200).json(...);
  * @version-history
+ *   2026-12-29 — writesAtOnce is exported: an import asks it before it makes a space (security review portion 90).
  *   2026-12-26 — applySpaces reads the workspace's holder itself (security review portion 59).
  *   v1.1.1 — 2026-12-16 — A delete of a copy in no section drops a place kept from an earlier delete, so
  *     its restore does not file it where nobody put it (change-prover).
@@ -102,8 +103,8 @@ export interface SectionsChangeOutcome {
     housekeeping?: boolean;
 }
 
-/** Whether this caller's change is written at once. */
-const writesAtOnce = (standing: WorkspaceStanding): boolean => standing.manager || standing.rule === 'direct';
+/** Whether this caller's change is written at once; otherwise it is filed for approval. */
+export const writesAtOnce = (standing: WorkspaceStanding): boolean => standing.manager || standing.rule === 'direct';
 
 /**
  * Add spaces to a workspace. The body is what aimeat_workspace_update's `add_spaces` takes (a space

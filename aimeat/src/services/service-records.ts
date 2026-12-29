@@ -43,6 +43,8 @@
  *   const holds = serviceRecords<Hold>(storage, 'example-holds.', { parse: parseHold });
  *   await holds.put(ownerGhii, id, hold); const hold = await holds.get(ownerGhii, id);
  * @version-history
+ *   v1.4.1 -- 2026-12-29 -- A prefix without the option works for the accounts of a node whose id is one
+ *     word (utils/service-namespace.ts; security review portion 90).
  *   v1.4.0 -- 2026-12-22 -- A row of the owner's own namespace written after the move was first tried is
  *     not read or moved as it stands (`fromOwnNamespace`): a move whose process stopped left the old
  *     address open to the account. `ownNamespaceWithoutServiceOne`, for a node whose id is one word: only
@@ -145,9 +147,10 @@ export interface ServiceRecordsOptions<T> {
   fromOwnNamespace?: FromOwnNamespace;
   /**
    * The id of THIS node (null: not known), for a prefix that was in the accounts' own namespaces
-   * before it moved here and that also exists for accounts whose node id is one word (`localhost`),
-   * which have no service namespace: without this option every method throws for them. With it
-   * recordNamespaceOf says where the records are.
+   * before it moved here and that also exists for accounts whose node id is one word (`localhost`).
+   * With it recordNamespaceOf says where the records are. Without it such an account has its records in
+   * its service namespace on its own node (hasServiceNamespace), and on every other node, where it is a
+   * visitor, every method throws for it.
    */
   ownNamespaceWithoutServiceOne?: string | null;
 }

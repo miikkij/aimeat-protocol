@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-29 — Step matters runs on a node whose id is one word too, whose accounts have shared matters now
+ *     (utils/service-namespace.ts; security review portion 90).
  *   2026-12-27 — Step shared_records also takes the name out of the records other people's extensions
  *     keep (internal/erasure-extension-records.ts; security review portion 84).
  *   2026-12-27 — The other parties of the ended contracts are told after the commit (entitlement/erasure.ts).
@@ -395,10 +397,9 @@ import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { appendRequest } from '../compliance-record/docs.js';
 import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
 import { eraseNameBoundGrants } from './internal/name-bound-grants-erasure.js';
-import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
+import { hasServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
-import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { homeLinksOf } from '../home-link-record/registry.js';
 import { emitChange } from '../event-bus.js';
@@ -580,7 +581,7 @@ export async function eraseOwner(
     // Shared matters, before the next step deletes the records that name them: what the person started
     // goes, and in one another person started their words and name are taken out.
     await step('matters', async () => {
-      if (!isValidGHII(ghii)) return null;
+      if (!hasServiceNamespace(ghii)) return null;
       matterPeople = await eraseFromMatters(storage, ghii);
       return matterPeople.length ? `matters:${matterPeople.length}` : null;
     }, deletionLog, storage, failed);
@@ -590,8 +591,8 @@ export async function eraseOwner(
       // The records that lead to what is left stay: to the matters for the run after the commit, which then
       // removes this namespace (erasure-sweeps.ts), to the booking rows for the retry of the erasure.
       if (failed.includes('matters') || failed.includes('company_bookings')) return null;
-      // By the prefix: serviceNamespaceOf refuses an account on a node whose id is a single word, and
-      // such an account has records there too (service-records.ts recordNamespaceOf).
+      // By the prefix: serviceNamespaceOf throws for an identity it does not know as an account, and an
+      // erasure has to end whatever the node's id is.
       const removed = await storage.deleteAllMemory(`${SERVICE_NAMESPACE_PREFIX}${ghii}`);
       return removed ? `service_records:${removed}` : null;
     }, deletionLog, storage, failed);

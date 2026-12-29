@@ -10,6 +10,7 @@
  *   computer's storage and the joined AIMEAT's storage, the signed requests checked by both ends' code.
  * @usage AIMEAT_VITEST_NO_LOCK=1 node node_modules/vitest/vitest.mjs run test/unit/reuse-import-folder-audience.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-29 — The space for material: a refused import of a folder's file makes none (security review portion 90).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 70, F-d8c66553dd).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,6 +28,8 @@ import { initSharedFileKeys } from '../../src/services/folder-share/transfer.js'
 import { answerFolderAsk, folderRequestRefusal } from '../../src/services/folder-share/wire.js';
 import { homeComputers } from '../../src/services/home-link-record/store.js';
 import { recordPeerOrigin } from '../../src/services/peer/origin.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
+import { listSuggestions } from '../../src/services/workspace/operations/suggestions.js';
 import { listReceipts } from '../../src/services/reuse/receipts.js';
 import { reuseImport } from '../../src/services/reuse/service.js';
 import type { OrganismMembershipRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
@@ -166,5 +169,62 @@ describe('a folder whose audience narrows while its file is fetched', () => {
     await w.share(`organism:${ORG},organism:${OTHER_ORG}`);
     expect(await into(OTHER_ORG, 'prices.csv')).toMatchObject({ ok: true, data: { rows: 2 } });
     expect((await inOther()).receipts).toBe(1);
+  });
+});
+
+describe('the space for material in the workspace', () => {
+  const spaces = async () => ((await w.deps.storage.getMemory(`bob@${ONLINE}`, `organism.${OTHER_ORG}.w.ws-${OTHER_ORG}.meta.manifest`))!.value as { objectTypes: unknown[] }).objectTypes;
+  /** Carol is a contributor: a new space of hers waits for bob's approval. */
+  const asCarol = async (over: Record<string, unknown>) => {
+    await grantWorkspaceRole(w.deps.storage, w.deps.config, { creatorGhii: `bob@${ONLINE}`, orgId: OTHER_ORG, ws: `ws-${OTHER_ORG}`, grantee: `carol@${ONLINE}`, role: 'contributor', source: 'grant', grantedBy: `bob@${ONLINE}` });
+    return reuseImport(w.deps, w.who('carol'), { id: ITEM, organism_id: OTHER_ORG, ws: `ws-${OTHER_ORG}`, purpose: 'City newsletter', file: 'notes.txt', ...over } as never);
+  };
+  const waiting = async () => {
+    const out = await listSuggestions(w.deps, { principal: `bob@${ONLINE}`, owner: 'bob', roles: ['owner'], scopes: [] }, { orgId: OTHER_ORG, ws: `ws-${OTHER_ORG}` });
+    if (!('suggestions' in out)) throw new Error(JSON.stringify(out));
+    return out.suggestions.length;
+  };
+
+  // What bob, who may read the folder in both organisms, and carol, who is in one of them, are told.
+  const REFUSED: Array<[string, () => Promise<unknown> | void, Record<string, unknown>, string, string]> = [
+    ['a file the folder does not have', () => undefined, { file: 'nothing.csv' }, 'NOT_FOUND', 'NOT_FOUND'],
+    ['a folder that is not shared', () => undefined, { id: 'folder:alice/abcdef000000' }, 'NOT_FOUND', 'NOT_FOUND'],
+    ['a folder of another organism', () => w.share(`organism:${ORG}`), {}, 'NOT_OPEN_TO_PROJECT', 'NOT_FOUND'],
+    ['a use the licence does not give', () => changeFolder(w.homeDeps, w.alice, FID, { license: 'CC-BY-NC-4.0' }).then(() => w.sync()), { uses: ['commercial'] }, 'LICENCE_FORBIDS', 'LICENCE_FORBIDS'],
+    ['a file larger than a project takes', () => { w.deps.config.storageMaxFileSizeMb = 0; }, {}, 'FILE_TOO_LARGE', 'FILE_TOO_LARGE'],
+  ];
+
+  it.each(REFUSED)('is not made by an import of %s, and nobody is asked to approve it', async (_what, arrange, over, toBob, toCarol) => {
+    await w.share(`organism:${OTHER_ORG}`);
+    await arrange();
+    expect(await reuseImport(w.deps, w.who('bob'), { id: ITEM, organism_id: OTHER_ORG, ws: `ws-${OTHER_ORG}`, purpose: 'City newsletter', file: 'notes.txt', ...over } as never)).toMatchObject({ ok: false, code: toBob });
+    expect(await spaces()).toEqual([]);
+    expect(await asCarol(over)).toMatchObject({ ok: false, code: toCarol });
+    expect(await waiting()).toBe(0);
+  });
+
+  it.each(['notes.txt', 'prices.csv'])('is not made when %s does not arrive', async (file) => {
+    await w.share(`organism:${OTHER_ORG}`);
+    w.hook.during = async (p) => { if (/\/files\/[0-9a-f]{16}/.test(p)) throw new Error('the computer went away'); };
+    expect(await into(OTHER_ORG, file)).toMatchObject({ ok: false });
+    expect(await spaces()).toEqual([]);
+    expect(await inOther()).toEqual({ documents: 0, files: 0, receipts: 0 });
+  });
+
+  it.each(['notes.txt', 'prices.csv'])('is made in the same call when %s comes in, and used the next time', async (file) => {
+    await w.share(`organism:${OTHER_ORG}`);
+    const bring = (space?: string) => reuseImport(w.deps, w.who('bob'), { id: ITEM, organism_id: OTHER_ORG, ws: `ws-${OTHER_ORG}`, purpose: 'City newsletter', file, ...(space ? { space } : {}) });
+    expect(await bring('Sources')).toMatchObject({ ok: true, data: { document: { space: 'Sources', published: true } } });
+    expect(await bring()).toMatchObject({ ok: true, data: { document: { space: 'Sources' } } });
+    expect(await spaces()).toMatchObject([{ name: 'Sources', namespace: 'shared.materials' }]);
+  });
+
+  it('is asked for before the file is fetched when somebody has to approve it, and nothing is imported yet', async () => {
+    await w.share(`organism:${OTHER_ORG}`);
+    let fetched = 0;
+    w.hook.during = async (p) => { if (/\/files\/[0-9a-f]{16}/.test(p)) fetched++; };
+    expect(await asCarol({})).toMatchObject({ ok: false, code: 'SPACE_WAITS_FOR_APPROVAL' });
+    expect([await waiting(), fetched]).toEqual([1, 0]);
+    expect((await w.deps.storage.listStorageFiles(`carol@${ONLINE}`))).toEqual([]);
   });
 });

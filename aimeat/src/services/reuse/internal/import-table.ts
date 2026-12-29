@@ -8,6 +8,7 @@
  * @structure copyTable(deps, caller, opts, input, item, file, terms, title, loaded)
  * @usage const copied = await copyTable(deps, caller, opts, input, item, file, terms, title);
  * @version-history
+ *   2026-12-29 — A run that ends in an error leaves no product of a new import (security review portion 90).
  *   2026-12-26 — copyTable answers `undo`, which takes back the product and the package it made new, and
  *     moves a package that stood before back to its earlier version, for a take refused after the copy
  *     (security review U5, decision 7, hint u008).
@@ -37,10 +38,10 @@ function inWords(no: ReuseRefusal): ReuseRefusal {
 }
 
 /** The address the rows are asked from when the file itself is past the size limit. */
-async function partFromPublisher(datastore: string, filter: string | undefined, refused: ReuseRefusal): Promise<ReuseResult<string>> {
+async function partFromPublisher(datastore: string, filter: string | undefined, refused: ReuseRefusal, account: string): Promise<ReuseResult<string>> {
     try {
-        if (filter?.trim()) return { ok: true, data: await datastorePart(datastore, filter) };
-        const table = await surveyDatastore(datastore);
+        if (filter?.trim()) return { ok: true, data: await datastorePart(datastore, filter, account) };
+        const table = await surveyDatastore(datastore, account);
         return refuse(413, refused.code, `${refused.message} Its publisher hands out a part of it by conditions on a place, a subject or a year. ${NARROW} ${tableInWords(table)}`, { ...refused.details, table });
     } catch (err) {
         if (err instanceof TableFileError) return refuse(400, err.code, `${err.message}${err.details.table ? ` ${tableInWords(err.details.table as TableSurvey)}` : ''}`, err.details);
@@ -83,14 +84,22 @@ export async function copyTable(
                 ...(input.filter?.trim() ? { filter: input.filter.trim() } : {}), ...(input.columns?.length ? { columns: input.columns } : {}),
             }],
         });
-        const run = made.ok ? await runStored(ctx, name) : null;
+        const takeBack = async (): Promise<void> => { if (made.ok && !before.ok) await deleteProduct(ctx, name); };
+        let run: Awaited<ReturnType<typeof runStored>> | null;
+        try {
+            run = made.ok ? await runStored(ctx, name) : null;
+        } catch (err) {
+            // An error of this node, and no refusal: the definition this import made goes all the same.
+            await takeBack();
+            throw err;
+        }
         if (run?.ok) return { ok: true, data: run };
-        if (made.ok && !before.ok) await deleteProduct(ctx, name);
+        await takeBack();
         return inWords(passed(run ?? made as ReuseRefusal));
     };
     let tried = await attempt(file.url);
     if (!tried.ok && tried.code === 'FILE_TOO_LARGE' && file.datastore && !before.ok) {
-        const from = await partFromPublisher(file.datastore, input.filter, tried);
+        const from = await partFromPublisher(file.datastore, input.filter, tried, caller.ownerGhii);
         tried = from.ok ? await attempt(from.data) : from;
     }
     if (!tried.ok) return tried;

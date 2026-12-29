@@ -49,6 +49,8 @@
  *   if (await hiddenBySourceLabel(deps, reader, ownerGhii, name, hash)) return null;
  *   const file = meta ? await storedFileShownTo({ storage, config }, reader, gaii, key, meta) : undefined;
  * @version-history
+ *   2026-12-29 — The label sources of a package on a node whose id is one word are asked too, now that
+ *     its accounts have a service namespace (security review portion 90).
  *   v2.6.0 — 2026-12-14 — The regulated domain of a version's sources holds whatever the classification
  *     mode: versionSourceTargets records an item in a container also with classification off or with no
  *     active policy in its scope (one per container above the bound); hiddenByLabelSources asks an AI
@@ -90,7 +92,7 @@ import { labelById, type ClassificationLabel } from '../classification/defaults.
 import { fileTarget, targetId } from '../classification/labels.js';
 import { containersOf } from '../classification/containers.js';
 import { bare, resourceKey } from './contract.js';
-import { isValidGHII } from '../../utils/gaii.js';
+import { hasServiceNamespace } from '../../utils/service-namespace.js';
 
 /** The service-owned prefix, in the package owner's service namespace. */
 export const SOURCE_LABELS_PREFIX = 'datapkg-labels.';
@@ -293,7 +295,7 @@ export async function packageFileHiddenBySourceLabel(
     deps: Deps, reader: Pick<ContentReader, 'show' | 'kind'>, ownerGhii: string, key: string, opts: { whole?: boolean } = {},
 ): Promise<boolean> {
     const v = packageVersionOfFile(key);
-    return v && isValidGHII(ownerGhii) ? hiddenBySourceLabel(deps, reader, ownerGhii, v.name, v.hash, opts) : false;
+    return v && hasServiceNamespace(ownerGhii) ? hiddenBySourceLabel(deps, reader, ownerGhii, v.name, v.hash, opts) : false;
 }
 
 /**

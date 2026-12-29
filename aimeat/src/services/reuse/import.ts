@@ -36,6 +36,8 @@
  * @structure importMaterial(deps, caller, input, opts) · fileTerms
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
+ *   2026-12-29 — The space is made, or asked for, after the item, its audience, its terms and its files have
+ *     been read, so a refused import leaves none (security review portion 90).
  *   2026-12-26 — A take refused after a catalogue's table was copied removes the product and the package the
  *     copy made new (security review U5, decision 7, hint u008).
  *   v1.2.0 — 2026-12-24 — The receipt keeps the project.
@@ -56,7 +58,7 @@ import { importFromFolder } from './internal/import-folder.js';
 import { finish, spaceFor, tableOfPackage, titleOf, type Imported, type ImportInput, type ImportOptions } from './internal/import-steps.js';
 import { copyTable } from './internal/import-table.js';
 import { placeProject } from './receipts.js';
-import { takeMaterial, termsRefusal } from './take.js';
+import { packageTerms, takeMaterial, termsRefusal } from './take.js';
 
 export type { Imported, ImportInput, ImportOptions } from './internal/import-steps.js';
 
@@ -95,8 +97,8 @@ async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInpu
     if (id.kind === 'offer' || (id.kind !== 'catalogue' && id.node)) {
         return refuse(409, 'NOT_IMPORTABLE', 'This material is on another server or is something on sale that answers when it is called. Take it into use with action take, which says how it is read.');
     }
-    const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
-    if (!space.ok) return space;
+    const place = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
+    if (!place.ok) return place;
     const take = { id: input.id, purpose, uses: input.uses, name_visible: input.name_visible, ...(input.work ? { work: input.work } : {}) };
 
     if (id.kind === 'pkg') {
@@ -110,17 +112,21 @@ async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInpu
         if (readers !== 'public' && readers !== 'members' && readers !== `organism:${input.organism_id}`) {
             return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The members of this organism cannot open this material: its maker shares it with fewer people. Take it into your own use with action take, or ask the maker to share it with the organism.', { readers });
         }
-        const taken = await takeMaterial(deps, caller, take, opts);
-        if (!taken.ok) return taken;
+        const refused = termsRefusal(packageTerms(opened.descriptor), input.uses ?? []);
+        if (refused) return refused;
         const table = await tableOfPackage(deps, caller, `pkg:${id.owner}/${id.name}`, readers);
         if (!table) return refuse(404, 'NOT_FOUND', `There is no material "${input.id}" that you can open.`);
+        const space = await place.data.make();
+        if (!space.ok) return space;
+        const taken = await takeMaterial(deps, caller, take, opts);
+        if (!taken.ok) return taken;
         const works = table.resource === WORKS_RESOURCE;
         const d = opened.descriptor;
         const item = { title: taken.data.receipt.material.title, description: d.description ?? '', maker: id.owner, ...(taken.data.receipt.material.address ? { address: taken.data.receipt.material.address } : {}) };
         return finish(deps, caller, input, space.data, item, taken.data.terms, taken.data.receipt, works ? { ...table, columns: ['title', 'description', 'credit'].filter(c => table.columns.includes(c)) } : table);
     }
 
-    if (id.kind === 'folder') return importFromFolder(deps, caller, id, input, space.data, opts);
+    if (id.kind === 'folder') return importFromFolder(deps, caller, id, input, place.data, opts);
 
     const read = await openCatalogueItem(deps, id);
     if (!read.ok) return read;
@@ -134,6 +140,10 @@ async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInpu
             ? `The dataset has no file "${cut(input.file, 200)}".${otherFiles(files)}`
             : 'The dataset lists no CSV, Excel or JSON file, so it cannot be imported as a table. Open its page and read it there.', { files: listed, page: item.address });
     }
+    // A space that has to be approved is asked for before the file is copied, because nothing is imported
+    // without it. One that is made at once waits until a file has been read as a table.
+    const waiting = place.data.waits ? await place.data.make() : null;
+    if (waiting && !waiting.ok) return waiting;
     const failed: Array<{ file: string; code: string; message: string }> = [];
     for (const file of tries) {
         const copied = await copyTable(deps, caller, opts, input, item, file, fileTerms(item.terms, file), titleOf(item, file, files, input));
@@ -143,6 +153,8 @@ async function bringIn(deps: ReuseDeps, caller: CallerContext, input: ImportInpu
             if (input.file || !['NOT_ROWS', 'SOURCE_UNREACHABLE'].includes(copied.code)) return refuse(copied.status, copied.code, `${copied.message}${otherFiles(files, file)}`, { ...copied.details, file: { title: file.title || file.format, url: file.url }, files: listed });
             continue;
         }
+        const space = waiting ?? await place.data.make();
+        if (!space.ok) { await copied.data.undo(); return space; }
         const taken = await takeMaterial(deps, caller, take, opts);
         // Refused after the copy (the terms changed meanwhile): what this import made new goes (decision 7).
         if (!taken.ok) { await copied.data.undo(); return taken; }

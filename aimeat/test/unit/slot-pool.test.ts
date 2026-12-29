@@ -9,6 +9,7 @@
  *   fifty leaves another owner's single job behind all fifty of them.
  * @usage pnpm test -- slot-pool
  * @version-history
+ *   2026-12-29 — A limit per lane (security review portion 90).
  *   v1.0.0 — 2026-08-31 — Written with the extraction.
  */
 import { describe, it, expect } from 'vitest';
@@ -125,6 +126,31 @@ describe('SlotPool', () => {
         pool.release('alice');
         await after;
         expect(pool.stats().running).toBe(1);
+    });
+
+    it('with a limit per lane leaves a slot that one lane cannot take, and still runs all of its work', async () => {
+        const pool = new SlotPool(3, { perLane: 2 });
+        await pool.acquire('alice');
+        await pool.acquire('alice');
+        const seen: string[] = [];
+        const a3 = pool.acquire('alice').then(() => seen.push('alice-3'));
+        await settle();
+        expect(seen).toEqual([]);
+        expect(pool.free).toBe(1);
+        await pool.acquire('bob');
+        const c1 = pool.acquire('carol').then(() => seen.push('carol-1'));
+
+        // Bob's slot goes to carol, because alice holds as many as one lane may.
+        pool.release('bob'); await settle();
+        expect(seen).toEqual(['carol-1']);
+        pool.release('alice'); await settle();
+        await Promise.all([a3, c1]);
+        expect(seen).toEqual(['carol-1', 'alice-3']);
+        for (const lane of ['alice', 'alice', 'carol']) pool.release(lane);
+        expect(pool.stats()).toEqual({ slots: 3, running: 0, waiting: 0, lanes: 0 });
+        // Work that names no lane has the whole pool.
+        await Promise.all([pool.acquire(), pool.acquire(), pool.acquire()]);
+        expect(pool.stats().running).toBe(3);
     });
 
     it('refuses an already-aborted acquire without consuming a free slot', async () => {

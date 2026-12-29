@@ -15,37 +15,47 @@
  *
  *   OTHER SERVERS of the person keep a watch of their own, which this one sets there; its notice comes
  *   on that server.
- * @structure Watch · addWatch · listWatches · endWatch · meets(words, text) · metBy(parts, news) · tellWatchers · runReuseDaily
+ *
+ *   A SHARED FOLDER IS TOLD ONCE A DAY for one search (./internal/watch-pace.ts): the first match at once,
+ *   the rest together in the next notice, which comes with the daily round at the latest.
+ * @structure Watch · addWatch · listWatches · endWatch · tellWatchers · runReuseDaily
  * @usage await addWatch(deps, caller, { q: 'cycling counts, pyörälaskenta' });
  * @version-history
+ *   2026-12-29 — The matching is in ./internal/match-news.ts, for folders of a hundred thousand files, and one
+ *     folder is told once a day (security review portion 90).
  *   2026-12-28 — A search that another server sent here is saved on this server only (security review portion 89).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.1 — 2026-12-25 — The searches of a deactivated account wait.
  *   v1.0.0 — 2026-12-24 — Initial (tell me when it is found).
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
 import type { CallerContext } from '../caller-context.js';
-import { usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
-import { purposeQuery, rankByPurpose } from '../text-match/purpose-match.js';
+import { termsOfLicence, usesNotGiven, type ReuseUse } from '../datapackage/reuse-terms.js';
+import { purposeQuery } from '../text-match/purpose-match.js';
 import { emitChange } from '../event-bus.js';
 import { forwardCallerOf, forwardingDeps, forwardToolCall, sentHereRefusal } from '../federation-acts/forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
-import { dropStaleFolders } from '../folder-share/lists.js';
+import { dropStaleFolders, sharedFolders, type FolderRow } from '../folder-share/lists.js';
+import { folderFor } from '../folder-share/transfer.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
 import { cataloguesOf, searchCatalogue } from './internal/catalogues.js';
 import { cut, refuse, REUSE_LIMITS, type ReuseDeps, type ReuseItem, type ReuseResult } from './contract.js';
 import { bestFirst } from './internal/find.js';
+import { folderMaterial, markOf, matchNews, type Hit, type News } from './internal/match-news.js';
+import { heldIn, paced, released, type Paces } from './internal/watch-pace.js';
 
 const WATCHES_MAX = 30;
 const DAYS = 180;
 /** What one watch remembers it has told or seen; the oldest go first. */
 const MARKS_MAX = 300;
+/** Of the matches of one folder that wait, the ones it remembers one by one. */
+const HELD_MARKS = 10;
 /** Datasets of one catalogue one round looks at for one watch. */
 const LOOKED_AT = 20;
 /** Watches the daily round asks the catalogues for, so a node with many people stays a polite caller. */
@@ -66,8 +76,10 @@ export interface Watch {
     told: number;
     /** The watches set for this one on the person's other servers. */
     elsewhere: Array<{ node: string; id: string }>;
+    /** How often it told of one person's shared folders, and the matches that wait for the next notice. */
+    paces?: Paces;
 }
-export type WatchView = Omit<Watch, 'seen' | 'elsewhere'> & { elsewhere: string[] };
+export type WatchView = Omit<Watch, 'seen' | 'elsewhere' | 'paces'> & { elsewhere: string[] };
 
 interface Kept { watches: Watch[] }
 const PREFIX = 'reuse.watch.';
@@ -75,8 +87,7 @@ const KEY = 'mine';
 type Store = Pick<ReuseDeps, 'storage'>;
 const books = (deps: Store) => serviceRecords<Kept>(deps.storage, PREFIX);
 const live = (k: Kept | null, now = Date.now()): Watch[] => (k?.watches ?? []).filter(w => Date.parse(w.until) > now);
-const viewOf = ({ seen: _seen, elsewhere, ...w }: Watch): WatchView => ({ ...w, elsewhere: elsewhere.map(e => e.node) });
-const markOf = (what: string): string => createHash('sha256').update(what).digest('hex').slice(0, 12);
+const viewOf = ({ seen: _seen, paces: _paces, elsewhere, ...w }: Watch): WatchView => ({ ...w, elsewhere: elsewhere.map(e => e.node) });
 const wordsKey = (q: string): string => q.toLowerCase().replace(/\s+/g, ' ').trim();
 
 export interface WatchInput { q: string; uses?: ReuseUse[]; free?: boolean; country?: string; where?: string[] }
@@ -156,36 +167,6 @@ export async function endWatch(deps: ReuseDeps, caller: CallerContext, id: strin
     return { ok: true, data: { ended: id, still_on: ended.filter(e => !e.ok).map(e => e.node) } };
 }
 
-export interface MaterialText { title: string; description: string; keywords: string[]; body: string }
-
-/** Does the material answer the words: a third of the telling ones, and at least two when there are two. */
-export function meets(words: string, text: MaterialText): boolean {
-    const query = purposeQuery(words);
-    if (!query) return false;
-    const [hit] = rankByPurpose([text], query, t => ({ name: t.title, tags: t.keywords, lead: t.description, body: t.body }));
-    const n = query.words.length;
-    return !!hit && hit.met >= Math.max(Math.min(2, n), Math.ceil(n * 0.3));
-}
-
-export interface News {
-    owner: string;
-    material: string;
-    text: MaterialText;
-    terms: ReuseTerms;
-    /** New files of a folder; a watch the folder itself does not meet may be met by one of them. */
-    fresh?: readonly string[];
-    /** May this account have the material? */
-    mayHave(owner: string): Promise<boolean>;
-}
-
-/** What of the news meets one of the `parts`: the material itself, or one new file of it. */
-export function metBy(parts: readonly string[], news: News): { mark: string; title: string } | null {
-    const any = (text: MaterialText): boolean => parts.some(p => meets(p, text));
-    if (any(news.text)) return { mark: markOf(news.material), title: news.text.title };
-    const file = news.fresh?.find(p => any({ ...news.text, body: p.replace(/[/_.-]+/g, ' ') }));
-    return file ? { mark: markOf(`${news.material}\n${file}`), title: `${news.text.title}: ${file}` } : null;
-}
-
 async function everyWatch(deps: Store): Promise<Array<{ ownerGhii: string; watches: Watch[] }>> {
     const { items } = await listAllMemoryPages(deps.storage, { prefix: PREFIX });
     const all = items.flatMap((r) => {
@@ -198,26 +179,80 @@ async function everyWatch(deps: Store): Promise<Array<{ ownerGhii: string; watch
     return all.filter((_, i) => !off[i]);
 }
 
-/** Tell the people whose saved search the new material answers, each once. */
+/** Tell the people whose saved search the new material answers, each match once and one folder once a day. */
 export async function tellWatchers(deps: Store, news: News): Promise<number> {
+    const asking = (await everyWatch(deps)).filter(a => localAccountName(a.ownerGhii) !== news.owner)
+        .flatMap(a => a.watches.filter(w => !usesNotGiven(news.terms, w.uses).length).map(w => ({ ownerGhii: a.ownerGhii, w })));
+    const hits = await matchNews(asking.map(a => a.w.q.split(/[,;\n]/)), news);
+    const may = new Map<string, boolean>();
     let told = 0;
-    for (const { ownerGhii, watches } of await everyWatch(deps)) {
-        const who = localAccountName(ownerGhii);
-        if (who === news.owner) continue;
-        for (const w of watches) {
-            const hit = usesNotGiven(news.terms, w.uses).length ? null : metBy(w.q.split(/[,;\n]/), news);
-            if (!hit || w.seen.includes(hit.mark) || !await news.mayHave(who)) continue;
-            if (!await noteTold(deps, ownerGhii, w.id, [hit.mark])) continue;
-            const vars = { title: cut(hit.title, 120), maker: news.owner, asked: cut(w.q, 160) };
-            await notify(deps.storage, ownerGhii, {
-                type: 'reuse_watch', wordsBy: news.owner, title: `Found: ${vars.title}`,
-                body: `You asked to be told about: ${vars.asked}. ${news.owner} shares "${vars.title}". Look at its licence and take it into use on the Discover page.`,
-                link: findPage(w.q), i18n: { key: 'reuse_watch', vars },
-            });
-            told++;
-        }
+    for (const [i, hit] of hits.entries()) {
+        const { ownerGhii, w } = asking[i]!;
+        if (!hit || w.seen.includes(hit.mark)) continue;
+        if (!may.has(ownerGhii)) may.set(ownerGhii, await news.mayHave(localAccountName(ownerGhii)));
+        if (!may.get(ownerGhii)) continue;
+        const n = news.fresh ? await noteHit(deps, ownerGhii, w.id, news, hit) : Number(await noteTold(deps, ownerGhii, w.id, [hit.mark]));
+        if (!n) continue;
+        await tellFound(deps, ownerGhii, w, { title: hit.title, maker: news.owner }, n > Math.max(1, hit.files) ? n : null);
+        told++;
     }
     return told;
+}
+
+/** The notice of a match. With `more`, of that many since the last one, the newest of them named. */
+async function tellFound(deps: Store, ownerGhii: string, w: Watch, what: { title: string; maker: string }, more: number | null): Promise<void> {
+    const vars = { title: cut(what.title, 120), maker: what.maker, asked: cut(w.q, 160) };
+    const link = findPage(w.q);
+    await notify(deps.storage, ownerGhii, more === null ? {
+        type: 'reuse_watch', wordsBy: what.maker, title: `Found: ${vars.title}`,
+        body: `You asked to be told about: ${vars.asked}. ${what.maker} shares "${vars.title}". Look at its licence and take it into use on the Discover page.`,
+        link, i18n: { key: 'reuse_watch', vars },
+    } : {
+        type: 'reuse_watch', wordsBy: what.maker, title: `More found: ${vars.title}`,
+        body: `You asked to be told about: ${vars.asked}. New matches since the last notice, shared by ${what.maker}: ${more}. A renamed file counts as new.`,
+        link, i18n: { key: 'reuse_watch_more', vars: { ...vars, n: more } },
+    });
+}
+
+/** A match in a shared folder: how many to tell now, or 0 when it is told already or waits for the next notice. */
+async function noteHit(deps: Store, ownerGhii: string, id: string, news: News, hit: Hit): Promise<number> {
+    const state = { tell: 0 };
+    const [maker, material] = [markOf(news.owner), markOf(news.material)];
+    await change(deps, ownerGhii, id, (w) => {
+        state.tell = 0;
+        if (w.seen.includes(hit.mark)) return w;
+        const { paces, tell } = paced(w.paces, maker, material, Math.max(1, hit.files), Date.now());
+        state.tell = tell;
+        // A name that comes and goes is counted once, and many names do not push out what the search has told.
+        const marked = tell > 0 || (paces[maker]?.held[material] ?? Infinity) <= HELD_MARKS;
+        return { ...w, paces, ...(marked ? { seen: [...w.seen, hit.mark].slice(-MARKS_MAX) } : {}), told: w.told + (tell ? 1 : 0) };
+    });
+    return state.tell;
+}
+
+/** The daily round: what waited since the last notice of a person's folders is told together, when it can be had still. */
+async function tellHeld(deps: ReuseDeps): Promise<void> {
+    const waiting = (await everyWatch(deps)).flatMap(a => a.watches.flatMap(w => heldIn(w.paces).map(h => ({ ownerGhii: a.ownerGhii, w, ...h }))));
+    if (!waiting.length) return;
+    const folders = new Map((await sharedFolders(deps)).map(r => [markOf(folderMaterial(r)), r]));
+    for (const { ownerGhii, w, maker, held } of waiting) {
+        const who = localAccountName(ownerGhii);
+        const now: string[] = [];
+        let newest: FolderRow | null = null;
+        for (const [material] of held) {
+            const row = folders.get(material);
+            if (!row || usesNotGiven(termsOfLicence(row.card.licence), w.uses).length || !await folderFor(deps, row, { sub: who, owner: who })) continue;
+            now.push(material);
+            newest = row;
+        }
+        const state = { n: 0 };
+        await change(deps, ownerGhii, w.id, (x) => {
+            // As it is at this moment: another process may have told it.
+            state.n = now.reduce((n, m) => n + (x.paces?.[maker]?.held[m] ?? 0), 0);
+            return { ...x, paces: released(x.paces, maker, state.n ? now : [], Date.now()), told: x.told + (state.n ? 1 : 0) };
+        });
+        if (state.n && newest) await tellFound(deps, ownerGhii, w, { title: newest.card.title, maker: localAccountName(newest.ownerGhii) }, state.n);
+    }
 }
 
 const findPage = (q: string): string => `/v1/profile?tab=discover&reuse=find&q=${encodeURIComponent(cut(q, 200))}`;
@@ -269,9 +304,10 @@ async function askCatalogues(deps: ReuseDeps, ownerGhii: string, w: Watch): Prom
     });
 }
 
-/** The daily round: folders of computers away for a month go, and the catalogues are asked for the saved searches. */
+/** The daily round: folders of computers away for a month go, matches that waited are told, and the catalogues are asked for the saved searches. */
 export async function runReuseDaily(deps: ReuseDeps): Promise<{ folders_dropped: number; watches: number }> {
     const folders_dropped = await dropStaleFolders(deps);
+    await tellHeld(deps).catch((err: unknown) => logger.warn('reuse: the matches that waited were not told', { error: String(err) }));
     let n = 0;
     if (cataloguesOf(deps.config).length) {
         for (const { ownerGhii, watches } of await everyWatch(deps)) {

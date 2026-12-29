@@ -11,9 +11,11 @@
  *
  *   THE PROJECT'S READERS ARE THE SHARER'S CHOICE. A folder shared with one organism goes into a
  *   workspace of that organism only; one shared with every account here goes into any.
- * @structure importFromFolder(deps, caller, id, input, space, opts)
- * @usage return importFromFolder(deps, caller, id, input, space.data, opts);
+ * @structure importFromFolder(deps, caller, id, input, place, opts)
+ * @usage return importFromFolder(deps, caller, id, input, place.data, opts);
  * @version-history
+ *   2026-12-29 — The workspace gets its space for material when the file is here, so a refused import makes
+ *     none and asks nobody to approve one (security review portion 90).
  *   2026-12-26 — A take refused after the copy removes what this import made new: the stored file, or the
  *     product and package of a table; what an earlier import made stays, and a file it stored at the same key
  *     is written back as it was (security review U5, decision 7, hint u008).
@@ -34,8 +36,8 @@ import { emitChange } from '../../event-bus.js';
 import type { StorageFileRecord } from '../../../storage/interface.js';
 import { tableFileLimits } from '../../table-file/contract.js';
 import { cut, refuse, type ItemId, type ReuseDeps, type ReuseResult } from '../contract.js';
-import { folderFileOf, folderPage, folderTerms, openFolder } from './folders.js';
-import { documentId, finish, packageName, passed, sourceLines, wordsFor, writeDocument, type Imported, type ImportedFile, type ImportInput, type ImportOptions } from './import-steps.js';
+import { folderFileNamed, folderPage, folderTerms, openFolder } from './folders.js';
+import { documentId, finish, packageName, passed, sourceLines, wordsFor, writeDocument, type Imported, type ImportedFile, type ImportInput, type ImportOptions, type MaterialSpace } from './import-steps.js';
 import { copyTable } from './import-table.js';
 import { takeMaterial, termsRefusal } from '../take.js';
 
@@ -55,17 +57,18 @@ const openToProject = (row: FolderRow, id: ItemId & { kind: 'folder' }, caller: 
 };
 
 export async function importFromFolder(
-    deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'folder' }, input: ImportInput, space: { name: string; namespace: string }, opts: ImportOptions,
+    deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'folder' }, input: ImportInput, place: MaterialSpace, opts: ImportOptions,
 ): Promise<ReuseResult<Imported>> {
     const row = await openFolder(deps, caller, id);
     if (!row) return refuse(404, 'NOT_FOUND', `There is no material "${cut(input.id, 200)}" that you can open. Search again: it may not be shared with you any more.`);
     if (!openToProject(row, id, caller, input.organism_id)) {
         return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The folder is shared with another organism, so its files do not go into this project. Take it into your own use with action take, or ask the maker to share it with this organism.');
     }
-    const files = await folderFilesOf(deps, row);
     const named = id.file ?? input.file;
-    const entry = named ? folderFileOf(row, files, named) : files.length === 1 ? files[0]! : null;
+    const all = named ? null : await folderFilesOf(deps, row);
+    const entry = named ? await folderFileNamed(deps, row, named) : all?.length === 1 ? all[0]! : null;
     if (!entry) {
+        const files = all ?? await folderFilesOf(deps, row);
         const some = files.slice(0, NAMES).map(f => f.p).join('; ');
         return refuse(named ? 404 : 400, named ? 'NOT_FOUND' : 'FILE_REQUIRED', `${named ? `The folder shares no file "${cut(named, 200)}".` : 'Name the file to bring in with file.'} Its files: ${some}${files.length > NAMES ? `; and ${files.length - NAMES} more, which action look lists` : ''}.`);
     }
@@ -78,6 +81,11 @@ export async function importFromFolder(
     if (entry.s > max) {
         return refuse(413, 'FILE_TOO_LARGE', `The file is ${Math.ceil(entry.s / MB)} MB, and a project takes at most ${Math.floor(max / MB)} MB of one file. Take it with action take and download it to your own computer.`);
     }
+    // A space that has to be approved is asked for before the file is fetched, because nothing is imported
+    // without it. One that is made at once waits until the file is here (./import-steps.ts spaceFor).
+    const waiting = place.waits ? await place.make() : null;
+    if (waiting && !waiting.ok) return waiting;
+    const makeSpace = async (): ReturnType<MaterialSpace['make']> => waiting ?? place.make();
     const got = await readFile(deps, row, entry, caller.owner);
     if (!got.ok) return refuse(got.status, got.code, got.message);
     // A large file is long on its way. Its terms and its audience are read again before anything of it
@@ -100,16 +108,18 @@ export async function importFromFolder(
             ? await copyTable(deps, caller, opts, input, item, file, terms, item.title, { bytes: got.data, kind, at: new Date().toISOString() })
             : refuse(422, 'NOT_ROWS', `The file is ${kind.not}, not a table.`);
         if (copied.ok) {
+            const space = await makeSpace();
+            if (!space.ok) { await copied.data.undo(); return space; }
             const taken = await takeMaterial(deps, caller, take, opts);
             // Refused after the copy (the terms changed meanwhile): what this import made new goes (decision 7).
             if (!taken.ok) { await copied.data.undo(); return taken; }
-            const done = await finish(deps, caller, input, space, item, terms, taken.data.receipt, copied.data.table, file, [file]);
+            const done = await finish(deps, caller, input, space.data, item, terms, taken.data.receipt, copied.data.table, file, [file]);
             return done.ok ? { ok: true, data: { ...done.data, file: at, ...(copied.data.publish_request ? { publish_request: copied.data.publish_request } : {}) } } : done;
         }
         // A JSON file of settings has a table's name and no rows. It is brought in as the file it is, unless a part of a table was asked.
         if (copied.code !== 'NOT_ROWS' || input.filter || input.sheet || input.columns?.length) return copied;
     }
-    return storeFile(deps, caller, input, space, { item, entry, file, fileId, bytes: got.data, take, opts });
+    return storeFile(deps, caller, input, makeSpace, { item, entry, file, fileId, bytes: got.data, take, opts });
 }
 
 /**
@@ -126,7 +136,7 @@ async function putBack(deps: ReuseDeps, file: StorageFileRecord): Promise<void> 
 }
 
 async function storeFile(
-    deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string },
+    deps: ReuseDeps, caller: CallerContext, input: ImportInput, makeSpace: MaterialSpace['make'],
     f: { item: { id: string; title: string; description: string; maker: string; address: string; terms: ReturnType<typeof folderTerms> }; entry: FileEntry; file: ImportedFile; fileId: string; bytes: Buffer; take: Parameters<typeof takeMaterial>[2]; opts: ImportOptions },
 ): Promise<ReuseResult<Imported>> {
     const media = mediaTypeOf(f.entry.p);
@@ -140,13 +150,15 @@ async function storeFile(
         key, data: f.bytes, mimeType: media, visibility: 'workspace', workspaceRef: `${input.organism_id}/${input.ws}`,
     });
     if (!stored.ok) return passed(stored);
-    const taken = await takeMaterial(deps, caller, f.take, f.opts);
-    if (!taken.ok) {
-        // Refused after the write (the terms changed meanwhile): the new file goes, and an earlier one comes back (decision 7).
+    // Refused after the write (the terms changed meanwhile): the new file goes, and an earlier one comes back (decision 7).
+    const undo = async (): Promise<void> => {
         if (earlier) await putBack(deps, earlier);
         else await removeStorageFile(deps, caller.ownerGhii, key);
-        return taken;
-    }
+    };
+    const space = await makeSpace();
+    if (!space.ok) { await undo(); return space; }
+    const taken = await takeMaterial(deps, caller, f.take, f.opts);
+    if (!taken.ok) { await undo(); return taken; }
     const { receipt } = taken.data;
     const url = pubEmbedUrl(caller.ownerGhii, key);
     const w = wordsFor(input);
@@ -155,8 +167,8 @@ async function storeFile(
         ...sourceLines(input, f.item, f.item.terms, receipt.credit, f.file),
         `## ${w('file')}`, '', `${media.startsWith('image/') ? '!' : ''}[${name}](${url})`,
     ].join('\n');
-    const at = await documentId(deps, input, space.namespace, packageName(f.item.title, f.item.id), m => m.id === f.item.id);
-    const document = await writeDocument(deps, caller, input, space, at, {
+    const at = await documentId(deps, input, space.data.namespace, packageName(f.item.title, f.item.id), m => m.id === f.item.id);
+    const document = await writeDocument(deps, caller, input, space.data, at, {
         title: cut(f.item.title, 200), markdown,
         material: { id: f.item.id, receipt: receipt.id, file: f.file.url, stored: `${caller.ownerGhii}/${key}`, version: receipt.material.version, licence: f.item.terms.licence, credit: receipt.credit },
     });

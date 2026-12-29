@@ -11,6 +11,7 @@
  * @structure LookInput · Looked · lookAtMaterial(deps, caller, input)
  * @usage const out = await lookAtMaterial(deps, caller, { id: 'avoindata:hinnat', file: 'data.csv' });
  * @version-history
+ *   2026-12-29 — A file is fetched in its account's turn (security review portion 90).
  *   2026-12-26 — A table is read in its account's turn (security review, portion 80).
  *   2026-12-24 — A folder on somebody's own computer: its files, and what one of its tables holds.
  *   2026-12-24 — Only an Excel sheet is told that it is past the row limit; CSV and JSON have none.
@@ -147,7 +148,7 @@ async function tableOf(deps: ReuseDeps, caller: CallerContext, file: CatalogueFi
     const limits = tableFileLimits(deps.config);
     const name = file.title || file.url;
     try {
-        const got = await fetchTableFile(file.url, limits.maxBytes);
+        const got = await fetchTableFile(file.url, limits.maxBytes, caller.ownerGhii);
         const table = await surveyTable(got.bytes, { kind: got.kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits, { account: caller.ownerGhii });
         const telling = columnsOf(file.url, got.bytes);
         if (telling) table.columns = table.columns.filter(c => telling.includes(c.name));
@@ -156,7 +157,7 @@ async function tableOf(deps: ReuseDeps, caller: CallerContext, file: CatalogueFi
     } catch (err) {
         if (err instanceof TableFileError && err.code === 'FILE_TOO_LARGE' && file.datastore) {
             try {
-                return { table: { ...await surveyDatastore(file.datastore), file: name, note: 'The file is past the size limit. Its publisher hands out a part of the rows: give import a filter with conditions on a place, a subject or a period. The columns show only some of their values, and a value that adds up others may be missing here.' } };
+                return { table: { ...await surveyDatastore(file.datastore, caller.ownerGhii), file: name, note: 'The file is past the size limit. Its publisher hands out a part of the rows: give import a filter with conditions on a place, a subject or a period. The columns show only some of their values, and a value that adds up others may be missing here.' } };
             } catch (inner) {
                 logger.warn('reuse: a datastore did not answer', { error: String(inner) });
             }

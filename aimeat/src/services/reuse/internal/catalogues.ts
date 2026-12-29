@@ -18,11 +18,14 @@
  *   address is kept only when it is http or https. The licence is read by reuse-terms.ts, and a dataset
  *   whose files name several licences gets the strictest answer of them.
  *
- *   Answers are kept ten minutes in memory; one that takes over three seconds is named as not reached.
+ *   Answers are kept ten minutes in memory, 50 MB of them at most; one that takes over three seconds is
+ *   named as not reached.
  * @structure CATALOGUE_LABELS · cataloguesOf(config) · searchCatalogue(name, words, country) · coversPlaces(item) · readCatalogueItem(name, id) ·
  *   openCatalogueItem(deps, id) · tableFormat(file) · fileNamed(files, wanted)
  * @usage const items = await searchCatalogue('avoindata', ['weather', 'forecast']);
  * @version-history
+ *   2026-12-29 — The kept answers are held to 50 MB together, and one too old to use goes when a new one is
+ *     kept (security review portion 90).
  *   v1.2.0 — 2026-12-24 — openCatalogueItem, shared by take, import and look; a file's datastore address;
  *     the country of a dataset, Eurostat's tables by place, and its files with the names of their codes.
  *   v1.1.0 — 2026-12-24 — `importable`: whether a dataset has a file the node reads as a table.
@@ -30,6 +33,7 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import { logger } from '../../../utils/logger.js';
+import { readBodyCapped } from '../../../utils/read-capped.js';
 import { safeFetch } from '../../../utils/url-validator.js';
 import { REUSE_USES, termsOfLicence, type ReuseTerms } from '../../datapackage/reuse-terms.js';
 import { namedTableAddress } from '../../dataproduct/eurostat.js';
@@ -42,6 +46,8 @@ const READ_MS = 10_000;
 const ROWS = 25;
 const KEEP_MS = 10 * 60_000;
 const KEEP_MOST = 500;
+/** The most bytes all the kept answers hold together. A usual answer is a few hundred kilobytes. */
+const KEEP_BYTES = 50 * 1024 * 1024;
 /** The most bytes read of one answer: 25 datasets are a few hundred kilobytes. */
 const MAX_BYTES = 6 * 1024 * 1024;
 
@@ -57,31 +63,53 @@ export function cataloguesOf(config: Pick<AimeatConfig, 'reuseCatalogues'>): Cat
 }
 
 // process-local: a second process asks the catalogue once more for the same words.
-const kept = new Map<string, { at: number; value: unknown }>();
+// The bytes are kept and not the parsed value, whose size in memory nobody can tell.
+const kept = new Map<string, { at: number; body: Buffer }>();
+let keptBytes = 0;
+/** What a kept answer holds in memory: its whole block, which may be larger than the answer. */
+const weight = (body: Buffer): number => body.buffer.byteLength;
 
 /** Drop what is kept, for a test. */
-export function forgetCatalogueAnswers(): void { kept.clear(); }
+export function forgetCatalogueAnswers(): void { kept.clear(); keptBytes = 0; }
+
+/** How many answers are kept and their size together, for a test. */
+export const catalogueAnswersHeld = (): { answers: number; bytes: number } => ({ answers: kept.size, bytes: keptBytes });
+
+function drop(url: string): void {
+    const answer = kept.get(url);
+    if (answer && kept.delete(url)) keptBytes -= weight(answer.body);
+}
+
+/** Keep one answer. The ones too old to use go first, and then the oldest until all of them fit. */
+function keep(url: string, body: Buffer): void {
+    drop(url);
+    const now = Date.now();
+    const usableFrom = now - KEEP_MS;
+    kept.set(url, { at: now, body });
+    keptBytes += weight(body);
+    // A Map keeps the order of the writes, so its first answer is the oldest.
+    for (const [first, { at }] of kept) {
+        if (at > usableFrom && kept.size <= KEEP_MOST && keptBytes <= KEEP_BYTES) break;
+        drop(first);
+    }
+}
 
 async function getJson(url: string, host: string, timeoutMs: number): Promise<Json | null> {
     const hit = kept.get(url);
-    if (hit && Date.now() - hit.at < KEEP_MS) return hit.value as Json | null;
+    if (hit && Date.now() - hit.at < KEEP_MS) return parsed(hit.body);
     const res = await safeFetch(url, {
         allowHosts: [host], maxRedirects: 2, signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json' },
     });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`${host} answered ${res.status}`);
-    const parts: Uint8Array[] = [];
-    let size = 0;
-    if (res.body) for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        size += chunk.byteLength;
-        if (size > MAX_BYTES) throw new Error(`${host} answered with more than ${MAX_BYTES} bytes`);
-        parts.push(chunk);
-    }
-    const value = obj(JSON.parse(Buffer.concat(parts).toString('utf8')));
-    if (kept.size >= KEEP_MOST) kept.delete(kept.keys().next().value!);
-    kept.set(url, { at: Date.now(), value });
+    const body = await readBodyCapped(res, MAX_BYTES);
+    if (!body) throw new Error(`${host} answered with more than ${MAX_BYTES} bytes`);
+    const value = parsed(body);
+    keep(url, body);
     return value;
 }
+
+const parsed = (body: Buffer): Json => obj(JSON.parse(body.toString('utf8')));
 
 /** One text of a value written per language: Finnish and English side by side, else the first there is. */
 function words(v: unknown): string {

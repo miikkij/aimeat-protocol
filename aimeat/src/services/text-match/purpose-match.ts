@@ -34,6 +34,7 @@
  * @usage
  *   const apps = pickByPurpose(all, ctx.filters.q, a => ({ name: a.manifest.name, lead: a.manifest.description }), limit);
  * @version-history
+ *   v1.0.2 — 2026-12-29 — wordsOf, stem and likeness are exported for ./asked-words.ts and the file names of shared folders (security review portion 90).
  *   v1.0.1 — 2026-12-24 — isCommonWord is exported for the comparison of apps (services/app/similar.ts).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -91,7 +92,8 @@ const COMMON_WORDS: ReadonlySet<string> = new Set([
 /** Whether the word says nothing about a job: a caller that must not search with such words alone asks here. */
 export const isCommonWord = (word: string): boolean => COMMON_WORDS.has(word) || word.length <= 1;
 
-function wordsOf(text: string): string[] {
+/** The words of a text, in lower case. */
+export function wordsOf(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
@@ -117,7 +119,7 @@ export function prepareText(text: PurposeText): PreparedText {
 }
 
 /** An English ending off, so "scheduling" and "schedules" meet "schedule". */
-function stem(word: string): string {
+export function stem(word: string): string {
   return word.length <= 4 ? word : word.replace(/(ings|ing|ies|ed|es|s|e|y)$/, '');
 }
 
@@ -131,8 +133,9 @@ function sharedStart(a: string, b: string): number {
 /**
  * 0 to 1: how surely the query's word and the text's word are the same word. `askedStem` is
  * stem(asked), worked out once per query word: this runs for every word of every candidate.
+ * ./asked-words.ts finds its candidates by these same cases; a new case goes there too.
  */
-function likeness(asked: string, askedStem: string, found: string): number {
+export function likeness(asked: string, askedStem: string, found: string): number {
   if (asked === found) return 1;
   // Every likeness but the last one starts at the first letter, and most words of a text begin with
   // another one. An ending taken off never takes the first letter.

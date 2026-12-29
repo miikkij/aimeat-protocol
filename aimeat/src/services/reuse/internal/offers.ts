@@ -8,9 +8,10 @@
  *
  *   A free offering has a pacing amount and no price (ruling: a morsel paces, it buys nothing), so its
  *   `price` is null like any free item's.
- * @structure offerPrice · offerItem · offersForData · howToRead
+ * @structure offerPrice · offerItem · offersForData · READ_TOOLS · howToRead
  * @usage const items = (await offersForData(storage)).map(o => offerItem(config, o));
  * @version-history
+ *   2026-12-29 — READ_TOOLS names the tools howToRead answers with (security review portion 90).
  *   2026-12-27 — offersForData holds only what EXCHANGE shows the public (exchange/shown.ts; consumer accounts phase 5).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
@@ -51,8 +52,11 @@ export function offerItem(config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, o: O
     };
 }
 
+/** The tools material is read with. Another server's word for how its material is read is held to these too (../take.ts). */
+export const READ_TOOLS = ['aimeat_datapackage_export', 'aimeat_app_tool_invoke', 'aimeat_capabilities_invoke', 'aimeat_extension_invoke'] as const;
+
 /** How the holder of a contract on this offering gets the data, as tool calls. */
-export function howToRead(o: Offering, resource?: string): Record<string, unknown> {
+export function howToRead(o: Offering, resource?: string): { tool: typeof READ_TOOLS[number]; input: Record<string, unknown> } {
     const s = o.surface as { kind?: string; ownerName?: string; packageName?: string; appId?: string; tool?: string } | null;
     if (o.kind === 'datapackage' && s?.packageName) {
         return { tool: 'aimeat_datapackage_export', input: { ref: `pkg:${s.ownerName}/${s.packageName}`, ...(resource ? { resource } : {}), format: 'json' } };

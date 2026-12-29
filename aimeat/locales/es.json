@@ -30963,7 +30963,7 @@
           },
           "compliance": {
             "read": "Leer el informe de cumplimiento: la actividad de IA de todas las cuentas de este servidor, en un solo documento, incluyendo qué agentes publicaron sin etiqueta. Solo funciona para quien gestiona este servicio: en cualquier otra cuenta este permiso no hace nada. \"Acceso total\" no lo incluye.",
-            "write": "Cambiar el contenido del informe de cumplimiento: la lista de usos de la IA y las preguntas que deciden la clase de riesgo de cada uso. Solo funciona para quien gestiona este servicio. Leer y cambiar son permisos separados, y \"Acceso total\" no incluye ninguno de los dos."
+            "write": "Cambiar el contenido del informe de cumplimiento: la lista de usos de la IA y las preguntas que deciden la clase de riesgo de cada uso. También abarca la lista de direcciones que reciben el informe por correo: este permiso basta para quitar una dirección, pero para agregar una o enviar un informe de prueba también hace falta el permiso de leer el informe. Solo funciona para quien gestiona este servicio. Leer y cambiar son permisos separados, y \"Acceso total\" no incluye ninguno de los dos."
           },
           "signals": {
             "read": "Ver quién abrió, hizo clic o visitó lo que enviaste y publicaste.",
@@ -31093,6 +31093,9 @@
         "attachFailed": "No se pudo vincular el agente. Puede que tu conector siga arrancando.",
         "declined": "{name} se rechazó. No se creó nada.",
         "toolWordsWait": "Las herramientas del agente también necesitan permisos que no elegiste aquí: {words}. Todavía no se creó nada. La propuesta espera en la lista de abajo con todos sus permisos, y la apruebas allí.",
+        "wordsWaitHome": "La propuesta también pide permisos que esta página no mostró: {words}. Todavía no se creó nada. La propuesta espera en tu página de inicio con todos sus permisos, y la apruebas allí.",
+        "nameWaits": "{name} no se creó: {who} ya propuso un agente con el mismo nombre, y esa propuesta te está esperando. Apruébala o recházala primero, o elige otro nombre.",
+        "scheduleNotSaved": "No se guardó su horario: {reason}",
         "failed": "No se pudo crear el agente. No quedaron datos incompletos.",
         "badName": "Un nombre tiene de 3 a 40 caracteres: minúsculas, cifras y guiones, empezando por letra.",
         "badPurpose": "Di para qué es este agente, en una frase con la que puedas decidir más adelante.",
@@ -46277,6 +46280,8 @@
   "explain.concept.sharedFolder.tip": "Si algo debe estar siempre disponible, publícalo como paquete de datos o colección en el propio AIMEAT. Tu IA lo hace si se lo pides.",
   "notiftext.reuse_watch.title": "Encontrado: {title}",
   "notiftext.reuse_watch.body": "Tu búsqueda guardada: {asked}. Lo comparte {maker}. Mira la licencia y empieza a usarlo.",
+  "notiftext.reuse_watch_more.title": "Hay más resultados: {title}",
+  "notiftext.reuse_watch_more.body": "Tu búsqueda guardada: {asked}. Coincidencias nuevas desde el último aviso: {n}. Las comparte {maker}. Un archivo con otro nombre también cuenta como nuevo.",
   "notiftext.reuse_watch_open.title": "Datos abiertos nuevos: {title}",
   "notiftext.reuse_watch_open.body": "Tu búsqueda guardada: {asked}. Conjuntos de datos nuevos: {n}, de {where}.",
   "discover.material.noUses": "Todavía nada. Busca arriba, presiona Usar en un resultado y aparecerá aquí con su línea de fuente.",
@@ -49475,6 +49480,7 @@
   "agentsHub.routine.often.weekly": "Una vez por semana",
   "agentsHub.routine.day": "Día",
   "agentsHub.routine.first": "Primera vez: {when}",
+  "agentsHub.routine.kept": "Horario actual: {words}. No cambia, a menos que elijas otra frecuencia.",
   "agentsHub.routine.new": "Nueva rutina",
   "agentsHub.routine.at": "Hora",
   "agentsHub.results.saved": "Ubicación de los datos",

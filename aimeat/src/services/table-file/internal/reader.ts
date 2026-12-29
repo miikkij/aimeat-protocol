@@ -9,6 +9,7 @@
  *   FromReader · run(job, post)
  * @usage const table = await readTableFile(bytes, { kind: 'xlsx', pick: 'largest', header: 'auto' }, limits);
  * @version-history
+ *   2026-12-29 — A page of a datastore on the web is read here too (security review portion 90).
  *   2026-12-26 — The builder is told that a CSV writes its empty cells (security review, portion 80).
  *   2026-12-24 — The row limit is asked of a workbook only.
  *   2026-12-24 — A part of a table (`filter`, `columns`) and a survey of one.
@@ -20,6 +21,7 @@ import {
     TableFileError, count, type PreviewRead, type TableAsk, type TableFileCode, type TableFileLimits, type TableRead, type TableSurvey,
 } from '../contract.js';
 import { decodeText, eachCsvRow, sniffSeparator } from './csv-rows.js';
+import { pageRows, surveyPage, type DatastorePage } from './datastore-page.js';
 import { addJsonRows } from './json-rows.js';
 import { rowPicker, Surveyor } from '../survey.js';
 import { eachSheetRow, openWorkbook, zipParts, type Parts, type Workbook } from './xlsx-rows.js';
@@ -150,7 +152,10 @@ export async function previewWorkbook(bytes: Buffer, maxBytes: number): Promise<
 export type Job =
     | { do: 'table'; bytes: Uint8Array; ask: TableAsk; limits: TableFileLimits }
     | { do: 'survey'; bytes: Uint8Array; ask: TableAsk }
-    | { do: 'preview'; bytes: Uint8Array; maxBytes: number };
+    | { do: 'preview'; bytes: Uint8Array; maxBytes: number }
+    /** A page of a datastore on the web: its rows as JSON, or with `do: 'page-survey'` what its table holds. */
+    | { do: 'page'; bytes: Uint8Array; limit: number; maxBytes: number }
+    | { do: 'page-survey'; bytes: Uint8Array; limit: number };
 
 export type FromReader =
     /** Rows of a table, a part at a time, so that taking them in never holds the node up for long. */
@@ -158,6 +163,7 @@ export type FromReader =
     | { t: 'table'; table: Omit<TableRead, 'rows'> }
     | { t: 'preview'; preview: PreviewRead }
     | { t: 'survey'; survey: TableSurvey }
+    | { t: 'page'; page: DatastorePage }
     | { t: 'refused'; code: TableFileCode; what: string; advice: string; details: Record<string, unknown> }
     | { t: 'failed'; message: string };
 
@@ -168,6 +174,8 @@ export async function run(job: Job, post: (message: FromReader) => void): Promis
         const bytes = Buffer.from(job.bytes.buffer, job.bytes.byteOffset, job.bytes.byteLength);
         if (job.do === 'preview') { post({ t: 'preview', preview: await previewWorkbook(bytes, job.maxBytes) }); return; }
         if (job.do === 'survey') { post({ t: 'survey', survey: await surveyTableFile(bytes, job.ask) }); return; }
+        if (job.do === 'page') { post({ t: 'page', page: pageRows(bytes, job.limit, job.maxBytes) }); return; }
+        if (job.do === 'page-survey') { post({ t: 'survey', survey: surveyPage(bytes, job.limit) }); return; }
         const { rows, ...table } = await readTableFile(bytes, job.ask, job.limits);
         for (let i = 0; i < rows.length; i += ROWS_PER_MESSAGE) post({ t: 'rows', rows: rows.slice(i, i + ROWS_PER_MESSAGE) });
         post({ t: 'table', table });

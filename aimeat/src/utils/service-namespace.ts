@@ -8,20 +8,37 @@
  *   (utils/gaii.ts), so the `svc:` form can never be a caller's own identity, and localAccountName
  *   reads it as no account (`svc:alice`). The memory routes that take a namespace from the caller ask
  *   isServiceNamespace and refuse it (utils/own-door-keys.ts, services/memory-bin/bin.ts).
- * @structure SERVICE_NAMESPACE_PREFIX · serviceNamespaceOf(ownerGhii) · isServiceNamespace(id) ·
- *   ownerOfServiceNamespace(id)
+ *
+ *   A NODE WHOSE ID IS ONE WORD (`localhost`; validateNodeId refuses it for a new node) serves its own
+ *   accounts too, so they have a service namespace on it. An account of another node with such an id has
+ *   none here. Code that skips an account without one asks hasServiceNamespace, not isValidGHII.
+ * @structure SERVICE_NAMESPACE_PREFIX · hasServiceNamespace(ghii) · serviceNamespaceOf(ownerGhii) ·
+ *   isServiceNamespace(id) · ownerOfServiceNamespace(id)
  * @usage import { isServiceNamespace } from '../utils/service-namespace.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-29 -- The accounts of a node whose id is one word have a service namespace on that
+ *     node: every service record threw for them, and removing a home computer or erasing its account
+ *     stopped halfway (security review portion 90).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, item B6).
  */
-import { isValidGHII } from './gaii.js';
+import { currentNodeId, isValidGHII, validateNodeId } from './gaii.js';
 
 /** What every service namespace starts with. No principal's identity can start with it. */
 export const SERVICE_NAMESPACE_PREFIX = 'svc:';
 
+/** Has the account identity `ghii` a service namespace on this node? */
+export function hasServiceNamespace(ghii: unknown): ghii is string {
+  if (typeof ghii !== 'string') return false;
+  if (isValidGHII(ghii)) return true;
+  const node = currentNodeId();
+  if (!node || validateNodeId(node) === null || !ghii.endsWith(`@${node}`)) return false;
+  // The account part by the rule of every identity: the same name on a node with an ordinary id.
+  return isValidGHII(`${ghii.slice(0, -node.length)}any-node`);
+}
+
 /** The service namespace of the account `ownerGhii` (`alice@node`). Throws for anything else. */
 export function serviceNamespaceOf(ownerGhii: string): string {
-  if (typeof ownerGhii !== 'string' || !isValidGHII(ownerGhii)) {
+  if (!hasServiceNamespace(ownerGhii)) {
     throw new Error(`A service namespace belongs to an account identity (name@node), not to "${String(ownerGhii)}"`);
   }
   return `${SERVICE_NAMESPACE_PREFIX}${ownerGhii}`;
@@ -36,5 +53,5 @@ export function isServiceNamespace(id: unknown): boolean {
 export function ownerOfServiceNamespace(id: unknown): string | null {
   if (!isServiceNamespace(id)) return null;
   const ghii = (id as string).slice(SERVICE_NAMESPACE_PREFIX.length);
-  return isValidGHII(ghii) ? ghii : null;
+  return hasServiceNamespace(ghii) ? ghii : null;
 }

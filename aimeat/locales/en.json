@@ -30014,7 +30014,7 @@
           },
           "compliance": {
             "read": "Read the compliance report: every account's AI activity on this server in one document, including whose agents published without a label. Only works for the server's operator: on any other account this permission does nothing. \"Full access\" does not include it.",
-            "write": "Change the content of the compliance report: the list of what AI is used for, and the questions that decide each use's risk class. Only works for the server's operator. Reading and changing are separate permissions, and \"Full access\" includes neither."
+            "write": "Change the content of the compliance report: the list of what AI is used for, and the questions that decide each use's risk class. It also covers the list of addresses that get the report by email: this permission is enough to take an address off, and adding an address or sending a test report also needs the permission to read the report. Only works for the server's operator. Reading and changing are separate permissions, and \"Full access\" includes neither."
           },
           "signals": {
             "read": "See who opened, clicked or visited what you sent and published.",
@@ -30144,6 +30144,9 @@
         "attachFailed": "The agent could not be attached. Your connector may still be starting.",
         "declined": "{name} was declined. Nothing was created.",
         "toolWordsWait": "The agent's tools also need permissions you did not choose here: {words}. Nothing was created yet. The proposal waits in the list below with all its permissions, and you approve it there.",
+        "wordsWaitHome": "The proposal also asks for permissions that this page did not show: {words}. Nothing was created yet. The proposal waits on your home with all its permissions, and you approve it there.",
+        "nameWaits": "{name} was not created: {who} has already proposed an agent with the same name, and that proposal waits for you. Approve or decline it first, or choose another name.",
+        "scheduleNotSaved": "Its schedule was not saved: {reason}",
         "failed": "The agent could not be created. No unfinished data was left.",
         "badName": "A name is 3 to 40 characters: lowercase letters, digits and hyphens, starting with a letter.",
         "badPurpose": "Say what this agent is for, in a sentence you could decide from later.",
@@ -45325,6 +45328,8 @@
   "explain.concept.sharedFolder.tip": "For something that must always be available, publish a data package or a collection on the AIMEAT itself. Your AI does it when you ask.",
   "notiftext.reuse_watch.title": "Found: {title}",
   "notiftext.reuse_watch.body": "Your saved search: {asked}. Shared by {maker}. Look at the licence and take it into use.",
+  "notiftext.reuse_watch_more.title": "More found: {title}",
+  "notiftext.reuse_watch_more.body": "Your saved search: {asked}. New matches since the last notice, shared by {maker}: {n}. A renamed file counts as new.",
   "notiftext.reuse_watch_open.title": "New open data: {title}",
   "notiftext.reuse_watch_open.body": "Your saved search: {asked}. New datasets: {n}, from {where}.",
   "discover.material.noUses": "Nothing yet. Search above, press Use on a result, and it comes here with its source line.",
@@ -48523,6 +48528,7 @@
   "agentsHub.routine.often.weekly": "Once a week",
   "agentsHub.routine.day": "Day",
   "agentsHub.routine.first": "First run: {when}",
+  "agentsHub.routine.kept": "Current schedule: {words}. It does not change unless you choose a new frequency.",
   "agentsHub.routine.new": "New routine",
   "agentsHub.routine.at": "Time",
   "agentsHub.results.saved": "Data location",

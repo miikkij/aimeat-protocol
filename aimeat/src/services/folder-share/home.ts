@@ -19,6 +19,7 @@
  *   tellFoldersChanged · cardsFor · pageFor · pieceFor
  * @usage const out = await changeFolder(deps, caller, 'ab12cd34ef56', { title, licence, audience, share: true });
  * @version-history
+ *   2026-12-29 — The ids of a folder's files are computed once per reading, not for each piece (security review, portion 90).
  *   v1.2.0 — 2026-12-26 — The shared folders of one account hold a million files together: the answer says the
  *     limit and what is used, and a folder that would go over it is not shared (security review, portion 80).
  *   v1.1.0 — 2026-12-26 — A notice that did not arrive is sent again and the person is told; a piece is as
@@ -41,10 +42,11 @@ import { readLink, systemOf, type HomeLink } from '../home-link-record/link-stor
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import {
-  askFields, AudienceSchema, fileIdOf, FOLDER_ID_RE, FOLDER_LIMITS, FOLDERS_CHANGED_PATH, FolderTermsSchema,
+  askFields, AudienceSchema, FOLDER_ID_RE, FOLDER_LIMITS, FOLDERS_CHANGED_PATH, FolderTermsSchema,
   type Audience, type FileEntry, type FolderCard, type FolderTerms,
 } from './contract.js';
 import { mediaTypeOf } from './rules.js';
+import { indexOf, placeIn } from './internal/file-index.js';
 import { chosenFolders, forgetChosen, hasDesktop, openShared, walkFolder, watchFolder, type ChosenFolder, type FolderFiles } from './internal/scan.js';
 
 export interface FolderDeps { config: AimeatConfig; storage: Storage }
@@ -415,7 +417,8 @@ export async function pageFor(deps: FolderDeps, id: string, from: number, versio
 
 async function entryFor(deps: FolderDeps, id: string, fileId: string): Promise<{ root: string; entry: FileEntry } | null> {
   const s = await sharedOne(deps, id);
-  const entry = s?.list.files.find(e => fileIdOf(id, e.p) === fileId);
+  // The ids are computed once per reading of the folder: each piece of a download asks here.
+  const entry = s?.list.files[placeIn(await indexOf(id, s.list.files), fileId)];
   return s && entry ? { root: s.folder.path, entry } : null;
 }
 

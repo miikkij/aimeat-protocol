@@ -30963,7 +30963,7 @@
           },
           "compliance": {
             "read": "Lue vaatimustenmukaisuusraportti: jokaisen tilin tekoälytoiminta tällä palvelimella yhtenä asiakirjana, mukaan lukien kenen agentit julkaisivat ilman merkintää. Toimii vain palvelun ylläpitäjällä: muulla tilillä tämä oikeus ei tee mitään. \"Täysi pääsy\" ei sisällä sitä.",
-            "write": "Muuta vaatimustenmukaisuusraportin sisältöä: tekoälyn käyttötarkoitusten luetteloa ja kysymyksiä, jotka ratkaisevat kunkin riskiluokan. Toimii vain palvelun ylläpitäjällä. Lukeminen ja muuttaminen ovat eri oikeuksia, eikä \"Täysi pääsy\" sisällä kumpaakaan."
+            "write": "Muuta vaatimustenmukaisuusraportin sisältöä: tekoälyn käyttötarkoitusten luetteloa ja kysymyksiä, jotka ratkaisevat kunkin riskiluokan. Oikeus koskee myös listaa osoitteista, joihin raportti lähetetään sähköpostilla: osoitteen poistamiseen riittää tämä oikeus, mutta osoitteen lisäämiseen ja testiraportin lähettämiseen tarvitaan lisäksi oikeus lukea raportti. Toimii vain palvelun ylläpitäjällä. Lukeminen ja muuttaminen ovat eri oikeuksia, eikä \"Täysi pääsy\" sisällä kumpaakaan."
           },
           "signals": {
             "read": "Näe, kuka avasi, klikkasi tai kävi lukemassa sen, mitä lähetit tai julkaisit.",
@@ -31093,6 +31093,9 @@
         "attachFailed": "Agentin yhdistäminen epäonnistui. Yhdistin voi olla vielä käynnistymässä.",
         "declined": "{name} hylättiin. Mitään ei luotu.",
         "toolWordsWait": "Agentin työkalut tarvitsevat myös oikeuksia, joita et valinnut tässä: {words}. Mitään ei luotu vielä. Ehdotus odottaa alla olevassa listassa kaikkine oikeuksineen, ja hyväksyt sen siellä.",
+        "wordsWaitHome": "Ehdotus pyytää myös oikeuksia, joita tämä sivu ei näyttänyt: {words}. Mitään ei luotu vielä. Ehdotus odottaa etusivullasi kaikkine oikeuksineen, ja hyväksyt sen siellä.",
+        "nameWaits": "Agenttia {name} ei luotu: {who} on jo ehdottanut samannimistä agenttia, ja ehdotus odottaa sinua. Hyväksy tai hylkää se ensin, tai valitse toinen nimi.",
+        "scheduleNotSaved": "Agentin ajastusta ei tallennettu: {reason}",
         "failed": "Agentin luonti epäonnistui. Keskeneräisiä tietoja ei jäänyt.",
         "badName": "Nimessä on 3–40 merkkiä: pieniä kirjaimia, numeroita ja väliviivoja, ensimmäisenä kirjain.",
         "badPurpose": "Kerro, mihin tämä agentti on, yhdellä lauseella, jonka perusteella voit myöhemmin päättää.",
@@ -46277,6 +46280,8 @@
   "explain.concept.sharedFolder.tip": "Jos aineiston pitää olla aina saatavilla, julkaise se datapakettina tai kokoelmana itse AIMEATissa. Tekoälysi tekee sen, kun pyydät.",
   "notiftext.reuse_watch.title": "Löytyi: {title}",
   "notiftext.reuse_watch.body": "Tallennettu hakusi: {asked}. Jakaja on {maker}. Katso lisenssi ja ota aineisto käyttöön.",
+  "notiftext.reuse_watch_more.title": "Löytyi lisää: {title}",
+  "notiftext.reuse_watch_more.body": "Tallennettu hakusi: {asked}. Uusia osumia edellisen ilmoituksen jälkeen: {n}. Jakaja on {maker}. Myös uudelleen nimetty tiedosto lasketaan uudeksi.",
   "notiftext.reuse_watch_open.title": "Uutta avointa dataa: {title}",
   "notiftext.reuse_watch_open.body": "Tallennettu hakusi: {asked}. Uusia aineistoja {n}, lähteenä {where}.",
   "discover.material.noUses": "Ei vielä mitään. Hae yllä ja paina tuloksen kohdalla Ota käyttöön, niin aineisto tulee tänne lähdemerkintöineen.",
@@ -49475,6 +49480,7 @@
   "agentsHub.routine.often.weekly": "Kerran viikossa",
   "agentsHub.routine.day": "Päivä",
   "agentsHub.routine.first": "Ensimmäinen kerta: {when}",
+  "agentsHub.routine.kept": "Nykyinen aikataulu: {words}. Se ei muutu, ellet valitse uutta toistuvuutta.",
   "agentsHub.routine.new": "Uusi rutiini",
   "agentsHub.routine.at": "Aika",
   "agentsHub.results.saved": "Tietojen sijainti",

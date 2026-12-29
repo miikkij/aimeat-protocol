@@ -11,7 +11,9 @@
  *
  *   THE ADDRESS IS SOMEBODY'S INPUT: safeFetch refuses an address inside the operator's network, at every
  *   redirect too. The file is held to the node's limit for a table file while it arrives, and three
- *   files at most arrive at once in one process, because each may be as large as the limit.
+ *   files at most arrive at once in one process, because each may be as large as the limit. One account
+ *   has at most two of the three places, and the wait is in turns between accounts, so servers that
+ *   answer one person slowly do not stop everybody's fetches.
  *
  *   A FILE PACKED WITH GZIP is unpacked, within the same limit. An address that asks a CKAN datastore for
  *   rows is read page by page (./datastore.ts). A table of Eurostat is read with the names of its codes,
@@ -19,9 +21,11 @@
  *
  *   ONE BUILD READS AN ADDRESS ONCE: `fetched` carries the file from the check of a definition to the run
  *   that follows it at once.
- * @structure FetchedFile · fetchTableFile(url, maxBytes) · kindOfBytes(bytes) · readUrlSource(call)
+ * @structure FetchedFile · fetchTableFile(url, maxBytes, account) · kindOfBytes(bytes) · readUrlSource(call)
  * @usage const src = await readUrlSource(call);
  * @version-history
+ *   2026-12-29 — Files are fetched in turns between accounts, and an address with a percent code that is not
+ *     UTF-8 is read (security review portion 90).
  *   2026-12-24 — gzip, a CKAN datastore, `filter` and `columns` while the file is read, and the reason a
  *     file could not be fetched.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material from the web is taken into a project).
@@ -29,9 +33,9 @@
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { isGzip, readBodyCapped } from '../../utils/read-capped.js';
-import { Semaphore } from '../../utils/semaphore.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
+import { SlotPool } from '../process/slot-pool.js';
 import { fileTooLarge, TableFileError, tableFileLimits, type TableFileKind } from '../table-file/contract.js';
 import { headerNames } from '../table-file/columns.js';
 import { isDatastoreSearch, readDatastore } from './datastore.js';
@@ -45,11 +49,13 @@ export interface FetchedFile { bytes: Buffer; kind: TableFileKind; at: string }
 
 const FETCH_MS = 120_000;
 const MAX_AT_ONCE = 3;
+/** The most of them for one account: how long a fetch takes is decided by the server it is made to. */
+const MAX_OF_ONE_ACCOUNT = 2;
 /** What is read of an answer that is a refusal. */
 const ANSWER_BYTES = 64 * 1024;
 
 // process-local: it bounds the memory of this process.
-const fetches = new Semaphore(MAX_AT_ONCE);
+const fetches = new SlotPool(MAX_AT_ONCE, { perLane: MAX_OF_ONE_ACCOUNT });
 
 /** What a file is by its first bytes: a table's format, or the words for what it is instead. */
 export function kindOfBytes(bytes: Buffer): TableFileKind | { not: string } {
@@ -66,9 +72,17 @@ export function kindOfBytes(bytes: Buffer): TableFileKind | { not: string } {
     return start.startsWith('{') || start.startsWith('[') ? 'json' : 'csv';
 }
 
-/** The file at an address. Throws a DataProductError that says why there is none, or a TableFileError for one past the limit. */
-export function fetchTableFile(url: string, maxBytes: number): Promise<FetchedFile> {
-    return fetches.run(() => fetchOne(url, maxBytes));
+/**
+ * The file at an address. Throws a DataProductError that says why there is none, or a TableFileError for
+ * one past the limit. `account`: whom it is fetched for; its fetches take turns with other accounts' ones.
+ */
+export async function fetchTableFile(url: string, maxBytes: number, account?: string): Promise<FetchedFile> {
+    await fetches.acquire(account);
+    try {
+        return await fetchOne(url, maxBytes, account);
+    } finally {
+        fetches.release(account);
+    }
 }
 
 /** Why a fetch failed, in words: an address that is wrong and a server that is slow are mended differently. */
@@ -95,11 +109,11 @@ async function unpacked(bytes: Buffer, maxBytes: number): Promise<Buffer | null>
     }
 }
 
-async function fetchOne(url: string, maxBytes: number): Promise<FetchedFile> {
+async function fetchOne(url: string, maxBytes: number, account?: string): Promise<FetchedFile> {
     const no = (code: string, message: string, status: number, details?: Record<string, unknown>) => new DataProductError(code, message, status, undefined, details);
     let bytes: Buffer | null;
     try {
-        if (isDatastoreSearch(url)) return { bytes: await readDatastore(url, maxBytes), kind: 'json', at: new Date().toISOString() };
+        if (isDatastoreSearch(url)) return { bytes: await readDatastore(url, maxBytes, account), kind: 'json', at: new Date().toISOString() };
         const res = await (isEurostatTable(url) ? askEurostat : safeFetch)(url, {
             method: 'GET', maxRedirects: 5, signal: AbortSignal.timeout(FETCH_MS),
             headers: { Accept: 'text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json;q=0.9, */*;q=0.5' },
@@ -130,7 +144,14 @@ async function fetchOne(url: string, maxBytes: number): Promise<FetchedFile> {
 
 const nameOf = (url: string): string => {
     const u = new URL(url);
-    return decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? u.hostname).slice(0, 200);
+    const name = u.pathname.split('/').filter(Boolean).pop() ?? u.hostname;
+    try {
+        return decodeURIComponent(name).slice(0, 200);
+    } catch (err) {
+        // Older servers write "ä" as %E4, the code of ISO 8859-1, which is no UTF-8.
+        logger.debug('dataproduct: the name of a file on the web is kept as its address has it', { error: String(err) });
+        return name.slice(0, 200);
+    }
 };
 
 /** The columns to read of a file whose publisher adds empty ones; undefined for every other file: all of them. */
@@ -150,7 +171,7 @@ export async function readUrlSource(call: SourceCall): Promise<ResolvedSource> {
     let file = call.fetched?.get(url);
     if (!file) {
         try {
-            file = await fetchTableFile(url, limits.maxBytes);
+            file = await fetchTableFile(url, limits.maxBytes, call.caller.ownerGhii);
         } catch (err) {
             if (err instanceof TableFileError) throw tableRefusal(spec, err);
             throw err instanceof DataProductError ? sourceError(spec, err.code, err.message, err.status, err.details) : err;

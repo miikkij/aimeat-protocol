@@ -22,6 +22,7 @@
  * @structure folderFor · findFolder · fileAddress · partAsked · openDownload · describeDownload · readFile · readTicket · dailyLimitOf · leftToday
  * @usage const got = await openDownload(deps, ticket, fileId, { range: req.headers.range }); got.data.stream.pipe(res);
  * @version-history
+ *   2026-12-29 — A request finds its file by the ids kept beside the list (security review, portion 90).
  *   v1.2.0 — 2026-12-26 — A part of a file asks its own length, one account has a limited number of a
  *     computer's places, and a download nobody reads ends (security review, portion 80).
  *   v1.1.0 — 2026-12-25 — An address works for an access token and an ecosystem app, and ends with the
@@ -42,7 +43,7 @@ import { audienceAllows, isOrganismMember, type AudienceAuth } from '../audience
 import { serviceRecords } from '../service-records.js';
 import { saverAuthority } from '../workflow-authority/trigger-authority.js';
 import { fileIdOf, fileVersion, FOLDER_LIMITS, type FileEntry } from './contract.js';
-import { folderFilesOf, keptKeyOf, piecePath, sharedFolders, standing, type FolderRow, type ListDeps } from './lists.js';
+import { folderFileById, keptKeyOf, piecePath, sharedFolders, standing, type FolderRow, type ListDeps } from './lists.js';
 import { mediaTypeOf } from './rules.js';
 import { askComputer } from './wire.js';
 
@@ -206,7 +207,7 @@ async function named(deps: ListDeps, token: string, fileId: string | undefined):
   const row = await findFolder(deps, t.of, t.folder, reader);
   if (!row) return GONE;
   if (licenceMark(row.card.licence) !== t.licence) return refuse(409, 'LICENCE_CHANGED', 'The licence changed after you took this. Read the new one and take it again.');
-  const entry = (await folderFilesOf(deps, row)).find(f => fileIdOf(row.card.id, f.p) === wanted);
+  const entry = await folderFileById(deps, row, wanted);
   if (!entry) return refuse(404, 'NOT_SHARED', 'The folder does not share this file any more.');
   return { ok: true, row, entry, owner: t.owner };
 }

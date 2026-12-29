@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   2026-12-29 — The service records of an account on a node whose id is one word are in the file too
+ *     (security review portion 90).
  *   2026-12-28 — A memory record says how long it lives (`ttl_hours`), so an import can keep its end (security
  *     review portion 88, part B).
  *   2026-12-28 — The flags on the person's content leave out a report on a message they sent (security review
@@ -68,8 +70,7 @@ import { memoryTarget } from '../classification/labels.js';
 import { scopeOrganism } from '../classification/policy.js';
 import { exportExtraSections, exportAgentMessages } from './internal/export-sections.js';
 import { exportAccountRecords } from './internal/export-records.js';
-import { isValidGHII } from '../../utils/gaii.js';
-import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { hasServiceNamespace, serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { historyForExport } from '../account/verification-history.js';
 import { ownerRunRecords } from '../workflow-authority/run-store.js';
 import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
@@ -155,7 +156,7 @@ export async function* memoryPages(
 export async function* ownerMemoryPages(storage: Storage, reader: ContentReader, ghii: string, organismKey: (key: string) => void) {
   const own = new Set<string>();
   yield* memoryPages(storage, reader, ghii, organismKey, undefined, own);
-  if (isValidGHII(ghii)) yield* memoryPages(storage, reader, serviceNamespaceOf(ghii), organismKey, own);
+  if (hasServiceNamespace(ghii)) yield* memoryPages(storage, reader, serviceNamespaceOf(ghii), organismKey, own);
   yield* runPages(reader, ghii, ownerRunRecords(storage, ghii), own);
 }
 

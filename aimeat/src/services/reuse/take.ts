@@ -19,9 +19,11 @@
  *   MATERIAL ON ANOTHER NODE is taken there by the person's member account, so its maker's node counts the
  *   use, and the receipt is written here as well. Something on sale there is accepted there first
  *   (aimeat_exchange_accept with `node`): this node's permission for money covers this node.
- * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
+ * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · packageTerms(d) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   2026-12-29 — Another server's word for how its material is read is one of READ_TOOLS, and the terms of a
+ *     package here are read in one place, for ./import.ts too (security review portion 90).
  *   2026-12-28 — A call that another server sent here takes nothing from a third one (security review portion 89).
  *   2026-12-27 — A closed account's listing is no material to take (consumer accounts phase 5).
  *   2026-12-26 — A package the caller cannot open is looked for on sale among its owner's listings only
@@ -31,9 +33,11 @@
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
  */
 import { randomUUID } from 'node:crypto';
+import { isForwardedTool } from '../../tool-catalog/member-node.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
+import type { Descriptor } from '../datapackage-record/contract.js';
 import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { openPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
@@ -44,7 +48,7 @@ import { openCatalogueItem } from './internal/catalogues.js';
 import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
 import { cleanTerms, WORKS_RESOURCE } from './internal/find.js';
 import { folderSource, openFolder } from './internal/folders.js';
-import { howToRead, offerItem } from './internal/offers.js';
+import { howToRead, offerItem, READ_TOOLS } from './internal/offers.js';
 import { addReceipt, recordUse, renewReceipt, renewUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
 import { packageWithheld } from '../stored-files/withheld-file.js';
@@ -100,6 +104,9 @@ export function termsRefusal(terms: ReuseTerms, uses: readonly ReuseUse[]): Reus
         : refuse(403, 'TERMS_UNSTATED', `Nobody has said whether you may use it for: ${missing.map(m => m.use).join(', ')}. ${licence}. Ask the maker, or search with those uses. Nothing was taken.`, { missing, terms });
 }
 
+/** The terms of a package on this node, as its own descriptor states them. */
+export const packageTerms = (d: Descriptor): ReuseTerms => termsOfLicence(licenseOf(d), d.licenses?.[0]?.path);
+
 async function localPackage(deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'pkg' }): Promise<Source | null> {
     const ref = `pkg:${id.owner}/${id.name}`;
     const opened = await openPackage(deps, localItemId(id), deps.config.nodeId, caller.auth);
@@ -112,7 +119,7 @@ async function localPackage(deps: ReuseDeps, caller: CallerContext, id: ItemId &
         return {
             id: ref, title: cut(d.title ?? d.name, 300), maker: id.owner, where: deps.config.nodeId, version, owner: id.owner,
             address: (facts && datasetLinks(deps.config.baseUrl, facts).landing) ?? opened.descriptorUrl,
-            terms: termsOfLicence(licenseOf(d), d.licenses?.[0]?.path), ...(d.aimeat.attribution ? { words: d.aimeat.attribution } : {}),
+            terms: packageTerms(d), ...(d.aimeat.attribution ? { words: d.aimeat.attribution } : {}),
             read: works ? { works } : { tool: 'aimeat_datapackage_export', input: { ref: pinned, resource: d.resources[0]?.name, format: 'json' }, resources: d.resources.map(r => r.name), descriptor: opened.descriptorUrl },
         };
     }
@@ -188,6 +195,9 @@ async function onOtherNode(
     if (refused) return refused as ReuseResult<never>;
     const address = text(m.address, 1000);
     const theirs = part(part(part(out.result).read));
+    // Only a tool that a take here names too, and that is sent to that server: any other one would run on
+    // the person's own server, with their agent's permissions.
+    const readTool = READ_TOOLS.find(t => t === theirs.tool && isForwardedTool(t));
     const args = Object.fromEntries(Object.entries(part(theirs.input)).filter(([, v]) => typeof v === 'string').slice(0, 8).map(([k, v]) => [cut(k, 40), text(v, 300)]));
     const web = (v: unknown): string => (/^https?:\/\/\S+$/.test(text(v, 2000)) ? text(v, 2000) : '');
     const works = (Array.isArray(theirs.works) ? theirs.works : []).slice(0, WORKS_MAX).map(part).filter(w => web(w.url))
@@ -198,7 +208,7 @@ async function onOtherNode(
         id: id.kind === 'folder' ? itemIdOn(node, text(m.id, 600)) ?? itemIdOn(node, localItemId(id))! : id.kind === 'pkg' ? `pkg:${id.owner}@${node}/${id.name}` : `offer:${id.offeringId}@${node}`,
         title: text(m.title, 300) || localItemId(id), maker: localAccountName(text(m.maker, 200)) || (id.kind === 'offer' ? node : id.owner), where: node,
         version: text(m.version, 200) || null, terms, owner: null, ...(/^https?:\/\/\S+$/.test(address) ? { address } : {}),
-        read: files.length ? { files, total: Number(theirs.total) || files.length, ...(web(theirs.files_base) ? { files_base: web(theirs.files_base) } : {}), ...(theirs.connected === false ? { connected: false } : {}) } : works.length ? { works } : /^aimeat_[a-z_]{3,60}$/.test(text(theirs.tool, 80)) ? { tool: text(theirs.tool, 80), input: { ...args, node } } : { page: address || null },
+        read: files.length ? { files, total: Number(theirs.total) || files.length, ...(web(theirs.files_base) ? { files_base: web(theirs.files_base) } : {}), ...(theirs.connected === false ? { connected: false } : {}) } : works.length ? { works } : readTool ? { tool: readTool, input: { ...args, node } } : { page: address || null },
     };
     return { ok: true, data: { source, credit: text(receipt.credit, 1000) || creditLine(source) } };
 }

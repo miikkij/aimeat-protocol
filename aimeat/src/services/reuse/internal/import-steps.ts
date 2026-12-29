@@ -6,10 +6,12 @@
  *   is filed in, the table as its package answers it, and the document that states the source, the
  *   licence, the credit line and the first rows. ./import.ts brings in a package and a catalogue's
  *   dataset, ./import-folder.ts a file of a folder on somebody's own computer.
- * @structure ImportInput · Imported · ImportOptions · passed · packageName · spaceFor · Table ·
+ * @structure ImportInput · Imported · ImportOptions · passed · packageName · MaterialSpace · spaceFor · Table ·
  *   tableOfPackage · partOf · sourceLines · writeDocument · partInWords · titleOf · documentId · finish
  * @usage const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
  * @version-history
+ *   2026-12-29 — spaceFor asks the right and answers how the space is made, so that a refused import makes
+ *     none (security review portion 90).
  *   v1.2.0 — 2026-12-25 — The document in the answer has its address (`url`).
  *   2026-12-25 — A link's address is encoded a character at a time, the backslash too (code scanning 1950, 1951).
  *   v1.1.0 — 2026-12-24 — ImportOptions carries what a renewed use needs (./updates.ts).
@@ -28,7 +30,7 @@ import { openPackage, parseRef, readAllRows } from '../../datapackage/store.js';
 import { documentLink } from '../../notifications/links.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
 import { isRefusal, refuseUnlessMayChange, workspaceStanding } from '../../workspace/operations/change-core.js';
-import { addWorkspaceSpaces } from '../../workspace/member-changes.js';
+import { addWorkspaceSpaces, writesAtOnce } from '../../workspace/member-changes.js';
 import { workspaceCallerOf } from '../../workspace/ops-caller.js';
 import { publishWorkspaceOp, writeWorkspaceDraftsOp } from '../../workspace/tool-ops.js';
 import { totalsIn } from '../../table-file/survey.js';
@@ -107,8 +109,18 @@ async function spacesOf(deps: ReuseDeps, orgId: string, ws: string): Promise<Spa
     return (manifest?.objectTypes ?? []).filter((s): s is Space => !!s.name && !!s.namespace);
 }
 
-/** The document space the material goes in, made when the workspace has none that fits. */
-export async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, ws: string, wanted?: string, language?: string): Promise<ReuseResult<{ name: string; namespace: string }>> {
+export interface MaterialSpace {
+    /** The space, made now when the workspace has none that fits. Asked again, it is the same one. */
+    make: () => Promise<ReuseResult<{ name: string; namespace: string }>>;
+    /** A new space has to be approved, so `make` files the question and nothing is imported yet. */
+    waits: boolean;
+}
+
+/**
+ * The document space the material goes in. The caller's right to change the workspace is asked here, and
+ * nothing is written before `make`: an import calls it when nothing else can refuse the material.
+ */
+export async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: string, ws: string, wanted?: string, language?: string): Promise<ReuseResult<MaterialSpace>> {
     const who = { principal: caller.principal, owner: caller.owner, roles: [...caller.roles], scopes: caller.scopes };
     const standing = await workspaceStanding(deps, who, orgId, ws);
     if (isRefusal(standing)) return passed(standing);
@@ -120,18 +132,21 @@ export async function spaceFor(deps: ReuseDeps, caller: CallerContext, orgId: st
     if (name) {
         const same = spaces.find(s => s.name.toLowerCase() === name.toLowerCase() || s.namespace === name);
         if (same && !documents.includes(same)) return refuse(400, 'NOT_A_DOCUMENT_SPACE', `The space "${same.name}" holds records. Material is filed in a space for documents. Name another one.`);
-        if (same) return { ok: true, data: same };
+        if (same) return { ok: true, data: { make: async () => ({ ok: true, data: same }), waits: false } };
     }
     const ours = documents.find(s => s.namespace === NAMESPACE);
-    if (ours) return { ok: true, data: ours };
+    if (ours) return { ok: true, data: { make: async () => ({ ok: true, data: ours }), waits: false } };
     const add = { name: name || createT(toLocale(language))('reuseDocument.space'), namespace: NAMESPACE, mode: 'document' };
-    const made = await addWorkspaceSpaces(deps, who, { orgId, ws, spaces: [add] });
-    if (isRefusal(made)) return passed(made);
-    if (made.status === 'pending_approval') {
-        return refuse(409, 'SPACE_WAITS_FOR_APPROVAL', `The workspace has no space for material yet. Its creator has to approve the new space "${add.name}" first. Nothing was imported.`, { suggestion: made.suggestion });
-    }
-    // Another import may have added the space first, under a name of its own.
-    return { ok: true, data: (await spacesOf(deps, orgId, ws)).find(s => s.namespace === NAMESPACE) ?? add };
+    const make: MaterialSpace['make'] = async () => {
+        const made = await addWorkspaceSpaces(deps, who, { orgId, ws, spaces: [add] });
+        if (isRefusal(made)) return passed(made);
+        if (made.status === 'pending_approval') {
+            return refuse(409, 'SPACE_WAITS_FOR_APPROVAL', `The workspace has no space for material yet. Its creator has to approve the new space "${add.name}" first. Nothing was imported.`, { suggestion: made.suggestion });
+        }
+        // Another import may have added the space first, under a name of its own.
+        return { ok: true, data: (await spacesOf(deps, orgId, ws)).find(s => s.namespace === NAMESPACE) ?? add };
+    };
+    return { ok: true, data: { make, waits: !writesAtOnce(standing) } };
 }
 
 export interface Table { ref: string; version: string | null; resource: string | null; rows: number | null; columns: string[]; preview: Array<Record<string, unknown>>; totals: Array<{ column: string; value: string }>; readers: string;

@@ -18,6 +18,7 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   2026-12-29 — An account of a node whose id is one word saves its functions too (security review portion 90).
  *   v1.6.1 — 2026-12-25 — The owner's side reads the words a version kept at an update (`kept_words`).
  *   2026-12-25 — A function's record and its row are written only while the account they belong to stands,
  *     410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
@@ -35,7 +36,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
-import { isValidGHII, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { hasServiceNamespace } from '../../utils/service-namespace.js';
 import { checkDefinition, functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../ai-functions-record/definition.js';
 import { createFunctionRecord, FunctionRecordRefusal, loadFunctionForRow, publishFunctionVersion, readFunction, removeFunction, rowFor, upsertRow } from '../ai-functions-record/store.js';
 import { isCapabilityOwnersSide } from '../capabilities-record/reach.js';
@@ -74,7 +76,7 @@ function accountOf(config: AimeatConfig, principal: string): Result<{ ownerGhii:
   const owner = ownerGhiiOf(principal);
   const ownerGhii = owner.includes('@') ? owner : `${owner}@${config.nodeId}`;
   const ownerName = localAccountOf(ownerGhii);
-  if (!isValidGHII(ownerGhii) || !ownerName || !ownerGhii.endsWith(`@${config.nodeId}`)) {
+  if (!hasServiceNamespace(ownerGhii) || !ownerName || !ownerGhii.endsWith(`@${config.nodeId}`)) {
     return refuse(403, 'FUNCTION_OWNER_NOT_LOCAL', 'An AI function belongs to an account of this node.');
   }
   return { ok: true, value: { ownerGhii, ownerName } };

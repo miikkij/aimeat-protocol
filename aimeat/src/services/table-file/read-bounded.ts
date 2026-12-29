@@ -11,10 +11,12 @@
  *   never stand before another person's one. A read that waits holds its file in this process, so one
  *   account keeps at most MAX_WAITING_PER_ACCOUNT files and MAX_WAITING_BYTES waiting; past that a read is
  *   refused with READER_BUSY at once, and can be asked again when the earlier ones are done.
- * @structure readTable(bytes, ask, limits, bounds) · surveyTable(…) · previewTable(bytes, maxBytes, bounds) · READ_SECONDS ·
- *   READ_MEMORY_MB · MAX_CONCURRENT · MAX_WAITING_PER_ACCOUNT · MAX_WAITING_BYTES
+ * @structure readTable(bytes, ask, limits, bounds) · surveyTable(…) · previewTable(bytes, maxBytes, bounds) ·
+ *   readDatastorePage(bytes, limit, maxBytes, bounds) · surveyDatastorePage(bytes, limit, bounds) ·
+ *   READ_SECONDS · READ_MEMORY_MB · MAX_CONCURRENT · MAX_WAITING_PER_ACCOUNT · MAX_WAITING_BYTES
  * @usage const table = await readTable(file.data, { kind: 'xlsx', sheet }, tableFileLimits(config), { account: ownerGhii });
  * @version-history
+ *   2026-12-29 — A page of a datastore on the web is read here too (security review portion 90).
  *   2026-12-26 — The wait is in turns between accounts, with a limit for each (security review, portion 80).
  *   v1.1.0 — 2026-12-24 — A reader that stopped without an answer is named with its exit code.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -24,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 import { SlotPool } from '../process/slot-pool.js';
 import { ContainedWorker } from '../isolation/contained-worker.js';
 import { TableFileError, fileTooLarge, type PreviewRead, type TableAsk, type TableFileLimits, type TableRead, type TableSurvey } from './contract.js';
+import { pageRows, surveyPage, type DatastorePage } from './internal/datastore-page.js';
 import type { FromReader, Job } from './internal/reader.js';
 
 export const READ_SECONDS = 120;
@@ -32,6 +35,11 @@ export const MAX_CONCURRENT = 2;
 /** What one account may keep waiting: this many files, and this many bytes of them together. */
 export const MAX_WAITING_PER_ACCOUNT = 20;
 export const MAX_WAITING_BYTES = 256 * 1024 * 1024;
+/**
+ * The largest page of a datastore that is parsed in the node itself. The most objects JSON of this size
+ * can hold take a few milliseconds and some ten megabytes, and starting a process costs more than that.
+ */
+const PARSED_HERE_BYTES = 256 * 1024;
 
 // From source (tsx, vitest) the process loads TypeScript through tsx; the built node loads the .js file.
 const FROM_SOURCE = import.meta.url.endsWith('.ts');
@@ -108,6 +116,25 @@ export async function previewTable(bytes: Buffer, maxBytes: number, bounds: Read
     const last = await inTurn(bytes, bounds.account, () => oneRead({ do: 'preview', bytes, maxBytes }, bounds, () => undefined));
     if (last.t !== 'preview') throw new Error(`the table reader answered "${last.t}"`);
     return last.preview;
+}
+
+/**
+ * The rows of one page of a datastore on the web. `limit`: the rows that were asked for; `maxBytes`: what
+ * the rows may come to. A page past PARSED_HERE_BYTES is read in the reader's process.
+ */
+export async function readDatastorePage(bytes: Buffer, limit: number, maxBytes: number, bounds: ReadBounds = {}): Promise<DatastorePage> {
+    if (bytes.length <= PARSED_HERE_BYTES) return pageRows(bytes, limit, maxBytes);
+    const last = await inTurn(bytes, bounds.account, () => oneRead({ do: 'page', bytes, limit, maxBytes }, bounds, () => undefined));
+    if (last.t !== 'page') throw new Error(`the table reader answered "${last.t}"`);
+    return last.page;
+}
+
+/** What a datastore's table holds, from its first page. */
+export async function surveyDatastorePage(bytes: Buffer, limit: number, bounds: ReadBounds = {}): Promise<TableSurvey> {
+    if (bytes.length <= PARSED_HERE_BYTES) return surveyPage(bytes, limit);
+    const last = await inTurn(bytes, bounds.account, () => oneRead({ do: 'page-survey', bytes, limit }, bounds, () => undefined));
+    if (last.t !== 'survey') throw new Error(`the table reader answered "${last.t}"`);
+    return last.survey;
 }
 
 function oneRead(job: Job, bounds: ReadBounds, onRows: (rows: TableRead['rows']) => void): Promise<FromReader> {

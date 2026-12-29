@@ -24,6 +24,7 @@
  * @structure updateMaterial · setAutomatic · headsOf · runNewVersions
  * @usage const out = await updateMaterial(deps, caller, { receipt: 'use-…' });
  * @version-history
+ *   2026-12-29 — A folder's file is found by the ids kept beside its list (security review portion 90).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — A package or folder whose maker's name an account registered after the receipt is no new
  *     version of the material: an update answers NOT_FOUND and the round fetches and tells nothing
@@ -32,8 +33,8 @@
  *   v1.0.0 — 2026-12-24 — Initial (new versions of material in use).
  */
 import { createHash } from 'node:crypto';
-import { fileIdOf, fileVersion } from '../folder-share/contract.js';
-import { folderFilesOf } from '../folder-share/lists.js';
+import { fileVersion } from '../folder-share/contract.js';
+import { folderFileById } from '../folder-share/lists.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
@@ -92,7 +93,7 @@ async function currentOf(deps: ReuseDeps, caller: CallerContext, id: Watched, at
     }
     if (id.kind === 'folder') {
         const row = await openFolder(deps, caller, id);
-        const file = row && id.file ? (await folderFilesOf(deps, row)).find(f => fileIdOf(row.card.id, f.p) === id.file) : null;
+        const file = row && id.file ? await folderFileById(deps, row, id.file) : null;
         return !row || (id.file && !file) ? gone : { ok: true, data: { version: file ? fileVersion(file) : row.card.version, terms: folderTerms(row), files: [] } };
     }
     const opened = await openPackage(deps, `pkg:${id.owner}/${id.name}`, deps.config.nodeId, caller.auth);

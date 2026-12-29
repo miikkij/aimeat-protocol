@@ -22,9 +22,15 @@
  *   ONE ACCOUNT HAS ONE LIMIT for the files of all its folders (FOLDER_LIMITS.accountFiles). A list that would
  *   go over it is not taken in, and the person is told once. What an account has here already stays, and a
  *   list that is no longer than the one it replaces is always taken.
- * @structure SharedFolder · syncFolders · sharedFolders · folderFilesOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
+ *
+ *   ONE FILE OR ONE SEARCH READS NO WHOLE LIST when it can be helped: beside a list this process keeps the
+ *   ids of its files (./internal/file-index.ts) and what a search says of it (./internal/list-facts.ts).
+ * @structure SharedFolder · syncFolders · sharedFolders · folderNow · folderFilesOf · folderFileById · folderFileIn ·
+ *   folderFactsOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
  * @usage await syncFolders(deps, peer);
  * @version-history
+ *   v1.3.0 — 2026-12-29 — A file is found by its id, and a folder for a search, without going through the whole
+ *     list each time; a list is unpacked page by page (security review, portion 90).
  *   v1.2.0 — 2026-12-26 — The shared folders of one account hold a million files together (security review, portion 80).
  *   v1.1.0 — 2026-12-26 — New terms hold before the new list is read, a computer's answers have an end, and
  *     the lists in memory are bounded by their size (security review, portion 80).
@@ -36,6 +42,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
+import { loopTurns } from '../../utils/loop-turns.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
 import { SizedCache } from '../../utils/sized-cache.js';
@@ -45,7 +52,9 @@ import { homeComputerOfPeer } from '../home-link-record/store.js';
 import { notify } from '../notify.js';
 import { serviceRecords } from '../service-records.js';
 import { removeStorageFile, writeStorageFile } from '../stored-files/write.js';
-import { fileIdOf, FilePageSchema, fileVersion, FOLDER_LIMITS, FolderCardSchema, FolderListSchema, FOLDERS_PATH, type FileEntry, type FolderCard } from './contract.js';
+import { FILE_ID_RE, fileIdOf, FilePageSchema, fileVersion, FOLDER_LIMITS, FolderCardSchema, FolderListSchema, FOLDERS_PATH, type FileEntry, type FolderCard } from './contract.js';
+import { indexNow, indexOf, placeIn, type FileIndex } from './internal/file-index.js';
+import { factsOf, sizeOfFacts, type ListFacts } from './internal/list-facts.js';
 import { mediaTypeOf } from './rules.js';
 import { askComputer, askComputerJson } from './wire.js';
 
@@ -204,6 +213,8 @@ async function take(
   const stored = await serialByKey(`shared-files ${deps.config.nodeId} ${ownerGhii}`, async () => {
     if (files && !await fits(deps, ownerGhii, computer, card, was)) return false;
     await books(storage).put(ownerGhii, keyOf(computer, card.id), row);
+    // Read again: the version is the computer's word, and it may have named another list with it before.
+    if (files) for (const kept of [read, indexes, facts]) kept.delete(versionKey(deps, { ownerGhii, computer, card }));
     return true;
   });
   if (!stored) {
@@ -286,15 +297,65 @@ export async function sharedFolders(deps: ListDeps): Promise<FolderRow[]> {
   });
 }
 
+/** The folder as it is kept at this moment, or null when it is not shared any more. */
+export async function folderNow(deps: ListDeps, row: FolderRow): Promise<FolderRow | null> {
+  const now = await books(deps.storage).get(row.ownerGhii, keyOf(row.computer, row.card.id));
+  return now ? { ...now, ownerGhii: row.ownerGhii } : null;
+}
+
 // process-local: lists that were read, by their version. The stored records are the source. An entry is an
 // object and its path, so a list of a hundred thousand files is some 20 MB.
 const read = new SizedCache<FileEntry[]>(128 * 1024 * 1024, files => files.reduce((n, f) => n + f.p.length + 100, 100));
 // process-local: the lists being read now, so readers at the same moment share one reading.
 const loading = new Map<string, Promise<FileEntry[]>>();
 
+// process-local: what is kept of a list for longer than the list: the ids of its files, for four million
+// files together, and what a search says of it, for some thousand folders.
+const indexes = new SizedCache<FileIndex>(32 * 1024 * 1024, i => i.byteLength + 100);
+const facts = new SizedCache<ListFacts>(16 * 1024 * 1024, sizeOfFacts);
+// process-local: lists that were read while they were being replaced. Nothing of them is kept.
+const partial = new WeakSet<readonly FileEntry[]>();
+
+const versionKey = (deps: ListDeps, row: Pick<FolderRow, 'ownerGhii' | 'computer' | 'card'>): string =>
+  `${deps.config.nodeId} ${row.ownerGhii} ${row.computer} ${row.card.id} ${row.card.version}`;
+
+/** The file of the folder with this id, or null. The list is read once per version, and one page of it after that. */
+export async function folderFileById(deps: ListDeps, row: FolderRow, id: string): Promise<FileEntry | null> {
+  if (!FILE_ID_RE.test(id)) return null;
+  const key = versionKey(deps, row);
+  let index = indexes.get(key);
+  if (!index) {
+    const files = await folderFilesOf(deps, row);
+    index = await indexOf(row.card.id, files);
+    if (partial.has(files)) return files[placeIn(index, id)] ?? null;
+    indexes.set(key, index);
+  }
+  const at = placeIn(index, id);
+  if (at < 0) return null;
+  const files = read.get(key);
+  const entry = files ? files[at] : unpack(await pageBooks(deps.storage).get(row.ownerGhii, pageKey(row.computer, row.card, Math.floor(at / FOLDER_LIMITS.page))))[at % FOLDER_LIMITS.page];
+  // The page may be gone by now, with its version of the list.
+  return entry && fileIdOf(row.card.id, entry.p) === id ? entry : null;
+}
+
+/** The same in a list the caller has. */
+export const folderFileIn = (row: FolderRow, files: readonly FileEntry[], id: string): FileEntry | null =>
+  (FILE_ID_RE.test(id) ? files[placeIn(indexNow(row.card.id, files), id)] : undefined) ?? null;
+
+/** What a search says of the folder, without its list when the list was read before. */
+export async function folderFactsOf(deps: ListDeps, row: FolderRow): Promise<ListFacts> {
+  const key = versionKey(deps, row);
+  const known = facts.get(key);
+  if (known) return known;
+  const files = await folderFilesOf(deps, row);
+  const said = await factsOf(files);
+  if (!partial.has(files)) facts.set(key, said);
+  return said;
+}
+
 /** The files of a folder, in the order of their paths. */
 export async function folderFilesOf(deps: ListDeps, row: FolderRow): Promise<FileEntry[]> {
-  const key = `${deps.config.nodeId} ${row.ownerGhii} ${row.computer} ${row.card.id} ${row.card.version}`;
+  const key = versionKey(deps, row);
   const known = read.get(key);
   if (known) return known;
   let list = loading.get(key);
@@ -305,13 +366,21 @@ export async function folderFilesOf(deps: ListDeps, row: FolderRow): Promise<Fil
   return list;
 }
 
-async function readList(deps: ListDeps, row: FolderRow, key: string): Promise<FileEntry[]> {
-  const pages = await Promise.all(Array.from({ length: row.pages }, (_, n) => pageBooks(deps.storage).get(row.ownerGhii, pageKey(row.computer, row.card, n))));
-  const files = pages.flatMap(unpack);
-  // A list that is being replaced at this moment is not whole, and is not kept.
-  if (files.length !== row.card.files) return files;
-  read.set(key, files);
-  return files;
+/** One list at a time, page by page: unpacking a long one takes a while, and the event loop has its turn between two pages. */
+function readList(deps: ListDeps, row: FolderRow, key: string): Promise<FileEntry[]> {
+  return serialByKey('folder-share read a list', async () => {
+    const pages = await Promise.all(Array.from({ length: row.pages }, (_, n) => pageBooks(deps.storage).get(row.ownerGhii, pageKey(row.computer, row.card, n))));
+    const files: FileEntry[] = [];
+    const turn = loopTurns(1);
+    for (const page of pages) {
+      for (const f of unpack(page)) files.push(f);
+      if (turn.due(1)) await turn.take();
+    }
+    // A list that is being replaced at this moment is not whole, and is not kept.
+    if (pages.every(p => p !== null)) read.set(key, files);
+    else partial.add(files);
+    return files;
+  });
 }
 
 async function forget(deps: ListDeps, ownerGhii: string, row: SharedFolder): Promise<void> {
