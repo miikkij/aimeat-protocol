@@ -157,8 +157,12 @@ const PAGE = (filename: string) => [
     assert(entry.status === 200, `the pitfall's address opens: ${entry.status}`);
     const off = await json(`/v1/cortex/${name}/deactivate`, { method: 'POST', headers: auth(alice.token) });
     assert(off.status === 200, `deactivate: ${off.status}`);
+    const stopped = await json(`/v1/cortex/${name}`, { headers: auth(alice.token) });
+    assert(stopped.status === 200 && stopped.body.data.status !== 'active', `still active: ${stopped.status} ${JSON.stringify(stopped.body.data?.status)}`);
     const gone = await json(`/v1/cortex/${name}`, { method: 'DELETE', headers: auth(alice.token) });
     assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+    const after = await json(`/v1/cortex/${name}`, { headers: auth(alice.token) });
+    assert(after.status === 404, `the deleted cortex still answers: ${after.status}`);
   });
 
   await test('Cleanup: alice removes both extensions', async () => {

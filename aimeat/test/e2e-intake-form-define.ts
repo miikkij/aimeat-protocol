@@ -129,14 +129,23 @@ async function main() {
         assert(r.isError && /^INTAKE_SCHEMA_MISMATCH\b/.test(r.text) && r.text.includes('puhelin'), `schema mismatch: ${r.text}`);
         const empty = await callTool(agent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'no-fields', allowed_fields: [] });
         assert(empty.isError && /^INVALID_INPUT\b/.test(empty.text), `empty list: ${empty.text}`);
-        assert((await json(`/v1/intake/${org}/${ws}/bad-fields`)).status === 404, 'the refused form was stored');
-        assert((await json(`/v1/intake/${org}/${ws}/no-fields`)).status === 404, 'the empty form was stored');
+        const badForm = await json(`/v1/intake/${org}/${ws}/bad-fields`);
+        assert(badForm.status === 404, 'the refused form was stored');
+        const emptyForm = await json(`/v1/intake/${org}/${ws}/no-fields`);
+        assert(emptyForm.status === 404, 'the empty form was stored');
+        const listed = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(aliceToken) });
+        const ids = (listed.body.data as { forms: Array<{ form_id: string }> }).forms.map(f => f.form_id);
+        assert(ids.length === 1 && ids[0] === FORM, `alice's forms after the refusals: ${JSON.stringify(ids)}`);
     });
 
     await test('refused: an agent of alice without organism:write defines no form', async () => {
         const r = await callTool(narrowAgent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'narrow', allowed_fields: ['nimi'] });
         assert(r.isError, `an agent without organism:write defined a form: ${r.text}`);
-        assert((await json(`/v1/intake/${org}/${ws}/narrow`)).status === 404, 'the form was stored');
+        const narrowForm = await json(`/v1/intake/${org}/${ws}/narrow`);
+        assert(narrowForm.status === 404, 'the form was stored');
+        const listed = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(aliceToken) });
+        const ids = (listed.body.data as { forms: Array<{ form_id: string }> }).forms.map(f => f.form_id);
+        assert(ids.length === 1 && ids[0] === FORM, `alice's forms after the refusal: ${JSON.stringify(ids)}`);
     });
 
     finish();
