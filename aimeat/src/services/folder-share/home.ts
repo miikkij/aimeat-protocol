@@ -19,6 +19,8 @@
  *   tellFoldersChanged · cardsFor · pageFor · pieceFor
  * @usage const out = await changeFolder(deps, caller, 'ab12cd34ef56', { title, licence, audience, share: true });
  * @version-history
+ *   v1.3.0 — 2026-12-29 — A share belongs to the account it was made under: the same account that joins again
+ *     keeps it, and under another account the person shares the folder again (security review portion 92, G-4).
  *   2026-12-29 — The ids of a folder's files are computed once per reading, not for each piece (security review, portion 90).
  *   v1.2.0 — 2026-12-26 — The shared folders of one account hold a million files together: the answer says the
  *     limit and what is used, and a folder that would go over it is not shared (security review, portion 80).
@@ -65,18 +67,37 @@ interface HomeFolder {
   shared_at: string | null;
   /** The AIMEAT it was shared on. Who finds a folder is chosen for one place, so joining another one shares nothing there. */
   on: string | null;
+  /**
+   * The account there that it was shared under. The same account that joins again keeps its shares; under
+   * another account the words stay prepared and the person shares the folder again (Jouni, 2026-12-29).
+   * Null in a record made before 2026-12-29 until it is read (recordOf).
+   */
+  account: string | null;
   keep: string[];
 }
-const EMPTY: HomeFolder = { terms: null, shared_at: null, on: null, keep: [] };
+const EMPTY: HomeFolder = { terms: null, shared_at: null, on: null, account: null, keep: [] };
 /** Files of one folder the person may keep on the joined AIMEAT too. */
 const KEEP_MAX = 500;
 
 const keyOf = (id: string): string => `home.folder.${id}`;
 const parse = (v: unknown): HomeFolder => {
   const r = v as Partial<HomeFolder> | null | undefined;
-  return r && typeof r === 'object' ? { terms: r.terms ?? null, shared_at: r.shared_at ?? null, on: r.on ?? null, keep: Array.isArray(r.keep) ? r.keep : [] } : EMPTY;
+  return r && typeof r === 'object' ? { terms: r.terms ?? null, shared_at: r.shared_at ?? null, on: r.on ?? null, account: r.account ?? null, keep: Array.isArray(r.keep) ? r.keep : [] } : EMPTY;
 };
-const recordOf = async (deps: FolderDeps, id: string): Promise<HomeFolder> => parse((await deps.storage.getMemory(systemOf(deps.config), keyOf(id)))?.value);
+
+/** Was it shared before the account was kept, on the AIMEAT that this link joined? */
+const lacksAccount = (r: HomeFolder, link: HomeLink | null): boolean => !!link?.account && !!r.shared_at && r.on === link.node_id && r.account === null;
+
+/**
+ * The record of one folder. One that lacks its account gets the account of the link of now, also of one
+ * that has ended: that is the account it was shared under. The first start of this version reads every
+ * record (startFolderWatch), so a later joining under another account finds the account in it.
+ */
+async function recordOf(deps: FolderDeps, id: string, link: HomeLink | null): Promise<HomeFolder> {
+  const r = parse((await deps.storage.getMemory(systemOf(deps.config), keyOf(id)))?.value);
+  if (!lacksAccount(r, link)) return r;
+  return updateRecord(deps.storage, systemOf(deps.config), keyOf(id), parse, live => (lacksAccount(live, link) ? { ...live, account: link!.account! } : UNCHANGED), { tag: 'folder-share' });
+}
 
 interface Running { lists: Map<string, FolderFiles>; watches: Map<string, () => void>; end: () => void; again?: NodeJS.Timeout }
 // process-local: the lists this process read from the disk and its watches on the folders, keyed by node id. The disk is the source.
@@ -113,12 +134,14 @@ async function refusal(caller: CallerContext, word: string): Promise<Refusal | n
 
 interface FolderView extends Record<string, unknown> { id: string }
 
-/** Since when the folder is shared on the AIMEAT this computer is joined to now. */
-const sharedSince = (r: HomeFolder, link: HomeLink | null): string | null => (link?.state === 'joined' && r.on === link.node_id ? r.shared_at : null);
+/** Since when the folder is shared on the AIMEAT this computer is joined to now, under the account it joined with. */
+const sharedSince = (r: HomeFolder, link: HomeLink | null): string | null =>
+  (link?.state === 'joined' && r.on === link.node_id && r.account === (link.account ?? null) ? r.shared_at : null);
 
 async function viewOf(deps: FolderDeps, caller: CallerContext, f: ChosenFolder): Promise<FolderView> {
-  const r = await recordOf(deps, f.id);
-  const since = sharedSince(r, await readLink(deps));
+  const link = await readLink(deps);
+  const r = await recordOf(deps, f.id, link);
+  const since = sharedSince(r, link);
   const list = f.refusal ? null : await listOf(deps, f, r.keep);
   const t = r.terms;
   return {
@@ -161,7 +184,7 @@ export async function folderFiles(deps: FolderDeps, caller: CallerContext, id: s
   if (no) return no;
   const f = await chosen(deps, id);
   if (!f) return NO_FOLDER;
-  const list = f.refusal ? null : await listOf(deps, f, (await recordOf(deps, id)).keep);
+  const list = f.refusal ? null : await listOf(deps, f, (await recordOf(deps, id, await readLink(deps))).keep);
   if (!list) return refuse(409, 'FOLDER_NOT_READABLE', 'The folder cannot be read now. It may be on a disk that is not connected.');
   const words = (ask.q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   const hits = words.length ? list.files.filter(e => words.every(w => e.p.toLowerCase().includes(w))) : list.files;
@@ -207,8 +230,8 @@ export async function changeFolder(deps: FolderDeps, caller: CallerContext, id: 
   const audience = change.visibility === undefined ? undefined : audienceIn(change.visibility);
   if (audience === null) return refuse(400, 'INVALID_INPUT', 'visibility is members (every account of the AIMEAT this computer joined) or organism:<id>, several separated by commas.');
   const words = { title: change.title, description: change.description, licence: change.license, attribution: change.attribution, audience };
-  const before = await recordOf(deps, id);
   const link = await readLink(deps);
+  const before = await recordOf(deps, id, link);
   if (share && !sharedSince(before, link) && !caller.inPerson) {
     return refuse(403, 'PERSON_SHARES_FIRST', `The person looks at the list of the files and shares the folder themselves the first time, on ${deps.config.baseUrl.replace(/\/+$/, '')}${FOLDERS_PAGE}. After that you can change it.`);
   }
@@ -254,11 +277,11 @@ export async function changeFolder(deps: FolderDeps, caller: CallerContext, id: 
     }
     return {
       terms: merged?.data ?? live.terms, keep: kept,
-      ...(share && link && !since ? { shared_at: new Date().toISOString(), on: link.node_id } : { shared_at: live.shared_at, on: live.on }),
+      ...(share && link && !since ? { shared_at: new Date().toISOString(), on: link.node_id, account: link.account ?? null } : { shared_at: live.shared_at, on: live.on, account: live.account }),
     };
   }, { tag: 'folder-share' });
   if (wrong) return wrong;
-  if (keep || release) await listOf(deps, f, (await recordOf(deps, id)).keep, true);
+  if (keep || release) await listOf(deps, f, (await recordOf(deps, id, link)).keep, true);
   const told = await settle(deps);
   const folder = await viewOf(deps, caller, f);
   // Words of a folder that is not shared concern nobody else.
@@ -281,7 +304,7 @@ export async function endFolder(deps: FolderDeps, caller: CallerContext, id: str
   if (no) return no;
   const f = await chosen(deps, id);
   if (!f) return NO_FOLDER;
-  const { keep, on } = await recordOf(deps, id);
+  const { keep, on } = await recordOf(deps, id, await readLink(deps));
   // The record first: from now on this computer answers nothing of the folder, whatever happens next.
   await deps.storage.bulkDeleteMemory([{ ownerGaii: systemOf(deps.config), key: keyOf(id) }]);
   await forgetChosen(deps.config, id);
@@ -300,10 +323,11 @@ export async function endFolder(deps: FolderDeps, caller: CallerContext, id: str
 async function sharedNow(deps: FolderDeps): Promise<Array<{ folder: ChosenFolder; terms: FolderTerms; shared_at: string; keep: string[] }>> {
   const out = [];
   const link = await readLink(deps);
-  if (link?.state !== 'joined') return [];
+  if (!link) return [];
   for (const folder of await chosenFolders(deps.config)) {
+    // Every record is read, also when nothing is joined or the folder is not there now: one that lacks its account gets it here.
+    const r = await recordOf(deps, folder.id, link);
     if (folder.refusal) continue;
-    const r = await recordOf(deps, folder.id);
     const since = sharedSince(r, link);
     const terms = since ? FolderTermsSchema.safeParse(r.terms) : null;
     if (since && terms?.success) out.push({ folder, terms: terms.data, shared_at: since, keep: r.keep });
@@ -348,7 +372,7 @@ async function tellUntilHeard(deps: FolderDeps, attempt = 0): Promise<boolean> {
 
 async function changedOnDisk(deps: FolderDeps, f: ChosenFolder): Promise<void> {
   const before = runningOf(deps.config.nodeId).lists.get(f.id)?.version;
-  const now = await listOf(deps, f, (await recordOf(deps, f.id)).keep, true);
+  const now = await listOf(deps, f, (await recordOf(deps, f.id, await readLink(deps))).keep, true);
   if (now?.version === before) return;
   emitChange(FOLDERS_DOMAIN);
   await tellUntilHeard(deps);

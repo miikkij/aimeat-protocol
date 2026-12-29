@@ -7,9 +7,11 @@
  *   licence, the credit line and the first rows. ./import.ts brings in a package and a catalogue's
  *   dataset, ./import-folder.ts a file of a folder on somebody's own computer.
  * @structure ImportInput · Imported · ImportOptions · passed · packageName · MaterialSpace · spaceFor · Table ·
- *   tableOfPackage · partOf · sourceLines · writeDocument · partInWords · titleOf · documentId · finish
+ *   tableOfPackage · partOf · sourceLines · writeDocument · heldFromPage · partInWords · titleOf · documentId · finish
  * @usage const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
  * @version-history
+ *   v1.3.0 — 2026-12-29 — The page of a material with fewer readers than everyone has no rows, totals and
+ *     description when anyone with the link opens it (security review portion 92, B-3).
  *   2026-12-29 — spaceFor asks the right and answers how the space is made, so that a refused import makes
  *     none (security review portion 90).
  *   v1.2.0 — 2026-12-25 — The document in the answer has its address (`url`).
@@ -35,7 +37,8 @@ import { workspaceCallerOf } from '../../workspace/ops-caller.js';
 import { publishWorkspaceOp, writeWorkspaceDraftsOp } from '../../workspace/tool-ops.js';
 import { totalsIn } from '../../table-file/survey.js';
 import { tableFormat, type CatalogueFile } from './catalogues.js';
-import { cut, refuse, type Receipt, type ReuseDeps, type ReuseRefusal, type ReuseResult } from '../contract.js';
+import { isDocPublicAt, readShareMetaOf, shareIsOpen } from '../../workspace/share.js';
+import { cut, parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseRefusal, type ReuseResult } from '../contract.js';
 import { WORKS_RESOURCE } from './find.js';
 import type { TakeOptions } from '../take.js';
 
@@ -224,6 +227,17 @@ function documentText(input: ImportInput, item: { title: string; description: st
     ].join('\n').trimEnd();
 }
 
+/**
+ * Does the page of this material stay without its content? It does when the maker shares the material with
+ * fewer people than everyone and the workspace's share opens the page to anyone with its link (Jouni,
+ * 2026-12-29). Open data is shown on every page; `readers` of its copy say who reads the copy, not the source.
+ */
+export async function heldFromPage(deps: ReuseDeps, input: ImportInput, space: { name: string }, documentId: string, material: { id: string; readers: string }): Promise<boolean> {
+    if (material.readers === 'public' || parseItemId(material.id, deps.config.nodeId)?.kind === 'catalogue') return false;
+    const share = await readShareMetaOf(deps.storage, deps.config, input.organism_id, input.ws);
+    return shareIsOpen(share) && isDocPublicAt(share, space.name, documentId);
+}
+
 /** File the document and publish it. What stops it is answered as words, because the table already stands. */
 export async function writeDocument(
     deps: ReuseDeps, caller: CallerContext, input: ImportInput, space: { name: string; namespace: string }, id: string, value: Record<string, unknown>,
@@ -269,13 +283,14 @@ export async function finish(
     item: { title: string; description: string; maker: string; address?: string }, terms: ReuseTerms, receipt: Receipt, table: Table, file?: ImportedFile, files: CatalogueFile[] = [],
 ): Promise<ReuseResult<Imported>> {
     const named = file ? titleOf(item, file, files, input) : item.title;
-    const markdown = documentText(input, item, terms, receipt.credit, table, file);
     // A copy's name is one of a kind already; two makers may give their packages the same one.
     const name = table.ref.split('/').pop()!;
     const at = await documentId(deps, input, space.namespace, file ? name : packageName(name, table.ref), m => m.package === table.ref || (!!m.id && m.id === receipt.material.id));
+    const closed = table.closed || await heldFromPage(deps, input, space, at, { id: receipt.material.id, readers: table.readers });
     const document = await writeDocument(deps, caller, input, space, at, {
-        title: cut(named, 200), markdown,
-        material: { id: receipt.material.id, receipt: receipt.id, package: table.ref, version: table.version, licence: terms.licence, credit: receipt.credit, ...(file ? { file: file.url } : {}) },
+        title: cut(named, 200), markdown: documentText(input, item, terms, receipt.credit, { ...table, closed }, file),
+        // `closed`: the page shows none of the material, so a share that opens it later has nothing to say of it (workspace/internal/share-imported.ts).
+        material: { id: receipt.material.id, receipt: receipt.id, package: table.ref, version: table.version, licence: terms.licence, credit: receipt.credit, ...(file ? { file: file.url } : {}), ...(closed ? { closed } : {}) },
     });
     return { ok: true, data: {
         title: named, package: table.ref, resource: table.resource, rows: table.rows, columns: table.columns, readers: table.readers,

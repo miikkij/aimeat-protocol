@@ -14,6 +14,8 @@
  *   // … the share gate …
  *   const docs = await found.release(readerFor({ storage, config }, req.auth));
  * @version-history
+ *   2026-12-29 — One read lists each namespace once, and past 50 of them the workspace once; it listed once
+ *     for each object type of the manifest, which a member writes (security review portion 92, M-1).
  *   2026-12-27 — A share hands out no page or record a moderator decided against, and one open beyond the
  *     organism none of a closed account (consumer accounts phase 5).
  *   2026-12-23 — The member read gives an AI reader each record's risk marks, and a held record with no
@@ -71,6 +73,24 @@ export interface SharePending<O> {
 
 /** The most published rows of one space a share or a member read hands out. */
 const PUBLISHED_ROWS = 5000;
+/** The most rows of all the spaces of one read together. */
+const SHARE_ROWS_MAX = 10 * PUBLISHED_ROWS;
+/** Up to this many spaces are listed one by one; more are read as one listing of the workspace. */
+const SPACES_READ_EACH = 50;
+
+/** One declared space a read asks for. */
+interface Space { name: string; namespace: string }
+
+/** The spaces of `mode` that the manifest declares, in its order; only the ones named `named`, when given. */
+const spacesOf = (objectTypes: ReadonlyArray<Record<string, unknown>>, mode: 'document' | 'records', named?: string): Space[] =>
+  objectTypes.flatMap(ot => (typeof ot.name === 'string' && ot.name && typeof ot.namespace === 'string' && ot.namespace
+    && ot.mode === mode && (named === undefined || ot.name === named) ? [{ name: ot.name, namespace: ot.namespace }] : []));
+
+/** The longest of `declared` that `rel`, a key after the workspace root, lies under; null when none does. */
+function longestNamespace(rel: string, declared: ReadonlySet<string>): string | null {
+  for (let at = rel.lastIndexOf('.'); at > 0; at = rel.lastIndexOf('.', at - 1)) if (declared.has(rel.slice(0, at))) return rel.slice(0, at);
+  return null;
+}
 
 export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
   // The page's own setting, then its space's, then the workspace's, each with its end date
@@ -90,22 +110,59 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
   };
 
   /**
-   * The published rows of one space: the keys that end in `.latest`, at most PUBLISHED_ROWS. The
-   * space was listed whole, with every draft and every version row and their values, and the
-   * published rows were picked out of the first 5 000 in key order. A page's version rows sort
+   * The published rows of the spaces in `wanted`: the keys that end in `.latest`, at most PUBLISHED_ROWS
+   * of a space. The space was listed whole, with every draft and every version row and their values, and
+   * the published rows were picked out of the first 5 000 in key order. A page's version rows sort
    * before the next page's published row, so a space with enough history stopped handing out its
    * later pages, and a share of a workspace read many times what it served (measured 2026-11-26:
    * 17.7 MB read for 5.3 MB of published rows in the open shares of one node).
+   *
+   * EACH NAMESPACE IS READ ONCE, however many object types name it, and past SPACES_READ_EACH of them the
+   * workspace is listed once. A member writes the manifest, and an open share is read by anyone, so the
+   * manifest does not decide how many listings one read makes (security review, item M-1). A row is in
+   * the longest declared namespace that holds it, as spaceRowAt reads it. Every entry handed out counts
+   * against SHARE_ROWS_MAX, and a read that stops there says so in the log.
    */
-  const publishedRows = async (nsPrefix: string, keys?: readonly string[]): Promise<MemoryRecord[]> => {
-    if (!keys) return storage.listAllMemoryByKeyShape(nsPrefix, '.latest', { limit: PUBLISHED_ROWS });
-    // Named keys only: a question about one page does not read the space it is in.
-    const found: MemoryRecord[] = [];
-    for (const key of keys) {
-      if (!key.startsWith(nsPrefix) || !key.endsWith('.latest')) continue;
-      found.push(...(await storage.listAllMemory({ prefix: key, limit: 20 })).items.filter(r => r.key === key));
+  const publishedOf = async (
+    root: string, objectTypes: ReadonlyArray<Record<string, unknown>>, wanted: ReadonlyArray<Space>, keys?: readonly string[],
+  ): Promise<Array<{ space: Space; id: string; rec: MemoryRecord }>> => {
+    const declared = new Set(objectTypes.flatMap(ot => (typeof ot?.namespace === 'string' && ot.namespace ? [ot.namespace] : [])));
+    const rows = new Map<string, Array<{ id: string; rec: MemoryRecord }>>(wanted.map(s => [s.namespace, []]));
+    const sort = (found: readonly MemoryRecord[], only?: string): void => {
+      for (const rec of found) {
+        const namespace = longestNamespace(rec.key.slice(root.length + 1), declared);
+        if (namespace === null || (only !== undefined && namespace !== only)) continue;
+        // The id is read from the end of the key, so a page whose id holds a dot is served under its
+        // whole id (secaudit2026oct31w2 round 10b).
+        const row = spaceRowAt(rec.key, `${root}.${namespace}.`, []);
+        if (row?.copy === 'latest') rows.get(namespace)?.push({ id: row.id, rec });
+      }
+    };
+    if (keys) {
+      // Named keys only: a question about one page does not read the space it is in.
+      for (const key of new Set(keys)) {
+        if (!key.startsWith(`${root}.`) || !key.endsWith('.latest')) continue;
+        const namespace = longestNamespace(key.slice(root.length + 1), declared);
+        if (namespace !== null && rows.has(namespace)) sort((await storage.listAllMemory({ prefix: key, limit: 20 })).items.filter(r => r.key === key));
+      }
+    } else if (rows.size > SPACES_READ_EACH) {
+      sort(await storage.listAllMemoryByKeyShape(`${root}.`, '.latest', { limit: SHARE_ROWS_MAX }));
+    } else {
+      for (const namespace of rows.keys()) {
+        sort(await storage.listAllMemoryByKeyShape(`${root}.${namespace}.`, '.latest', { limit: PUBLISHED_ROWS }), namespace);
+      }
     }
-    return found;
+    const out: Array<{ space: Space; id: string; rec: MemoryRecord }> = [];
+    for (const space of wanted) {
+      for (const row of rows.get(space.namespace)!) {
+        if (out.length >= SHARE_ROWS_MAX) {
+          logger.warn('workspace share: the read stopped at the most rows one read hands out', { root, rows: out.length });
+          return out;
+        }
+        out.push({ space, ...row });
+      }
+    }
+    return out;
   };
 
   /** Read a workspace's manifest value, the copy that counts whoever holds it (public path — no auth). */
@@ -149,38 +206,30 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
     if (!manifest) return pending([], id, ws, share, (f: { doc: PublicDoc; rec: MemoryRecord }) => f.doc);
     const objectTypes = (manifest.objectTypes as Array<Record<string, unknown>> | undefined) ?? [];
     const root = `organism.${id}.w.${ws}`;
-    const prefixes = spacePrefixesOf(root, objectTypes);
     const found: Array<{ doc: PublicDoc; rec: MemoryRecord }> = [];
-    for (const ot of objectTypes) {
-      const name = typeof ot.name === 'string' ? ot.name : undefined;
-      const namespace = typeof ot.namespace === 'string' ? ot.namespace : undefined;
-      if (!name || !namespace || ot.mode !== 'document') continue;
-      if (filter && filter.type !== name) continue;
-      // One page: its published key, read directly. A space of a thousand pages, each with its
-      // version history, was listed in full to find it, and the image and frame reads of a shared
-      // page ask for exactly one.
-      if (filter?.id !== undefined) {
-        if (!isDocPublic(share, name, filter.id)) continue;
+    const wanted = spacesOf(objectTypes, 'document', filter?.type);
+    // One page: its published key, read directly. A space of a thousand pages, each with its
+    // version history, was listed in full to find it, and the image and frame reads of a shared
+    // page ask for exactly one.
+    const page = filter?.id;
+    if (page !== undefined) {
+      const prefixes = spacePrefixesOf(root, objectTypes);
+      const asked = new Map(wanted.map(s => [s.namespace, s]));
+      for (const { name, namespace } of [...asked.values()].slice(0, SPACES_READ_EACH)) {
+        if (!isDocPublic(share, name, page)) continue;
         // The key built from the id is a page of THIS space only when the listing would read it as
         // one (spaceRowAt): an id such as `old.p1` under `notes` names the page p1 of a space declared
         // at `notes.old`, which this share never opened (F-be8672829d).
-        const pageKey = `${root}.${namespace}.${filter.id}.latest`;
+        const pageKey = `${root}.${namespace}.${page}.latest`;
         const row = spaceRowAt(pageKey, `${root}.${namespace}.`, prefixes);
-        if (row?.copy !== 'latest' || row.id !== filter.id) continue;
+        if (row?.copy !== 'latest' || row.id !== page) continue;
         const r = await findWorkspaceRecord(storage, pageKey);
-        if (r) found.push({ rec: r, doc: toPublicDoc(name, namespace, filter.id, r) });
-        continue;
+        if (r) found.push({ rec: r, doc: toPublicDoc(name, namespace, page, r) });
       }
-      const nsPrefix = `${root}.${namespace}.`;
-      for (const r of await publishedRows(nsPrefix, keys)) {
-        // The id is read from the end of the key, so a page whose id holds a dot is served under
-        // its whole id (secaudit2026oct31w2 round 10b).
-        const row = spaceRowAt(r.key, nsPrefix, prefixes);
-        if (row?.copy !== 'latest') continue;   // only published
-        const docId = row.id;
-        if (!isDocPublic(share, name, docId)) continue;
-        found.push({ rec: r, doc: toPublicDoc(name, namespace, docId, r) });
-      }
+      return pending(found, id, ws, share, f => f.doc);
+    }
+    for (const { space, id: docId, rec } of await publishedOf(root, objectTypes, wanted, keys)) {
+      if (isDocPublic(share, space.name, docId)) found.push({ rec, doc: toPublicDoc(space.name, space.namespace, docId, rec) });
     }
     return pending(found, id, ws, share, f => f.doc);
   };
@@ -195,22 +244,10 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
     const manifest = await readWsManifestValue(id, ws);
     if (!manifest) return [];
     const objectTypes = (manifest.objectTypes as Array<Record<string, unknown>> | undefined) ?? [];
-    const root = `organism.${id}.w.${ws}`;
-    const prefixes = spacePrefixesOf(root, objectTypes);
-    const out: Array<{ out: PublicRecord; rec: MemoryRecord }> = [];
-    for (const ot of objectTypes) {
-      const name = typeof ot.name === 'string' ? ot.name : undefined;
-      const namespace = typeof ot.namespace === 'string' ? ot.namespace : undefined;
-      if (!name || !namespace || ot.mode !== 'records') continue;
-      if (filter?.space && filter.space !== name) continue;
-      const nsPrefix = `${root}.${namespace}.`;
-      for (const r of await publishedRows(nsPrefix, keys)) {
-        const row = spaceRowAt(r.key, nsPrefix, prefixes);
-        if (row?.copy !== 'latest') continue;   // only published
-        out.push({ rec: r, out: { type: name, id: row.id, value: r.value ?? null, aiProvenanceId: r.aiProvenanceId ?? null } });
-      }
-    }
-    return out;
+    const rows = await publishedOf(`organism.${id}.w.${ws}`, objectTypes, spacesOf(objectTypes, 'records', filter?.space || undefined), keys);
+    return rows.map(({ space, id: recordId, rec }) => ({
+      rec, out: { type: space.name, id: recordId, value: rec.value ?? null, aiProvenanceId: rec.aiProvenanceId ?? null },
+    }));
   };
 
   /**

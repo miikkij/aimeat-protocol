@@ -14,6 +14,8 @@
  * @structure importFromFolder(deps, caller, id, input, place, opts)
  * @usage return importFromFolder(deps, caller, id, input, place.data, opts);
  * @version-history
+ *   2026-12-29 — A page that anyone with the link opens names the stored file without its address and
+ *     without the folder's description (security review portion 92, B-3).
  *   2026-12-29 — The workspace gets its space for material when the file is here, so a refused import makes
  *     none and asks nobody to approve one (security review portion 90).
  *   2026-12-26 — A take refused after the copy removes what this import made new: the stored file, or the
@@ -37,7 +39,7 @@ import type { StorageFileRecord } from '../../../storage/interface.js';
 import { tableFileLimits } from '../../table-file/contract.js';
 import { cut, refuse, type ItemId, type ReuseDeps, type ReuseResult } from '../contract.js';
 import { folderFileNamed, folderPage, folderTerms, openFolder } from './folders.js';
-import { documentId, finish, packageName, passed, sourceLines, wordsFor, writeDocument, type Imported, type ImportedFile, type ImportInput, type ImportOptions, type MaterialSpace } from './import-steps.js';
+import { documentId, finish, heldFromPage, packageName, passed, sourceLines, wordsFor, writeDocument, type Imported, type ImportedFile, type ImportInput, type ImportOptions, type MaterialSpace } from './import-steps.js';
 import { copyTable } from './import-table.js';
 import { takeMaterial, termsRefusal } from '../take.js';
 
@@ -163,14 +165,17 @@ async function storeFile(
     const url = pubEmbedUrl(caller.ownerGhii, key);
     const w = wordsFor(input);
     const name = f.entry.p.split('/').pop()!.replace(/[[\]\\]/g, ' ');
-    const markdown = [
-        ...sourceLines(input, f.item, f.item.terms, receipt.credit, f.file),
-        `## ${w('file')}`, '', `${media.startsWith('image/') ? '!' : ''}[${name}](${url})`,
-    ].join('\n');
     const at = await documentId(deps, input, space.data.namespace, packageName(f.item.title, f.item.id), m => m.id === f.item.id);
+    // A shared page hands out the file its text links (routes/organisms/share-file-pass.ts), so on a page
+    // that anyone opens the file is named without its address. A folder is never shared with everyone.
+    const closed = await heldFromPage(deps, input, space.data, at, { id: f.item.id, readers: 'folder' });
+    const markdown = [
+        ...sourceLines(input, f.item, f.item.terms, receipt.credit, f.file, closed),
+        `## ${w('file')}`, '', closed ? w('fileClosed', { owner: caller.ownerGhii, key }) : `${media.startsWith('image/') ? '!' : ''}[${name}](${url})`,
+    ].join('\n');
     const document = await writeDocument(deps, caller, input, space.data, at, {
         title: cut(f.item.title, 200), markdown,
-        material: { id: f.item.id, receipt: receipt.id, file: f.file.url, stored: `${caller.ownerGhii}/${key}`, version: receipt.material.version, licence: f.item.terms.licence, credit: receipt.credit },
+        material: { id: f.item.id, receipt: receipt.id, file: f.file.url, stored: `${caller.ownerGhii}/${key}`, version: receipt.material.version, licence: f.item.terms.licence, credit: receipt.credit, ...(closed ? { closed } : {}) },
     });
     return { ok: true, data: {
         title: f.item.title, stored: { owner: caller.ownerGhii, key, url: `${deps.config.baseUrl.replace(/\/+$/, '')}${url}`, media_type: media, size: f.bytes.length },

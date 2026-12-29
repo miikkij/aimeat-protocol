@@ -25,6 +25,8 @@
  *   const share = await readShareMetaOf(storage, config, orgId, ws);
  *   if (!isDocPublicAt(share, 'docs', docId)) …
  * @version-history
+ *   v1.12.0 — 2026-12-29 — A call that opens pages to anyone names those imported from material with fewer
+ *     readers (`imported_items`, share-imported.ts; security review portion 92, B-3). It is not refused.
  *   v1.11.0 — 2026-12-24 — A call that opens something names the pages it opens that are held from AIs
  *     for their content risk marks (`held_items`, share-held.ts). The share is stored all the same.
  *   v1.10.2 — 2026-12-22 — A target is read by share-target.ts, for a space of any name. An HTML page of
@@ -91,6 +93,7 @@ import type { PublishGateInput } from '../publish-requests/door.js';
 import { newlyOpened, withholdOpening, fileShareAsk, shareCapRefusal, shareEndPassed } from './operations/share-gate.js';
 import { isShareTarget, pageRecordAt, pagesSharedBy } from './internal/share-target.js';
 import { heldPagesOf, HELD_SHARE_LISTED, HELD_SHARE_NOTE } from './internal/share-held.js';
+import { importedPagesOf, IMPORTED_SHARE_LISTED, IMPORTED_SHARE_NOTE } from './internal/share-imported.js';
 import { capByOf } from '../classification/audience-cap.js';
 import { closedNodeLevel, closedNodeWarnings } from '../closed-node-level.js';
 
@@ -378,6 +381,8 @@ async function setWorkspaceShareOnce(
     const opened = publishGate ? newlyOpened(prev, next, nowMs) : [];
     let ask: Extract<PublishAsk, { kind: 'ask' }> | null = null;
     let held: Record<string, unknown> | null = null;
+    // The share as it is asked for: a part that waits for the owner is held back from `next` below.
+    const wanted: ResolvedShare = { ...next, spaces: { ...next.spaces }, docs: { ...next.docs }, until: { ...next.until } };
     if (opened.length && publishGate) {
         const asked = publishAskOf(deps, publishGate.caller, publishGate.app);
         if (asked.kind === 'refused') return refuse(asked.status, asked.code, asked.message);
@@ -440,6 +445,11 @@ async function setWorkspaceShareOnce(
     // A new end date opens a target again whose share had ended.
     const opensNow = body.public === true || Object.keys(untilIn).length > 0 || next.access !== prev.access || [docsIn, (body.spaces as Record<string, boolean> | undefined) ?? {}].some(m => Object.values(m).includes(true));
     const heldPages = opensNow ? await heldPagesOf(deps, orgId, ws, await spacesDeclared(), (space, id) => isDocPublicAt(next, space, id, nowMs)) : [];
+    // The pages it opens to anyone that show some of a material with fewer readers: said, never refused
+    // (Jouni, 2026-12-29). Asked of the share as it is wanted, so an agent whose opening waits for its
+    // owner can tell the owner what the approval opens.
+    const importedPages = (opensNow || wanted.access !== prev.access) && shareIsOpen(wanted)
+        ? await importedPagesOf(deps, orgId, ws, await spacesDeclared(), (space, id) => isDocPublicAt(wanted, space, id, nowMs)) : [];
     // A new feed key is in this answer and in no later one: only its hash is kept.
     return {
         ok: true,
@@ -450,6 +460,7 @@ async function setWorkspaceShareOnce(
             ...(sharedNow.length === 1 && until[sharedNow[0]] ? { ends_at: until[sharedNow[0]] } : {}),
             ...(feedKey ? { ics_key: feedKey.key, ics_url: `/v1/organisms/${orgId}/workspace/public/records?ws=${encodeURIComponent(ws)}&space=<space>&format=ics&key=${feedKey.key}` } : {}),
             ...(heldPages.length ? { held_items: heldPages.slice(0, HELD_SHARE_LISTED), held_count: heldPages.length, held_note: HELD_SHARE_NOTE } : {}),
+            ...(importedPages.length ? { imported_items: importedPages.slice(0, IMPORTED_SHARE_LISTED), imported_count: importedPages.length, imported_note: IMPORTED_SHARE_NOTE } : {}),
             ...(requested.publishRequest ? { publish_request: requested.publishRequest } : {}),
             ...(requested.warnings ? { warnings: requested.warnings } : closedNodeWarnings(closed.warning)),
         },

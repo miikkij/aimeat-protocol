@@ -10,6 +10,7 @@
  *   computer's storage and the joined AIMEAT's storage, the signed requests checked by both ends' code.
  * @usage AIMEAT_VITEST_NO_LOCK=1 node node_modules/vitest/vitest.mjs run test/unit/reuse-import-folder-audience.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-29 — A folder's table and file on a page that anyone with the link opens (security review portion 92, B-3).
  *   v1.1.0 — 2026-12-29 — The space for material: a refused import of a folder's file makes none (security review portion 90).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 70, F-d8c66553dd).
  */
@@ -32,6 +33,9 @@ import { grantWorkspaceRole } from '../../src/services/place/roles.js';
 import { listSuggestions } from '../../src/services/workspace/operations/suggestions.js';
 import { listReceipts } from '../../src/services/reuse/receipts.js';
 import { reuseImport } from '../../src/services/reuse/service.js';
+import { readerFor } from '../../src/services/classification/reader.js';
+import { createPublicCollectors } from '../../src/services/workspace/operations/public-collectors.js';
+import { readShareMetaOf, setWorkspaceShareOp } from '../../src/services/workspace/share.js';
 import type { OrganismMembershipRecord, OrganismRecord, Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
@@ -169,6 +173,34 @@ describe('a folder whose audience narrows while its file is fetched', () => {
     await w.share(`organism:${ORG},organism:${OTHER_ORG}`);
     expect(await into(OTHER_ORG, 'prices.csv')).toMatchObject({ ok: true, data: { rows: 2 } });
     expect((await inOther()).receipts).toBe(1);
+  });
+});
+
+describe('a file of a shared folder brought into a workspace', () => {
+  const share = (body: Record<string, unknown>) => setWorkspaceShareOp(w.deps, { sub: `bob@${ONLINE}`, owner: 'bob' }, { orgId: OTHER_ORG, ws: `ws-${OTHER_ORG}`, body });
+  /** The pages as the public viewer hands them to a visitor with no account. */
+  const asVisitor = async (): Promise<string> => {
+    const found = await createPublicCollectors(w.deps.storage, w.deps.config).collectPublicDocs(OTHER_ORG, `ws-${OTHER_ORG}`, await readShareMetaOf(w.deps.storage, w.deps.config, OTHER_ORG, `ws-${OTHER_ORG}`));
+    return JSON.stringify(await found.release(readerFor(w.deps, undefined)));
+  };
+  const address = `/v1/pub/${encodeURIComponent(`bob@${ONLINE}`)}/materials/`;
+
+  it('that anyone with the link opens has no rows, no description and no address of the file', async () => {
+    await w.share('members');
+    expect(await share({ public: true, access: 'open' })).toMatchObject({ ok: true });
+    for (const file of ['prices.csv', 'notes.txt']) expect(await into(OTHER_ORG, file)).toMatchObject({ ok: true, data: { document: { published: true } } });
+    const pages = await asVisitor();
+    for (const part of ['prices.csv', 'notes.txt', 'CC-BY-4.0', 'aimeat_storage_download']) expect(pages).toContain(part);
+    for (const part of ['Turku', 'Rents of the harbour city', address]) expect(pages).not.toContain(part);
+  });
+
+  it('that only the organism reads has them all, and opening it names both pages', async () => {
+    await w.share('members');
+    for (const file of ['prices.csv', 'notes.txt']) expect(await into(OTHER_ORG, file)).toMatchObject({ ok: true });
+    const told = await share({ public: true, access: 'open' });
+    expect(told).toMatchObject({ ok: true, data: { imported_count: 2 } });
+    const pages = await asVisitor();
+    for (const part of ['Turku', 'Rents of the harbour city', address]) expect(pages).toContain(part);
   });
 });
 

@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.21.0 — 2026-12-29 — A share answer keeps the imported pages it names (imported_items; security review portion 92, B-3).
  *   v1.20.0 — 2026-12-28 — getShapes() answers { shapes, defaultVisibility } (security review portion 87).
  *   v1.19.0 — 2026-12-24 — A share answer keeps the pages it names as held for their risk marks (held_items).
  *   v1.18.1 — 2026-12-23 — The overview chart's own words come from the locale files, without emoji.
@@ -590,6 +591,9 @@ const normalizeShare = (s) => ({
   // Only the answer to a change names them: the pages it opened that are held from AIs for their risk marks.
   held: Array.isArray(s.held_items) ? s.held_items : [],
   held_count: Number(s.held_count) || 0,
+  // And the pages it opened to anyone that show content of a material with fewer readers.
+  imported: Array.isArray(s.imported_items) ? s.imported_items : [],
+  imported_count: Number(s.imported_count) || 0,
 });
 
 /** Current public-sharing state:
@@ -606,7 +610,8 @@ export async function getWorkspaceShare(orgId, ws) {
  *  responses carry only has_password), null clears it, absent keeps the previous one. */
 export async function setWorkspaceShare(orgId, ws, patch) {
   const resp = await apiPut(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/share?ws=${encodeURIComponent(ws)}`, patch);
-  return normalizeShare({ ...(resp?.data?.share || {}), held_items: resp?.data?.held_items, held_count: resp?.data?.held_count });
+  const { held_items, held_count, imported_items, imported_count } = resp?.data || {};
+  return normalizeShare({ ...(resp?.data?.share || {}), held_items, held_count, imported_items, imported_count });
 }
 
 /** The public, no-login viewer URL for a workspace (whole space) or a single document. */

@@ -12,6 +12,8 @@
  * @structure chosenFolders(config) · forgetChosen · walkFolder(root) · watchFolder · openShared
  * @usage const list = await walkFolder('C:\\Users\\alice\\Pictures\\Shared');
  * @version-history
+ *   v1.1.0 — 2026-12-29 — A file or a folder with the hidden attribute of Windows is left out and counted
+ *     (./windows-hidden.ts; security review portion 92, G-6).
  *   v1.0.1 — 2026-12-26 — A file the list cannot name is left out and counted (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
@@ -23,6 +25,7 @@ import type { AimeatConfig } from '../../../config.js';
 import { logger } from '../../../utils/logger.js';
 import { FileEntrySchema, FOLDER_ID_RE, FOLDER_LIMITS, versionOf, type FileEntry } from '../contract.js';
 import { folderLeftOut, folderRefusal, leftOut, within, type FolderRefusal, type LeftOutWhy } from '../rules.js';
+import { hiddenOnWindows } from './windows-hidden.js';
 
 /** A folder the person picked in the Desktop app. */
 export interface ChosenFolder {
@@ -96,6 +99,8 @@ export async function walkFolder(root: string, keep: ReadonlySet<string> = new S
   const left_out: FolderFiles['left_out'] = {};
   const leave = (why: keyof FolderFiles['left_out']): void => { left_out[why] = (left_out[why] ?? 0) + 1; };
   const waiting: string[] = [''];
+  // Asked once, when the folder itself could be read.
+  let hidden: ReadonlySet<string> | null = null;
   while (waiting.length && files.length <= max) {
     const dir = waiting.pop()!;
     let inside;
@@ -107,13 +112,14 @@ export async function walkFolder(root: string, keep: ReadonlySet<string> = new S
       leave('unreadable');
       continue;
     }
+    hidden ??= await hiddenOnWindows(root);
     const names: string[] = [];
     for (const e of inside) {
       const p = dir ? `${dir}/${e.name}` : e.name;
       if (e.isSymbolicLink()) { leave('link'); continue; }
-      if (e.isDirectory()) { if (folderLeftOut(e.name)) leave('hidden'); else waiting.push(p); continue; }
+      if (e.isDirectory()) { if (folderLeftOut(e.name) || hidden.has(p)) leave('hidden'); else waiting.push(p); continue; }
       if (!e.isFile()) continue;
-      const why = p.length > FOLDER_LIMITS.path || /[\p{Cc}\\]/u.test(e.name) ? 'unreadable' : leftOut(p);
+      const why = p.length > FOLDER_LIMITS.path || /[\p{Cc}\\]/u.test(e.name) ? 'unreadable' : leftOut(p) ?? (hidden.has(p) ? 'hidden' : null);
       if (why) leave(why); else names.push(p);
     }
     for (let at = 0; at < names.length; at += 64) {

@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderApprovalList, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.33.0 -- 2026-12-29 -- The share tab names the imported pages a change opened whose material has fewer readers.
  *   v2.32.0 -- 2026-12-24 -- The share tab says when a page it just opened is held from AIs for its risk marks.
  *   v2.31.1 -- 2026-12-13 -- The editing box's fallback name is "Editing".
  *   v2.31.0 -- 2026-12-12 -- The rows waiting for a decision are their own function, renderApprovalList, which the cover draws too, in the red decision box (Box tone 'decide') so they are not missed.
@@ -249,11 +250,11 @@ export function renderSettingsPanel(ctx) {
 /** How far "Extend" moves a page's end date: the 90 days an HTML page's open link lasts (src/services/page/html-page.ts). */
 const SHARE_EXTEND_DAYS = 90;
 
-/** The names of the held pages the last change opened, as the list above names them; a page that is not loaded goes by its id. */
-const heldNames = (share, objectsFor) => share.held.map((h) => {
+/** The names of the pages an answer names (held or imported), as the list above names them; a page that is not loaded goes by its id. */
+const pageNames = (items, count, objectsFor) => items.map((h) => {
   const page = objectsFor(h.space).find((d) => d.id === h.id);
   return page ? recordName(page, undefined, ['title']) : h.id;
-}).join(', ') + (share.held_count > share.held.length ? ' …' : '');
+}).join(', ') + (count > items.length ? ' …' : '');
 
 export function renderShareTab(ctx) {
   const { share, docTypes, shareBusy, patchShare, objectsFor, wsT, isDocPublic, sharePw, setSharePw, showToast, anythingPublic, orgId, wsId } = ctx;
@@ -312,7 +313,8 @@ export function renderShareTab(ctx) {
                 <//>`;
             })}
           <//>` : null}
-        ${share?.held?.length ? html`<${Note} kind="aside" size="small" role="status">${t('organisms.shareHeld', { pages: heldNames(share, objectsFor) })} <${Action} small href="/v1/profile?tab=dataWallet&section=dw-risk">${t('organisms.shareHeldOpen')}<//><//>` : null}
+        ${share?.held?.length ? html`<${Note} kind="aside" size="small" role="status">${t('organisms.shareHeld', { pages: pageNames(share.held, share.held_count, objectsFor) })} <${Action} small href="/v1/profile?tab=dataWallet&section=dw-risk">${t('organisms.shareHeldOpen')}<//><//>` : null}
+        ${share?.imported?.length ? html`<${Note} kind="aside" size="small" role="status">${t('organisms.shareImported', { pages: pageNames(share.imported, share.imported_count, objectsFor) })}<//>` : null}
         ${share ? html`
           <${Box}>
             <${SubHeading}><${HelpLabel} term="workspace.share_access" label=${t('organisms.shareAccessTitle')}>${t('organisms.shareAccessTitle') || 'Who can open the shared pages'}<//><//>

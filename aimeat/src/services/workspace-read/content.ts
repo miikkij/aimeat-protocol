@@ -21,6 +21,9 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-29 — `spaces`: at most four windows run together, a namespace under another picked one is not read
+ *     again, and one read has a limit of windows (50, then one window of the workspace) and of rows (50 000,
+ *     `truncated`). It started one window for each namespace of the manifest at once (security review, M-1).
  *   2026-12-25 — A read in a private organism the caller has no relation to answers as in a missing one
  *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 — `spaces`: only the records of the named spaces are loaded, each in a window of its own, with the
@@ -94,6 +97,15 @@ export interface WorkspaceContentArgs {
 
 /** The most rows one read loads. Past it, `truncated` says so. */
 export const WORKSPACE_READ_ROWS = 5000;
+/**
+ * The bounds of a read that names spaces. The manifest, which a member writes, says how many namespaces a
+ * name stands for, so each window is not free: past SPACE_WINDOWS_MAX namespaces the workspace is read as
+ * one window, as without names, and the windows of one read together stop at SPACE_ROWS_MAX rows.
+ */
+const SPACE_WINDOWS_MAX = 50;
+const SPACE_ROWS_MAX = 10 * WORKSPACE_READ_ROWS;
+/** How many windows of one read run at the same time. */
+const WINDOWS_AT_ONCE = 4;
 
 export interface WorkspaceCaller {
   /** The session principal (token `sub`): an organism agent is admitted by it. */
@@ -161,21 +173,53 @@ export async function loadWorkspaceContent(
     const picked = await workspaceMetaReader(storage, organism!.id, config.nodeId).pick(ws!, 'meta.manifest', own.items);
     const man = picked && lazy ? (await hydrateRows(storage, [picked]))[0] : picked;
     const types = ((man?.value as { objectTypes?: unknown } | undefined)?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
+    const asked = new Set<unknown>(names);
     const wanted = new Set((Array.isArray(types) ? types : [])
-      .filter(t => names.includes(t?.name as string) || names.includes(t?.namespace as string))
+      .filter(t => asked.has(t?.name) || asked.has(t?.namespace))
       .map(t => t.namespace).filter((n): n is string => typeof n === 'string' && !!n));
-    const read = await Promise.all([args.archived ? scan(`${root}meta.`) : own, ...[...wanted].map(n => scan(`${root}${n}.`))]);
-    // One space's namespace may begin with another's, so a row can be in two windows.
-    const rows = new Map(read.flatMap(r => r.items).map(r => [`${r.ownerGaii}\n${r.key}`, r]));
-    const items = [...rows.values()].sort(byKeyThenOwner);
-    return { items, total: read.some(r => r.total > r.items.length) ? items.length + 1 : items.length };
+    if (wanted.size > SPACE_WINDOWS_MAX) {
+      const all = await scan(root);
+      const items = all.items.filter(r => underAny(r.key.slice(root.length), wanted));
+      return { items, total: all.total > all.items.length ? items.length + 1 : items.length };
+    }
+    return readWindows(wanted, args.archived ? await scan(`${root}meta.`) : own);
+  }
+  /** The windows of `wanted` beside the meta one, WINDOWS_AT_ONCE at a time, no row read twice. */
+  async function readWindows(wanted: ReadonlySet<string>, meta: Window): Promise<Window> {
+    const rows: MemoryRecord[] = [...meta.items];
+    // `last`: every row of the namespace up to and with this one is held; the window was `cut` after it.
+    type Read = { ns: string; last?: MemoryRecord; cut: boolean };
+    const done: Read[] = [{ ns: 'meta', last: meta.items.at(-1), cut: meta.total > meta.items.length }];
+    const outerOf = (ns: string): Read | undefined =>
+      done.filter(d => liesUnder(ns, d.ns)).sort((a, b) => b.ns.length - a.ns.length)[0];
+    let left = [...wanted].sort((a, b) => a.length - b.length);
+    let stopped = false;
+    while (left.length && !(stopped = rows.length >= SPACE_ROWS_MAX)) {
+      // A namespace under another one still to be read waits for it: that window may hold its rows.
+      const now = left.filter(ns => !left.some(o => o !== ns && liesUnder(ns, o))).slice(0, WINDOWS_AT_ONCE);
+      left = left.filter(ns => !now.includes(ns));
+      const read = await Promise.all(now.map(async (ns): Promise<{ read: Read; items: MemoryRecord[] }> => {
+        const outer = outerOf(ns);
+        if (outer && !outer.cut) return { read: { ns, last: outer.last, cut: false }, items: [] };
+        const prefix = `${root}${ns}.`;
+        const held = outer ? rows.filter(r => r.key.startsWith(prefix)).length : 0;
+        // As many rows of this space as one window holds are here already.
+        if (held >= WORKSPACE_READ_ROWS) return { read: { ns, last: outer!.last, cut: true }, items: [] };
+        const got = await scan(prefix, WORKSPACE_READ_ROWS - held, outer?.last);
+        return { read: { ns, last: got.items.at(-1) ?? outer?.last, cut: got.total > held + got.items.length }, items: got.items };
+      }));
+      for (const r of read) { done.push(r.read); for (const row of r.items) rows.push(row); }
+    }
+    return { items: rows.sort(byKeyThenOwner), total: rows.length + (stopped || done.some(d => d.cut) ? 1 : 0) };
   }
   // Archived-only asks storage for the archived rows alone, so the window of WORKSPACE_READ_ROWS
   // holds archived rows only. It read active and archived rows in one window and kept the archived
   // ones after it, so past 5000 active rows an archived record whose key sorts later was left out of
   // the archive read and the overview's archived count (archivedRecordCount).
-  const scan = (prefix: string): Promise<{ items: MemoryRecord[]; total: number }> =>
-    list({ prefix, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true, ...(args.archived ? { archived: args.archived } : {}) });
+  const scan = (prefix: string, limit = WORKSPACE_READ_ROWS, after?: MemoryRecord): Promise<Window> => list({
+    prefix, limit, excludeVersionRows: true, ...(args.archived ? { archived: args.archived } : {}),
+    ...(after ? { after: { key: after.key, ownerGaii: after.ownerGaii } } : {}),
+  });
   const window = ws && args.spaces ? await spaceWindows(args.spaces) : await scan(root);
   // Archived-only keeps the active manifest and readme so the workspace shell renders, read by their
   // own keys (an archived copy is in the window). EXACT keys, not a `meta.` prefix: an objectType
@@ -242,6 +286,18 @@ export async function loadWorkspaceContent(
 }
 
 type ListOpts = NonNullable<Parameters<Storage['listAllMemory']>[0]>;
+/** One read of rows in key order; `total` past the rows given says that it was cut. */
+type Window = { items: MemoryRecord[]; total: number };
+
+/** Does everything under namespace `ns` lie under `outer` too? */
+const liesUnder = (ns: string, outer: string): boolean => ns === outer || ns.startsWith(`${outer}.`);
+
+/** Is `rel`, a key after the workspace root, a meta record or under one of `namespaces`? */
+function underAny(rel: string, namespaces: ReadonlySet<string>): boolean {
+  if (rel.startsWith('meta.')) return true;
+  for (let at = rel.indexOf('.'); at >= 0; at = rel.indexOf('.', at + 1)) if (namespaces.has(rel.slice(0, at))) return true;
+  return false;
+}
 
 /** The active manifest and readme rows of `root` (every owner's copy), exact keys only. */
 async function shellRows(list: (opts: ListOpts) => Promise<{ items: MemoryRecord[] }>, root: string): Promise<MemoryRecord[]> {

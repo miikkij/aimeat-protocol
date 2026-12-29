@@ -29,13 +29,15 @@
  *   THE DOCUMENT REPLACES ONLY ITSELF: its id holds a mark of the package's whole address, and an id that
  *   another page has already is left to it. It shows no rows and no description of a table made from
  *   content with its own readers (a label, a regulated register), because everybody in the workspace
- *   reads the document; the table itself still answers each reader by those rules.
+ *   reads the document; the table itself still answers each reader by those rules. The same holds for a
+ *   material with fewer readers than everyone when anyone with the link opens the page (heldFromPage).
  *
  *   THE RECEIPT KNOWS THE PROJECT: what was asked of the material is kept on it, so that a new version
  *   comes in the same way (./updates.ts).
  * @structure importMaterial(deps, caller, input, opts) · fileTerms
  * @usage const out = await importMaterial(deps, caller, { id: 'avoindata:hinnat', organism_id, ws, purpose: 'City newsletter' }, {});
  * @version-history
+ *   2026-12-29 — The header says what a page that anyone opens leaves out (security review portion 92, B-3).
  *   2026-12-29 — The space is made, or asked for, after the item, its audience, its terms and its files have
  *     been read, so a refused import leaves none (security review portion 90).
  *   2026-12-26 — A take refused after a catalogue's table was copied removes the product and the package the

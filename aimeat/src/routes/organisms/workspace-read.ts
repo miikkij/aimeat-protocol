@@ -108,6 +108,7 @@
  *     gives an AI reader: `_contentRisk` on the item, `content_risk_warning` over the answer, and no
  *     words of an item held from that reader; GET /v1/organisms/:id/search does the same on its hits
  *     (security review portion 41, C2).
+ *   2026-12-29 — The names of `?space=` are compared through a set (security review, M-1).
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
@@ -250,13 +251,14 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const objects: Record<string, unknown[]> = {};
     const drafts: Record<string, unknown[]> = {};
     const prefixes = spacePrefixesOf(nsRoot.slice(0, -1), objectTypes);
+    const named = only ? new Set(only) : null;
     type Slot = { bare?: MemoryRecord; latest?: MemoryRecord; draft?: MemoryRecord };
     const spaces: Array<{ name: string; instances: Map<string, Slot> }> = [];
     for (const ot of objectTypes) {
       const name = typeof ot.name === 'string' ? ot.name : undefined;
       const namespace = typeof ot.namespace === 'string' ? ot.namespace : undefined;
       if (!name || !namespace || !isMemoryBackedSpace(ot)) continue;
-      if (only && !only.includes(name) && !only.includes(namespace)) continue;
+      if (named && !named.has(name) && !named.has(namespace)) continue;
       const nsPrefix = `${nsRoot}${namespace}.`;
       const instances = new Map<string, Slot>();
       for (const r of readable) {
