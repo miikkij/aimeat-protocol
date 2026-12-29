@@ -19,6 +19,9 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-29 — The define handler, the form config and the manager check moved unchanged to
+ *     services/intake/form-define.ts, which the MCP tool aimeat_intake_form_define calls too (pitfall
+ *     review 2026-12-29, intake-forms-not-definable-via-mcp).
  *   2026-12-27 — A form kept from the public answers its visitor as one that does not exist
  *     (services/intake/form-owner.ts formWithheld; consumer accounts phase 5).
  *   2026-12-26 — The forms of a private organism answer a stranger as those of an organism that is not there
@@ -91,45 +94,29 @@
  *     list and the delete, instead of the first copy the store returned.
  */
 import type { Router, Request, Response } from 'express';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
-import { resolveIdentity } from '../../utils/gaii.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
-import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/place/undeclared-space.js';
-import { readWorkspaceMetaRecord, workspaceMetaReader } from '../../services/place/meta-read.js';
+import { workspaceMetaReader } from '../../services/place/meta-read.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { callerOf } from '../../middleware/caller.js';
 import { takeDailySlot, releaseDailySlot, forgetDailyCount, INTAKE_DEFAULTS } from '../../services/intake/daily-count.js';
-import { parseThreadConfig, THREAD_RECORD_FIELDS, SIGNAL_RECORD_FIELDS, type IntakeThreadConfig } from '../../services/intake/thread.js';
 import { entryOfFormConfig, registerThreadForm } from '../../services/intake/thread-retention.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import type { OrganismHelpers } from './shared.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { agentBarred, agentBarredMessage } from '../../services/place/agent-access.js';
-import { knownOrganism, ORGANISM_NOT_FOUND } from '../../services/place/known-to.js';
-import { formConfigOfRecord, formWithheld } from '../../services/intake/form-owner.js';
+import { formWithheld } from '../../services/intake/form-owner.js';
 import { formWriterOf } from '../../services/intake/form-writer.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
-
-/** Server-trusted intake-form config, stored at organism.{org}.w.{ws}.meta.intake.{formId}. */
-interface IntakeFormConfig {
-  formId: string; orgId: string; ws: string; namespace: string; ownerGhii: string;
-  allowedFields: string[]; requiredFields: string[]; defaults: Record<string, unknown>;
-  mode: 'publish' | 'draft'; honeypotField: string | null; enabled: boolean; discoverable: boolean;
-  maxPerDay: number | null; title: string;
-  fields: Array<{ key: string; label?: string; type?: string; required?: boolean; options?: unknown[]; maxLength?: number }>;
-  successMessage: string; redirectUrl: string | null; createdAt: string; updatedAt: string;
-  /** Set on a form that takes a conversation (routes/organisms/intake-thread.ts); absent or null on an ordinary form. */
-  thread?: IntakeThreadConfig | null;
-}
-
-const FORM_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/; // human slug rules (a token uses the frm_ prefix, also matches)
+import {
+  defineIntakeForm, intakeFormKey, intakeFormManager, readIntakeForm, readIntakeFormRecord, type IntakeFormConfig,
+} from '../../services/intake/form-define.js';
 
 /** Take the C0 control characters out of a submitted value, keeping tab, newline and return.
  *  A NUL in particular cannot be stored by Postgres at all, so without this it becomes a 500. */
@@ -157,185 +144,30 @@ function resolveDefaultTokens(defaults: Record<string, unknown>): Record<string,
 }
 
 export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
-  const { memberRole, findWsEntry, bareOwner, readConfig, publishDraftsBatch } = H;
+  const { readConfig, publishDraftsBatch } = H;
+  const deps = { storage, config };
 
-  const cfgKey = (org: string, ws: string, formId: string) => `organism.${org}.w.${ws}.meta.intake.${formId}`;
+  const cfgKey = intakeFormKey;
   const cfgPrefix = (org: string, ws: string) => `organism.${org}.w.${ws}.meta.intake.`;
+  const readFormRecord = (org: string, ws: string, formId: string) => readIntakeFormRecord(deps, org, ws, formId);
+  const readForm = (org: string, ws: string, formId: string) => readIntakeForm(deps, org, ws, formId);
 
-  /** A form's config: the copy that counts (services/workspace/meta.ts), because it is what a public
-   *  submission obeys, and only the workspace's creator or an organism admin writes it. */
-  const readFormRecord = (org: string, ws: string, formId: string) =>
-    readWorkspaceMetaRecord(storage, org, ws, `meta.intake.${formId}`, config.nodeId);
-  /** The form's owner is the identity that stored the config record (services/intake/form-owner.ts). */
-  async function readForm(org: string, ws: string, formId: string): Promise<IntakeFormConfig | null> {
-    return formConfigOfRecord<IntakeFormConfig>(await readFormRecord(org, ws, formId));
-  }
-
-  /** Only the workspace creator (or an org admin) may manage that workspace's intake forms. Returns the
-   *  caller's owner GHII on success, or null after already sending the error response. */
+  /** Only the workspace creator (or an org admin) may manage that workspace's intake forms
+   *  (services/intake/form-define.ts intakeFormManager). Returns the caller's identity on success, or
+   *  null after already sending the error response. */
   async function requireWsOwner(req: Request, res: Response, org: string, ws: string): Promise<string | null> {
-    // A private organism answers a stranger as an id that names nothing (services/place/known-to.ts).
-    const organism = await knownOrganism(storage, org, { principal: resolveIdentity(req.auth!, config.nodeId), owner: req.auth!.owner, auth: req.auth });
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', ORGANISM_NOT_FOUND)); return null; }
-    // These routes are not under /v1/organisms/:id, so the listed-agent refusal registered there does
-    // not run for them: it is asked here, before the owner's role is (secaudit2026oct22).
-    const principal = resolveIdentity(req.auth!, config.nodeId);
-    if (agentBarred(organism, principal)) {
-      res.status(403).json(error(config.nodeId, 'AGENT_NOT_ADMITTED', agentBarredMessage(organism, principal))); return null;
-    }
-    const role = await memberRole(req, organism, org);
-    if (!role) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return null; }
-    const entry = await findWsEntry(org, ws);
-    if (!entry) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found')); return null; }
-    const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
-    if (createdBy !== (req.auth!.owner as string) && role !== 'creator' && role !== 'admin') {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the workspace creator or an org admin can manage intake forms')); return null;
-    }
-    return resolveIdentity(req.auth!, config.nodeId);
+    const r = await intakeFormManager(deps, H, callerOf(req, config.nodeId, storage), org, ws);
+    if (r.ok) return r.ownerGhii;
+    res.status(r.status).json(error(config.nodeId, r.code, r.message));
+    return null;
   }
 
-  const strList = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-
-  /**
-   * The names a form puts into every record that its destination's locked schema refuses, or [] when
-   * the schema can hold them all (or there is no lock).
-   *
-   * The submit path adds `id`, copies the allowed fields and the defaults, then validates against the
-   * space's lock, and a workspace always locks strict, which closes an object schema to every
-   * property it does not list. A form naming one such property was accepted here and every anonymous
-   * submission to it was then refused with 422, which only the anonymous submitter ever saw. The
-   * test is the validator's own rule: listed under `properties`, or matching a `patternProperties` key.
-   */
-  async function namesTheSchemaRefuses(org: string, ws: string, namespace: string, names: string[]): Promise<string[]> {
-    const lock = await storage.findApplicableSchema(`organism.${org}.w.${ws}.${namespace}.${randomUUID()}.latest`);
-    if (!lock) return [];
-    const schema = lock.schemaJson ?? {};
-    const closed = schema.additionalProperties === false || (lock.schemaMode === 'strict' && schema.type === 'object');
-    if (!closed) return [];
-    const listed = new Set(Object.keys((schema.properties as Record<string, unknown> | undefined) ?? {}));
-    const patterns: SchemaRegExp[] = [];
-    for (const p of Object.keys((schema.patternProperties as Record<string, unknown> | undefined) ?? {})) {
-      // The validator's own engine (utils/schema-pattern.ts), so this answer is the one the submit
-      // gets, and a pattern with a shape that can take exponential time runs under a time limit here too.
-      // A pattern this engine cannot compile cannot admit a name at submit time either, so it admits none here.
-      try { patterns.push(schemaRegExp(p, 'u')); } catch (err) { logger.warn('intake form: uncompilable patternProperties key admits nothing', { namespace, pattern: p, error: String(err) }); }
-    }
-    // A name the engine cannot match in time (SchemaPatternUndecided) is one the submit's validation
-    // would refuse, so it counts as refused here too; anything else thrown keeps its handling.
-    const admits = (re: SchemaRegExp, n: string): boolean => {
-      try { return re.test(n); } catch (err) { if (err instanceof SchemaPatternUndecided) return false; throw err; }
-    };
-    return [...new Set(names)].filter(n => !listed.has(n) && !patterns.some(re => admits(re, n)));
-  }
-
-  /* ── POST /v1/intake/forms — define/update a public intake form (ws creator / org admin). ── */
+  /* ── POST /v1/intake/forms — define/update a public intake form (ws creator / org admin). The work is
+   *    services/intake/form-define.ts, which the MCP tool aimeat_intake_form_define calls too. ── */
   router.post('/v1/intake/forms', requireAuth(), requireScope('organism:write'), async (req, res) => {
-    const b = (req.body ?? {}) as Record<string, unknown>;
-    const org = typeof b.organism_id === 'string' ? b.organism_id : (typeof b.org === 'string' ? b.org : '');
-    const ws = typeof b.ws === 'string' ? b.ws : '';
-    const namespace = typeof b.namespace === 'string' ? b.namespace : '';
-    if (!org || !ws || !namespace) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'organism_id, ws and namespace are required')); return; }
-    if (namespace.startsWith('meta.')) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'namespace cannot be a meta.* namespace')); return; }
-    const ownerGhii = await requireWsOwner(req, res, org, ws);
-    if (!ownerGhii) return;
-    // A destination the workspace manifest does not declare would refuse every submission (the
-    // developer's decision, 2026-09-13), so the form is refused here, where its owner is the one told.
-    const { refusal } = await readPublishSpace(storage, org, ws, namespace);
-    if (refusal) { res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message, refusal.status, refusal.details)); return; }
-
-    let formId = typeof b.form_id === 'string' ? b.form_id.trim().toLowerCase() : '';
-    if (formId) {
-      if (!FORM_ID_RE.test(formId)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars')); return; }
-    } else {
-      formId = 'frm_' + randomBytes(12).toString('base64url').toLowerCase();
-    }
-    // A form that takes a conversation (`thread`): the node writes the thread record's own fields,
-    // so the form names no field list, and its two other spaces are checked as the destination is.
-    let thread: IntakeThreadConfig | null = null;
-    if (b.thread !== undefined && b.thread !== null) {
-      const parsed = parseThreadConfig(b.thread, namespace);
-      if (!parsed.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.message)); return; }
-      thread = parsed.thread;
-      for (const other of [thread.replyNamespace, thread.signalNamespace]) {
-        const declared = await readPublishSpace(storage, org, ws, other);
-        if (declared.refusal) { res.status(declared.refusal.status).json(error(config.nodeId, declared.refusal.code, declared.refusal.message, declared.refusal.status, declared.refusal.details)); return; }
-      }
-    }
-    // A form's records are written as the identity that defines it, with no session present. A
-    // record space that names extensions takes a record from a caller that is not a person only
-    // through one of them (services/place/fenced-space.ts), so a form defined by an agent onto such a
-    // space would be a write path past the app's own tool: the definition is refused. A person and
-    // a hosted app define one as before.
-    // The session's scopes are NOT handed over, on purpose: the permission organism:direct is a
-    // session's, and a submission holds no session. A form an agent defines is stored under the
-    // agent's own identity (requireWsOwner answers resolveIdentity), and every submission to it is
-    // decided on that identity's shape, which refuses an agent. Admitting the definition on the
-    // word would store a form that takes no message. The person, or their app, defines the form.
-    for (const written of [namespace, ...(thread ? [thread.signalNamespace] : [])]) {
-      const fenced = await fencedFormRefusal({ storage, config }, ownerGhii, callerOf(req, config.nodeId, storage).roles, org, ws, written);
-      if (fenced) { res.status(fenced.status).json(error(config.nodeId, fenced.code, fenced.message, fenced.status, fenced.details)); return; }
-    }
-    const allowedFields = strList(b.allowed_fields);
-    if (!allowedFields.length && !thread) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'allowed_fields (non-empty array) is required')); return; }
-    const defaults = (b.defaults && typeof b.defaults === 'object') ? b.defaults as Record<string, unknown> : {};
-
-    // Refused before anything is stored: a form whose records the destination cannot hold would take
-    // no submission at all, and the only one told would be an anonymous visitor. A conversation
-    // form is checked for the fields the node writes into the thread record and the signal record.
-    const refusedSignal = thread ? await namesTheSchemaRefuses(org, ws, thread.signalNamespace, [...SIGNAL_RECORD_FIELDS]) : [];
-    const checkedNamespace = refusedSignal.length && thread ? thread.signalNamespace : namespace;
-    const refused = refusedSignal.length ? refusedSignal
-      : await namesTheSchemaRefuses(org, ws, namespace, thread ? [...THREAD_RECORD_FIELDS] : ['id', ...allowedFields, ...Object.keys(defaults)]);
-    if (refused.length) {
-      const list = refused.map(n => `"${n}"`).join(', ');
-      res.status(422).json(error(config.nodeId, 'INTAKE_SCHEMA_MISMATCH',
-        `Every submission to this form would be refused: the locked schema for "${checkedNamespace}" does not allow additional properties and does not list ${list}. `
-        + (thread
-          ? 'For a conversation the node writes these properties into each record of that space itself. Add them to the schema\'s properties.'
-          : 'The node adds "id" to each record and writes the allowed fields and defaults into it. Add these to the schema\'s properties, or take them out of the form.'),
-        422, {
-          missing_properties: refused,
-          schema_url: `/v1/memory/${encodeURIComponent(`organism.${org}.w.${ws}.${checkedNamespace}`)}/schema`,
-          how_to_fix: `Re-lock the schema in place with the missing properties added: PUT /v1/organisms/${org}/workspace?ws=${ws} with { schemas: { "${checkedNamespace}": <schema> } }, or aimeat_workspace_update { organism_id, ws, schemas }. The workspace does not need to be recreated.`,
-        }));
-      return;
-    }
-
-    const now = new Date().toISOString();
-    const existing = await readForm(org, ws, formId);
-    if (existing && existing.ownerGhii !== ownerGhii) { res.status(409).json(error(config.nodeId, 'CONFLICT', 'A form with this id already exists')); return; }
-    const cfg: IntakeFormConfig = {
-      formId, orgId: org, ws, namespace, ownerGhii, allowedFields,
-      requiredFields: strList(b.required_fields),
-      defaults,
-      mode: b.mode === 'draft' ? 'draft' : 'publish',
-      honeypotField: typeof b.honeypot_field === 'string' ? b.honeypot_field : null,
-      enabled: b.enabled !== false,
-      discoverable: !formId.startsWith('frm_'),
-      maxPerDay: typeof b.max_per_day === 'number' && b.max_per_day > 0 ? Math.floor(b.max_per_day) : null,
-      title: typeof b.title === 'string' ? b.title : '',
-      fields: Array.isArray(b.fields) ? (b.fields as IntakeFormConfig['fields']) : allowedFields.map(k => ({ key: k })),
-      successMessage: typeof b.success_message === 'string' ? b.success_message : '',
-      redirectUrl: typeof b.redirect_url === 'string' ? b.redirect_url : null,
-      createdAt: existing?.createdAt ?? now, updatedAt: now,
-      ...(thread ? { thread } : {}),
-    };
-    await storage.setMemory({
-      key: cfgKey(org, ws, formId), ownerGaii: ownerGhii, value: cfg as unknown as Record<string, unknown>,
-      visibility: 'owner', tags: ['intake-form'], ttlHours: null,
-      version: 1, createdAt: cfg.createdAt, updatedAt: now,
-    } as MemoryRecord);
-    // A conversation form is registered for the scheduled retention job, which deletes its
-    // conversations by date even after the form is switched off or deleted (feature-list audit #64).
-    const retention = entryOfFormConfig(org, ws, cfg);
-    if (retention) await registerThreadForm(storage, config.nodeId, retention);
-    emitChange('organisms');
-    res.json(success(config.nodeId, {
-      form_id: formId, submit_url: `/v1/intake/${org}/${ws}/${formId}`,
-      discoverable: cfg.discoverable, enabled: cfg.enabled, mode: cfg.mode,
-      // A conversation form: a visitor writes to `thread_url`, never to `submit_url`.
-      thread: !!cfg.thread, ...(cfg.thread ? { thread_url: `/v1/intake/${org}/${ws}/${formId}/thread` } : {}),
-    }, cfg.discoverable ? [{ description: 'This form id is a guessable slug — for a public form, keep the per-IP rate limit and consider a per-form daily cap / captcha.', method: 'POST', url: `/v1/intake/${org}/${ws}/${formId}` }] : undefined));
+    const r = await defineIntakeForm(deps, H, callerOf(req, config.nodeId, storage), req.body ?? {});
+    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details)); return; }
+    res.json(success(config.nodeId, r.data, r.data.discoverable ? [{ description: 'This form id is a guessable slug — for a public form, keep the per-IP rate limit and consider a per-form daily cap / captcha.', method: 'POST', url: r.data.submit_url }] : undefined));
   });
 
   /* ── GET /v1/intake/forms?ws= — list the owner's forms in a workspace. ── */

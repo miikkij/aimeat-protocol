@@ -14,6 +14,7 @@
  * @version-history
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
  *   2026-12-29 -- Add e2e-pitfall-round-answers.ts: the answers the pitfall registry round added (G1 to G3).
+ *   2026-12-29 -- Add e2e-intake-form-define.ts: an agent defines a public intake form over MCP and the CLI, and defines it again.
  *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
  *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
@@ -2243,6 +2244,9 @@ const ALL_SUITES = [
     // A conversation through an intake form: a visitor's token opens one conversation and no
     // other, and the node's caps refuse before a write.
     'test/e2e-intake-thread.ts',
+    // An agent defines a public form with aimeat_intake_form_define, and defines it again when the
+    // page gains a field.
+    'test/e2e-intake-form-define.ts',
     'test/e2e-organism-workspace-engagements.ts',
     'test/e2e-write-guards.ts',
     'test/e2e-wallet-page.ts',

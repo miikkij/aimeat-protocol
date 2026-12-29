@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-29 -- intakeFormTools: aimeat_intake_form_define (definitions/intake-forms.ts).
  *   v1.x -- 2026-12-29 -- accountRestoreTools: aimeat_admin_account_restore (definitions/account-restore.ts).
  *   v1.x -- 2026-12-29 -- hostedComputerTools: aimeat_admin_computers (definitions/hosted-computers.ts).
  *   v1.x -- 2026-12-27 -- accountStateTools: aimeat_admin_account_state, aimeat_admin_account_read_only (definitions/account-state.ts).
@@ -183,6 +184,7 @@ import { goalTools } from './definitions/goals.js';
 import { exposureTools } from './definitions/exposure.js';
 import { privacyProofTools } from './definitions/privacy-proof.js';
 import { internetOpeningTools } from './definitions/internet-opening.js';
+import { intakeFormTools } from './definitions/intake-forms.js';
 import { appDomainTools } from './definitions/app-domains.js';
 import { appSpaceTools } from './definitions/app-space.js';
 import { appTransferTools } from './definitions/app-transfer.js';
@@ -300,6 +302,7 @@ const CATALOG: CatalogTool[] = [
     ...exposureTools,
     ...privacyProofTools,
     ...internetOpeningTools,
+    ...intakeFormTools,
     ...appDomainTools,
     ...appSpaceTools,
     ...appTransferTools,
@@ -389,7 +392,7 @@ export type CatalogTool =
     | (typeof refineryTools)[number] | (typeof contentTools)[number] | (typeof mcpProxyTools)[number]
     | (typeof visibilityTools)[number] | (typeof docsignTools)[number] | (typeof complianceAgreementTools)[number]
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
-    | (typeof privacyProofTools)[number]
+    | (typeof intakeFormTools)[number] | (typeof privacyProofTools)[number]
     | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number] | (typeof appOrganismTools)[number] | (typeof appMscRolesTools)[number]
     | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof teamWorkTools)[number] | (typeof teamUnitTools)[number] | (typeof teamHandoverTools)[number] | (typeof teamToolsTools)[number] | (typeof aiPermissionTools)[number] | (typeof organismJoinRequestTools)[number]

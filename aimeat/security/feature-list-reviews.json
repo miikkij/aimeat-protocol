@@ -118,6 +118,7 @@
         "aimeat/src/routes/organisms/membership.ts",
         "aimeat/src/routes/organisms/workspace-rows.ts",
         "aimeat/src/routes/organisms/intake.ts",
+        "aimeat/src/services/intake/form-define.ts",
         "aimeat/src/routes/organisms/workspace-transfer.ts",
         "aimeat/src/routes/organisms/teams.ts",
         "aimeat/src/services/calendar/calendar-feed.ts",
@@ -130,7 +131,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:ca7568bce87322accb93c05d"
+      "digest": "sha256:6decfa814ae7f4db308d688f"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -1006,7 +1007,7 @@
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
       "aimeat/src/routes/organisms/membership.ts": "e2be6422d3c889fe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "c0dd666bc709b2ef",
-      "aimeat/src/routes/organisms/intake.ts": "4925fa67a8a42d2e",
+      "aimeat/src/routes/organisms/intake.ts": "f1c00339c04affb2",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
       "aimeat/src/services/calendar/calendar-feed.ts": "9a6c694fc4a053ef",
@@ -1042,7 +1043,8 @@
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
       "aimeat/src/services/living/pulse.ts": "1fd572fc08a71aa7",
-      "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
+      "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c",
+      "aimeat/src/services/intake/form-define.ts": "17cba90c2dee3a89"
     },
     "7. The agent fleet": {
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",

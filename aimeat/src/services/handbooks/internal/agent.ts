@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-29 — A form anyone may fill in: aimeat_intake_form_define, and defining it again when the page gains a field.
  *   2026-12-29 — Following a workspace document: aimeat_workspace_follow and aimeat_workspace_follows.
  *   2026-12-28 — A move of files back to the node asks the storage quota (Jouni, 2026-12-28).
  *   2026-12-26 — The person's view of the home: the field \`view\` of their \`home.prefs\`.
@@ -340,6 +341,11 @@ takes a \`reason\` (who it is for, what they do there) and \`days\`; it opens at
 may, and otherwise waits for an operator, who decides. \`aimeat_app_internet_opening_get\` says which,
 and \`aimeat_app_internet_close\` closes it. Ask your owner before you open anything, and tell them
 whether it is open now or waits, and until when.
+
+**A form anyone may fill in.** \`aimeat_intake_form_define\` defines a public intake form in a workspace
+your owner manages: people who are not signed in leave one record each in its space, from the fields in
+\`allowed_fields\` only. When the page gains a question, call it again with the same \`form_id\` and the new
+field, or the field is dropped on every submission.
 
 **An app on its own domain.** When your owner wants their app at a domain they hold (calendar.example.com),
 \`aimeat_app_domain_add\` adds it and answers the DNS records they add where they bought the domain:

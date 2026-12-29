@@ -11,6 +11,9 @@
  *   COMP_MERMAID_DIAGRAM · COMP_THREE_SCENE · COMP_P5_SKETCH · COMP_PIXI_STAGE · COMP_PHASER_ARCADE ·
  *   COMP_FLOW_EDITOR · COMP_PAID_ONCE
  * @version-history
+ *   v1.6.4 — 2026-12-29 — COMP_PUBLIC_INTAKE says a field the page adds is taken by defining the form
+ *     again with the same form_id, from the page or with aimeat_intake_form_define (pitfall review
+ *     2026-12-29, intake-form-drops-fields-its-list-lacks).
  *   v1.6.3 — 2026-12-26 — COMP_PHASER_ARCADE's leaderboard names the account whose key holds each score
  *     (r.owner_gaii), not the `by` a player wrote; COMP_LEAFLET_MAP gives bindPopup an element with the
  *     label as text, because a string there is HTML (security review portion 69, F-c3bbf57e89, F-695fb1e0db).
@@ -125,7 +128,10 @@ async function renderAndSubmit(orgId, ws, formId, values) {
   return await AIMEAT.intake.submit(orgId, ws, formId, values);  // { ok, id } — works with no session
 }
 // The node honeypot-screens, rate-limits per IP, sets the owner server-side, allow-lists fields, and
-// validates against the namespace schema — write only the allowed fields; extras are dropped.`;
+// validates against the namespace schema — write only the allowed fields; extras are dropped.
+// The submit answer names a dropped field in ignored_fields. When the page gains a field, define the
+// form again with the same form_id and the field in allowed_fields (and fields): from the page as above,
+// or from the chat with the MCP tool aimeat_intake_form_define. The link stays the same.`;
 
 export const COMP_AI_ACTION = `// ai-action — run the user's own LLM on demand (aimeat-ai; load it + aimeat-auth).
 // Declare it in the head too: <meta name="aimeat-ai" content="generates=text; discloses=yes; public-interest=no">

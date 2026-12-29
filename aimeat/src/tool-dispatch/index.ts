@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-29 -- intakeCliTools: aimeat_intake_form_define over POST /v1/intake/forms.
  *   2026-12-26 -- routingAgentName(): the agent a body `agent_name` names, for `POST /local/call/:tool`
  *     and `aimeat connect call`, which picked the agent elsewhere and ignored the field (secaudit
  *     2026-12 p75, F-445ad4b39d).
@@ -154,6 +155,7 @@ import { notifyUsageCliTools } from './tool-call-defs-notify-usage.js';
 import { exposureCliTools } from './tool-call-defs-exposure.js';
 import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
 import { internetOpeningCliTools } from './tool-call-defs-internet-opening.js';
+import { intakeCliTools } from './tool-call-defs-intake.js';
 import { appDomainCliTools } from './tool-call-defs-app-domains.js';
 import { appSpaceCliTools } from './tool-call-defs-app-space.js';
 import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
@@ -259,6 +261,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...exposureCliTools,
     ...privacyProofCliTools,
     ...internetOpeningCliTools,
+    ...intakeCliTools,
     ...appDomainCliTools,
     ...appSpaceCliTools,
     ...appTransferCliTools,

@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-29) ADDITIVE: aimeat_intake_form_define for a form anyone may fill in, and defining it again.
  *   (2026-12-29) A history asks about a sum and an average of personal data too.
  *   (2026-12-24) ADDITIVE: aimeat_reuse for work made out of other people's material.
  *   (2026-12-23) aimeat_discover finds by what the person wants done, and scope "all" looks everywhere.
@@ -169,6 +170,10 @@ page where they decide.
 data-request form), call \`aimeat_app_internet_open\` with their reason. The page and the forms it
 names in \`<meta name="aimeat-intake">\` open; the rest of the node stays closed. It opens at once or
 waits for an operator, as \`aimeat_app_internet_opening_get\` says; it closes itself at its end date.
+
+**When the person wants a form that anyone may fill in** (a contact, wish or survey form on a page), call
+\`aimeat_intake_form_define\` with the workspace space it writes to and its \`allowed_fields\`. When the
+page gains a question, call it again with the same \`form_id\` and the new field in \`allowed_fields\`.
 
 **When the person wants their app at a domain they hold** (calendar.example.com), call
 \`aimeat_app_domain_add\` and give them the DNS records it answers. Say each domain's \`turn\` in their

@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-29 — registerIntakeFormTools: aimeat_intake_form_define, a public intake form (mcp/intake-forms.ts).
  *   2026-12-29 — registerAccountRestoreTool: one account's content from a backup (mcp/account-restore.ts; consumer accounts phase 7).
  *   2026-12-29 — registerHostedComputerTools: the computers the operator runs for the accounts (mcp/hosted-computers.ts; consumer accounts phase 9).
  *   2026-12-27 — registerAccountStateTools: the state of one account (mcp/account-state.ts; consumer accounts phase 7).
@@ -206,6 +207,7 @@ import { registerVisibilityTools } from './visibility.js';
 import { registerExposureTools } from './exposure.js';
 import { registerPrivacyProofTools } from './privacy-proof.js';
 import { registerInternetOpeningTools } from './internet-opening.js';
+import { registerIntakeFormTools } from './intake-forms.js';
 import { registerAppDomainTools } from './app-domains.js';
 import { registerAppSpaceTools } from './app-space.js';
 import { registerAppTransferTools } from './app-transfer.js';
@@ -432,6 +434,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerExposureTools(mcp, storage, config, caller);
     registerPrivacyProofTools(mcp, storage, config, caller);
     registerInternetOpeningTools(mcp, storage, config, caller);
+    registerIntakeFormTools(mcp, storage, config, caller);
     registerAppDomainTools(mcp, storage, config, caller);
     registerAppSpaceTools(mcp, storage, config, caller);
     registerAppTransferTools(mcp, storage, config, caller);

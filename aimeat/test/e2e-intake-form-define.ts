@@ -1,0 +1,145 @@
+/**
+ * @file e2e-intake-form-define.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description aimeat_intake_form_define: an owner's agent defines a public intake form from the chat,
+ *   and defines it again when the page gains a field (pitfall review 2026-12-29:
+ *   intake-forms-not-definable-via-mcp, intake-form-drops-fields-its-list-lacks). POST /v1/intake/forms
+ *   had no MCP tool and no CLI command, so an agent could not set up an anonymous form at all, and a
+ *   field a page added was dropped on every submission with nothing to redefine the form with.
+ *   Happy path: the agent defines a form, anyone submits to it without signing in, the owner holds the
+ *   record. Edge: a field the form lacks is named in `ignored_fields`; the form defined again with the
+ *   same id takes it, at the same address. Refusals: another owner's agent is told the organism is not
+ *   there, a field list the space's schema refuses and an empty one store nothing, and an agent without
+ *   organism:write defines nothing. Run with AIMEAT_E2E_TOOL_SURFACE=cli for the CLI dispatch.
+ *   Its own suite, because the public submit allows 20 per 15 minutes per address.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=intake-form-define
+ * @version-history
+ *   v1.0.0 -- 2026-12-29 -- Initial.
+ */
+import { registerOwner } from './helpers/owner-login.js';
+import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+
+const stamp = Date.now() % 100000;
+const alice = `ifda${stamp}`;
+const bob = `ifdb${stamp}`;
+const TOOL = 'aimeat_intake_form_define';
+const FORM = 'wish-form';
+
+const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+const WISH_MANIFEST = {
+    manifestVersion: '1', name: 'Wishes', kind: 'project',
+    objectTypes: [{ name: 'wish', namespace: 'pub.wishes', mode: 'records', backing: 'memory', writeRole: 'member', schemaRef: 'schema:wish@1' }],
+};
+const WISH_SCHEMAS = {
+    'pub.wishes': {
+        type: 'object', additionalProperties: false, required: ['id', 'nimi'],
+        properties: { id: { type: 'string' }, nimi: { type: 'string' }, toive: { type: 'string' }, ikä: { type: 'string' }, lahde: { type: 'string' } },
+    },
+};
+const wishKey = (o: string, w: string, id: string) => `organism.${o}.w.${w}.pub.wishes.${id}.latest`;
+const submit = (o: string, w: string, formId: string, body: Record<string, unknown>) =>
+    json(`/v1/intake/${o}/${w}/${formId}`, { method: 'POST', body: JSON.stringify(body) });
+
+async function main() {
+    console.log('\n=== Intake form define (MCP tool) E2E ===\n');
+    let aliceToken = '';
+    let org = '', ws = '';
+    let agent: McpSession | null = null;
+    let bobAgent: McpSession | null = null;
+    let narrowAgent: McpSession | null = null;
+    let submitUrl = '';
+
+    await test('setup: alice with a Wishes workspace, an agent of hers with organism:write, and one of bob\'s', async () => {
+        const a = await registerOwner(BASE, alice);
+        const b = await registerOwner(BASE, bob);
+        aliceToken = a.token;
+        const o = await json('/v1/organisms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ name: 'Wishes', type: 'project', visibility: 'private' }) });
+        assert(o.status === 201, `create organism: ${o.status} ${JSON.stringify(o.body.error)}`);
+        org = (o.body.data as { organism: { id: string } }).organism.id;
+        const w = await json(`/v1/organisms/${org}/workspaces`, { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ name: 'Wishes', manifest: WISH_MANIFEST, schemas: WISH_SCHEMAS }) });
+        assert(w.status === 201, `create workspace: ${w.status} ${JSON.stringify(w.body.error)}`);
+        ws = (w.body.data as { ws: string }).ws;
+        agent = await openSession(BASE, (await makeAgent(BASE, a, ['organism:write'])).token);
+        bobAgent = await openSession(BASE, (await makeAgent(BASE, b, ['organism:write'])).token);
+        narrowAgent = await openSession(BASE, (await makeAgent(BASE, a, ['memory:read'])).token);
+    });
+
+    await test('usage: the agent defines a public form and anyone submits to it without signing in', async () => {
+        const r = await callTool(agent!, TOOL, {
+            organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi', 'toive'],
+            required_fields: ['nimi'], defaults: { lahde: 'web' }, title: 'Leave a wish',
+        });
+        assert(!r.isError, `define: ${r.text}`);
+        assert(r.data.form_id === FORM, `form_id: ${r.text}`);
+        submitUrl = String(r.data.submit_url);
+        assert(submitUrl === `/v1/intake/${org}/${ws}/${FORM}`, `submit_url: ${submitUrl}`);
+        assert(r.data.enabled === true && r.data.mode === 'publish', `enabled and mode: ${r.text}`);
+        const s = await submit(org, ws, FORM, { nimi: 'Carol', toive: 'A bigger playground' });
+        assert(s.status === 200 && s.body.ok === true, `submit: ${s.status} ${JSON.stringify(s.body.error)}`);
+        const id = (s.body.data as { id: string; ignored_fields?: string[] }).id;
+        assert(!(s.body.data as { ignored_fields?: string[] }).ignored_fields, 'nothing was ignored');
+        const read = await json(`/v1/memory/${encodeURIComponent(wishKey(org, ws, id))}`, { headers: bearer(aliceToken) });
+        assert(read.status === 200, `the owner does not hold the submission: ${read.status} ${JSON.stringify(read.body.error)}`);
+        const value = (read.body.data as { value: Record<string, unknown> }).value;
+        assert(value.nimi === 'Carol' && value.toive === 'A bigger playground' && value.lahde === 'web', `stored value: ${JSON.stringify(value)}`);
+    });
+
+    await test('edge: a field the page added is dropped and named; defined again with the same id, the form takes it at the same address', async () => {
+        const before = await submit(org, ws, FORM, { nimi: 'Dave', toive: 'Swings', ikä: '9' });
+        assert(before.status === 200 && before.body.ok === true, `submit before: ${before.status} ${JSON.stringify(before.body.error)}`);
+        const ignored = (before.body.data as { ignored_fields?: string[] }).ignored_fields ?? [];
+        assert(ignored.length === 1 && ignored[0] === 'ikä', `ignored_fields before: ${JSON.stringify(before.body.data)}`);
+
+        const again = await callTool(agent!, TOOL, {
+            organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi', 'toive', 'ikä'],
+            required_fields: ['nimi'], defaults: { lahde: 'web' }, title: 'Leave a wish',
+            fields: [{ key: 'nimi', label: 'Name' }, { key: 'toive', label: 'Wish', type: 'textarea' }, { key: 'ikä', label: 'Age' }],
+        });
+        assert(!again.isError, `define again: ${again.text}`);
+        assert(again.data.submit_url === submitUrl, `the address changed: ${again.text}`);
+
+        const descriptor = await json(submitUrl);
+        assert(descriptor.status === 200, `public descriptor: ${descriptor.status}`);
+        const keys = ((descriptor.body.data as { fields: Array<{ key: string }> }).fields).map(f => f.key);
+        assert(keys.includes('ikä') && keys.length === 3, `descriptor fields: ${JSON.stringify(keys)}`);
+
+        const after = await submit(org, ws, FORM, { nimi: 'Erin', toive: 'Slide', ikä: '7' });
+        assert(after.status === 200 && after.body.ok === true, `submit after: ${after.status} ${JSON.stringify(after.body.error)}`);
+        const data = after.body.data as { id: string; ignored_fields?: string[] };
+        assert(!data.ignored_fields, `a field is still dropped: ${JSON.stringify(data)}`);
+        const read = await json(`/v1/memory/${encodeURIComponent(wishKey(org, ws, data.id))}`, { headers: bearer(aliceToken) });
+        assert(read.status === 200 && (read.body.data as { value: Record<string, unknown> }).value.ikä === '7', `the new field was not stored: ${JSON.stringify(read.body.data ?? read.body.error)}`);
+    });
+
+    await test('refused: bob\'s agent is told alice\'s private organism is not there, and her form stays as it was', async () => {
+        const r = await callTool(bobAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bobs-form', allowed_fields: ['nimi'] });
+        assert(r.isError && /^NOT_FOUND\b/.test(r.text), `bob's agent: ${r.text}`);
+        const taken = await callTool(bobAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi'] });
+        assert(taken.isError, `bob's agent redefined alice's form: ${taken.text}`);
+        const descriptor = await json(submitUrl);
+        assert(((descriptor.body.data as { fields: unknown[] }).fields).length === 3, 'alice\'s form was changed');
+        assert((await json(`/v1/intake/${org}/${ws}/bobs-form`)).status === 404, 'bob\'s form was stored');
+    });
+
+    await test('refused: a field list the space\'s schema refuses, or an empty one, stores no form', async () => {
+        const r = await callTool(agent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bad-fields', allowed_fields: ['nimi', 'puhelin'] });
+        assert(r.isError && /^INTAKE_SCHEMA_MISMATCH\b/.test(r.text) && r.text.includes('puhelin'), `schema mismatch: ${r.text}`);
+        const empty = await callTool(agent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'no-fields', allowed_fields: [] });
+        assert(empty.isError && /^INVALID_INPUT\b/.test(empty.text), `empty list: ${empty.text}`);
+        assert((await json(`/v1/intake/${org}/${ws}/bad-fields`)).status === 404, 'the refused form was stored');
+        assert((await json(`/v1/intake/${org}/${ws}/no-fields`)).status === 404, 'the empty form was stored');
+    });
+
+    await test('refused: an agent of alice without organism:write defines no form', async () => {
+        const r = await callTool(narrowAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'narrow', allowed_fields: ['nimi'] });
+        assert(r.isError, `an agent without organism:write defined a form: ${r.text}`);
+        assert((await json(`/v1/intake/${org}/${ws}/narrow`)).status === 404, 'the form was stored');
+    });
+
+    finish();
+}
+
+main();

@@ -72170,6 +72170,9 @@ paths:
         the workspace meta namespace. Only the workspace creator or an org admin may manage forms.
         `form_id` may be a human slug (guessable, discoverable) or omitted to mint an unguessable `frm_`
         token. `mode` publish (default) makes a submission live immediately; draft holds it for review.
+        Called again with the same `form_id`, it replaces the whole form and keeps its address, which is
+        how a field a page added is taken. The same function as the MCP tool `aimeat_intake_form_define`;
+        the CLI and connector tool call this route.
       tags: [Public Intake]
       security: [{ bearerAuth: [] }]
       requestBody:
