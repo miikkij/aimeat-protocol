@@ -16,6 +16,7 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-29 — A publish hands the version's personal columns on to the audience record (security review portion 90).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — The pointer names the producer too, so a read can ask it for the schedule it has now.
  *   2026-12-24 — A publish records its producer's schedule with the time zone on the pointer (./producer-zone.ts);
@@ -73,7 +74,7 @@ import {
 } from '../datapackage-record/contract.js';
 import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge-record/audience.js';
 import { fileVisibilityOf, catalogueAudienceOf, catalogueEntryVisibilityOf, withAudienceTag } from '../datapackage-record/audience.js';
-import { recordPackageAudience, trustedAudienceOf, type HistoryOrigin, type RecordedVersionFacts } from '../datapackage-record/audience-record.js';
+import { recordPackageAudience, trustedAudienceOf, type RecordedVersionFacts, type VersionMaterial } from '../datapackage-record/audience-record.js';
 import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
 import { invalidateDatasetFacts } from './catalogue-facts.js';
 import { catalogueKeyRoot } from '../../utils/package-catalogue-key.js';
@@ -160,7 +161,7 @@ export function versionFactsOf(descriptor: Pick<Descriptor, 'resources'>, descri
  *  by the time the record is written, nothing is written and the answer names the withdrawal. */
 export async function writeLatest(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, descriptorUrl: string, at: string,
-    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: PackageProducer },
+    visibility: string, opts: { personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; facts?: RecordedVersionFacts; restore: boolean; expectCurrent?: string; producer?: PackageProducer } & VersionMaterial,
 ): Promise<Awaited<ReturnType<typeof recordPackageAudience>>> {
     // The owner's confirmation of a public package from personal data stays with the package
     // (./personal-guard.ts): the one this publish carried, else the one the service recorded
@@ -187,6 +188,7 @@ export async function writeLatest(
     // the package while this publish wrote its files. Refused, the pointer does not move.
     const recorded = await recordPackageAudience(deps.storage, ownerGhii, name, contentHash, visibility, confirmed, opts.facts, {
         restore: opts.restore, ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}), ...(opts.history !== undefined ? { history: opts.history } : {}),
+        ...(opts.personal ? { personal: opts.personal } : {}),
     });
     if (!recorded.ok) return recorded;
     await writeStorageFile(deps, ownerGhii, {
@@ -318,7 +320,7 @@ export function licenseOf(descriptor: Descriptor): string | undefined {
  */
 export async function setVersionAudience(
     deps: StoreDeps, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; history?: HistoryOrigin | null; producer?: PackageProducer },
+    opts: { catalogue: boolean; personalPublicConfirmed?: LatestPointer['personalPublicConfirmed']; restore?: boolean; expectCurrent?: string; producer?: PackageProducer } & VersionMaterial,
 ): Promise<{ ok: true; descriptorUrl: string } | { ok: false; message: string; code?: typeof PACKAGE_WITHDRAWN | 'VERSION_MOVED'; withdrawnAt?: string }> {
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
@@ -357,6 +359,7 @@ export async function setVersionAudience(
         ...(opts.producer ? { producer: opts.producer } : {}),
         ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
+        ...(opts.personal ? { personal: opts.personal } : {}),
     });
     if (!pointed.ok) {
         // Withdrawn, or moved to a newer version, while the files were re-tiered: they go back to the tier

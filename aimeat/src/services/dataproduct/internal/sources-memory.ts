@@ -14,7 +14,8 @@
  *              reads it (recordsAudienceCap).
  *   app        The owner's own app: the records under `key_prefix` that a row of the app's data map
  *              marks `publishable: true`. A row without that mark is not offered, and a row that marks
- *              its data personal makes every column of it personal.
+ *              its data personal makes every column of it personal. Of several rows that cover a key the
+ *              closest decides (data-map-record/app-places.ts closestRows).
  *   memory     One key and the array at `rows_at`, as the workflow datapackage step reads it. The
  *              owner's own records through the owner-scope view (an agent reads a private record of its
  *              owner only with memory:read-as-owner); another account's record through authorizeRead,
@@ -22,6 +23,9 @@
  * @structure recordsAudienceCap · readRecordsSource · readAppSource · readMemorySource · descriptionsOfJson
  * @usage const src = await readMemorySource(call);
  * @version-history
+ *   2026-12-29 — Two rows of a data map that cover one key: the closer one decides, so a family marked personal
+ *     and not publishable stays out of a wider publishable one. A memory source of the owner's own record says
+ *     which columns a data map marks personal, for the history's question (security review portion 90).
  *   2026-12-22 — familyMatches moved to services/data-map-record/app-places.ts.
  *   2026-12-22 — Each source says which columns its rows held and which its schema declares (shape.ts).
  *   2026-12-17 — familyMatches walks the family over the key once (utils/glob-match.ts) instead of a
@@ -61,7 +65,8 @@ import {
 } from './source-common.js';
 import { presenceOf, declaredColumns } from './shape.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
-import { familyMatches } from '../../data-map-record/app-places.js';
+import { closestRows, familyMatches, ownDataMaps } from '../../data-map-record/app-places.js';
+import { isPersonal } from '../../datapackage/personal-guard.js';
 
 const now = () => new Date().toISOString();
 
@@ -180,6 +185,9 @@ async function mayLeave(call: SourceCall, records: MemoryRecord[], exporting: bo
     if (left.length) throw sourceError(call.spec, 'CLASSIFIED', `"${left[0]!.item.key}" is ${left[0]!.reason}, so it is not published.`, 403);
 }
 
+/** A row about the owner's own memory. One that says its data is kept elsewhere says nothing of a memory key of the same name. */
+const inOwnerMemory = (r: DataMapRow): boolean => typeof r?.where !== 'string' || r.where.startsWith('owner-memory');
+
 /** An app's data, limited to the families its data map marks publishable. */
 export async function readAppSource(call: SourceCall, exporting: boolean): Promise<ResolvedSource> {
     const { deps, caller, spec } = call;
@@ -196,8 +204,16 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
     if (!publishable.length) {
         throw sourceError(spec, 'NOT_PUBLISHABLE', `no row of the data map of "${appId}" is marked "publishable": true. A row without the mark is not offered as material.`);
     }
+    // The rows that say what a key is: the closest ones that cover it, a row marked publishable with them.
+    const deciding = map.held.filter(r => r.publishable === true || inOwnerMemory(r));
+    const closest = (key: string) => closestRows(deciding, key);
+    // A closer row that keeps its family out (`publishable: false`, or personal data without the mark) decides over a wider one.
+    const keptOut = (key: string) => {
+        const rows = closest(key);
+        return !rows.some(r => r.publishable === true) && rows.some(r => r.publishable === false || isPersonal(r));
+    };
     const listed = await listOwnerScopeMemory(deps.storage, deps.config.nodeId, caller.owner, { prefix: spec.key_prefix });
-    const records = listed.filter(r => r.key.startsWith(spec.key_prefix!) && publishable.some(p => familyMatches(p.what, r.key)))
+    const records = listed.filter(r => r.key.startsWith(spec.key_prefix!) && publishable.some(p => familyMatches(p.what, r.key)) && !keptOut(r.key))
         .sort((a, b) => a.key.localeCompare(b.key));
     if (!records.length) {
         throw sourceError(spec, 'NOT_PUBLISHABLE', `nothing under "${spec.key_prefix}" is in a family the data map marks publishable. Those families: ${publishable.map(p => p.what).join(', ')}.`);
@@ -206,8 +222,8 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
     const shown = await readerFor(deps, caller.auth).show(visibleOrRefuse(call, records), r => memoryTarget(r.ownerGaii, r.key));
     if (!shown.length) throw sourceError(spec, 'NOT_FOUND', `nothing under "${spec.key_prefix}" is there for you to read.`, 404);
     await mayLeave(call, shown, exporting);
-    const personalFamily = publishable.some(p => (p.personalData === 'yes' || (Array.isArray(p.domains) && p.domains.length > 0))
-        && shown.some(r => familyMatches(p.what, r.key)));
+    const personalFamily = publishable.some(p => isPersonal(p) && shown.some(r => familyMatches(p.what, r.key)))
+        || shown.some(r => closest(r.key).some(isPersonal));
     const raw = shown.flatMap(r => rowsOfValue(call, r));
     const table = tableOf(spec.id, shapeRows(raw, spec.columns));
     return {
@@ -216,6 +232,12 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
         labelSources: shown.map(r => memoryTarget(r.ownerGaii, r.key)),
         provenance: { kind: 'app', address: `${caller.owner}/${appId}:${spec.key_prefix}` },
     };
+}
+
+/** Does the data map of one of the owner's apps mark this key of their memory as personal data? */
+async function markedPersonal(call: SourceCall, key: string): Promise<boolean> {
+    const maps = await ownDataMaps(call.deps.storage, call.caller.ownerGhii);
+    return [...maps.values()].some(m => Array.isArray(m.held) && closestRows(m.held.filter(inOwnerMemory), key).some(isPersonal));
 }
 
 /** One memory key, the array at rows_at. */
@@ -246,9 +268,10 @@ export async function readMemorySource(call: SourceCall, exporting: boolean): Pr
     await mayLeave(call, [rec], exporting);
     const raw = rowsOfValue(call, rec);
     const table = tableOf(spec.id, shapeRows(raw, spec.columns));
+    const known = !foreign && await markedPersonal(call, key);
     return {
         // The record's label travels with the copy, as a records source's do.
-        ...table, presence: presenceOf(raw, spec.columns), audience: audienceOfStored(rec.visibility), fetchedAt: now(), labelSources: [memoryTarget(rec.ownerGaii, rec.key)],
+        ...table, ...(known ? { knownPersonal: new Set(table.columns) } : {}), presence: presenceOf(raw, spec.columns), audience: audienceOfStored(rec.visibility), fetchedAt: now(), labelSources: [memoryTarget(rec.ownerGaii, rec.key)],
         provenance: { kind: 'memory', address: `${rec.ownerGaii}:${key}${spec.rows_at ? `#${spec.rows_at}` : ''}` },
     };
 }

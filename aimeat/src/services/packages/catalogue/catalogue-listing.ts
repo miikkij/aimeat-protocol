@@ -24,9 +24,11 @@
  *   public on one node), with `sellers`, the nodes a place buys it from (app catalogue task B5). Its
  *   content stays private: only a node the repository granted is served it. A private package sold to
  *   some nodes is also listed to them by GET /v1/federation/packages, signed, as before.
- * @structure CatalogueEntry · CatalogueSeller · catalogueListing(storage, peers) · catalogueEntryOf(storage, p)
- * @usage const entries = await catalogueListing(storage, peers);
+ * @structure CatalogueEntry · CatalogueSeller · catalogueListing(storage, peers, config) · catalogueEntryOf(storage, p)
+ * @usage const entries = await catalogueListing(storage, peers, config);
  * @version-history
+ *   2026-12-29 — An app part's data map names the data packages it reads only while they are public, as
+ *     every other reader of the map is told (security review portion 90, A-2).
  *   2026-12-27 — A closed account's package on sale is not listed; its public ones the storage read leaves
  *     out (consumer accounts phase 5).
  *   2026-12-26 — catalogueListing reads the packages without component content (security review portion
@@ -44,7 +46,10 @@
  *     Only packages with catalogue fields are listed. An app part carries its icon and descriptions.
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
  */
+import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageRecord } from '../../../storage/interface.js';
+import type { DataMap } from '../../data-map-record/data-map-types.js';
+import { mapToldTo } from '../../compliance/data-map-access.js';
 import type { PeerInfo } from '../../federation.js';
 import { catalogOf, type PackageCatalog } from './package-catalog.js';
 import { readOffer, currentTerms, type Money } from '../sale/package-offer.js';
@@ -108,8 +113,21 @@ function textsOf(v: unknown): Record<string, string> | null {
     return Object.keys(out).length ? out : null;
 }
 
-function partsOf(p: PackageRecord): CataloguePart[] {
-    return p.components.map(c => {
+/**
+ * A part's data map as anyone is told it: the data packages it reads by name only while they are public
+ * (compliance/data-map-access.ts mapToldTo). A package composed before 2026-12-29 can name others. Without
+ * the node's config none is named. A package pulled from another node keeps what that node gave.
+ */
+async function toldMap(storage: Storage, config: AimeatConfig | undefined, p: PackageRecord, map: unknown): Promise<unknown> {
+    if (p.upstream || !map || typeof map !== 'object' || !Array.isArray((map as Partial<DataMap>).reads)) return map;
+    if (config) return (await mapToldTo({ storage, config }, p.authorGhii, null, map as DataMap)).dataMap;
+    const { reads, ...rest } = map as DataMap;
+    void reads;
+    return rest;
+}
+
+async function partsOf(storage: Storage, p: PackageRecord, config: AimeatConfig | undefined): Promise<CataloguePart[]> {
+    return Promise.all(p.components.map(async c => {
         const meta = (c.meta ?? {}) as { app?: { name?: unknown; version?: unknown; icon?: unknown; description?: unknown; descriptions?: unknown; datamap?: unknown } };
         const app = c.type === 'app' && meta.app && typeof meta.app === 'object'
             ? {
@@ -118,11 +136,11 @@ function partsOf(p: PackageRecord): CataloguePart[] {
                 ...(typeof meta.app.icon === 'string' && meta.app.icon.length <= 16 ? { icon: meta.app.icon } : {}),
                 ...(typeof meta.app.description === 'string' ? { description: meta.app.description.slice(0, 600) } : {}),
                 ...(textsOf(meta.app.descriptions) ? { descriptions: textsOf(meta.app.descriptions)! } : {}),
-                ...(meta.app.datamap !== undefined ? { datamap: meta.app.datamap } : {}),
+                ...(meta.app.datamap !== undefined ? { datamap: await toldMap(storage, config, p, meta.app.datamap) } : {}),
             }
             : undefined;
         return { id: c.id, type: c.type, label: c.label ?? '', ...(app ? { app } : {}) };
-    });
+    }));
 }
 
 /** The price of a package on sale, or null when it is free to install. */
@@ -136,9 +154,9 @@ async function priceOf(storage: Storage, groupId: string): Promise<CataloguePric
 
 /**
  * Every public, published package once, at the version an install takes (latestPerGroup), so
- * LIMIT counts packages and not versions.
+ * LIMIT counts packages and not versions. With `config` a part's data map names the public data packages it reads.
  */
-export async function catalogueListing(storage: Storage, peers: Map<string, PeerInfo> = new Map()): Promise<CatalogueEntry[]> {
+export async function catalogueListing(storage: Storage, peers: Map<string, PeerInfo> = new Map(), config?: AimeatConfig): Promise<CatalogueEntry[]> {
     // Without component content: an entry shows the parts, and the install bundle stays readable.
     const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: LIMIT });
     const out: CatalogueEntry[] = [];
@@ -146,7 +164,7 @@ export async function catalogueListing(storage: Storage, peers: Map<string, Peer
         // Only a package its author presented for the catalogue (B2): the reference packages a node seeds
         // are public for other reasons and are not something a person installs from a catalogue.
         if (!catalogOf(p.manifest)) continue;
-        out.push(await catalogueEntryOf(storage, p));
+        out.push(await catalogueEntryOf(storage, p, { config }));
     }
     // A private package on sale for money, with a node that sells it: its listing, never its content.
     const { packages: own } = await storage.listPackages({ status: 'published', visibility: 'private', latestPerGroup: true, withoutContent: true, limit: LIMIT });
@@ -154,7 +172,7 @@ export async function catalogueListing(storage: Storage, peers: Map<string, Peer
         if (ownerWithheld(p.author) || !catalogOf(p.manifest) || !(await priceOf(storage, p.packageGroupId))) continue;
         const sellers = await sellersOf(storage, peers, p.author);
         if (!sellers.length) continue;
-        out.push({ ...await catalogueEntryOf(storage, p), sellers });
+        out.push({ ...await catalogueEntryOf(storage, p, { config }), sellers });
     }
     return out;
 }
@@ -175,13 +193,13 @@ async function sellersOf(storage: Storage, peers: Map<string, PeerInfo>, author:
  * so Get apps shows both with the same page. `catalog` is null for a package its author presented with
  * no catalogue fields; `price` is left out for a private package the node holds already.
  */
-export async function catalogueEntryOf(storage: Storage, p: PackageRecord, opts: { price?: boolean } = {}): Promise<CatalogueEntry> {
+export async function catalogueEntryOf(storage: Storage, p: PackageRecord, opts: { price?: boolean; config?: AimeatConfig } = {}): Promise<CatalogueEntry> {
     const bundle = bundleOfPackage(p);
     const uses = expectsOf(p.manifest).packages ?? [];
     return {
         group_id: p.packageGroupId, name: p.name, version: p.version, published_at: p.createdAt,
         changelog: p.changelog ?? '', description: p.description ?? '', category: p.category ?? 'other',
-        catalog: catalogOf(p.manifest), parts: partsOf(p), price: opts.price === false ? null : await priceOf(storage, p.packageGroupId),
+        catalog: catalogOf(p.manifest), parts: await partsOf(storage, p, opts.config), price: opts.price === false ? null : await priceOf(storage, p.packageGroupId),
         ...(bundle?.ok ? { includes: bundle.value.packages.map(b => b.groupId) } : {}),
         ...(uses.length ? { uses } : {}),
     };

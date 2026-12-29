@@ -14,9 +14,10 @@
  *   the ids beside the app (services/app/workspaces.ts), so those count too.
  *
  *   A STATEMENT, NOT A PERMISSION. Nothing here says who may read the workspace.
- * @structure AppPlace · placesOfMap · appIdOfMapKey · statedPlaces · ownDataMaps · appPlaces · familyMatches · namesExtension
+ * @structure AppPlace · placesOfMap · appIdOfMapKey · statedPlaces · ownDataMaps · appPlaces · familyMatches · closestRows · namesExtension
  * @usage const places = placesOfMap(map); // [{ organismId, workspaceId }]
  * @version-history
+ *   2026-12-29 — closestRows: the rows that decide for a key when several cover it (security review portion 90).
  *   v1.0.0 — 2026-12-22 — Initial. appPlaces moved here from services/overview/internal/overview-sources.ts,
  *     familyMatches from services/dataproduct/internal/sources-memory.ts and namesExtension from
  *     services/datapackage/personal-guard.ts. appPlaces reads every workspace a row names (it read the
@@ -137,14 +138,27 @@ export function namesExtension(map: DataMap, ext: string): boolean {
  * (`items` covers `items` and `items.x`) are the forms a map writes.
  */
 export function familyMatches(what: unknown, key: string): boolean {
-  // A row stored before the write held `what` to text can have anything here; it matches no key.
-  const family = (typeof what === 'string' ? what : '').trim().split(/\s+/)[0] ?? '';
+  const family = familyOf(what);
   if (!family) return false;
   if (!/[*<{]/.test(family)) return key === family || key.startsWith(`${family}.`);
   // Walked once over the key (utils/glob-match.ts), as the RegExp `^…(\..*)?$` with `.*` per star
   // run and `[^.]+` per `<x>` or `{x}` answered: that RegExp backtracked over every split of the key
   // among the stars, 5.3 s for `a*a*a*a*a*a*b` on 100 characters (coherence review C2).
   return walkGlob(familyParts(family), key, { dottedTail: true });
+}
+
+/** The family a row's `what` names: its first word. A row stored before the write held `what` to text can have anything here. */
+const familyOf = (what: unknown): string => (typeof what === 'string' ? what : '').trim().split(/\s+/)[0] ?? '';
+
+/**
+ * The rows that say what this key is: every row whose family covers it, without the ones that another of
+ * them names more closely (`crm.*` when `crm.people.*` covers the key too). Two rows for the same family,
+ * and two that only cross each other, both stay.
+ */
+export function closestRows<T extends { what?: unknown }>(rows: readonly T[], key: string): T[] {
+  const covering = rows.filter(r => familyMatches(r?.what, key));
+  const closer = (a: T, b: T) => familyMatches(b.what, familyOf(a.what)) && !familyMatches(a.what, familyOf(b.what));
+  return covering.filter(r => !covering.some(other => closer(other, r)));
 }
 
 /**

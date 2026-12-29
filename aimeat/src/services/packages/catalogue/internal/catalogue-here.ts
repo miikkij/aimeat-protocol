@@ -17,8 +17,9 @@
  *   own group, the install is the reader's newest install of it, and an update is available when that
  *   install runs another version than the entry's.
  * @structure HereEntry · hereEntries(deps, owner)
- * @usage const here = await hereEntries({ storage }, owner);   // default-repository.ts catalogueFor
+ * @usage const here = await hereEntries({ storage, config }, owner);   // default-repository.ts catalogueFor
  * @version-history
+ *   2026-12-29 — Hands the config on, so an entry's data map names the public data packages (security review portion 90, A-2).
  *   2026-12-26 — The public packages are read without component content (security review portion 63,
  *     F-a0f1331112); an install bundle stays readable, so places and the installed state are as before.
  *   v1.2.0 — 2026-12-23 — `places` are named in the language of the reader's account, as the install
@@ -28,6 +29,7 @@
  *     so Get apps says before the install what it makes.
  *   v1.0.0 — 2026-12-05 — Initial (the Packages page redesign: new packages from Get apps only).
  */
+import type { AimeatConfig } from '../../../../config.js';
 import type { Storage } from '../../../../storage/interface.js';
 import { catalogueEntryOf, type CatalogueEntry } from '../catalogue-listing.js';
 import { listForSale, purchasesOf } from '../../sale/package-account-sale.js';
@@ -55,8 +57,8 @@ export interface HereEntry extends CatalogueEntry {
 }
 
 /** This node's packages a person can get, with `owner`'s own state of each. */
-export async function hereEntries(deps: { storage: Storage }, owner: string): Promise<HereEntry[]> {
-    const { storage } = deps;
+export async function hereEntries(deps: { storage: Storage; config: AimeatConfig }, owner: string): Promise<HereEntry[]> {
+    const { storage, config } = deps;
     const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: LIMIT });
     const rows: Array<{ pkg: typeof packages[number]; sale?: HereEntry['account_sale'] }> = packages
         .filter(p => p.author !== owner && !p.upstream)
@@ -80,7 +82,7 @@ export async function hereEntries(deps: { storage: Storage }, owner: string): Pr
     const lang = await ownerLanguage(storage, owner);
     const out: HereEntry[] = [];
     for (const { pkg, sale } of rows) {
-        const entry = await catalogueEntryOf(storage, pkg, { price: false });
+        const entry = await catalogueEntryOf(storage, pkg, { price: false, config });
         const { instances } = await storage.listInstances({ owner, packageGroupId: pkg.packageGroupId, status: 'installed', limit: 1, offset: 0 });
         const inst = instances[0] ?? null;
         // A set makes no instance of its own: it is installed when its install record names a package.

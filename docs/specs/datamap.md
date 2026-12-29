@@ -34,6 +34,7 @@ in two lines, without anyone opening the source.
 - The rows of `reads` that name a package that is not public go only to the owner, and to their agent or
   app with `storage:read`. Every other reader gets the public ones and `reads_not_public`, the number of
   the others. A writer that was not shown them does not delete them: they stay in the stored map.
+  A package made from the app, and the package catalogue, name the public ones only.
   The stored record of a map with `reads` is private, so read such a map at the address above. So is the
   record of an app that is parked, behind an access code, opened to some people only or hidden by the
   operator, and closing an open app makes its record private: only those who may open the app read its map.
@@ -130,7 +131,7 @@ One row per key family or record type, never one per key: `news.<date>.*`, not 3
 | `agent` | no | The local name of one of the owner's agents whose work this row reads. It ties the app to that agent on both pages; it grants nothing. |
 | `madeFor` | no | With `agent`: true when the app was built for that agent's work. |
 | `domains` | no, but asked for every row with personal data | The regulated data domains the family's personal data falls in, by id: `health`, `special-category`, `biometric-genetic`, `children`, `criminal`, `employment`, `payment-financial`, `public-authority`, `defence-classified`, `export-controlled`, `privileged-trade-secret`. `[]` is a considered "none of these"; leaving the field out is silence. `GET /v1/compliance/catalog` lists them with the laws each one brings. |
-| `publishable` | no | `true` when the family may be published as a data package: a data product reads it as material (an `app` source of `/v1/dataproducts`). Absent or `false` is not offered. A statement, not a permission: the product decides who reads the package, and a row that also marks its data personal keeps every column out of a public package until the owner confirms. |
+| `publishable` | no | `true` when the family may be published as a data package: a data product reads it as material (an `app` source of `/v1/dataproducts`). Absent or `false` is not offered. When two rows cover a key (`crm.*` and `crm.people.*`), the closer one decides if it says `publishable` or marks its data personal: a personal `crm.people.*` without `publishable: true` stays out of a publishable `crm.*`. A statement, not a permission: the product decides who reads the package, and a row that also marks its data personal keeps every column out of a public package until the owner confirms. |
 
 **Why the domain is on the row.** The domain decides what follows the data: the lowest
 classification its container may have, whether an impact assessment is owed, whether an outside

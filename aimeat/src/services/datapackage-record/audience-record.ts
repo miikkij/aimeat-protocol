@@ -55,6 +55,8 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-29 — The record keeps the columns of a version that a data product knows as personal
+ *     (`personalColumns`), so a product built from the package knows them too (security review portion 90, A-5).
  *   2026-12-26 — forgetRecordedVersion: the entry of a version a refused write made and its caller deleted goes
  *     (security review U5, decision 7).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
@@ -126,6 +128,9 @@ interface AudienceRecord {
     resources?: RecordedResource[];
     /** What the history in the newest version that has one was made of (services/dataproduct/internal/history.ts). */
     history?: CollectedHistory;
+    /** The columns of a version that show personal data, by bare content hash, as the data product that built
+     *  it knew them. A version without an entry has none it knew of. No surface shows it. */
+    personalColumns?: Record<string, string[]>;
 }
 
 /** A column of a history with personal data in some day, and the source column it was read from. */
@@ -142,6 +147,14 @@ export interface HistoryOrigin {
 
 /** HistoryOrigin with the newest version that has the history: the package may stand on an earlier one while a publish waits for the owner. */
 export interface CollectedHistory extends HistoryOrigin { version: string }
+
+/** What a data product says a version was made of. A field that is absent says nothing, and the record keeps what it has. */
+export interface VersionMaterial {
+    /** What the version's collected history was made of; null when it collects none. */
+    history?: HistoryOrigin | null;
+    /** The version's columns with personal data. */
+    personal?: readonly string[];
+}
 
 /** One table of the version a package points at, as the service recorded it. */
 export interface RecordedResource { name: string; rowCount: number; fields: number; bytes?: number; title?: string }
@@ -181,6 +194,21 @@ function historyRecordOf(v: unknown): CollectedHistory | undefined {
     return { version: h.version, audience: h.audience, ...(typeof h.from === 'string' ? { from: h.from } : {}), personal: h.personal };
 }
 
+/** The personal columns per version as stored, or undefined when there are none. */
+function personalColumnsOf(v: unknown): Record<string, string[]> | undefined {
+    if (!v || typeof v !== 'object') return undefined;
+    const rows = Object.entries(v).flatMap(([hash, cols]) => (Array.isArray(cols) && cols.length ? [[hash, cols.filter((c): c is string => typeof c === 'string')] as const] : []));
+    return rows.length ? Object.fromEntries(rows) : undefined;
+}
+
+/** The record's personal columns with version `contentHash` stated as `columns`; undefined states nothing and an empty list says it has none. */
+function withPersonalColumns(cur: AudienceRecord | null, contentHash: string, columns: readonly string[] | undefined): Pick<AudienceRecord, 'personalColumns'> {
+    const { [bare(contentHash)]: before, ...others } = cur?.personalColumns ?? {};
+    const mine = columns ?? before ?? [];
+    const all = { ...others, ...(mine.length ? { [bare(contentHash)]: [...mine] } : {}) };
+    return Object.keys(all).length ? { personalColumns: all } : {};
+}
+
 function parseRecord(v: unknown): AudienceRecord | null {
     if (!v || typeof v !== 'object') return null;
     const r = v as Partial<AudienceRecord>;
@@ -189,6 +217,7 @@ function parseRecord(v: unknown): AudienceRecord | null {
     const confirmed = publicConfirmationOf(r.personalPublicConfirmed);
     const resources = resourcesOf(r.resources);
     const history = historyRecordOf(r.history);
+    const personalColumns = personalColumnsOf(r.personalColumns);
     return {
         name: String(r.name ?? ''), visibility: r.visibility, current: r.current, versions: { ...versions },
         ...(typeof r.withdrawnAt === 'string' && r.withdrawnAt ? { withdrawnAt: r.withdrawnAt } : {}),
@@ -196,6 +225,7 @@ function parseRecord(v: unknown): AudienceRecord | null {
         ...(typeof r.descriptorUrl === 'string' && r.descriptorUrl ? { descriptorUrl: r.descriptorUrl } : {}),
         ...(resources ? { resources } : {}),
         ...(history ? { history } : {}),
+        ...(personalColumns ? { personalColumns } : {}),
     };
 }
 
@@ -217,10 +247,12 @@ function parseRecord(v: unknown): AudienceRecord | null {
  *
  * `history` is what the collected history in this version was made of, null when a data product publishes
  * one without a history, and absent when the publish says nothing of it: the record then keeps what it has.
+ * `personal` are the columns of this version a data product knows as personal (AudienceRecord.personalColumns);
+ * absent, the version's entry stays as it is.
  */
 export async function recordPackageAudience(
     storage: Storage, ownerGhii: string, name: string, contentHash: string, visibility: string,
-    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean; expectCurrent?: string; history?: HistoryOrigin | null },
+    confirmed: PublicConfirmation | undefined, facts: RecordedVersionFacts | undefined, opts: { restore: boolean; expectCurrent?: string } & VersionMaterial,
 ): Promise<{ ok: true } | { ok: false; withdrawnAt: string; movedTo?: undefined } | { ok: false; movedTo: string; known: boolean; withdrawnAt?: undefined }> {
     let refused: string | undefined;
     let movedTo: string | undefined;
@@ -243,6 +275,7 @@ export async function recordPackageAudience(
             ...(keep ? { personalPublicConfirmed: keep } : {}),
             ...(facts ? { descriptorUrl: facts.descriptorUrl, resources: facts.resources } : {}),
             ...(history ? { history } : {}),
+            ...withPersonalColumns(cur, contentHash, opts.personal),
         };
     }, { tag: 'datapackage-audience', ttlHours: null });
     if (refused) return { ok: false, withdrawnAt: refused };
@@ -251,15 +284,17 @@ export async function recordPackageAudience(
 }
 
 /**
- * Record what the history in `contentHash` was made of, for a version that is only stored while the owner
- * is asked about a public package: the package does not stand on it, and the next one goes on from it.
+ * Record what `contentHash` was made of, for a version that is only stored while the owner is asked about
+ * a public package: the package does not stand on it, and the next one goes on from it.
  */
-export async function recordStoredHistory(storage: Storage, ownerGhii: string, name: string, contentHash: string, history: HistoryOrigin | null): Promise<void> {
+export async function recordStoredMaterial(storage: Storage, ownerGhii: string, name: string, contentHash: string, { history, personal }: VersionMaterial): Promise<void> {
+    if (history === undefined && personal === undefined) return;
     await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
-        if (!cur || (!history && !cur.history)) return UNCHANGED;
-        const { history: before, ...rest } = cur;
-        void before;
-        return history ? { ...rest, history: { ...history, version: contentHash } } : rest;
+        if (!cur || (!history && !cur.history && !personal?.length && !cur.personalColumns)) return UNCHANGED;
+        const { history: before, personalColumns, ...rest } = cur;
+        void personalColumns;
+        const kept = history === undefined ? before : history ? { ...history, version: contentHash } : undefined;
+        return { ...rest, ...(kept ? { history: kept } : {}), ...withPersonalColumns(cur, contentHash, personal) };
     }, { tag: 'datapackage-audience', ttlHours: null });
 }
 
@@ -325,7 +360,9 @@ export async function forgetRecordedVersion(storage: Storage, ownerGhii: string,
         const { [at]: gone, ...versions } = cur.versions;
         void gone;
         removed = true;
-        return { ...cur, versions };
+        const { personalColumns, ...rest } = cur;
+        void personalColumns;
+        return { ...rest, versions, ...withPersonalColumns(cur, contentHash, []) };
     }, { tag: 'datapackage-audience', ttlHours: null });
     return removed;
 }
@@ -357,6 +394,8 @@ export interface TrustedAudience {
     personalPublicConfirmed: PublicConfirmation | undefined;
     /** What the package's collected history was made of, when it has one. */
     history?: CollectedHistory;
+    /** The personal columns of each version that has some, by bare content hash (AudienceRecord.personalColumns). */
+    personalColumns?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** True once the boot step has recorded the existing packages; read once per process after it is true. */
@@ -449,6 +488,7 @@ export async function trustedAudienceOf(
         personalPublicConfirmed: rec.personalPublicConfirmed
             ?? (await pointerStateInForce(storage, nodeId) ? undefined : ownConfirmation),
         ...(rec.history ? { history: rec.history } : {}),
+        ...(rec.personalColumns ? { personalColumns: rec.personalColumns } : {}),
     };
 }
 

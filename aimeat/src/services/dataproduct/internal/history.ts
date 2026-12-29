@@ -37,6 +37,9 @@
  *   const base = await historyBase(deps, ownerGhii, def);
  *   const merged = mergeHistory(base, markDay(resources, column, day), def.history, day);
  * @version-history
+ *   2026-12-29 — historyBase goes on from the version the last run recorded, not from the newest one that
+ *     says it has a history (security review portion 90, A-3). It asks the owner also about a personal
+ *     column that came through another package of theirs or straight from a memory record (A-5).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { createHash } from 'node:crypto';
@@ -76,17 +79,33 @@ function originOf(spec: SourceSpec | undefined, from: string): string {
     return `${spec.kind}:${createHash('sha256').update(stableStringify(reads)).digest('hex').slice(0, 16)}#${path}`;
 }
 
-/** The output columns of a build that show personal data: mapped as they are, or through a summary that shows a value. */
-export function personalOutputs(def: Pick<DataProductDefinition, 'sources' | 'columns' | 'aggregate'>, personalIncluded: string[]): PersonalColumn[] {
-    const mapped = (def.columns ?? []).filter(c => personalIncluded.includes(`${c.source}.${c.from}`))
-        .map(c => ({ name: c.name ?? c.from, from: originOf(def.sources.find(s => s.id === c.source), c.from) }));
-    if (!def.aggregate?.length) return mapped;
-    const shownAs = (column: string | undefined, name: string) => mapped.filter(p => p.name === column).map(p => ({ name, from: p.from }));
+/** The columns of the published tables that show these columns: as they are, or through a summary that shows a value. */
+function publishedColumns<T extends { name: string }>(def: Pick<DataProductDefinition, 'aggregate'>, columns: T[]): T[] {
+    if (!def.aggregate?.length) return columns;
+    const shownAs = (column: string | undefined, name: string) => columns.filter(p => p.name === column).map(p => ({ ...p, name }));
     return def.aggregate.flatMap(a => [
         ...a.by.flatMap(b => shownAs(b.column, b.name)),
         ...a.measures.filter(m => m.fn === 'min' || m.fn === 'max').flatMap(m => shownAs(m.column, m.name)),
     ]);
 }
+
+/** The output columns of a build that show personal data, with where each is from: the ones a history asks the owner about. */
+export function personalOutputs(
+    def: Pick<DataProductDefinition, 'sources' | 'columns' | 'aggregate'>, { personalIncluded, personalShown }: Pick<Combined, 'personalIncluded' | 'personalShown'>,
+): PersonalColumn[] {
+    // An included column goes by the name the mapping gives it, as the confirmations the definitions keep name it.
+    const included = (def.columns ?? []).filter(c => personalIncluded.includes(`${c.source}.${c.from}`)).map(c => ({ name: c.name ?? c.from, source: c.source, from: c.from }));
+    return publishedColumns(def, [...included, ...personalShown.filter(c => !personalIncluded.includes(`${c.source}.${c.from}`))])
+        .map(c => ({ name: c.name, from: originOf(def.sources.find(s => s.id === c.source), c.from) }));
+}
+
+/** The names in the published tables of the columns with personal data, an earlier day's of a history included: what the package's record keeps. */
+export function personalNames(def: Pick<DataProductDefinition, 'aggregate'>, { personalShown }: Pick<Combined, 'personalShown'>, state: HistoryOrigin | undefined): string[] {
+    return [...new Set([...publishedColumns(def, personalShown), ...(state?.personal ?? [])].map(c => c.name))];
+}
+
+/** A column that passed because its source leaves it to the definition (combine.ts `knownPersonal`): a public product does not ask about it. */
+export const passedAsKnown = (c: PersonalColumn): boolean => /^(datapackage|memory):/.test(c.from);
 
 const samePersonal = (a: PersonalColumn, b: PersonalColumn): boolean => a.name === b.name && a.from === b.from;
 const namesOf = (columns: PersonalColumn[]): string[] => [...new Set(columns.map(c => c.name))];
@@ -144,38 +163,40 @@ export interface HistoryBase {
 }
 
 /**
- * The newest version of the package that has a history: the one it stands on, or the one the last run
- * stored while the owner is asked about a public version. Null when the history starts now. `current` is
- * the version the package stands on, which the publish must still find there.
+ * The version the history goes on from: the one the last run recorded, which may be stored only while the
+ * owner is asked about a public version. The version the package stands on is the base when that one is not
+ * there (a refused write was taken back) or none is recorded. Null when the history starts now. `current`
+ * is the version the package stands on, which the publish must still find there.
  */
 export async function historyBase(deps: SourceDeps, ownerGhii: string, def: DataProductDefinition): Promise<{ base: HistoryBase | null; current?: string }> {
     const trusted = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, def.name, await readPointer(deps, ownerGhii, def.name));
-    let newest: { hash: string; descriptor: Descriptor; content: PackageContent; at: string } | null = null;
-    for (const hash of new Set([trusted.current, trusted.history?.version].filter((h): h is string => !!h).map(bare))) {
+    let last: { hash: string; descriptor: Descriptor; content: PackageContent } | null = null;
+    for (const hash of new Set([trusted.history?.version, trusted.current].filter((h): h is string => !!h).map(bare))) {
         const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(def.name, hash));
         if (!file) continue;
         const descriptor = JSON.parse(file.data.toString('utf8')) as Descriptor;
         const content = descriptor.aimeat.content;
-        if (content?.history && content.timeColumn && (!newest || file.createdAt > newest.at)) newest = { hash, descriptor, content, at: file.createdAt };
+        if (content?.history && content.timeColumn) { last = { hash, descriptor, content }; break; }
     }
     const current = trusted.current ? { current: trusted.current } : {};
-    if (!newest) return { base: null, ...current };
+    if (!last) return { base: null, ...current };
+    const { hash: version, descriptor, content } = last;
     const tables: HistoryBase['tables'] = new Map();
-    for (const r of newest.descriptor.resources) {
-        const file = await deps.storage.getStorageFile(ownerGhii, resourceKey(def.name, newest.hash, r.name));
+    for (const r of descriptor.resources) {
+        const file = await deps.storage.getStorageFile(ownerGhii, resourceKey(def.name, version, r.name));
         // A run that went on without them would publish a history with its earlier days gone.
         if (!file) throw new DataProductError('HISTORY_UNREADABLE', `The rows of "${r.name}" in the version before this one are not in storage, so its history cannot be continued. Nothing was written.`, 409);
         tables.set(r.name, { schema: r.schema, rows: fromCsv(file.data, r.schema) });
     }
     return {
         base: {
-            version: newest.hash,
+            version,
             // The service writes the record with the version. Without one nothing is known of the days: they
             // are the owner's, and every column of theirs may be personal.
             state: trusted.history ?? { audience: 'private',
-                personal: [...tables.values()].flatMap(t => t.schema.fields.filter(f => f.name !== newest.content.timeColumn).map(f => ({ name: f.name, from: 'unknown' }))) },
-            column: newest.content.timeColumn!, since: newest.content.history!.since, tables,
-            labelSources: await versionLabelSources(deps.storage, ownerGhii, def.name, newest.hash),
+                personal: [...tables.values()].flatMap(t => t.schema.fields.filter(f => f.name !== content.timeColumn).map(f => ({ name: f.name, from: 'unknown' }))) },
+            column: content.timeColumn!, since: content.history!.since, tables,
+            labelSources: await versionLabelSources(deps.storage, ownerGhii, def.name, version),
         },
         ...current,
     };

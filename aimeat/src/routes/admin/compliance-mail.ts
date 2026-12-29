@@ -5,9 +5,11 @@
  * @description The compliance report by e-mail over REST: the operator's list of addresses, a test
  *   mail, and the endpoint a reader's stop link and a mail program's unsubscribe button call.
  *
- *   The operator's four routes hold the two compliance scopes, as the report they mail does: the list
- *   is read with compliance:read and changed with compliance:write, by the operator account only. The
- *   MCP tool aimeat_compliance_snapshot calls the same functions (services/compliance-report/report-mail.ts).
+ *   The operator's four routes hold the two compliance scopes, as the report they mail does, for the
+ *   operator account only (REPORT_MAIL_WORDS in services/compliance-report/report-mail.ts): the list is
+ *   read with compliance:read, an address is taken off with compliance:write, and adding one or sending
+ *   a test asks both, because the mail gives the report's content away. The MCP tool
+ *   aimeat_compliance_snapshot asks the same words and calls the same functions.
  *
  *   THE STOP ENDPOINT has no session: a reader of the mail may have no account. Its credential is the
  *   token of the address, the kind 'report-mail-stop'. It is a POST, because mail scanners open every
@@ -20,6 +22,8 @@
  *   - POST   /v1/public/compliance-report-mail/stop            — the reader stops the mails
  * @usage app.use(adminComplianceMailRouter(config, storage));
  * @version-history
+ *   v1.1.0 — 2026-12-29 — Adding an address and sending a test ask compliance:read beside compliance:write,
+ *     and DELETE answers the list only to a caller that may read it (security review portion 90, C-1).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { Router, type Request, type Response } from 'express';
@@ -32,9 +36,9 @@ import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateBody } from '../../models/schemas.js';
-import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { COMPLIANCE_READ_SCOPE } from '../../utils/scope-coverage.js';
 import {
-  removeReportMailRecipient, reportMailView, setReportMailRecipient, stopReportMail, testReportMail,
+  REPORT_MAIL_WORDS, reportMailView, setReportMailRecipient, stopReportMail, takeOffReportMail, testReportMail,
   type Actor, type ReportMailResult,
 } from '../../services/compliance-report/report-mail.js';
 
@@ -51,8 +55,10 @@ const StopBody = z.preprocess((v) => v ?? {}, z.object({ token: z.string().max(1
 export function adminComplianceMailRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const ctx = { storage, config };
-  const canRead = [requireAuth(), requireOperatorPrincipal(storage, COMPLIANCE_READ_SCOPE)] as const;
-  const canWrite = [requireAuth(), requireOperatorPrincipal(storage, COMPLIANCE_WRITE_SCOPE)] as const;
+  const canList = [requireAuth(), ...REPORT_MAIL_WORDS.list.map(w => requireOperatorPrincipal(storage, w))];
+  const canSet = [requireAuth(), ...REPORT_MAIL_WORDS.set.map(w => requireOperatorPrincipal(storage, w))];
+  const canTest = [requireAuth(), ...REPORT_MAIL_WORDS.test.map(w => requireOperatorPrincipal(storage, w))];
+  const canRemove = [requireAuth(), ...REPORT_MAIL_WORDS.remove.map(w => requireOperatorPrincipal(storage, w))];
   const by = (req: Request): Actor => {
     const c = callerOf(req, config.nodeId, storage);
     return { operatorGhii: c.ownerGhii, principal: c.principal };
@@ -62,22 +68,23 @@ export function adminComplianceMailRouter(config: AimeatConfig, storage: Storage
     res.json(success(config.nodeId, r.data));
   };
 
-  router.get('/v1/admin/compliance/report-mail', ...canRead, async (_req, res) => {
+  router.get('/v1/admin/compliance/report-mail', ...canList, async (_req, res) => {
     res.json(success(config.nodeId, await reportMailView(ctx), [
       { description: 'Add an address, or change how often it gets the report', method: 'PUT', url: '/v1/admin/compliance/report-mail/recipients' },
       { description: 'The report itself', method: 'GET', url: '/v1/admin/compliance/report' },
     ]));
   });
 
-  router.put('/v1/admin/compliance/report-mail/recipients', ...canWrite, validateBody(RecipientBody, config.nodeId), async (req, res) => {
+  router.put('/v1/admin/compliance/report-mail/recipients', ...canSet, validateBody(RecipientBody, config.nodeId), async (req, res) => {
     answer(res, await setReportMailRecipient(ctx, by(req), req.body as z.infer<typeof RecipientBody>));
   });
 
-  router.delete('/v1/admin/compliance/report-mail/recipients/:who', ...canWrite, async (req, res) => {
-    answer(res, await removeReportMailRecipient(ctx, by(req), req.params.who as string));
+  router.delete('/v1/admin/compliance/report-mail/recipients/:who', ...canRemove, async (req, res) => {
+    const readsList = await callerOf(req, config.nodeId, storage).operator(COMPLIANCE_READ_SCOPE);
+    answer(res, await takeOffReportMail(ctx, by(req), req.params.who as string, readsList));
   });
 
-  router.post('/v1/admin/compliance/report-mail/test', ...canWrite, validateBody(TestBody, config.nodeId), async (req, res) => {
+  router.post('/v1/admin/compliance/report-mail/test', ...canTest, validateBody(TestBody, config.nodeId), async (req, res) => {
     answer(res, await testReportMail(ctx, by(req), (req.body as z.infer<typeof TestBody>).who));
   });
 

@@ -38,6 +38,7 @@
  *   if (!guard.ok) return refusal;
  *   if (guard.askOwner) → publish below public, and the caller files the request
  * @version-history
+ *   2026-12-29 — isPersonal is exported, so a data product's sources ask the same rule (security review portion 90).
  *   2026-12-22 — namesExtension moved to services/data-map-record/app-places.ts.
  *   v1.2.0 — 2026-12-15 — The confirmation is the owner's: an app, an extension or an unattended run
  *     that sends it gets `askOwner`, and the publish files one publish request instead of going public;
@@ -87,8 +88,8 @@ async function readAppDataMap(storage: Storage, ownerGhii: string, appId: string
   return value && typeof value === 'object' && value.spec === DATA_MAP_SPEC && Array.isArray(value.held) ? value : null;
 }
 
-/** A row that says its data is personal. */
-const isPersonal = (r: DataMapRow): boolean => r.personalData === 'yes' || (Array.isArray(r.domains) && r.domains.length > 0);
+/** A row that says its data is personal: the one rule for a publish and for a data product's sources. */
+export const isPersonal = (r: DataMapRow): boolean => r.personalData === 'yes' || (Array.isArray(r.domains) && r.domains.length > 0);
 
 /** A row about the package's own storage family: `datapkg/` with the package name or a wildcard. */
 function namesPackage(r: DataMapRow, name: string): boolean {

@@ -22,6 +22,8 @@
  * @structure SourceTable · CombinedResource · Combined · combineSources · applyFilter · coerceTo · flatRow
  * @usage const combined = combineSources(definition, tables);
  * @version-history
+ *   2026-12-29 — A column a source knows as personal but passes (`knownPersonal`) keeps its origin through the
+ *     mapping, a union and a join (`personalShown`), so a history can ask the owner (security review portion 90).
  *   2026-12-23 — NO_COLUMNS names the source's personal columns in its details, so a page can show them.
  *   2026-12-22 — A definition with `aggregate` answers its summary tables in place of the rows (./aggregate.ts).
  *   2026-12-22 — A combined resource says which column types were read off its rows, and the build which
@@ -47,6 +49,9 @@ export interface SourceTable {
     columns: string[];
     types: Record<string, FieldType | undefined>;
     personal: ReadonlySet<string>;
+    /** Columns known as personal that pass as any other column does: another package's, or a memory
+     *  record's, which the definition named itself. A history asks the owner about them (./history.ts). */
+    knownPersonal?: ReadonlySet<string>;
     /** What the source's own schema says each column is, where it says it. */
     descriptions?: Record<string, string>;
     /** `types` were read off the values (a file has no schema), so they are no promise the source makes. */
@@ -73,9 +78,16 @@ export interface Combined {
     personalIncluded: string[];
     /** The output names of the personal columns that were left out. */
     personalLeftOut: string[];
+    /** The columns of the combined tables (before a summary) with personal data, under the names they have there,
+     *  and the source column each was read from: the included ones and those a source passes (`knownPersonal`). */
+    personalShown: Array<{ name: string; source: string; from: string }>;
 }
 
-interface OutColumn { from: string; name: string; type?: FieldType; description?: string; typeInferred?: boolean }
+interface OutColumn {
+    from: string; name: string; type?: FieldType; description?: string; typeInferred?: boolean;
+    /** The source columns with personal data its values were read from. */
+    personalFrom?: Array<{ source: string; from: string }>;
+}
 
 const BY = 'dataproduct';
 
@@ -116,6 +128,7 @@ function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformation
     const leftOut = (name: string) => personalLeftOut.push(name, `${name}_${t.id.toLowerCase()}`);
     const mapped = (def.columns ?? []).filter(c => c.source === t.id);
     const cols: OutColumn[] = [];
+    const personalFrom = (from: string) => (t.personal.has(from) || t.knownPersonal?.has(from) ? { personalFrom: [{ source: t.id, from }] } : {});
     if (mapped.length) {
         for (const m of mapped) {
             if (!t.columns.includes(m.from)) {
@@ -132,7 +145,7 @@ function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformation
             const name = m.name ?? m.from;
             if (name !== m.from) transformations.push({ by: BY, what: `renamed ${t.id}.${m.from} to ${name}` });
             const description = m.description ?? t.descriptions?.[m.from];
-            cols.push({ from: m.from, name, type: m.type ?? t.types[m.from], ...(description ? { description } : {}), ...(!m.type && t.typesInferred ? { typeInferred: true } : {}) });
+            cols.push({ from: m.from, name, type: m.type ?? t.types[m.from], ...(description ? { description } : {}), ...(!m.type && t.typesInferred ? { typeInferred: true } : {}), ...personalFrom(m.from) });
         }
         return cols;
     }
@@ -143,7 +156,7 @@ function outColumnsOf(def: DataProductDefinition, t: SourceTable, transformation
             continue;
         }
         const description = t.descriptions?.[c];
-        cols.push({ from: c, name: c, type: t.types[c], ...(description ? { description } : {}), ...(t.typesInferred ? { typeInferred: true } : {}) });
+        cols.push({ from: c, name: c, type: t.types[c], ...(description ? { description } : {}), ...(t.typesInferred ? { typeInferred: true } : {}), ...personalFrom(c) });
     }
     return cols;
 }
@@ -220,7 +233,10 @@ export function combineSources(def: DataProductDefinition, tables: SourceTable[]
                     + ` compared with source ${first.t.id}. Rename or leave out columns in \`columns\`.`, 400, o.t.id);
             }
         }
-        const cols = first.cols.map(c => ({ ...c, type: c.type ?? outs.map(o => o.cols.find(x => x.name === c.name)?.type).find(Boolean) }));
+        const cols = first.cols.map(c => ({
+            ...c, type: c.type ?? outs.map(o => o.cols.find(x => x.name === c.name)?.type).find(Boolean),
+            personalFrom: outs.flatMap(o => o.cols.find(x => x.name === c.name)?.personalFrom ?? []),
+        }));
         const rows = outs.flatMap(o => project(o.t.rows, o.cols).map(r => Object.fromEntries(want.map(n => [n, r[n]]))));
         resources = [{ name: specOf.get(first.t.id)?.resource_name ?? 'rows', rows, cols }];
         transformations.push({ by: BY, what: `union of ${outs.map(o => o.t.id).join(', ')}` });
@@ -249,6 +265,7 @@ export function combineSources(def: DataProductDefinition, tables: SourceTable[]
         transformations,
         personalIncluded,
         personalLeftOut,
+        personalShown: resources.flatMap(r => r.cols.flatMap(c => (c.personalFrom ?? []).map(p => ({ name: c.name, ...p })))),
     };
 }
 

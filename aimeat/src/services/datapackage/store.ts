@@ -28,6 +28,9 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-29 — The provenance block is built from the fields a publisher may state
+ *     (./internal/stated-provenance.ts; security review portion 90, A-3). A data product states the
+ *     version's personal columns too, which the audience record keeps (A-5).
  *   2026-12-26 — A new or grown text of a package past its limit is refused by name (./internal/text-limits.ts;
  *     security review portion 77).
  *   2026-12-27 — "Open to anyone" is asked with the package's name, so a decided package is not (consumer accounts phase 5).
@@ -150,6 +153,7 @@ import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
 import { linkSourceImages } from './internal/images.js';
 import { longTextRefusal } from './internal/text-limits.js';
+import { statedProvenance } from './internal/stated-provenance.js';
 import { checkAudienceWrite } from '../publishing/audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
@@ -158,7 +162,7 @@ import {
     writeLatest, upsertCatalogueEntry, setVersionAudience, readPointer, readTrustedVisibility,
     PACKAGE_WITHDRAWN, withdrawnPublishMessage, versionFactsOf,
 } from './version-audience.js';
-import { recordStoredHistory, trustedAudienceOf, type HistoryOrigin } from '../datapackage-record/audience-record.js';
+import { recordStoredMaterial, trustedAudienceOf, type VersionMaterial } from '../datapackage-record/audience-record.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -223,9 +227,7 @@ export async function publishPackage(
      *  the source items whose labels the version keeps (./source-labels.ts), recorded before any write. */
     opts: { dryRun?: boolean; labelSource?: readonly ContentLabelTarget[] | null;
         /** The version these rows were built on (a data product's history): another one there refuses with VERSION_MOVED. '' says there was none. */
-        expectCurrent?: string;
-        /** What the version's collected history was made of; null from a data product that collects none (./audience-record.ts). */
-        history?: HistoryOrigin | null } = {},
+        expectCurrent?: string } & VersionMaterial = {},
 ): Promise<PublishResult> {
     const { storage, config } = deps;
     const ownerName = localAccountName(ownerGhii);
@@ -258,11 +260,7 @@ export async function publishPackage(
     }
     const tooLong = await longTextRefusal(storage, ownerGhii, input, trustedBefore.pointer?.contentHash);
     if (tooLong) return { ok: false, code: 'INVALID_INPUT', message: tooLong, issues: [] };
-    const provenance = { ...(input.provenance ?? {}) };
-    delete provenance.i18n;
-    delete provenance.attribution;
-    if (attribution?.trim()) provenance.attribution = attribution.trim();
-    if (i18n) provenance.i18n = i18n;
+    const provenance = statedProvenance(input.provenance, { attribution, i18n });
     // Who reads it, checked before anything is written: an organism the publisher is not in is
     // refused (services/publishing/audience-write.ts). When not named, the node's starting level (plan V5.6),
     // public unless the operator chose otherwise, as every package was before.
@@ -472,7 +470,7 @@ export async function publishPackage(
         // A withdrawn package lost its catalogue entry, so publishing it again writes the entry back.
         // A version stored only while the owner is asked moves nothing (./personal-guard.ts).
         if (personalAsk?.storedOnly) {
-            if (opts.history !== undefined) await recordStoredHistory(storage, ownerGhii, input.name, contentHash, opts.history);
+            await recordStoredMaterial(storage, ownerGhii, input.name, contentHash, opts);
             return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: true, resources: resourceUrls, pruned: [], personalAsk };
         }
         const moved = await setVersionAudience({ storage, config, emitResourceUpdated, emitResourceListChanged }, ownerGhii, input.name, contentHash, visibility, {
@@ -484,6 +482,7 @@ export async function publishPackage(
             restore: restoresWithdrawn(producedBy), producer: producedBy,
             ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
             ...(opts.history !== undefined ? { history: opts.history } : {}),
+            ...(opts.personal ? { personal: opts.personal } : {}),
         });
         if (!moved.ok) {
             if (moved.code === VERSION_MOVED) return { ok: false, code: VERSION_MOVED, message: moved.message, issues: [] };
@@ -538,7 +537,7 @@ export async function publishPackage(
     // Stored only, while the owner is asked about a public package (./personal-guard.ts): the
     // pointer, the recorded audience and the catalogue stay on the public version until the approval.
     if (personalAsk?.storedOnly) {
-        if (opts.history !== undefined) await recordStoredHistory(storage, ownerGhii, input.name, contentHash, opts.history);
+        await recordStoredMaterial(storage, ownerGhii, input.name, contentHash, opts);
         return { ok: true, descriptor, contentHash, descriptorUrl, unchanged: false, resources: resourceUrls, pruned: [], personalAsk };
     }
 
@@ -553,6 +552,7 @@ export async function publishPackage(
         restore: restoresWithdrawn(producedBy), producer: producedBy,
         ...(opts.expectCurrent !== undefined ? { expectCurrent: opts.expectCurrent } : {}),
         ...(opts.history !== undefined ? { history: opts.history } : {}),
+        ...(opts.personal ? { personal: opts.personal } : {}),
     });
     if (!pointed.ok && pointed.movedTo !== undefined) {
         // Another run published since these rows were built. This version's files go, unless a publish of

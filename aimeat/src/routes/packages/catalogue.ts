@@ -21,6 +21,7 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   2026-12-29 — The public catalogue names the public data packages of an app's data map only (catalogue-listing.ts; security review portion 90, A-2).
  *   2026-12-27 — A refused automatic renewal names the setting in its details (catalogue-buy.ts; security review
  *     portion U8).
  *   2026-12-21 — GET /v1/package-catalogue/picture takes `k`, the picture key a private entry's
@@ -62,7 +63,7 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
   // Public by design: what any node, or anyone, may install from here.
   router.get('/v1/packages/catalogue', async (_req, res) => {
     // A private package on sale names the nodes that sell it, from this node's peers (catalogue-listing.ts).
-    const packages = await catalogueListing(storage, peers);
+    const packages = await catalogueListing(storage, peers, config);
     res.json(success(config.nodeId, { packages, total: packages.length }));
   });
 

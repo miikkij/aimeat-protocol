@@ -25,6 +25,9 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-29 — aimeat_compliance_snapshot: mail_set and mail_test ask compliance:read beside
+ *     compliance:write, and mail_remove answers the list only to a session that may read it, as the REST
+ *     routes do (security review portion 90, C-1).
  *   2026-12-25 — Every refusal starts with the code the REST route gives. A missing permission answers
  *     SCOPE_DENIED with the agent's page and is noted for the owner, as in the other tool groups.
  *   2026-12-25 — The snapshot tool's list says when each kept report is deleted, the answer the REST list
@@ -78,7 +81,7 @@ import {
   storedReportKind,
 } from '../services/compliance-record/register.js';
 import { storedReportsView } from '../services/compliance/stored-reports.js';
-import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance-report/report-mail.js';
+import { REPORT_MAIL_WORDS, reportMailView, setReportMailRecipient, takeOffReportMail, testReportMail } from '../services/compliance-report/report-mail.js';
 import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
 import { replaceQuestionnaire, replaceUseCases } from '../services/compliance/usecase-write.js';
 import { actsForSomeone } from '../services/operator/principal.js';
@@ -322,11 +325,15 @@ export function registerComplianceTools(
         annotations: annotationsFor('aimeat_compliance_snapshot'),
     },
     async ({ action, id, since_days, email, every, full, lang }) => {
-      // Saving adds a node-wide document to what the installation keeps, and the mailing list decides
-      // who outside gets the report, so both ask for the write word. Reading asks for the read one.
-      const reads = action === 'list' || action === 'read' || action === 'mail_list';
-      const denied = await gate('aimeat_compliance_snapshot', reads ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE);
-      if (denied) return denied;
+      // Saving adds a node-wide document to what the installation keeps, so it asks for the write word;
+      // reading asks for the read one. The mailing list's acts ask what the REST routes ask of each.
+      const words = action === 'mail_list' ? REPORT_MAIL_WORDS.list : action === 'mail_set' ? REPORT_MAIL_WORDS.set
+        : action === 'mail_test' ? REPORT_MAIL_WORDS.test : action === 'mail_remove' ? REPORT_MAIL_WORDS.remove
+          : [action === 'save' ? COMPLIANCE_WRITE_SCOPE : COMPLIANCE_READ_SCOPE];
+      for (const word of words) {
+        const denied = await gate('aimeat_compliance_snapshot', word);
+        if (denied) return denied;
+      }
 
       // The report by email: the functions the REST routes call (services/compliance-report/report-mail.ts).
       if (action === 'mail_list') return text(await reportMailView({ storage, config }));
@@ -335,7 +342,8 @@ export function registerComplianceTools(
         const ctx = { storage, config };
         const by = { operatorGhii: ownerGhiiOf(agentGaii), principal: agentGaii };
         const r = action === 'mail_set' ? await setReportMailRecipient(ctx, by, { email, every, full, lang })
-          : action === 'mail_remove' ? await removeReportMailRecipient(ctx, by, email)
+          : action === 'mail_remove' ? await takeOffReportMail(ctx, by, email,
+            !await complianceDenial(storage, { gaii: agentGaii, scopes: sessionScopes }, COMPLIANCE_READ_SCOPE))
             : await testReportMail(ctx, by, email);
         return r.ok ? text(r.data) : toolError(r.code, r.message);
       }

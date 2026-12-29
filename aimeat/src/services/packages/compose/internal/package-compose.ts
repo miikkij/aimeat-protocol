@@ -40,6 +40,8 @@
  *   import { composePackageFromApps } from './package-compose.js';
  *   const out = await composePackageFromApps({ storage, config }, caller, { name, apps });
  * @version-history
+ *   2026-12-29 — A packaged app's data map names the data packages it reads only while they are public, as every
+ *     other reader of the map is told, and a note says how many were left out (security review portion 90, A-2).
  *   2026-12-25 — A cortex name several accounts hold is its first holder's (component-address/address.ts).
  *   2026-12-26 — The composing account is read before the apps are, and the package is stored only while
  *     it stands, 410 ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
@@ -85,6 +87,7 @@ import {
 import { boundSkillComponents } from '../../../component/package-skill-component.js';
 import { publicDataMap } from '../../../data-map-record/data-map-types.js';
 import { readAppDataMap } from '../../../data-map/data-map-store.js';
+import { mapToldTo } from '../../../compliance/data-map-access.js';
 import { appToolsKey } from '../../../../models/app-tool-schemas.js';
 import { toolsForPackage } from '../../../component/package-app-tools.js';
 import { appDataMapId } from '../../../app-record/app-ref.js';
@@ -264,6 +267,8 @@ export async function planComposeFromApps(
     const heldByOthers = new Set<string>();
     /** Another account's public, active cortex the package carries: name -> its installer, for the notes. */
     const carriedFromOthers = new Map<string, string>();
+    /** How many data packages the apps' data maps name that are not public, for the notes. */
+    let readsLeftOut = 0;
 
     for (const filename of input.apps) {
         if (typeof filename !== 'string' || !filename) {
@@ -360,7 +365,12 @@ export async function planComposeFromApps(
         // The map lives under the app id without `.html` (data-map-access.ts appIdOf); the tool list
         // under the filename itself (app-tools-key.ts). Read each where its own writer put it.
         const map = await readAppDataMap(storage, caller.ownerGhii, appDataMapId(filename));
-        if (map && map.source !== 'none') appMeta.datamap = publicDataMap(map);
+        if (map && map.source !== 'none') {
+            // As a reader who is not the owner is told it: the data packages it reads by name only while they are public.
+            const told = await mapToldTo(deps, caller.ownerGhii, null, map);
+            if (told.dataMap) appMeta.datamap = publicDataMap(told.dataMap);
+            readsLeftOut += told.readsNotPublic ?? 0;
+        }
         const toolsRec = await storage.getMemory(caller.ownerGhii, appToolsKey(filename));
         const tools = toolsRec ? toolsForPackage(toolsRec.value) : null;
         if (tools) appMeta.tools = tools;
@@ -420,6 +430,10 @@ export async function planComposeFromApps(
     }
     if (unreadableSkills.length > 0) {
         notes.push(`These bound skills could not be read back and stay behind: ${unreadableSkills.join(', ')}`);
+    }
+    if (readsLeftOut > 0) {
+        notes.push(`The data maps in this package leave out ${readsLeftOut} data package${readsLeftOut === 1 ? '' : 's'} the apps read that ${readsLeftOut === 1 ? 'is' : 'are'} not public. `
+            + 'Your own data maps keep every one.');
     }
     // Said out loud because the omission is otherwise found by the installer, not by the author.
     notes.push('Screenshots, app tools, the apps\' descriptions for AIs, data maps and saved layouts stay behind: '

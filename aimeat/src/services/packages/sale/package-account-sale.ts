@@ -35,6 +35,8 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-29 — A full refund or a lost chargeback ends every package its payment bought; it ended the
+ *     first one only (security review portion 90, C-2).
  *   2026-12-27 — listingFor and listForSale leave out what a closed account sells (consumer accounts phase 5).
  *   2026-12-26 — setAccountPrice reads the versions without component content (security review portion 63,
  *     F-a0f1331112).
@@ -404,23 +406,27 @@ export async function refundPurchase(
 
 /**
  * A full refund or a lost chargeback the author's own payment account reported (commerce/refund-ends.ts):
- * the purchase it paid for stops counting. Answers the order it ended, or null when no purchase of
- * this author was paid with that charge.
+ * every purchase it paid for stops counting, because one checkout may hold several packages of this
+ * author, and the buyer is told of each. Answers the orders it ended, or null when no purchase of this
+ * author was paid with that charge.
  */
 export async function refundByTrackingCode(
     storage: Storage, config: AimeatConfig, sellerGhii: string, trackingCode: string,
 ): Promise<string | null> {
     if (!trackingCode) return null;
     const rows = await storage.listMemory(NS_PACKAGE_ACCOUNT_SALES, { prefix: 'sale.' });
+    const ended = new Set<string>();
     for (const row of rows) {
         const sale = parseSale(row.value);
-        const p = sale?.purchases.find(x => x.sellerGhii === sellerGhii && x.trackingCode === trackingCode && x.state !== 'refunded');
-        if (!sale || !p) continue;
-        if (await movePurchase(storage, sale.groupId, p.order, p.state, 'refunded')) {
+        if (!sale) continue;
+        for (const p of sale.purchases) {
+            if (p.sellerGhii !== sellerGhii || p.trackingCode !== trackingCode || p.state === 'refunded') continue;
+            if (!(await movePurchase(storage, sale.groupId, p.order, p.state, 'refunded'))) continue;
+            ended.add(p.order);
             await tellBuyerRefunded(storage, config, sale, p);
-            emitChange('packages');
-            return p.order;
         }
     }
-    return null;
+    if (!ended.size) return null;
+    emitChange('packages');
+    return [...ended].join(', ');
 }

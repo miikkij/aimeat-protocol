@@ -11,6 +11,7 @@
  *   GET /v1/federation/packages (signed by the calling node) · GET /v1/packages/:groupId/config-needs
  *   · POST /v1/package-entitlements/:nodeId/rebind
  * @version-history
+ *   2026-12-29 — A listed row's data map names the public data packages only (catalogue-listing.ts; security review portion 90, A-2).
  *   2026-12-04 — The signed listing's private rows carry the catalogue fields and how the node holds
  *     each (`source`), for the node's Get apps (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  *   2026-11-28 — The rebind body is checked by PackageGrantRebindSchema through validateBody, its
@@ -131,7 +132,7 @@ export function registerPackageEntitlementRoutes(
         // A seller's address, from this node's peer table, tells the customer node where to renew.
         const urlOf = (nodeId: string): string | undefined => peers.get(nodeId)?.url;
         // A private row carries the catalogue fields, so the node's Get apps shows it as a public entry.
-        const entryOf = (pkg: PackageRecord) => catalogueEntryOf(storage, pkg, { price: false });
+        const entryOf = (pkg: PackageRecord) => catalogueEntryOf(storage, pkg, { price: false, config });
         res.json(success(config.nodeId, { node: config.nodeId, packages: await repositoryListing(storage, who.nodeId, { includePublic, urlOf, nodeKey: who.publicKey, entryOf }) }));
     });
 }

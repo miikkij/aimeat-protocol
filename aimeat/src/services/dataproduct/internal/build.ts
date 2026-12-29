@@ -21,6 +21,8 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-29 — A version records which of its columns show personal data, a history asks about the ones that
+ *     came through another package or a memory record, and a preview names them (security review portion 90, A-5).
  *   2026-12-24 — A `url` source is read by source-url.ts, once for one request.
  *   2026-12-23 — A product with a history (./history.ts): the build marks today's rows with their day and
  *     adds the earlier days of the version before, and the publish names that version, so no day another
@@ -71,7 +73,8 @@ import { currentTablesOf, columnHadValue } from '../../datapackage/current-table
 import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange } from './shape.js';
 import { affectedBy, consumersOf } from '../data-links.js';
 import {
-    audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, personalOutputs, personalRefusal, pruneHistory,
+    audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, passedAsKnown, personalNames, personalOutputs, personalRefusal,
+    pruneHistory,
 } from './history.js';
 import { zoneOf } from '../../dataproduct-record/history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
@@ -177,16 +180,17 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
         ...compared.changes,
     ];
     let history: BuiltHistory | undefined;
+    const personalNow = personalOutputs(def, combined);
     if (def.history) {
-        const state = nextState(earlier!.base, sources.map(s => ({ address: s.provenance.address, audience: s.audience })), personalOutputs(def, combined.personalIncluded), combined.resources);
+        const state = nextState(earlier!.base, sources.map(s => ({ address: s.provenance.address, audience: s.audience })), personalNow, combined.resources);
         history = {
             since: earlier!.base?.since ?? new Date().toISOString(), state, labelSources: earlier!.base?.labelSources ?? [],
             ...(earlier!.current ? { current: earlier!.current } : {}),
         };
     }
     // A personal column of an earlier day counts too, whatever source the definition reads it from now.
-    const now = new Set(personalOutputs(def, combined.personalIncluded).map(p => p.name));
-    const personal = [...combined.personalIncluded, ...new Set((history?.state.personal ?? []).map(p => p.name).filter(c => !now.has(c)))];
+    const now = new Set(personalNow.map(p => p.name));
+    const personal = [...combined.personalIncluded, ...new Set((history?.state.personal ?? []).filter(p => !passedAsKnown(p)).map(p => p.name).filter(c => !now.has(c)))];
     const allowed = narrowest([...sources.map(s => s.audience), ...(history ? [history.state.audience] : [])]);
     let refusal: DataProductError | undefined;
     const tooWide = sources.find(s => !audienceFits(def.visibility, s.audience));
@@ -264,7 +268,8 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
     const base = {
         name: def.name, audience: def.visibility, allowed_audience: prepared.allowed,
         sources: sources.map(s => ({ id: s.id, kind: s.provenance.kind, address: s.provenance.address, rows: s.rows.length, audience: s.audience,
-            ...(s.personal.size ? { personal_columns: [...s.personal] } : {}) })),
+            // The ones a source passes too, so a page can show them before a history asks.
+            ...(s.personal.size || s.knownPersonal?.size ? { personal_columns: [...new Set([...s.personal, ...(s.knownPersonal ?? [])])] } : {}) })),
         // With a history: how many rows the version would have, and the first ones of today's state.
         resources: combined.resources.map((r, i) => ({ name: r.name, row_count: r.rows.length, schema: schemas[r.name], rows: prepared.today[i]!.rows.slice(0, PREVIEW_ROWS) })),
         transformations: combined.transformations,
@@ -345,7 +350,7 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
         // on a run a person started (datapackage/personal-guard.ts, F-13af3a5d43).
         ...(ctx.app ? { app: ctx.app } : {}),
         ...(prepared.personal.length ? { personalColumns: prepared.personal } : {}),
-    }, { labelSource, history: prepared.history?.state ?? null, ...(prepared.history?.current ? { expectCurrent: prepared.history.current } : {}) });
+    }, { labelSource, history: prepared.history?.state ?? null, personal: personalNames(def, prepared.combined, prepared.history?.state), ...(prepared.history?.current ? { expectCurrent: prepared.history.current } : {}) });
     if (!out.ok) {
         const first = out.issues?.[0];
         const detail = first ? ` First: row ${first.row ?? '?'}, field "${first.field ?? '?'}": ${first.message}.` : '';

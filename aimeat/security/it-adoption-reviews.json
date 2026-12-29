@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent-messages/outbound-secrets.ts"
       ],
-      "digest": "sha256:c8b67d9f0931dd90128d09cf"
+      "digest": "sha256:1c9060968d9ac5e5fdc3d2d6"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-29",
@@ -270,7 +270,7 @@
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:f29fa0bc03a0216b08848253"
+      "digest": "sha256:4be3ed320fb1e04538a2b442"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-29",
@@ -530,7 +530,7 @@
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "a8736f386c69ddb9",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
-      "aimeat/src/services/dataproduct/internal/history.ts": "af983404fe55dd18",
+      "aimeat/src/services/dataproduct/internal/history.ts": "e32e861ce4d3cc18",
       "aimeat/src/services/datapackage/retention.ts": "31199de662d05009",
       "aimeat/src/services/agent-messages/outbound-secrets.ts": "78ce5591828971c7"
     },
@@ -635,7 +635,7 @@
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "1000649a8e45a21a",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "cf83f1de0fc56723",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "ca96c7ba6d5d6afa",
       "aimeat/src/services/compliance/ai-act-status.ts": "56520e74b6719a12",
       "aimeat/src/services/config/admin-view.ts": "b01d5bf56db9262b"
     },

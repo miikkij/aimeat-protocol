@@ -20,6 +20,8 @@
  * @structure readExtensionSource · tableOfFile · tableRefusal · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-29 — A datapackage source of the owner's own says which of its columns the product that built it
+ *     knew as personal, for the history's question (security review portion 90, A-5).
  *   2026-12-28 — An extension source reads whom it acts for before it takes a run slot, so a failed read
  *     no longer keeps the slot until the node restarts (security review portion 87).
  *   2026-12-26 — A table file is read in its account's turn (security review, portion 80).
@@ -46,7 +48,7 @@
  *     and another package's Table Schema its descriptions (WP9c, the wizard's step 2).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9.1).
  */
-import type { FieldType } from '../../datapackage-record/contract.js';
+import { bare, type FieldType } from '../../datapackage-record/contract.js';
 import type { ContentLabelTarget } from '../../../storage/interface.js';
 import { runExtensionActionAsSystem } from '../../extension/system-run.js';
 import { waitExtensionRunSlot } from '../../extension-record/run-slots.js';
@@ -268,10 +270,14 @@ export async function readDatapackageSource(call: SourceCall): Promise<ResolvedS
     const ownerGhii = owner.includes('@') ? owner : `${owner}@${deps.config.nodeId}`;
     const pkg = await trustedPackageOf(deps.storage, deps.config.nodeId, ownerGhii, spec.name!);
     const license = d.licenses?.[0]?.name ?? d.aimeat.license;
+    // The columns the version's own product knew as personal, when the package is this owner's: under the names they have here.
+    const marked = new Set(ownerGhii === caller.ownerGhii ? pkg?.trusted.personalColumns?.[bare(d.aimeat.contentHash)] ?? [] : []);
+    const pathOf = (column: string) => (spec.columns && !Array.isArray(spec.columns) ? spec.columns[column] ?? column : column);
+    const knownPersonal = new Set(marked.size ? table.columns.filter(c => marked.has(pathOf(c))) : []);
     // The labels the version read keeps travel with the copy (datapackage-record/source-labels.ts).
     const labelSources = await packageCopyTargets(deps.storage, ownerGhii, spec.name!, d.aimeat.contentHash, resource!);
     return {
-        ...table, presence: presenceOf(all.rows, spec.columns), declared: declaredColumns(all.schema.fields.map(f => f.name), spec.columns),
+        ...table, ...(knownPersonal.size ? { knownPersonal } : {}), presence: presenceOf(all.rows, spec.columns), declared: declaredColumns(all.schema.fields.map(f => f.name), spec.columns),
         descriptions, audience: audienceOfStored(pkg ? pkg.trusted.visibility ?? 'public' : 'private'), fetchedAt: now(), labelSources,
         lineage: `${d.aimeat.packageId}@${d.aimeat.contentHash}`,
         provenance: { kind: 'datapackage', address: opened.descriptorUrl, ...(d.title ? { title: d.title } : {}), ...(license ? { license } : {}) },

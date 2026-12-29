@@ -26,16 +26,24 @@
  *   THE STOP LINK carries a random token of its own per address. Opening it shows a page with a
  *   button; only the button (or a mail program's own unsubscribe button) stops the mails, because
  *   mail scanners open every link. The operators get a bell notification when a reader stops.
+ *
+ *   SENDING IS READING. A mail gives an address what the report says, so adding an address and sending
+ *   a test ask an agent for the permission to read the report beside the one to write
+ *   (REPORT_MAIL_WORDS, which the routes and the MCP tool ask). Taking an address off gives nothing
+ *   away and asks write alone; the answer then holds the list only for a caller that may read it.
  * @structure
- *   - ReportMailRecipient · REPORT_MAIL_KEY · MAX_RECIPIENTS
+ *   - ReportMailRecipient · REPORT_MAIL_KEY · MAX_RECIPIENTS · REPORT_MAIL_WORDS
  *   - periodStart(every, now) · nextPeriod(every, from) · isDue(recipient, now)
  *   - reportMailView(ctx) — the list, without the tokens
  *   - setReportMailRecipient(ctx, by, input) · removeReportMailRecipient(ctx, by, who)
+ *   - takeOffReportMail(ctx, by, who, readsList) — the removal as a caller is answered
  *   - testReportMail(ctx, by, who) — send one now
  *   - recipientOfStopToken(ctx, token) · stopReportMail(ctx, id) — the reader's own decision
  *   - runReportMail(ctx, now) — the core job `compliance-report-mail`
  * @usage registered as the core handler `compliance-report-mail` in services/core-jobs/core-jobs.ts
  * @version-history
+ *   v1.1.0 — 2026-12-29 — REPORT_MAIL_WORDS: adding an address and sending a test ask compliance:read
+ *     too, and a removal answers the list only to a caller that may read it (security review portion 90, C-1).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { randomBytes } from 'node:crypto';
@@ -43,6 +51,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { LOCALES, toLocale, type Locale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
+import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { emitChange } from '../event-bus.js';
 import { sendMail, type MailOutcome } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
@@ -56,6 +65,13 @@ import { composeReportMail, composeReportWorkbook, type ReportMailEvery } from '
 
 export const REPORT_MAIL_KEY = 'compliance.report_mail';
 export const MAX_RECIPIENTS = 20;
+/** The permissions each act on the list asks of something acting for the operator: all of them, in this order. */
+export const REPORT_MAIL_WORDS = {
+  list: [COMPLIANCE_READ_SCOPE],
+  set: [COMPLIANCE_WRITE_SCOPE, COMPLIANCE_READ_SCOPE],
+  test: [COMPLIANCE_WRITE_SCOPE, COMPLIANCE_READ_SCOPE],
+  remove: [COMPLIANCE_WRITE_SCOPE],
+} as const;
 /** The page opens with thirty days, so the mail reports on the same window. */
 const WINDOW_DAYS = 30;
 /** One test mail to an address in this time, whoever asks. */
@@ -234,6 +250,12 @@ export async function removeReportMailRecipient(ctx: Ctx, by: Actor, who: string
   if (!gone) return notFound();
   told(by, 'remove', {});
   return { ok: true, data: await reportMailView(ctx) };
+}
+
+/** The same removal, answered with the list only when the caller may read it (`readsList`). */
+export async function takeOffReportMail(ctx: Ctx, by: Actor, who: string, readsList: boolean): Promise<ReportMailResult<ReportMailView | { removed: true }>> {
+  const r = await removeReportMailRecipient(ctx, by, who);
+  return r.ok && !readsList ? { ok: true, data: { removed: true } } : r;
 }
 
 // ── Sending ───────────────────────────────────────────────────────────────────────────────────
