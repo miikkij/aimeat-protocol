@@ -345,6 +345,11 @@ const AI_PROVENANCE_REQUIRED = [
  * nothing to anyone. `app_draft_save` is the one deliberate content exception; the reason is on it.
  */
 const AI_PROVENANCE_REVIEWED_WITHOUT = [
+  // DECIDED, 2026-12-29 (pitfall registry round, G7). The free text is a form's own labels (title,
+  // success_message, the field labels): settings of an address that takes answers, not published
+  // content. The form is stored under the identity that defines it, so an agent's GAII says an AI set
+  // it up; what a visitor sends is the visitor's own text and carries no declaration of the definer.
+  'aimeat_intake_form_define',
   // DECIDED, 2026-12-08 (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn). The free
   // text is `value`, one key of an app's own space: the app's content, written by its owner or a
   // collaborator. The write runs provenanceForWrite with the writer (services/app-space/memory.ts

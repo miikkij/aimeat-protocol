@@ -20,6 +20,7 @@
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.0.2 — 2026-12-29 — The CONFLICT of a taken form id says who defines that form again.
  *   v1.0.1 — 2026-12-29 — A form id is checked as a slug and a length; the same ids pass (check:single-entry).
  *   v1.0.0 — 2026-12-29 — Initial: moved out of routes/organisms/intake.ts for the MCP tool.
  */
@@ -221,7 +222,10 @@ export async function defineIntakeForm(
 
   const now = new Date().toISOString();
   const existing = await readIntakeForm(deps, org, ws, formId);
-  if (existing && existing.ownerGhii !== ownerGhii) return refuse(409, 'CONFLICT', 'A form with this id already exists');
+  if (existing && existing.ownerGhii !== ownerGhii) {
+    return refuse(409, 'CONFLICT', 'A form with this id already exists. Another identity defined it (a person in the page, or another agent), '
+      + 'and only that identity defines it again: change it where it was defined, or use another form_id.');
+  }
   const cfg: IntakeFormConfig = {
     formId, orgId: org, ws, namespace, ownerGhii, allowedFields,
     requiredFields: strList(b.required_fields),

@@ -211,6 +211,8 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** MCP fields that name something that is not a hosted app, with what they name. */
 const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
+  'aimeat_appdev_pitfall_report.way_out.ref': 'What takes the entry off the list: a wish id, a finding id, a skill section or a sentence.',
+  'aimeat_intake_form_define.defaults': 'Fixed values the node writes into every submission of the form.',
   'aimeat_app_transfer.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_organism.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_msc_roles.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
@@ -452,6 +454,8 @@ const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** REST inputs that name something that is not a hosted app, with what they name. */
 const REST_NOT_A_HOSTED_APP: Record<string, string> = {
+  'POST /v1/appdev/pitfalls/learned way_out.ref': 'What takes the entry off the list: a wish id, a finding id, a skill section or a sentence.',
+  'PATCH /v1/appdev/pitfalls/learned/{category}/{slug} way_out.ref': 'The same, on an entry that exists.',
   'PUT /v1/dataproducts/{name} aggregate.by[].part': 'The part of a time a summary groups by: day, week, month or year.',
   'POST /v1/dataproducts/{name}/preview aggregate.by[].part': 'The part of a time a summary groups by.',
   'POST /v1/dataproducts/{name}/describe aggregate.by[].part': 'The part of a time a summary groups by.',
