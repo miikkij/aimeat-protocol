@@ -13,6 +13,7 @@
  * @usage const s3 = await startFakeS3({ port, buckets: ['files'], accessKeyId, secretAccessKey });
  *   s3.objects('files');  s3.backdate('files', key, days);  await s3.close();
  * @version-history
+ *   v1.4.0 — 2026-12-30 — `onRequest`: a test acts while the store works on a request.
  *   v1.3.0 — 2026-12-26 — Multipart uploads, their list and their abort, each signature checked like the rest.
  *   v1.2.0 — 2026-12-13 — A presigned address that signs if-none-match needs the header, and a PUT with
  *     If-None-Match: * on an existing object answers 412, as S3's conditional write does.
@@ -61,7 +62,11 @@ async function readBody(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(parts);
 }
 
-export async function startFakeS3(opts: { port: number; buckets: string[]; accessKeyId: string; secretAccessKey: string; region?: string }): Promise<FakeS3> {
+export async function startFakeS3(opts: {
+  port: number; buckets: string[]; accessKeyId: string; secretAccessKey: string; region?: string;
+  /** Awaited after a request's body arrived and before the store does what it asks. */
+  onRequest?: (method: string) => Promise<void>;
+}): Promise<FakeS3> {
   const region = opts.region ?? 'us-east-1';
   const buckets = new Map<string, Map<string, StoredObject>>(opts.buckets.map(b => [b, new Map()]));
   const uploads = new Map<string, { bucket: string; key: string; type: string; started: Date; parts: Map<number, Buffer> }>();
@@ -154,6 +159,7 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
     const path = qAt >= 0 ? raw.slice(0, qAt) : raw;
     const query = qAt >= 0 ? raw.slice(qAt + 1) : '';
     const body = await readBody(req);
+    await opts.onRequest?.(req.method ?? 'GET');
     const presigned = new URLSearchParams(query).get('X-Amz-Signature');
     if (presigned) {
       if (!presignedValid(req, path, query)) {

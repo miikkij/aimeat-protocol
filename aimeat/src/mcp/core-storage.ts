@@ -16,6 +16,7 @@
  *   import { registerCoreStorageTools } from './core-storage.js';
  *   registerCoreStorageTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-30 — aimeat_storage_upload stores inline bytes only while the accounts they are for stand.
  *   2026-12-30 — An upload under the owner's name says so to the write and the mint, so a replaced file keeps
  *     its level when none is named (services/stored-files/write.ts asOwnerBy).
  *   2026-12-29 — aimeat_storage_upload takes owner_scope: an agent holding storage:write-as-owner stores the
@@ -92,6 +93,7 @@ import { directUploadFields } from '../services/stored-files/direct-upload-answe
 import { delegateReaderFor, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { resolveFileWriteTarget } from '../services/stored-files/owner-target.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
 import { riskForRead, fileRiskItem } from '../services/content/risk-read.js';
 
 /** The refusals of a named store (services/stored-files/write.ts StoreChoiceRefusalCode), answered as `CODE: message`. */
@@ -135,6 +137,8 @@ export function registerCoreStorageTools(
             const target = resolveFileWriteTarget(who, owner_scope === true, config.baseUrl);
             if ('deny' in target) return toolError(target.deny.code, target.deny.message);
             const holder = target.gaii;
+            // An inline file is stored only while the accounts it is for stand; one erased answers ACCOUNT_GONE.
+            const accounts = data_base64 ? await fileAccountsNow(storage, holder, agentGaii) : undefined;
             // The store the writer named for the bytes, checked by the shared write with the session's rights.
             const store = storeName ? { id: storeName, operator: caller ? await caller().operator() : false } : undefined;
             // The same binding POST /v1/storage takes; the shared write refuses a workspace file
@@ -199,6 +203,7 @@ export function registerCoreStorageTools(
             const written = await writeStorageFile(deps, holder, {
                 key, data: fileData, mimeType: mime_type, visibility, groupId: group_id, workspaceRef, provenance,
                 ...(target.asOwner ? { asOwnerBy: agentGaii } : {}),
+                accounts,
                 // The mark POST /v1/storage keeps on an inline upload (unit 3b).
                 federate: federate === true,
                 ...(publishGate ? { publishGate } : {}),

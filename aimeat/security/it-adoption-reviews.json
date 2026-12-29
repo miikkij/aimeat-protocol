@@ -115,7 +115,9 @@
         "aimeat/src/services/federation/network/agreement-hub.ts",
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts",
-        "aimeat/src/services/federation/network/relay-hub.ts"
+        "aimeat/src/services/federation/network/relay-hub.ts",
+        "aimeat/src/services/stored-files/owner-target.ts",
+        "aimeat/src/services/upload/principal.ts"
       ],
       "digest": "sha256:c91b08938f81f959701206e0"
     },
@@ -508,7 +510,9 @@
       "aimeat/src/services/federation/network/agreement-hub.ts": "a2fcfbfcde7fccda",
       "aimeat/src/services/federation/network/agreement-member.ts": "ee5db865c7c34c66",
       "aimeat/src/services/federation/network/agreement-handover.ts": "70df0dc3e707e5b6",
-      "aimeat/src/services/federation/network/relay-hub.ts": "f0176c98ff9aa8d7"
+      "aimeat/src/services/federation/network/relay-hub.ts": "f0176c98ff9aa8d7",
+      "aimeat/src/services/stored-files/owner-target.ts": "6a152ebf6f5a5cc5",
+      "aimeat/src/services/upload/principal.ts": "30d056849b65ad07"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",

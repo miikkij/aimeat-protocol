@@ -39834,6 +39834,7 @@ paths:
             SCOPE_DENIED, a declaration without `provenance:write`.
         '404':
           description: NOT_FOUND — `ai_provenance_id` names no provenance record of the caller's own.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: File exceeds the per-file limit or the account storage quota.
     get:
@@ -40120,11 +40121,11 @@ paths:
         '400':
           description: '`NOT_DIRECT` (the token is for an upload through the node), `EMPTY_BODY` (the object is empty; it is removed), or a refusal of the write.'
         '401':
-          description: '`TOKEN_INVALID`.'
+          description: '`TOKEN_INVALID`, also when the principal the URL was made for may no longer store the file, as at PUT /v1/upload/{token}; the object is removed.'
         '409':
           description: '`OBJECT_NOT_UPLOADED` (PUT the file first; the token is not spent) or `TOKEN_USED`.'
         '410':
-          description: '`TOKEN_EXPIRED`.'
+          description: '`TOKEN_EXPIRED`, or `ACCOUNT_GONE` when the account the file was for was erased while it was recorded; the object is removed.'
         '413':
           description: '`FILE_TOO_LARGE` or `QUOTA_EXCEEDED`; the object is removed.'
   /v1/upload/{token}:
@@ -40215,7 +40216,8 @@ paths:
             stands: the agent or ecosystem app was deleted, or registered again under its released
             name, after the URL was made, or its account is closed. Also when the agent no longer has the
             permission the upload needs, `storage:write-as-owner` included for a file under its owner's
-            name (`owner_scope`). Nothing is stored; ask for a new URL as a principal that exists. An
+            name (`owner_scope`). All of it is asked before the body is read and again when the body has
+            arrived. Nothing is stored; ask for a new URL as a principal that exists. An
             agent that still exists but lost `publish:public` after the URL was made gets the 202 answer below rather than a public file.
         '403':
           description: |
@@ -40231,8 +40233,8 @@ paths:
             (`VERSION_EXISTS`).
         '410':
           description: >-
-            Token expired (60 min TTL), or ACCOUNT_GONE when the account an app, an extension or a cortex was for
-            was erased while the file was stored; nothing is stored.
+            Token expired (60 min TTL), or ACCOUNT_GONE when the account a file, an app, an extension or a cortex
+            was for was erased while it was stored; nothing is stored.
         '422':
           description: >-
             `ODPS_FIELD_TOO_LONG` (extension uploads): an action flagged for EXCHANGE has changed text that
@@ -43177,9 +43179,11 @@ paths:
             namespace check is on the write, not on the representation.
             SCOPE_DENIED: an agent or app declared ai_provenance without `provenance:write`, or an
             agent asked `owner_scope` without `storage:write-as-owner`. FORBIDDEN: `owner_scope` from
-            an ecosystem app, a visitor from another node or the anonymous principal.
+            an ecosystem app, a visitor from another node or the anonymous principal. With a raw body the
+            sign-in (401) and these permissions are asked before the body is read and again when it has arrived.
         '404':
           description: NOT_FOUND — `ai_provenance_id` names no provenance record of the caller's own.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: 'QUOTA_EXCEEDED: the file would grow what is stored past the storage quota (the message says how full it is and what to do; a smaller replacement passes, also over the quota), or the file exceeds the per-file size limit'
 
@@ -52248,6 +52252,7 @@ paths:
             CHECKSUM_MISMATCH — `checksum_sha256` differs from the assembled bytes. No chunks → INVALID_INPUT.
         '403':
           description: The upload belongs to another principal.
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: The shared write refused the file (a ceiling or the quota). The upload is ended and its chunks freed.
 
@@ -55460,6 +55465,7 @@ paths:
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
         '404': { description: APP_NOT_FOUND }
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413': { description: QUOTA_EXCEEDED }
         '422': { description: 'INVALID_INPUT: a text file holding a key' }
     delete:

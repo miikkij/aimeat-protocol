@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Is the principal a presigned upload URL was minted for still there, and is the
- *   credential that asked for it still a credential? Asked at PUT /v1/upload/:token and at the direct
- *   upload's POST /v1/upload/:token/complete before anything is written.
+ *   credential that asked for it still a credential? Asked at PUT /v1/upload/:token before the body is read
+ *   and again when it has arrived, and at the direct upload's POST /v1/upload/:token/complete before and
+ *   after the store is asked about the object; always before anything is written.
  *
  *   An upload token is a credential the PUT verifies itself, so it never passes the per-request
  *   revocation check every bearer passes (auth/credential-revoked.ts credentialRevoked). Without this
@@ -45,6 +46,7 @@
  *   const refused = await uploadPrincipalRefusal(storage, verified);
  *   if (refused) return res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
  * @version-history
+ *   v1.6.0 — 2026-12-30 — Asked a second time when the bytes have arrived, so each ask reads the records anew.
  *   v1.5.0 — 2026-12-30 — An upload under the owner's name (`as_owner` in the token) asks storage:write-as-owner
  *     too, so a URL minted before the owner took that word away stores nothing.
  *   v1.4.0 — 2026-12-29 — Asks whether the account is read only now (consumer accounts phase 7).
@@ -69,6 +71,7 @@ import { OPERATOR_ADMIN_SCOPE, STORAGE_WRITE_AS_OWNER_SCOPE } from '../../utils/
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 import { noteAppGrant } from '../../utils/request-context.js';
 import { readOnlyRefusal } from '../account/read-only.js';
+import { forgetRequestMemo } from '../request/memo.js';
 import { principalWritesSpace } from '../app-space/access.js';
 
 /** The answer a refused upload carries: what happened and what to do, in plain words. */
@@ -141,6 +144,9 @@ export async function uploadPrincipalRefusal(
     storage: Storage,
     verified: Pick<VerifiedUploadToken, 'sub' | 'actor' | 'iat' | 'iatMs' | 'actorIsAgent' | 'utype' | 'credential' | 'meta'>,
 ): Promise<string | null> {
+    // Asked before the body and once more after it, in one request, whose reads of the agent and the owner
+    // are otherwise answered once (services/request/memo.ts): the second time must read them as they are now.
+    forgetRequestMemo();
     const issued = tokenIssuedAt(verified);
     const actor = verified.actor || verified.sub;
     const space = verified.utype === 'storage' ? parseAppSpaceOwner(verified.sub) : null;

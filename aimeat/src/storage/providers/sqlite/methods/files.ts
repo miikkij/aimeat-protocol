@@ -8,6 +8,8 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
+ *     one statement. Both row writes take the condition on the file's accounts.
  *   2026-12-26 — storageFileMaxBytes: the largest value the driver takes.
  *   2026-12-25 — updateFileVisibility takes `expect` (coherence review portion 59, C6).
  *   2026-12-22 — fileTotalsOver: the principals over a number of bytes (services/quota/over-quota.ts).
@@ -32,6 +34,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { ChunkedUploadRecord, StorageFileBytesMove, StorageFileRecord } from '../../../interface.js';
+import type { WriteWhileStanding } from '../../../account-hold.js';
 import type { SqliteStorage } from '../index.js';
 import { sumStorageBytesForOwners as sumStorageBytesForOwnersRepo } from '../repos/storage-file.js';
 import { utf8VerdictFor } from '../../../../utils/app-content-type.js';
@@ -71,6 +74,9 @@ const FONT_FILE_WHERE =
   "lower(mimeType) LIKE 'font/%' OR lower(mimeType) LIKE 'application/font%' OR lower(mimeType) LIKE 'application/x-font%'"
   + " OR lower(key) LIKE '%.woff2' OR lower(key) LIKE '%.woff' OR lower(key) LIKE '%.ttf' OR lower(key) LIKE '%.otf'";
 
+/** Run a row write, inside the condition on its accounts when there is one. */
+const held = async <T>(write: () => T, whileStanding: WriteWhileStanding | undefined): Promise<T> => (whileStanding ? whileStanding(async () => write()) : write());
+
 export const fileMethods = {
   /** 2^29 - 24 bytes: the length limit better-sqlite3 sets on every connection (src/objects/database.cpp,
    *  MAX_STRING_SIZE), which SQLite applies to a value and to the whole row. */
@@ -103,7 +109,7 @@ export const fileMethods = {
   async sweepExpiredChunkedUploads(this: SqliteStorage): Promise<number> {
     return this.chunkedUploads.sweep();
   },
-  async createStorageFile(this: SqliteStorage, file: StorageFileRecord): Promise<StorageFileRecord> {
+  async createStorageFile(this: SqliteStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord> {
     // Settled here, in the provider, because it is the one door every write goes through: sixteen
     // call sites create files and not one of them should have to know this rule exists.
     // A row whose bytes are an object elsewhere keeps the verdict the file-store wrapper settled from
@@ -111,7 +117,7 @@ export const fileMethods = {
     const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
     // Never the caller's: a write is a new version of the row, whatever the record it came from.
     const rowVersion = randomUUID();
-    this.db.prepare(
+    await held(() => this.db.prepare(
       // The `accessCode` column stays in the table and is written by nobody. It was on
       // StorageFileRecord, stored here and absent from Postgres entirely, and no route on either
       // backend ever set it — an access code on a stored file is a concept that exists for APPS,
@@ -129,8 +135,28 @@ export const fileMethods = {
       file.aiProvenanceId ?? null,
       file.blobRef ?? null,
       rowVersion,
-    );
+    ), whileStanding);
     return { ...file, rowVersion, utf8Verified: utf8Verified ?? undefined };
+  },
+
+  async replaceStorageFile(this: SqliteStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord | null> {
+    // One statement that does not name visibility, groupId or workspaceRef: whatever they are when it
+    // runs, they stay, and it answers them. The rest is written as createStorageFile writes it.
+    const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
+    const rowVersion = randomUUID();
+    const row = await held(() => this.db.prepare(
+      `UPDATE storage_files SET mimeType = ?, size = ?, data = ?, tags = ?, createdAt = ?, federate = ?, utf8Verified = ?, aiProvenanceId = ?, blobRef = ?, rowVersion = ?
+       WHERE ownerGaii = ? AND key = ? RETURNING visibility, groupId, workspaceRef`,
+    ).get(
+      file.mimeType, file.size, file.data, JSON.stringify(file.tags || []), file.createdAt, file.federate ? 1 : 0,
+      utf8Verified === null ? null : (utf8Verified ? 1 : 0), file.aiProvenanceId ?? null, file.blobRef ?? null, rowVersion,
+      file.ownerGaii, file.key,
+    ) as { visibility: string; groupId: string | null; workspaceRef: string | null } | undefined, whileStanding);
+    if (!row) return null;
+    return {
+      ...file, visibility: row.visibility as StorageFileRecord['visibility'], groupId: row.groupId ?? undefined, workspaceRef: row.workspaceRef ?? undefined,
+      rowVersion, utf8Verified: utf8Verified ?? undefined,
+    };
   },
 
   async getStorageFile(this: SqliteStorage, ownerGaii: string, key: string): Promise<StorageFileRecord | null> {

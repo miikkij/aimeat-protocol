@@ -37,6 +37,9 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-30 — A file that keeps its level is written without one, so a level its owner changed while the
+ *     bytes were on their way stays; a file deleted meanwhile is stored as a new one. `accounts`: the row is
+ *     written only while the accounts the file is for stand.
  *   2026-12-30 — `asOwnerBy` on the write and `asOwner` on the mint: an agent's file under its owner's name that
  *     names no visibility keeps the visibility, group and workspace links of the file it replaces, and the owner
  *     is told when the agent may not read that file. The level checks moved to level-check.ts (line limit).
@@ -171,6 +174,7 @@ import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { newLevelRefusal, type KeyRefusal } from './level-check.js';
+import type { AccountsNow } from '../account/late-write.js';
 import {
     provenanceForStoredBytes, storageProvenanceMintRefusal,
     type StorageProvenanceInput, type ProvenanceRefusalCode,
@@ -326,6 +330,12 @@ export interface StorageFileInput {
      * default is for a new file. The owner is told when the agent may not read the file it replaced.
      */
     asOwnerBy?: string;
+    /**
+     * The accounts the file is for (./accounts.ts), read by the upload route or tool before the bytes arrived.
+     * The row is written only while they stand, after its bytes are where they go: with one erased in between,
+     * writeStorageFile throws AccountGoneError (410) and nothing is stored, in an object store neither.
+     */
+    accounts?: AccountsNow;
 }
 
 /** A refusal when the named store cannot take a file of `ownerGaii`; null when it can, or none was named. */
@@ -429,7 +439,7 @@ export async function writeStorageFile(
     // No visibility named: the node's starting level (plan V5.2), before the publish gate below. A
     // closed node then stores public at 'members' (plan V1.6), at the doors that ask the gate.
     const named = kept ? kept.visibility : levelOf(config, input.visibility, input.publishGate);
-    const closed = input.publishGate
+    const closed = input.publishGate && !kept
         ? await closedFileLevel({ storage, config }, ownerGaii, input.key, named)
         : { visibility: named, warning: null };
     const visibility = closed.visibility;
@@ -445,8 +455,12 @@ export async function writeStorageFile(
     // The publish gate (plan doc-mvcn6c7e4e5q, V4). A write that makes the file public, by a caller
     // the node asks the owner about, stores the file at the level it had (a new one: private) and
     // files a request after the bytes land. Keeping a public file public asks nothing.
-    const raise = await fileRaiseAsk({ storage, config }, ownerGaii, input.key, visibility, input.publishGate);
+    // A kept level is no raise, also when the owner closed a public file since it was read above.
+    const raise = kept ? { kind: 'none' as const } : await fileRaiseAsk({ storage, config }, ownerGaii, input.key, visibility, input.publishGate);
     if (raise.kind === 'refused') return { ok: false, status: raise.status, code: raise.code, message: raise.message };
+    // A file that keeps its level is written without one (Storage.replaceStorageFile): its owner may change
+    // who reads it while the bytes are on their way. `level` is then only what was read, for the checks below.
+    const keepLevel = !!kept || (raise.kind === 'ask' && !!raise.existing);
     const level = raise.kind === 'ask'
         ? keptFileLevel(raise.existing)
         // The stored links stay whatever the level: a file's classification follows its workspace link.
@@ -503,6 +517,8 @@ export async function writeStorageFile(
     if (level.visibility === 'public' && raise.kind === 'none') {
         const asker = await publicFileUpdateAsker({ storage, config }, ownerGaii, input, size);
         if (asker) {
+            // Held bytes are stored for the account too, so an account that is gone is refused first.
+            await input.accounts?.write(async () => undefined);
             await storeHeldProvenance(storage, held);
             const out = await holdFileUpdate({ storage, config }, asker.requester, asker.existing, {
                 ...(input.data ? { data: input.data } : {}), ...(input.object ? { object: input.object } : {}),
@@ -533,9 +549,18 @@ export async function writeStorageFile(
         ...(decided.id ? { aiProvenanceId: decided.id } : {}),
         ...(input.store?.id ? { storeChoice: input.store.id } : {}),
     };
+    const { accounts } = input;
+    const whileStanding = accounts ? <T>(write: () => Promise<T>): Promise<T> => accounts.write(write) : undefined;
+    // The one row write, for whichever of the three callers below makes it. Null: the file whose level was
+    // to be kept is gone.
+    const store = (): Promise<StorageFileRecord | null> => (input.object
+        ? adoptStorageObject(storage, record, input.object.blobRef, { maxDatabaseBytes: config.storageMaxFileSizeMb * 1024 * 1024, keepLevel, whileStanding })
+        : keepLevel ? storage.replaceStorageFile(record, whileStanding)
+        // The condition is passed only when there is one, so a storage without it is called as before.
+        : whileStanding ? storage.createStorageFile(record, whileStanding) : storage.createStorageFile(record));
     // In an app space the quota is asked again and the row written as one step (app-space-record/file-write.ts),
     // when no bytes go to an object store.
-    const counted = inAppSpace && !input.object ? await createSpaceFile(deps, record) : null;
+    const counted = inAppSpace && !input.object ? await createSpaceFile(deps, record, store) : null;
     if (counted && !counted.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: counted.reason };
     // A person's file takes its room once more, near the quota under a lock (services/quota/room.ts): with
     // the write when the database keeps the bytes, before it when they go over the network. The room counts
@@ -543,12 +568,16 @@ export async function writeStorageFile(
     const room = fileRoom(deps, ownerGaii, inAppSpace ? 0 : quota.addedBytes ?? 0,
         others => checkStorageQuota(config, storage, ownerGaii, size, input.store?.id, input.mimeType, others, input.key),
         { bytes: quota.currentBytes, at: measuredAt });
-    const landed = counted ? { ok: true as const, value: counted.file } : await writeInRoom(deps, room, () => input.object
-        ? adoptStorageObject(storage, record, input.object.blobRef, { maxDatabaseBytes: config.storageMaxFileSizeMb * 1024 * 1024 })
-        : storage.createStorageFile(record), async () => !input.object && await staysInDatabase(storage, record));
+    const landed = counted ? { ok: true as const, value: counted.file } : await writeInRoom(deps, room, store, async () => !input.object && await staysInDatabase(storage, record));
     if (!landed.ok) return { ok: false, status: 413, code: 'QUOTA_EXCEEDED', limit: 'account', message: landed.reason };
+    // The file whose level was to be kept was deleted after it was read, so these bytes are a new file and
+    // go through this write again as one: the node's default level (or the level asked for, where making it
+    // public waits for the owner), with the checks every new file meets. Never the level that was read: the
+    // owner deleted a file open to others, and that opening went with it. Nothing was stored by this try
+    // (an object made for it is removed; a direct upload's own object is kept for the next one).
+    if (!landed.value) return writeStorageFile(deps, ownerGaii, input);
     const file = landed.value;
-    await storeHeldProvenance(storage, held);
+    if (held.length) await (accounts ? accounts.write(() => storeHeldProvenance(storage, held)) : storeHeldProvenance(storage, held));
     await tellOwnerOfUnreadDelete(deps, reader, unread, { replaced: true });
 
     deps.emitResourceUpdated?.(ownerGaii, `aimeat://storage/${encodeURIComponent(input.key)}`);
@@ -564,8 +593,8 @@ export async function writeStorageFile(
     // A file of an app space is told only to the streams that read its path (app-space-record/part-live.ts):
     // an `app:` owner has no `@`, so the two changes below would have gone to every stream.
     if (!(inAppSpace && await announceStoredSpaceFile(storage, ownerGaii, input.key))) {
-        emitRecordChangePriorUnknown('files', ownerGaii, level.visibility);
-        emitRecordChangePriorUnknown('memory', ownerGaii, level.visibility);
+        emitRecordChangePriorUnknown('files', ownerGaii, file.visibility);
+        emitRecordChangePriorUnknown('memory', ownerGaii, file.visibility);
     }
     // An app space is no person's namespace: the content intake, the data counts and the welcome page
     // record are made for a person's own files and are left out for it.
@@ -578,8 +607,9 @@ export async function writeStorageFile(
         await notePageKeyChange(deps, ownerGaii, input.key, writer, input.data?.length ? { written: input.data } : { writtenUnseen: true });
     }
 
-    // The request the publish gate asked for, now that the file it names exists.
-    const filed = raise.kind === 'ask' ? await fileFilePublishRequest({ storage, config }, raise.requester, file) : null;
+    // The request the publish gate asked for, now that the file it names exists; none for a file its owner
+    // made public in between.
+    const filed = raise.kind === 'ask' && file.visibility !== 'public' ? await fileFilePublishRequest({ storage, config }, raise.requester, file) : null;
     return { ok: true, file, ...publishOutcome(filed, closed.warning) };
 }
 

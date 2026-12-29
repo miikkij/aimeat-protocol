@@ -5,6 +5,7 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 -- POST /v1/memory/files stores a file only while its account stands (410 ACCOUNT_GONE).
  *   2026-12-26 -- POST /v1/memory/files refuses a sharing group the writer neither owns nor is in.
  *   v1.18.0 -- 2026-12-15 -- GET /v1/memory/files lists each file's `federate` mark, as GET /v1/storage does.
  *   v1.17.1 -- 2026-12-14 -- PATCH /v1/memory/files/:key asks storedFileShownTo with `whole: false`: a tag
@@ -108,6 +109,7 @@ import { sniffedContentType } from '../../utils/app-content-type.js';
 import {
   removeStorageFile, appOwnedKeyRefusal, writeStorageFile, mintStorageUploadUrl, changeStorageFileVisibility,
 } from '../../services/stored-files/write.js';
+import { fileAccountsNow } from '../../services/stored-files/accounts.js';
 import { groupBindingRefusal } from '../../services/stored-files/level-check.js';
 import { callerOf } from '../../middleware/caller.js';
 import { storageProvenanceFromBody, uploadProvenanceBlock } from '../storage-provenance-input.js';
@@ -218,6 +220,8 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
+    // The file is stored only while the account it is for stands (services/stored-files/accounts.ts).
+    const accounts = await fileAccountsNow(storage, gaii);
     const fileData = decodeStrictBase64(content);
     if (!fileData) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'content must be base64-encoded'));
@@ -231,6 +235,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, gaii, {
       key,
       data: fileData,
+      accounts,
       visibility: (visibility as StorageFileRecord['visibility']) ?? 'private',
       groupId: typeof group_id === 'string' ? group_id : undefined,
       workspaceRef: visibility === 'workspace' ? wsRefStr : undefined,

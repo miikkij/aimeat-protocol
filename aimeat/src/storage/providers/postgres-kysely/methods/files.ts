@@ -7,6 +7,8 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
+ *     one statement. Both row writes take the condition on the file's accounts.
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-26 — A file's size is read, summed and written through ../stored-file-size.ts, so a file of
  *     2 GiB or more is recorded (migration 0204).
@@ -44,6 +46,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import type { ChunkedUploadRecord, StorageFileBytesMove, StorageFileRecord } from '../../../interface.js';
+import type { WriteWhileStanding } from '../../../account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { utf8VerdictFor } from '../../../../utils/app-content-type.js';
 import { STORED_FILE_SIZE, storedFileSize } from '../stored-file-size.js';
@@ -117,30 +120,39 @@ function toRecord(r: FileRow, data: Buffer): StorageFileRecord {
   };
 }
 
+/** What a write says about a file's content: every column of the row but its key, its owner and who may read it. */
+function contentColumns(file: StorageFileRecord) {
+  return {
+    mimeType: file.mimeType, ...storedFileSize(file.size), data: file.data,
+    tags: file.tags || [], federate: file.federate ?? false, createdAt: new Date(file.createdAt),
+    // A row whose bytes are an object elsewhere arrives with an empty `data` and the verdict the
+    // file-store wrapper settled from the real bytes; measuring the empty buffer would say "valid".
+    utf8Verified: file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file),
+    // A re-upload under the same key replaces the record too: new bytes, new statement or none.
+    aiProvenanceId: file.aiProvenanceId ?? null,
+    blobRef: file.blobRef ?? null,
+    // Never the caller's: a write is a new version of the row, whatever the record it came from.
+    rowVersion: randomUUID(),
+  };
+}
+
+/** Run a row write, inside the condition on its accounts when there is one. */
+const held = <T>(write: () => Promise<T>, whileStanding: WriteWhileStanding | undefined): Promise<T> => (whileStanding ? whileStanding(write) : write());
+
 export const fileMethods = {
   /** 1 GiB: PostgreSQL's limit for one value, and the most quota.storage_max_file_size_mb allows. */
   storageFileMaxBytes: 1024 * 1024 * 1024,
 
-  async createStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord): Promise<StorageFileRecord> {
-    // A row whose bytes are an object elsewhere arrives with an empty `data` and the verdict the
-    // file-store wrapper settled from the real bytes; measuring the empty buffer would say "valid".
-    const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
+  async createStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord> {
     const shared = {
-      visibility: file.visibility, mimeType: file.mimeType, ...storedFileSize(file.size), data: file.data,
-      tags: file.tags || [], federate: file.federate ?? false, groupId: file.groupId ?? null,
-      workspaceRef: file.workspaceRef ?? null, createdAt: new Date(file.createdAt), utf8Verified,
-      // A re-upload under the same key replaces the record too: new bytes, new statement or none.
-      aiProvenanceId: file.aiProvenanceId ?? null,
-      blobRef: file.blobRef ?? null,
-      // Never the caller's: a write is a new version of the row, whatever the record it came from.
-      rowVersion: randomUUID(),
+      ...contentColumns(file), visibility: file.visibility, groupId: file.groupId ?? null, workspaceRef: file.workspaceRef ?? null,
     };
     // THE BYTES ARE BOUND ONCE. The update half names the row the insert proposed (`excluded`)
     // instead of repeating the values. Repeating them bound `data` as two parameters of one
     // statement, so the message Postgres received was twice the file, and Postgres drops a
     // connection whose message passes 1 GB: a file over 512 MB could not be stored and took the
     // connection with it (measured 2026-10-10: 500 MB stored, 550 MB did not).
-    await this.db.insertInto('StorageFile').values({ key: file.key, ownerGaii: file.ownerGaii, ...shared })
+    await held(() => this.db.insertInto('StorageFile').values({ key: file.key, ownerGaii: file.ownerGaii, ...shared })
       .onConflict(oc => oc.columns(['ownerGaii', 'key']).doUpdateSet(eb => ({
         visibility: eb.ref('excluded.visibility'), mimeType: eb.ref('excluded.mimeType'), size: eb.ref('excluded.size'),
         sizeBytes: eb.ref('excluded.sizeBytes'), data: eb.ref('excluded.data'), tags: eb.ref('excluded.tags'), federate: eb.ref('excluded.federate'),
@@ -148,8 +160,22 @@ export const fileMethods = {
         createdAt: eb.ref('excluded.createdAt'), utf8Verified: eb.ref('excluded.utf8Verified'),
         aiProvenanceId: eb.ref('excluded.aiProvenanceId'), blobRef: eb.ref('excluded.blobRef'),
         rowVersion: eb.ref('excluded.rowVersion'),
-      }))).execute();
-    return { ...file, rowVersion: shared.rowVersion, utf8Verified: utf8Verified ?? undefined };
+      }))).execute(), whileStanding);
+    return { ...file, rowVersion: shared.rowVersion, utf8Verified: shared.utf8Verified ?? undefined };
+  },
+
+  async replaceStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord | null> {
+    // One statement that does not name visibility, groupId or workspaceRef: whatever they are when it
+    // takes the row, they stay, and it answers them.
+    const content = contentColumns(file);
+    const row = await held(() => this.db.updateTable('StorageFile').set(content)
+      .where('ownerGaii', '=', file.ownerGaii).where('key', '=', file.key)
+      .returning(['visibility', 'groupId', 'workspaceRef']).executeTakeFirst(), whileStanding);
+    if (!row) return null;
+    return {
+      ...file, visibility: row.visibility as StorageFileRecord['visibility'], groupId: row.groupId ?? undefined, workspaceRef: row.workspaceRef ?? undefined,
+      rowVersion: content.rowVersion, utf8Verified: content.utf8Verified ?? undefined,
+    };
   },
 
   async getStorageFile(this: PostgresKyselyStorage, ownerGaii: string, key: string): Promise<StorageFileRecord | null> {

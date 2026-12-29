@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-30 -- POST /v1/storage with a raw body asks the sign-in, the permissions and the target again when
+ *     the body has arrived, and stores the file only while the accounts it is for stand.
  *   2026-12-30 -- POST /v1/storage with owner_scope and no visibility leaves the level to the write: a replaced
  *     file keeps its own (services/stored-files/write.ts asOwnerBy).
  *   2026-12-29 -- POST /v1/storage takes owner_scope (JSON body, or ?owner_scope=true with a raw body): an agent
@@ -224,7 +226,9 @@ import { storageChunkedUploadRouter } from './storage-files-chunked.js';
 import { setAcceptRanges, serveStoredFile, needsBytesForType, storedFileEtag, versionedAddress, type StoredFileReader } from '../utils/http-range.js';
 import { directReadUrl } from './upload-storage.js'; import { directUploadFields } from '../services/stored-files/direct-upload-answer.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
-import { requireAuth, requireExternalPrincipal, requireScope, optionalAuth } from '../auth/middleware.js';
+import { requireAuth, requireExternalPrincipal, requireScope, optionalAuth, askSignInAgain, stillAdmitted } from '../auth/middleware.js';
+import { accountReadOnlyGuard } from '../middleware/account-read-only-guard.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { fileOpenRedirect } from '../middleware/file-open-redirect.js';
@@ -311,6 +315,9 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
     // GET /v1/download/:token — presigned download (F11). → routes/storage-files-download.ts
     router.use(storageDownloadRouter(config, storage, { readerFor, markProvenance }));
 
+    /** What POST /v1/storage asks of its caller before a raw body, asked again after it. */
+    const stillMayStore = [askSignInAgain(), accountReadOnlyGuard(config.nodeId, () => storage), requireExternalPrincipal(), requireScope('storage:write')];
+
     // POST /v1/storage — upload file (agent auth)
     router.post('/v1/storage', requireAuth(), requireExternalPrincipal(), requireScope('storage:write'), async (req, res) => {
         const gaii = resolve(req);
@@ -321,12 +328,17 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // name, for an agent holding storage:write-as-owner (services/stored-files/owner-target.ts).
         // Decided before a byte of a raw body is read. `gaii` stays the writer the provenance names.
         const ownerScope = contentType.includes('application/json') ? req.body?.owner_scope === true : req.query.owner_scope === 'true';
-        const target = resolveFileWriteTarget(callerOf(req, config.nodeId, storage), ownerScope, config.baseUrl);
-        if ('deny' in target) {
-            res.status(target.deny.status).json(error(config.nodeId, target.deny.code, target.deny.message, undefined, target.deny.details));
-            return;
-        }
+        const targetNow = () => {
+            const at = resolveFileWriteTarget(callerOf(req, config.nodeId, storage), ownerScope, config.baseUrl);
+            if (!('deny' in at)) return at;
+            res.status(at.deny.status).json(error(config.nodeId, at.deny.code, at.deny.message, undefined, at.deny.details));
+            return null;
+        };
+        const target = targetNow();
+        if (!target) return;
         const holder = target.gaii;
+        // Read before a raw body: the file is stored only while the accounts it is for stand.
+        const accounts = await fileAccountsNow(storage, holder, gaii);
         const levelFor = (asked: string | undefined): string | undefined => (target.asOwner && asked == null
             ? undefined : uploadVisibilityOf(config, asked, isAppGrantRoles(req.auth!.roles)));
         let key: string;
@@ -442,6 +454,10 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
                 tooLarge();
                 return;
             }
+            // What was asked before the body is asked again now that it is here, with the same answers: the
+            // sign-in, storage:write, a read only account, and the word for the owner's name.
+            if (!(await stillAdmitted(req, res, stillMayStore)) || !targetNow()) return;
+            provenance = { ...provenance, scopes: req.auth!.scopes };
             fileData = Buffer.concat(chunks);
             mimeType = contentType || 'application/octet-stream';
         }
@@ -452,6 +468,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, holder, {
             key,
             data: fileData,
+            accounts,
             mimeType,
             visibility: visibility as StorageFileRecord['visibility'] | undefined,
             ...(target.asOwner ? { asOwnerBy: gaii } : {}),

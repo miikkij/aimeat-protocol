@@ -8,8 +8,11 @@
  * @structure declaredFromMeta() · completeDirectStorageUpload() · handleStorageUpload()
  * @usage
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
- *   await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
+ *   await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.9.0 — 2026-12-30 — A direct upload's complete asks whether the principal may still store after it
+ *     asked the store about the object, and the row is written only while the accounts stand (410
+ *     ACCOUNT_GONE). Every refusal of the principal removes the object.
  *   v1.8.0 — 2026-12-30 — An upload under the owner's name (`as_owner`) hands the write its agent, and a level
  *     the mint did not name stays open, so a replaced file keeps the one it has.
  *   v1.7.0 — 2026-12-22 — A refusal for full storage carries its figures (`details.quota`), as the envelope does.
@@ -54,10 +57,12 @@ import { versionedAddress } from '../utils/http-range.js';
 import { uploadProvenanceBlock } from './storage-provenance-input.js';
 import { choiceIdOf } from '../services/file-store/file-store-resolver.js';
 import { parseBlobRef } from '../storage/blob/blob-types.js';
-import { directDownloadUrl, discardStorageObject, storedObjectFacts } from '../storage/blob/file-store-wrap.js';
+import { directDownloadUrl, directObjectRemover, storedObjectFacts } from '../storage/blob/file-store-wrap.js';
 import { DIRECT_DOWNLOAD_TTL_SECONDS } from '../utils/http-range.js';
 import { verifyUploadToken, UploadTokenError } from '../services/upload/token.js';
 import { uploadPrincipalRefusal } from '../services/upload/principal.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
+import { AccountGoneError, type AccountsNow } from '../services/account/late-write.js';
 
 /** The signed address a download door redirects a large stored file to (serveStoredFile), named with
  *  the last part of its key. */
@@ -86,15 +91,25 @@ export async function completeDirectStorageUpload(res: Response, config: AimeatC
         res.status(400).json({ success: false, error: 'NOT_DIRECT', message: 'This upload URL is not a direct one. PUT the file to it instead.' });
         return;
     }
-    const principalRefused = await uploadPrincipalRefusal(storage, peek);
-    if (principalRefused) { res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: principalRefused }); return; }
+    // Read before the checks: the row is written only while these accounts stand.
+    const accounts = await fileAccountsNow(storage, peek.sub, peek.actor);
+    const discard = await directObjectRemover(storage, blobRef);
+    /** Whether the principal is refused now, as the PUT asks it; the answer is sent and the object removed. */
+    const principalRefused = async (): Promise<boolean> => {
+        const refused = await uploadPrincipalRefusal(storage, peek);
+        if (!refused) return false;
+        await discard('the one it was made for may not store it');
+        res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
+        return true;
+    };
+    if (await principalRefused()) return;
     const facts = await storedObjectFacts(storage, blobRef);
     if (!facts) {
         res.status(409).json({ success: false, error: 'OBJECT_NOT_UPLOADED', message: 'The file is not in the store yet. PUT it to the upload_url with the upload_headers, then complete again.' });
         return;
     }
     if (facts.size === 0 || facts.size > peek.maxBytes) {
-        await discardStorageObject(storage, blobRef, 'a direct upload outside the size limits');
+        await discard('a direct upload outside the size limits');
         res.status(facts.size === 0 ? 400 : 413).json(facts.size === 0
             ? { success: false, error: 'EMPTY_BODY', message: 'The uploaded file is empty.' }
             : { success: false, error: 'FILE_TOO_LARGE', message: `Upload exceeds limit of ${peek.maxBytes} bytes` });
@@ -102,10 +117,13 @@ export async function completeDirectStorageUpload(res: Response, config: AimeatC
     }
     let verified;
     try { verified = await verifyUploadToken(token, storage); } catch (err) { refuseToken(err); return; }
+    // Asked again: the store was asked about the object in between, over the network.
+    if (await principalRefused()) return;
     try {
-        await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, undefined, verified.actorIsAgent, { blobRef, size: facts.size });
+        await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, undefined, verified.actorIsAgent, { blobRef, size: facts.size, discard });
     } catch (err) {
-        await discardStorageObject(storage, blobRef, 'the direct upload could not be recorded');
+        await discard('the direct upload could not be recorded');
+        if (err instanceof AccountGoneError) { res.status(err.status).json({ success: false, error: err.code, message: err.message }); return; }
         logger.error('Direct upload complete failed', { error: (err as Error).message });
         res.status(500).json({ success: false, error: 'PROCESSING_FAILED', message: 'Upload processing failed', reason: (err as Error).message.slice(0, 300) });
     }
@@ -133,9 +151,9 @@ export function declaredFromMeta(meta: Record<string, unknown>): DeclaredProvena
 // ── Handler: Storage ──
 
 export async function handleStorageUpload(
-    res: Response, config: AimeatConfig, storage: Storage,
+    res: Response, config: AimeatConfig, storage: Storage, accounts: AccountsNow,
     sub: string, actor: string, meta: Record<string, unknown>, data: Buffer | undefined, actorIsAgent = false,
-    object?: { blobRef: string; size: number },
+    object?: { blobRef: string; size: number; discard: (why: string) => Promise<void> },
 ): Promise<void> {
     // tags + workspace_refs ride in the token meta (PRESIGNED_META_KEYS.storage). Dropping them here
     // is how a presigned upload of a workspace-shared file would land as an untagged private one —
@@ -160,7 +178,8 @@ export async function handleStorageUpload(
         sub,
         {
             key: meta.key as string,
-            ...(object ? { object } : { data }),
+            ...(object ? { object: { blobRef: object.blobRef, size: object.size } } : { data }),
+            accounts,
             mimeType: (meta.mime_type as string) ?? 'application/octet-stream',
             // Under the owner's name (`as_owner`) the write decides a level the mint did not name, from the
             // file as it is now, and tells the owner of a file the agent replaced unread.
@@ -191,7 +210,7 @@ export async function handleStorageUpload(
     );
     if (!written.ok) {
         // A refused direct upload leaves no object behind: it will never become a file.
-        if (object) await discardStorageObject(storage, object.blobRef, `the write refused it (${written.code})`);
+        await object?.discard(`the write refused it (${written.code})`);
         const details = quotaDetailsOf(written.code, written.message);
         res.status(written.status).json({ success: false, error: written.code, message: written.message, ...(details ? { details } : {}) });
         return;

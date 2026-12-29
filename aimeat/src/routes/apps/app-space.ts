@@ -18,6 +18,7 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.5.2 — 2026-12-30 — PUT .../space/files/* asks the sign-in again when the file's bytes have arrived.
  *   v1.5.1 — 2026-12-22 — A file is sent as cacheable by anyone only when locateSpaceFile says every
  *     reader gets it: never one of an app the operator hid (security review portion 30).
  *   v1.5.0 — 2026-12-15 — GET .../space/files/* with `?details=true` answers the file's details as JSON,
@@ -40,7 +41,8 @@ import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
-import { requireAuth } from '../../auth/middleware.js';
+import { requireAuth, askSignInAgain } from '../../auth/middleware.js';
+import { accountReadOnlyGuard } from '../../middleware/account-read-only-guard.js';
 import { callerFromAuth, type CallerContext } from '../../services/caller-context.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { validateBody } from '../../models/schemas.js';
@@ -212,7 +214,8 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     }
   });
 
-  router.put('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, async (req, res) => {
+  // The sign-in is asked again when the body has arrived: the decision below reads what the caller holds now.
+  router.put('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, askSignInAgain(), accountReadOnlyGuard(config.nodeId, () => storage), async (req, res) => {
     const json = /application\/json/i.test(req.headers['content-type'] || '');
     const data = Buffer.isBuffer(req.body) ? req.body
       : json && req.body !== undefined ? Buffer.from(JSON.stringify(req.body), 'utf8') : Buffer.alloc(0);

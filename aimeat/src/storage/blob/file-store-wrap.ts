@@ -20,19 +20,23 @@
  *   row names and removes it then. The sweep is also what removes the objects of an erased account,
  *   whose rows go by a cascade that runs in each provider and never passes through here.
  * @structure FileStoreTarget · FileStoreResolver · wrapStorageWithFileStores · directUploadTarget ·
- *   fileGoesToDatabase · storedObjectFacts · discardStorageObject · adoptStorageObject · replaceStorageFileContent ·
- *   directDownloadUrl · RelocateOptions ·
+ *   fileGoesToDatabase · storedObjectFacts · directObjectRemover · adoptStorageObject · replaceStorageFileContent ·
+ *   directDownloadUrl · RelocateOptions · AdoptOptions ·
  *   RELOCATE_ATTEMPTS · relocateStorageFile
  * @usage wrapStorageWithFileStores(storage, resolver);   // once, right after createStorage
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   2026-12-30 — replaceStorageFile is wrapped as createStorageFile is, and the row of both, and of a direct
+ *     upload, is written while the file's accounts stand. When it is not written the new object is removed
+ *     through the store it went to (directObjectRemover for a direct upload, once discardStorageObject), so
+ *     the object of a person erased meanwhile goes too.
  *   2026-12-26 — A file larger than one piece moves to a store in pieces, so the node never holds it
  *     whole; a file the database cannot hold is refused before it is read; a new object whose row write
  *     threw stays when a row names it.
  *   2026-12-25 — A whole read from a store is bounded by the row's size or the node's per-file limit
  *     (security review portion 59, F-c0af0b437c). A direct upload whose move to the database fails is
- *     stored where its bytes are, and discardStorageObject keeps an object a row names (F-71637fb4d0).
+ *     stored where its bytes are, and an object a row names is kept (F-71637fb4d0).
  *   v1.6.0 — 2026-12-22 — fileGoesToDatabase: whether a write moves bytes to an object store, asked before
  *     it runs in a transaction (services/app-space-record/file-write.ts, security review portion 30).
  *   v1.5.0 — 2026-12-13 — replaceStorageFileContent: new content for a file, written only while the row
@@ -61,6 +65,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Storage, StorageFileBytesMove, StorageFileRecord } from '../interface.js';
+import type { WriteWhileStanding } from '../account-hold.js';
 import { utf8VerdictFor } from '../../utils/app-content-type.js';
 import { logger } from '../../utils/logger.js';
 import { OBJECT_READ_MAX_BYTES } from './blob-http.js';
@@ -103,6 +108,7 @@ const RAW = Symbol.for('aimeat.fileStoreRaw');
 
 interface RawFileMethods {
   create: Storage['createStorageFile'];
+  replace: Storage['replaceStorageFile'];
   meta: Storage['getStorageFileMeta'];
   range: Storage['readStorageFileRange'];
   resolver: FileStoreResolver;
@@ -116,6 +122,8 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
   if (s[RAW]) return;
 
   const create = storage.createStorageFile.bind(storage);
+  const providerReplace = storage.replaceStorageFile;
+  const replace: Storage['replaceStorageFile'] = (file, whileStanding) => providerReplace.call(storage, file, whileStanding);
   const get = storage.getStorageFile.bind(storage);
   const meta = storage.getStorageFileMeta.bind(storage);
   const range = storage.readStorageFileRange.bind(storage);
@@ -149,9 +157,11 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
     }
   }
 
-  s[RAW] = { create, meta, range, resolver, discard };
+  s[RAW] = { create, replace, meta, range, resolver, discard };
 
-  storage.createStorageFile = async (incoming: StorageFileRecord): Promise<StorageFileRecord> => {
+  /** One file write: its bytes go where the resolver says, and `write` makes the row. Null when `write`
+   *  found no row to replace; the object made for it is removed. */
+  async function storeFile<T extends StorageFileRecord | null>(incoming: StorageFileRecord, write: (row: StorageFileRecord) => Promise<T>): Promise<T> {
     // A reference is never taken from the caller. A caller that copies a file it read (an attachment
     // duplicated to its recipient) passes the original's reference along with the bytes, and two rows
     // naming one object would lose the bytes of both when either is deleted. Every write is a new
@@ -166,23 +176,32 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
     // A store takes only the files it is for (store-takes.ts); the rest keep their bytes in the database.
     const target = resolved && targetTakes(resolved, file.data.length, file.mimeType) ? resolved : null;
     if (!target) {
-      const written = await create(file);
-      if (previous?.blobRef) await discard(previous.blobRef, 'replaced by a database write');
+      const written = await write(file);
+      if (written && previous?.blobRef) await discard(previous.blobRef, 'replaced by a database write');
       return written;
     }
     const objectKey = `${target.prefix}${randomUUID()}`;
     await target.store.put(objectKey, file.data, file.mimeType);
     const blobRef = formatBlobRef(target.storeId, objectKey);
-    let written: StorageFileRecord;
+    let written: T;
+    // The target itself removes the object, not the resolver: the account may have been erased while the
+    // bytes were on their way, and the store its person connected is in no record any more.
     try {
-      written = await create({ ...file, data: Buffer.alloc(0), blobRef, utf8Verified: utf8VerdictFor(file) ?? undefined });
+      written = await write({ ...file, data: Buffer.alloc(0), blobRef, utf8Verified: utf8VerdictFor(file) ?? undefined });
     } catch (err) {
-      await discard(blobRef, 'the row write failed');
+      await removeNewObject(target, objectKey, 'the row write failed');
       throw err;
+    }
+    if (!written) {
+      await removeNewObject(target, objectKey, 'the file it was made for is gone');
+      return written;
     }
     if (previous?.blobRef) await discard(previous.blobRef, 'replaced by a new upload');
     return { ...written, data: file.data };
-  };
+  }
+
+  storage.createStorageFile = (file: StorageFileRecord, whileStanding?: WriteWhileStanding) => storeFile(file, row => create(row, whileStanding));
+  storage.replaceStorageFile = (file: StorageFileRecord, whileStanding?: WriteWhileStanding) => storeFile(file, row => replace(row, whileStanding));
 
   storage.getStorageFile = async (ownerGaii: string, key: string): Promise<StorageFileRecord | null> => {
     const row = await get(ownerGaii, key);
@@ -265,15 +284,20 @@ export async function storedObjectFacts(storage: Storage, blobRef: string): Prom
 }
 
 /**
- * Remove an object a direct upload left that will not become a file (refused, too large, or not
+ * How to remove an object a direct upload left, if it does not become a file (refused, too large, or not
  * recorded). An object that a file's row names stays: an error after the row was written is not a
  * reason to take the file's bytes. When the rows cannot be asked it stays too, and the daily sweep
- * removes it if no row names it.
+ * removes it if no row names it. The store is found now and kept: when the account is erased while the
+ * upload is completed, the store its person connected is in no record any more.
  */
-export async function discardStorageObject(storage: Storage, blobRef: string, why: string): Promise<void> {
+export async function directObjectRemover(storage: Storage, blobRef: string): Promise<(why: string) => Promise<void>> {
   const raw = rawOf(storage);
-  if (!raw || await rowMayName(storage, blobRef, why)) return;
-  await raw.discard(blobRef, why);
+  const ref = parseBlobRef(blobRef);
+  const store = raw && ref ? await raw.resolver.forRead(ref.storeId) : null;
+  return async why => {
+    if (!ref || !store || await rowMayName(storage, blobRef, why)) return;
+    await removeNewObject({ storeId: ref.storeId, store, prefix: '' }, ref.objectKey, why);
+  };
 }
 
 /** Whether some row names this object; true as well when the rows cannot be asked, so the object stays. */
@@ -294,9 +318,13 @@ async function rowMayName(storage: Storage, blobRef: string, why: string): Promi
  * moved on, as with every write. A text file small enough gets its UTF-8 verdict from the object.
  * A file the store does not take moves to the database unless it is over `opts.maxDatabaseBytes`
  * (the per-file database ceiling); then it stays in the store, where its bytes already are.
+ * With `opts.keepLevel` it replaces the file under the key and leaves its readers alone (replaceStorageFile):
+ * null when there is no such file, and the object stays for the caller, who still has it to record.
  */
+export async function adoptStorageObject(storage: Storage, file: StorageFileRecord, blobRef: string, opts?: AdoptOptions & { keepLevel?: false }): Promise<StorageFileRecord>;
+export async function adoptStorageObject(storage: Storage, file: StorageFileRecord, blobRef: string, opts: AdoptOptions): Promise<StorageFileRecord | null>;
 export async function adoptStorageObject(storage: Storage, file: StorageFileRecord, blobRef: string,
-  opts: RelocateOptions = {}): Promise<StorageFileRecord> {
+  opts: AdoptOptions = {}): Promise<StorageFileRecord | null> {
   const raw = rawOf(storage);
   const ref = parseBlobRef(blobRef);
   if (!raw || !ref) throw new BlobStoreError(`File ${file.key} has an unreadable object reference`, 0, 'BAD_REFERENCE');
@@ -310,7 +338,8 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
   const row = { ...file };
   delete row.storeChoice;
   delete row.blobRef;
-  const written = await raw.create({ ...row, data: Buffer.alloc(0), blobRef, utf8Verified });
+  const written = await (opts.keepLevel ? raw.replace : raw.create)({ ...row, data: Buffer.alloc(0), blobRef, utf8Verified }, opts.whileStanding);
+  if (!written) return null;
   if (previous?.blobRef && previous.blobRef !== blobRef) await raw.discard(previous.blobRef, 'replaced by a new upload');
   // The address was made before the size was known. A file the store does not take after all (a small
   // one, of a kind it is not for) moves to the database now, as it would have gone there through the node.
@@ -403,6 +432,14 @@ export interface RelocateOptions {
    *  that move without the person pass the database's per-file ceiling (storageMaxFileSizeMb), or less
    *  where the owner's storage quota leaves less room. Absent, no size is asked. */
   maxDatabaseBytes?: number;
+}
+
+/** What recording a direct upload's object takes: the move's ceiling, and how its row is written. */
+export interface AdoptOptions extends RelocateOptions {
+  /** Replace the file under the key without writing who may read it (Storage.replaceStorageFile). */
+  keepLevel?: boolean;
+  /** The condition on the file's accounts, around the row write (storage/account-hold.ts). */
+  whileStanding?: WriteWhileStanding;
 }
 
 /** Whether a file of this many bytes would pass the move's database ceiling. */

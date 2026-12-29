@@ -27,13 +27,17 @@
  *        path; a named level is applied, and a new file takes the node's default.
  *     9. A presigned URL for the owner's file is refused once the owner took the word away; the agent's
  *        own upload URL goes on.
+ *    10. A slow upload is refused when the owner takes the word away before its last byte, and a file the owner
+ *        closes meanwhile stays closed with the new bytes, by the presigned URL and with a raw body.
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-storage-write-as-owner
  * @version-history
+ *   v1.2.0 — 2026-12-30 — Claim 10: what the owner changes while the bytes arrive.
  *   v1.1.0 — 2026-12-30 — Claims 8 and 9: the kept level, and the word asked when presigned bytes land.
  *   v1.0.0 — 2026-12-29 — Initial (pitfall data/owner-files-via-owner-signed-app).
  */
+import http from 'node:http';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { openSession, callTool, makeAgent, type McpAgent, type McpSession } from './helpers/mcp-session.js';
@@ -247,6 +251,48 @@ await test('8. a replaced file keeps the level its owner gave it on every upload
     const fresh = `cv/new-${STAMP}.txt`;
     const first = await callTool(withSession, 'aimeat_storage_upload', { key: fresh, data_base64: b64('new'), mime_type: 'text/plain', owner_scope: true });
     assert(!first.isError && first.data?.visibility === 'private', `a new file takes the node's default: ${first.text.slice(0, 300)}`);
+});
+
+/** Send half the bytes, run `during`, send the rest: what the node answers an upload over a slow line. */
+const slowly = (method: string, url: string, headers: Record<string, string>, text: string, during: () => Promise<unknown>) => new Promise<{ status: number; body: any }>((ok, bad) => {
+    const req = http.request(url.replace(/^(?!http)/, BASE), { method, headers: { 'Content-Type': 'text/plain', 'Content-Length': String(text.length), ...headers } }, res => {
+        const parts: Buffer[] = [];
+        res.on('data', d => { parts.push(d as Buffer); });
+        res.on('end', () => { const out = Buffer.concat(parts).toString(); try { ok({ status: res.statusCode!, body: JSON.parse(out) }); } catch (err) { bad(err as Error); } });
+    });
+    req.on('error', bad);
+    req.write(text.slice(0, 4));
+    void (async () => { await new Promise(r => { setTimeout(r, 300); }); await during(); req.end(text.slice(4)); })().catch(bad);
+});
+
+await test('10. what the owner does while the bytes arrive counts: a permission taken away, a file closed', async () => {
+    const scopes = async (list: string[]) => {
+        const r = await json(`/v1/agents/${withWord.name}/scopes`, { method: 'PATCH', headers: bearer(alice.token), body: JSON.stringify({ scopes: list }) });
+        assert(r.status === 200, `the owner sets the agent's permissions: ${r.status} ${short(r.body?.error)}`);
+    };
+    const level = async (visibility: string) => {
+        const r = await json(`/v1/storage/${encodeURIComponent(KEY)}/visibility`, { method: 'PATCH', headers: bearer(alice.token), body: JSON.stringify({ visibility }) });
+        assert(r.status === 200, `the owner sets the level: ${r.status} ${short(r.body?.error)}`);
+    };
+    const WAYS: Array<[string, (text: string, during: () => Promise<unknown>) => Promise<{ status: number; body: any }>]> = [
+        ['presigned', async (text, during) => {
+            const m = await callTool(withSession, 'aimeat_storage_upload', { key: KEY, mime_type: 'text/plain', owner_scope: true });
+            return slowly('PUT', String(m.data?.upload_url), {}, text, during);
+        }],
+        ['raw body', (text, during) => slowly('POST', `/v1/storage?key=${encodeURIComponent(KEY)}&owner_scope=true`, bearer(withWord.token), text, during)],
+    ];
+    for (const [way, send] of WAYS) {
+        const gone = await send('written without the permission', () => scopes(FILE_SCOPES));
+        assert(gone.status === (way === 'presigned' ? 401 : 403) && JSON.stringify(gone.body).includes(WORD), `${way}, the permission taken away: ${gone.status} ${short(gone.body)}`);
+        await unchanged(`${way}: after the refused slow upload`);
+        await scopes([...FILE_SCOPES, WORD]);
+
+        await level('members');
+        const closed = await send(`CV version 13, ${way}`, () => level('private'));
+        assert(closed.status < 300 && await levelNow() === 'private', `${way}, closed during the upload: ${closed.status} ${await levelNow()}`);
+        current = `CV version 13, ${way}`;
+        await unchanged(`${way}: after the slow upload`);
+    }
 });
 
 await test('9. an upload URL stops working for the owner\'s file when the owner takes storage:write-as-owner away; the agent\'s own upload goes on', async () => {

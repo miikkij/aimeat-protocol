@@ -17,6 +17,7 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2026-12-30 -- Complete stores the file only while the accounts it is for stand (410 ACCOUNT_GONE).
  *   2026-12-26 -- A session of another account answers 404 as a session that does not exist (uploadOf).
  *   2026-12-13 -- Init asks the label's audience cap (409 LABEL_CAPS_AUDIENCE) and the publish gate's
  *     refusal (403 PUBLISH_NOT_ALLOWED) before any chunk, as the presigned mint does before a URL, so a
@@ -73,6 +74,7 @@ import { success, error } from '../middleware/envelope.js';
 import { emitRecordChange } from '../services/event-bus.js';
 import { isSameOwner, resolveIdentity } from '../utils/gaii.js';
 import { appOwnedKeyRefusal, writeStorageFile } from '../services/stored-files/write.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
 import { groupBindingRefusal } from '../services/stored-files/level-check.js';
 import { pageKeyWriteRefusal, pageWriterOf } from '../services/stored-files/page-keys.js';
 import { organismVisibilityRefusal } from '../services/place/visibility.js';
@@ -368,6 +370,8 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         const uploadId = req.params.id as string;
         const upload = await uploadOf(req, res, uploadId);
         if (!upload) return;
+        // The file is stored only while the accounts it is for stand (services/stored-files/accounts.ts).
+        const accounts = await fileAccountsNow(storage, upload.ownerGaii, resolve(req));
         if (upload.receivedChunks.size === 0) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'No chunks uploaded'));
             return;
@@ -418,6 +422,7 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, upload.ownerGaii, {
             key: upload.key,
             data: assembledData,
+            accounts,
             mimeType: upload.mimeType,
             visibility: upload.visibility,
             groupId: upload.groupId,

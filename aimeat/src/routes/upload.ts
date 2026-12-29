@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-30 — Whether the principal may still upload is asked again after the body arrived, and a stored
+ *     file is written only while the accounts it is for stand, as an app, an extension and a cortex are.
  *   2026-12-29 — An extension ZIP asks the operators about the grant to email any address, as PUT and
  *     aimeat_extension_install do (`approval_request`): its manifest asks for it, or the update removed
  *     it. An operator's own ZIP that removed it answers a warning (services/extension/email-policy-ask.ts).
@@ -223,6 +225,7 @@ import { publishAskOf, requesterOf, type PublishAsk } from '../services/publish-
 import { emailGrantAfterWrite } from '../services/extension/email-policy-ask.js';
 import { callerFromAuth } from '../services/caller-context.js';
 import { uploadPrincipalRefusal } from '../services/upload/principal.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../services/account/late-write.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { installRoleRefusal } from './extensions/permissions.js';
@@ -256,16 +259,19 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
         }
 
         // Read before the principal check and the body, which can take long to arrive.
-        const accounts = await accountsNow(storage, localAccountName(verified.sub));
+        const accounts = verified.utype === 'storage'
+            ? await fileAccountsNow(storage, verified.sub, verified.actor)
+            : await accountsNow(storage, localAccountName(verified.sub));
         // The token is a credential this route verifies itself, so it asks here what every bearer is
         // asked per request: is the agent (or ecosystem app) it was minted for still there and not
         // replaced, and does its account still stand? Asked before a byte is read, so a URL kept by a
         // deleted agent stores nothing (services/upload/principal.ts).
-        const principalRefused = await uploadPrincipalRefusal(storage, verified);
-        if (principalRefused) {
-            res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: principalRefused });
-            return;
-        }
+        const refused = async (): Promise<boolean> => {
+            const why = await uploadPrincipalRefusal(storage, verified);
+            if (why) res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: why });
+            return !!why;
+        };
+        if (await refused()) return;
 
         // Collect raw body (streaming with size enforcement)
         const chunks: Buffer[] = [];
@@ -296,13 +302,17 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
             return;
         }
 
+        // Asked again now that the bytes are here: a permission taken away, an account closed or a sign-out
+        // while a slow body arrived counts for it, for every kind of upload.
+        if (await refused()) return;
+
         try {
             switch (verified.utype) {
                 case 'app':
                     await handleAppUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
                     return;
                 case 'storage':
-                    await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
+                    await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data, verified.actorIsAgent);
                     return;
                 case 'extension':
                     await handleExtensionUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data, !!verified.credential?.app_grant);

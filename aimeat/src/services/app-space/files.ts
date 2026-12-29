@@ -18,6 +18,7 @@
  *   uploadSpaceFile · spaceUploadUrl · deleteSpaceFile
  * @usage const out = await uploadSpaceFile(deps, { caller, appId, path: 'art/ship.png', data, mimeType });
  * @version-history
+ *   v1.5.0 — 2026-12-30 — A file is stored only while the app owner's account and the writer's stand.
  *   v1.4.0 — 2026-12-22 — A list's cursor names no path its reader may not read (F-cfdd119996), and
  *     locateSpaceFile says whether a cache may share the answer (security review portion 30).
  *   v1.3.0 — 2026-12-15 — spaceFileDetails: a file's details and the text of a small text file, the answer
@@ -34,10 +35,11 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, StorageFileRecord } from '../../storage/interface.js';
-import { appSpaceOwner } from '../../utils/app-id.js';
+import { APP_SPACE_PREFIX, appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk } from './access.js';
 import { audienceOfPart } from '../data-map-record/app-space-parts.js';
 import { writeStorageFile, removeStorageFile, mintStorageUploadUrl } from '../stored-files/write.js';
+import { fileAccountsNow } from '../stored-files/accounts.js';
 import { recordSpaceOperatorRead } from './audit.js';
 import { cursorAfter, listCursor } from './internal/list-cursor.js';
 import { SPACE_FILE_PREFIX } from '../app-space-record/prefixes.js';
@@ -164,9 +166,12 @@ export async function uploadSpaceFile(
   deps: Deps, ask: Ask & { path: string; data: Buffer; mimeType?: string },
 ): Promise<{ ok: true; side: string; file: SpaceFileMeta } | Refusal> {
   if (!isSpacePath(ask.path)) return badPath(ask.path);
+  // Read before the decision: the file is stored only while the app owner's account and the writer's stand.
+  const accounts = await fileAccountsNow(deps.storage, APP_SPACE_PREFIX + ask.appId, ask.caller.principal);
   const d = await decideAppSpace(deps, { ...ask, act: 'write', part: { kind: 'files', path: ask.path } });
   if (!d.ok) return d;
   const out = await writeStorageFile(deps, appSpaceOwner(d.app.appId, d.side), {
+    accounts,
     key: SPACE_FILE_PREFIX + ask.path, data: ask.data, mimeType: ask.mimeType, visibility: 'private',
     provenance: writerOf(ask),
   });

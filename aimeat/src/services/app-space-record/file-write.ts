@@ -10,9 +10,10 @@
  *   ONLY A FILE THE DATABASE KEEPS. A file bound for an object store, or replacing one there, moves
  *   bytes over the network, which no transaction may wait for: null, and the caller writes it on the
  *   earlier answer.
- * @structure staysInDatabase(storage, record) · createSpaceFile(deps, record)
- * @usage const stored = await createSpaceFile(deps, record); if (stored && !stored.ok) refuse;
+ * @structure staysInDatabase(storage, record) · createSpaceFile(deps, record, write)
+ * @usage const stored = await createSpaceFile(deps, record, write); if (stored && !stored.ok) refuse;
  * @version-history
+ *   2026-12-30 — The row write is the caller's (`write`), so it is made while the file's accounts stand.
  *   2026-12-22 — staysInDatabase, asked for a person's file too (stored-files/write.ts).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 30, F-4dedf8a1b9).
  */
@@ -28,9 +29,10 @@ export async function staysInDatabase(storage: Storage, record: StorageFileRecor
   return await fileGoesToDatabase(storage, record) && !(await storage.getStorageFileMeta(record.ownerGaii, record.key))?.blobRef;
 }
 
-export async function createSpaceFile(
-  deps: { storage: Storage; config: AimeatConfig }, record: StorageFileRecord,
-): Promise<{ ok: true; file: StorageFileRecord } | { ok: false; reason: string } | null> {
+/** `write` stores the row and may answer null, when the file it replaces is gone (stored-files/write.ts). */
+export async function createSpaceFile<T extends StorageFileRecord | null>(
+  deps: { storage: Storage; config: AimeatConfig }, record: StorageFileRecord, write: () => Promise<T>,
+): Promise<{ ok: true; file: T } | { ok: false; reason: string } | null> {
   const { storage, config } = deps;
   const space = parseAppSpaceOwner(record.ownerGaii);
   const app = space ? await storage.getAppIdentity(space.appId) : null;
@@ -38,6 +40,6 @@ export async function createSpaceFile(
   return withSpaceWriteLock(storage, app, async () => {
     const quota = await checkStorageQuota(config, storage, record.ownerGaii, record.size, record.storeChoice, record.mimeType, 0, record.key);
     if (!quota.allowed) return { ok: false as const, reason: quota.reason! };
-    return { ok: true as const, file: await storage.createStorageFile(record) };
+    return { ok: true as const, file: await write() };
   });
 }

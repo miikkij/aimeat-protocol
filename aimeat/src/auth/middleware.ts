@@ -9,6 +9,7 @@
  *     (./node-auth.ts, which also holds enableAnonymousAuth / isAnonymousMode /
  *     getAnonymousCredentials, re-exported here)
  *   - optionalAuth / requireAuth / requireAuthOrAnonymous: presence-level gates
+ *   - askSignInAgain / stillAdmitted: the same questions once more, after a body the route read itself
  *   - requireRole / requireScope / requireExternalPrincipal / requireLocalSession: authorization gates
  *   - the account-security family (isOwnerPrincipal, isThirdPartyPrincipal, requireOwnerPrincipal)
  *     lives in ./account-security.ts and is re-exported here
@@ -16,6 +17,8 @@
  *   - the refusal path itself (deny401/deny403 and the audit context) lives in ./deny.ts
  *
  * @version-history
+ *   2026-12-30 — askSignInAgain and stillAdmitted: a route that reads its body itself asks the sign-in and its
+ *     guards once more when the body has arrived.
  *   2026-12-23 — requireAnyScope and requireRoleOrScope note an agent admitted only on a word its person
  *     gives by name, as requireScope does (security review portion 38, F-910faa33af).
  *   2026-12-14 — The own-origin test of the PAT browser session is imported from
@@ -186,6 +189,7 @@ import { credentialRevoked } from './credential-revoked.js';
 import { withCurrentScopes } from './effective-scopes.js';
 import { noteVerifiedJwt } from './verified-on-request.js';
 import { noteScopeUse } from '../services/scope/use.js';
+import { forgetRequestMemo } from '../services/request/memo.js';
 import { noteStandingAdmission, noteStandingUse } from '../services/ai-standing/use.js';
 import { getAnonymousCredentials, isAnonymousMode, registerSessionAuth, sessionConfig, sessionStorage } from './node-auth.js';
 import { PARTY_TOKEN_PREFIX, takesPartyToken } from '../services/parties/contract.js';
@@ -540,6 +544,41 @@ export function requireAuth() {
     touchAgentLastSeen(verified);
     next();
   };
+}
+
+/**
+ * Ask the request's sign-in again, for a route that reads a request body itself: the checks above ran
+ * before the body, which can take minutes to arrive, and a sign-out, a removed permission or a closed
+ * account in between counts for what the body brings. The same questions as optionalAuth's, answered from
+ * storage as it is now and refused with its answer, and req.auth is narrowed to what the caller still
+ * holds. The token's own expiry is not asked: it was valid when the request came, and an upload over a slow
+ * line outlives a short-lived token. The route's own guards (requireScope) are asked again after this one;
+ * stillAdmitted runs them together.
+ */
+export function askSignInAgain() {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const token = extractToken(req);
+    if (!req.auth || req.auth.anonymous || !token) { next(); return; }
+    // The first answers of this request are kept for it (services/request/memo.ts); these must be new.
+    forgetRequestMemo();
+    const now = token.startsWith(PAT_PREFIX) ? await resolvePatToken(token)
+      : await credentialRevoked(token, req.auth) ? null : await withCurrentScopes(sessionStorage(), req.auth);
+    if (!now) { denyInvalidToken(req, res, REFUSED_CREDENTIAL_MESSAGE); return; }
+    req.auth = now;
+    next();
+  };
+}
+
+/** Whether every one of `guards` lets the request on; when one does not, it has sent its refusal. */
+export async function stillAdmitted(
+  req: Request, res: Response, guards: ReadonlyArray<(req: Request, res: Response, next: NextFunction) => void | Promise<void>>,
+): Promise<boolean> {
+  for (const guard of guards) {
+    let on = false;
+    await guard(req, res, () => { on = true; });
+    if (!on) return false;
+  }
+  return true;
 }
 
 /**
