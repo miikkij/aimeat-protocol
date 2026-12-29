@@ -7,6 +7,7 @@
  *   beside each the designed use that still works. The live connections are a stub: `live` holds them.
  * @usage cd aimeat && pnpm exec vitest run test/unit/hosted-computers-security.test.ts
  * @version-history
+ *   2026-12-30 — An anchor widened earlier is narrowed at the next start; the survey of a shared place leaves it out.
  *   2026-12-29 — The operator's record of the agents on a computer; the lists and defaults that leave its anchor out.
  *   v1.0.0 — 2026-12-29 — Initial (security reading of consumer accounts phase 9).
  */
@@ -29,6 +30,7 @@ import { reportAgentPrograms } from '../../src/services/connector-programs/progr
 import { addHostedComputer, endHostedComputer, hostedComputerView, replaceHostedKey, type HostedAnswer } from '../../src/services/operator/hosted-computers.js';
 import { hostedComputerRecords, type HostedComputer } from '../../src/services/computer-record/hosted.js';
 import { endComputer, removeComputer } from '../../src/services/agents/remove-computer.js';
+import { surveyPlace } from '../../src/services/agent/internal/stop-survey.js';
 import { rosterAgentsFor } from '../../src/services/organism/operations/privacy.js';
 import { ownerExportSections } from '../../src/services/owner-export/account-sections.js';
 import { sectionsAsJsonObject } from '../../src/services/owner-export/json-stream.js';
@@ -218,6 +220,20 @@ it('the holder of the connection is in no answer about the person\'s agents, and
   expect(await scopes(anchor!)).toEqual([...ANCHOR_SCOPES]);
 });
 
+it('a holder that an earlier version widened has its two permissions again after a start, and the agents keep theirs', async () => {
+  ok(await add('order-1'));
+  await addAgent('worker', 'home-pc');
+  const [anchor] = await anchors();
+  const place = { ...config, siteLinks: { purchasePlan: 'Solo' }, maxAgentScopes: ['*'] } as unknown as AimeatConfig;
+  await givePlaceDefaultToEveryAgent(storage, place);
+  const worker = (await storage.getAgent(gaiiOf('worker')))!.defaultScopes;
+  await storage.updateAgent(gaiiOf(anchor!), { defaultScopes: [...worker!] });
+  const { agents } = await givePlaceDefaultToEveryAgent(storage, place);
+  expect((await storage.getAgent(gaiiOf(anchor!)))?.defaultScopes).toEqual([...ANCHOR_SCOPES]);
+  expect((await storage.getAgent(gaiiOf('worker')))?.defaultScopes).toEqual(worker);
+  expect(agents).toEqual([]);
+});
+
 describe('a second process', () => {
   it('that ends the order while its key is made: the key is taken back, and the end is finished by the same call', async () => {
     const out = await add('order-1', key(), 'alice', { config, storage: before('createAgent', () => rewrite(c => ({ removed_at: new Date().toISOString(), replaced: [c.anchor] }))) });
@@ -327,6 +343,14 @@ it('a member list names the person\'s agents and not the holder of their compute
   await addAgent('worker', 'home-pc');
   const rows = await rosterAgentsFor(storage, { id: 'org-1' } as unknown as OrganismRecord, { isOperator: true }, true, ['alice']);
   expect(rows?.get('alice')?.map(a => a.name)).toEqual(['worker']);
+});
+
+it('the survey of a shared place counts a member\'s agents and not the holder of their computer\'s connection', async () => {
+  ok(await add('order-1'));
+  await addAgent('worker', 'home-pc');
+  const place = { id: 'org-1', agentGaiis: [] } as unknown as OrganismRecord;
+  const withMember = new Proxy(storage, { get: (t, p, r) => (p === 'listMembers' ? async () => [{ ghii }] : Reflect.get(t, p, r) as unknown) });
+  expect((await surveyPlace({ storage: withMember, config } as never, place)).agents.map(a => a.name)).toEqual(['worker']);
 });
 
 describe('what leaves the node', () => {

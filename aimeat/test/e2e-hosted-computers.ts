@@ -15,6 +15,7 @@
  *     sees nothing of it, and their account is the same before and after.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-hosted-computers
  * @version-history
+ *   2026-12-30 — The person's published page does not name the holder of the computer's connection.
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 9).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -170,7 +171,12 @@ try {
         // The holder of its connection is counted and listed as an agent nowhere.
         const profile = ok(await send('GET', `/v1/owners/${alice.name}`, alice.token), 'her profile') as { agents: Array<{ gaii: string }> };
         const security = ok(await send('GET', '/v1/security/overview', alice.token), 'her Security page') as { agents: Array<{ gaii: string }> };
-        for (const [where, list] of [['profile', profile.agents], ['Security page', security.agents]] as const) {
+        // Her published page names whose public records it may read: hers and her agents'.
+        ok(await send('PUT', '/v1/portfolio/upload', alice.token, { html: '<!doctype html><title>A</title><h1>A</h1>' }), 'her page');
+        ok(await send('PUT', '/v1/portfolio/config', alice.token, { enabled: true }), 'her page is on');
+        const page = ok(await send('GET', `/v1/portfolio/data/${alice.name}`, alice.token), 'her page is read') as { owner_gaiis: string[] };
+        assert(page.owner_gaiis.length > 0, 'the page names her');
+        for (const [where, list] of [['profile', profile.agents], ['Security page', security.agents], ['page', page.owner_gaiis.map(gaii => ({ gaii }))]] as const) {
             assert(!list.some(a => a.gaii === order.anchor.gaii), `and none in her ${where}: ${JSON.stringify(list)}`);
         }
         assert((await events(alice, 'add')).length === 1, 'one line in her history');

@@ -66,7 +66,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:a57a3058bade3261f3f26cc5"
+      "digest": "sha256:e17c22a9375be33c89bb5add"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-29",
@@ -917,7 +917,7 @@
       "aimeat/src/routes/agents/avatar.ts": "09d923ae18a2742b",
       "aimeat/src/routes/agents/permission-allow.ts": "f288c8d912f2dea3",
       "aimeat/src/services/agent-record/refusals.ts": "0db155c1725e3e0b",
-      "aimeat/src/services/agent/place-agent-scopes.ts": "9027febce521a5df",
+      "aimeat/src/services/agent/place-agent-scopes.ts": "69df26fee60eb479",
       "aimeat/src/routes/ecosystem-apps.ts": "6229f73bd721d5ec",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "fac2d7c30ce45848",

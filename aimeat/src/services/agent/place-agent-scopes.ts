@@ -46,6 +46,7 @@
  * @usage defaultScopes: await applyPlaceDefault(storage, config, gaii, requested)   // a door that approves
  *   await givePlaceDefaultToEveryAgent(storage, config)                             // the boot step
  * @version-history
+ *   2026-12-30 — The step takes back what an earlier version gave the holder of a computer's connection.
  *   2026-12-29 — The holder of a computer's connection keeps its two permissions: the default is not given to it.
  *   2026-12-22 — forgetPlaceDefaults(): an erased person's agents leave the record (security review portion 31, round 10).
  *   2026-12-22 — forgetPlaceDefault(): a removed agent leaves the record, so a new agent of the same name
@@ -78,7 +79,7 @@ import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { forgetStandingAgent, withStandingWords } from '../ai-standing/settings.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { withoutAnchors } from '../agent-record/anchor.js';
+import { ANCHOR_SCOPES, isAnchor, withoutAnchors } from '../agent-record/anchor.js';
 
 /** The setting that makes a node a store place. */
 export const PLACE_PLAN_PATH = 'site.purchase_plan';
@@ -199,6 +200,25 @@ function missingPlaceWords(place: readonly string[], held: readonly string[]): s
 export interface PlaceDefaultStepResult { ran: boolean; agents: string[]; failed: string[] }
 
 /**
+ * The holder of a computer's connection holds exactly ANCHOR_SCOPES (agent-record/anchor.ts). From
+ * 2026-12-21 to 2026-12-29 this step gave it the place's default as to any agent, so what it has beyond
+ * the two words is taken off. A token it already has is held to its record at every call.
+ */
+async function narrowAnchors(storage: Storage, anchors: readonly AgentRecord[]): Promise<void> {
+    for (const a of anchors) {
+        try {
+            const done = await changeScopeList(storage, { kind: 'agent', id: a.gaii }, a.defaultScopes, held =>
+                (held.some(w => !ANCHOR_SCOPES.includes(w)) ? [...ANCHOR_SCOPES] : null));
+            if (!done) continue;
+            emitToolListChanged(a.gaii);
+            nodeContext().tunnel?.notifyScopesChanged(a.gaii);
+        } catch (err) {
+            logger.warn(`[place-scopes] ${a.gaii}: its extra permissions could not be taken off; the next start tries again: ${(err as Error).message}`);
+        }
+    }
+}
+
+/**
  * The store place's default to every agent that has not had it: the agents that existed before this
  * version, and the ones made while no plan was set. Off a store place it reads and writes nothing.
  *
@@ -209,14 +229,16 @@ export interface PlaceDefaultStepResult { ran: boolean; agents: string[]; failed
  * the words as its list, as its first token mint gave them before 2026-11-05. Anonymous mode's shared
  * agent is left alone: anyone may hold it, and its words are fixed (auth/anonymous-scopes.ts). An
  * agent whose list could not be written loses its claim again, so the next start tries it again.
- * Never adds a word the agent held, never removes one.
+ * Never adds a word the agent held, never removes one, except on a connector's anchor (narrowAnchors).
  */
 export async function givePlaceDefaultToEveryAgent(storage: Storage, config: AimeatConfig): Promise<PlaceDefaultStepResult> {
     const result: PlaceDefaultStepResult = { ran: false, agents: [], failed: [] };
     const place = placeAgentScopes(config);
     if (!place) return result;
     result.ran = true;
-    const agents = withoutAnchors(await storage.listAgents()).filter(a => !isSharedAnonymous(a.owner));
+    const all = await storage.listAgents();
+    await narrowAnchors(storage, all.filter(isAnchor));
+    const agents = withoutAnchors(all).filter(a => !isSharedAnonymous(a.owner));
     if (agents.length === 0) return result;
     const system = `system@${config.nodeId}`;
     const at = new Date().toISOString();

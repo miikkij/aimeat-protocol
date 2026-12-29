@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:12b4b40550fb44eaeb16e91b"
+      "digest": "sha256:c91b08938f81f959701206e0"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-29",
@@ -476,7 +476,7 @@
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
       "aimeat/src/services/sign-in/two-step-setup.ts": "d441f79ddb452f7b",
       "aimeat/src/routes/ghii/login-two-step.ts": "8b2c6abfeac6b201",
-      "aimeat/src/services/agent/place-agent-scopes.ts": "9027febce521a5df",
+      "aimeat/src/services/agent/place-agent-scopes.ts": "69df26fee60eb479",
       "aimeat/src/services/place/agent-policy.ts": "2223d19e93623d84",
       "aimeat/src/services/receivers/verify.ts": "3f97e5e190553bd1",
       "aimeat/src/services/receivers/internal/policy.ts": "6ace48322fa0c535",
