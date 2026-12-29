@@ -16,6 +16,8 @@
  *   import { registerCoreStorageTools } from './core-storage.js';
  *   registerCoreStorageTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-29 — aimeat_storage_upload takes owner_scope: an agent holding storage:write-as-owner stores the
+ *     file under its owner's name, inline and presigned (services/stored-files/owner-target.ts).
  *   2026-12-13 — aimeat_storage_upload answers `uploaded: false` with the grouped publish request when the
  *     file is public already and its new bytes wait for the owner (services/publish-requests/public-update.ts).
  *   2026-11-21 — aimeat_storage_download carries content_risk inline and with a handle, and hands out
@@ -87,6 +89,7 @@ import { parseBlobRef } from '../storage/blob/blob-types.js';
 import { directUploadFields } from '../services/stored-files/direct-upload-answer.js';
 import { delegateReaderFor, MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner/mailbox-reads.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { resolveFileWriteTarget } from '../services/stored-files/owner-target.js';
 import { riskForRead, fileRiskItem } from '../services/content/risk-read.js';
 
 /** The refusals of a named store (services/stored-files/write.ts StoreChoiceRefusalCode), answered as `CODE: message`. */
@@ -121,8 +124,15 @@ export function registerCoreStorageTools(
             inputSchema: zodShapeFor('aimeat_storage_upload'),
             annotations: annotationsFor('aimeat_storage_upload'),
         },
-        async ({ key, data_base64, mime_type, visibility, group_id, workspace_refs, ai_provenance, ai_provenance_id, store: storeName, direct, federate }) => {
+        async ({ key, data_base64, mime_type, visibility, group_id, workspace_refs, ai_provenance, ai_provenance_id, store: storeName, direct, federate, owner_scope }) => {
             const deps = { storage, config, emitResourceUpdated, emitResourceListChanged };
+            // owner_scope: the file lands under the owner's name, for an agent holding storage:write-as-owner,
+            // decided by the rule POST /v1/storage asks (services/stored-files/owner-target.ts). The agent
+            // stays the writer its provenance names.
+            const who = caller ? caller() : { principal: agentGaii, ownerGhii: ownerGhiiOf(agentGaii), kind: 'agent' as const, scopes: sessionScopes };
+            const target = resolveFileWriteTarget(who, owner_scope === true, config.baseUrl);
+            if ('deny' in target) return toolError(target.deny.code, target.deny.message);
+            const holder = target.gaii;
             // The store the writer named for the bytes, checked by the shared write with the session's rights.
             const store = storeName ? { id: storeName, operator: caller ? await caller().operator() : false } : undefined;
             // The same binding POST /v1/storage takes; the shared write refuses a workspace file
@@ -140,7 +150,7 @@ export function registerCoreStorageTools(
 
             // --- UPLOAD MODE ---
             if (!data_base64) {
-                const minted = await mintStorageUploadUrl(deps, agentGaii, {
+                const minted = await mintStorageUploadUrl(deps, holder, {
                     key, mimeType: mime_type, visibility, groupId: group_id, workspaceRef, provenance,
                     ...(publishGate ? { publishGate } : {}),
                     ...(store ? { store } : {}),
@@ -183,7 +193,7 @@ export function registerCoreStorageTools(
                 };
             }
 
-            const written = await writeStorageFile(deps, agentGaii, {
+            const written = await writeStorageFile(deps, holder, {
                 key, data: fileData, mimeType: mime_type, visibility, groupId: group_id, workspaceRef, provenance,
                 // The mark POST /v1/storage keeps on an inline upload (unit 3b).
                 federate: federate === true,

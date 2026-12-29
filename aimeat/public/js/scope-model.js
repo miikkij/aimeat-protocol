@@ -18,6 +18,7 @@
  *   const checked = expandScopes(agent.default_scopes ?? ['*']);
  *   await save(collapseScopes(checked));
  * @version-history
+ *   2026-12-29 — storage:write-as-owner, outside every wildcard: an agent stores a file under the owner's name.
  *   2026-12-27 — Moved from views/profile/agents/ (folder boundaries).
  *   2026-12-27 — operator:moderate, outside every wildcard: an agent moderates content.
  *   2026-12-24 — classification:decide and help:decide, outside every wildcard (security review, items
@@ -202,6 +203,11 @@ export const NOT_IN_WILDCARD = [
   'matters:agree',
   // Approving a rule every AI of the owner follows. Proposing one (rules:write) is inside the wildcard.
   'rules:approve',
+  // ── Added 2026-12-29 ─────────────────────────────────────────────────────────────────────────
+  // Storing or replacing a file under the owner's own name, with owner_scope. The plain write box is
+  // the agent's OWN files. Overwriting a file the person keeps (a CV) costs its own tick, and agents
+  // that hold memory:write-as-owner or "Full access" do not gain it.
+  'storage:write-as-owner',
   // ── Added 2026-09-07 ─────────────────────────────────────────────────────────────────────────
   // Removing a message from the owner's own mailbox, as the owner. A separate word from
   // send-as-owner and not a widening of it: replying for someone is additive and they can read what
@@ -306,7 +312,9 @@ export const SCOPE_DOMAINS = [
   // read-as-owner — read the owner's and the sibling agents' records as the owner, private ones
   //   included (2026-10-15). `read` with owner_scope gives only what visibility allows.
   { key: 'memory',    permissions: ['read', 'write', 'delete', 'purge', 'read-as-owner', 'write-as-owner', 'write-reserved'] },
-  { key: 'storage',   permissions: ['read', 'write'] },
+  // write-as-owner — store or replace a file under the owner's name (2026-12-29). `write` with no
+  //   owner_scope stores the agent's own files.
+  { key: 'storage',   permissions: ['read', 'write', 'write-as-owner'] },
   { key: 'ai',        permissions: ['use'] },
   { key: 'work',      permissions: ['request', 'read', 'accept', 'publish'] },
   // social:members — add or remove who may read a shared board. A different promise from posting

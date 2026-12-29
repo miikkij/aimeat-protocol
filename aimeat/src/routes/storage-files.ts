@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-29 -- POST /v1/storage takes owner_scope (JSON body, or ?owner_scope=true with a raw body): an agent
+ *     holding storage:write-as-owner stores the file under its owner's name (services/stored-files/owner-target.ts).
  *   2026-12-28 -- GET /v1/pub answers an app's icon and screenshot as the app's own endpoints decide who sees
  *     them, and to whom the app does not open for as a missing file (security review portion 87).
  *   2026-12-28 -- GET /v1/pub gives a closed account's file that an organism shows to the members who may
@@ -231,6 +233,7 @@ import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/
 import { isOrganismVisibilityWord, STORED_VISIBILITY_WORDS } from '../utils/visibility-words.js';
 import { isStoredVisibility } from '../services/place/visibility.js';
 import { callerOf } from '../middleware/caller.js';
+import { resolveFileWriteTarget } from '../services/stored-files/owner-target.js';
 import { mailboxReaderOf } from '../services/owner/mailbox-reads.js';
 import { mailboxAttachmentReadable } from '../services/mailbox/attachment-read.js';
 import { denyScope403 } from '../auth/deny.js';
@@ -312,6 +315,16 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
 
         // Accept raw body or JSON with base64 data
         const contentType = req.headers['content-type'] ?? '';
+        // owner_scope (JSON body, or ?owner_scope=true with a raw body): the file lands under the owner's
+        // name, for an agent holding storage:write-as-owner (services/stored-files/owner-target.ts).
+        // Decided before a byte of a raw body is read. `gaii` stays the writer the provenance names.
+        const ownerScope = contentType.includes('application/json') ? req.body?.owner_scope === true : req.query.owner_scope === 'true';
+        const target = resolveFileWriteTarget(callerOf(req, config.nodeId, storage), ownerScope, config.baseUrl);
+        if ('deny' in target) {
+            res.status(target.deny.status).json(error(config.nodeId, target.deny.code, target.deny.message, undefined, target.deny.details));
+            return;
+        }
+        const holder = target.gaii;
         let key: string;
         let visibility: string;
         let fileData: Buffer;
@@ -348,7 +361,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // mint: a presigned upload asking for visibility 'group' landed bound to no group and was
             // then readable by nobody.
             if (mode === 'presigned') {
-                const minted = await mintStorageUploadUrl({ storage, config }, gaii, {
+                const minted = await mintStorageUploadUrl({ storage, config }, holder, {
                     key: k ? String(k) : '',
                     mimeType: mime_type as string | undefined,
                     visibility: v as string | undefined,
@@ -429,7 +442,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // The key fence, the two size ceilings, the record shape and the change
         // events are the shared write (services/stored-files/write.ts). This handler parses the
         // request and renders the answer; the decisions belong to every door that stores a file.
-        const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, gaii, {
+        const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, holder, {
             key,
             data: fileData,
             mimeType,
@@ -473,7 +486,8 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             // document image normaliser reads a /v1/pub path as owner plus key.
             versioned_url: versionedAddress(pubEmbedUrl(file.ownerGaii, file.key), file),
         }, [
-            { description: 'Download this file', method: 'GET', url: `/v1/storage/${encodeURIComponent(key)}` },
+            // A file stored under the owner's name is read by reference, as the owner's other files are.
+            { description: 'Download this file', method: 'GET', url: target.asOwner ? pubEmbedUrl(file.ownerGaii, file.key) : `/v1/storage/${encodeURIComponent(key)}` },
             { description: 'List all files', method: 'GET', url: '/v1/storage' },
         ]));
     });

@@ -14285,6 +14285,7 @@
   "accesspage.scope.datapackage.read": "lee tu paquete de datos {name}",
   "accesspage.scope.storage.read": "lee tus archivos",
   "accesspage.scope.storage.write": "guarda tus archivos",
+  "accesspage.scope.storage.write-as-owner": "guarda y reemplaza archivos a tu nombre",
   "accesspage.verb.memory.read": "lee",
   "accesspage.verb.memory.write": "escribe",
   "accesspage.verb.memory.delete": "elimina",
@@ -31085,7 +31086,8 @@
           },
           "storage": {
             "read": "Abrir y descargar los archivos que tienes guardados.",
-            "write": "Subir, reemplazar y eliminar archivos de tu almacenamiento."
+            "write": "Subir, reemplazar y eliminar archivos de tu almacenamiento.",
+            "write-as-owner": "Guardar archivos a tu nombre en lugar del suyo. Así puede reemplazar un archivo que guardaste, por ejemplo tu currículum."
           },
           "task": {
             "read": "Enterarse cuando cambian las tareas, los agentes o el trabajo. Sus propias tareas ya las ve.",

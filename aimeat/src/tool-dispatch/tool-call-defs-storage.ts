@@ -6,6 +6,7 @@
  *   aimeat_storage_download and aimeat_storage_delete, thin proxies over /v1/storage and /v1/pub.
  *   Moved from tool-call-defs-core.ts, which had reached the 800-line limit.
  * @version-history
+ *   2026-12-29 — aimeat_storage_upload forwards owner_scope (the file under the owner's name, storage:write-as-owner).
  *   2026-12-26 — aimeat_storage_delete sends the key as one path segment, so `upload/<name>` reaches
  *     DELETE /v1/storage/{*key} and not the chunked-upload cancel route (security review portion 75, C2).
  *   2026-12-15 — aimeat_storage_download with owner and inline: true reads GET /v1/pub?mode=inline and
@@ -53,6 +54,8 @@ export const storageCliTools: ConnectCliToolDefinition[] = [
             if (!data && optionalBoolean(input, 'direct') === true) body.direct = true;
             // The route keeps it on an inline upload, as the node's tool does.
             const federate = optionalBoolean(input, 'federate'); if (federate !== undefined) body.federate = federate;
+            // The file under the owner's name: the route decides it, with storage:write-as-owner.
+            if (optionalBoolean(input, 'owner_scope') === true) body.owner_scope = true;
             return client.post('/v1/storage', body);
         },
     },

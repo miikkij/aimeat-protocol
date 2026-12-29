@@ -13497,6 +13497,7 @@
   "accesspage.scope.datapackage.read": "reads your data package {name}",
   "accesspage.scope.storage.read": "reads your files",
   "accesspage.scope.storage.write": "saves your files",
+  "accesspage.scope.storage.write-as-owner": "saves and replaces files under your name",
   "accesspage.verb.memory.read": "reads",
   "accesspage.verb.memory.write": "writes",
   "accesspage.verb.memory.delete": "deletes",
@@ -30133,7 +30134,8 @@
           },
           "storage": {
             "read": "Open and download the files you have stored.",
-            "write": "Upload, replace and delete files in your storage."
+            "write": "Upload, replace and delete files in your storage.",
+            "write-as-owner": "Save files under your name instead of its own. It can then replace a file you saved, such as your CV."
           },
           "task": {
             "read": "Be told when tasks, agents and work change. It can already see its own tasks.",

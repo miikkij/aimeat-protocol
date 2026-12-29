@@ -146,6 +146,23 @@ def test_upload_file_sends_provenance_and_returns_the_record():
     assert "ai_provenance" not in api.posted["json"]
 
 
+def test_upload_file_owner_scope_is_sent_only_when_asked():
+    api = _FakeApi(post_resp=_Resp(201, {"data": {
+        "key": "cv/cv.pdf", "owner_gaii": "alice@n1", "visibility": "owner", "size": 3,
+    }}))
+    got = upload_file(api, "cv/cv.pdf", b"abc", mime="application/pdf", owner_scope=True)
+    assert api.posted["json"]["owner_scope"] is True
+    assert got["ref"] == "alice@n1/cv/cv.pdf"
+    upload_file(api, "out/report.pdf", b"abc")
+    assert "owner_scope" not in api.posted["json"]
+
+
+def test_upload_file_owner_scope_refused_raises():
+    api = _FakeApi(post_resp=_Resp(403, {"error": {"code": "SCOPE_DENIED"}}, text="SCOPE_DENIED storage:write-as-owner"))
+    with pytest.raises(AimeatFileError, match="403"):
+        upload_file(api, "cv/cv.pdf", b"abc", owner_scope=True)
+
+
 def test_attachments_of_accepts_both_rest_and_mcp_shapes():
     rest = {"id": "m1", "conversationId": "c1", "attachments": [
         {"storageKey": "dm-out/x.pdf", "ownerGhii": "alice@n1", "mime": "application/pdf", "name": "x.pdf"},

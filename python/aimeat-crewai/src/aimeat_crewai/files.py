@@ -36,6 +36,8 @@ Mirrors the node contract in aimeat/src/services/file-refs/file-refs.ts and aime
 (the node schema wins on any mismatch).
 
 Changelog:
+  unreleased -- upload_file() takes owner_scope: the file is stored under the owner's name, with the
+    storage:write-as-owner scope. Requires a node whose POST /v1/storage reads it (2026-12-29).
   unreleased -- upload_file() takes ai_provenance / ai_provenance_id and returns the stored file's
     ai_provenance block. Requires a node whose POST /v1/storage reads them (2026-10-08).
   0.17.0 -- New: read_file() / file_handle() / upload_file() / attachments_of() / inbox_files() /
@@ -161,6 +163,7 @@ def upload_file(
     visibility: str = "owner",
     ai_provenance: Mapping[str, Any] | None = None,
     ai_provenance_id: str | None = None,
+    owner_scope: bool = False,
 ) -> dict[str, Any]:
     """Store bytes under the calling agent's namespace and return {key, ref, visibility, size}, plus
     `ai_provenance` ({id, record, record_url}) when the stored file carries a provenance record.
@@ -172,7 +175,11 @@ def upload_file(
     `ai_provenance` says how the bytes were made ({"level": "ai-generated", "model": ...}); it needs
     the provenance:write scope. `ai_provenance_id` attaches a record the node already minted for these
     exact bytes (a speech clip or a picture it made for you); the node refuses another owner's record
-    and a record about other bytes. Without either, an agent's upload is recorded as model-written."""
+    and a record about other bytes. Without either, an agent's upload is recorded as model-written.
+
+    `owner_scope=True` stores the file under the OWNER's name instead (it replaces the owner's file
+    under this key, and `ref` names the owner). It needs the storage:write-as-owner scope, which "Full
+    access" does not include; without it the node answers 403 SCOPE_DENIED and this raises."""
     body: dict[str, Any] = {
         "key": key,
         "data": base64.b64encode(data).decode("ascii"),
@@ -183,6 +190,8 @@ def upload_file(
         body["ai_provenance"] = dict(ai_provenance)
     if ai_provenance_id:
         body["ai_provenance_id"] = ai_provenance_id
+    if owner_scope:
+        body["owner_scope"] = True
     resp = api.post("/v1/storage", json=body)
     if resp.status_code >= 300:
         raise AimeatFileError(f"upload of {key} failed: HTTP {resp.status_code} {resp.text[:200]}")

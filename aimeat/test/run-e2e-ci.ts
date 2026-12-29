@@ -16,6 +16,7 @@
  *   2026-12-29 -- Add e2e-extension-email-grant-update.ts: an update that removes the email grant asks or warns on every path.
  *   2026-12-29 -- Add e2e-pitfall-round-answers.ts: the answers the pitfall registry round added (G1 to G3).
  *   2026-12-29 -- Add e2e-intake-form-define.ts: an agent defines a public intake form over MCP and the CLI, and defines it again.
+ *   2026-12-29 -- Add e2e-storage-write-as-owner.ts: an agent stores a file under its owner's name with storage:write-as-owner.
  *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
  *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
@@ -1666,6 +1667,9 @@ const ALL_SUITES = [
     // Stored file uploads keep their ceilings under load: parallel chunks, the chunk index and a raw
     // body over the per-file ceiling (review in portions, unit M2).
     'test/e2e-storage-upload-limits.ts',
+    // An agent replaces its owner's file under the owner's name only with storage:write-as-owner, on
+    // the node MCP, POST /v1/storage and the CLI handler; another owner's agent cannot.
+    'test/e2e-storage-write-as-owner.ts',
     // A memory copy of the welcome page's switch and a public member list ask the publish gate, and
     // a create with a public member list meets the label's cap (unit review 2026-12-10).
     'test/e2e-publish-gate-copy-roster.ts',

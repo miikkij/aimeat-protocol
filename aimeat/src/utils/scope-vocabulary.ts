@@ -15,6 +15,7 @@
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   2026-12-29 — storage:write-as-owner, as the agent page's storage row now lists it.
  *   2026-12-27 — operator:moderate, as the agent page's operator row now lists it.
  *   v1.6.0 — 2026-12-24 — classification:decide and help:decide, as the agent page lists them (security
  *     review, items 50.5d and 50.5f).
@@ -29,7 +30,7 @@
 /** Domain → its permissions, as SCOPE_DOMAINS lists them. */
 export const SCOPE_VOCABULARY_DOMAINS: Readonly<Record<string, readonly string[]>> = {
   memory: ['read', 'write', 'delete', 'purge', 'read-as-owner', 'write-as-owner', 'write-reserved'],
-  storage: ['read', 'write'],
+  storage: ['read', 'write', 'write-as-owner'],
   ai: ['use'],
   work: ['request', 'read', 'accept', 'publish'],
   social: ['read', 'write', 'members'],

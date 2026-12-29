@@ -14285,6 +14285,7 @@
   "accesspage.scope.datapackage.read": "lukee datapakettiasi {name}",
   "accesspage.scope.storage.read": "lukee tiedostojasi",
   "accesspage.scope.storage.write": "tallentaa tiedostojasi",
+  "accesspage.scope.storage.write-as-owner": "tallentaa ja korvaa tiedostoja sinun nimissäsi",
   "accesspage.verb.memory.read": "lukee",
   "accesspage.verb.memory.write": "kirjoittaa",
   "accesspage.verb.memory.delete": "poistaa",
@@ -31085,7 +31086,8 @@
           },
           "storage": {
             "read": "Avaa ja lataa tallentamasi tiedostot.",
-            "write": "Lähetä, korvaa ja poista tiedostoja tallennustilassasi."
+            "write": "Lähetä, korvaa ja poista tiedostoja tallennustilassasi.",
+            "write-as-owner": "Tallenna tiedostoja sinun nimissäsi oman nimensä sijaan. Silloin se voi korvata tiedoston, jonka olet tallentanut, esimerkiksi ansioluettelosi."
           },
           "task": {
             "read": "Saa tieto, kun tehtävät, agentit ja työt muuttuvat. Se näkee omat tehtävänsä jo ilman tätä.",

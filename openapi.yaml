@@ -43062,6 +43062,17 @@ paths:
                     'workspace').
                 federate:
                   type: boolean
+                owner_scope:
+                  type: boolean
+                  description: >-
+                    true stores the file under the OWNER's own name instead of the caller's, so an
+                    agent replaces its owner's file under this key; `owner_gaii` in the answer names the
+                    owner. Both modes; with a raw body, `?owner_scope=true`. An agent needs
+                    `storage:write-as-owner`, which no wildcard includes (403 SCOPE_DENIED otherwise,
+                    with `details.allow_url`, the address where its person gives it, before any byte is
+                    read). An ecosystem app, a visitor from another node and the anonymous principal are
+                    refused 403 FORBIDDEN. For the owner in person and an app grant it changes nothing.
+                    The owner is always the caller's own: no field names another one.
                 store:
                   type: string
                   maxLength: 100
@@ -43159,7 +43170,9 @@ paths:
             message names the request that asks the owner, kind `company-page-write`, and
             `PUT /v1/companies/{id}/portfolio`). Applies to both the inline and the presigned form: the
             namespace check is on the write, not on the representation.
-            SCOPE_DENIED: an agent or app declared ai_provenance without `provenance:write`.
+            SCOPE_DENIED: an agent or app declared ai_provenance without `provenance:write`, or an
+            agent asked `owner_scope` without `storage:write-as-owner`. FORBIDDEN: `owner_scope` from
+            an ecosystem app, a visitor from another node or the anonymous principal.
         '404':
           description: NOT_FOUND — `ai_provenance_id` names no provenance record of the caller's own.
         '413':

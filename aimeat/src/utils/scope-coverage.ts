@@ -31,6 +31,8 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2026-12-29 — storage:write-as-owner (STORAGE_WRITE_AS_OWNER_SCOPE) joins the own-tick family: an agent
+ *     stores a file under its owner's name (owner_scope on POST /v1/storage and aimeat_storage_upload).
  *   2026-12-27 — operator:moderate (OPERATOR_MODERATE_SCOPE), outside the wildcard: an agent moderates content
  *     for an operator or a moderator (consumer accounts phase 5).
  *   2026-12-24 — classification:decide and help:decide, outside the wildcard: an agent decides on
@@ -408,6 +410,19 @@ export const PARTY_MANAGE_SCOPE = 'party:manage';
 export const RECEIVERS_MANAGE_SCOPE = 'receivers:manage';
 
 /**
+ * Store a file under the OWNER's own name: with owner_scope, POST /v1/storage and aimeat_storage_upload
+ * write into the owner's file namespace, so the owner's own file (a CV the person uploaded) can be
+ * replaced from a chat (services/stored-files/owner-target.ts). Without owner_scope the file is the
+ * agent's own, as before.
+ *
+ * A NEW WORD RATHER THAN memory:write-as-owner. That word is held by agents the owner approved to save
+ * records as them, and "Full access" carries it; reusing it would hand every one of those grants the
+ * power to overwrite the owner's files, retroactively and with nobody asked. Outside every wildcard and
+ * not grandfathered: the capability did not exist before, so no agent can lose one it had.
+ */
+export const STORAGE_WRITE_AS_OWNER_SCOPE = 'storage:write-as-owner';
+
+/**
  * Scopes no wildcard carries — neither `*` nor `{domain}:*`. Only the exact string counts, anywhere
  * a scope is checked, proposed, or approved.
  *
@@ -490,6 +505,8 @@ const OWN_TICK_SCOPES = [
     PARTY_MANAGE_SCOPE,
     // Give an outside program a receiver key that writes into the owner's data (RECEIVERS_MANAGE_SCOPE above).
     RECEIVERS_MANAGE_SCOPE,
+    // Store and replace a file under the owner's own name (STORAGE_WRITE_AS_OWNER_SCOPE above).
+    STORAGE_WRITE_AS_OWNER_SCOPE,
 ] as const;
 
 export const SCOPES_OUTSIDE_WILDCARD: readonly string[] = [

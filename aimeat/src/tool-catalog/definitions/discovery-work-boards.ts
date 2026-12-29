@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — aimeat_storage_upload takes owner_scope: the file is stored under the owner's name, with
+ *     storage:write-as-owner, as POST /v1/storage takes it.
  *   2026-12-29 — The version check tools name the asked node's answer: aimeat_admin_statistics takes `installations`,
  *     and aimeat_admin_node_update is declared to hold other people's text.
  *   2026-12-28 — aimeat_board_read names the answer for an account's own reply under a removed post
@@ -366,7 +368,7 @@ export const discoveryWorkBoardsTools = [
     ...dataPackageTools,
     {
         name: 'aimeat_storage_upload',
-        description: 'Upload a binary file (image, document, etc.) to the agent\'s file storage, addressed by key. For files over ~1 KB prefer presigned-upload mode: omit data_base64 and PUT the raw bytes to the returned upload_url (keeps bytes out of the model context). Small files may be sent inline as base64. Download later with aimeat_storage_download. TO EMBED AN IMAGE IN A WORKSPACE DOCUMENT: use the embed_markdown / embed_url from the response (the owner-addressed /v1/pub/<owner>/<key> form) — NEVER hand-write a /v1/storage/<key> path, which loads for nobody but you. Saving an embedded image into a document automatically scopes the file to that workspace\'s members; it is not exposed to the public internet. To store a speech clip or a picture the node made for you, pass the ai_provenance_id it returned: the file then has that record, and anyone who can read the file can see how it was made. When the node asks the owner before making something public, a file you upload as public without the publish:public permission is stored at the level it had (private when new) and the answer contains publish_request: tell your owner what you asked to make public and give them its approve_url.' + AI_PROVENANCE_TOOL_NOTE,
+        description: 'Upload a binary file (image, document, etc.) to the agent\'s file storage, addressed by key. For files over ~1 KB prefer presigned-upload mode: omit data_base64 and PUT the raw bytes to the returned upload_url (keeps bytes out of the model context). Small files may be sent inline as base64. Download later with aimeat_storage_download. To store or replace a file under your owner\'s own name (a CV they keep), pass owner_scope: true (needs storage:write-as-owner). TO EMBED AN IMAGE IN A WORKSPACE DOCUMENT: use the embed_markdown / embed_url from the response (the owner-addressed /v1/pub/<owner>/<key> form) — NEVER hand-write a /v1/storage/<key> path, which loads for nobody but you. Saving an embedded image into a document automatically scopes the file to that workspace\'s members; it is not exposed to the public internet. To store a speech clip or a picture the node made for you, pass the ai_provenance_id it returned: the file then has that record, and anyone who can read the file can see how it was made. When the node asks the owner before making something public, a file you upload as public without the publish:public permission is stored at the level it had (private when new) and the answer contains publish_request: tell your owner what you asked to make public and give them its approve_url.' + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Upload Storage File', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -384,6 +386,8 @@ export const discoveryWorkBoardsTools = [
             direct: { type: 'boolean', description: 'For a large file (up to several GB): without data_base64, answer an upload_url in the file store itself (Azure Blob or S3), so the bytes never pass through the node. PUT the file there with the answered upload_headers, then POST complete_url; the file exists only after that. When the file would go to the node\'s database, the answer says direct: false and gives an ordinary upload_url.' },
             // As POST /v1/storage takes it on storage:write (structure programme 2026-11, unit 3b).
             federate: { type: 'boolean', description: 'Marks the file as one you would share with the nodes this node federates with. Today it is only a mark on the file record, shown in the answer to the upload and in the file list (GET /v1/storage): this node sends no file to another node. An inline upload (with data_base64) only, as on POST /v1/storage.' },
+            // As POST /v1/storage takes it (services/stored-files/owner-target.ts).
+            owner_scope: { type: 'boolean', description: 'true stores the file under the PERSON\'s own name (your owner\'s), so it replaces their file under this key and their apps and pages read it as theirs; owner_gaii in the answer names them. Inline and presigned alike. Leave it out and the file is stored under your own name. Needs the storage:write-as-owner scope, which "Full access" does not include; without it the call answers SCOPE_DENIED with the address where the person gives it. In the person\'s own session it changes nothing.' },
             ...aiProvenanceCatalogInput,
         },
     },
