@@ -5,8 +5,6 @@
  *   schema validation, quota enforcement, and edge cases.
  *   This test suite catches bugs like using PUT to create new keys (should 404).
  * @version-history
- *   2026-12-29 — ?count=true&newest=true: an in-place update moves newest_updated_at and keeps the count; the
- *     filtered path answers it too; without newest the answer is the count alone.
  *   2026-12-25 — Rule 2b: the stored value and visibility are read after PUT, PATCH and POST.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: bulk writes, the app's ordinary PATCH and the merged-size key read back;
@@ -705,64 +703,6 @@ await test('?count=true returns only the count (no items), matching the full lis
     assert(typeof body.data?.count === 'number', 'count is a number');
     assert(body.data.items === undefined, 'count mode omits items (no values transferred)');
     assert(body.data.count === fullLen, `count ${body.data.count} should equal full list length ${fullLen}`);
-});
-
-// ?count=true&newest=true (aimeat-live 1.4.0): the count moves when a key is added or removed, and
-// the newest updated_at beside it moves when a record is written again in place, which is what the
-// live library's keyPrefix gate missed (appdev pitfall realtime/live-keyprefix-misses-in-place-updates).
-await test('?count=true&newest=true: an in-place update keeps the count and moves newest_updated_at', async () => {
-    const write = await json('/v1/memory', { method: 'POST', headers: auth1(), body: JSON.stringify({ key: 'newest.month', value: { items: [1] }, visibility: 'private' }) });
-    assert(write.status === 201, `seed: ${write.status}`);
-    const before = await json('/v1/memory?count=true&newest=true&prefix=newest.', { headers: auth1() });
-    assert(before.status === 200, `status ${before.status}`);
-    assert(before.body.data?.count === 1, `count ${before.body.data?.count}`);
-    assert(typeof before.body.data?.newest_updated_at === 'string', `newest_updated_at: ${JSON.stringify(before.body.data)}`);
-    await new Promise(r => setTimeout(r, 15));
-    const put = await json('/v1/memory/newest.month', { method: 'PUT', headers: auth1(), body: JSON.stringify({ value: { items: [1, 2] }, version: write.body.data?.version }) });
-    assert(put.status === 200, `in-place update: ${put.status} ${JSON.stringify(put.body)}`);
-    const after = await json('/v1/memory?count=true&newest=true&prefix=newest.', { headers: auth1() });
-    assert(after.body.data?.count === 1, `the count stays 1: ${after.body.data?.count}`);
-    assert(Date.parse(after.body.data?.newest_updated_at) > Date.parse(before.body.data.newest_updated_at),
-        `newest_updated_at moved: ${before.body.data.newest_updated_at} -> ${after.body.data?.newest_updated_at}`);
-    const read = await json('/v1/memory/newest.month', { headers: auth1() });
-    assert(Date.parse(read.body.data?.updated_at) === Date.parse(after.body.data.newest_updated_at),
-        `newest_updated_at is the record's own updated_at: ${read.body.data?.updated_at}`);
-    // The owner's whole identity set (owner_scope) reads the agent's record on the cheap path too.
-    const scoped = await json('/v1/memory?owner_scope=true&count=true&newest=true&prefix=newest.', { headers: ownerAuth() });
-    assert(scoped.status === 200, `owner scope: ${scoped.status}`);
-    assert(Date.parse(scoped.body.data?.newest_updated_at) >= Date.parse(after.body.data.newest_updated_at),
-        `owner scope sees the agent's update: ${JSON.stringify(scoped.body.data)}`);
-});
-
-await test('?count=true without newest answers the count alone, as before', async () => {
-    const { body } = await json('/v1/memory?count=true&prefix=newest.', { headers: auth1() });
-    assert(body.data?.count === 1, `count ${body.data?.count}`);
-    assert(!('newest_updated_at' in (body.data ?? {})), `no newest_updated_at without newest=true: ${JSON.stringify(body.data)}`);
-});
-
-await test('?count=true&newest=true under a prefix with no records answers 0 and null', async () => {
-    const { status, body } = await json('/v1/memory?count=true&newest=true&prefix=newest-none.', { headers: auth1() });
-    assert(status === 200, `status ${status}`);
-    assert(body.data?.count === 0 && body.data?.newest_updated_at === null, `empty prefix: ${JSON.stringify(body.data)}`);
-});
-
-await test('?count=true&newest=true on the filtered count path (tags) answers newest_updated_at too', async () => {
-    const write = await json('/v1/memory', { method: 'POST', headers: auth1(), body: JSON.stringify({ key: 'newest.tagged', value: 'x', visibility: 'private', tags: ['newest-tag'] }) });
-    assert(write.status === 201, `seed: ${write.status}`);
-    const { body } = await json('/v1/memory?count=true&newest=true&prefix=newest.&tags=newest-tag', { headers: auth1() });
-    assert(body.data?.count === 1, `count ${body.data?.count}`);
-    const read = await json('/v1/memory/newest.tagged', { headers: auth1() });
-    assert(Date.parse(body.data?.newest_updated_at) === Date.parse(read.body.data?.updated_at),
-        `newest_updated_at of the tagged record: ${JSON.stringify(body.data)} vs ${read.body.data?.updated_at}`);
-    const plain = await json('/v1/memory?count=true&prefix=newest.&tags=newest-tag', { headers: auth1() });
-    assert(!('newest_updated_at' in (plain.body.data ?? {})), `filtered count without newest is the count alone: ${JSON.stringify(plain.body.data)}`);
-    // The suite's later counts read the whole key space: these records leave it again.
-    for (const key of ['newest.month', 'newest.tagged']) {
-        const del = await json(`/v1/memory/${key}`, { method: 'DELETE', headers: auth1() });
-        assert(del.status === 200, `delete ${key}: ${del.status}`);
-    }
-    const gone = await json('/v1/memory?count=true&newest=true&prefix=newest.', { headers: auth1() });
-    assert(gone.body.data?.count === 0 && gone.body.data?.newest_updated_at === null, `a deleted record is not counted: ${JSON.stringify(gone.body.data)}`);
 });
 
 // ═══════════════════════════════════════════════════════

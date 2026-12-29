@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
+ *   2026-12-30 -- Add e2e-memory-count-newest.ts: the count of a key prefix with its newest change, moved out of e2e-memory-full.ts.
  *   2026-12-29 -- Add e2e-extension-email-grant-update.ts: an update that removes the email grant asks or warns on every path.
  *   2026-12-29 -- Add e2e-pitfall-round-answers.ts: the answers the pitfall registry round added (G1 to G3).
  *   2026-12-29 -- Add e2e-intake-form-define.ts: an agent defines a public intake form over MCP and the CLI, and defines it again.
@@ -1644,6 +1645,8 @@ const ALL_SUITES = [
     'test/federation-multinode.ts',
     'test/federation-messages.ts',
     'test/e2e-memory-full.ts',
+    // ?count=true&newest=true: the newest change beside the count, which the live library's keyPrefix reads.
+    'test/e2e-memory-count-newest.ts',
     // The batch and per-key memory doors the happy paths never reach: the ?agent refusal arms on
     // bulk/export/import/bulk-delete, discover and copy, TTL expiry on read, the anonymous
     // namespace refusals, the 413 and 422 arms, the CORS inheritance ladder and the bin listing.

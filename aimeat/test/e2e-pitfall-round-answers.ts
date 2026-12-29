@@ -13,11 +13,13 @@
  *     3. A page with the WebGL renderer outside try, a bottom-fixed bar and an outside checkout link
  *        publishes, and app_hints names each of the three curated entries; each entry opens.
  *     4. In test mode a second registration of the same name answers restarted: true; a first one does not.
+ *     5. Activating a cortex that is active answers code_loaded: false, the PUT that ships new code and its pitfall.
  *
  *   FIRST FAIL: before the change test 1 got the node's bare 404, test 2 no warning, test 3 none of
  *   the three hints and test 4 no restarted field.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=pitfall-round-answers
  * @version-history
+ *   v1.1.0 — 2026-12-30 — Test 5, moved out of cortex-e2e.ts (that suite is past its line limit).
  *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, G1 to G3).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -41,6 +43,20 @@ const scripts = (visibility: string) => ({
   answer: `export default async function(ctx, input){ await ctx.memory.set('answer.' + String(input.id || 'x'), input${visibility}); return { ok: true }; }`,
   note: `export default async function(ctx, input){ await ctx.memory.set('note', input); return { ok: true }; }`,
 });
+
+const cortexManifest = (name: string, namespace: string) => `apiVersion: cortex.aimeat.org/v1
+kind: Extension
+metadata:
+  name: ${name}
+  namespace: ${namespace}
+  description: pitfall round e2e
+spec:
+  version: "1.0.0"
+  components:
+    - type: prompt
+      name: ask
+      content: "Prompt of ${name}"
+`;
 
 const PAGE = (filename: string) => [
   '<!DOCTYPE html><html lang="en"><head>',
@@ -124,6 +140,25 @@ const PAGE = (filename: string) => [
     assert(again.registration.body.data.restarted === true, `the second registration: ${JSON.stringify(again.registration.body.data)}`);
     assert(/erased/.test(String(again.registration.body.data.restarted_note)) && String(again.registration.body.data.restarted_note).includes('/v1/ghii/login'),
       `the note: ${again.registration.body.data.restarted_note}`);
+  });
+
+  await test('5. Activating an active cortex says that no new code was loaded and how new code is shipped', async () => {
+    const name = `pitcortex${stamp}`;
+    const on = () => json(`/v1/cortex/${name}/activate`, { method: 'POST', headers: auth(alice.token) });
+    const made = await json('/v1/cortex', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ manifest: cortexManifest(name, alice.name) }) });
+    assert(made.status === 201, `install: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const first = await on();
+    assert(first.status === 200 && first.body.data.code_loaded !== false, `the first activation loads the code: ${first.status} ${JSON.stringify(first.body)}`);
+    const again = await on();
+    assert(again.status === 200 && again.body.data.message === 'Extension is already active', `again: ${again.status} ${JSON.stringify(again.body)}`);
+    assert(again.body.data.code_loaded === false && String(again.body.data.next).includes(`PUT /v1/cortex/${name}`)
+      && again.body.data.pitfall === 'cortex-register-reactivate', `already-active answer: ${JSON.stringify(again.body.data)}`);
+    const entry = await json(again.body.data.url);
+    assert(entry.status === 200, `the pitfall's address opens: ${entry.status}`);
+    const off = await json(`/v1/cortex/${name}/deactivate`, { method: 'POST', headers: auth(alice.token) });
+    assert(off.status === 200, `deactivate: ${off.status}`);
+    const gone = await json(`/v1/cortex/${name}`, { method: 'DELETE', headers: auth(alice.token) });
+    assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
   });
 
   await test('Cleanup: alice removes both extensions', async () => {

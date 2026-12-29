@@ -1,6 +1,18 @@
 {
   "note": "scripts/check-verb-parity.ts: per route path whose writing verbs name different guards, each verb's guards as the script reads them and why the difference is right. Seeded 2026-11-04 (codebase analysis 2026-11-03, B4); UNTRIAGED is the seeding's placeholder for a difference nobody has decided yet. requireRole('agent') admits an agent, the owner and the operator; requireRole('owner') admits the owner and the operator, not an agent (auth/middleware.ts). The list only shrinks.",
   "paths": {
+    "/v1/extensions/:/actions/:": {
+      "verbs": {
+        "PATCH": [
+          "requireAuth()"
+        ],
+        "POST": [
+          "requireAnyScope('ext:invoke','ext:write')",
+          "requireAuth()"
+        ]
+      },
+      "why": "Designed: POST changes nothing. It answers 404 with the address an action is called at (routes/extensions/action-call-path.ts), so it asks a word of those who call actions (ext:invoke) or manage them (ext:write). PATCH changes the script and decides in its handler: mayManageInstalledExt (routes/extensions/permissions.ts) admits the installing account with ext:write, or the operator (2026-12-30)."
+    },
     "/v1/home-computers/:/account": {
       "verbs": {
         "DELETE": [

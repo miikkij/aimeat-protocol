@@ -390,3 +390,6 @@ e2e-own-limits
 e2e-shop-account-calls
 e2e-account-restore
 e2e-connector-remove
+e2e-extension-email-grant-update
+e2e-storage-write-as-owner
+e2e-intake-form-define

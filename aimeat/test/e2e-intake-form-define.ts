@@ -15,6 +15,7 @@
  *   Its own suite, because the public submit allows 20 per 15 minutes per address.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=intake-form-define
  * @version-history
+ *   v1.0.1 -- 2026-12-30 -- Each call names the tool itself, so check:mcp-test-calls reads the result it proves.
  *   v1.0.0 -- 2026-12-29 -- Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -24,7 +25,6 @@ import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp
 const stamp = Date.now() % 100000;
 const alice = `ifda${stamp}`;
 const bob = `ifdb${stamp}`;
-const TOOL = 'aimeat_intake_form_define';
 const FORM = 'wish-form';
 
 const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -68,7 +68,7 @@ async function main() {
     });
 
     await test('usage: the agent defines a public form and anyone submits to it without signing in', async () => {
-        const r = await callTool(agent!, TOOL, {
+        const r = await callTool(agent!, 'aimeat_intake_form_define', {
             organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi', 'toive'],
             required_fields: ['nimi'], defaults: { lahde: 'web' }, title: 'Leave a wish',
         });
@@ -93,7 +93,7 @@ async function main() {
         const ignored = (before.body.data as { ignored_fields?: string[] }).ignored_fields ?? [];
         assert(ignored.length === 1 && ignored[0] === 'ikä', `ignored_fields before: ${JSON.stringify(before.body.data)}`);
 
-        const again = await callTool(agent!, TOOL, {
+        const again = await callTool(agent!, 'aimeat_intake_form_define', {
             organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi', 'toive', 'ikä'],
             required_fields: ['nimi'], defaults: { lahde: 'web' }, title: 'Leave a wish',
             fields: [{ key: 'nimi', label: 'Name' }, { key: 'toive', label: 'Wish', type: 'textarea' }, { key: 'ikä', label: 'Age' }],
@@ -115,9 +115,9 @@ async function main() {
     });
 
     await test('refused: bob\'s agent is told alice\'s private organism is not there, and her form stays as it was', async () => {
-        const r = await callTool(bobAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bobs-form', allowed_fields: ['nimi'] });
+        const r = await callTool(bobAgent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bobs-form', allowed_fields: ['nimi'] });
         assert(r.isError && /^NOT_FOUND\b/.test(r.text), `bob's agent: ${r.text}`);
-        const taken = await callTool(bobAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi'] });
+        const taken = await callTool(bobAgent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: FORM, allowed_fields: ['nimi'] });
         assert(taken.isError, `bob's agent redefined alice's form: ${taken.text}`);
         const descriptor = await json(submitUrl);
         assert(((descriptor.body.data as { fields: unknown[] }).fields).length === 3, 'alice\'s form was changed');
@@ -125,16 +125,16 @@ async function main() {
     });
 
     await test('refused: a field list the space\'s schema refuses, or an empty one, stores no form', async () => {
-        const r = await callTool(agent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bad-fields', allowed_fields: ['nimi', 'puhelin'] });
+        const r = await callTool(agent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bad-fields', allowed_fields: ['nimi', 'puhelin'] });
         assert(r.isError && /^INTAKE_SCHEMA_MISMATCH\b/.test(r.text) && r.text.includes('puhelin'), `schema mismatch: ${r.text}`);
-        const empty = await callTool(agent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'no-fields', allowed_fields: [] });
+        const empty = await callTool(agent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'no-fields', allowed_fields: [] });
         assert(empty.isError && /^INVALID_INPUT\b/.test(empty.text), `empty list: ${empty.text}`);
         assert((await json(`/v1/intake/${org}/${ws}/bad-fields`)).status === 404, 'the refused form was stored');
         assert((await json(`/v1/intake/${org}/${ws}/no-fields`)).status === 404, 'the empty form was stored');
     });
 
     await test('refused: an agent of alice without organism:write defines no form', async () => {
-        const r = await callTool(narrowAgent!, TOOL, { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'narrow', allowed_fields: ['nimi'] });
+        const r = await callTool(narrowAgent!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'narrow', allowed_fields: ['nimi'] });
         assert(r.isError, `an agent without organism:write defined a form: ${r.text}`);
         assert((await json(`/v1/intake/${org}/${ws}/narrow`)).status === 404, 'the form was stored');
     });

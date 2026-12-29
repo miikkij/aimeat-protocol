@@ -66,7 +66,9 @@ export function allPitfallCovers(): PitfallCover[] {
   return out;
 }
 
+// process-local: nothing breaks; an index of the texts shipped in the code, which another process builds the same.
 let coverIndex: Map<string, string> | null = null;
+// process-local: nothing breaks; the finding ids shipped in the code, which another process builds the same.
 let findingIds: Set<string> | null = null;
 
 /** The text that covers one learned entry (`category/slug`), or undefined. The first cover named wins. */
