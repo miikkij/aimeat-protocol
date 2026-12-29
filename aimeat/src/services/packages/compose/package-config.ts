@@ -22,6 +22,7 @@
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-29 — appRefOf moved to extension/component-content.ts, unchanged.
  *   2026-12-27 — EXTENSION_RESERVED_KEY moved to component/extension-config.ts (folder boundaries).
  *   2026-12-27 — mergeExtensionConfig moved to component/extension-config.ts (folder boundaries).
  *   2026-12-21 — splitBundleHostDefaults: an install bundle's default for a host field of an extension
@@ -49,7 +50,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { PackageComponent, InstalledComponent } from '../../../storage/interface.js';
 import { parseAppConfigSchema, checkAppConfigValues, configMissing, type AppConfigSchema, type AppConfigValues } from '../../app/config.js';
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
-import { extensionPartsOf } from '../../extension/component-content.js';
+import { appRefOf, extensionPartsOf } from '../../extension/component-content.js';
 import { getExtSecretKeys } from '../../extension-record/secrets.js';
 import { getEncryptionKey } from '../../encryption.js';
 import { hostFieldsOf, parseHostFieldValue, type NetworkHostField } from '../../extension-record/network-hosts.js';
@@ -130,18 +131,6 @@ export function openHostOffers(offered: OfferedHost[], given: Record<string, Rec
 export function hostOfferProblem(groupId: string, o: OfferedHost): string {
     return `${groupId}: HOST_TO_CONFIRM: ${o.component}.${o.field} is a host field of a package another author wrote, and the set suggests "${String(o.value)}". `
         + `The extension may send requests there with this install's settings, so the installer decides it: give config { "${groupId}": { "${o.component}": { "${o.field}": "<host>" } } } with that host or another one.`;
-}
-
-/**
- * A setting value that names an app of the same package, `{ "$app": "<component id>" }`: the app's
- * installed name is not known when the package is built, so the install writes it
- * (`<installer>/<registered name>`, the owner/file form an app reference takes). The component id, or null.
- */
-export function appRefOf(v: unknown): string | null {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
-    const keys = Object.keys(v);
-    const id = (v as { $app?: unknown }).$app;
-    return keys.length === 1 && typeof id === 'string' && id ? id : null;
 }
 
 /**

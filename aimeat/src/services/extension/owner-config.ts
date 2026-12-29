@@ -26,11 +26,15 @@
  *   NOT CARRIED HERE: a secret field (prepareSecretConfigForWrite carries the ciphertext), a host
  *   field (carryHostFieldValues, with who set it), a key the node owns (`__…`, `$…`) and
  *   `emailPolicy`, which is held back from new code on purpose (email-policy-ask.ts).
- * @structure OWNER_SET_KEY · ownerSetFields · markOwnerSet · carriedConfigAnswer · carryOwnerConfig
+ * @structure OWNER_SET_KEY · OWNER_SET_COMPLETE_KEY · ownerSetFields · ownerMarksComplete · markOwnerSet ·
+ *   carriedConfigAnswer · carryOwnerConfig
  * @usage
  *   const carried = carryOwnerConfig(record.config, existing.config, snapshot?.config);
  *   record.config = carried.config;   // carried.kept, carried.dropped go into the answer
  * @version-history
+ *   2026-12-29 — OWNER_SET_COMPLETE_KEY: the record of a package's extension says that its mark names every
+ *     field the owner set, so the values without a mark are known to be the manifest's (security review
+ *     portion 92, H-1).
  *   v1.0.0 — 2026-12-01 — Initial.
  */
 import { getExtSecretKeys } from '../extension-record/secrets.js';
@@ -40,6 +44,13 @@ import { stableStringify } from '../../utils/stable-json.js';
 
 /** Where the record keeps the names of the plain config fields the owner set. */
 export const OWNER_SET_KEY = '__ownerSet';
+
+/**
+ * True on the record of a package's extension whose mark names every field its owner set since the
+ * install. A package part stored before 2026-12-29 has no such word: its install gave values without a
+ * mark, so a mark there may name only what was set later.
+ */
+export const OWNER_SET_COMPLETE_KEY = '__ownerSetComplete';
 
 /** Config keys the node keeps beside the declared fields. */
 const RESERVED_KEY = /^__|^\$/;
@@ -57,6 +68,11 @@ function carriable(field: string, config: Config): boolean {
 export function ownerSetFields(config: Config): string[] {
     const raw = config?.[OWNER_SET_KEY];
     return Array.isArray(raw) ? raw.filter((f): f is string => typeof f === 'string') : [];
+}
+
+/** Does the record say that its mark names every field the owner set? */
+export function ownerMarksComplete(config: Config): boolean {
+    return config?.[OWNER_SET_COMPLETE_KEY] === true;
 }
 
 /**
@@ -126,5 +142,7 @@ export function carryOwnerConfig(next: Config, previous: Config, baseline?: Conf
         if (field in out) { out[field] = previous[field]; kept.push(field); }
         else dropped.push(field);
     }
+    // Every other value is now this manifest's, so a complete mark stays complete.
+    if (ownerMarksComplete(previous)) out[OWNER_SET_COMPLETE_KEY] = true;
     return { config: withMark(out, kept), kept: kept.sort(), dropped: dropped.sort() };
 }

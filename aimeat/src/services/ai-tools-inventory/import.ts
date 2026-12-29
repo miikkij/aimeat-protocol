@@ -22,6 +22,7 @@
  * @structure IMPORT_MAX_CHARS · IMPORT_MAX_ROWS · ParsedToolList · parseToolList · importToolList
  * @usage const out = await importToolList({ storage, config }, csvText);
  * @version-history
+ *   v1.0.2 — 2026-12-29 — Comment: the places come from every row nobody signed in with (record.ts).
  *   v1.0.1 — 2026-12-26 — The room for a list counts the registration-only rows past their share,
  *     which give their places to it (security review portion 70, F-c8f4336b28).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
@@ -179,7 +180,7 @@ export async function importToolList(deps: InventoryDeps, csv: unknown, now: Dat
     await updateInventory(deps, (inv) => {
         const known = new Set(inv.programs.map(r => r.id));
         added = [...parsed.programs.keys()].filter(id => !known.has(id)).length;
-        // The registration-only rows past their share give their places to the list (record.ts upsertRow).
+        // The rows nobody signed in with, past their share, give their places to the list (record.ts upsertRow).
         room = MAX_PROGRAMS - inv.programs.length + registrationRowsOverShare(inv);
         if (added > room) return UNCHANGED;
         for (const [, p] of parsed.programs) {

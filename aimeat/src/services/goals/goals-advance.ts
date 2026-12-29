@@ -15,6 +15,8 @@
  * @structure OFFER_GRACE_MS · NOBODY_MS · computeAdvance() · advanceGoal()
  * @usage await advanceGoal(deps, ownerGhii, goalId);
  * @version-history
+ *   2026-12-29 — The step that holds a reaction's work at the chain limit carries who wrote the
+ *     reaction too, so the work it lets through spends on that principal's permission (H-4).
  *   2026-12-26 — A work a reaction makes carries who wrote the reaction (askedBy), whose permission
  *     its model work spends on (security review portion 71, F-0f319fa536).
  *   v1.3.0 — 2026-12-12 — A goal the advance finishes (every work settled) ends the coordinator's wake
@@ -96,7 +98,7 @@ export function computeAdvance(goal: GoalRecord, agents: GoalAgent[], free: Set<
       // results (goals-work.ts taskBody), not only the last one's.
       const spec = { title: r.then.title, description: r.then.description, kind: r.then.kind ?? 'agent', humanKind: r.then.humanKind, agent: r.then.agent, wants: r.then.wants, runner: r.then.runner, model: r.then.model, final: r.then.final, after: matched.map(w => w.id) };
       if (hop > g.limits.hops && spec.kind === 'agent') {
-        const step = makeWork(g, { title: `Continue: ${spec.title}?`, description: `The work has passed ${hop - 1} times from one result to the next, which is this goal's limit. Approve to let it continue once more.`, kind: 'human', humanKind: 'approve' }, 'node', { held: spec, hop, round });
+        const step = makeWork(g, { title: `Continue: ${spec.title}?`, description: `The work has passed ${hop - 1} times from one result to the next, which is this goal's limit. Approve to let it continue once more.`, kind: 'human', humanKind: 'approve' }, 'node', { held: spec, hop, round, ...(r.by ? { askedBy: r.by } : {}) });
         g = appendWorks(g, [step]);
         g.log.push(logEntry('node', 'limit', `"${spec.title}" waits for your yes: the chain reached its limit of ${g.limits.hops}.`, { workId: step.id }));
       } else {

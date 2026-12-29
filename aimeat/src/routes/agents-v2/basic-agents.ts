@@ -36,6 +36,8 @@
  * @structure registerBasicAgentsRoutes(router, config, storage)
  * @usage registerBasicAgentsRoutes(router, config, storage);
  * @version-history
+ *   2026-12-29 — A basic agent gets no permission above the most an agent may hold on this node
+ *     (services/agent/node-scope-limit.ts; security review portion 92, L-1).
  *   2026-12-28 — A basic agent whose place another approval took during the press is skipped too,
  *     agent_limit, and the ones made before it get their definitions (security review portion 87).
  *   2026-12-27 — A basic agent past the account's number of agents is skipped, agent_limit (consumer accounts phase 6).
@@ -85,6 +87,7 @@ import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault, undoPlaceDefault } from '../../services/agent/place-agent-scopes.js';
+import { withinNodeLimit } from '../../services/agent/node-scope-limit.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
@@ -231,7 +234,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
       }
       // The owner's press approves the agent, so on a store place it gets the place's default now
       // (services/agent/place-agent-scopes.ts; decision 8b of 2026-11-05).
-      const defaultScopes = await applyPlaceDefault(storage, config, gaii, template.scopes);
+      const defaultScopes = await applyPlaceDefault(storage, config, gaii, withinNodeLimit(config, template.scopes).scopes);
       const agent: AgentRecord = {
         name: template.name,
         owner,

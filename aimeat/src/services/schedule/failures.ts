@@ -29,12 +29,16 @@
  *   A one-shot whose own time comes while its account is deactivated, or while the operator has
  *   extensions turned off, is not run and is turned off in the same way, with one bell entry that says
  *   why (oneShotSkippedReason): its next fire is as far away as after a failure. "Run now" at such a
- *   time answers why and leaves the schedule on, because its own time has not come.
+ *   time answers why and leaves the schedule on, because its own time has not come. The same holds when
+ *   the database does not answer its claim (fire-claim.ts) and when the node was down at its time
+ *   (catch-up.ts).
  * @structure MAX_CONSECUTIVE_FAILURES · failureStreak(storage, jobId) · onFailedRun(deps, job, error, streaks) ·
- *   isOneShot(job) · oneShotFailedReason(error) · oneShotSkippedReason(why) · noteSuccess(streaks, jobId) ·
+ *   isOneShot(job) · oneShotFailedReason(error) · oneShotSkippedReason(why) · NEXT_RUN_COMES · skippedLine(job, message) · noteSuccess(streaks, jobId) ·
  *   tellScheduleOwner(storage, job, what, detail)
  * @usage const { pauseReason } = await onFailedRun({ storage, config }, job, errorMessage, this.failureStreaks);
  * @version-history
+ *   2026-12-29 — skippedLine(): the run-log line of a skipped fire, without the promise of a next run for a
+ *     schedule set to run once (security review portion 92, I-2).
  *   2026-12-27 — oneShotSkippedReason(): a one-shot whose time passes during a deactivation or while
  *     extensions are off is turned off with one notice (security review portion U8).
  *   2026-11-10 — The failed and paused notices open that schedule (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -112,6 +116,14 @@ export function oneShotFailedReason(error: string): string {
 /** The bell text for a one-shot schedule whose time came while it could not run. `why` is a whole sentence. */
 export function oneShotSkippedReason(why: string): string {
   return `It was set to run once, and it could not run at its time, so it was turned off and will not run again by itself. ${why} When that has changed, run it now or turn it on again.`;
+}
+
+/** How the run-log line of a skipped fire ends (fire-claim.ts claimFailedMessage, catch-up.ts missedMessage). */
+export const NEXT_RUN_COMES = 'The next run happens at its time.';
+
+/** The run-log line of a skipped fire of `job`: a schedule set to run once is turned off, so its line promises no next run. */
+export function skippedLine(job: ScheduledJobRecord, message: string): string {
+  return isOneShot(job) ? message.replace(NEXT_RUN_COMES, 'It was set to run once, so it was turned off and will not run again by itself.') : message;
 }
 
 /** A run of this job succeeded: its count of failures in a row starts again. */

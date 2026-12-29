@@ -15,6 +15,7 @@
  * @structure GoalRecord · GoalWork · GoalLogEntry · limits and caps · goalKey() · trackingCode() · parseTrackingCode()
  * @usage import { type GoalRecord, goalKey } from './goals-types.js';
  * @version-history
+ *   2026-12-29 — GoalWork.askedBy is on a step that holds a work at a limit too; rounds.by names who wrote the works.
  *   2026-12-26 — GoalReaction.by, rounds.by and GoalWork.askedBy: a node-made work spends on the
  *     permission of who wrote its reaction or rounds (F-0f319fa536); GoalWork.spendDay (F-5d9615c533;
  *     security review portion 71).
@@ -184,8 +185,9 @@ export interface GoalWork {
   spendDay?: string;
   /**
    * For a work the node made from a reaction or the rounds: the principal that wrote that reaction
-   * or those rounds after the goal was made. Its permission is what a model work spends the owner's
-   * AI allowance under (goals-model-spend.ts modelWorkRequester).
+   * or those rounds after the goal was made. For a step that holds a work at a limit, and for the work
+   * its approval makes: the principal that asked for the work. Its permission is what a model work
+   * spends the owner's AI allowance under (goals-model-spend.ts modelWorkRequester).
    */
   askedBy?: string;
   costUsd?: number;
@@ -286,7 +288,7 @@ export interface GoalRecord {
   planWorkflowId: string | null;
   parentGoalId: string | null;
   subgoals: string[];
-  /** `by`: who last changed the rounds after the goal was made ('owner' or an agent's GAII). */
+  /** `by`: who last wrote the works in the rounds after the goal was made ('owner' or an agent's GAII). */
   rounds: { trigger: RoundTrigger; cron?: string; timezone?: string; condition?: string; count: number; lastAt?: string; nextAt?: string; template: WorkSpec[]; by?: string } | null;
   reactions: GoalReaction[];
   material: GoalMaterial[];

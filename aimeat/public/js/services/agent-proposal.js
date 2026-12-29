@@ -22,6 +22,8 @@
  *   const resp = await apiPost(approveUrl, approvalBody(p));
  *   showToast(approvedWords(resp.data, p.display_name).text);
  * @version-history
+ *   v1.0.1 — 2026-12-29 — approvalStop() also stops for a permission recorded as the crew runtime's own
+ *     that is not one every agent gets (security review portion 92, L-1).
  *   v1.0.0 — 2026-12-29 — Initial (security review portion 90): the two lists showed neither the
  *     schedule nor every permission their approval gives.
  */
@@ -88,15 +90,17 @@ export function approvedWords(data, name) {
   return { text: [made.replaceAll('{name}', name), clock].filter(Boolean).join(' '), error: !!schedule?.problem };
 }
 
-/** The words the node adds to every proposal so that the agent can run at all (proposals.ts proposalScopesFor). */
+/**
+ * The words the node adds to every proposal so that the agent can run at all (proposals.ts
+ * proposalScopesFor). Another word that a crew runtime says it needs is not among them: the page shows it.
+ */
 const EVERY_AGENT = ['memory:read', 'memory:write', 'ai:use'];
 
 /** The permissions of a proposal just made that the page did not show, `shown` being the list it showed. */
 function wordsNotShown(proposal, shown) {
   const check = proposal.scope_check ?? {};
-  const runtime = [...EVERY_AGENT, ...(check.runtime_added ?? [])];
   const covered = (w) => (shown.includes('*') && !NOT_IN_WILDCARD.includes(w)) || shown.includes(w) || shown.includes(`${w.split(':')[0]}:*`);
-  return [...new Set([...(check.added ?? []), ...(proposal.scopes ?? []).filter((w) => !runtime.includes(w))])].filter((w) => !covered(w));
+  return [...new Set([...(check.added ?? []), ...(proposal.scopes ?? []).filter((w) => !EVERY_AGENT.includes(w))])].filter((w) => !covered(w));
 }
 
 /**

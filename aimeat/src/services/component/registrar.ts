@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-29 — The merge of an extension's config is told the installed app names (H-1, portion 92).
  *   2026-12-28 — `replacedPart`: the part an update puts in the place of the installed one keeps what its owner
  *     set: an app's audience, a CSM's visibility, a closed record, an extension or cortex switched off
  *     (internal/replaced-part.ts). A cortex whose parts are public keeps its own visibility too (portion 87).
@@ -428,7 +429,7 @@ export async function registerComponent(
         // Given config and, on an update, the owner's previous config; secrets encrypted and bound to
         // the stored name (package-config.ts). Always through the merge: without config values the
         // built record went to storage as it was, a manifest's secret default in the clear.
-        const extConfig = mergeExtensionConfig(registeredAs, built.record.config ?? {}, input.configValues, input.previousConfig, config);
+        const extConfig = mergeExtensionConfig(registeredAs, built.record.config ?? {}, input.configValues, input.previousConfig, config, { owner, appNames: input.packageContext?.appNames });
         if (extConfig === null) {
           await releaseInstallReservation(storage, 'extension', registeredAs);
           return { success: false, componentId, registeredAs, error: 'ENCRYPTION_NOT_CONFIGURED: a secret config value needs AIMEAT_ENCRYPTION_KEY on this node' };

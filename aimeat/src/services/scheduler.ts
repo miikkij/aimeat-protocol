@@ -12,6 +12,9 @@
  *   2026-12-29 — Whether an account's job waits is asked in schedule/extension-job-off.ts (jobWaits). No change in what runs.
  *   2026-12-27 — A schedule waits while its account is read only, as while it is deactivated (account/paused.ts)
  *     (consumer accounts phase 7).
+ *   2026-12-29 — A one-shot schedule is turned off and its owner told also when its fire cannot be claimed or
+ *     its row read, when the node was down at its time, and when a shutdown cut its run (skipFire,
+ *     shutdown; security review portion 92, I-2). fireRow moved to schedule/fire-claim.ts.
  *   2026-12-27 — A one-shot schedule whose time comes during a deactivation or while extensions are off is
  *     turned off with one notice (schedule/failures.ts; security review portion U8).
  *   2026-12-26 — An extension job is skipped while the operator has extensions turned off
@@ -162,12 +165,12 @@ import { scheduleStorageFileRefusal } from './schedule/file-access.js';
 import { scheduleFireRefusal } from './schedule/fire-refusal.js';
 import { runAgentTaskJob, materialiseAgentTask as materialiseAgentTaskRecord, type TaskWake } from './schedule/agent-task.js';
 import { emitResourceUpdated } from './resource-events.js';
-import { scheduledFireAt, claimFire, claimFailedMessage, CLAIM_RETRY_MS } from './schedule/fire-claim.js';
+import { scheduledFireAt, claimFire, claimFailedMessage, claimFailedReason, fireRow, lostItsOneRun, CLAIM_RETRY_MS } from './schedule/fire-claim.js';
 import { armableCron } from './schedule-record/cron-check.js';
 import { takeHeldLease } from './process-lease.js';
 import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-limit.js';
-import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason, oneShotSkippedReason } from './schedule/failures.js';
-import { missedFire, missedMessage, type MissedFire } from './schedule/catch-up.js';
+import { onFailedRun, noteSuccess, tellScheduleOwner, isOneShot, oneShotFailedReason, oneShotSkippedReason, skippedLine } from './schedule/failures.js';
+import { missedFire, missedMessage, missedReason, type MissedFire } from './schedule/catch-up.js';
 import { watchAccount } from './ai/account-watch.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from './account/late-write.js';
 
@@ -338,10 +341,10 @@ export class Scheduler {
     while (this.executing.size > 0 && Date.now() < until) await new Promise(r => setTimeout(r, 50));
     const unfinished = [...this.executing.values()];
     for (const job of unfinished) {
-      await this.writeLog(job, 'cron', 'error', {
-        errorMessage: 'The node shut down while this run was in progress, so it did not finish.',
-        durationMs: 0, reads: [], writes: [],
-      });
+      const errorMessage = 'The node shut down while this run was in progress, so it did not finish.';
+      await this.writeLog(job, 'cron', 'error', { errorMessage, durationMs: 0, reads: [], writes: [] });
+      // Its fire is claimed, so the next start does not see it as missed: turned off now, as a failed run is.
+      if (isOneShot(job)) await this.autoDisable(job, oneShotFailedReason(errorMessage), 'failed');
     }
     if (unfinished.length) logger.warn(`Scheduler shutdown: ${unfinished.length} run(s) did not finish`, { jobs: unfinished.map(j => j.id) });
     return unfinished.map(j => j.id);
@@ -363,7 +366,7 @@ export class Scheduler {
         logger.info(`Scheduler catch-up: running ${job.id} once for the fire at ${plan.fireAt}`);
         await this.executeJob(job, 'cron').catch(err => logger.error(`Scheduler catch-up run failed: ${job.id}`, { error: String(err) }));
       } else {
-        await this.writeLog(job, 'cron', 'skipped', { errorMessage: missedMessage(plan.fireAt), durationMs: 0, reads: [], writes: [] });
+        await this.skipFire(job, missedMessage(plan.fireAt), missedReason(plan.fireAt));
       }
     }
   }
@@ -504,7 +507,7 @@ export class Scheduler {
         // No pattern time at or before this second: nothing to claim, the fire runs as it always has.
         const fireAt = scheduledFireAt(self);
         if (fireAt && !await this.claimOrSkip(job, fireAt)) return;
-        const row = await this.fireRow(id, core);
+        const row = await fireRow(this.storage, id, core, (message, why) => this.skipFire(job, message, why));
         if (row) await this.executeJob(row, 'cron').catch(err => logger.error(`Scheduler could not run job: ${id}`, { error: String(err) }));
       });
 
@@ -532,23 +535,6 @@ export class Scheduler {
   }
 
   /**
-   * The row a cron fire runs: as it is stored now, not as it was when the job was armed. An instruction
-   * the owner declined, a limit somebody edited and the runs "Run now" counted are in the stored row
-   * only (security review portion 40, F-c379ac8462). Null when the row is gone or switched off. When the
-   * read fails, a core job runs as it was armed (the node's own work, with nothing of a caller in it),
-   * and a schedule of an account does not: its next run happens at its time.
-   */
-  private async fireRow(id: string, core: ScheduledJobRecord | null): Promise<ScheduledJobRecord | null> {
-    try {
-      const row = await this.storage.getScheduledJob(id);
-      return row?.enabled ? row : null;
-    } catch (err) {
-      logger.error(`Scheduler could not read job ${id} at its time; ${core ? 'running it as it was armed' : 'this run is left out'}`, { error: String(err) });
-      return core ? { ...core } : null;
-    }
-  }
-
-  /**
    * Claim a fire (a cron fire or the catch-up of a missed one) for this process: true when it runs
    * here. A claim another process won answers false. A claim that failed every attempt answers false
    * too and logs the fire as skipped, and the next fire comes at its time (schedule/fire-claim.ts;
@@ -556,8 +542,17 @@ export class Scheduler {
    */
   private async claimOrSkip(job: ScheduledJobRecord, fireAt: string): Promise<boolean> {
     const claim = await claimFire(this.storage, job.id, fireAt, this.claimRetryMs);
-    if (claim === 'failed') await this.writeLog(job, 'cron', 'skipped', { errorMessage: claimFailedMessage(fireAt), durationMs: 0, reads: [], writes: [] });
+    if (claim === 'failed') await this.skipFire(job, claimFailedMessage(fireAt), claimFailedReason(fireAt));
     return claim === 'claimed';
+  }
+
+  /**
+   * Log a fire that did not run. A schedule set to run once has then lost its one run, and the cron's
+   * next fire can be a year away: it is turned off and its owner is told `why` (schedule/failures.ts).
+   */
+  private async skipFire(job: ScheduledJobRecord, message: string, why: string): Promise<void> {
+    await this.writeLog(job, 'cron', 'skipped', { errorMessage: skippedLine(job, message), durationMs: 0, reads: [], writes: [] });
+    if (await lostItsOneRun(this.storage, job)) await this.autoDisable(job, oneShotSkippedReason(why));
   }
 
   /** Frees the job for its next run, when `job` is the run that holds it. */

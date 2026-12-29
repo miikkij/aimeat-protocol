@@ -16,11 +16,14 @@
  *   WHO IS ASKED. The runtime that checks the definition (proposal-def-check.ts pickCrewValidator), so one
  *   runtime answers both questions about one proposal.
  *
- *   TWO KINDS OF WORD. `required_scopes` is what the runtime itself needs to run any agent: added after the
- *   proposer's ceiling, like CREW_RUNTIME_SCOPES, because an agent without them cannot start. A tool's or a
- *   field's words are the job's: a proposer that is an agent cannot give more than it holds, so they are
- *   capped at the proposer and the words left out are named for the owner (the same rule as the ceiling
- *   in proposeAgent and bundledAgentScopes). An owner session has no ceiling.
+ *   TWO KINDS OF WORD. The words every crew agent needs to start (RUNTIME_OWN: CREW_RUNTIME_SCOPES and
+ *   ai:use) are added after the proposer's ceiling when `required_scopes` names them. That list is the
+ *   node's and not the answer's, because any agent of the owner can connect as a crew runtime: another
+ *   word of `required_scopes` is handled as a tool's word, and a crew runtime that needs one more gets it
+ *   added to RUNTIME_OWN. A tool's or a field's words are the job's: a proposer that is an agent cannot
+ *   give more than it holds, so they are capped at the proposer and the words left out are named for the
+ *   owner (the same rule as the ceiling in proposeAgent and bundledAgentScopes). An owner session has no
+ *   ceiling. The most an agent may hold on this node (node-scope-limit.ts) holds for both kinds.
  *
  *   THREE OUTCOMES. The runtime answers with every tool's words: the proposal records what was added and
  *   what was left out. No runtime can be asked, the one asked does not answer, or it answers without tool
@@ -31,6 +34,9 @@
  *   const counted = await checkProposalScopes(ctx, validator, principal, doc);
  *   if (counted.check.checked) scopes = mergeCounted(scopes, counted, principal);
  * @version-history
+ *   2026-12-29 — Only the node's own list of runtime words is added past the proposer's ceiling; every
+ *     other word a runtime says it needs is a tool's word. The node's limit for agents holds for the
+ *     counted words (security review portion 92, L-1).
  *   2026-12-20 — Initial (crewfive recommendation 05).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -40,6 +46,11 @@ import { callerSeesComputers } from '../../crews/runtime-presence.js';
 import { uncoveredScopes } from '../../../utils/scope-coverage.js';
 import type { CrewDefWarning } from '../../crews/def-warnings.js';
 import { logger } from '../../../utils/logger.js';
+import { CREW_RUNTIME_SCOPES } from '../../../data/crew-runtime-scopes.js';
+import { withinNodeLimit } from '../node-scope-limit.js';
+
+/** The words a crew runtime may add for itself, whatever the proposer holds; crewaimeat names these three. */
+const RUNTIME_OWN: readonly string[] = [...CREW_RUNTIME_SCOPES, 'ai:use'];
 
 /** What the proposal records about how its permissions were counted. */
 export type ProposalScopeCheck =
@@ -125,9 +136,10 @@ export async function checkProposalScopes(
 /**
  * The warning for a proposal whose permissions no crew runtime counted (SCOPES_NOT_COUNTED: `scopes` is
  * the node's fallback), or whose tools need words the proposer could not give (SCOPES_LEFT_OUT). The
- * proposer learns it in the answer, and the owner on the proposal's page before approving.
+ * proposer learns it in the answer, and the owner on the proposal's page before approving. A word
+ * above the node's limit for agents has a warning of its own (node-scope-limit.ts nodeLimitWarnings).
  */
-export function scopeCheckWarnings(check: ProposalScopeCheck | null): CrewDefWarning[] {
+export function scopeCheckWarnings(check: ProposalScopeCheck | null, config: Pick<AimeatConfig, 'maxAgentScopes'>): CrewDefWarning[] {
   if (!check) return [];
   if (!check.checked) {
     return [{
@@ -140,31 +152,38 @@ export function scopeCheckWarnings(check: ProposalScopeCheck | null): CrewDefWar
         + ' The agent gets only the permissions every crew agent needs, and the owner sees that before approving. Propose the same agent again once an up-to-date crewaimeat runs on one of the owner\'s computers, and the waiting proposal is counted then.',
     }];
   }
-  if (check.left_out.length === 0) return [];
+  const above = withinNodeLimit(config, check.left_out).above;
+  const left = check.left_out.filter(w => !above.includes(w));
+  if (left.length === 0) return [];
   return [{
     code: 'SCOPES_LEFT_OUT',
-    message: `The definition's tools need ${check.left_out.join(', ')}, which the proposer does not hold, so the proposal leaves them out. The owner can give them on the agent's page after approving it.`,
+    message: `The definition's tools need ${left.join(', ')}, which the proposer does not hold, so the proposal leaves them out. The owner can give them on the agent's page after approving it.`,
   }];
 }
 
 /**
- * `scopes` with the counted words in: the runtime's after the ceiling, the job's within it. Fills the
- * check's `runtime_added` and `added` (the runtime's and the tools' words the list did not have) and
- * `left_out` (tool words beyond an agent proposer). A screen that showed the proposer's own list reads
+ * `scopes` with the counted words in: the runtime's (RUNTIME_OWN) after the ceiling, every other word
+ * within it, and none above the node's limit for agents. Fills the check's `runtime_added` and `added`
+ * (the runtime's and the tools' words the list did not have) and `left_out` (words beyond an agent
+ * proposer or above the limit). A screen that showed the proposer's own list reads
  * `added` to know what its owner has not seen yet.
  */
 export function mergeCounted(
   scopes: readonly string[],
   counted: { check: ProposalScopeCheck; runtime: string[]; job: string[] },
   proposer: { scopes: readonly string[] } | null,
+  config: Pick<AimeatConfig, 'maxAgentScopes'> = { maxAgentScopes: ['*'] },
 ): { scopes: string[]; check: ProposalScopeCheck } {
   if (!counted.check.checked) return { scopes: [...scopes], check: counted.check };
+  const own = counted.runtime.filter(s => RUNTIME_OWN.includes(s));
+  const job = [...new Set([...counted.runtime.filter(s => !own.includes(s)), ...counted.job])];
+  const above = withinNodeLimit(config, [...new Set([...own, ...job])]).above;
   const out = [...scopes];
   const runtimeAdded: string[] = [];
   const added: string[] = [];
-  for (const s of counted.runtime) if (!out.includes(s)) { out.push(s); runtimeAdded.push(s); }
-  const left = proposer ? uncoveredScopes(proposer.scopes, counted.job) : [];
-  for (const s of counted.job) if (!left.includes(s) && !out.includes(s)) { out.push(s); added.push(s); }
+  for (const s of own) if (!above.includes(s) && !out.includes(s)) { out.push(s); runtimeAdded.push(s); }
+  const left = [...new Set([...(proposer ? uncoveredScopes(proposer.scopes, job) : []), ...above])];
+  for (const s of job) if (!left.includes(s) && !out.includes(s)) { out.push(s); added.push(s); }
   return {
     scopes: out,
     check: { ...counted.check, added, runtime_added: runtimeAdded, left_out: left.filter(w => !out.includes(w)) },

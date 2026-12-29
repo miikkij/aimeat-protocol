@@ -18,6 +18,8 @@
  *   - instances: listInstances / readInstance / addSource / deriveSlotFromSources / setSlotContent
  *   - render: renderInstanceMarkdown(instance)
  * @version-history
+ *   v1.0.3 — 2026-12-29 — A section's history that is larger than one value may hold drops its oldest versions,
+ *     as the server's copy does (security review portion 92, H-3).
  *   v1.0.2 — 2026-11-09 — parseConfigKey takes dot-free organism and workspace ids, as the server's
  *     copies do (code scanning alert 1784).
  *   v1.0.1 — 2026-10-04 — Waiting for an agent task stops on a declined task as on a failed one.
@@ -285,12 +287,20 @@ export async function saveSnapshot(loc, config, selection) {
   return { docId, markdown };
 }
 
-/** Append a version to a slot's capped history (newest first). Best-effort. */
+/** Append a version to a slot's capped history (newest first). A history past the size of one value (413) loses its oldest half. Best-effort. */
 async function appendHistory(loc, slotId, entry) {
   try {
     const cur = (await getMemory(histKey(loc, slotId)))?.data?.value;
-    const versions = [entry, ...((cur?.versions) || [])].slice(0, HIST_CAP);
-    await createMemory(histKey(loc, slotId), { slot: slotId, versions }, 'private');
+    let versions = [entry, ...((cur?.versions) || [])].slice(0, HIST_CAP);
+    for (;;) {
+      try {
+        await createMemory(histKey(loc, slotId), { slot: slotId, versions }, 'private');
+        return;
+      } catch (err) {
+        if (err?.status !== 413 || versions.length < 2) throw err;
+        versions = versions.slice(0, Math.floor(versions.length / 2));
+      }
+    }
   } catch (err) { swallowed('living: cur', err); }
 }
 

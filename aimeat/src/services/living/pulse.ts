@@ -26,6 +26,9 @@
  *   decides which agent deliverable an agent section folds in.
  * @version-history
  *   2026-12-29 — A due document of a read-only or deactivated account waits (services/account/paused.ts).
+ *   2026-12-29 — A document stopped by the holder's limits does not pay the model again before there is room,
+ *     and retires on its end date; one value that is too large fails its own section and not the document
+ *     (security review portion 92, H-2, H-3).
  *   2026-12-28 — A section's sources are read for the models of its call, and the calls are held to them
  *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-26 — A pulse asks the holder's memory limits before it writes: refused, it stops with QUOTA_EXCEEDED
@@ -140,8 +143,8 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { settleWriteTally } from '../value/write-tally-buffer.js';
 import { livingSpendHold, pulseSpender, spenderOfOtherAccount } from './pulse-spend.js';
 import {
-  addLedger, addRefusalNote, addSrc, appendHistory, checkFit, configKey, pendingKey, plannedPulseWrites, PulseQuotaStop, slotKey, swapTaskState,
-  taskStateKey, upsert, wsRoot, type Loc, type PulseDeps,
+  addLedger, addRefusalNote, addSrc, appendHistory, checkFit, configKey, pendingKey, plannedPulseWrites, PulseQuotaStop, quotaStopRecord,
+  refusedBefore, slotKey, swapTaskState, taskStateKey, upsert, wsRoot, type Loc, type PulseDeps, type QuotaStopRecord,
 } from './internal/pulse-store.js';
 
 /** Optional notify services for stop/retire alerts (web-push + email). The in-UI retired badge + ledger
@@ -467,8 +470,11 @@ async function handleAgentSection(
   return 'dispatched';
 }
 
-/** What a pulse has done so far: read by the stop on the holder's limits, which may come part way. */
-interface PulseProgress { derived: number; costUsd: number }
+/** What a pulse has done so far, and the section it is at: read by the stop on the holder's limits, which may come part way. */
+interface PulseProgress { derived: number; costUsd: number; slot?: string }
+
+/** How long a section whose text was larger than one value may hold waits before the model writes it again. */
+const TOO_LARGE_RETRY_MS = 24 * 3_600_000;
 
 /**
  * Write the config's status on the config as it is stored now, on its version: the owner may have paused
@@ -502,6 +508,11 @@ async function writeStatus(
  * is written. It wrote past the limits, which every other write of the holder answers to (security review
  * U5, decision 17). The status's `last_pulse` is the time of the try, so the cadence holds until the next
  * one, and the try is not counted in `pulses`. A pulse that fits takes `quota_exceeded` off.
+ *
+ * `quota_exceeded` names the write that had no room, and the next pulse asks for that room before it calls
+ * the model, so a full account does not pay for a text on every cadence. The end date of the document
+ * retires it also when it is stopped. A value that is too large by itself fails its own section and the
+ * others are written; when no section was written, the pulse stops on it.
  */
 export async function pulseInstanceServer(
   storage: Storage, config: AimeatConfig, ownerGaii: string, loc: Loc, cfg: Record<string, unknown>,
@@ -517,17 +528,29 @@ export async function pulseInstanceServer(
     if (!(e instanceof PulseQuotaStop)) throw e;
     await account.mustBeThere();
     const { refusal } = e;
+    const sections = Array.isArray(cfg.template) ? cfg.template as Array<Record<string, unknown>> : [];
+    const ended = endDateReached((cfg.charter as Record<string, unknown>) || {});
     await writeStatus(deps, ownerGaii, loc, cfg, status => ({
       ...status,
       version: (Number(status.version) || 1) + 1,
       last_pulse: new Date().toISOString(),
       cost: Number(((Number(status.cost) || 0) + progress.costUsd).toFixed(4)),
-      quota_exceeded: { code: refusal.code, message: refusal.message, at: new Date().toISOString() },
+      // Refused before the first section: the write an earlier pulse had no room for stays named.
+      quota_exceeded: progress.slot === undefined
+        ? { ...refusedBefore(status, sections), code: refusal.code, message: refusal.message, at: new Date().toISOString() }
+        : e instanceof TooLargeStop ? e.record : quotaStopRecord(e, progress.slot),
+      ...(ended ? { health: 'retired', retired_reason: ended } : {}),
     }));
     await addRefusalNote(storage, ownerGaii, loc, refusal);
     await trimLedger(storage, ownerGaii, loc);
-    return { ...progress, retired: false };
+    if (ended) await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), ended);
+    return { derived: progress.derived, costUsd: progress.costUsd, retired: !!ended };
   }
+}
+
+/** A pulse in which no section was written, because one of them is larger than one value may hold. */
+class TooLargeStop extends PulseQuotaStop {
+  constructor(readonly record: QuotaStopRecord) { super({ status: 413, code: 'QUOTA_EXCEEDED', message: record.message, index: 0 }); }
 }
 
 /** The sections and the status of one pulse; throws PulseQuotaStop when a write does not fit the holder's limits. */
@@ -543,7 +566,17 @@ async function pulseSections(
   const rendered: string[] = [];
   // The stop question sends the sections written now, so it may use only the models that wrote each of them.
   const stopModels = modelsOfCall();
-  await checkFit(deps, ownerGaii, plannedPulseWrites(loc, sections, gated));
+  const before = refusedBefore(cfg.status, sections);
+  const maxValueBytes = config.memoryMaxValueSizeKb * 1024;
+  await checkFit(deps, ownerGaii, plannedPulseWrites(loc, sections, gated,
+    before && !before.too_large ? { key: before.key, bytes: Math.min(before.bytes, maxValueBytes) } : undefined));
+  // The sections that failed on the size of one value, and the last of those refusals for the status.
+  const notWritten: Array<{ event: string; slot: string; error: string }> = [];
+  let tooLarge = undefined as QuotaStopRecord | undefined;
+  const failSection = (event: string, slot: string, record: QuotaStopRecord): void => {
+    notWritten.push({ event, slot, error: record.message });
+    tooLarge = record;
+  };
   // Read with the authority of whoever holds the config, never more (secaudit 2026-10, v51), and of
   // the agent that wrote it last when that agent may read less (pulseReader; secaudit2026oct26).
   const reader = await pulseReader(storage, config, ownerGaii, configKey(loc));
@@ -562,13 +595,22 @@ async function pulseSections(
   for (const sec of sections) {
     await account.mustBeThere();
     const slot = String(sec.slot);
+    progress.slot = slot;
     if (foreignWriter && spendHold) {
       await addLedger(deps, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
       continue;
     }
     if (sec.agent) {
       // Agent-backed section: dispatch a task, then fold its deliverable on a later pulse.
-      const r = await handleAgentSection(storage, config, ownerGaii, loc, sec, slot, charter, readsAll, reader);
+      let r: Awaited<ReturnType<typeof handleAgentSection>>;
+      try {
+        r = await handleAgentSection(storage, config, ownerGaii, loc, sec, slot, charter, readsAll, reader);
+      } catch (e) {
+        // The deliverable is larger than one value may hold. Its task stays on the state for a later pulse.
+        if (!(e instanceof PulseQuotaStop) || !e.ofOneValue) throw e;
+        failSection('agent-failed', slot, quotaStopRecord(e, slot));
+        continue;
+      }
       if (r !== 'folded') continue;   // dispatched / waiting / failed → nothing new to derive this pulse
     } else {
       // 1. Gather from the owner's own material.
@@ -595,7 +637,7 @@ async function pulseSections(
         }
       } catch (err) {
         // A copy past the holder's limits stops the pulse; the copies written before it are labelled first.
-        if (err instanceof PulseQuotaStop) { await inheritSourceLabels({ storage, config }, ownerGaii, copies); throw err; }
+        if (err instanceof PulseQuotaStop && !err.ofOneValue) { await inheritSourceLabels({ storage, config }, ownerGaii, copies); throw err; }
         logger.warn('charter: gather best-effort', { error: String(err) });
       }
       // Every copy written above, also when a later write failed, takes the strictest label of what
@@ -616,6 +658,12 @@ async function pulseSections(
       await addLedger(deps, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
       continue;
     }
+    const target = gated ? pendingKey(loc, slot) : slotKey(loc, slot);
+    // The last text of this section was larger than one value may hold: the model is not paid for the next one yet.
+    if (before?.too_large && before.key === target && before.bytes > maxValueBytes && Date.now() - Date.parse(before.at) < TOO_LARGE_RETRY_MS) {
+      failSection('derive-failed', slot, { ...before, too_large: true });
+      continue;
+    }
     try {
       // The sources go to a model: the classification component decides first (TARGET-082). A
       // refusal fails this derive the way any other failure does, into the ledger.
@@ -634,18 +682,25 @@ async function pulseSections(
       // produce these bytes), so it is CARRIED rather than re-derived. `gated` parks the text for
       // a human to approve — and approving is not yet reading the substance, so the record keeps
       // humanInvolvement 'none' until somebody actually reviews it.
-      await upsert(deps, ownerGaii, gated ? pendingKey(loc, slot) : slotKey(loc, slot), der, r.provenance?.id);
+      await upsert(deps, ownerGaii, target, der, r.provenance?.id);
       if (!gated) await appendHistory(deps, ownerGaii, loc, slot, { markdown: md, producedAt: der.producedAt, producedBy: 'pulse', derivedFrom: der.derivedFrom });
       await addLedger(deps, ownerGaii, loc, { event: gated ? 'pending' : 'slot-derived', slot, sources: active.length });
       rendered.push(`## ${sec.section}\n\n${md}`);
       progress.derived++;
     } catch (e) {
-      if (e instanceof PulseQuotaStop) throw e;
+      if (e instanceof PulseQuotaStop) {
+        if (!e.ofOneValue) throw e;
+        failSection('derive-failed', slot, quotaStopRecord(e, slot));
+        continue;
+      }
       await account.mustBeThere();
       await addLedger(deps, ownerGaii, loc, { event: 'derive-failed', slot, error: String((e as Error).message || e) });
       if (e instanceof AiCompletionError && (e.code === 'NO_OPENROUTER_KEY' || e.code === 'NO_API_KEY')) break;  // no key → stop this instance
     }
   }
+
+  if (tooLarge && !progress.derived) throw new TooLargeStop(tooLarge);
+  for (const line of notWritten) await addLedger(deps, ownerGaii, loc, line);
 
   // 3. Update status (+ evaluate stop conditions → retire).
   const pulses = (Number(((cfg.status as Record<string, unknown>) || {}).pulses) || 0) + 1;
@@ -665,7 +720,8 @@ async function pulseSections(
     if (spendHold?.requestId) next.ai_spend_request = spendHold.requestId;
     else if (spendHold === null) delete next.ai_spend_request;
     // A pulse that fit ends an earlier stop on the holder's limits.
-    delete next.quota_exceeded;
+    if (tooLarge) next.quota_exceeded = tooLarge;
+    else delete next.quota_exceeded;
     return next;
   };
   await writeStatus(deps, ownerGaii, loc, cfg, nextStatusOf);
@@ -675,7 +731,17 @@ async function pulseSections(
     await addLedger(deps, ownerGaii, loc, { event: 'retired', reason: stopReason });
     await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), stopReason);
   }
-  return { ...progress, retired: !!stopReason };
+  return { derived: progress.derived, costUsd: progress.costUsd, retired: !!stopReason };
+}
+
+/** The reason to retire when one stop condition's end date is past, else null. */
+const pastEndDate = (s: Record<string, unknown>): string | null =>
+  (typeof s.until === 'string' && Date.now() > new Date(s.until).getTime() ? `reached end date (${s.until})` : null);
+
+/** The end date of the charter that is past, as a reason to retire. Needs no model and no text. */
+function endDateReached(charter: Record<string, unknown>): string | null {
+  const stop = Array.isArray(charter.stop) ? charter.stop as Array<Record<string, unknown>> : [];
+  return stop.map(pastEndDate).find(r => r !== null) ?? null;
 }
 
 /** Evaluate the charter's stop conditions after a pulse. Returns a reason string if the document
@@ -688,7 +754,8 @@ async function evaluateStop(
   const stop = Array.isArray(charter.stop) ? charter.stop as Array<Record<string, unknown>> : [];
   for (const s of stop) {
     if (typeof s.max_pulses === 'number' && pulses >= s.max_pulses) return `reached max pulses (${s.max_pulses})`;
-    if (typeof s.until === 'string' && Date.now() > new Date(s.until).getTime()) return `reached end date (${s.until})`;
+    const ended = pastEndDate(s);
+    if (ended) return ended;
   }
   const stopWhen = typeof charter.stop_when === 'string' ? charter.stop_when.trim() : '';
   if (stopWhen && renderedDoc.trim()) {

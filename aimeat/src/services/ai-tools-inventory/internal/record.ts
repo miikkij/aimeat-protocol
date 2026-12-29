@@ -26,6 +26,9 @@
  *   inventoryOwner · parseInventory · readInventoryRecord · updateInventory · upsertRow · addSource
  * @usage await updateInventory(deps, inv => { upsertRow(inv, 'Claude Code', now); return inv; });
  * @version-history
+ *   v1.2.0 — 2026-12-29 — The share holds every row nobody signed in with, a begun or refused sign-in
+ *     included, because the authorization endpoint takes no credential either (nobodySignedIn,
+ *     never_signed_in; security review part H, H-5).
  *   v1.1.0 — 2026-12-26 — The rows only a registration made (it takes no credential) hold at most
  *     REGISTRATION_SHARE places, and a refused one gives its place as an unfinished one does: invented
  *     client names no longer fill the collection (security review portion 70, F-c8f4336b28).
@@ -47,36 +50,44 @@ export const MAX_PROGRAMS = 2000;
 export const STALE_DAYS = 90;
 /** A row not seen for this many days is removed. */
 export const REMOVE_DAYS = 365;
-/** A registration row older than this may give its place to a new program when the collection is full. */
+/** A row nobody signed in with, older than this, may give its place to a new program when the collection is full. */
 const EVICT_AFTER_DAYS = 30;
 /**
- * The most rows that only a registration made (POST /v1/mcp/register, which takes no credential).
+ * The most rows nobody signed in with: a registration (POST /v1/mcp/register), a sign-in that began
+ * (GET /v1/mcp/authorize) or a refusal of either made them, and none of those takes a credential.
  * A new such row past the share takes the place of the oldest one last seen a day or more ago, or is
  * not recorded that day; so invented names fill this share at most, at most this many writes a day,
  * and the rest of the collection stays for the programs people sign in with, state or name
- * (security review portion 70, F-c8f4336b28).
+ * (security review portion 70, F-c8f4336b28; sign-ins counted since 2026-12-29).
  */
 export const REGISTRATION_SHARE = 200;
-/** A registration-only row last seen this recently keeps its place in the share. */
+/** A row nobody signed in with, last seen this recently, keeps its place in the share. */
 const REGISTRATION_REPLACE_AFTER_DAYS = 1;
 
-/** A row that only a registration made: it registered, or a registration was refused, and nothing more. */
-function registrationOnly(r: ProgramRow): boolean {
-    return (r.state === 'unfinished' || r.state === 'refused') && r.sources.length === 1 && r.sources[0] === 'registration';
+/**
+ * True when nobody signed in with the program and nobody named it: only the OAuth endpoints that take
+ * no credential made and changed its row. A refused program keeps no other trace of an earlier
+ * sign-in, so its row says it in `never_signed_in`; a refused row stored before that mark counts only
+ * when the refusal is what made it, and any other such row keeps its place.
+ */
+export function nobodySignedIn(r: ProgramRow): boolean {
+    if (r.state !== 'unfinished' && r.state !== 'refused') return false;
+    if (!r.sources.length || r.sources.some(s => s !== 'registration' && s !== 'sign-in')) return false;
+    return r.never_signed_in === true || !r.sources.includes('sign-in') || !r.refused_at || r.refused_at === r.first_seen;
 }
 
 /**
- * How many registration-only rows the collection holds past REGISTRATION_SHARE: as many new rows as
- * this may take their places when the collection is full (upsertRow), a collection filled before the
- * share existed included.
+ * How many rows nobody signed in with the collection holds past REGISTRATION_SHARE: as many new rows
+ * as this may take their places when the collection is full (upsertRow), a collection filled before
+ * the share existed included.
  */
 export function registrationRowsOverShare(inv: InventoryRecord): number {
-    return Math.max(0, inv.programs.filter(registrationOnly).length - REGISTRATION_SHARE);
+    return Math.max(0, inv.programs.filter(nobodySignedIn).length - REGISTRATION_SHARE);
 }
 
-/** The registration-only row last seen longest ago, when it was last seen before `before`. */
+/** The row nobody signed in with that was last seen longest ago, when it was last seen before `before`. */
 function oldestRegistrationRow(rows: ProgramRow[], before: string | null): ProgramRow | undefined {
-    return rows.filter(r => registrationOnly(r) && (before === null || r.last_seen < before))
+    return rows.filter(r => nobodySignedIn(r) && (before === null || r.last_seen < before))
         .sort((a, b) => a.last_seen.localeCompare(b.last_seen)).at(0);
 }
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,6 +119,8 @@ export interface ProgramRow {
     imported?: { rows: number; at: string };
     /** When the node last refused it. */
     refused_at?: string;
+    /** Set while nobody has signed in with it since the row was made (nobodySignedIn); not shown to anyone. */
+    never_signed_in?: true;
     /** When the operator last invited someone to connect it. */
     invited_at?: string;
 }
@@ -117,7 +130,7 @@ export interface InventoryRecord {
     programs: ProgramRow[];
     /** The last day (YYYY-MM-DD) a new program was not recorded because the collection was full. */
     full_on?: string;
-    /** The last day a new registration-only program was not recorded because their share was full. */
+    /** The last day a new program nobody signed in with was not recorded because their share was full. */
     registrations_full_on?: string;
 }
 
@@ -143,6 +156,7 @@ function parseRow(v: unknown): ProgramRow | null {
     if (typeof r.answers === 'number' && Number.isInteger(r.answers) && r.answers > 0) row.answers = r.answers;
     if (r.imported && typeof r.imported.rows === 'number' && r.imported.rows > 0 && isIso(r.imported.at)) row.imported = { rows: r.imported.rows, at: r.imported.at };
     if (isIso(r.refused_at)) row.refused_at = r.refused_at;
+    if (r.never_signed_in === true) row.never_signed_in = true;
     if (isIso(r.invited_at)) row.invited_at = r.invited_at;
     return row;
 }
@@ -188,10 +202,10 @@ export function addSource(row: ProgramRow, source: ProgramSource): boolean {
 
 /**
  * The row of the program `name` states, made when there is none. Answers null when the name holds
- * no letter or digit, or when the collection is full and no old registration row can give its place:
- * then `full_on` is set to the day of `at`. A new row from a registration past REGISTRATION_SHARE
- * that no registration row seen a day ago can make room for answers null too, and sets
- * `registrations_full_on`.
+ * no letter or digit, or when the collection is full and no old row nobody signed in with can give its
+ * place: then `full_on` is set to the day of `at`. A new row from a registration, or from a sign-in
+ * that did not end in a token, past REGISTRATION_SHARE, that no such row seen a day ago can make room
+ * for, answers null too, and sets `registrations_full_on`.
  */
 export function upsertRow(
     inv: InventoryRecord, name: string, at: string, fresh: { state: ProgramState; source: ProgramSource },
@@ -201,22 +215,22 @@ export function upsertRow(
     if (!id) return null;
     const found = inv.programs.find(r => r.id === id);
     if (found) return { row: found, made: false };
-    const registrationRows = inv.programs.filter(registrationOnly).length;
-    if (fresh.source === 'registration' && registrationRows >= REGISTRATION_SHARE) {
-        // The share is full: the oldest registration-only row seen a day or more ago gives its place.
+    const row: ProgramRow = { id, name: programNameOf(name) || id, first_seen: at, last_seen: at, state: fresh.state, sources: [fresh.source] };
+    const registrationRows = inv.programs.filter(nobodySignedIn).length;
+    if (nobodySignedIn(row) && registrationRows >= REGISTRATION_SHARE) {
+        // The share is full: the oldest row nobody signed in with, seen a day or more ago, gives its place.
         const before = new Date(Date.parse(at) - REGISTRATION_REPLACE_AFTER_DAYS * DAY_MS).toISOString();
         const old = oldestRegistrationRow(inv.programs, before);
         if (!old) { inv.registrations_full_on = at.slice(0, 10); return null; }
         inv.programs = inv.programs.filter(r => r !== old);
     } else if (inv.programs.length >= MAX_PROGRAMS) {
-        // A registration-only row a month old gives its place, a refused one too; and any of them
+        // A row nobody signed in with, a month old, gives its place, a refused one too; and any of them
         // while they hold more than their share (a collection filled before the share existed).
         const before = new Date(Date.parse(at) - EVICT_AFTER_DAYS * DAY_MS).toISOString();
         const old = oldestRegistrationRow(inv.programs, registrationRows > REGISTRATION_SHARE ? null : before);
         if (!old) { inv.full_on = at.slice(0, 10); return null; }
         inv.programs = inv.programs.filter(r => r !== old);
     }
-    const row: ProgramRow = { id, name: programNameOf(name) || id, first_seen: at, last_seen: at, state: fresh.state, sources: [fresh.source] };
     inv.programs.push(row);
     return { row, made: true };
 }

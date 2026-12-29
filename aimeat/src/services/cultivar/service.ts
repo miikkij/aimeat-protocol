@@ -27,6 +27,8 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-29 — A part offered or withdrawn while the promises of its new version run keeps that status
+ *     when the results are written (security review part H).
  *   2026-12-28 — An offer to a private organism the caller has no relation to answers as one to a missing
  *     organism (security review portion 87).
  *   2026-12-26 — Security review U5. Decision 10 (F-12e6e2e242): the operator's offer of a part to the whole
@@ -525,8 +527,10 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
       part = (await accounts.write(() => writePart(deps, name, (cur) => {
         // A part retired or passed out of this account while the promises ran keeps its status and account.
         if (!cur || cur.offered_by_owner !== actor.ownerGhii) return null;
+        // So does one offered or withdrawn meanwhile: the status is decided from the card as it is now.
         const next = { ...cur, runs: { ...cur.runs, ...runs } };
-        if (cur.status !== 'retired') next.status = statusAfterOffer(next, prev);
+        const withdrawn = claimed.status === 'offered' && cur.status === 'proposed';
+        if (cur.status !== 'retired' && !withdrawn) next.status = statusAfterOffer(next, cur);
         return next;
       }))) ?? part;
     }

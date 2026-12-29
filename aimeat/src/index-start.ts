@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — The comment on the x-aimeat-features header says what the header decides. Nothing executable changed.
  *   2026-12-29 — The version check runs at start and every 24 hours (server-bootstrap/update-check-round.ts).
  *   2026-12-27 — An idle connection stays open for 75 s, not Node's 5 s: a busy node reset requests that had
  *     arrived on a connection it was about to close.
@@ -529,7 +530,9 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           const nameHeader = request.headers['x-aimeat-install-name'];
           const installName = Array.isArray(nameHeader) ? nameHeader[0] : nameHeader;
           // What the connector's crew runtime honours beyond its tools, comma-separated names.
-          // Unsigned too: it decides only what a page offers the connector's own owner.
+          // Unsigned too: it decides what a page offers the connector's own owner, and which of the
+          // owner's agents is asked as a crew runtime to check a proposed agent. So the node trusts no
+          // permission word of that answer (services/agent/internal/proposal-scope-check.ts).
           const featuresHeader = request.headers['x-aimeat-features'];
           const features = Array.isArray(featuresHeader) ? featuresHeader[0] : featuresHeader;
           connectWss.handleUpgrade(request, socket, head, (ws) => {

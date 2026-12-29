@@ -17,13 +17,15 @@
  * @structure ProgramEvent · noteProgram · resetSightingMemo
  * @usage await noteProgram({ storage, config }, { name: clientName, label }, 'registered');
  * @version-history
+ *   v1.0.2 — 2026-12-29 — A sign-in that began or was refused counts in that share too, and the row says
+ *     while nobody has signed in with the program (record.ts nobodySignedIn; security review part H, H-5).
  *   v1.0.1 — 2026-12-26 — While the registrations' share is full (record.ts REGISTRATION_SHARE), a new
  *     program's registration is skipped without a read for the rest of the day, as a full collection
  *     is (security review portion 70, F-c8f4336b28).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { logger } from '../../utils/logger.js';
-import { addSource, updateInventory, upsertRow, UNCHANGED, type InventoryDeps, type ProgramSource, type ProgramState } from './internal/record.js';
+import { addSource, nobodySignedIn, updateInventory, upsertRow, UNCHANGED, type InventoryDeps, type ProgramSource, type ProgramState } from './internal/record.js';
 import { statedProgramId, type StatedProgram } from './approved-clients.js';
 
 /**
@@ -50,7 +52,7 @@ const MAX_NOTED = 5000;
 let knownIds = new Set<string>();
 // process-local: nothing breaks; a second process learns the collection is full from its own read
 let fullDay = '';
-/** The day this process last read the registrations' share full (record.ts REGISTRATION_SHARE). */
+/** The day this process last read the share of the programs nobody signed in with full (record.ts REGISTRATION_SHARE). */
 // process-local: nothing breaks; a second process reads the collection once more that day and writes nothing
 let registrationsFullDay = '';
 
@@ -70,7 +72,7 @@ export async function noteProgram(deps: InventoryDeps, program: StatedProgram, e
     if (noted.get(memoKey) === day) return;
     if (fullDay === day && !knownIds.has(id)) return;
     const { source } = EVENT[event];
-    if (source === 'registration' && registrationsFullDay === day && !knownIds.has(id)) return;
+    if (event !== 'signed-in' && registrationsFullDay === day && !knownIds.has(id)) return;
     const refused = event === 'refused-registration' || event === 'refused-sign-in';
     try {
         const stored = await updateInventory(deps, (inv) => {
@@ -79,6 +81,8 @@ export async function noteProgram(deps: InventoryDeps, program: StatedProgram, e
             const hit = upsertRow(inv, program.name, at, { state: EVENT[event].fresh, source }, program.label || program.name);
             if (!hit) return inv.full_on === fullBefore && inv.registrations_full_on === registrationsFullBefore ? UNCHANGED : inv;
             const { row, made } = hit;
+            // Read before the event changes the row: a refusal hides whether somebody was signed in with it.
+            const unused = event !== 'signed-in' && nobodySignedIn(row);
             const next = stateAfter(row.state, event);
             const same = !made && row.state === next && row.last_seen.slice(0, 10) === day && row.sources.includes(source)
                 && (!refused || (row.refused_at ?? '').slice(0, 10) === day);
@@ -87,11 +91,13 @@ export async function noteProgram(deps: InventoryDeps, program: StatedProgram, e
             row.last_seen = at;
             addSource(row, source);
             if (refused) row.refused_at = at;
+            if (unused) row.never_signed_in = true;
+            else delete row.never_signed_in;
             return inv;
         });
         knownIds = new Set(stored.programs.map(r => r.id));
         fullDay = stored.full_on === day && !knownIds.has(id) ? day : '';
-        if (source === 'registration') registrationsFullDay = stored.registrations_full_on === day && !knownIds.has(id) ? day : '';
+        if (event !== 'signed-in') registrationsFullDay = stored.registrations_full_on === day && !knownIds.has(id) ? day : '';
         if (noted.size >= MAX_NOTED) noted.clear();
         // Another event of the same program may change the row again today, so only this one is remembered.
         for (const other of Object.keys(EVENT)) noted.delete(`${id}|${other}`);

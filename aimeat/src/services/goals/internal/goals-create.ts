@@ -12,6 +12,7 @@
  * @structure GoalInputSchema · GoalPatchSchema · roundsFrom() · buildGoal() · applyPatch() · previewPatch()
  * @usage const goal = buildGoal(access, GoalInputSchema.parse(body), now);
  * @version-history
+ *   2026-12-29 — rounds.by follows the works: a change of the time alone keeps who wrote them.
  *   2026-12-26 — A change to the reactions or the rounds records who wrote them (`by`), for the
  *     permission their model works spend on (security review portion 71, F-0f319fa536).
  *   2026-12-23 — The next round's time is looked for in the next 50 years only (schedule-record/cron-check.ts):
@@ -324,7 +325,9 @@ export function applyPatch(goal: GoalRecord, patch: GoalPatch, access: GoalAcces
   // A change to the rounds merges into the rounds the goal has: what the caller leaves out stays
   // (roundsFrom), so a save that names only the trigger and the cron keeps the time zone and the works.
   if (patch.rounds !== undefined) {
-    next.rounds = patch.rounds ? { ...roundsFrom(patch.rounds, goal.rounds), by: access.who } : null;
+    // `by` names who wrote the works in the rounds: a change that leaves the works out leaves it as it was.
+    const by = patch.rounds?.works === undefined && goal.rounds ? goal.rounds.by : access.who;
+    next.rounds = patch.rounds ? { ...roundsFrom(patch.rounds, goal.rounds), ...(by ? { by } : {}) } : null;
     what.push('the rounds');
   }
   if (!what.length) throw new GoalError(400, 'INVALID_INPUT', 'Nothing to change.');

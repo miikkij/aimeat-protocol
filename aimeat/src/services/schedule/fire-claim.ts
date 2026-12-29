@@ -26,8 +26,12 @@
  *   claim here (claimFire). The owner decided this on 2026-12-26; before that a failed claim let the
  *   fire run (security review portion 61a, lead u002).
  * @structure CLAIM_ATTEMPTS · CLAIM_RETRY_MS · FireClaim · scheduledFireAt(cron, now) ·
- *   claimFire(storage, id, fireAt, retryMs) · claimFailedMessage(fireAt)
+ *   claimFire(storage, id, fireAt, retryMs) · claimFailedMessage(fireAt) · claimFailedReason(fireAt) ·
+ *   fireRow(storage, id, core, skip) · lostItsOneRun(storage, job)
  * @version-history
+ *   2026-12-29 — claimFailedReason says to the owner of a schedule set to run once why it did not run.
+ *     fireRow moved here from services/scheduler.ts (max-file-lines), and a fire whose row cannot be
+ *     read gets a run-log line; lostItsOneRun added (security review portion 92, I-2).
  *   2026-12-26 — A claim that throws is tried again, at most CLAIM_ATTEMPTS times, and when none
  *     succeeds the fire does not run (claimFire; the owner's decision of 2026-12-26). claimCronFire is
  *     replaced by scheduledFireAt plus claimFire, which the catch-up path uses too.
@@ -35,8 +39,9 @@
  *   v1.0.0 — 2026-10-04 — Initial.
  */
 import type { Cron } from 'croner';
-import type { Storage } from '../../storage/interface.js';
+import type { ScheduledJobRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { isOneShot, NEXT_RUN_COMES } from './failures.js';
 
 /** How many times a fire's claim is tried in all when the call throws. */
 export const CLAIM_ATTEMPTS = 3;
@@ -79,5 +84,47 @@ export async function claimFire(storage: Storage, id: string, fireAt: string, re
 
 /** The run-log message of a fire whose claim failed every attempt. */
 export function claimFailedMessage(fireAt: string): string {
-  return `Skipped: the server could not reserve the run at ${fireAt} in the database after ${CLAIM_ATTEMPTS} tries, so it did not run, to avoid running it twice. The next run happens at its time.`;
+  return `Skipped: the server could not reserve the run at ${fireAt} in the database after ${CLAIM_ATTEMPTS} tries, so it did not run, to avoid running it twice. ${NEXT_RUN_COMES}`;
+}
+
+/** Why such a fire did not run, for the owner of a schedule set to run once (schedule/failures.ts oneShotSkippedReason). */
+export function claimFailedReason(fireAt: string): string {
+  return `The server could not reserve the run at ${fireAt} in the database after ${CLAIM_ATTEMPTS} tries.`;
+}
+
+/**
+ * The row a cron fire runs: as it is stored now, not as it was when the job was armed. An instruction
+ * the owner declined, a limit somebody edited and the runs "Run now" counted are in the stored row
+ * only (security review portion 40, F-c379ac8462). Null when the row is gone or switched off. When the
+ * read fails, a core job runs as it was armed (the node's own work, with nothing of a caller in it),
+ * and a schedule of an account does not: `skip` logs it, and its next run happens at its time.
+ */
+export async function fireRow(
+  storage: Storage, id: string, core: ScheduledJobRecord | null, skip: (message: string, why: string) => Promise<void>,
+): Promise<ScheduledJobRecord | null> {
+  try {
+    const row = await storage.getScheduledJob(id);
+    return row?.enabled ? row : null;
+  } catch (err) {
+    logger.error(`Scheduler could not read job ${id} at its time; ${core ? 'running it as it was armed' : 'this run is left out'}`, { error: String(err) });
+    if (core) return { ...core };
+    const why = 'The server could not read the schedule from the database at that time.';
+    await skip(`Skipped: the server could not read the schedule from the database at its time, so it did not run. ${NEXT_RUN_COMES}`, why);
+    return null;
+  }
+}
+
+/**
+ * Has this schedule, whose fire was skipped, lost its one run? True for a schedule set to run once
+ * that is still on: its next fire can be a year away. False when it is gone or already off (its owner
+ * turned it off, or another process ran it meanwhile). A row that cannot be read counts as still on.
+ */
+export async function lostItsOneRun(storage: Storage, job: ScheduledJobRecord): Promise<boolean> {
+  if (!isOneShot(job)) return false;
+  try {
+    return (await storage.getScheduledJob(job.id))?.enabled === true;
+  } catch (err) {
+    logger.warn(`Scheduler could not read job ${job.id} after its skipped fire; it is turned off`, { error: String(err) });
+    return true;
+  }
 }

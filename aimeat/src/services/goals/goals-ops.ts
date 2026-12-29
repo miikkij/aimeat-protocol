@@ -21,6 +21,8 @@
  * @structure listOp · getOp · waitingOp · createOp · patchOp · goalActionOp · attachOp · workOp · answerOp
  * @usage res.json(success(nodeId, await createOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   2026-12-29 — A work held at the chain limit keeps who asked for it, on the step and on the work the
+ *     owner's yes makes, so its model spends on that principal's permission (H-4).
  *   2026-12-26 — A reroute ends the task of the agent that held the work (F-87c1fe357c); decline and
  *     delete remove the goal on the version they checked, with its results (removeGoal; F-948fe4d915,
  *     F-1349dee65f); a clock round carries who wrote the rounds (F-0f319fa536; security review portion 71).
@@ -430,7 +432,7 @@ function leaveInto(cur: GoalRecord, spec: WorkSpec, access: GoalAccess, from: Go
   const overLoops = loop > cur.limits.fixRounds;
   if ((overHops || overLoops) && (spec.kind ?? 'agent') === 'agent') {
     const why = overLoops ? `${loop - 1} rounds back and forth, this goal's limit` : `${hop - 1} passes from one result to the next, this goal's limit`;
-    const step = makeWork(cur, { title: `Continue: ${spec.title}?`, description: `The work has gone ${why}. Approve to let it continue once more.`, kind: 'human', humanKind: 'approve' }, 'node', { held: spec, hop, loop, round });
+    const step = makeWork(cur, { title: `Continue: ${spec.title}?`, description: `The work has gone ${why}. Approve to let it continue once more.`, kind: 'human', humanKind: 'approve' }, 'node', { held: spec, askedBy: access.who, hop, loop, round });
     return { ...appendWorks(cur, [step]), log: [...cur.log, logEntry('node', 'limit', `"${spec.title}" waits for the owner's yes: ${why}.`, { workId: step.id })] };
   }
   const work = makeWork(cur, spec, access.who, extra);
@@ -512,7 +514,8 @@ export async function answerOp(deps: GoalDeps, caller: CallerContext, goalId: st
       next.material = [...next.material, { id: newId('m'), kind: answer.kind === 'file' ? 'file' as const : answer.kind === 'memory' ? 'memory' as const : 'text' as const, ref: String(answer.ref), title: w.title, by: access.who, at: now }].slice(-100);
     }
     if (w.humanKind === 'approve' && !rejected && w.held) {
-      next = appendWorks(next, [makeWork(next, w.held, 'node', { hop: w.hop, loop: 0, round: w.round })]);
+      // The yes is to the chain going on; the work still spends on the permission of who asked for it.
+      next = appendWorks(next, [makeWork(next, w.held, 'node', { hop: w.hop, loop: 0, round: w.round, ...(w.askedBy ? { askedBy: w.askedBy } : {}) })]);
     }
     // A rejected approval asks again the result it approves: the work it names (approveOf), or, for a
     // step a plan put after a work ("after"), the last finished work it waited for. The asked-again

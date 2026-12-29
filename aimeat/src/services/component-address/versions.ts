@@ -17,12 +17,14 @@
  * @structure splitPinnedName · isPinnableVersion · snapshotExtensionVersion · snapshotCortexVersion ·
  *   servedCortexLibs · extensionCodeOf · cortexCodeOf · versionExistsRefusal · keptVersionRefusal ·
  *   cortexLibsAfterDeploy · nextFreeVersion · resolveExtensionForCall · resolveCortexLib ·
- *   listVersions · forgetVersions · backfillComponentVersions
+ *   listVersions · forgetVersions · backfillComponentVersions · keptByBackfill
  * @usage
  *   const { name, version } = splitPinnedName('aimeat-cadence-cortex@1.5.0');
  *   const r = await resolveExtensionForCall(storage, 'btc-price-data@1.2.0');
  *   const refusal = await keptVersionRefusal(storage, 'extension', name, record.version, extensionCodeOf(record));
  * @version-history
+ *   2026-12-29 — keptByBackfill: tells the snapshot a start of the node made of an installed record from
+ *     the one a deploy made (security review portion 92, H-1).
  *   2026-12-28 — resolveExtensionForCall takes `storedName`: the name of a record found already is read as
  *     that record and not again for the caller (security review portions 85 and 86, F-1).
  *   2026-12-27 — resolveCortexLib answers a closed account's cortex as a missing one (consumer accounts
@@ -345,4 +347,19 @@ export async function backfillComponentVersions(storage: Storage): Promise<{ ext
     cortexes++;
   }
   return { extensions, cortexes };
+}
+
+/** An install keeps its snapshot at once; one kept later than this was made by backfillComponentVersions. */
+const KEPT_AT_INSTALL_MS = 10 * 60_000;
+
+/**
+ * Was this kept version of an extension made by backfillComponentVersions? Then its config is the config the
+ * record had at that start of the node, the owner's values included, and not what the manifest gave. The
+ * backfill keeps a version only for a record that has none, so it is the oldest one, made after the install.
+ */
+export async function keptByBackfill(
+  storage: Storage, ext: Pick<ExtensionRecord, 'name' | 'installedAt'>, kept: { version: string; createdAt: string },
+): Promise<boolean> {
+  if (Date.parse(kept.createdAt) - Date.parse(ext.installedAt) <= KEPT_AT_INSTALL_MS) return false;
+  return !(await storage.listComponentVersions('extension', ext.name)).some(v => v.version !== kept.version && v.createdAt < kept.createdAt);
 }

@@ -24,14 +24,17 @@
  *
  *   TWO CEILINGS, BOTH ALREADY WRITTEN. A proposer may not ask for a scope it does not itself hold
  *   (`uncoveredScopes`, the same helper the device-auth escalation check uses, so the two cannot
- *   disagree), and no proposal may exceed what this node allows at all. Neither is re-implemented
- *   here.
+ *   disagree), and no proposal may exceed what this node allows at all (node-scope-limit.ts, which
+ *   leaves such a word out and names it). Neither is re-implemented here.
  * @structure AgentProposal · RunModeCorrection · heldTaskWarnings() · proposalApprovalUrl() · proposalNextStep() · proposalRunModeFor() ·
  *   proposalScopesFor() · approvalPreview() · approvalPreviews() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
  *   recordProposalDefinition() · settleProposal() · forgetProposer()
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-29 — A proposal, what its page shows and what its approval gives stay within the most an
+ *     agent may hold on this node (config.maxAgentScopes, node-scope-limit.ts), and the warning
+ *     SCOPES_ABOVE_SERVER_LIMIT names what is left out (security review portion 92, L-1).
  *   2026-12-29 — approvalPreviews(): the previews of a whole list with one read of the account, for the
  *     lists on the home (security review portion 90). approvalPreview() is the same code for one.
  *   2026-12-26 — A proposal with commerce:*, exchange:* or connections:* also warns that every task waits for
@@ -126,6 +129,7 @@ import { TASK_START_FLOOR } from './task-rules.js';
 import { offerSignalError, withDefaultOffer } from './default-offer.js';
 import { checkProposalDefinition, pickCrewValidator, type ProposalDefCheck } from './internal/proposal-def-check.js';
 import { checkProposalScopes, mergeCounted, scopeCheckWarnings, type ProposalScopeCheck } from './internal/proposal-scope-check.js';
+import { nodeLimitWarnings, withinNodeLimit } from './node-scope-limit.js';
 import { browserDomainsError } from '../crews/browser-domains.js';
 import { withInvitesSentence } from './internal/invites.js';
 import { isValidCron } from '../schedule-record/gate.js';
@@ -229,9 +233,15 @@ export function proposalRunModeFor(owner: string, asked: string | undefined, ins
  * (services/crews/menu.ts ownerDefaultIsNode), because /v1/llm requires that word and an agent
  * approved onto the node road without it is refused on its first model call. Added after the
  * proposer's ceiling, like the runtime's scopes: they are what the agent needs to run at all, and
- * the owner sees the whole list before pressing. Ruled by Jouni on 2026-10-02.
+ * the owner sees the whole list before pressing. Ruled by Jouni on 2026-10-02. None of them is above
+ * the most an agent may hold on this node (node-scope-limit.ts).
  */
 export async function proposalScopesFor(ctx: ProposalContext, owner: string, asked: readonly string[]): Promise<string[]> {
+  return withinNodeLimit(ctx.config, await proposalWords(ctx, owner, asked)).scopes;
+}
+
+/** The words of proposalScopesFor() before the node's limit, which the proposal's warning names. */
+async function proposalWords(ctx: ProposalContext, owner: string, asked: readonly string[]): Promise<string[]> {
   const scopes = withCrewRuntimeScopes(asked);
   if (!scopes.includes('ai:use') && await ownerDefaultIsNode(ctx, owner)) scopes.push('ai:use');
   return scopes;
@@ -286,7 +296,8 @@ export async function approvalPreviews(ctx: ProposalContext, owner: string, aske
     // The preview without them still says everything the place's default gives; the approval adds them.
     logger.warn(`[agent-proposals] the owner's "Allow always" words were not read for a preview: ${(err as Error).message}`);
   }
-  return lists.map(holds => {
+  return lists.map(list => {
+    const holds = withinNodeLimit(ctx.config, list).scopes;
     for (const w of [...(place ?? []), ...standing]) if (!scopeIsCovered(holds, w)) holds.push(w);
     return { holds, place_default: place !== null, beyond_place: place ? holds.filter(w => !scopeIsCovered(place, w)) : [] };
   });
@@ -579,7 +590,8 @@ export async function proposeAgent(
   // said, and the approved agent could not read its own definition and never ran. The owner sees
   // the whole list on the proposal before pressing, and approving adds them again for a proposal
   // stored before this.
-  let scopes = await proposalScopesFor(ctx, owner, asked);
+  const words = await proposalWords(ctx, owner, asked);
+  let scopes = withinNodeLimit(config, words).scopes;
 
   // WHICH MACHINE, when the proposer says. Resolved now to the install id, so the owner approves a
   // machine and not a name that could mean another one by then. A name nobody has is refused
@@ -645,10 +657,10 @@ export async function proposeAgent(
     // (proposal-scope-check.ts). Before the waiting list is read again below, because this is a
     // tunnel round trip too.
     const counted = mergeCounted(scopes, await checkProposalScopes(ctx, validator, principal, written),
-      proposerIsOwnerSession(principal) ? null : principal);
+      proposerIsOwnerSession(principal) ? null : principal, config);
     scopes = counted.scopes;
     scopeCheck = counted.check;
-    computerWarnings.push(...scopeCheckWarnings(scopeCheck));
+    computerWarnings.push(...scopeCheckWarnings(scopeCheck, config));
     if (!defCheck.checked) {
       computerWarnings.push({
         code: 'DEFINITION_NOT_CHECKED',
@@ -680,7 +692,10 @@ export async function proposeAgent(
     ...(defCheck ? { def_check: defCheck } : {}),
     ...(scopeCheck ? { scope_check: scopeCheck } : {}),
     ...(schedule ? { schedule } : {}),
-    warnings: [...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings],
+    warnings: [
+      ...crewDefWarnings(input.crew_def), ...heldTaskWarnings(scopes), ...computerWarnings,
+      ...nodeLimitWarnings(config, [...words, ...(scopeCheck?.checked ? scopeCheck.left_out : [])]),
+    ],
     ...(stated?.sourceApp ? { source_app: stated.sourceApp } : {}),
     proposed_by: principal.sub,
     proposed_at: now,
@@ -777,7 +792,7 @@ async function recheckWaiting(
   let counted: { scopes: string[]; check: ProposalScopeCheck } | null = null;
   if (needScopes) {
     const c = mergeCounted(waiting.scopes, await checkProposalScopes(ctx, validator, principal, written),
-      proposerIsOwnerSession(principal) ? null : principal);
+      proposerIsOwnerSession(principal) ? null : principal, ctx.config);
     if (c.check.checked) counted = c;
   }
   if (!check && !counted) return { ok: true, proposal: waiting, alreadyWaiting: true };
@@ -792,7 +807,8 @@ async function recheckWaiting(
         ...(counted ? { scopes: counted.scopes, scope_check: counted.check } : {}),
         warnings: [
           ...(cur.warnings ?? []).filter(w => !settled.has(w.code)),
-          ...(counted ? [...scopeCheckWarnings(counted.check), ...heldTaskWarnings(counted.scopes)] : []),
+          ...(counted ? [...scopeCheckWarnings(counted.check, ctx.config), ...heldTaskWarnings(counted.scopes)] : []),
+          ...(counted?.check.checked ? nodeLimitWarnings(ctx.config, counted.check.left_out) : []),
         ],
       }
       : UNCHANGED),

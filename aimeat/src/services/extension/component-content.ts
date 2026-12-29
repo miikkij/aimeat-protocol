@@ -11,9 +11,11 @@
  *   component may carry the common code once as `shared`, and every reader here gets each script with
  *   `shared` put before it, so the installed extension is the same as if every script had held it
  *   (app catalogue plan, B10). The per-script size limit applies to the joined script.
- * @structure ExtensionParts · MAX_SHARED_BYTES · extensionPartsOf(content)
+ * @structure ExtensionParts · MAX_SHARED_BYTES · extensionPartsOf(content) · appRefOf(value)
  * @usage const { manifest, scripts } = extensionPartsOf(component.content);
  * @version-history
+ *   2026-12-29 — appRefOf moved here unchanged from packages/compose/package-config.ts, for the reader of
+ *     a package part's own config (./package-part-config.ts).
  *   v1.0.0 — 2026-12-03 — Initial: the five copies of this parse in one place, and `shared` (B10).
  */
 
@@ -43,4 +45,16 @@ export function extensionPartsOf(content: string): ExtensionParts {
     const scripts: Record<string, string> = {};
     for (const [name, code] of Object.entries(rest.scripts ?? {})) scripts[name] = `${shared}\n${code}`;
     return { ...rest, scripts };
+}
+
+/**
+ * A setting value that names an app of the same package, `{ "$app": "<component id>" }`: the app's
+ * installed name is not known when the package is built, so the install writes it
+ * (`<installer>/<registered name>`, the owner/file form an app reference takes). The component id, or null.
+ */
+export function appRefOf(v: unknown): string | null {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const keys = Object.keys(v);
+    const id = (v as { $app?: unknown }).$app;
+    return keys.length === 1 && typeof id === 'string' && id ? id : null;
 }

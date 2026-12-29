@@ -12,11 +12,13 @@
  *   addRefusalNote, the one write that does not ask (one small ledger line, which ../pulse.ts trimLedger
  *   keeps to LEDGER_KEEP lines). The pulse wrote past the limits before (security review U5, decision 17).
  * @structure Loc · PulseDeps · wsRoot · slotKey · pendingKey · histKey · taskStateKey · srcKey · ledgerKey ·
- *   configKey · PulseQuotaStop · plannedPulseWrites · checkFit · mustFit · appendHistory · swapTaskState · upsert ·
- *   addLedger · addRefusalNote · addSrc
+ *   configKey · PulseQuotaStop · quotaStopRecord · refusedBefore · plannedPulseWrites · checkFit · mustFit ·
+ *   appendHistory · swapTaskState · upsert · addLedger · addRefusalNote · addSrc
  * @usage
  *   await upsert({ storage, config }, ownerGaii, slotKey(loc, slot), der, provenanceId);   // throws PulseQuotaStop when it does not fit
  * @version-history
+ *   2026-12-29 — A refused write is named with its size (quotaStopRecord), and the next pulse asks for that
+ *     room first; a history drops its oldest versions to fit one value (security review portion 92, H-2, H-3).
  *   2026-12-26 — Initial. The keys and the writers moved from ../pulse.ts; the writers take the config and ask
  *     the holder's memory limits before they write, and upsert writes on the version it read (security review
  *     U5, decision 17).
@@ -41,26 +43,66 @@ const srcKey = (l: Loc, id: string) => `${wsRoot(l)}.living-src.${l.docId}__${id
 const ledgerKey = (l: Loc) => `${wsRoot(l)}.living-ledger.${l.docId}__${Date.now()}-${Math.random().toString(36).slice(2, 6)}.latest`;
 export const configKey = (l: Loc) => `${wsRoot(l)}.living.${l.docId}.latest`;
 
-/** A pulse write that does not fit the holder's memory limits. The pulse stops on it; nothing of the write landed. */
+/** One write a pulse was refused: its key and the bytes of its value. */
+export interface RefusedWrite { key: string; bytes: number }
+
+/** The size of a value as the limits count it. */
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');
+
+/**
+ * A pulse write that does not fit the holder's memory limits; nothing of the write landed. The pulse stops
+ * on it when the account is full. `ofOneValue`: the value alone is past the size of one value, so the
+ * account may have room for everything else, and the pulse goes on with the other sections.
+ */
 export class PulseQuotaStop extends Error {
-  constructor(readonly refusal: CeilingRefusal) { super(refusal.message); this.name = 'PulseQuotaStop'; }
+  constructor(readonly refusal: CeilingRefusal, readonly write?: RefusedWrite) { super(refusal.message); this.name = 'PulseQuotaStop'; }
+  get ofOneValue(): boolean { return this.refusal.index !== undefined; }
+}
+
+/**
+ * The refusal a stopped pulse leaves on the document's status as `quota_exceeded`, with the section and
+ * the write that had no room, so the next pulse asks for that room before it pays the model again.
+ */
+export interface QuotaStopRecord { code: string; message: string; at: string; slot?: string; key?: string; bytes?: number; too_large?: true }
+
+/** The record of a refused write in `slot`. */
+export function quotaStopRecord(stop: PulseQuotaStop, slot: string | undefined, at = new Date().toISOString()): QuotaStopRecord {
+  const { refusal, write } = stop;
+  return {
+    code: refusal.code, message: refusal.message, at,
+    ...(slot !== undefined && write ? { slot, key: write.key, bytes: write.bytes } : {}),
+    ...(stop.ofOneValue ? { too_large: true as const } : {}),
+  };
+}
+
+/** The refused write a status names, when it is one of a section the document still has. */
+export function refusedBefore(status: unknown, sections: ReadonlyArray<Record<string, unknown>>): Required<Omit<QuotaStopRecord, 'too_large'>> & { too_large: boolean } | undefined {
+  const was = (status as { quota_exceeded?: Partial<QuotaStopRecord> } | undefined)?.quota_exceeded;
+  if (!was || typeof was !== 'object' || typeof was.key !== 'string' || typeof was.bytes !== 'number' || !(was.bytes >= 0)) return undefined;
+  if (typeof was.slot !== 'string' || !sections.some(s => String(s.slot) === was.slot)) return undefined;
+  return { code: String(was.code), message: String(was.message), at: String(was.at), slot: was.slot, key: was.key, bytes: was.bytes, too_large: was.too_large === true };
 }
 
 /**
  * The keys a pulse of `sections` writes at least, asked before it gathers or asks the model: one ledger
  * line per section and one for the pulse, and each self-fulfilled section's derived key. Their values are
  * not known yet, so each stands as a small value: the set measures the new keys, and the bytes of an
- * account that has no room left. Each write asks again with its own value.
+ * account that has no room left. `refused`, the write the last pulse had no room for, stands with its own
+ * size, so a full account is told before the model is paid for the text again. Each write asks again with
+ * its own value.
  */
-export function plannedPulseWrites(loc: Loc, sections: ReadonlyArray<Record<string, unknown>>, gated: boolean): PlannedWrite[] {
+export function plannedPulseWrites(loc: Loc, sections: ReadonlyArray<Record<string, unknown>>, gated: boolean, refused?: RefusedWrite): PlannedWrite[] {
   const line = (event: string): PlannedWrite => ({ key: ledgerKey(loc), value: { event, at: new Date().toISOString() } });
-  return [
+  const planned: PlannedWrite[] = [
     ...sections.flatMap(sec => [
       line('slot-derived'),
       ...(sec.agent ? [] : [{ key: gated ? pendingKey(loc, String(sec.slot)) : slotKey(loc, String(sec.slot)), value: {} }]),
     ]),
     line('pulse'),
   ];
+  if (!refused) return planned;
+  // A text of that many bytes with its two quotes.
+  return [...planned.filter(p => p.key !== refused.key), { key: refused.key, value: 'x'.repeat(Math.max(0, Math.floor(refused.bytes) - 2)) }];
 }
 
 /** Throw PulseQuotaStop unless `planned` fits the holder's limits. Measures only, and writes nothing. */
@@ -68,8 +110,14 @@ export async function checkFit(
   deps: PulseDeps, holder: string, planned: PlannedWrite[], known?: ReadonlyMap<string, MemoryRecord | null>,
 ): Promise<CeilingMeasurement> {
   const fit = await memoryCeilings(deps, holder, planned, known);
-  if (!fit.ok) throw new PulseQuotaStop(fit.refusal);
+  if (!fit.ok) throw new PulseQuotaStop(fit.refusal, refusedOf(planned, fit.refusal.index));
   return fit.measured;
+}
+
+/** The write a refusal is about: the one it names, or the only one there is. */
+function refusedOf(planned: PlannedWrite[], index: number | undefined): RefusedWrite | undefined {
+  const p = index !== undefined ? planned[index] : planned.length === 1 ? planned[0] : undefined;
+  return p && { key: p.key, bytes: bytesOf(p.value) };
 }
 
 /**
@@ -83,25 +131,33 @@ export async function mustFit<T>(
   const at = performance.now();
   const measured = await checkFit(deps, holder, planned, known);
   const out = await writeInRoom(deps, memoryRoom(deps, holder, measured.addedBytes, null, heldWhenMeasured(measured, at)), write);
-  if (!out.ok) throw new PulseQuotaStop({ status: 413, code: 'QUOTA_EXCEEDED', message: out.reason });
+  if (!out.ok) throw new PulseQuotaStop({ status: 413, code: 'QUOTA_EXCEEDED', message: out.reason }, refusedOf(planned, undefined));
   return out.value;
 }
 
-/** Append a version to a slot's capped history (newest first). Best-effort, except that a write past the limits stops the pulse. */
+/**
+ * Append a version to a slot's history (newest first), which keeps HIST_CAP versions and at most as many
+ * bytes as one value may hold: the oldest go first. Best-effort, except that an account that is full stops
+ * the pulse.
+ */
 export async function appendHistory(deps: PulseDeps, ownerGaii: string, loc: Loc, slot: string, entry: Record<string, unknown>): Promise<void> {
-  const { storage } = deps;
+  const { storage, config } = deps;
   const key = histKey(loc, slot);
   const versionsOf = (v: unknown) => ((v as { versions?: unknown[] } | undefined)?.versions) || [];
+  const withEntry = (older: unknown[]) => {
+    const versions = [entry, ...older].slice(0, HIST_CAP);
+    while (versions.length > 1 && bytesOf({ slot, versions }) > config.memoryMaxValueSizeKb * 1024) versions.pop();
+    return { slot, versions };
+  };
   try {
     const cur = await storage.getMemory(ownerGaii, key);
-    const planned = { slot, versions: [entry, ...versionsOf(cur?.value)].slice(0, HIST_CAP) };
     // Prepended to the history as stored, on its version (updateRecord): two writers at once both land.
-    await mustFit(deps, ownerGaii, [{ key, value: planned }], new Map([[key, cur]]), () => updateRecord(storage, ownerGaii, key,
+    await mustFit(deps, ownerGaii, [{ key, value: withEntry(versionsOf(cur?.value)) }], new Map([[key, cur]]), () => updateRecord(storage, ownerGaii, key,
       v => ({ slot, versions: versionsOf(v) }),
-      c => ({ slot, versions: [entry, ...c.versions].slice(0, HIST_CAP) }),
+      c => withEntry(c.versions),
       { tag: 'living-hist', tags: [] }));
   } catch (err) {
-    if (err instanceof PulseQuotaStop) throw err;
+    if (err instanceof PulseQuotaStop && !err.ofOneValue) throw err;
     logger.warn('prev: history best-effort', { error: String(err) });
   }
 }

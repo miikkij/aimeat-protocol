@@ -18,6 +18,7 @@
  *   const { result, stays } = await replacePart({ storage, config }, { existing, pkg, input });
  *   await partInTurn({ storage, config }, [type], { name: registeredAs, owner }, () => registerComponent(storage, input));
  * @version-history
+ *   2026-12-29 — The config carried into the new version names every field its owner set (portion 92, H-1).
  *   v1.0.1 — 2026-12-28 — partInTurn takes the owner: a cortex's turn is per installing account.
  *   v1.0.0 — 2026-12-28 — Out of packages/install/internal/package-migrate.ts, with the old version put back
  *     after a failed registration, and one change of a cortex at a time (security review portion 87, C-2, C-4).
@@ -33,6 +34,7 @@ import { parseSkillVisibility, skillVisibilityOf, type SkillVisibility } from '.
 import { manifestKey } from '../skill/refs.js';
 import { setSkillVisibility } from '../skills.js';
 import { logger } from '../../utils/logger.js';
+import { withOwnerMarks } from './extension-config.js';
 import { deleteKeepingPart } from './internal/kept-part.js';
 import type { MayRemove } from './internal/memory-part-removal.js';
 import { recordsClosedByOwner } from './internal/replaced-part.js';
@@ -98,7 +100,8 @@ async function replaceNow(deps: Deps, { existing, pkg, input, installedContent }
   });
   const result = await registerComponent(storage, {
     ...input, accounts,
-    ...(previousExtension?.config ? { previousConfig: previousExtension.config } : {}),
+    ...(previousExtension?.config
+      ? { previousConfig: withOwnerMarks(previousExtension, installedContent, { config, owner, appNames: input.packageContext?.appNames }) } : {}),
     ...(nodeWideLocks ? { nodeWideLocks } : {}),
     ...(previousCortex ? { replacedCortex: previousCortex } : {}),
     ...(replaces ? { replaces } : {}),

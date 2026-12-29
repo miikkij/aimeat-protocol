@@ -6,12 +6,14 @@
  *   manifest default, and refuses a reference to anything but an app of the package.
  * @usage pnpm exec vitest run test/unit/package-app-ref.test.ts
  * @version-history
+ *   2026-12-29 — appRefOf is imported from its new file; no assertion changed.
  *   v1.0.0 — 2026-12-03 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { PackageComponent } from '../../src/storage/interface.js';
-import { planPackageConfig, appRefOf } from '../../src/services/packages/compose/package-config.js';
+import { planPackageConfig } from '../../src/services/packages/compose/package-config.js';
+import { appRefOf } from '../../src/services/extension/component-content.js';
 
 const config = {
     nodeId: 'node-1', encryptionKey: null, totpSecretEncryptionKey: null,
