@@ -12,6 +12,7 @@
  * @structure TABLE (route, one-value names, number names, caller) · refusals · what keeps working · app version
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/query-value-refusals.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — GET /v1/admin/installations (CodeQL alerts 1989 and 1990).
  *   v1.0.0 — 2026-12-26 — Initial (security review, decision U3-9).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -62,6 +63,7 @@ const TABLE: Array<[path: string, single: string[], numbers: string[], as: strin
   ['/v1/admin/agent-tasks', ['status', 'agent'], ['page', 'per_page'], 'alice', 200],
   ['/v1/admin/capabilities', ['owner', 'source_type', 'status', 'visibility', 'search'], [], 'alice', 200],
   ['/v1/admin/capabilities/none/logs', ['status'], [], 'alice', 200],
+  ['/v1/admin/installations', ['from', 'to'], [], 'alice', 200],
   ['/v1/admin/memory/search?q=note', ['owner', 'prefix', 'visibility'], ['max_flags'], 'alice', 200],
   ['/v1/admin/memory?owner=bob', ['prefix', 'visibility'], [], 'alice', 200],
   ['/v1/admin/prompts', ['group'], [], 'alice', 200],
@@ -157,6 +159,11 @@ describe('what keeps working', () => {
   it('reads the number as before', () => {
     expect([wholeQuery('5', 1), wholeQuery('20abc', 1), wholeQuery(['5', '6'], 1), wholeQuery('', 7), wholeQuery(undefined, 7), wholeQuery('-3', 1)]).toEqual([5, 20, 5, 7, 7, -3]);
     expect(wholeQuery('99999999999999999999', 1)).toBe(2_147_483_647);
+  });
+
+  it('a period of the installed AIMEATs is the period that was asked for', async () => {
+    const { status, body } = await call('/v1/admin/installations?from=2026-12-01&to=2026-12-05', 'alice');
+    expect({ status, from: body.data?.from, to: body.data?.to }).toEqual({ status: 200, from: '2026-12-01', to: '2026-12-05' });
   });
 
   it('a page is the page that was asked for', async () => {

@@ -16,6 +16,8 @@
  * @structure releasesRouter(config, storage)
  * @usage app.use(releasesRouter(config, storage));
  * @version-history
+ *   v1.0.1 — 2026-12-29 — GET /v1/admin/installations reads `from` and `to` as text only, and answers 400
+ *     with the parameter's name when one is given twice (CodeQL alerts 1989 and 1990).
  *   v1.0.0 — 2026-12-29 — Initial (Jouni, 2026-12-29; node 5.0.0).
  */
 import { Router, type Request, type Response } from 'express';
@@ -25,6 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { error, success } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { validateBody } from '../../models/schemas.js';
 import { installTally } from '../../services/node/install-tally.js';
 import { latestReleaseView } from '../../services/node/update-check.js';
@@ -59,8 +62,9 @@ export function releasesRouter(config: AimeatConfig, storage: Storage): Router {
         res.json(success(config.nodeId, answer));
     });
 
-    router.get('/v1/admin/installations', requireAuth(), requireOperator(storage), async (req, res) => {
-        const { from, to } = req.query as { from?: string; to?: string };
+    router.get('/v1/admin/installations', requireAuth(), requireOperator(storage), singleQuery(config.nodeId, 'from', 'to'), async (req, res) => {
+        const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+        const to = typeof req.query.to === 'string' ? req.query.to : undefined;
         const no = statsPeriodRefusal(from, to, 'the last thirty days.');
         if (no) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', no)); return; }
         res.json(success(config.nodeId, await installTally(storage, config, from, to)));
