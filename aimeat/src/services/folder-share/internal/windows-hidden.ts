@@ -41,7 +41,7 @@ $todo = New-Object Collections.Stack
 $todo.Push('')
 while ($todo.Count) {
   $at = $todo.Pop()
-  try { $inside = (New-Object IO.DirectoryInfo($env:AIMEAT_FOLDER + $at)).GetFileSystemInfos() } catch { if ($at) { continue }; throw }
+  try { $inside = (New-Object IO.DirectoryInfo($env:HIDDEN_WALK_ROOT + $at)).GetFileSystemInfos() } catch { if ($at) { continue }; throw }
   foreach ($e in $inside) {
     $p = $at + '\\' + $e.Name
     $a = [int]$e.Attributes
@@ -57,7 +57,7 @@ let said = false;
 const systemRoot = (): string => process.env.SystemRoot ?? 'C:\\Windows';
 
 function listHidden(program: string, root: string): Promise<string> {
-  const env: NodeJS.ProcessEnv = { AIMEAT_FOLDER: path.toNamespacedPath(root), SystemRoot: systemRoot(), windir: systemRoot() };
+  const env: NodeJS.ProcessEnv = { HIDDEN_WALK_ROOT: path.toNamespacedPath(root), SystemRoot: systemRoot(), windir: systemRoot() };
   for (const name of ['TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA']) if (process.env[name]) env[name] = process.env[name];
   return new Promise((resolve, reject) => {
     const child = execFile(program, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', LIST],

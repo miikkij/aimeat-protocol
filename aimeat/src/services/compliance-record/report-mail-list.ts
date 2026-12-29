@@ -68,13 +68,12 @@ const WORDS: Record<OperatorEnd, (name: string, email: string) => Words> = {
  * many addresses left; the caller has asked that the account was an operator.
  */
 export async function takeEndedOperatorOffReportMail(storage: Storage, nodeId: string, name: string, why: OperatorEnd): Promise<number> {
-  const owner = securityOwner(nodeId);
-  if (!rowsOf((await storage.getMemory(owner, REPORT_MAIL_KEY))?.value as List ?? null).length) return 0;
+  if (!rowsOf((await storage.getMemory(securityOwner(nodeId), REPORT_MAIL_KEY))?.value as List ?? null).length) return 0;
   const remaining = (await activeOperatorNames(storage)).filter(o => o !== name);
   const theirs = await ownAddress(storage, name);
   const kept = await Promise.all(remaining.map(o => ownAddress(storage, o)));
   let gone: string[] = [];
-  await updateRecord<List>(storage, owner, REPORT_MAIL_KEY, v => (v ?? null) as List, (cur) => {
+  await updateRecord<List>(storage, securityOwner(nodeId), REPORT_MAIL_KEY, v => (v ?? null) as List, (cur) => {
     const rows = rowsOf(cur);
     const leaves = (r: Row): boolean => {
       if (typeof r?.email !== 'string') return false;
