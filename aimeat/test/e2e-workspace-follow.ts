@@ -22,6 +22,7 @@
  *   that must tell is made after it, and when the second has arrived the first is asked for. Changes are
  *   delivered in order, so its absence is an answer and no guess about time.
  * @version-history
+ *   v1.0.2 — 2026-12-29 — An agent the organism does not admit stops a follow over MCP, as over REST.
  *   v1.0.1 — 2026-12-29 — The record with the id `constructor` is read back: its words are stored.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
@@ -223,6 +224,14 @@ await test('An agent the organism does not admit learns nothing of what B follow
     assert(refused.isError === true && !refused.text.includes('Price list'), `a follow over MCP is refused: ${refused.text}`);
     const s = await json(`/v1/workspace-follows?${query('price')}`, { method: 'DELETE', headers: bearer });
     assert(s.body.data?.was_following === undefined, `a stop does not say what was followed: ${JSON.stringify(s.body)}`);
+    // The same stop over MCP: it ends B's follow, and answers as for an organism nobody has.
+    assert((await follow(B, 'price')).status === 201, 'B follows the price list');
+    // A space after an id is ignored, as on REST.
+    const stopped = await agent.call('aimeat_workspace_follow', { ...target('price '), organism_id: `${orgId} `, follow: false });
+    assert(!stopped.isError && stopped.data.following === false, `a stop over MCP: ${stopped.text}`);
+    assert(!(await follows(B)).follows.some((x: any) => x.instance_id === 'price'), 'the follow is gone');
+    const nowhere = await agent.call('aimeat_workspace_follow', { ...target('price'), organism_id: 'org-none', follow: false });
+    assert(stopped.text === nowhere.text, `one answer for both: ${stopped.text} and ${nowhere.text}`);
     assert((await follows(B)).follows.some((x: any) => x.instance_id === 'guide' && x.readable), 'B sees it as before');
     await access('all');
     const back = await json('/v1/workspace-follows', { headers: bearer });

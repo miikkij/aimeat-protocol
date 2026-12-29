@@ -23,6 +23,8 @@
  * @structure ORGANISM_ARGUMENTS · withOrganismAgentGate(register, principal, storage, opts) → a registrar
  * @usage patchable.tool = withOrganismAgentGate(originalTool, () => agentGaii, storage, { config, roles, scopes });
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow with `follow: false` passes: it was refused where the REST route
+ *     and the CLI handler stop the follow.
  *   2026-12-26 — aimeat_company_create and aimeat_company_update store the organism id they are given, as
  *     REST does: an id this node does not hold was refused.
  *   2026-12-25 — ORGANISM_ARGUMENTS lives in tool-catalog/organism-arguments.ts, which the connector reads too.
@@ -59,6 +61,14 @@ const OWN_RULE_TOOLS: ReadonlySet<string> = new Set([
   'aimeat_trail_list', 'aimeat_skill_list', 'aimeat_organism_join', 'aimeat_designbook_kit', 'aimeat_company_create', 'aimeat_company_update',
 ]);
 
+/**
+ * Stopping a follow changes only the person's own list of follows, so the gate does not ask about the
+ * organism: DELETE /v1/workspace-follows does not either. The service names nothing of a place the caller
+ * may not read (services/workspace-follow/follow.ts stopFollowing), so every organism id answers alike.
+ */
+const stopsOwnFollow = (tool: string, input: Record<string, unknown> | undefined): boolean =>
+  tool === 'aimeat_workspace_follow' && input?.follow === false;
+
 /** The organism ids a call's input names, once each. */
 function organismsNamed(input: unknown): string[] {
   if (!input || typeof input !== 'object') return [];
@@ -79,6 +89,7 @@ export function withOrganismAgentGate(
     const gated = async (...handlerArgs: unknown[]): Promise<unknown> => {
       const gaii = principal();
       const input = handlerArgs[0] as Record<string, unknown>;
+      if (stopsOwnFollow(String(args[0]), input)) return (handler as AnyFn)(...handlerArgs);
       // Only a tool the forward really sends may skip this node's answer; any other runs here.
       const forwards = isForwardedTool(String(args[0])) && !!forwardingDeps(opts.config.nodeId);
       const node = typeof input?.node === 'string' ? input.node.trim() : '';

@@ -12,6 +12,7 @@
  *   The first test failed on the code before the fix (security review M15, F-eb86ccc3b2).
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-organism-agent-gate.test.ts
  * @version-history
+ *   2026-12-29 — Stopping a follow passes the gate; following does not.
  *   2026-12-26 — The company tools, which only store the id.
  *   2026-12-25 — Strangers and the tools with a rule of their own; the organism is stored with the bare
  *     account names the node stores (consumer accounts phase 1, row 7).
@@ -115,6 +116,31 @@ describe('the organism agent gate', () => {
       const out = await own.tool({ [field]: ORG }, {}) as Answer;
       expect(out.content[0].text).toMatch(/^AGENT_NOT_ADMITTED: /);
       expect(own.run).not.toHaveBeenCalled();
+    }
+  });
+
+  it('USE: stopping a follow runs for an agent the organism does not admit and for an id nobody has', async () => {
+    for (const who of [UNLISTED, `x#bob@${NODE}`]) {
+      for (const organism_id of [ORG, 'org-nobody-has']) {
+        const { tool, run } = registered('aimeat_workspace_follow', who);
+        const out = await tool({ organism_id, follow: false }, {}) as Answer;
+        expect(out.isError, `${who} at ${organism_id}: ${out.content[0].text}`).toBeFalsy();
+        expect(run).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+
+  it('ATTACK: following, and `follow: false` on another tool, are refused as before', async () => {
+    for (const [name, input] of [
+      ['aimeat_workspace_follow', {}], ['aimeat_workspace_follow', { follow: true }], ['aimeat_workspace_follow', { follow: 'false' }],
+      ['aimeat_workspace_follows', { follow: false }], ['aimeat_workspace_read', { follow: false }],
+    ] as const) {
+      const barred = registered(name, UNLISTED);
+      expect((await barred.tool({ organism_id: ORG, ...input }, {}) as Answer).content[0].text).toMatch(/^AGENT_NOT_ADMITTED: /);
+      expect(barred.run).not.toHaveBeenCalled();
+      const stranger = registered(name, `x#bob@${NODE}`);
+      expect((await stranger.tool({ organism_id: ORG, ...input }, {}) as Answer).content[0].text).toMatch(/^NOT_FOUND: /);
+      expect(stranger.run).not.toHaveBeenCalled();
     }
   });
 

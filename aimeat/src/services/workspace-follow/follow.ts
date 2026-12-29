@@ -15,9 +15,10 @@
  *
  *   STOPPING ASKS NO ACCESS. A person who lost the right to read a workspace, or whose document is gone,
  *   still removes the follow: it is their own record.
- * @structure FollowCaller · FollowTarget · FollowView · FollowOutcome · followDocument · stopFollowing · listFollows
+ * @structure FollowCaller · FollowTarget · followTargetOf · FollowView · FollowOutcome · followDocument · stopFollowing · listFollows
  * @usage const r = await followDocument({ storage, config }, caller, reader, { organismId, ws, space, instanceId });
  * @version-history
+ *   v1.0.1 — 2026-12-29 — followTargetOf, moved from the REST route, so the MCP tool reads the ids alike.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
 import type { MemoryRecord, OrganismRecord, Storage } from '../../storage/interface.js';
@@ -44,6 +45,11 @@ export type FollowCaller = Pick<CallerContext, 'principal' | 'owner' | 'ownerGhi
 
 /** A document or record, as the workspace tools name one: `space` is the space's name or its namespace. */
 export interface FollowTarget { organismId: string; ws: string; space: string; instanceId: string }
+
+/** The target a REST body, a REST query or a tool input names, without the spaces around an id. */
+export const followTargetOf = (at: { organism_id: string; ws: string; space: string; instance_id: string }): FollowTarget => ({
+  organismId: at.organism_id.trim(), ws: at.ws.trim(), space: at.space.trim(), instanceId: at.instance_id.trim(),
+});
 
 /** One follow as a list shows it. */
 export interface FollowView {

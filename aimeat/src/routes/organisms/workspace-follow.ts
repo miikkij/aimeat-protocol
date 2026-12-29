@@ -15,6 +15,7 @@
  * @structure registerWorkspaceFollowRoutes(router, config, storage)
  * @usage registerWorkspaceFollowRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — followTargetOf lives in the service, for the MCP tool too.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
 import type { Router, Request, Response } from 'express';
@@ -28,12 +29,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { callerOf } from '../../middleware/caller.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { followDocument, listFollows, stopFollowing, type FollowTarget } from '../../services/workspace-follow/follow.js';
-
-/** The document a body or a query names, once WorkspaceFollowBody has taken it. */
-const targetOf = (at: { organism_id: string; ws: string; space: string; instance_id: string }): FollowTarget => ({
-  organismId: at.organism_id.trim(), ws: at.ws.trim(), space: at.space.trim(), instanceId: at.instance_id.trim(),
-});
+import { followDocument, followTargetOf, listFollows, stopFollowing } from '../../services/workspace-follow/follow.js';
 
 export function registerWorkspaceFollowRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   const deps = { storage, config };
@@ -60,7 +56,7 @@ export function registerWorkspaceFollowRoutes(router: Router, config: AimeatConf
   });
 
   router.post('/v1/workspace-follows', requireAuth(), requireScope('organism:read'), limited, validateBody(WorkspaceFollowBody, config.nodeId), async (req: Request, res: Response) => {
-    const r = await followDocument(deps, callerOf(req, config.nodeId, storage), readerFor(deps, req.auth), targetOf(req.body));
+    const r = await followDocument(deps, callerOf(req, config.nodeId, storage), readerFor(deps, req.auth), followTargetOf(req.body));
     if (!r.ok) { refuse(res, r); return; }
     res.status(r.data.already ? 200 : 201).json(success(config.nodeId, r.data, [
       { description: 'What you follow', method: 'GET', url: '/v1/workspace-follows' },
@@ -73,7 +69,7 @@ export function registerWorkspaceFollowRoutes(router: Router, config: AimeatConf
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Name the document with organism_id, ws, space and instance_id, each once.'));
       return;
     }
-    const r = await stopFollowing(deps, callerOf(req, config.nodeId, storage), targetOf(named.data));
+    const r = await stopFollowing(deps, callerOf(req, config.nodeId, storage), followTargetOf(named.data));
     if (!r.ok) { refuse(res, r); return; }
     res.json(success(config.nodeId, r.data));
   });
