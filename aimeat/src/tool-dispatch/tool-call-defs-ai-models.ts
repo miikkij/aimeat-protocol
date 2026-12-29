@@ -7,6 +7,7 @@
  *   test/unit/cli-tool-param-forwarding.test.ts proves each one leaves the process.
  * @structure aiModelCliTools[] — registered by tool-dispatch/index.ts
  * @version-history
+ *   2026-12-29 — aimeat_ai_transcribe and aimeat_ai_embed name their route's own wait (security review portion 92, I-1).
  *   v1.7.0 — 2026-12-22 — aimeat_ai_provider_key_allow over PUT /v1/ai/providers/:id/key { confirm_hosts }.
  *   v1.6.0 — 2026-11-20 — aimeat_ai_provider_model_set over PUT /v1/ai/providers/:id/model.
  *   v1.5.0 — 2026-10-31 — aimeat_ai_gen_rules and aimeat_ai_gen_rules_set over GET and PUT /v1/ai/gen-rules.
@@ -24,6 +25,7 @@
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { optionalBoolean, optionalRecord, optionalString, requiredArray, requiredString } from './tool-call-helpers.js';
 import { aiModelTools as catalog } from '../tool-catalog/definitions/ai-models.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 
 const def = (name: string) => catalog.find((t) => t.name === name)!;
 
@@ -137,6 +139,7 @@ export const aiModelCliTools: ConnectCliToolDefinition[] = [
     ...def('aimeat_ai_transcribe'),
     // Written out for the static analysis (check:field-reach reads a literal name).
     name: 'aimeat_ai_transcribe',
+    waitMs: ROUTE_WAIT_MS['/v1/ai/transcribe'],
     handler: ({ client }, input) => {
       const body: Record<string, unknown> = { storage_key: requiredString(input, 'storage_key') };
       for (const k of ['filename', 'language', 'model', 'provider', 'app_id', 'role'] as const) {
@@ -150,6 +153,7 @@ export const aiModelCliTools: ConnectCliToolDefinition[] = [
     ...def('aimeat_ai_embed'),
     // Written out for the static analysis (check:field-reach reads a literal name).
     name: 'aimeat_ai_embed',
+    waitMs: ROUTE_WAIT_MS['/v1/ai/embed'],
     handler: ({ client }, input) => {
       const body: Record<string, unknown> = { input: requiredArray(input, 'input') };
       for (const k of ['model', 'provider', 'app_id', 'role'] as const) {

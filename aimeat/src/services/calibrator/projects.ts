@@ -15,6 +15,8 @@
  *   getVersion · createBatch · listBatches · getBatch · updateBatch · deleteBatch
  * @usage const out = await createProject(deps, ownerGhii, { name }); if (!out.ok) …
  * @version-history
+ *   v1.1.1 — 2026-12-29 — createVersion takes the caller's reader too: a new version of a project the reader
+ *     may not see answers NOT_FOUND and is not stored (security review portion 92, J-1).
  *   v1.1.0 — 2026-12-26 — updateProject, updateBatch and createBatch take the caller's reader: a project,
  *     version or batch the reader may not see answers NOT_FOUND and is not written, as on a read, and the
  *     answer is the value as the reader may be shown it (security review portion 69, F-844ba5766a).
@@ -252,7 +254,8 @@ export async function deleteProject(deps: CalibratorDeps, gaii: string, id: stri
 }
 
 /** POST /v1/calibrator/:id/versions — the next prompt version. */
-export async function createVersion(deps: CalibratorDeps, gaii: string, id: string, body: Body): Promise<CalResult<{ version: Body }>> {
+export async function createVersion(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, body: Body): Promise<CalResult<{ version: Body }>> {
+  if (!await readable(deps.storage, reader, gaii, `calibrator.${id}.project`)) return notFound('Calibration project not found.');
   const { prompt, targetOutput, changelog } = body;
   const validPrompt = !!prompt && typeof prompt === 'string';
   // The version number is taken on the project's version first, so two requests at the same

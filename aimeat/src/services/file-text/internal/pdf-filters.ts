@@ -18,6 +18,9 @@
  * @structure PdfFilter · normaliseFilter(name) · decodeMeasure(data, filters, limit) · decodedLength(data, filters, limit)
  * @usage const { length, complete } = await decodeMeasure(data, ['hex', 'flate'], budgetLeft);
  * @version-history
+ *   v1.4.0 — 2026-12-29 — LZW and RunLength hand their output on in 64 kB chunks too. They handed on one
+ *     buffer a code or run, and a chain held them all: 8 MB of LZW was 7.4 million buffers and 1 GB of
+ *     heap for 7 MB of output, inside the byte limit (security review portion 92, unit V).
  *   v1.3.0 — 2026-12-14 — Flate and Brotli inflate in steps of up to 1 MB (inflate-step.ts), not
  *     zlib's 16 KB: the 256 MB budget was about 16 000 thread-pool round trips, 65 s of wall time for
  *     0.8 s of CPU on a busy machine. The limit and the answer past it are unchanged; a count passes
@@ -75,7 +78,7 @@ function zlibInto(kind: 'flate' | 'brotli', data: Buffer, limit: number, sink: S
 }
 
 /** LZW as pdf.js's LZWStream reads it: 9 to 12 bit codes, 256 clears, 257 ends. */
-function lzwInto(data: Buffer, earlyChange: number, sink: Sink): void {
+function lzwInto(data: Buffer, earlyChange: number, out: ChunkedSink): void {
   const prevOf = new Int32Array(4096);
   const lenOf = new Int32Array(4096);
   const valOf = new Uint8Array(4096);
@@ -117,30 +120,30 @@ function lzwInto(data: Buffer, earlyChange: number, sink: Sink): void {
       if ((n & (n - 1)) === 0) codeLength = Math.min(Math.floor(Math.log2(n)) + 1, 12);
     }
     prevCode = code;
-    if (!sink(Buffer.from(seq.subarray(0, seqLen)))) return;
+    if (!out.write(seq, 0, seqLen)) return;
   }
 }
 
 /** RunLength: a length byte n below 128 copies n + 1 bytes, above 128 repeats one byte 257 - n times, 128 ends. */
-function runLengthInto(data: Buffer, sink: Sink): void {
+function runLengthInto(data: Buffer, out: ChunkedSink): void {
   for (let i = 0; i < data.length;) {
     const n = data[i++]!;
     if (n === 128) return;
     if (n < 128) {
-      if (!sink(data.subarray(i, i + n + 1))) return;
+      if (!out.write(data, i, Math.min(i + n + 1, data.length))) return;
       i += n + 1;
     } else {
       if (i >= data.length) return;
-      if (!sink(Buffer.alloc(257 - n, data[i++]!))) return;
+      if (!out.repeat(data[i++]!, 257 - n)) return;
     }
   }
 }
 
-/** How many decoded bytes a byte-at-a-time decoder hands the sink at once. */
+/** How many decoded bytes a decoder of this module hands the sink at once. */
 const CHUNK = 64 * 1024;
 
 /**
- * Decoded bytes collected one at a time and handed to `sink` CHUNK bytes at a time, so a decoder
+ * Decoded bytes collected a few at a time and handed to `sink` CHUNK bytes at a time, so a decoder
  * holds no more than one chunk and stops as soon as the sink answers false. A new buffer is taken
  * for each chunk, because the sink may keep the one it was given.
  */
@@ -156,6 +159,16 @@ class ChunkedSink {
     this.buf = Buffer.allocUnsafe(CHUNK);
     this.n = 0;
     return this.sink(full);
+  }
+  /** Adds the bytes of `from` between `start` and `end`; false when the sink said stop. */
+  write(from: Uint8Array, start: number, end: number): boolean {
+    for (let i = start; i < end; i++) if (!this.put(from[i]!)) return false;
+    return true;
+  }
+  /** Adds one byte `times` times; false when the sink said stop. */
+  repeat(byte: number, times: number): boolean {
+    for (let i = 0; i < times; i++) if (!this.put(byte)) return false;
+    return true;
   }
   /** Hands on what is left. */
   end(): void {
@@ -220,9 +233,13 @@ async function decodeOne(kind: PdfFilter, data: Buffer, limit: number, earlyChan
     return length <= limit;
   };
   if (kind === 'flate' || kind === 'brotli') complete = await zlibInto(kind, data, limit, sink);
-  else if (kind === 'lzw') lzwInto(data, earlyChange, sink);
-  else if (kind === 'runlength') runLengthInto(data, sink);
-  else if (kind === 'hex') hexInto(data, sink);
+  else if (kind === 'lzw' || kind === 'runlength') {
+    // Both return at the end of the data and at a code that ends the stream; what is left goes on here.
+    const out = new ChunkedSink(sink);
+    if (kind === 'lzw') lzwInto(data, earlyChange, out);
+    else runLengthInto(data, out);
+    out.end();
+  } else if (kind === 'hex') hexInto(data, sink);
   else a85Into(data, sink);
   return { length, data: keep && length <= limit ? Buffer.concat(parts) : null, complete };
 }

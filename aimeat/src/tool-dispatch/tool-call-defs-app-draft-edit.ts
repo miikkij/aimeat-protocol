@@ -16,6 +16,7 @@
  * @usage
  *   import { appDraftEditTools } from './tool-call-defs-app-draft-edit.js';
  * @version-history
+ *   2026-12-29 -- aimeat_image_generate names its route's own wait (security review portion 92, I-1).
  *   2026-11-27 -- aimeat_app_draft_seed forwards `template`.
  *   2026-10-18 -- aimeat_image_generate takes `reference_images` and `mask` (Comicland v3 A-1, A-2).
  *   2026-10-18 -- aimeat_app_draft_write and aimeat_app_draft_seed forward `notice` (DRAFT_NOTICE_PARAM).
@@ -26,6 +27,7 @@
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
 import { AI_ROLE_PARAM } from '../tool-catalog/definitions/ai-models.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 
 /** What the draft changes (services/app/news.ts). Forwarded as given: an empty string clears it. */
 export const DRAFT_NOTICE_PARAM = {
@@ -129,6 +131,7 @@ export const appDraftEditTools: ConnectCliToolDefinition[] = [
     {
         // → POST /v1/ai/image
         name: 'aimeat_image_generate',
+        waitMs: ROUTE_WAIT_MS['/v1/ai/image'],
         description: 'Make a picture from a description on the owner AI key and store it. Returns a storage key and a URL, not the image.',
         input: {
             prompt: { type: 'string', required: true, description: 'What the picture should show.' },

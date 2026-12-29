@@ -11,6 +11,7 @@
  * @structure POST /v1/living/author — the owner, or their agent holding ai:use; returns { template, model }
  * @usage app.use(livingRouter(config, storage))
  * @version-history
+ *   2026-12-29 — The author route's limit is read from ROUTE_WAIT_MS, which its callers wait for; the value is the same.
  *   2026-12-26 — GET /v1/living-docs answers its organisms through organismsSeenBy, the member-list rule of
  *     GET /v1/organisms (security review portion 73, F-924d222497).
  *   v1.3.1 — 2026-12-22 — A refused AI call answers its details (reason, fix, settingsUrl).
@@ -31,6 +32,7 @@ import { requireAuth, requireRole, requireRoleOrScope } from '../auth/middleware
 import { callerOf } from '../middleware/caller.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 import { NotebookAiError } from '../services/notebook/ai.js';
 import { authorLivingTemplate } from '../services/living/author.js';
 import { scanOwnerDue } from '../services/living/pulse.js';
@@ -67,8 +69,8 @@ export function livingRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'need is required'));
       return;
     }
-    req.setTimeout(600_000);
-    res.setTimeout(600_000);
+    req.setTimeout(ROUTE_WAIT_MS['/v1/living/author']);
+    res.setTimeout(ROUTE_WAIT_MS['/v1/living/author']);
     try {
       const result = await authorLivingTemplate(storage, config, { caller, need, catalogue });
       res.json(success(config.nodeId, result));

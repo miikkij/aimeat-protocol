@@ -13,6 +13,7 @@
  *   decide whether a failure is a verdict or a hiccup, and the one pure function. What does not:
  *   anything that reads `this`. That line is what keeps the split a move rather than a rewrite.
  * @version-history
+ *   2026-12-29 -- The comments on `timeoutMs` name every route the node grants it on (security review portion 92, I-1).
  *   v1.7.1 -- 2026-12-24 -- ForwardOptions.enrolment: the enrolment's own call does not wait for the enrolment.
  *   v1.7.0 -- 2026-12-24 -- PendingForward.credential: the credential a call was sent on.
  *   v1.6.0 -- 2026-12-01 -- ForwardOptions.timeoutMs and the request frame's `timeout_ms`: a model call may wait for the LLM route's turn limit.
@@ -42,8 +43,8 @@ export interface ForwardOptions {
   headers?: Record<string, string>;
   /**
    * Wait this long for this one call instead of the node's request_timeout_ms, and ask the node for
-   * the same. The node grants it on the LLM route only, up to that route's turn limit; on any other
-   * path it keeps its setting and answers 504 at that time, which ends the wait here too.
+   * the same. The node grants it on a model route only (services/ai/turn-timeout.ts routeWaitMs), up
+   * to that route's own limit; on any other path it keeps its setting and answers 504 at that time, which ends the wait here too.
    */
   timeoutMs?: number;
   /** This call belongs to an enrolment: refused, it is answered at once (./tunnel-enrolment-hold.ts). Not sent. */
@@ -194,7 +195,7 @@ export interface TunnelFrame {
   capability?: string;
   input?: unknown;
   caller?: string;
-  /** invoke: how long the node waits; request: how long this client waits, read by the node on the LLM route only (wire.ts). */
+  /** invoke: how long the node waits; request: how long this client waits, read by the node on a model route only (wire.ts). */
   timeout_ms?: number;
   ok?: boolean;
   result?: unknown;

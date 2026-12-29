@@ -15,6 +15,7 @@
  *   Both need `ai:use` (an owner session passes), as every AI route does (auth/ai-gate.ts).
  * @structure aiCapabilitiesRouter(config, storage)
  * @version-history
+ *   2026-12-29 — The embed route's limit is read from ROUTE_WAIT_MS, which its callers wait for; the value is the same.
  *   v1.3.1 — 2026-11-04 — The payer is the request's caller's (`callerOf(req).payer`), the answer
  *     aiPayerOf gave (codebase analysis 2026-11-03, item B1).
  *   v1.3.0 — 2026-10-08 — A failure that is not a provider's is 500 INTERNAL_ERROR (nodeFailureOf), not
@@ -34,6 +35,7 @@ import { callerOf } from '../middleware/caller.js';
 import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { aiCapabilitiesView } from '../services/ai/capabilities.js';
 import { embedForOwner } from '../services/ai/embed.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 import { readCallRole } from '../services/ai/call-guards.js';
 import { aiCallerOf } from './ai-policy.js';
 
@@ -67,8 +69,8 @@ export function aiCapabilitiesRouter(config: AimeatConfig, storage: Storage): Ro
   // shares; no path limiter here.
   router.post('/v1/ai/embed', requireAuth(), requireScope('ai:use'), async (req: Request, res: Response) => {
     if (!assertAiUseAllowed(req, res, config.nodeId)) return;
-    req.setTimeout(180_000);
-    res.setTimeout(180_000);
+    req.setTimeout(ROUTE_WAIT_MS['/v1/ai/embed']);
+    res.setTimeout(ROUTE_WAIT_MS['/v1/ai/embed']);
     const { payer, agent } = callerOf(req, config.nodeId, storage).payer;
     const { input, model, app_id, provider, fallback, role: roleField } = (req.body ?? {}) as {
       input?: unknown; model?: string; app_id?: string; provider?: string; fallback?: boolean; role?: unknown;

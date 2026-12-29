@@ -28,6 +28,7 @@
  *   - PUT  /v1/calibrator/:id/batches/:batchId — update batch
  *   - DELETE /v1/calibrator/:id/batches/:batchId — delete batch
  * @version-history
+ *   v2.5.2 — 2026-12-29 — A new version passes the caller's reader, as an update does (security review portion 92, J-1).
  *   v2.5.1 — 2026-11-27 — The write fence asks with the caller's resolved principal, not the raw `sub`.
  *   v2.5.0 — 2026-11-26 — The writes refuse an operator service's agent unless its entry's prefixes cover
  *     `calibrator.` (services/operator-services/write-fence.ts).
@@ -158,7 +159,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Create version ──
   router.post('/v1/calibrator/:id/versions', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await createVersion(deps, gaii, req.params.id as string, req.body ?? {}));
+    send(res, await createVersion(deps, gaii, readerOf(req), req.params.id as string, req.body ?? {}));
   });
 
   // ── List versions ──

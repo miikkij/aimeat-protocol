@@ -107,6 +107,15 @@ describe('a capability cost.toll_morsels', () => {
         await storage.updateCapability(seeded.value.id, { cost: { morsels: 7, perUnit: 'call' } } as unknown as Partial<CapabilityRecord>);
         expect((await storage.getCapability(seeded.value.id))?.cost).toEqual({ toll_morsels: 7, perUnit: 'call' });
     });
+
+    it('a capability stored before 4.0.0 can be read and sent back whole with one field changed', async () => {
+        const seeded = await createCapability({ storage, config }, owner, { name: 'Legacy form', summary: 's' });
+        if (!seeded.ok) throw new Error('seed refused');
+        await storage.updateCapability(seeded.value.id, { cost: { morsels: 7 } } as unknown as Partial<CapabilityRecord>);
+        const read = await storage.getCapability(seeded.value.id);
+        const saved = await updateCapability({ storage, config }, owner, seeded.value.id, { ...read, summary: 'changed' } as Parameters<typeof updateCapability>[3]);
+        expect(saved.ok ? [saved.value.summary, saved.value.cost] : saved.code).toEqual(['changed', { toll_morsels: 7 }]);
+    });
 });
 
 describe('tollNameOnRead', () => {

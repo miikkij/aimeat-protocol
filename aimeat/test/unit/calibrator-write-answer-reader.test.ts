@@ -9,6 +9,7 @@
  *   is left as it was; the owner in person and the agent on an unlabelled project change and read as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/calibrator-write-answer-reader.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-29 — A new prompt version of a labelled project (security review portion 92, J-1).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 69: F-844ba5766a).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -96,6 +97,34 @@ describe('a labelled project and batch, to the owner\'s agent', () => {
     expect(await storage.getMemory(ALICE, `calibrator.${id}.project`)).toMatchObject({ version: projectBefore.version, value: projectBefore.value });
     expect(await storage.getMemory(ALICE, `calibrator.${id}.batch.${batchId}`)).toMatchObject({ version: batchBefore.version, value: batchBefore.value });
     expect((await ask('alice', 'GET', `/v1/calibrator/${id}/batches`)).data.batches).toHaveLength(1);
+  });
+});
+
+describe('a new prompt version', () => {
+  const versions = async (id: string) => (await storage.listMemory(ALICE, { prefix: `calibrator.${id}.version.` })).map(m => m.key).sort();
+
+  it('of a project the agent may not see answers NOT_FOUND, with a prompt or without, and stores nothing', async () => {
+    const { id } = await project('closed');
+    await hide(`calibrator.${id}.project`);
+    const before = (await storage.getMemory(ALICE, `calibrator.${id}.project`))!;
+    for (const body of [{ prompt: 'from the agent' }, {}]) {
+      expect(await ask('bot', 'POST', `/v1/calibrator/${id}/versions`, body)).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(await storage.getMemory(ALICE, `calibrator.${id}.project`)).toMatchObject({ version: before.version, value: before.value });
+    expect(await versions(id)).toEqual([`calibrator.${id}.version.1`]);
+  });
+
+  it('KEPT: the owner makes one of the labelled project, the agent of an unlabelled one, and two at once get two numbers', async () => {
+    const closed = await project('mine');
+    await hide(`calibrator.${closed.id}.project`);
+    expect(await ask('alice', 'POST', `/v1/calibrator/${closed.id}/versions`, { prompt: 'second' })).toMatchObject({ status: 201, data: { version: { version: 2 } } });
+
+    const open = await project('open');
+    expect((await ask('bot', 'POST', `/v1/calibrator/${open.id}/versions`, {})).code).toBe('INVALID_BODY');
+    const two = await Promise.all(['a', 'b'].map(prompt => ask('bot', 'POST', `/v1/calibrator/${open.id}/versions`, { prompt })));
+    expect(two.map(r => r.status)).toEqual([201, 201]);
+    expect(two.map(r => r.data.version.version).sort()).toEqual([2, 3]);
+    expect((await ask('bot', 'GET', `/v1/calibrator/${open.id}`)).data.project.currentVersion).toBe(3);
   });
 });
 

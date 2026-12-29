@@ -10,6 +10,9 @@
  *   MCP tool call flows over the single persistent WS without per-tool changes.
  * @usage Imported by `aimeat connect` subcommands and MCP tools.
  * @version-history
+ *   2026-12-29 -- A call to a model route whose own limit is longer (services/ai/turn-timeout.ts
+ *     routeWaitMs) waits that long, directly and through the transport; every other call keeps its limit.
+ *     Such a call was stopped at 120 or 30 seconds while the node went on (security review portion 92, I-1).
  *   2026-12-26 -- A request that leaves the process reads at most TOOL_ANSWER_MAX_BYTES (64 MiB) of the
  *     answer and ends after TOOL_CALL_TIMEOUT_MS (120 s), answered as ANSWER_TOO_LARGE or NODE_TIMEOUT:
  *     a node that never answered, or sent an endless body, held `aimeat connect call` for ever
@@ -67,6 +70,8 @@
  */
 import { hasDotSegment } from '../utils/same-origin-path.js';
 import { readBodyCapped } from '../utils/read-capped.js';
+import { longWaitOption } from '../utils/long-wait-dispatcher.js';
+import { routeWaitMs } from '../services/ai/turn-timeout.js';
 
 /**
  * The most of one node answer this client reads. A tool may answer with a whole stored file in base64,
@@ -105,10 +110,11 @@ export interface ApiResponse {
 /**
  * Pluggable request transport. `path` is always node-relative (`/v1/...`);
  * absolute URLs never reach a transport (they go direct — see `send()`).
- * Returns the HTTP status and the parsed (envelope) body.
+ * Returns the HTTP status and the parsed (envelope) body. `timeoutMs` is given only for a route that
+ * allows its work longer than the transport's own limit.
  */
 export interface Transport {
-  request(method: string, path: string, opts?: { body?: unknown; query?: Record<string, string> }): Promise<{ status: number; body: unknown }>;
+  request(method: string, path: string, opts?: { body?: unknown; query?: Record<string, string>; timeoutMs?: number }): Promise<{ status: number; body: unknown }>;
 }
 
 export interface CredentialHooks {
@@ -173,7 +179,7 @@ export class AimeatClient {
    */
   private limits: ClientLimits = { maxBytes: TOOL_ANSWER_MAX_BYTES, timeoutMs: TOOL_CALL_TIMEOUT_MS };
 
-  /** Change the limits above (a test uses small ones). */
+  /** Change the limits above (a call through the serve daemon for a tool with `waitMs`; a test uses small ones). */
   setLimits(limits: ClientLimits): void { this.limits = { ...limits }; }
 
   private headers(token: string | null): Record<string, string> {
@@ -298,8 +304,10 @@ export class AimeatClient {
       this.lastStatus = 400;
       return { ok: false, error: { code: 'INVALID_INPUT', message: 'A value may not be "." or "..": the request would reach another route than this tool\'s.' } };
     }
+    // How long the route itself allows, when that is longer than an ordinary call's limit.
+    const routeWait = path.startsWith('http') ? null : routeWaitMs(path.split('?')[0]);
     if (this.transport && !path.startsWith('http')) {
-      const r = await this.transport.request(method, path, { body });
+      const r = await this.transport.request(method, path, { body, ...(routeWait ? { timeoutMs: routeWait } : {}) });
       this.lastStatus = r.status;
       return r.body as ApiResponse;
     }
@@ -338,11 +346,12 @@ export class AimeatClient {
     // it arrives (utils/read-capped.ts). Both are answered as an envelope, not thrown: a caller that
     // catches a throw and tries again elsewhere (tool-call.ts callThroughServeDaemon) would send a
     // write twice.
-    const { maxBytes, timeoutMs } = this.limits;
+    const { maxBytes } = this.limits;
+    const timeoutMs = Math.max(this.limits.timeoutMs, routeWait ?? 0);
     let status: number;
     let bytes: Buffer | null;
     try {
-      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      const res = await fetch(url, { ...init, ...longWaitOption(timeoutMs), signal: AbortSignal.timeout(timeoutMs) });
       status = res.status;
       bytes = await readBodyCapped(res, maxBytes);
     } catch (err) {

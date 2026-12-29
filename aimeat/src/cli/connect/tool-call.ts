@@ -16,6 +16,8 @@
  *   aimeat connect call aimeat_message_send --json input.json
  *   aimeat connect call aimeat_memory_write --json '{"key":"k","value":"@file:notes.md"}' --expand-files
  * @version-history
+ *   2026-12-29 -- A call through the serve daemon waits as long as the tool's route allows its model work
+ *     (`waitMs`), not the general 120 s (security review portion 92, I-1).
  *   2026-12-26 -- `@file:` is expanded only in the tool's documented file fields (a field description
  *     that names `@file:path`); any other field expands only with --expand-files and is otherwise sent
  *     as the literal string. A connector-home path is refused in every field (security review U7,
@@ -61,6 +63,7 @@ import { isAbsolute, relative, resolve } from 'node:path';
 import { CLI_FALLBACK_TOOL_DEFINITIONS, getAimeatToolDefinition } from '../../tool-catalog/definitions.js';
 import type { AimeatClient, ApiResponse } from './api-client.js';
 import { AimeatClient as Client } from './api-client.js';
+import { TOOL_ANSWER_MAX_BYTES } from '../../tool-dispatch/api-client.js';
 import { loadConfig, loadAgentByName, getConfigDir, type AimeatConnectConfig } from './config.js';
 import { gaiiParts, isGaii } from './agent-gaii.js';
 import { resolveToken } from './agent-key.js';
@@ -260,14 +263,17 @@ interface CallTarget { agent: string; owner: string; node_url: string }
  * secret (a file from an earlier start) or no longer holds the agent: the caller then goes to the
  * node itself.
  */
-async function callThroughServeDaemon(tool: string, target: CallTarget, input: JsonObject): Promise<ApiResponse | null> {
+async function callThroughServeDaemon(tool: ConnectCliToolDefinition, target: CallTarget, input: JsonObject): Promise<ApiResponse | null> {
     const daemon = readLiveDiscovery();
     const row = daemon?.agents.find(a => a.agent === target.agent && a.owner === target.owner);
     if (!daemon || !row) return null;
     const loopback = new Client(`http://127.0.0.1:${daemon.port}`, daemon.secret);
+    // The daemon waits as long as the tool's route allows; this end waits a little longer, so the
+    // daemon's own answer, a refusal included, is what the caller gets.
+    if (tool.waitMs) loopback.setLimits({ maxBytes: TOOL_ANSWER_MAX_BYTES, timeoutMs: tool.waitMs + 10_000 });
     let answer: ApiResponse;
     try {
-        answer = await loopback.post(`/local/call/${encodeURIComponent(tool)}?agent=${encodeURIComponent(row.gaii)}`, input);
+        answer = await loopback.post(`/local/call/${encodeURIComponent(tool.name)}?agent=${encodeURIComponent(row.gaii)}`, input);
     } catch (err) {
         console.error(`[connect] the serve daemon on port ${daemon.port} did not answer (${(err as Error).message}); calling the node directly`);
         return null;
@@ -347,7 +353,7 @@ export async function runToolCall(toolName: string | undefined, flags: Record<st
 
         // Through the running daemon when it serves this agent; otherwise straight to the node with
         // a credential asked for now. Never a stored bearer by value: see callThroughServeDaemon.
-        const response = await callThroughServeDaemon(tool.name, target, input)
+        const response = await callThroughServeDaemon(tool, target, input)
             ?? await tool.handler({ client: await directClient(target), config, agentPath: encodeURIComponent(target.agent) }, input);
         if (!response.ok) {
             console.error(JSON.stringify(response.error ?? response, null, 2));

@@ -21,6 +21,8 @@
  * @structure ForwardContext / ForwardConn — what the dispatch needs · forwardTimeoutMs() · forwardRequest()
  * @usage import { forwardRequest } from './forward.js';
  * @version-history
+ *   2026-12-29 — The longer wait holds for every model route that has one (services/ai/turn-timeout.ts
+ *     routeWaitMs), each up to its own limit; it held for the LLM route alone (security review portion 92, I-1).
  *   2026-12-01 — A forward of the LLM route that asks for longer (`timeout_ms`) gets up to that route's own
  *     turn limit (forwardTimeoutMs); every other forward, and one that asks nothing, keeps the setting.
  *   2026-11-04 — The forward goes to the node's own HTTP server in process (services/request-injector.ts)
@@ -36,7 +38,7 @@ import type { Fairness } from './multiplex.js';
 import { logger } from '../../utils/logger.js';
 import { SELF_REQUEST_HEADER } from '../../auth/loopback-pass.js';
 import { withInProcessFetch } from '../request/injector.js';
-import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../ai/turn-timeout.js';
+import { routeWaitMs } from '../ai/turn-timeout.js';
 
 /** Just enough of a connection for the dispatch: whose it is, where it writes, what it may use. */
 export interface ForwardConn {
@@ -67,16 +69,17 @@ const FORWARDABLE_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DEL
 
 /**
  * How long the node waits for one forwarded call. The setting (connect_tunnel.request_timeout_ms),
- * except on the LLM route when the client asked for longer: a model turn can take minutes, and the
- * route itself allows LLM_TURN_TIMEOUT_MS. The ask is capped there, never shortens the setting, and
- * is read on the NORMALIZED pathname, so no other path can borrow it. A client that sends no ask
+ * except on a model route (routeWaitMs) when the client asked for longer: a model turn can take
+ * minutes, and the route itself allows it. The ask is capped at that route's own limit, never shortens
+ * the setting, and is read on the NORMALIZED pathname, so no other path can borrow it. A client that sends no ask
  * (every connector before this change) is held to the setting, because it gives up at that time
  * itself, and a call the node kept running after that would be paid for and never read.
  */
 export function forwardTimeoutMs(settingMs: number, pathname: string, askedMs: unknown): number {
-  if (!isLlmRoutePath(pathname)) return settingMs;
+  const allowed = routeWaitMs(pathname);
+  if (allowed === null) return settingMs;
   if (typeof askedMs !== 'number' || !Number.isFinite(askedMs)) return settingMs;
-  return Math.max(settingMs, Math.min(Math.floor(askedMs), LLM_TURN_TIMEOUT_MS));
+  return Math.max(settingMs, Math.min(Math.floor(askedMs), allowed));
 }
 
 /**

@@ -22,6 +22,8 @@
  *   import { aiRouter } from './routes/ai.js';
  *   app.use(aiRouter(config, storage));
  * @version-history
+ *   2026-12-29 — The limits of /transcribe and /image are read from ROUTE_WAIT_MS, which their callers wait
+ *     for; the values are the same.
  *   2026-12-28 — /transcribe answers another app's name with 403 APP_ID_MISMATCH and its details again; since
  *     the change below it was REQUEST_ERROR.
  *   2026-12-28 — A stored file of /complete, /transcribe and /image is read for the models that will really
@@ -158,6 +160,7 @@ import { getAdminAiUsage } from '../services/usage/ai-usage-admin.js';
 import { getUsageHistory } from '../services/ai/usage-history.js';
 import { aiSettingsBodyProblem, aiSettingsProblems, aiSettingsVersion, repairedAiSettings, type RepairableSetting } from '../services/ai/app-limits.js';
 import { modelsOfAiCall } from '../services/ai/call-models.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 import { transcribeForOwner } from '../services/ai/transcription.js';
 import { registerVoiceRoutes, voiceAppId } from './ai-voice.js';
 import { generateForOwner, readImagePrompt } from '../services/ai/image.js';
@@ -350,8 +353,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
     requireAuth(),
     async (req: Request, res: Response) => {
       if (!gateOwnerOrAiUseAgent(req, res)) return;
-      req.setTimeout(180_000);
-      res.setTimeout(180_000);
+      req.setTimeout(ROUTE_WAIT_MS['/v1/ai/transcribe']);
+      res.setTimeout(ROUTE_WAIT_MS['/v1/ai/transcribe']);
 
       const gaii = resolve(req);
       const { storage_key, audio_base64, mime, filename, model, language, verbose, app_id, temperature, provider, fallback, role: roleField } = req.body as {
@@ -466,8 +469,8 @@ export function aiRouter(config: AimeatConfig, storage: Storage): Router {
     requireAuth(), requireScope('ai:use'),
     async (req: Request, res: Response) => {
       if (!gateOwnerOrAiUseAgent(req, res)) return;
-      req.setTimeout(300_000);
-      res.setTimeout(300_000);
+      req.setTimeout(ROUTE_WAIT_MS['/v1/ai/image']);
+      res.setTimeout(ROUTE_WAIT_MS['/v1/ai/image']);
 
       // Paid by the human, in the agent's name, like /v1/ai/complete; the picture lands in the
       // payer's storage, which is where the MCP tool has always put it. An ecosystem app's picture

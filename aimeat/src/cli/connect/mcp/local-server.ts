@@ -35,6 +35,9 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-29 -- The REST proxy gives every model route its own limit (routeWaitMs), on both paths; it did
+ *     for the LLM route alone, and there the direct path still ended at fetch's own 300 s
+ *     (security review portion 92, I-1).
  *   2026-12-26 -- The REST proxy's direct-HTTP path (proxyDirect) waits at most 120 s for the node's
  *     whole answer (a model call: the LLM turn limit, as over the tunnel) and reads at most 4 MiB,
  *     answered as 504 NODE_TIMEOUT and 502 ANSWER_TOO_LARGE; it read with no limit and no end
@@ -201,7 +204,8 @@ import { installTimestampedOutput } from '../../../utils/log-timestamps.js';
 import { registerLocalCallRoute } from './local-call.js';
 import { registerLocalDepartedRoute } from './local-departed.js';
 import { registerLocalNoticesRoute } from './local-notices.js';
-import { LLM_TURN_TIMEOUT_MS, isLlmRoutePath } from '../../../services/ai/turn-timeout.js';
+import { routeWaitMs } from '../../../services/ai/turn-timeout.js';
+import { longWaitOption } from '../../../utils/long-wait-dispatcher.js';
 import { readBodyCapped } from '../../../utils/read-capped.js';
 
 // The `serve.json` contract -- schema version, its two row shapes, where the file lives and
@@ -243,7 +247,7 @@ export async function proxyDirect(
   let status: number;
   let bytes: Buffer | null;
   try {
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(limits.timeoutMs) });
+    const r = await fetch(url, { ...init, ...longWaitOption(limits.timeoutMs), signal: AbortSignal.timeout(limits.timeoutMs) });
     status = r.status;
     bytes = await readBodyCapped(r, limits.maxBytes);
   } catch (err) {
@@ -806,6 +810,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       && req.body !== undefined && req.body !== null
       && (typeof req.body !== 'object' || Object.keys(req.body as object).length > 0);
     const body = hasBody ? req.body : undefined;
+    const routeWait = routeWaitMs(req.path);
 
     try {
       // `ch.forward`, NEVER `ch.tunnel.forward`. This handler proxies for whichever agent the
@@ -819,9 +824,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       // after one identity's credential is refused, and a call stamped with the refused identity is
       // then answered UNKNOWN_IDENTITY; the direct path below gives the node's own answer instead.
       if (ch.transportMode === 'tunnel' && ch.tunnel?.isOnline() && ch.forward) {
-        // A model call (a crew's node_llm) waits as long as the LLM route allows a turn; every other
-        // call keeps the node's tunnel setting. The node grants the longer wait on that route only.
-        const r = await ch.forward(req.method, req.path, { query, body, ...(isLlmRoutePath(req.path) ? { timeoutMs: LLM_TURN_TIMEOUT_MS } : {}) });
+        // A model call (a crew's node_llm, a transcription) waits as long as its route allows; every
+        // other call keeps the node's tunnel setting. The node grants the longer wait on those routes only.
+        const r = await ch.forward(req.method, req.path, { query, body, ...(routeWait ? { timeoutMs: routeWait } : {}) });
         res.status(r.status).json(r.body);
         return;
       }
@@ -833,9 +838,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       if (held) { res.status(401).json(held); return; }
       const headers: Record<string, string> = { 'Content-Type': 'application/json', Connection: 'close' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      // Bounded in time and size. A model call keeps the turn limit the tunnel path gives it.
+      // Bounded in time and size. A model call keeps the limit the tunnel path gives it.
       const a = await proxyDirect(url, { method: req.method, headers, body: body !== undefined ? JSON.stringify(body) : undefined }, {
-        timeoutMs: isLlmRoutePath(req.path) ? LLM_TURN_TIMEOUT_MS : PROXY_DIRECT_TIMEOUT_MS, maxBytes: PROXY_ANSWER_MAX_BYTES,
+        timeoutMs: routeWait ?? PROXY_DIRECT_TIMEOUT_MS, maxBytes: PROXY_ANSWER_MAX_BYTES,
       });
       if (token && a.fromNode) noteCredentialAnswer(token, a.status, a.body);
       res.status(a.status).json(a.body);

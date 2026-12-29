@@ -11,6 +11,7 @@
  *   spaceKeyOf(); coerceSpaceRef(); parseClientFrame(); ACK_ID_MAX_CHARS; isKeepableAckId(); SPACE_SUBSCRIPTIONS_MAX; SPACE_REF_MAX_CHARS; spaceRefWithinLimit()
  * @usage import type { ConnectFrame } from './wire.js';
  * @version-history
+ *   2026-12-29 -- The comment on `timeout_ms` names every route it is read on (security review portion 92, I-1).
  *   v1.8.0 -- 2026-12-26 -- parseClientFrame and isKeepableAckId: what a connector sent is checked to be a
  *     frame before a field of it is read, and an acknowledged id has a length (security review portion 62).
  *   v1.7.0 -- 2026-12-16 -- SPACE_SUBSCRIPTIONS_MAX and SPACE_REF_MAX_CHARS: the record subscriptions of
@@ -76,8 +77,8 @@ export interface ConnectFrame {
   headers?: Record<string, string>;
   body?: unknown;
   // request (C→S) may also carry `timeout_ms` (declared with invoke below): how long the client will
-  // wait. Read only on the LLM route, where the node allows up to that route's own turn limit
-  // (services/ai/turn-timeout.ts) and never less than connect_tunnel.request_timeout_ms; on any other
+  // wait. Read only on a model route, where the node allows up to that route's own limit
+  // (services/ai/turn-timeout.ts routeWaitMs) and never less than connect_tunnel.request_timeout_ms; on any other
   // path, and when absent, that setting applies, so a client that does not send it is unchanged.
   // ── response (S→C) ──
   status?: number;
@@ -86,7 +87,7 @@ export interface ConnectFrame {
   payload?: unknown;
   // ── invoke (S→C) / invoke_result (C→S) ──
   capability?: string;       // invoke: the capability id/name to run on the principal
-  timeout_ms?: number;       // invoke: how long the server waits — a daemon drops an uncollected invoke after this; request: how long the client waits (LLM route only, see above)
+  timeout_ms?: number;       // invoke: how long the server waits — a daemon drops an uncollected invoke after this; request: how long the client waits (a model route only, see above)
   input?: unknown;           // invoke: the input payload
   caller?: string;           // invoke: the AIMEAT caller GHII (the principal maps this to its account)
   ok?: boolean;              // invoke_result: whether the principal handled it successfully

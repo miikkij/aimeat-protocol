@@ -6,6 +6,7 @@
  * @structure registerVoiceRoutes; voiceAppId binds app tokens to their signed identity
  * @usage registerVoiceRoutes(router, config, storage)
  * @version-history
+ *   2026-12-29 - The call's limit is read from ROUTE_WAIT_MS, which its callers wait for; the value is the same.
  *   2026-11-04 - The asking agent is the request's caller's (`callerOf(req).payer`), the answer aiPayerOf
  *     gave (codebase analysis 2026-11-03, item B1).
  *   2026-10-19 - voiceAppId accepts the signed app's own file name (with or without .html) and its full
@@ -35,6 +36,7 @@ import { AiCompletionError } from '../services/ai/completion.js';
 import { nodeFailureOf } from '../services/ai-record/errors.js';
 import { retryAfterOf } from '../services/account/limits.js';
 import { streamReply, streamSpeech } from '../services/ai/voice.js';
+import { ROUTE_WAIT_MS } from '../services/ai/turn-timeout.js';
 import { logger } from '../utils/logger.js';
 import { voiceReplySchema as reply, voiceSpeechSchema as speech } from '../models/ai-voice-contract.js';
 import { createVoiceResult } from '../services/ai/voice-result.js';
@@ -87,7 +89,7 @@ export function registerVoiceRoutes(router: Router, config: AimeatConfig, storag
     const controller = new AbortController();
     // The reason is a typed refusal, so a call cut by the clock answers as the provider's slowness
     // (502) wherever it was cut, not as the node's own failure.
-    const timeout = setTimeout(() => controller.abort(new AiCompletionError('PROVIDER_ERROR', 502, 'The voice call took longer than 180 seconds.')), 180000);
+    const timeout = setTimeout(() => controller.abort(new AiCompletionError('PROVIDER_ERROR', 502, 'The voice call took longer than 180 seconds.')), ROUTE_WAIT_MS[kind === 'reply' ? '/v1/ai/stream' : '/v1/ai/speak']);
     const closed = () => { if (!res.writableEnded) controller.abort(new Error('Voice client disconnected')); };
     res.on('close', closed);
     try {

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared types + input-coercion helpers for the connect-call REST tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 -- `waitMs` on a definition: how long its route allows, for the caller that reaches the tool
+ *     through the serve daemon and does not see the route (security review portion 92, I-1).
  *   2026-12-25 -- inputError: an input a handler refuses itself answers INVALID_INPUT, as the node MCP does; it
  *     answered a sentence with no code.
  *   2026-12-14 -- optionalString, optionalNumber, optionalBoolean, optionalRecord and optionalArray refuse
@@ -24,6 +26,8 @@ export interface ConnectCliToolDefinition {
     name: string;
     description?: string;
     input?: Record<string, ToolInputField>;
+    /** Set only on a tool whose route is in ROUTE_WAIT_MS (services/ai/turn-timeout.ts), and from there. */
+    waitMs?: number;
     handler: (ctx: ToolCallContext, input: JsonObject) => Promise<ApiResponse>;
 }
 
