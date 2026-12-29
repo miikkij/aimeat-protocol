@@ -1,6 +1,6 @@
 # AIMEAT Platform reference
 
-**Node version:** 4.9.0. The clusters were checked against the code on 2026-10-12, before 4.0.0 was released on 2026-10-13, and the 4.0.0 removals add or remove none of them. The Data out cluster was added on 2026-11-01 with the data space provider. The other clusters were not checked again for 4.1 to 4.9; the [Feature List](AIMEAT-Feature-List.md) lists the features those releases added. The largest of them outside the clusters is federation: networks of nodes, member accounts and work between nodes, in Feature List §18 and Core §9. The version line follows the node at every release.
+**Node version:** 5.0.0. The clusters were checked against the code on 2026-10-12, before 4.0.0 was released on 2026-10-13, and the 4.0.0 removals add or remove none of them. The Data out cluster was added on 2026-11-01 with the data space provider. The other clusters were not checked again for 4.1 to 5.0; the [Feature List](AIMEAT-Feature-List.md) lists the features those releases added. The largest of them outside the clusters is federation: networks of nodes, member accounts and work between nodes, in Feature List §18 and Core §9. The version line follows the node at every release.
 **Replaces:** the AIMEAT.IO Platform & Ecosystem Specification v4.0 ([AIMEAT-RFC-v4.0-Platform-full.md](AIMEAT-RFC-v4.0-Platform-full.md)), since node 4.0.0.
 **Normative base:** [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md), whose §0.4 lists what it changed from the earlier edition 2026-12. Nothing in this note is normative.
 

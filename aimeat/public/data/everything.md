@@ -1,6 +1,6 @@
 # AIMEAT Feature List
 
-**What an AIMEAT node does today.** Node version 4.9.0, checked against the code on 2026-12-26: the date of the section read longest ago. Every section has a review date of its own in `aimeat/security/feature-list-reviews.json`, and `pnpm check:feature-list` fails when the code a section describes changes after that date.
+**What an AIMEAT node does today.** Node version 5.0.0, checked against the code on 2026-12-26: the date of the section read longest ago. Every section has a review date of its own in `aimeat/security/feature-list-reviews.json`, and `pnpm check:feature-list` fails when the code a section describes changes after that date.
 
 AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way ([the AIMEAT story](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Story.md)). Data is at the centre: what a person knows and brings stays theirs, and their own AIs, other people's AIs and the apps they build read it, act on it and share it under the person's consent. The main interface is the AI chat the person already uses, connected over MCP. The web pages show what happened and hold the controls that need a screen.
 
