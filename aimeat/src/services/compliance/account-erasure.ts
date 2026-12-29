@@ -7,7 +7,9 @@
  *   so what still holds the name would be read as the next holder's.
  *
  *   WHAT GOES: the documents of the person's apps, and the dates on which the node asked or reminded
- *   the person (ask-makers.ts, ai-act-status.ts).
+ *   the person (ask-makers.ts, ai-act-status.ts). An operator's own address leaves the list that gets the
+ *   compliance report by e-mail (compliance-record/report-mail-list.ts). This runs while the account's rows
+ *   exist, because that list is compared with them.
  *
  *   WHAT STAYS WITHOUT THE NAME: an entry of the use-case register about the person's use of AI. The
  *   register is the operator's record that the use existed, so the entry keeps its answers and its
@@ -23,6 +25,8 @@
  * @structure eraseAccountFromCompliance()
  * @usage const line = await eraseAccountFromCompliance(storage, nodeId, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.2.0 — 2026-12-29 — An operator's address leaves the list of the mailed report (security review portion 90,
+ *     C-3; Jouni, 2026-12-29).
  *   v1.1.0 — 2026-12-25 — The stored reports too (security review, item 52.3; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-52535c6294, F-ff371686bb, F-ffec79c2ee);
  *     the names in the other compliance documents (after the change proof).
@@ -37,6 +41,8 @@ import { forgetMakerAsksOf } from './ask-makers.js';
 import { removeAppDocsOfOwner, scopeOfKey } from '../compliance-record/docs.js';
 import { COMPLIANCE_DOC_KINDS } from '../compliance-record/docs-schemas.js';
 import { systemGhiiFor, USECASES_KEY, type ComplianceUseCase } from '../compliance-record/register.js';
+import { takeEndedOperatorOffReportMail } from '../compliance-record/report-mail-list.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 import { forgetInStoredReports } from './stored-reports.js';
 
 type Register = { usecases: ComplianceUseCase[] };
@@ -129,6 +135,7 @@ export async function eraseAccountFromCompliance(
     ['compliance_names', await forgetInDocs(storage, nodeId, person, pseudonym)],
     ['compliance_reports', await forgetInStoredReports(storage, nodeId, person, pseudonym)],
     ['compliance_reminders', await forgetMakerAsksOf(storage, nodeId, person.name) + await forgetOnboardingRemindersOf(storage, nodeId, person.name)],
+    ['compliance_report_mail', isOperatorAccount(await storage.getOwner(person.name)) ? await takeEndedOperatorOffReportMail(storage, nodeId, person.name, 'erased') : 0],
   ];
   return parts.filter(([, n]) => n > 0).map(([what, n]) => `${what}:${n}`).join(',') || null;
 }

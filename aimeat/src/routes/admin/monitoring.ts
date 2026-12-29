@@ -13,6 +13,8 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-29 — A revoked operator's own address leaves the list of the mailed compliance report (security
+ *     review portion 90, C-3).
  *   2026-12-27 — The role routes give and take the moderator role too (consumer accounts phase 5).
  *   2026-12-25 — The backup file holds private actions too, so a restore brings them back.
  *   2026-12-24 — POST /v1/admin/federation/join: tier home_account and end.
@@ -98,7 +100,9 @@ import { backupOwner, backupAgent, backupMemories, BACKUP_OMITTED, BACKUP_WITHHE
 import { restoreBackup } from '../../services/node-admin/restore.js';
 import { presentWorkCost } from '../../services/morsel/morsel.js';
 import { accountsOverQuota } from '../../services/quota/over-quota.js';
+import { takeEndedOperatorOffReportMail } from '../../services/compliance-record/report-mail-list.js';
 import { sendTrustNotice, type TrustAdvisoryType } from '../../services/federation/trust-notice.js';
+import { logger } from '../../utils/logger.js';
 
 export function adminMonitoringRouter(
     config: AimeatConfig,
@@ -421,6 +425,13 @@ export function adminMonitoringRouter(
         // The last operator and the caller's own role stay, so the node keeps an administrator.
         if (refuseRoleChange(res, owner, await changeRole('revoke', owner, role, req.auth!.owner), role)) return;
         await recordRoleChange(req.auth!, owner, 'revoke', role);
+        // Who is no operator any more gets no compliance report by e-mail, unless an operator adds the address
+        // again (Jouni, 2026-12-29). The role is gone already, so a failure is logged and the answer says revoked.
+        if (role !== MODERATOR_ROLE) {
+            await takeEndedOperatorOffReportMail(storage, config.nodeId, owner, 'role').catch((err: unknown) => {
+                logger.error('[Admin] whether the former operator still gets the compliance report by e-mail is not known; look at the list on the admin Compliance page', { owner, error: String(err) });
+            });
+        }
 
         res.json(success(config.nodeId, {
             owner,

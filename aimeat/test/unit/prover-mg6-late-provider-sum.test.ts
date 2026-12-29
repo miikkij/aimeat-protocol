@@ -6,6 +6,7 @@
  *   second refund does not hold it yet. A chargeback the provider reports afterwards is counted beside both refunds.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-mg6-late-provider-sum.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — The card provider answers again when it reports the chargeback.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { beforeEach, describe, it, expect, vi } from 'vitest';
@@ -62,6 +63,8 @@ describe('two refunds of 2.50 here', () => {
     if (says === 'none') stripe.failures.push({ match: /GET payment_intents/, how: 'down', times: 9 });
     await refund();
     expect.soft(await state(), 'after the second refund').toEqual({ fee: 500_000, back: 500 });
+    // Stripe answers again when it reports: the webhook asks it what went back.
+    stripe.failures.length = 0;
     const h = await stripeWebhook(shop.storage, shop.config, 'alice');
     try {
       await h.deliver('charge.dispute.closed', { object: 'dispute', id: 'dp_1', charge: 'ch_1', payment_intent: payment, amount: 100, currency: 'eur', status: 'lost' });

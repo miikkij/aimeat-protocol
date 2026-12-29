@@ -37,6 +37,7 @@
  *   const gate = await beneficiaryEligibility(storage, config, beneficiaryGhii);
  *   if (!gate.eligible) return res.status(409).json(error(nodeId, gate.reason, gate.message));
  * @version-history
+ *   2026-12-29 — deleteApprovalOf deletes for good, not to the bin (security review portion 92, part K).
  *   2026-12-23 — A release writes the share's status and the payable entry together or not at all, and the
  *     entry says when the sale was a test payment (security review portion 43, F-6456ea9e73, F-52cac75f0b).
  *   2026-10-27 — An approval verified before the account that holds the name now was registered counts
@@ -93,10 +94,11 @@ export async function readApproval(storage: Storage, ghii: string): Promise<Bene
 
 /**
  * Remove the approval of an erased account. It attests to that person only, and the name is released
- * for reuse (services/owner/internal/name-bound-grants-erasure.ts). Answers whether one was there.
+ * for reuse (services/owner/internal/name-bound-grants-erasure.ts). It goes for good: the bin would keep the
+ * person's name and the evidence. Answers whether one was there.
  */
 export async function deleteApprovalOf(storage: Storage, ghii: string): Promise<boolean> {
-  return storage.deleteMemory(NS_BENEFICIARY_APPROVAL, approvalKey(ghii), 'account-erasure');
+  return await storage.bulkDeleteMemory([{ ownerGaii: NS_BENEFICIARY_APPROVAL, key: approvalKey(ghii) }]) > 0;
 }
 
 /** Record an operator's finding about a beneficiary. The route above this enforces the operator role. */

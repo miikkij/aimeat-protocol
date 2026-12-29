@@ -40,6 +40,7 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-29 — sweepProductPurchases deletes for good, not to the bin (security review portion 92, part K).
  *   2026-12-26 — The seller's income is written with the paid mark, while the seller's account stands
  *     (security review portion U3).
  *   2026-12-26 — hasProductPurchase(), for the routes of an app closed to new sales.
@@ -500,7 +501,10 @@ export async function endProductPurchasesByCharge(storage: Storage, sellerGhii: 
   return ended;
 }
 
-/** Delete open purchases past their day, and refunded or ended ones after 30 days. Answers how many went. */
+/**
+ * Delete open purchases past their day, and refunded or ended ones after 30 days, for good: the bin would keep
+ * the buyer's name past that time, and the seller's erasure does not read it. Answers how many went.
+ */
 export async function sweepProductPurchases(storage: Storage, now = Date.now()): Promise<number> {
   const stale: string[] = [];
   for (const { key, p } of await scan(storage, KEY_PREFIX)) {
@@ -510,9 +514,7 @@ export async function sweepProductPurchases(storage: Storage, now = Date.now()):
       || (p.status === 'paid' && !!p.validUntil && Date.parse(p.validUntil) + KEEP_ENDED_MS < now);
     if (old) stale.push(key);
   }
-  let n = 0;
-  for (const key of stale) if (await storage.deleteMemory(NS_PRODUCT_PURCHASE, key)) n++;
-  return n;
+  return stale.length ? storage.bulkDeleteMemory(stale.map(key => ({ ownerGaii: NS_PRODUCT_PURCHASE, key }))) : 0;
 }
 
 /** Delete every purchase of one app, when the app is removed. Answers how many went. */

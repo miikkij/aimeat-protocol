@@ -32,6 +32,7 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
  *   hasGuestPurchase · completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-29 — sweepGuestPurchases deletes for good, not to the bin (security review portion 92, part K).
  *   2026-12-26 — The seller's income is written with the outcome, while the seller's account stands (security
  *     review portion U3).
  *   2026-12-26 — hasGuestPurchase(), for the route of an app closed to new sales.
@@ -371,7 +372,10 @@ export async function completeGuestPurchase(
   return { status: 'delivered', already: false };
 }
 
-/** Delete open purchases past their day and delivered ones after 30 days. Answers how many went. */
+/**
+ * Delete open purchases past their day and delivered ones after 30 days, for good: the bin would keep the
+ * guest's name past that time. Answers how many went.
+ */
 export async function sweepGuestPurchases(storage: Storage, now = Date.now()): Promise<number> {
   const stale: string[] = [];
   for (const r of (await listAllMemoryPages(storage, { ownerPrefix: NS_PURCHASE, prefix: KEY_PREFIX })).items) {
@@ -380,7 +384,5 @@ export async function sweepGuestPurchases(storage: Storage, now = Date.now()): P
     const old = !p || (p.status === 'open' ? openPurchaseStale(p.expiresAt, p.cardPages, now) : Date.parse(p.deliveredAt ?? p.finishedAt ?? p.createdAt) + KEEP_DELIVERED_MS < now);
     if (old) stale.push(r.key);
   }
-  let n = 0;
-  for (const key of stale) if (await storage.deleteMemory(NS_PURCHASE, key)) n++;
-  return n;
+  return stale.length ? storage.bulkDeleteMemory(stale.map(key => ({ ownerGaii: NS_PURCHASE, key }))) : 0;
 }

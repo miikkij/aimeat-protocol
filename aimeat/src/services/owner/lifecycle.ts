@@ -41,6 +41,8 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-29 — A closing takes an operator's own address off the list of the mailed compliance report
+ *     (compliance-record/report-mail-list.ts; security review portion 90, C-3).
  *   2026-12-27 — A closing and an opening read the withheld content again (services/moderation/withheld.ts).
  *   2026-12-25 — revokeOwnerCredentials also ends each home computer's permission to act in the account, and
  *     answers which (security review, decisions of portions 53 and 54).
@@ -102,6 +104,9 @@ import { emitAccountSessionsClose } from '../event-bus.js';
 import { forgetAllComputers } from '../backup-computers/ops.js';
 import { endEveryHomeAccount } from '../home-link/account-access.js';
 import { refreshWithheld } from '../moderation/withheld.js';
+import { takeEndedOperatorOffReportMail } from '../compliance-record/report-mail-list.js';
+import { currentNodeId } from '../../utils/gaii.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
 export { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../operator/principal.js';
@@ -303,6 +308,18 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
   //    on the first closing. The notice is kept until each took it; the sending is not awaited: closing
   //    an account here never waits on another node.
   if (!owner.disabledAt) await keepAccountNotices(null, name, 'deactivated', owner.managedBy);
+
+  // 9. An operator's own address leaves the list that gets the compliance report by e-mail, on the first
+  //    closing only: an address the other operators added again after it stays (Jouni, 2026-12-29).
+  if (!owner.disabledAt && isOperatorAccount(owner)) {
+    try {
+      const node = currentNodeId() ?? (await storage.getGHIIByOwner(name))?.nodeId;
+      if (node) await takeEndedOperatorOffReportMail(storage, node, name, 'closed');
+    } catch (err) {
+      incomplete.push('compliance_report_mail');
+      logger.error('deactivateOwner: whether the closed operator still gets the compliance report by e-mail is not known; look at the list on the admin Compliance page', { owner: name, error: String(err) });
+    }
+  }
 
   return { sessionsRevoked, patsRevoked, grantsRevoked, incomplete };
 }

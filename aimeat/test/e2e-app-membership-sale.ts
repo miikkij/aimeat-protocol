@@ -24,6 +24,7 @@
  *        the end of the running term.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-membership-sale
  * @version-history
+ *   2026-12-29 — Stripe answers for the payments of 4b and 6e in this process: the webhook asks what went back.
  *   2026-12-23 — 4b: a lost chargeback removes the membership (wish-a-lost-chargeback-ends-the-right-the-payment-bought).
  *   2026-12-15 — Rule 2b: 1d reads the public membership page after the save, and 7b the member list after the
  *     re-approval.
@@ -97,6 +98,21 @@ const feeRecords = async (trackingCode: string) => {
   const { items } = await node.storage.listAllMemory({ prefix: 'commerce.platform-fee.', limit: 1000 });
   return items.filter(r => r.key.includes(trackingCode));
 };
+/**
+ * Stripe's own answer about the two payments of 4b and 6e, which the webhook asks for: the bank took the
+ * first back, and the seller refunded the second. The node runs in this process, so its request comes here.
+ */
+const outside = globalThis.fetch;
+globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init: RequestInit = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+  if (url.host !== 'api.stripe.com') return outside(input, init);
+  const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const charge = (more: Record<string, unknown>) => answer({ id: url.pathname.split('/').at(-1), status: 'succeeded', latest_charge: { amount: 490, amount_refunded: 0, refunded: false, ...more } });
+  if (url.pathname === `/v1/payment_intents/pi_disp_${stamp}`) return charge({ disputed: true });
+  if (url.pathname === `/v1/payment_intents/pi_ext_${stamp}`) return charge({ amount_refunded: 490, refunded: true });
+  if (url.pathname === '/v1/disputes' && url.searchParams.get('payment_intent') === `pi_disp_${stamp}`) return answer({ data: [{ id: `dp_${stamp}`, status: 'lost', amount: 490 }] });
+  return answer({ error: { type: 'invalid_request_error', code: 'resource_missing' } }, 404);
+}) as typeof fetch;
 /** A Stripe event, signed with the seller's webhook secret the way Stripe signs it. */
 function stripeDelivery(owner: string, event: Record<string, unknown>) {
   const body = JSON.stringify(event);
@@ -427,6 +443,7 @@ try {
     assert(near(row?.expiresAt, Date.parse(end) + 10 * DAY, 5000), `the member list after the re-approval: ${JSON.stringify(row)}`);
   });
 } finally {
+  globalThis.fetch = outside;
   node.server.close();
 }
 finish();

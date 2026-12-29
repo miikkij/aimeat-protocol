@@ -27,6 +27,10 @@
  *   - charge.dispute.closed with status lost → expense voucher for the disputed amount, and the payment's
  *     rights end as on a full refund (commerce/refund-ends.ts). A dispute that is open, won or only
  *     an inquiry ends nothing.
+ *   - For both, Stripe is asked what went back of the payment before anything is written
+ *     (commerce/stripe-went-back.ts): the operator's fee, the shares of others and the buyer's right follow
+ *     that answer, and the seller's own vouchers follow the report. No answer is a 500, so Stripe sends the
+ *     report again. Without a key that reads the payment, the report is used as it is.
  *   - payout.paid → TRANSFER voucher (Stripe balance → bank account; not revenue).
  *   Everything else acks 200 without booking — Stripe retries on non-2xx, and an
  *   unhandled event type is not an error.
@@ -40,6 +44,8 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-29 — A refund and a lost chargeback take back the fee, the shares and the buyer's right by Stripe's
+ *     own answer about the payment (security review portion 90, C-4; Jouni, 2026-12-29).
  *   2026-12-26 — A voucher of a delivery is booked only while the seller's account stands (security review
  *     portion U3).
  *   2026-12-24 — A payment whose aimeat_reference is a priced data space agreement is linked to its sale
@@ -107,7 +113,8 @@ import { endWhatWasPaid, type RefundDeps } from '../commerce/refund-ends.js';
 import { endAgreementsByCharge, linkAgreementPayment } from '../services/dataspace/sale-refund.js';
 import { takeBackSaleBooks } from '../commerce/sale-refund-books.js';
 import { bookLostDispute, bookProviderIncome, bookProviderRefund, takenByThisNode } from '../commerce/sale-income.js';
-import { countWentBack } from '../commerce/went-back.js';
+import { countWentBack, type WentBack } from '../commerce/went-back.js';
+import { stripeWentBack, type StripeWentBack } from '../commerce/stripe-went-back.js';
 import { notify } from '../services/notify.js';
 import { formatMoneyMajor } from '../commerce/money.js';
 
@@ -151,6 +158,16 @@ interface StripeEvent {
 function instantOf(created: number | undefined): string {
   return (created && Number.isFinite(created) ? new Date(created * 1000) : new Date()).toISOString();
 }
+
+/**
+ * What went back of a payment in all. Stripe's answer is all of it, except a refund made on this node that
+ * Stripe has not counted yet; without an answer the reports on the payment's record say it (went-back.ts).
+ */
+const returnedOf = (back: WentBack, says: StripeWentBack | null): number => (says ? Math.max(says.refunded, back.ofSale) + says.lost : back.all);
+
+/** The ids a purchase can be known by in a report. Only `payment_intent` names a PaymentIntent: it is the one Stripe was asked about. */
+const refsOf = (payment: string | null, ...others: unknown[]): string[] =>
+  [payment, ...others.filter(o => typeof o === 'string' && !o.startsWith('pi_'))].filter((r): r is string => !!r);
 
 /** `peers`: this node's live federation peers, which a refunded place purchase is revoked through. */
 export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = placePurchasePeers()): Router {
@@ -254,6 +271,12 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
     // A test payment is no income, pays no invoice and gives nothing back (commerce/sale-income.ts); what
     // it bought is delivered and ended as always, so a seller can try the whole path.
     const noMoney = event.livemode === false;
+    const askStripe = (payment: string | null): Promise<StripeWentBack | null> => stripeWentBack(config, storage, { ghii: ownerGhii, owner: ownerName, psp }, payment);
+    const tellReportNotSo = (what: string, payment: string | null, minor: number, says: StripeWentBack): void => {
+      log.warn('commerce-webhooks: a report says more than Stripe\'s own answer; the fee, the shares and the buyer\'s right follow Stripe\'s answer', {
+        seller: ownerGhii, event: eventId, what, payment, reported: Math.round(minor) * 10_000, refunded: says.refunded, lost: says.lost,
+      });
+    };
 
     try {
       let booked: { action: string; voucherId?: string; invoiceId?: string; orderId?: string; detail?: string } = { action: 'ignored' };
@@ -316,6 +339,10 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
       } else if (event.type === 'charge.refunded') {
         const amount = Number(object.amount_refunded ?? 0);
         const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
+        // What went back is Stripe's own answer; no answer throws here, before anything is written.
+        const says = amount > 0 || object.refunded === true ? await askStripe(intentId) : null;
+        const whole = object.refunded === true && (!says || says.whole);
+        if (says && (says.refunded < Math.round(amount) * 10_000 || (object.refunded === true && !says.whole))) tellReportNotSo('refund', intentId, amount, says);
         // Any refund, a part too, takes its part of the operator's fee and of the shares back. It comes
         // first: a checkout that is still running is told of the refund here, and ends itself what it
         // delivers later, so no line is delivered between the two steps unseen.
@@ -326,11 +353,12 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
           try {
             // Stripe's total leaves out what a lost chargeback took, and the record of the payment holds both.
             const back = await countWentBack(storage, ownerGhii, intentId, {
-              refunds: Math.round(amount) * 10_000, charged: charged === null ? null : charged * 10_000,
+              refunds: says?.refunded ?? Math.round(amount) * 10_000, charged: charged === null ? null : charged * 10_000,
             }, takenByThisNode(object));
             await takeBackSaleBooks(storage, config, {
-              sellerGhii: ownerGhii, payment: intentId, returned: back.all, ofSale: back.ofSale,
-              charged: (charged ?? Math.round(amount)) * 10_000, whole: object.refunded === true,
+              sellerGhii: ownerGhii, payment: intentId, returned: returnedOf(back, says), ofSale: back.ofSale,
+              // The sale's own records say what the payment was when they say more than the report.
+              charged: (says ? back.charged : null) ?? (charged ?? Math.round(amount)) * 10_000, whole: says ? says.whole : whole,
             });
           } catch (err) {
             failed.push(`the fee and the shares of the sale: ${err instanceof Error ? err.message : String(err)}`);
@@ -339,14 +367,12 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         // Stripe copies the payment's metadata to its charge, so a refund whose payment was never reported here
         // still names the data space agreement it paid for.
         const paidFor = (object.metadata as Record<string, unknown> | undefined)?.aimeat_reference;
-        if (object.refunded === true && !noMoney && intentId && charged !== null && typeof paidFor === 'string') {
+        if (whole && !noMoney && intentId && charged !== null && typeof paidFor === 'string') {
           await linkAgreementPayment(storage, ownerGhii, { reference: paidFor, payment: intentId, amountMinor: charged, currency });
         }
         // A FULL refund ends what the payment bought, before the refund's voucher is booked: a locked fiscal
         // year refuses the voucher, and the buyer has the money back all the same. A part leaves the purchase.
-        const refs = [intentId, typeof object.id === 'string' ? object.id : null, typeof object.invoice === 'string' ? object.invoice : null]
-          .filter((r): r is string => !!r);
-        const ends = object.refunded === true ? await endWhatWasPaid(refundDeps, ownerGhii, intentId, refs) : null;
+        const ends = whole ? await endWhatWasPaid(refundDeps, ownerGhii, intentId, refsOf(intentId, object.id, object.invoice)) : null;
         if (ends && ends.action !== 'ignored') booked = { action: ends.action, ...(ends.detail ? { detail: ends.detail } : {}) };
         failed.push(...ends?.failed ?? []);
         try {
@@ -373,20 +399,30 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, p
         // whatever part of the payment the dispute was about, and the fee and the shares by its amount.
         const amount = Number(object.amount ?? 0);
         const intentId = typeof object.payment_intent === 'string' ? object.payment_intent : null;
+        const reported = Math.round(amount) * 10_000;
+        // As above: Stripe says what the bank took back, and no answer throws before anything is written.
+        const says = await askStripe(intentId);
+        // Stripe names a payment that went back in full by its refunds alone.
+        const wasLost = !says || says.lost > 0 || says.whole;
+        if (says && !says.whole && says.lost < reported) tellReportNotSo('lost chargeback', intentId, amount, says);
         const failed: string[] = [];
         if (intentId && amount > 0) {
           try {
-            const back = await countWentBack(storage, ownerGhii, intentId, { lost: { event: event.id, amount: Math.round(amount) * 10_000 } });
+            const back = await countWentBack(storage, ownerGhii, intentId, {
+              ...(says ? { refunds: says.refunded } : {}),
+              lost: { event: event.id, amount: says && !says.whole ? Math.min(reported, says.lost) : reported },
+            });
             // The report does not say what the payment was, so only the sale's own records say it.
-            await takeBackSaleBooks(storage, config, { sellerGhii: ownerGhii, payment: intentId, returned: back.all, ofSale: back.ofSale, charged: back.charged ?? 0, whole: false });
+            await takeBackSaleBooks(storage, config, {
+              sellerGhii: ownerGhii, payment: intentId, returned: returnedOf(back, says), ofSale: back.ofSale, charged: back.charged ?? 0, whole: says?.whole ?? false,
+            });
           } catch (err) {
             failed.push(`the fee and the shares of the sale: ${err instanceof Error ? err.message : String(err)}`);
           }
         }
-        const refs = [intentId, typeof object.charge === 'string' ? object.charge : null].filter((r): r is string => !!r);
-        const ends = await endWhatWasPaid(refundDeps, ownerGhii, intentId, refs, 'chargeback');
-        booked = { action: 'dispute_lost', ...(ends.detail ? { detail: ends.detail } : {}) };
-        failed.push(...ends.failed);
+        const ends = wasLost ? await endWhatWasPaid(refundDeps, ownerGhii, intentId, refsOf(intentId, object.charge), 'chargeback') : null;
+        booked = { action: 'dispute_lost', ...(ends?.detail ? { detail: ends.detail } : {}) };
+        failed.push(...ends?.failed ?? []);
         if (amount > 0 && !noMoney) {
           try {
             const voucher = await whileSellerStands(() => bookLostDispute(storage, ownerGhii, {

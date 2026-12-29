@@ -11,11 +11,16 @@
  *   A test makes it silent with `fail`: `lost` does the work and then answers nothing, as a request that
  *   reached Stripe and timed out; `down` answers 503 and does nothing.
  *   Nothing leaves the process. The test puts `stripe.fetch` in place of safeFetch.
- * @structure FakeStripe · fakeStripe
+ *
+ *   Stripe reports what its own books say. A report that test/helpers/stripe-webhook.ts delivers is
+ *   written here first (`sendsReport`), so a read of the payment answers the same.
+ * @structure FakeStripe · fakeStripe · stripeSendsReport
  * @usage
  *   const stripe = fakeStripe();
  *   vi.mock('../../src/utils/url-validator.js', async orig => ({ ...(await orig<object>()), safeFetch: (u: string, i: RequestInit) => stripe.fetch(u, i) }));
  * @version-history
+ *   v1.5.0 — 2026-12-29 — A refund or a lost chargeback that is reported is in the books (`sendsReport`), and
+ *     a chargeback has an amount of its own.
  *   v1.4.0 — 2026-12-23 — A payment reserved first (capture_method manual), its capture and its release.
  *   v1.3.0 — 2026-12-22 — A page that keeps the card answers its customer; `testMode` gives card pages the
  *     id of Stripe's test mode; the lines of a sale on the seller's own Stripe (`lines`).
@@ -49,16 +54,33 @@ export interface FakeStripe {
   refundByHand(intent: string, amount?: number): void;
   /** The buyer's bank asks for the whole payment back; `status` is what it says of it now. */
   dispute(intent: string, status: 'needs_response' | 'won' | 'lost'): void;
+  /** Write into the books what a webhook report of this Stripe says (`charge.refunded`, a lost `charge.dispute.closed`). */
+  sendsReport(type: string, object: Obj, event: string): void;
   /** What the cards paid and did not get back by a refund or a lost dispute, in minor units. */
   held(): number;
   reset(): void;
+}
+
+/** The stand-in of this test file: a file makes one. */
+let ofThisFile: FakeStripe | null = null;
+
+/** `sendsReport` of the test file's stand-in; nothing in a file that has none. */
+export function stripeSendsReport(type: string, object: Obj, event: string): void {
+  ofThisFile?.sendsReport(type, object, event);
 }
 
 export function fakeStripe(): FakeStripe {
   let n = 0;
   const intents = new Map<string, Intent>();
   const pages = new Map<string, Page>();
-  const disputes = new Map<string, string>();
+  /** The disputes of a payment, by an id of their own. */
+  const disputes = new Map<string, Map<string, { status: string; amount: number }>>();
+  const disputesOf = (intent: string): Array<{ status: string; amount: number }> => [...disputes.get(intent)?.values() ?? []];
+  const setDispute = (intent: Intent, id: string, d: { status: string; amount: number }): void => {
+    intent.charge.disputed = true;
+    disputes.set(intent.id, (disputes.get(intent.id) ?? new Map<string, { status: string; amount: number }>()).set(id, d));
+  };
+  const lostOf = (intent: string): number => disputesOf(intent).reduce((sum, d) => sum + (d.status === 'lost' ? d.amount : 0), 0);
   const answered = new Map<string, { status: number; body: unknown; params: string }>();
   const calls: FakeStripe['calls'] = [];
   const failures: Failure[] = [];
@@ -108,8 +130,7 @@ export function fakeStripe(): FakeStripe {
     }
     if (method === 'GET' && path.startsWith('disputes?')) {
       const id = new URLSearchParams(path.split('?')[1]).get('payment_intent') ?? '';
-      const status = disputes.get(id);
-      return { status: 200, body: { data: status ? [{ id: `dp_${id}`, payment_intent: id, status, amount: intents.get(id)!.charge.amount }] : [] } };
+      return { status: 200, body: { data: disputesOf(id).map((d, i) => ({ id: `dp_${id}_${i}`, payment_intent: id, ...d })) } };
     }
     if (method === 'POST' && path === 'customers') { n++; return { status: 200, body: { id: `cus_${n}` } }; }
     if (method === 'POST' && path === 'payment_intents') {
@@ -132,7 +153,7 @@ export function fakeStripe(): FakeStripe {
     if (method === 'POST' && path === 'refunds') {
       const intent = intents.get(form.payment_intent!);
       const amount = Number(form.amount);
-      if (intent?.charge.disputed && disputes.get(intent.id) !== 'won') return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_disputed', message: 'Charge has been charged back.' } } };
+      if (intent?.charge.disputed && disputesOf(intent.id).some(d => d.status !== 'won')) return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_disputed', message: 'Charge has been charged back.' } } };
       if (!intent || intent.charge.amount_refunded + amount > intent.charge.amount) return { status: 400, body: { error: { type: 'invalid_request_error', code: 'charge_already_refunded', message: 'Charge has already been refunded.' } } };
       giveBack(intent, amount);
       return { status: 200, body: { id: `re_${++n}`, status: 'succeeded' } };
@@ -140,7 +161,7 @@ export function fakeStripe(): FakeStripe {
     return { status: 404, body: { error: { type: 'invalid_request_error', message: `the fake Stripe has no ${method} ${path}` } } };
   };
 
-  return {
+  const made: FakeStripe = {
     intents, pages, calls, failures, lines,
     get testMode() { return mode.test; },
     set testMode(on) { mode.test = on; },
@@ -178,10 +199,21 @@ export function fakeStripe(): FakeStripe {
     dispute(id, status) {
       const intent = intents.get(id);
       if (!intent) throw new Error(`no payment ${id}`);
-      intent.charge.disputed = true;
-      disputes.set(id, status);
+      setDispute(intent, 'bank', { status, amount: intent.charge.amount });
     },
-    held: () => [...intents.values()].reduce((sum, i) => sum + (disputes.get(i.id) === 'lost' ? 0 : i.charge.amount - i.charge.amount_refunded), 0),
+    sendsReport(type, object, event) {
+      const intent = intents.get(String(object.payment_intent));
+      if (!intent) return;
+      if (type === 'charge.refunded') {
+        intent.charge.amount_refunded = Math.max(intent.charge.amount_refunded, Number(object.amount_refunded) || 0);
+        intent.charge.refunded ||= object.refunded === true || intent.charge.amount_refunded >= intent.charge.amount;
+      } else if (type === 'charge.dispute.closed' && object.status === 'lost') {
+        setDispute(intent, event, { status: 'lost', amount: Number(object.amount) || 0 });
+      }
+    },
+    held: () => [...intents.values()].reduce((sum, i) => sum + Math.max(0, i.charge.amount - i.charge.amount_refunded - lostOf(i.id)), 0),
     reset() { intents.clear(); pages.clear(); disputes.clear(); answered.clear(); lines.clear(); mode.test = false; calls.length = 0; failures.length = 0; },
   };
+  ofThisFile = made;
+  return made;
 }

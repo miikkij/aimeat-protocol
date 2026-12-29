@@ -24,6 +24,8 @@
  *   takeBackEarlierRefund · recordAuthorRefund
  * @usage await takeBackSaleBooks(storage, config, { sellerGhii, payment: 'pi_…', returned, charged, whole });
  * @version-history
+ *   2026-12-29 — A refund made here takes the fee and the shares back by the provider's answer, when it gives
+ *     one, and not by the seller's vouchers (security review portion 90, C-4).
  *   2026-12-24 — A refund the seller makes is booked on the seller's day (services/finance/business-day.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, coherence C1 and C5).
  */
@@ -297,9 +299,11 @@ export async function recordAuthorRefund(
     // What the provider says was refunded in all; not known, it is what this node returned itself.
     let refunds: number | undefined;
     let lost = 0;
+    let answered = false;
     if (a.handler.holds) {
       try {
         const now = await a.handler.holds({ config, storage }, { trackingCode: a.payment, seller: a.seller });
+        answered = true;
         whole = !now.held;
         lost = now.lost ?? 0;
         refunds = now.refunded ?? (whole ? charged : now.left === undefined ? undefined : Math.max(0, charged - now.left));
@@ -308,8 +312,10 @@ export async function recordAuthorRefund(
       }
     }
     const back = await countWentBack(storage, a.seller.ghii, a.payment, { refunds, charged, ofSale: a.amount }, true);
-    // A chargeback the provider holds and has not reported yet took its part of the fee and the shares too.
-    const all = back.refunds + Math.max(back.lost, lost);
+    // The provider's answer is what the operator and the beneficiaries lose, with the refunds made here that it
+    // has not counted yet, and it holds a chargeback that it has not reported. The payment's record can start
+    // from the seller's own vouchers, so it says the sum only without an answer (Jouni, 2026-12-29).
+    const all = answered ? Math.max(refunds ?? 0, back.ofSale) + lost : back.all;
     await takeBackSaleBooks(storage, config, {
       sellerGhii: a.seller.ghii, payment: a.payment, returned: all, charged, ofSale: back.ofSale, whole: whole || Math.round(all / 10_000) >= Math.round(charged / 10_000),
     });

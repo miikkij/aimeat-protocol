@@ -13,7 +13,7 @@
  *   definition — the whole point of the address is that the sender does not have to know which
  *   person is on duty — and everything else is better off with the list too.
  * @structure
- *   - listOperatorGhiis() — every operator's GHII on this node
+ *   - activeOperatorNames() / listOperatorGhiis() — every operator of this node, by name and by GHII
  *   - findOperatorGhii() — the first, for a single-recipient notification
  *   - activeOperators(owners) / oldestActiveOperator(owners) — the same rule over account rows
  *   - changeOperatorRole() — gives or takes the role, one change at a time
@@ -21,6 +21,7 @@
  *   - chooseCustodyAccount(owners, setting) — which account holds the apps left to the operator
  * @usage const operators = await listOperatorGhiis(storage, config);
  * @version-history
+ *   2026-12-29 — activeOperatorNames, for the compliance report's address list.
  *   2026-12-27 — changeModeratorRole (consumer accounts phase 5).
  *   v1.2.0 — 2026-12-24 — chooseCustodyAccount: the account apps.custody_account names holds the apps while it
  *     is an active operator, and the Security overview says when it is not used (security review, item 45.2).
@@ -148,12 +149,14 @@ export async function keepAnotherOperator(storage: Storage, owner: string): Prom
   if (active.length === 1 && active[0]!.name === owner) throw new LastOperatorError(owner);
 }
 
-/** Every operator's GHII on this node, in owner-name order so the list is stable between calls. */
+/** Every operator's account name, in name order so the list is stable between calls. */
+export async function activeOperatorNames(storage: Storage): Promise<string[]> {
+  return (await activeOperatorAccounts(storage)).map(o => o.name).sort();
+}
+
+/** Every operator's GHII on this node, in the same order. */
 export async function listOperatorGhiis(storage: Storage, config: AimeatConfig): Promise<string[]> {
-  return (await activeOperatorAccounts(storage))
-    .map(o => o.name)
-    .sort()
-    .map(name => `${name}@${config.nodeId}`);
+  return (await activeOperatorNames(storage)).map(name => `${name}@${config.nodeId}`);
 }
 
 /** The first operator, for a notification that genuinely has one recipient. Null on a node with

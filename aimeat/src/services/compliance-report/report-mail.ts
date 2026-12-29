@@ -31,6 +31,9 @@
  *   a test ask an agent for the permission to read the report beside the one to write
  *   (REPORT_MAIL_WORDS, which the routes and the MCP tool ask). Taking an address off gives nothing
  *   away and asks write alone; the answer then holds the list only for a caller that may read it.
+ *
+ *   AN OPERATOR WHO STOPS BEING ONE stops getting the report: compliance-record/report-mail-list.ts takes
+ *   the account's own address off when the role is taken or the account is closed or erased.
  * @structure
  *   - ReportMailRecipient · REPORT_MAIL_KEY · MAX_RECIPIENTS · REPORT_MAIL_WORDS
  *   - periodStart(every, now) · nextPeriod(every, from) · isDue(recipient, now)
@@ -42,6 +45,7 @@
  *   - runReportMail(ctx, now) — the core job `compliance-report-mail`
  * @usage registered as the core handler `compliance-report-mail` in services/core-jobs/core-jobs.ts
  * @version-history
+ *   v1.1.1 — 2026-12-29 — The key of the list moved to compliance-record/report-mail-list.ts (C-3).
  *   v1.1.0 — 2026-12-29 — REPORT_MAIL_WORDS: adding an address and sending a test ask compliance:read
  *     too, and a removal answers the list only to a caller that may read it (security review portion 90, C-1).
  *   v1.0.0 — 2026-12-23 — Initial.
@@ -52,6 +56,7 @@ import type { Storage } from '../../storage/interface.js';
 import { LOCALES, toLocale, type Locale } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
 import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { REPORT_MAIL_KEY } from '../compliance-record/report-mail-list.js';
 import { emitChange } from '../event-bus.js';
 import { sendMail, type MailOutcome } from '../mail-gate.js';
 import { nodeContext } from '../node/context.js';
@@ -63,7 +68,8 @@ import { securityOwner } from '../security-incident.js';
 import { buildComplianceReport, type ComplianceReport } from './report.js';
 import { composeReportMail, composeReportWorkbook, type ReportMailEvery } from './report-mail-text.js';
 
-export const REPORT_MAIL_KEY = 'compliance.report_mail';
+// The key is in compliance-record/, because an operator's address also leaves the list when their account does.
+export { REPORT_MAIL_KEY };
 export const MAX_RECIPIENTS = 20;
 /** The permissions each act on the list asks of something acting for the operator: all of them, in this order. */
 export const REPORT_MAIL_WORDS = {
