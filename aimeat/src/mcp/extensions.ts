@@ -518,7 +518,7 @@ export function registerExtensionsTools(
                 // The operator's email grant the manifest asks for or this update removed: the operators
                 // are asked, or an operator caller is warned (services/extension/email-policy-ask.ts).
                 const emailGrant = await emailGrantAfterWrite({ storage, config }, {
-                    written: result, before: existingExt ?? null, manifestYaml, isOperator,
+                    written: result, before: written.replaced ?? null, manifestYaml, isOperator,
                     requester: requesterOf({ storage, config }, sessionCaller()),
                 });
 

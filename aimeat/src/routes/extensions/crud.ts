@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — PUT and the script PATCH judge the email grant by the record the write replaced
+ *     (config-write.ts replaceExtensionConfig); an operator's PATCH that removed one says so in `warnings`.
  *   2026-12-29 — PATCH of an action script and PUT move a question about the email grant that still
  *     waits to the new code (services/extension/email-policy-ask.ts emailGrantAfterWrite).
  *   2026-12-29 — PUT over an extension that held the operator's email grant asks the operators also when
@@ -105,10 +107,10 @@
  */
 import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, ExtensionRecord } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import { callerOf } from '../../middleware/caller.js';
 import { requesterOf } from '../../services/publish-requests/ask.js';
-import { emailGrantAfterWrite, grantsUnrestrictedEmail, EMAIL_POLICY_KEY } from '../../services/extension/email-policy-ask.js';
+import { emailGrantAfterWrite, grantsUnrestrictedEmail, EMAIL_POLICY_KEY, type EmailGrantAnswer } from '../../services/extension/email-policy-ask.js';
 import { requireAuth, requireScope, requireAnyScope, optionalAuth } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -138,7 +140,7 @@ import { managedChangeRefusal } from '../../services/managed-install/package-man
 import { hasExtWritePermission, mayManageInstalledExt, extWriteRefusalText, codeWriteRefusalText } from './permissions.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { codeHoldRefusal, takeHoldOff } from '../../services/extension/code-hold.js';
-import { writeExtensionConfig } from '../../services/extension/config-write.js';
+import { replaceExtensionConfig } from '../../services/extension/config-write.js';
 import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extension-record/manifest-bounds.js';
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
@@ -173,7 +175,7 @@ function warningsOf(notice: string | null | undefined, warnings: string[] | unde
 
 export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig, storage: Storage, scheduler?: Scheduler): void {
   /** What POST and PUT answer about the operator's email grant after the write (services/extension/email-policy-ask.ts). */
-  const emailGrantOf = (req: Request, write: { manifestYaml: unknown; isOperator: boolean; written: ExtensionRecord; before: ExtensionRecord | null }) =>
+  const emailGrantOf = (req: Request, write: Omit<Parameters<typeof emailGrantAfterWrite>[1], 'requester'>): Promise<EmailGrantAnswer> =>
     emailGrantAfterWrite({ storage, config }, { ...write, requester: requesterOf({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app) });
 
   // ── GET /v1/extensions — List installed extensions ────────────
@@ -413,7 +415,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         return;
       }
       name = written.record.name;
-      const emailGrant = await emailGrantOf(req, { manifestYaml, isOperator, written: written.record, before: existing ?? null });
+      const emailGrant = await emailGrantOf(req, { manifestYaml, isOperator, written: written.record, before: written.replaced ?? null });
       const warned = {
         ...warningsOf(written.notice ?? placed?.notice, [...(built.warnings ?? []), ...emailGrant.warnings]),
         ...emailGrant.answer,
@@ -692,20 +694,24 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const writer = resolveIdentity(req.auth!, config.nodeId);
       // The config laid over the one stored now, on its version: a node mark written since `ext` was
       // read (the operator's code hold, the shared vault list) is kept (config-write.ts; remark 5).
-      const updated = await writeExtensionConfig(storage, name, {
+      const swap = await replaceExtensionConfig(storage, name, {
         base: ext.config, next: keptConfig, also: { actions: updatedActions, version, installedByPrincipal: writer },
         // New code: an email grant written after `ext` was read was given to the earlier code and does
         // not pass to this script (config-write.ts newCode; change proof, portion 26).
         newCode: true,
       });
-      if (updated) {
-        await snapshotExtensionVersion(storage, updated, writer)
+      if (swap) {
+        await snapshotExtensionVersion(storage, swap.record, writer)
           .catch(err => logger.warn('PATCH action script: version not kept', { name, version, error: String(err) }));
       }
 
       logger.info(`Action script updated: ${name}/${actionId}`, { by: req.auth!.sub, sizeKb: sizeKb.toFixed(1), version });
       // The grant held back above, or a question that still waits: the operators are asked about this code.
-      const held = updated ? (await emailGrantOf(req, { manifestYaml: null, isOperator, written: updated, before: ext })).answer : {};
+      // An operator's own script change leaves a waiting question on the code it names.
+      const emailGrant = swap
+        ? await emailGrantOf(req, { manifestYaml: null, isOperator, written: swap.record, before: swap.replaced, moveWaiting: !isOperator })
+        : { answer: {}, warnings: [] };
+      const warnings = [...(emailGrant.answer.approval_warnings ?? []), ...emailGrant.warnings.map(message => ({ code: 'EMAIL_GRANT_REMOVED', message }))];
 
       res.json(success(config.nodeId, {
         action: {
@@ -714,8 +720,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         },
         version,
         previous_version: ext.version,
-        ...(held.approval_request ? { approval_request: held.approval_request } : {}),
-        ...(held.approval_warnings ? { warnings: held.approval_warnings } : {}),
+        ...(emailGrant.answer.approval_request ? { approval_request: emailGrant.answer.approval_request } : {}),
+        ...(warnings.length ? { warnings } : {}),
       }));
       emitChange('extensions');
     } catch (err) {

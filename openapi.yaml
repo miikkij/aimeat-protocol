@@ -72223,6 +72223,7 @@ paths:
         '400': { description: "Invalid input (missing fields, meta.* namespace, bad slug)" }
         '403': { description: "Not the workspace creator / org admin, or an agent the organism does not admit (AGENT_NOT_ADMITTED)" }
         '404': { description: Organism or workspace not found }
+        '409': { description: "CONFLICT: another identity defined a form with this form_id (a person in the page, or another agent), and only that identity defines it again. Nothing was stored." }
         '422':
           description: >
             Nothing was stored. INTAKE_SCHEMA_MISMATCH: the destination's closed schema does not list "id", an
@@ -78903,8 +78904,9 @@ paths:
         an operator caller gets `approval_request` (awaiting_operator): the operators were asked about
         the new code, and until one allows it the extension emails only the addresses the normal rules
         allow. While that question waits, a later update or script change moves it to the newest code,
-        whoever of the account makes it, and answers the same `approval_request`; a question the
-        operators declined is not asked again until a manifest asks for the grant.
+        whoever of the account makes it, and answers the same `approval_request`; an operator caller's
+        update moves it without naming it, and an operator caller's script change leaves it. A question
+        the operators declined is not asked again until a manifest asks for the grant.
         `approval_warnings` says why when they could not be asked. An operator caller whose own
         update removed the grant is asked nothing; `warnings` says it was removed and how to set it
         again. POST /v1/extensions, aimeat_extension_install and the ZIP upload answer the same.

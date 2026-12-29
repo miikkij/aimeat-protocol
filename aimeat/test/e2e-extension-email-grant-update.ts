@@ -111,6 +111,7 @@ const noWordAboutTheGrant = (a: Answer) => {
 console.log('\n=== An update that removes the email grant says so on every path ===\n');
 
 let bobAgent: McpAgent;
+let operatorsWriter: McpAgent;
 let bobMcp: McpSession;
 let operatorMcp: McpSession;
 await test('setup: the operator, and bob with an agent holding ext:write', async () => {
@@ -120,6 +121,7 @@ await test('setup: the operator, and bob with an agent holding ext:write', async
   assert(operator.roles.includes('operator') && !bob.roles.includes('operator'), `roles ${JSON.stringify([operator.roles, bob.roles])}`);
   bobAgent = await makeAgent(BASE, bob, ['ext:write', 'messages:read']);
   bobMcp = await openSession(BASE, bobAgent.token);
+  operatorsWriter = await makeAgent(BASE, operator, ['ext:write']);
   operatorMcp = await openSession(BASE, (await makeAgent(BASE, operator, ['ext:write', 'operator:admin'])).token);
 });
 
@@ -228,6 +230,29 @@ for (const p of paths) {
     assert(next.status === 200, `update ${next.status}: ${JSON.stringify(next.raw)}`);
     noWordAboutTheGrant(next);
     assert((await requestOf(id, bob.token)).state === 'declined' && await policyOf(twice) === undefined, 'the decline did not stand');
+  });
+}
+
+for (const p of paths) {
+  await test(`${p.path}: an operator's own update moves the question that waits to the new code and files none, and its approval covers that code`, async () => {
+    const name = `op-wait-${p.path.toLowerCase()}-${stamp}`;
+    await install(operator.token, name);
+    await grant(name);
+    // The operator's agent without operator:admin asks.
+    const asked = await putAs(operatorsWriter.token)(name, '1.1.0');
+    const id = asked.approval_request?.request_id;
+    assert(typeof id === 'string', `the agent's update did not ask: ${JSON.stringify(asked.raw)}`);
+
+    const mine = await p.asOperator()(name, '1.1.1');
+    assert(mine.status === 200, `operator update ${mine.status}: ${JSON.stringify(mine.raw)}`);
+    noWordAboutTheGrant(mine);
+    assert((await requestOf(id, operator.token)).target.version === '1.1.1', 'the question still names the earlier code');
+    const all = await json('/v1/publish-requests', { headers: auth(operator.token) });
+    const about = (all.body.data.requests as any[]).filter(r => r.kind === 'extension-email-policy' && r.target.extension === name);
+    assert(about.length === 1, `the operator's update filed a question: ${JSON.stringify(about)}`);
+
+    const yes = await json(`/v1/publish-requests/${id}/decision`, { method: 'POST', headers: auth(operator.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(yes.status === 200 && await policyOf(name) === 'unrestricted', `approve ${yes.status}: ${JSON.stringify(yes.body?.error)}`);
   });
 }
 

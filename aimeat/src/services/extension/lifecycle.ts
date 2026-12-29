@@ -40,6 +40,7 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-29 — An update answers `replaced`, the record its write replaced.
  *   2026-12-27 — Switching off an extension that ran without a day of activation writes the day it was installed.
  *   2026-12-26 — No install and no update while the operator has extensions turned off, on any path; the
  *     extensions the node ships are still seeded and updated (feature-switch/shipped.ts; security review portion U8).
@@ -164,6 +165,8 @@ export type ExtensionWriteOutcome =
         configKept?: string[];
         /** Fields the owner had set that the new manifest no longer declares. */
         configDropped?: string[];
+        /** On an update, the record this write replaced, for emailGrantAfterWrite (email-policy-ask.ts). Never answered to a caller. */
+        replaced?: ExtensionRecord;
         /** Set when the name was taken while this was written: what the caller's own notice would say now. */
         notice?: string | null;
     }
@@ -379,7 +382,10 @@ async function writeRecordOnce(
     await snapshotExtensionVersion(storage, upserted.record, ctx.actor)
         .catch(err => logger.warn('writeExtensionRecord: version not kept', { name, version: upserted.record?.version, error: String(err) }));
     emitChange('extensions');
-    return { ok: true, record: upserted.record, action: 'updated', reinitialized: upserted.reinitialized, ...carriedConfig };
+    return {
+        ok: true, record: upserted.record, action: 'updated', reinitialized: upserted.reinitialized,
+        ...(upserted.replaced ? { replaced: upserted.replaced } : {}), ...carriedConfig,
+    };
 }
 
 function encryptionRefusal(): ExtensionWriteOutcome {

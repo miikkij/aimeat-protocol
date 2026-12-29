@@ -19,6 +19,7 @@
  *     { ownerName, actor, wasActive });
  *   if (!out.record) return refuse('the write did not apply');
  * @version-history
+ *   2026-12-29 — Answers `replaced`, the record the swap replaced (config-write.ts replaceExtensionConfig).
  *   2026-12-22 — Before the swap, the keys of the AI providers the extension serves are bound to the
  *     hosts of the installed manifest (services/ai/key-binding.ts; security review portion 31, F-203609c363).
  *   2026-12-18 — The in-place update writes with newCode, so an email grant written after the read
@@ -40,7 +41,7 @@ import type { Scheduler } from '../../scheduler.js';
 import { reconcileAfterExtensionWrite } from '../../exchange/projection.js';
 import { registerExtensionSchedules } from '../schedules.js';
 import { logger } from '../../../utils/logger.js';
-import { writeExtensionConfig } from '../config-write.js';
+import { replaceExtensionConfig } from '../config-write.js';
 import { bindExtensionProviderKeys } from '../../ai/key-binding.js';
 
 export interface UpsertDeps {
@@ -76,7 +77,7 @@ export async function upsertExtensionInPlace(
     name: string,
     record: ExtensionRecord,
     ctx: UpsertContext,
-): Promise<{ record: ExtensionRecord | null; reinitialized: boolean }> {
+): Promise<{ record: ExtensionRecord | null; reinitialized: boolean; /** The record this write replaced, with `previousConfig`. */ replaced?: ExtensionRecord }> {
     const { storage, config, scheduler } = deps;
 
     // The key of an AI provider this extension serves stays with the hosts of the manifest it was given
@@ -106,11 +107,13 @@ export async function upsertExtensionInPlace(
         // setting by redeploying its own extension would make the setting theatre, which is the one
         // thing it exists to prevent.
     };
-    const updated = ctx.previousConfig
+    const swap = ctx.previousConfig
         // newCode: the record's config decides the node-owned keys, as the whole write did before; a
         // grant written after the caller's read does not pass to the redeployed code (config-write.ts).
-        ? await writeExtensionConfig(storage, name, { base: ctx.previousConfig, next: record.config, also: fields, newCode: true })
-        : await storage.updateExtension(name, { ...fields, config: record.config });
+        ? await replaceExtensionConfig(storage, name, { base: ctx.previousConfig, next: record.config, also: fields, newCode: true })
+        : null;
+    const updated = ctx.previousConfig ? swap?.record : await storage.updateExtension(name, { ...fields, config: record.config });
+    const replaced = swap ? { replaced: swap.replaced } : {};
     if (!updated) return { record: null, reinitialized: false };
 
     // The listings this extension's actions declare — a price or a flag may have moved with the code.
@@ -119,7 +122,7 @@ export async function upsertExtensionInPlace(
     // An ACTIVE extension is re-initialised: the schedules come from the manifest, so the new
     // manifest's schedules replace the old ones, and its @activate jobs run again. New action code
     // is already live — each call reads scriptContent fresh from storage.
-    if (!(ctx.wasActive && scheduler)) return { record: updated, reinitialized: false };
+    if (!(ctx.wasActive && scheduler)) return { record: updated, reinitialized: false, ...replaced };
 
     // `replace: true`: the new manifest's schedules are the whole truth about this extension's clock,
     // so the old ones go first. The jobs are stamped with the INSTALLER's owner scope, which is
@@ -129,5 +132,5 @@ export async function upsertExtensionInPlace(
     scheduler.runActivateJobs(name).catch(err =>
         logger.error(`Failed to run @activate jobs for ${name}`, { error: String(err) }));
 
-    return { record: updated, reinitialized: true };
+    return { record: updated, reinitialized: true, ...replaced };
 }

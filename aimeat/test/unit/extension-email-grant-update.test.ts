@@ -97,9 +97,19 @@ describe('emailGrantAfterWrite', () => {
   const ext = (policy?: string, name = 'alice-news') => ({
     name, version: '2.0.0', installedBy: 'alice', actions: [], config: policy ? { emailPolicy: policy } : {},
   }) as unknown as ExtensionRecord;
-  const ask = (w: { written?: string; before?: string | null; policy?: string; isOperator?: boolean; name?: string }, store: Storage = storage) =>
+  /** The record as the write stored it: the question is about what is stored. */
+  const stored = async (record: ExtensionRecord): Promise<ExtensionRecord> => {
+    const full = {
+      ...record, description: 'mails', author: 'alice', status: 'inactive', requiredApis: [], installedAt: new Date().toISOString(),
+      limits: { memoryMb: 16, timeoutMs: 1000, maxApiCalls: 1 }, federation: { advertise: false, capabilities: [] },
+    } as unknown as ExtensionRecord;
+    if (await storage.getExtension(record.name)) await storage.updateExtension(record.name, { version: full.version, config: full.config });
+    else await storage.createExtension(full);
+    return (await storage.getExtension(record.name))!;
+  };
+  const ask = async (w: { written?: string; before?: string | null; policy?: string; isOperator?: boolean; name?: string }, store: Storage = storage) =>
     emailGrantAfterWrite({ storage: store, config }, {
-      written: ext(w.written, w.name), before: w.before === null ? null : ext(w.before), manifestYaml: manifest('2.0.0', w.policy),
+      written: await stored(ext(w.written, w.name)), before: w.before === null ? null : ext(w.before), manifestYaml: manifest('2.0.0', w.policy),
       isOperator: w.isOperator ?? false, requester,
     });
   const nothing = { answer: {}, warnings: [] };
@@ -145,8 +155,8 @@ describe('emailGrantAfterWrite', () => {
       .filter(r => r.target.extension === name).map(r => [r.requested_by.principal, r.target.version]).sort();
     const first = (await ask({ before: 'unrestricted', name })).answer.approval_request as { request_id: string };
     const later = { ...ext(undefined, name), version: '2.0.1' } as ExtensionRecord;
-    const write = (written: ExtensionRecord, policy?: string) => emailGrantAfterWrite({ storage, config },
-      { written, before: ext(undefined, name), manifestYaml: manifest('2.0.1', policy), isOperator: false, requester: alice });
+    const write = async (written: ExtensionRecord, policy?: string) => emailGrantAfterWrite({ storage, config },
+      { written: await stored(written), before: ext(undefined, name), manifestYaml: manifest('2.0.1', policy), isOperator: false, requester: alice });
 
     expect(await write(later, 'restricted')).toEqual(nothing);
     expect(await targets()).toEqual([[AGENT, '2.0.0']]);
@@ -161,6 +171,25 @@ describe('emailGrantAfterWrite', () => {
     const own = (await write({ ...later, version: '2.0.2' }, 'unrestricted')).answer.approval_request as { request_id: string };
     expect(own.request_id).not.toBe(first.request_id);
     expect(await targets()).toEqual([[`alice@${NODE}`, '2.0.2'], [AGENT, '2.0.2']]);
+  });
+
+  it('moves the question again when other code was stored while it was filed', async () => {
+    const name = 'alice-monthly';
+    const early = await stored(ext(undefined, name));
+    await stored({ ...ext(undefined, name), version: '2.0.1' } as ExtensionRecord);
+    let reads = 0;
+    // The first read answers the record as it stood just before the later write.
+    const late = new Proxy(storage, {
+      get: (target, prop) => {
+        const v = Reflect.get(target, prop) as unknown;
+        if (typeof v !== 'function') return v;
+        const method = (v as (...a: unknown[]) => Promise<unknown>).bind(target);
+        return prop === 'getExtension' ? async (...a: unknown[]) => (reads++ === 0 ? early : method(...a)) : method;
+      },
+    }) as Storage;
+    await emailGrantAfterWrite({ storage: late, config }, { written: early, before: ext('unrestricted', name), manifestYaml: manifest('2.0.0'), isOperator: false, requester });
+    const asked = (await listPublishRequests(storage, `alice@${NODE}`)).filter(r => r.target.extension === name);
+    expect(asked.map(r => r.target.version)).toEqual(['2.0.1']);
   });
 
   it('answers approval_warnings when the question cannot be filed, and does not throw', async () => {

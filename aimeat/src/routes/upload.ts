@@ -607,7 +607,7 @@ async function handleExtensionUpload(
     // The operator's email grant the manifest asks for or this update removed, answered as PUT
     // /v1/extensions/:name answers it (services/extension/email-policy-ask.ts).
     const emailGrant = await emailGrantAfterWrite(deps, {
-        written: written.record, before: existing ?? null, manifestYaml: result.manifestYaml, isOperator,
+        written: written.record, before: written.replaced ?? null, manifestYaml: result.manifestYaml, isOperator,
         requester: requesterOf(deps, callerFromAuth({ ...session, scopes: session.scopes ?? [] }, config.nodeId, storage)),
     });
     // `activate: true` switches it on the way aimeat_extension_activate does: the status, the
