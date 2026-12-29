@@ -50,7 +50,7 @@ const OPEN_BRANCH_STATES = new Set<WorkflowRunBranch['state']>(['pending', 'disp
 export function closeStep(rs: WorkflowRunStep, now: string, reason?: string): void {
   rs.state = 'skipped'; rs.endedAt = now;
   if (reason) rs.skipReason = reason;
-  delete rs.waitingDoer; delete rs.notBefore;
+  delete rs.waitingDoer; delete rs.waitingComputer; delete rs.notBefore;
   closeBranches(rs, now, reason);
 }
 

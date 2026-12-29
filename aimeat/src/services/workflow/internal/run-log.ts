@@ -91,7 +91,7 @@ import { branchRunView } from '../../../models/workflow-fanout.js';
 
 export type RunLogKind =
   | 'run-started' | 'step-dispatched' | 'step-produced' | 'step-failed' | 'step-skipped' | 'step-not-taken'
-  | 'step-waiting-doer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled'
+  | 'step-waiting-doer' | 'step-waiting-computer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled'
   | 'loop-round-started' | 'loop-ended' | 'loop-limit-reached' | 'log-full'
   | 'cost-warning' | 'cost-cap-reached' | 'cost-cap-raised' | 'no-progress'
   | 'child-started' | 'child-ended';
@@ -136,6 +136,7 @@ export function logMarkOf(run: WorkflowRun, seq: number, hash: string): Workflow
       ...(s.human?.answeredAt ? { answered: s.human.answeredAt } : {}),
       ...(s.human?.escalatedAt ? { escalated: s.human.escalatedAt } : {}),
       ...(s.waitingDoer?.reason ? { waiting: s.waitingDoer.reason } : {}),
+      ...(s.waitingComputer ? { away: s.waitingComputer.since } : {}),
       ...(branchMark(s) ? { branches: branchMark(s) } : {}),
       ...(childMark(s) ? { children: childMark(s) } : {}),
     }])),
@@ -243,6 +244,10 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     }
     if (rs.state === 'waiting-doer' && (stateChanged || was?.waiting !== rs.waitingDoer?.reason)) {
       out.push({ ...base('step-waiting-doer', step.id, 'engine', behalf), detail: { reason: rs.waitingDoer?.reason } });
+    }
+    // The first wait of an attempt only: each later one would record when a person's computer was on and off.
+    if (rs.waitingComputer && !rs.computerBackAt && was?.away === undefined) {
+      out.push({ ...base('step-waiting-computer', step.id, 'engine', behalf), at: rs.waitingComputer.since ?? now });
     }
     if (rs.human?.escalatedAt && was?.escalated !== rs.human.escalatedAt) {
       out.push({ ...base('question-escalated', step.id, 'engine', behalf), at: rs.human.escalatedAt, detail: { to: (rs.human.to ?? []).slice(0, 50) } });

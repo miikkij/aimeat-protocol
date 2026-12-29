@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — updateAgent takes `onlyIf.publicKey`.
  *   2026-12-27 — Owner readOnlyAt, readOnlyBy and readOnlyReason (consumer accounts phase 7).
  *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
  *   2026-12-26 — deleteOwner takes the account's GHII and erases by it beside the profiles', so an account whose
@@ -447,14 +448,15 @@ export const identityMethods = {
     return this.db.prepare('UPDATE agents SET stoppedAt = NULL, stoppedBy = NULL WHERE gaii = ? AND stoppedBy = ?').run(gaii, stoppedBy).changes > 0;
   },
 
-  async updateAgent(this: SqliteStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {
+  async updateAgent(this: SqliteStorage, gaii: string, updates: Partial<AgentRecord>, onlyIf?: { publicKey: string }): Promise<AgentRecord | null> {
     // Read and written with no await between them: every column is written (see updateGHII).
     const row = this.db.prepare('SELECT * FROM agents WHERE gaii = ?').get(gaii) as Record<string, unknown> | undefined;
-    if (!row) return null;
+    if (!row || (onlyIf && row.publicKey !== onlyIf.publicKey)) return null;
     const updated = { ...this.deserializeAgent(row), ...namedFields(updates) };
-    this.db.prepare(`UPDATE agents SET ${AGENT_COLUMNS.map(c => `${c} = ?`).join(', ')} WHERE gaii = ?`)
-      .run(...agentValues(updated), gaii);
-    return updated;
+    // The key is in the statement too: another process can write between the read and this.
+    const done = this.db.prepare(`UPDATE agents SET ${AGENT_COLUMNS.map(c => `${c} = ?`).join(', ')} WHERE gaii = ?${onlyIf ? ' AND publicKey = ?' : ''}`)
+      .run(...agentValues(updated), gaii, ...(onlyIf ? [onlyIf.publicKey] : []));
+    return done.changes > 0 ? updated : null;
   },
 
   async deleteAgent(this: SqliteStorage, gaii: string, madeAt?: string): Promise<boolean> {

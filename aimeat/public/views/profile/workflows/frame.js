@@ -10,6 +10,7 @@
  * @structure c · loc · words (runWord, stepWord, triggerWords, signalWords, observedWords) · toneStatus · verdictOf · workflowRows · crumb · renderPage
  * @usage import { renderPage, verdictOf, signalWords } from './frame.js';
  * @version-history
+ *   2026-12-29 -- shownState(): a dispatched step that waits for its agent's computer has its own word.
  *   v1.13.0 -- 2026-12-09 -- renderPage takes `help`, the term of the title's question mark. A waiting question the node itself asks (a loop's limit, a round with nothing new, the spending limit) is said in the reader's words in the verdict (guardWords).
  *   v1.12.0 -- 2026-12-05 -- Workspace workflows: the step state waiting-doer has its word, a run whose question is put to another member says who it waits for, a run whose step has no doer says why, a workspace workflow's row says its published version or that it is a draft, and a key reads without the workspace's root while a workspace is listed.
  *   v1.11.0 -- 2026-12-05 -- The step state not-taken has its word ("Skipped by choice"), and a done run with such steps says how many produced and how many were left out.
@@ -77,16 +78,20 @@ export const minutesWords = (min) => durationWords(min * 60000);
 
 /* ── the words ─────────────────────────────────────────────────────────────────────────────── */
 export const RUN_WORDS = { done: 'run.done', partial: 'run.partial', 'waiting-step': 'run.waiting', running: 'run.running', cancelled: 'run.cancelled', red: 'run.red', stopped: 'run.stopped', refused: 'run.refused' };
-export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'not-taken': 'step.notTaken', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', pending: 'step.pending', 'waiting-doer': 'team.stepWaitingDoer' };
+export const STEP_WORDS = { green: 'step.green', 'output-red': 'step.outputRed', 'input-red': 'step.inputRed', 'timed-out': 'step.timedOut', 'agent-offline': 'step.offline', skipped: 'step.skipped', 'not-taken': 'step.notTaken', 'waiting-human': 'step.waitingHuman', dispatched: 'step.dispatched', 'waiting-computer': 'step.waitingComputer', pending: 'step.pending', 'waiting-doer': 'team.stepWaitingDoer' };
 
 /** The signed-in account's name, which says whether a workspace workflow's question is put to this person. */
 let me = '';
 export const setMe = (name) => { me = name || ''; };
 /** A run refused before a later step (its agent lost a permission mid-run) did start: it reads "Stopped". */
 export const runWord = (s, run) => (s ? c(s === 'refused' && run?.refusal?.stoppedBefore ? RUN_WORDS.stopped : (RUN_WORDS[s] || 'run.unknown')) : '·');
+/** The state a step is shown in: a step given to an agent whose computer is away waits for that computer. */
+export const shownState = (rs) => (rs?.state === 'dispatched' && rs.waitingComputer ? 'waiting-computer' : rs?.state);
 export const stepWord = (s) => (s ? c(STEP_WORDS[s] || 'step.pending') : '·');
+/** Is the run still going on? */
+export const inFlight = (run) => run?.status === 'running' || run?.status === 'waiting-step';
 export const runTone = (s) => (s === 'done' ? 'ok' : s === 'partial' || s === 'red' || s === 'stopped' || s === 'refused' ? 'bad' : s === 'waiting-step' || s === 'running' ? 'wait' : '');
-export const stepTone = (s) => (s === 'green' ? 'ok' : s === 'output-red' || s === 'input-red' || s === 'timed-out' || s === 'agent-offline' ? 'bad' : s === 'waiting-human' || s === 'dispatched' || s === 'waiting-doer' ? 'wait' : '');
+export const stepTone = (s) => (s === 'green' ? 'ok' : s === 'output-red' || s === 'input-red' || s === 'timed-out' || s === 'agent-offline' ? 'bad' : s === 'waiting-human' || s === 'dispatched' || s === 'waiting-computer' || s === 'waiting-doer' ? 'wait' : '');
 /** A run's or a step's tone as a Status tone: ok is fine, bad is danger, wait needs a look, the rest is off. */
 export const toneStatus = (tone) => ({ ok: 'fine', bad: 'danger', wait: 'attention' })[tone] || 'off';
 /** A run's or a step's word as the Status Mark in its tone. */
@@ -188,8 +193,12 @@ export function verdictOf(run) {
     }
     return { tone: 'wait', head: c('verdict.waitingYou', { step: name(waitingHuman.id), q: q?.prompt || '' }), sub: c('verdict.waitingYouSub', { n: green, total: steps.length }) };
   }
-  if (run.status === 'running' || run.status === 'waiting-step') {
-    const busy = steps.filter(s => st(s.id) === 'dispatched').map(s => name(s.id));
+  if (inFlight(run)) {
+    const busy = steps.filter(s => st(s.id) === 'dispatched' && !run.steps[s.id].waitingComputer).map(s => name(s.id));
+    const away = steps.filter(s => shownState(run.steps?.[s.id]) === 'waiting-computer');
+    if (away.length && !busy.length) {
+      return { tone: 'wait', head: c('verdict.waitingComputer', { steps: away.map(s => name(s.id)).join(', ') }), sub: c('verdict.waitingComputerSub', { n: green, total: steps.length }) };
+    }
     const noDoer = steps.find(s => st(s.id) === 'waiting-doer');
     if (noDoer && !busy.length) {
       const w = run.steps[noDoer.id].waitingDoer || {};

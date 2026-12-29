@@ -272,6 +272,7 @@
     "aimeat_connection_waiting": ["connections:write"],
     "aimeat_connector_list": ["memory:read"],
     "aimeat_connector_program_set": ["agent:write"],
+    "aimeat_connector_remove": ["agent:write"],
     "aimeat_connector_rename": ["agent:write"],
     "aimeat_consent_grant": ["consent:manage"],
     "aimeat_consent_list": ["consent:manage"],

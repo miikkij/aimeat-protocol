@@ -6,6 +6,7 @@
  *   Its own file so the chain and the bodies throw it without importing the run (run.ts re-exports it).
  * @structure FunctionRunError · closedError(ref, err)
  * @version-history
+ *   2026-12-29 — payersMoneyError: a caller who is not the payer learns no amount and no date.
  *   v1.1.0 — 2026-12-22 — closedError: what a caller outside the owner's side is told of a failure inside a
  *     closed function (security review portion 33, F-21358b9461).
  *   v1.0.0 — 2026-12-12 — Moved out of run.ts (AI functions phase 2).
@@ -17,6 +18,14 @@ export class FunctionRunError extends Error {
     super(message);
     this.name = 'FunctionRunError';
   }
+}
+
+/**
+ * The payer's money does not allow the run now, for a caller who is not the payer: the code and the status,
+ * and neither an amount nor the day it is full again. Those are in the refusal the payer's own call gets.
+ */
+export function payersMoneyError(ref: string, err: { code: string; status: number }): FunctionRunError {
+  return new FunctionRunError(err.code, err.status, `${ref} did not run: the AI budget of the one who pays for it does not allow the call now. Try again later, or tell its author.`);
 }
 
 /**

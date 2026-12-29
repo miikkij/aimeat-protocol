@@ -25,6 +25,8 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-29 -- An attached identity gets the socket's install id also after the identity that opened it left.
+ *   2026-12-29 -- A closing socket tells its listeners which identities it held.
  *   2026-12-26 -- A frame that parses to something other than an object, or that a handler cannot read, is
  *     answered BAD_FRAME; the exception ended the process. An acknowledged id is kept only up to
  *     ACK_ID_MAX_CHARS. A subscribe frame reads the access of one workspace once, the access reads of an
@@ -137,7 +139,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { setTokenRevokedHook, tokenIdOf, type VerifiedToken } from '../../auth/jwt.js';
-import { SocketIndex, Fairness } from './multiplex.js';
+import { SocketIndex, Fairness, type SocketMachine } from './multiplex.js';
 import { forwardRequest } from './forward.js';
 import { sendBacklog, pushTaskCancellations, onMemoryWrite, notifyScopesChanged } from './push.js';
 import { isWakeDelivery } from '../agent-record/stop-rules.js';
@@ -295,13 +297,15 @@ export class ConnectTunnelManager implements TunnelControlTarget {
    */
   handleConnection(ws: WebSocket, identity: VerifiedToken, rawToken: string, installId?: string | null, runModes?: string | null, installName?: string | null, features?: string | null): void {
     const principal = identity.sub;
-    const socketId = this.sockets.open(ws, principal);
+    const machine: SocketMachine = {
+      installId: installId && installId.trim() !== '' ? installId.trim().slice(0, 64) : null,
+      runModes: parseRunModes(runModes), installName: parseInstallName(installName), features: parseRuntimeFeatures(features),
+    };
+    const socketId = this.sockets.open(ws, principal, machine);
     this.replaceIdentity(principal);
 
     const conn: ConnectConnection = {
-      principal, ws, socketId, identity, rawToken, lastHeartbeat: Date.now(),
-      installId: installId && installId.trim() !== '' ? installId.trim().slice(0, 64) : null,
-      runModes: parseRunModes(runModes), installName: parseInstallName(installName), features: parseRuntimeFeatures(features),
+      principal, ws, socketId, identity, rawToken, lastHeartbeat: Date.now(), ...machine,
     };
     this.connections.set(principal, conn);
     this.stats.connectionsTotal++;
@@ -359,8 +363,10 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       // EVERY identity on this socket goes, not just the one that opened it. A shared socket can
       // carry twelve, and forgetting only the primary would leave eleven entries pointing at a
       // closed WebSocket — read as `online` by presence, and silently dropping every deliver.
+      const held: string[] = [];
       for (const p of this.sockets.principalsOn(socketId)) {
         if (this.connections.get(p)?.socketId !== socketId) continue;
+        held.push(p);
         this.connections.delete(p);
         this.ackedDeliveries.delete(p);   // in-session dedup set — bounded, never persisted
         this.clearSubscriptions(p);       // per-socket subscriptions die with the socket
@@ -369,7 +375,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       this.sockets.close(socketId);
       this.stats.activeConnections = this.connections.size;
       logger.info('Connect tunnel disconnected', { event: 'connect_tunnel.disconnect', principal, active: this.connections.size, sockets: this.sockets.socketCount });
-      emitTunnelSocketClosed({ nodeId: this.config.nodeId, principal, owner: identity.owner, installId: conn.installId });
+      emitTunnelSocketClosed({ nodeId: this.config.nodeId, principal, owner: identity.owner, installId: conn.installId, principals: held });
     });
 
     ws.on('error', (err) => {
@@ -476,8 +482,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
         // The installation is the SOCKET's property, so an attached identity inherits the one the
         // upgrade declared. It answers "which of this owner's machines", and the machine is the
         // same machine for every identity on one socket.
-        installId: this.connections.get(rec.primary)?.installId ?? null,
-        runModes: this.connections.get(rec.primary)?.runModes ?? null, installName: this.connections.get(rec.primary)?.installName ?? null, features: this.connections.get(rec.primary)?.features ?? null,
+        ...rec.machine,
       };
       this.connections.set(payload.sub, conn);
       this.stats.activeConnections = this.connections.size;

@@ -168,10 +168,10 @@ export function watchAgentLifecycle(storage: Storage): void {
     };
 
     const updateAgent = original('updateAgent');
-    if (updateAgent) target.updateAgent = async (gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> => {
+    if (updateAgent) target.updateAgent = async (gaii: string, updates: Partial<AgentRecord>, onlyIf?: { publicKey: string }): Promise<AgentRecord | null> => {
         const watched = 'defaultScopes' in updates || 'stoppedAt' in updates;
         const before = watched ? await readAgent(gaii) : null;
-        const after = await updateAgent(gaii, updates);
+        const after = await updateAgent(gaii, updates, onlyIf);
         if (before && after) emitDifference(before, after);
         return after;
     };

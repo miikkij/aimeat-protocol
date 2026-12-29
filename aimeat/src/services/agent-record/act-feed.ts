@@ -11,6 +11,7 @@
  * @structure AgentAct · recordAgentAct(deps, caller, act)
  * @usage await recordAgentAct({ storage, config }, caller, { act: 'task_paused', name: 'worker', what: task.title, subject: gaii });
  * @version-history
+ *   2026-12-29 — computer_removed (services/agents/remove-computer.ts).
  *   v1.0.0 — 2026-12-25 — Initial (security review, items E1.1 to E1.7).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,6 +37,8 @@ export type AgentActName =
   | 'purchase_limit_set' | 'purchase_limit_removed'
   | 'lia_owner_choice'
   | 'organism_joined'
+  // A computer that ran the person's agents: `what` is its name and the agents whose keys ended.
+  | 'computer_removed'
   // A post that waited on a connected account.
   | 'post_approved' | 'post_refused';
 

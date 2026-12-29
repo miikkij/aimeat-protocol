@@ -17,6 +17,7 @@
  *     the permissions its work may start with (security review, items E1.2 to E1.5).
  *   2026-12-24 -- manage-my-agents: what a service read of the owner's entries is in aimeat_home_feed
  *     (security review, item 49.5).
+ *   2026-12-29 -- manage-my-agents: aimeat_connector_remove when a computer was sold or lost.
  *   2026-12-22 -- node-operations: aimeat_admin_stats names the accounts over a quota (Jouni, 2026-12-22).
  *   2026-12-20 -- manage-my-agents: a connected crew runtime counts what a proposal's tools need (scope_check).
  *   2026-12-20 -- manage-my-agents: a computer for agents with a crew definition gets crewaimeat by
@@ -359,7 +360,10 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     hold (the answer's \`scope_check\` says what was added and left out). When they have more than one connector (a home computer and a server, say),
     \`aimeat_connector_list\` names the computers and says which are connected; pass the one they
     mean as \`connector\`, and say its name to them, never its id. \`aimeat_connector_rename\` gives
-    a computer the name they use for it. A proposed agent's crew definition runs only on a computer
+    a computer the name they use for it. When they say a computer was sold, lost or is no longer used,
+    \`aimeat_connector_remove\` ends the keys of the agents on it at once: tell them which computer and
+    which agents first, and wait for their yes; afterwards they choose a computer for each agent on
+    their Agents page. A proposed agent's crew definition runs only on a computer
     that runs crewaimeat: \`features\` naming \`crew_def\` on its \`aimeat_connector_list\` row, and
     \`crew_runtime.present\` on each agent of \`aimeat_agents_list\`. Order the agent to such a computer;
     on one that never said it runs crew definitions nothing would start it. Each computer's \`programs\` says which programs it may

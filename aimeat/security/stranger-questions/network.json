@@ -158,6 +158,7 @@
     "aimeat_connection_history": { "class": "own", "why": "What the caller's own accounts published. It names nothing but how many rows to read." },
     "aimeat_connection_start": { "class": "own", "why": "It starts a sign-in for the caller at a provider of a fixed list. It looks up nothing of another account." },
     "aimeat_connector_program_set": { "class": "own", "why": "findConnector looks for the computer among the caller's own, and the program among those that computer reports." },
+    "aimeat_connector_remove": { "class": "own", "why": "findConnector looks for the computer among the caller's own, and every other one answers as absent; the agents whose keys end are the caller's account's." },
     "aimeat_connector_rename": { "class": "own", "why": "findConnector looks for the computer among the caller's own, and every other one answers as absent." },
     "aimeat_file_store_remove": { "class": "own", "why": "The store is looked for by its name among the caller's own stores." },
     "aimeat_file_store_set": { "class": "own", "why": "It connects a store to the caller's own account, by a name the caller gives it." },

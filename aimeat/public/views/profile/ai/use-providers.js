@@ -13,6 +13,7 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.9.3 — 2026-12-29 — pv.power: whether a text call would run now, who pays, and which pocket of the node's key is empty.
  *   v1.9.2 — 2026-12-22 — A settingsUrl that names a provider of the node goes to the button that allows an
  *     agent's held key for it (security review portion 31).
  *   v1.9.1 — 2026-12-22 — A line or a settingsUrl that opens a provider also gives its control the focus: the
@@ -254,6 +255,7 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
   const [policy, setPolicy] = useState(null);
   const [classifier, setClassifier] = useState(null);
   const [caps, setCaps] = useState(null);
+  const [power, setPower] = useState(null);
   const [decideProviders, setDecideProviders] = useState([]);
   const [ccDraft, setCcDraft] = useState(null);
   const [error, setError] = useState(null);
@@ -280,6 +282,7 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
         if (!c || c.ok === false || !c.data) return;
         if (c.data.content_classifier) setClassifier(c.data.content_classifier);
         if (c.data.capabilities) setCaps(c.data.capabilities);
+        if (c.data.power) setPower(c.data.power);
       })
       .catch((e) => swallowed('ai: capabilities', e));
     // The decision providers name the classifier's choices; none listed (the decision model off, or
@@ -620,7 +623,7 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
   const testNow = (p, cap) => { reveal(); openAt(p, cap); scrollToTest(); test(p, false, cap).then(() => scrollToTest()); };
 
   return {
-    view, policy, classifier, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,
+    view, policy, classifier, power, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,
     routeDraft, rulesDraft, policyDraft, busy, msg, keyMsg, addMsg, routeMsg, policyMsg, off, failing,
     load, toggle, showKey, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, allowKey, removeKey,
     setModelDraft: (c, patch) => setModelDraft((d) => ({ ...d, [c]: { ...(d[c] || capDraftOf(null)), ...patch } })), saveCap, changedCaps, saveAllCaps, setTestCap, test, testNow, remove, find,

@@ -17,6 +17,7 @@
  *   const cut = await grantCutRefusal(storage, gaii, recordIssuedAt(iso));
  *   if (!cut.ok) return invalid_grant(cut.refusal);
  * @version-history
+ *   2026-12-29 — endSessionMintedAcrossCut, for the token routes of an agent.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26: authorization-code-outlives-agent-credential-cut,
  *     refresh-rotation-loses-grant-lineage).
  */
@@ -57,3 +58,19 @@ export async function cutHappenedSince(storage: Pick<Storage, 'getAgent' | 'getO
   const now = await grantCutRefusal(storage, gaii, null);
   return !now.ok || agentCutMark(now.agent) !== mark;
 }
+
+/**
+ * End the session `sessionId` just written for the agent when its credentials were cut since it was read
+ * as `mark`: the token was signed after the cut's stamp and its row written after the cut ended the rows
+ * present then. Answers whether the caller refuses the token.
+ */
+export async function endSessionMintedAcrossCut(
+  storage: Pick<Storage, 'getAgent' | 'getOwner' | 'revokeSession'>, gaii: string, mark: string, sessionId: string,
+): Promise<boolean> {
+  if (!await cutHappenedSince(storage, gaii, mark)) return false;
+  await storage.revokeSession(sessionId);
+  return true;
+}
+
+/** The refusal of a token whose agent's credentials ended while it was made. */
+export const CUT_WHILE_MINTED = 'The agent\'s credentials ended while this token was made. Sign the agent in again.';

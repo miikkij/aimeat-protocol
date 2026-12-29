@@ -10,6 +10,8 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-29 — A token made for an agent while its credentials were cut is ended and refused, and a renewal with
+ *     a token older than the cut makes none.
  *   2026-12-28 — DELETE /v1/auth/sessions also ends the permission of the person's home computers to act in
  *     the account (services/owner/own-computers.ts; Jouni, 2026-12-28).
  *   2026-12-26 — POST /v1/auth/token: with visibility.hide_unlisted_agents on, a wrong signature for an
@@ -148,6 +150,8 @@ import { randomBytes } from 'node:crypto';
 import { AuthTokenRequestSchema, validateBody } from '../models/schemas.js';
 import { requiredAgentRefusal } from '../services/operator-services-record/required.js';
 import { agentKeySignIn } from '../services/identity/key-sign-in.js';
+import { agentCutMark, endSessionMintedAcrossCut, CUT_WHILE_MINTED } from '../services/mcp/oauth-grant-cut.js';
+import { madeAfter, tokenIssuedAt } from '../auth/credential-age.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
 import { signOutProofOwner } from '../services/app/sign-out-proof.js';
@@ -359,6 +363,10 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
         issuedAt: now.toISOString(),
         expiresAt: expiresAt.toISOString(),
       });
+      if (await endSessionMintedAcrossCut(storage, gaii, agentCutMark(agent), sessionId)) {
+        res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', CUT_WHILE_MINTED));
+        return;
+      }
 
       // Update last seen
       await storage.updateAgent(gaii, { lastSeen: new Date().toISOString() });
@@ -502,12 +510,19 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
     // Set for an ecosystem app: when its owner approved it, when that approval stops renewing it, and
     // the lifetime of the token minted now, which never outlives the approval.
     let ecoChain: { authTime: number; chainEndsAt: number; ttlSeconds: number } | null = null;
+    // For an agent: its record as this renewal read it, to see a cut that ran before the new session was written.
+    let agentMark: string | null = null;
     const isAgentSession = req.auth!.roles.includes('agent') && parseGAII(req.auth!.sub) !== null;
 
     if (isAgentSession) {
       const agent = await storage.getAgent(req.auth!.sub);
       if (!agent) {
         res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'Agent no longer active'));
+        return;
+      }
+      // A cut that ran after the sign-in check and before the read above: the token is older than it.
+      if (madeAfter(agent.credentialsValidAfter, tokenIssuedAt(req.auth!))) {
+        res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', CUT_WHILE_MINTED));
         return;
       }
       // SECURITY: an agent session stays exactly ['agent'] across refresh — the
@@ -518,6 +533,7 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       freshRoles = ['agent'];
       // The record as it is, as at the token above: a mint adds nothing (services/agent/place-agent-scopes.ts).
       freshScopes = agent.defaultScopes ?? [];
+      agentMark = agentCutMark(agent);
     } else if (req.auth!.roles.includes('ecosystem')) {
       // The same rule as the agent branch, for the principal class it forgot. `else` handed the
       // OWNER's roles to anything that was not an agent, and an ecosystem app is not an agent: one
@@ -594,6 +610,10 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
       issuedAt: refreshNow.toISOString(),
       expiresAt: refreshExpiresAt.toISOString(),
     });
+    if (agentMark !== null && await endSessionMintedAcrossCut(storage, req.auth!.sub, agentMark, refreshSessionId)) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', CUT_WHILE_MINTED));
+      return;
+    }
 
     res.json(success(config.nodeId, {
       token,

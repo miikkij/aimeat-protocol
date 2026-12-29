@@ -128,7 +128,7 @@ each capability it answers \`on\`, the \`model\` and \`provider\` a call would u
 | NO_PROVIDER_SUPPORTS | The owner adds a provider of a type in \`providersThatCan\`. |
 | NO_KEY | The owner sets the key on the AI models page. Never ask for a key in chat. |
 | POLICY_EMPTY | Propose a policy change with aimeat_ai_policy_set; the owner confirms. |
-| BUDGET_EXHAUSTED | The owner raises the daily budget, or it resets at midnight UTC. |
+| BUDGET_EXHAUSTED | Say what \`fix\` says. It is the owner's own daily budget (they raise it, or it resets at midnight UTC) or the money the node's key gives them. On a refused call \`details.spent\` names which: with \`allowance-spent\` nothing comes back by itself, with \`month-spent\` it is full again on \`details.fullAgain\`, so do not try the call again before that. Give the owner \`details.choices\`. |
 | RETIRED_MODEL | Find another with aimeat_ai_models and propose it. |
 | UNTESTED | The owner's rules use only tested providers. Offer to test it; with their yes, aimeat_ai_provider_test { provider: testProvider.id, capability }. Or give them \`settingsUrl\`, where Test now is one press. |
 | APP_NOT_ALLOWED | The owner keeps a list of the apps that may use their AI. Read it with aimeat_operator_ai_config and, with their yes, propose app_allowlist with the app added; or the owner adds it on the AI models page. |
@@ -142,7 +142,8 @@ working" or "how much AI do I have left", answer from it in their words:
 - \`main.connected\`: their own AI is connected (an agent, or the node's chat with a model that runs).
   The pill's light is green. It means connected and allowed, not that a client is open right now.
 - \`power.state\`: \`ok\` (the bolt is yellow: there is AI power), \`over\` (red: today's budget or the
-  node's allowance is spent; \`fix\` says what to do), \`none\` (grey: no key and nothing the node
+  node's allowance is spent; \`fix\` says what to do; \`ok\` with \`power.spent\` means the money is used
+  up and a free model answers meanwhile), \`none\` (grey: no key and nothing the node
   offers). \`remainingUsd\` and \`limitUsd\` are in US dollars; \`payer\` says whose money it is.
 - \`needs\` (an app that declares AI roles): one entry per capability the app uses, \`on\` or off with
   the place to fix it. An app's pill shows these beside the bolt.

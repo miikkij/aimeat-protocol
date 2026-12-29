@@ -10,6 +10,7 @@
  *   hiddenFailureSteps(storage, reader, ownerGhii, run) · saysOnlyTheLabel(failure)
  * @usage const run = servedRun(stored, opts.asOwner); return withheldFor(storage, reader, ownerGhii, [run]);
  * @version-history
+ *   2026-12-29 — A workspace run is served without the times a member's computer went away and came back.
  *   v1.1.0 — 2026-12-23 — The label's pass also covers a fan-out step's items, the variables a child run got from a
  *     list, and a failure message of a step that read or wrote a hidden record (security review portion 39,
  *     coherence C4).
@@ -35,8 +36,25 @@ import { OBSERVED_FIELDS } from './run-holds.js';
  * tools that serve only a run's status), which is not a door and withholds nothing.
  */
 export function servedRun(stored: WorkflowRun, asOwner?: boolean): WorkflowRun {
-  const run = shownRun(stored);
+  const run = withoutComputerTimes(shownRun(stored));
   return asOwner === false ? withoutObservedValues(run) : run;
+}
+
+/**
+ * A workspace workflow's run without the times its members' computers went away and came back: everybody who
+ * reads the workspace reads the run, and the times say when one of them had the computer on. That a step
+ * waits stays. The run of a person's own workflow keeps them.
+ */
+function withoutComputerTimes(run: WorkflowRun): WorkflowRun {
+  if (!run?.defSnapshot?.scope || !run.steps) return run;
+  const steps = Object.fromEntries(Object.entries(run.steps).map(([id, rs]) => {
+    if (!rs || (!rs.waitingComputer && !rs.computerBackAt && !rs.computerWaitFrom)) return [id, rs];
+    const served = { ...rs, ...(rs.waitingComputer ? { waitingComputer: {} } : {}) };
+    delete served.computerBackAt;
+    delete served.computerWaitFrom;
+    return [id, served];
+  }));
+  return { ...run, steps };
 }
 
 /** What an observed value reads as when the record it was copied from is hidden from the caller. */

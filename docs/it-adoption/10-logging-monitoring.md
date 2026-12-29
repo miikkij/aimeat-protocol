@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 5.0.0 (commit bff097e3c) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit dc5f76a11) on 2026-12-29. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -149,6 +149,7 @@ The node tells the people who run it when something needs them. An operator choo
 | `hook_action_missing` | a blocking hook's action is missing: once per hook and action a day | bell |
 | `job_failed` | a scheduled job of the node fails. The node already writes its operators a message about it, so the alert is off by default | off |
 | `content_reported` | somebody reported content, on a node that takes reports without an account (`moderation.public_reports`). At most one an hour for the whole node: it says that reports wait. An account with the moderator role gets the same notification | bell |
+| `ai_key_spent` | the node's own OpenRouter key has no money left (`aimeat/src/services/ai/node-key-balance.ts`): once in each process, and again only after the key had money in between | bell |
 
 The email goes to every operator account with a verified address, in that operator's language, and to up to 5 further addresses the operators name (a SOC mailbox). It contains the alert's title, one sentence and a link to the admin Security page; an incident's detail stays on that page. `POST /v1/admin/operator-alerts/test` sends one test alert. A change to the alerts is an operator act in the operator's log and an `operator` SIEM event.
 

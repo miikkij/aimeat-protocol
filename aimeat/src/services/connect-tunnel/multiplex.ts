@@ -34,10 +34,19 @@
  *   const socketId = index.open(ws, primaryPrincipal);
  *   index.attach(socketId, principal); index.holds(socketId, principal);
  * @version-history
+ *   2026-12-29 — The record holds what the computer said at the upgrade (SocketMachine).
  *   v1.0.0 — 2026-09-03 — Initial (wish-tunnel-one-socket-many-agents).
  */
 import type { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
+
+/** What a connector presents once, at the WebSocket upgrade. */
+export interface SocketMachine {
+  installId: string | null;
+  runModes: string[] | null;
+  installName: string | null;
+  features: string[] | null;
+}
 
 /** One physical socket, and every identity that has proved itself on it. */
 export interface SocketRecord {
@@ -52,6 +61,8 @@ export interface SocketRecord {
    */
   primary: string;
   principals: Set<string>;
+  /** What the computer said of itself at the upgrade. It holds for every identity on the socket, also after the first one left. */
+  machine: SocketMachine;
 }
 
 /**
@@ -66,9 +77,9 @@ export class SocketIndex {
   private bySocket = new Map<string, SocketRecord>();
 
   /** Register a newly upgraded socket and the identity that authenticated it. */
-  open(ws: WebSocket, primary: string): string {
+  open(ws: WebSocket, primary: string, machine: SocketMachine): string {
     const id = randomUUID();
-    this.bySocket.set(id, { id, ws, primary, principals: new Set([primary]) });
+    this.bySocket.set(id, { id, ws, primary, principals: new Set([primary]), machine });
     return id;
   }
 

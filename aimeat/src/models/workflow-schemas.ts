@@ -16,6 +16,7 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-29 -- WorkflowRunStep.waitingComputer and computerBackAt (a step that waits for its agent's computer).
  *   2026-12-25 — The costCapMorsels comments say what a save does now: it refuses the field.
  *   2026-12-24 -- WorkflowRunStep.heldInputs: the inputs left out because they are held for their content risk marks.
  *   2026-12-23 -- WorkflowRunStep.waitingDoer takes the reasons not-reader and holder-left, and human.notAsked names the
@@ -641,6 +642,12 @@ export interface WorkflowRunStep {
   doer?: { owner: string; agent?: string };
   /** Why the step waits for a doer, since when, and which member's answer it waits for. */
   waitingDoer?: { reason: 'not-allowed' | 'declined' | 'withdrawn' | 'expired' | 'changed' | 'not-member' | 'not-reader' | 'nobody' | 'group-empty' | 'holder-left' | 'daily-limit'; owner?: string; group?: string; since: string };
+  /** A dispatched agent step whose agent's computer is away: since when it waits (computer-wait.ts). A workspace workflow's run is served without the time. */
+  waitingComputer?: { since?: string };
+  /** When the agent was reachable again after such a wait: the step's time limit counts from here. */
+  computerBackAt?: string;
+  /** From when the hours of the wait count: the start of the attempt that first waited, kept across retries until the agent is reachable. */
+  computerWaitFrom?: string;
   /** The step's starts are counted on its member's daily limit and it is not dispatched yet (team-daily-limit.ts). */
   startCounted?: boolean;
   /**

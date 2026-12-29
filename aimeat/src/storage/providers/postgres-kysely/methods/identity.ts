@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-29 — updateAgent takes `onlyIf.publicKey`.
  *   2026-12-27 — Owner readOnlyAt, readOnlyBy and readOnlyReason (migration 0210) (consumer accounts phase 7).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-27 — countAgents counts no agent of a closed account and none decided against (consumer accounts phase 5).
@@ -336,7 +337,7 @@ export const identityMethods = {
     ]).where(sql<boolean>`"owner" <> ALL(${accounts}::text[]) AND "gaii" <> ALL(${ids}::text[])`).executeTakeFirst();
     return { total: Number(r?.total ?? 0), seen: Number(r?.seen ?? 0) };
   },
-  async updateAgent(this: PostgresKyselyStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {
+  async updateAgent(this: PostgresKyselyStorage, gaii: string, updates: Partial<AgentRecord>, onlyIf?: { publicKey: string }): Promise<AgentRecord | null> {
     // Json columns must be wrapped with jsonb(); Date columns need Date coercion. Everything else passes
     // through. Build the SET map from only the keys present so a partial update touches nothing extra.
     const jsonCols = new Set(['technicalCapabilities', 'domainCapabilities', 'activityStats', 'modulesLoaded', 'agentLimitations', 'languages', 'scheduleConstraintDefaults', 'runtimeSource', 'identities', 'helloFacts', 'capabilityMap']);
@@ -355,7 +356,9 @@ export const identityMethods = {
     }
     if (Object.keys(data).length === 0) return this.getAgent(gaii);
     try {
-      const rows = await this.db.updateTable('Agent').set(data as never).where('gaii', '=', gaii).returningAll().execute();
+      let q = this.db.updateTable('Agent').set(data as never).where('gaii', '=', gaii);
+      if (onlyIf) q = q.where('publicKey', '=', onlyIf.publicKey);
+      const rows = await q.returningAll().execute();
       return rows[0] ? toAgentRecord(rows[0]) : null;
     } catch (err) { throw dbError('updateAgent', err); }
   },

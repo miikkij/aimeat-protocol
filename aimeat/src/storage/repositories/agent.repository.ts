@@ -11,6 +11,7 @@
  *   - balance ops: debitBalance, creditBalance, creditBalanceCapped (atomic)
  *
  * @version-history
+ *   2026-12-29 — updateAgent takes `onlyIf.publicKey`: a removed computer's cut never replaces a newer key.
  *   2026-12-23 — startAgentStoppedBy: clears a stop only while the record names its stopper (security review
  *     portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt`: a removal deletes only the agent it read, never a new one of
@@ -51,7 +52,11 @@ export interface AgentRepository {
   /** Agents for MANY owners in ONE `owner IN (…)` query, grouped by owner name (every requested owner is
    *  a key, empty array if none). Batches the members-roster fan-out (getAgentsByOwner per member). */
   getAgentsByOwners(owners: string[]): Promise<Record<string, AgentRecord[]>>;
-  updateAgent(gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null>;
+  /**
+   * Write the named fields. With `onlyIf`, only while the agent still has that public key, in one
+   * statement: null when it has another one, so a caller that ends a key never replaces a newer one.
+   */
+  updateAgent(gaii: string, updates: Partial<AgentRecord>, onlyIf?: { publicKey: string }): Promise<AgentRecord | null>;
   /**
    * Write `next` as the agent's scope list only if the stored list still equals `expected`, the list
    * the caller read (an empty `expected` also matches no list). False when another writer changed it

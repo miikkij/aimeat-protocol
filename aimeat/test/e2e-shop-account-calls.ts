@@ -14,6 +14,7 @@
  *   It starts its own node in this process (28755).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-shop-account-calls
  * @version-history
+ *   v1.2.0 — 2026-12-29 — A read-only account removes a computer, which ends the keys on it.
  *   v1.1.0 — 2026-12-29 — What a read-only account ends and takes away, an upload address made before it, a new
  *     agent's approval, and the refusal an app reads (security reading of the read-only account).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 7).
@@ -209,6 +210,12 @@ async function main() {
         assert(/only delete agents you registered/.test(stop.text), `the tool itself answers: ${stop.text.slice(0, 300)}`);
         ok(await send('DELETE', '/v1/agents/spare', alice.token), 'an agent removed');
         assert(!await node.storage.getAgent(`spare#${alice.ghii}`), 'and it is gone');
+        // Removing a computer ends the keys on it, so it stays open too: the route and the tool answer themselves.
+        const absent = await send('DELETE', '/v1/agents/v2/connectors/none-such', alice.token);
+        refused(absent, 404, 'NOT_FOUND', 'a computer she does not have');
+        assert(/no such connector/.test(JSON.stringify(absent.body)), `the route's own answer: ${JSON.stringify(absent.body).slice(0, 300)}`);
+        const computer = await callTool(helperMcp, 'aimeat_connector_remove', { connector: 'none-such' });
+        assert(!/ACCOUNT_READ_ONLY/.test(computer.text), `the tool answers itself: ${computer.text.slice(0, 300)}`);
         const grant = (await node.storage.listAppGrantsByOwner(alice.name)).find(g => g.app.endsWith('probe.html'))!;
         ok(await send('DELETE', `/v1/app-grants/${grant.grantId}`, alice.token), 'an app\'s permission taken away');
         assert((await send('GET', '/v1/memory?limit=1', appToken)).status === 401, 'and the app is out');

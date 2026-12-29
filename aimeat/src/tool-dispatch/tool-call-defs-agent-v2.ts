@@ -14,6 +14,7 @@
  * @structure agentV2CliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentV2CliTools } from './tool-call-defs-agent-v2.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-29 -- aimeat_connector_remove, over DELETE /v1/agents/v2/connectors/:id.
  *   v1.2.0 -- 2026-10-31 -- aimeat_connector_program_set, over PUT /v1/agents/v2/connectors/:id/programs/:hash:
  *     allow or stop a program a computer may start for an agent.
  *   v1.1.0 -- 2026-10-10 -- aimeat_connector_list and aimeat_connector_rename, over
@@ -21,7 +22,7 @@
  *   v1.0.0 -- 2026-09-08 -- Extracted from tool-call-defs-agent.ts (max-file-lines).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalString, requiredString, optionalArray, optionalRecord, optionalNumber } from './tool-call-helpers.js';
+import { optionalString, requiredString, optionalArray, optionalBoolean, optionalRecord, optionalNumber } from './tool-call-helpers.js';
 
 export const agentV2CliTools: ConnectCliToolDefinition[] = [
     {
@@ -220,6 +221,18 @@ export const agentV2CliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => client.patch(
             `/v1/agents/v2/connectors/${encodeURIComponent(requiredString(input, 'connector'))}`,
             { name: requiredString(input, 'name') },
+        ),
+    },
+    {
+        // → DELETE /v1/agents/v2/connectors/:id (the route takes the id or the present name)
+        name: 'aimeat_connector_remove',
+        description: "Remove one of the account's computers and end the keys of the agents on it. The agents and their data stay. connected=true removes a computer that is connected right now.",
+        input: {
+            connector: { type: 'string', required: true, description: 'The computer: its id or its present name.' },
+            connected: { type: 'boolean', description: 'true to remove a computer that is connected right now.' },
+        },
+        handler: ({ client }, input) => client.delete(
+            `/v1/agents/v2/connectors/${encodeURIComponent(requiredString(input, 'connector'))}${optionalBoolean(input, 'connected') ? '?connected=true' : ''}`,
         ),
     },
     {

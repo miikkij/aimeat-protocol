@@ -26,7 +26,7 @@ import { loadCatalog } from '../../src/services/ai-catalog/store.js';
 import { prepareAiCall } from '../../src/services/ai/completion.js';
 import { providerStatusError, isNoCreditFailure } from '../../src/services/ai-record/errors.js';
 import { classifyFailure } from '../../src/services/ai/internal/route-run.js';
-import { allowanceShown, markNodeKeySpent, nodeKeySpent, readNodeKeyBalance, resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
+import { allowanceShown, markNodeKeySpent, markNodeKeyUsed, nodeKeySpent, onNodeKeySpent, readNodeKeyBalance, resetNodeKeyBalanceForTests } from '../../src/services/ai/node-key-balance.js';
 import { setRouting } from '../../src/services/ai/routing.js';
 import { debitAllowance } from '../../src/services/ai/allowance.js';
 
@@ -74,6 +74,28 @@ async function owner(): Promise<{ storage: Storage; gaii: string }> {
   await loadCatalog(storage, base);
   return { storage, gaii };
 }
+
+describe('the operators are told once that the key ran out', () => {
+  it('a key with no limit of its own is not reported again at each refusal, and is after a paid call answered', async () => {
+    let told = 0;
+    const stop = onNodeKeySpent(() => { told++; });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      markNodeKeySpent();
+      expect(told).toBe(1);
+      // A minute later the key answers that it has no limit: it is tried again, and refused again.
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await nodeKeySpent(base)).toBe(false);
+      markNodeKeySpent();
+      expect(told).toBe(1);
+      markNodeKeyUsed();
+      vi.setSystemTime(Date.now() + 61_000);
+      expect(await nodeKeySpent(base)).toBe(false);
+      markNodeKeySpent();
+      expect(told).toBe(2);
+    } finally { stop(); }
+  });
+});
 
 describe('OpenRouter\'s answer for a key at its limit', () => {
   it('is a spent key (PROVIDER_NO_CREDIT), not a refused one, and its message leaves out the management address', () => {

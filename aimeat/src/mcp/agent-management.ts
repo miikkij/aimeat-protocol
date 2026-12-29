@@ -17,6 +17,7 @@
  *   import { registerAgentManagementTools } from './agent-management.js';
  *   registerAgentManagementTools(mcp, storage, config, getAgentGaii, emitU, emitL, scopes, caller);
  * @version-history
+ *   2026-12-29 — aimeat_connector_remove: remove a computer and end the keys of the agents on it.
  *   2026-12-25 — aimeat_agent_description_set writes and resets another agent's directives, through
  *     services/agent/directives-write.ts (security review, item E1.2).
  *   2026-11-26 — aimeat_agent_runtime_report passes the calling agent too (the fence of S10); the mode and
@@ -85,6 +86,7 @@ import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../s
 import { describeBasicAgents, requestBasicAgents } from '../services/agent/basic-agents.js';
 import { proposeAgent, proposalApprovalUrl, proposalNextStep } from '../services/agent/proposals.js';
 import { connectorListAnswer, renameConnector } from '../services/connector/registry.js';
+import { removeComputer } from '../services/agents/remove-computer.js';
 import { setProgramDecision } from '../services/connector-programs/programs.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -382,6 +384,30 @@ export function registerAgentManagementTools(
             const out = await renameConnector({ config, storage }, who.owner, String(connector ?? ''), name);
             if (!out.ok) return refused(out.code, out.message);
             return { content: [{ type: 'text' as const, text: JSON.stringify({ connector: out.connector }) }] };
+        },
+    );
+
+    // ── Tool: aimeat_connector_remove ──
+    // Remove a computer and end the credentials of the agents on it: the service function
+    // DELETE /v1/agents/v2/connectors/:id calls, with the scope that route asks.
+    mcp.registerTool(
+        'aimeat_connector_remove',
+        {
+            description: descriptionFor('aimeat_connector_remove'),
+            inputSchema: zodShapeFor('aimeat_connector_remove'),
+            annotations: annotationsFor('aimeat_connector_remove'),
+        },
+        async ({ connector, connected }) => {
+            const who = caller();
+            // The failure in the result shape the success uses, code first as toolError writes it,
+            // so the handler has one return type (as aimeat_connector_rename).
+            const refused = (code: string, message: string) => ({ content: [{ type: 'text' as const, text: `${code}: ${message}` }], isError: true });
+            if (!who.has('agent:write')) return refused('SCOPE_DENIED', 'Scope "agent:write" is required to remove a connector.');
+            // An AI calls this tool, also in a session on the person's own access token, so the person
+            // decides where the agents go (services/agents/remove-computer.ts).
+            const out = await removeComputer({ config, storage }, who, String(connector ?? ''), { connected: connected === true, inPerson: false });
+            if (!out.ok) return refused(out.code, out.message);
+            return { content: [{ type: 'text' as const, text: JSON.stringify(out.data) }] };
         },
     );
 

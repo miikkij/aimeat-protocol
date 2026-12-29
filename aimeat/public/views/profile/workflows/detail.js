@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   2026-12-29 -- A step whose agent's computer is away reads "Waiting for your computer"; the head's mark of a run that goes on says when it started.
  *   v1.24.0 -- 2026-12-09 -- Sections "Structure" (the integrity check's graph, findings and sub-workflows), "Health" (per step and doer) and "Cost" (the price of a paid loop or fan-out and what a run does at its limit) show when their reads answered (structure.js); each step lists what the check found about it; the title's question mark explains a workflow.
  *   v1.23.0 -- 2026-12-05 -- A workspace workflow's page shows its flow as a lane diagram (who does what, in which order), its rail leads to the workspace and to the rows of its runs in place of a list of keys, and the doers section has "Change the doers".
  *   v1.22.0 -- 2026-12-05 -- The run confirmation has a field for each of the workflow's own variables, filled with its default, and the run starts with what the person wrote. A workspace workflow's confirmation offers no test run and says who pays.
@@ -66,7 +67,7 @@ import { Tab } from '/components/Tabs.js';
 import { Note } from '/components/Note.js';
 import { Split } from '/components/Layout.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
-import { c, loc, rel, day, durationWords, minutesWords, triggerWords, kindWords, signalWords, stepWord, stepTone, runWord, runTone, toneStatus, runTint, verdictOf, stepTitle, stepAgents, renderPage } from './frame.js';
+import { c, loc, rel, day, durationWords, minutesWords, triggerWords, kindWords, signalWords, stepWord, stepTone, shownState, runWord, runTone, inFlight, toneStatus, runTint, verdictOf, stepTitle, stepAgents, renderPage } from './frame.js';
 import { Hint } from '/components/Hint.js';
 import { TextField } from '/components/TextField.js';
 import { money } from '/js/format.js';
@@ -102,7 +103,7 @@ export function renderDetail(ctx, item) {
     { label: c('stepsN', { n: def.steps.length }) },
     agents.size ? { label: c('agentsN', { n: agents.size }) } : null,
     gates.length ? { label: item.team ? T('gatesN', { n: gates.length }) : c('gatesN', { n: gates.length }) } : null,
-    last ? { kind: 'status', tone: toneStatus(runTone(last.status)), label: c('lastRunChip', { word: runWord(last.status, last).toLowerCase(), when: rel(last.startedAt) }) } : null,
+    last ? { kind: 'status', tone: toneStatus(runTone(last.status)), label: c(inFlight(last) ? 'liveRunChip' : 'lastRunChip', { word: runWord(last.status, last).toLowerCase(), when: rel(last.startedAt) }) } : null,
     def.notify_on_finish ? { label: c('chipNotify'), tone: 'dim' } : null,
     def.skip_done ? { label: c('chipSkipDone'), tone: 'dim' } : null,
     def.parallel ? { label: c('chipParallel'), tone: 'dim' } : null,
@@ -237,7 +238,7 @@ export function stepItem(ctx, step, i, resolved, runStep) {
   // A step with a condition runs only when it holds; said first, because it decides whether the rest applies.
   const when = step.when || resolved?.when;
   const whenWords = when ? `${c('onlyWhen', { what: signalWords(when) })} ` : '';
-  const state = runStep?.state;
+  const state = shownState(runStep);
   const observed = runStep?.outputObserved || runStep?.inputObserved;
   const obs = observed ? ctx.observedWords(observed) : '';
   return {

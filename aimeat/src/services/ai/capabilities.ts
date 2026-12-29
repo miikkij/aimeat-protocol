@@ -21,6 +21,7 @@
  *   the routing tries it (route-plan.ts), so the capability is on and a call finds out.
  * @structure CAPABILITY_ORDER · CapabilityState · aiCapabilitiesView()
  * @version-history
+ *   2026-12-29 — The words of a spent allowance follow the empty pocket, as in the refusal (spentOf).
  *   2026-12-22 — The reason KEY_HELD (security review portion 31, F-e3659c17ab).
  *   2026-12-22 — The roles of an app named in `app_id` are read through the app read gate; the calling
  *     app's own are its own (security review portion 31, F-92d99a101c).
@@ -57,7 +58,7 @@ import { classifierState } from '../classification/classifier-state.js';
 import { ownKeyCoverage } from './own-key-coverage.js';
 import type { Locale } from '../../i18n.js';
 import {
-  reasonOf, agentFixFor, personFixFor, personLocale, aiSettingsUrl, type CapabilityReason, type RequestLanguage,
+  reasonOf, agentFixFor, personFixFor, personLocale, aiSettingsUrl, spentOf, type Spent, type SpentPocket, type CapabilityReason, type RequestLanguage,
 } from './ai-fix-words.js';
 import { mainAiOf, powerOf, appNeedsOf } from './internal/ai-status.js';
 
@@ -97,6 +98,8 @@ export interface CapabilityState {
   /** Image only: the longest prompt, in characters, the model takes (catalog/image-prompt-limits.ts). */
   promptChars?: number;
   reason?: CapabilityReason;
+  /** With BUDGET_EXHAUSTED: the pocket of the node's key that is empty; absent for the person's own daily budget. */
+  spent?: SpentPocket;
   code?: string;
   message?: string;
   /** The sentence the person reads, in their language, with no tool or field names. */
@@ -113,8 +116,8 @@ export interface CapabilityState {
 }
 
 /** The three fix fields of a capability that is off, for a reason found here rather than in a refusal. */
-function offWords(config: AimeatConfig, locale: Locale, reason: CapabilityReason, cap: AiCapability, providersThatCan: string[]) {
-  return { fix: personFixFor(locale, reason, cap), agentFix: agentFixFor(reason, cap, providersThatCan), settingsUrl: aiSettingsUrl(config) };
+function offWords(config: AimeatConfig, locale: Locale, reason: CapabilityReason, cap: AiCapability, providersThatCan: string[], spent?: Spent) {
+  return { fix: personFixFor(locale, reason, cap, undefined, spent), agentFix: agentFixFor(reason, cap, providersThatCan, spent), settingsUrl: aiSettingsUrl(config), ...(spent ? { spent: spent.pocket } : {}) };
 }
 
 /** The provider types that serve a capability on this node, for NO_PROVIDER_SUPPORTS. */
@@ -152,9 +155,9 @@ async function stateOf(
     const providersThatCan = reason === 'NO_PROVIDER_SUPPORTS' ? typesThatCan(config, cap) : [];
     // prepareAiCall put the person's sentence and the link on the refusal (ai-fix-words.ts).
     const d = (e.details ?? {}) as Partial<Pick<CapabilityState, 'fix' | 'settingsUrl' | 'testProvider'>>;
-    const words = offWords(config, locale, reason, cap, providersThatCan);
+    const words = offWords(config, locale, reason, cap, providersThatCan, spentOf(e));
     return {
-      on: false, reason, code: e.code, message: e.message,
+      on: false, reason, ...(words.spent ? { spent: words.spent } : {}), code: e.code, message: e.message,
       fix: d.fix ?? words.fix, agentFix: words.agentFix, settingsUrl: d.settingsUrl ?? words.settingsUrl,
       ...(d.testProvider ? { testProvider: d.testProvider } : {}),
       ...(providersThatCan.length ? { providersThatCan } : {}), howTo,
@@ -245,7 +248,7 @@ export async function aiCapabilitiesView(
   const [contentClassifier, main, power] = await Promise.all([
     classifierState(storage, config, gaii, textState),
     mainAiOf(storage, gaii, textState.on, forApp),
-    powerOf(storage, config, gaii, textState, { dailyBudgetUsd, spentTodayUsd: usage.total_cost_usd }),
+    powerOf(storage, config, gaii, textState, { dailyBudgetUsd, spentTodayUsd: usage.total_cost_usd }, locale),
   ]);
   // rolesOf answers an app's declared roles (each with `bound`) or the owner's roles (without it).
   const declared = roles as Array<{ capabilities?: unknown; bound?: unknown }> | undefined;

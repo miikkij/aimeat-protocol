@@ -9,6 +9,7 @@
  * @structure sweepSteps · sweepWhatGoesOn
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   2026-12-29 — A step waits for its agent's computer when agents.wait_for_computer_hours says so (computer-wait.ts).
  *   v1.5.0 -- 2026-12-25 -- A branch that goes on after its step is green has its time limit too, in a live run and in
  *     one that has ended (sweepWhatGoesOn).
  *   v1.4.0 -- 2026-12-23 -- Security review portion 39: a check key that cannot be built ends the step with its reason
@@ -32,10 +33,11 @@ import { sweepHumanStep } from '../engine-human.js';
 import { currentCallOpen } from '../run-cost.js';
 import { template } from '../../workflow-authority/engine-util.js';
 import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
+import { computerWaitOver, trackComputerWait } from './computer-wait.js';
 import { doerOwnerOf } from './team-doer.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure } from './step-outcome.js';
-import { onStepFail, type StepDeps } from './engine-steps.js';
+import { maybeAlertAgentOffline, onStepFail, type StepDeps } from './engine-steps.js';
 import { sweepBranches, waitsForTasks, type FanDeps } from './engine-fanout.js';
 import { judgeHeld } from './cost-guards.js';
 import { settleChildren } from './engine-child.js';
@@ -80,7 +82,16 @@ export async function sweepSteps(
 
     if (!waitsForTasks(rs) || !rs.startedAt) continue;
     // A fan-out step: each branch's late output and the timeout of the branches still open (engine-fanout.ts).
-    if (rs.branches) { if (await sweepBranches({ ...deps, ownerGhii, run: r, resolved, ctx }, step, now)) changed = true; continue; }
+    if (rs.branches) {
+      // While the agent's computer is away no branch's time runs (sweepBranches reads the mark set here).
+      if (rs.state === 'dispatched') {
+        const away = await trackComputerWait(deps, r, ownerName, step, rs, now);
+        if (away.changed) changed = true;
+        if (away.starts) await maybeAlertAgentOffline(deps, ownerGhii, r, step);
+      }
+      if (await sweepBranches({ ...deps, ownerGhii, run: r, resolved, ctx }, step, now)) changed = true;
+      continue;
+    }
 
     // Re-evaluate the success signal against CURRENT memory. The task-runner crew runs on its own
     // clock and does not abort when we stop waiting — a merely-slow step may have filled its
@@ -117,11 +128,18 @@ export async function sweepSteps(
       // Recovered: the deliverable is present. Green retroactively; tick un-blocks dependents so a
       // slow edition's downstream (features/editorial) runs instead of being skipped.
       rs.state = 'green'; rs.endedAt = nowIso; rs.outputObserved = output.observed;
+      computerWaitOver(rs, nowIso);
       if (rdef?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(rdef.deliverableKey, r.vars)])];
       changed = true;
       continue;
     }
     rs.outputObserved = output.observed;
+
+    // The agent's computer is away, and this node waits for it: neither the grace nor the time limit below runs.
+    const away = await trackComputerWait(deps, r, ownerName, step, rs, now);
+    if (away.changed) changed = true;
+    if (away.starts) await maybeAlertAgentOffline(deps, ownerGhii, r, step);
+    if (away.waiting) continue;
 
     // agent-offline fast-fail: an agent step that has produced NOTHING and whose agent is
     // unreachable won't complete — fail it at the offline grace (not the full timeout_min) with a
@@ -141,9 +159,10 @@ export async function sweepSteps(
 
     // Not satisfied yet — slow (still progressing) vs stuck (no new keys for timeout_min). The
     // no-progress deadline slides to lastProgressAt + timeout_min; a step that never progressed
-    // anchors at startedAt, so it times out exactly as before.
-    const anchorIso = rs.progress?.lastProgressAt ?? rs.startedAt;
-    const stallDeadline = new Date(anchorIso).getTime() + (step.timeout_min ?? 60) * 60_000;
+    // anchors at startedAt, so it times out exactly as before. A step that waited for its agent's computer
+    // counts from the moment the agent was back.
+    const anchorMs = Math.max(new Date(rs.progress?.lastProgressAt ?? rs.startedAt).getTime(), rs.computerBackAt ? new Date(rs.computerBackAt).getTime() : 0);
+    const stallDeadline = anchorMs + (step.timeout_min ?? 60) * 60_000;
     if (now < stallDeadline) continue; // still within the wait window — keep waiting.
 
     // Stalled past timeout_min with no new keys → the existing retry-or-timed-out policy.

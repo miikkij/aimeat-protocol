@@ -35,7 +35,7 @@ export interface WorkflowStepFailure {
  */
 export interface WorkflowRunLogMark {
   seq: number; hash: string; status: string; reruns: number;
-  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string; children?: string }>;
+  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; away?: string; branches?: string; children?: string }>;
   /** Each loop's round and status as the log last said them. */
   loops?: Record<string, { round: number; status: string }>;
   /** The cost guards as the log last said them: the 80 % notice given, and how many raises of the cap. */

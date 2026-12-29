@@ -9,7 +9,8 @@
  *                                          which are connected, what each holds and what waits for it
  *     PATCH  /v1/agents/v2/connectors/:id  the owner, or their agent with agent:write or account:security;
  *                                          the owner's name for one machine, by its id or present name
- *     DELETE /v1/agents/v2/connectors/:id  the same callers; forget a machine that is not connected
+ *     DELETE /v1/agents/v2/connectors/:id  the same callers; remove a machine and end the credentials of
+ *                                          the agents on it; ?connected=true for one that is connected
  *     PUT    /v1/agents/:name/programs     the agent itself; its connector reports the programs it may
  *                                          start for that agent, and reads the owner's decision back
  *     PUT    /v1/agents/v2/connectors/:id/programs/:hash
@@ -39,6 +40,8 @@
  * @structure registerConnectorRoutes(router, config, storage)
  * @usage registerConnectorRoutes(router, config, storage);
  * @version-history
+ *   2026-12-29 — DELETE ends the credentials of the agents on the computer, takes the id or the name, and
+ *     removes a connected computer with ?connected=true (services/agents/remove-computer.ts).
  *   v1.3.0 — 2026-11-05 — PATCH and DELETE /v1/agents/v2/connectors/:id admit the same callers: the
  *     account holder, or their agent holding agent:write or account:security, never an app or an
  *     ecosystem app (codebase analysis 2026-11-03, decision 13a of 2026-11-05). An agent with
@@ -57,7 +60,10 @@ import { requireOwnerPrincipalOrScope } from '../../auth/owner-principal-or-scop
 import type { CallerContext } from '../../services/caller-context.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
-import { connectorListAnswer, renameConnector, forgetConnector } from '../../services/connector/registry.js';
+import { connectorListAnswer, renameConnector } from '../../services/connector/registry.js';
+import { removeComputer } from '../../services/agents/remove-computer.js';
+import { approvingPat } from '../../services/owner/pat-approvals.js';
+import { PAT_GONE } from '../../services/credentials/pat-gone.js';
 import { reportAgentPrograms, setProgramDecision } from '../../services/connector-programs/programs.js';
 import { emitChange } from '../../services/event-bus.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
@@ -151,12 +157,19 @@ export function registerConnectorRoutes(router: Router, config: AimeatConfig, st
   router.delete('/v1/agents/v2/connectors/:id', requireAuth(), requireOwnerPrincipalOrScope('agent:write'), async (req, res) => {
     const caller = ownerOrOwnAgent(req, res);
     if (!caller) return;
-    const out = await forgetConnector(ctx, caller.owner, req.params.id as string);
+    // The agents this removal puts back to waiting get their next key on this session's approval, so it
+    // is recorded with the access token behind it, as a move records it.
+    const approvedByPat = await approvingPat(storage, req.auth);
+    if (approvedByPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
+    const out = await removeComputer(ctx, caller, req.params.id as string,
+      { connected: req.query.connected === 'true', inPerson: caller.inPerson, approvedByPat });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;
     }
-    res.json(success(config.nodeId, { forgotten: true }));
-    emitChange('agents');
+    res.json(success(config.nodeId, out.data));
   });
 }

@@ -19,6 +19,7 @@
  *   Security page (the live event `event-targets`) when a target starts to fail or takes events again.
  * @structure startOperatorAlertSources · stopOperatorAlertSources · alertOfIncident
  * @version-history
+ *   2026-12-29 — The node's AI key without money is an alert (ai_key_spent).
  *   2026-12-24 — The stop's alert says that whoever may stop the agents starts them again (security
  *     review, item 50.5c).
  *   v1.0.1 — 2026-12-19 — The live event `event-targets` on a target's failure and recovery. It was in
@@ -29,6 +30,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { onNodeKeySpent } from '../ai/node-key-balance.js';
 import { onTargetFailure, onTargetRecovered, QUEUE_MAX } from '../siem/sender.js';
 import { onSecurityIncidentRecorded, type IncidentOpened } from '../security-incident.js';
 import { claimedSweep } from '../process-lease.js';
@@ -74,6 +76,15 @@ export function startOperatorAlertSources(storage: Storage, config: AimeatConfig
                     i18n: { key: 'security_incident_opened', vars: { type: i.type, code: i.code } },
                 });
             }
+        }),
+        onNodeKeySpent(() => {
+            void raiseOperatorAlert(ctx, 'ai_key_spent', {
+                type: 'ai_key_spent',
+                title: 'This server\'s AI key has no money left',
+                body: 'Calls that use the server\'s OpenRouter key are refused until its limit is raised at OpenRouter. The server asks once a minute and goes on by itself.',
+                link: '/v1/profile?tab=ai',
+                i18n: { key: 'ai_key_spent' },
+            });
         }),
         // An open Security page reads the targets again when one takes events again.
         onTargetRecovered(() => emitChange('event-targets')),

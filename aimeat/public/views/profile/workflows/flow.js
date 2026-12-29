@@ -11,6 +11,7 @@
  * @structure flowOf(ctx, def, run) → { lanes, nodes, edges, legend } · secFlow(ctx, def, run, num)
  * @usage import { secFlow } from './flow.js';
  * @version-history
+ *   2026-12-29 -- A step whose agent's computer is away reads "Waiting for your computer".
  *   v1.1.0 -- 2026-12-09 -- A sub-workflow step stands in the workspace's lane and says the workflow it runs, not in a lane "no doer".
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -20,7 +21,7 @@ const html = htm.bind(h);
 import { PageSection } from '/components/PageSection.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { Hint } from '/components/Hint.js';
-import { loc, stepTitle, stepWord, stepTone, toneStatus } from './frame.js';
+import { loc, stepTitle, stepWord, stepTone, shownState, toneStatus } from './frame.js';
 import { T, waitingHumanWord, groupName, ownerOf } from './team.js';
 import { P } from './structure.js';
 
@@ -65,7 +66,7 @@ export function flowOf(ctx, def, run) {
     : trigger === 'event' ? { title: T('flowStartRows'), sub: T('flowStartRowsSub', { space: def.trigger?.match?.space || def.trigger?.space || '' }) }
       : { title: T('flowStartManual') };
   const stateOf = (s) => {
-    const st = run?.steps?.[s.id]?.state;
+    const st = shownState(run?.steps?.[s.id]);
     // A question says whom it waits for: "you" only when it is put to the person who looks.
     return st && st !== 'pending' ? { word: st === 'waiting-human' ? waitingHumanWord(ctx, run.steps[s.id]) : stepWord(st), tone: toneStatus(stepTone(st)) } : undefined;
   };

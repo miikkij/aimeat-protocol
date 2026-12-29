@@ -34,7 +34,7 @@
  *     and AIMEAT_PUBLIC_REPORTS (phase 5).
  *   2026-12-27 — Consumer: the limits of one account, AIMEAT_MESSAGES_NEW_PEOPLE_PER_DAY,
  *     AIMEAT_MESSAGES_NEW_ACCOUNT_PEOPLE_PER_DAY, AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED and
- *     AIMEAT_QUOTA_PER_ACCOUNT (phase 5), and AIMEAT_AGENTS_MAX_PER_ACCOUNT (phase 6). How long an account is new, 7 days, is the code's default.
+ *     AIMEAT_QUOTA_PER_ACCOUNT (phase 5), AIMEAT_AGENTS_MAX_PER_ACCOUNT (phase 6), and AIMEAT_AGENTS_WAIT_FOR_COMPUTER_HOURS (phase 8). How long an account is new, 7 days, is the code's default.
  *   v1.0.0 — 2026-12-26 — Initial: standard and consumer (consumer accounts phase 4; Jouni, 2026-12-25).
  */
 
@@ -89,6 +89,8 @@ const CONSUMER: readonly ModeDefault[] = [
   { variable: 'AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED', key: 'messagesOneUntilAccepted', value: true, lost: 'a stranger can send a person any number of messages before the person answers' },
   { variable: 'AIMEAT_QUOTA_PER_ACCOUNT', key: 'quotaPerAccount', value: true, lost: 'an account gets one more quota with every agent it adds' },
   { variable: 'AIMEAT_AGENTS_MAX_PER_ACCOUNT', key: 'agentsMaxPerAccount', value: 20 },
+  // A person's own computer is switched off at night, and their agent's work waits for it.
+  { variable: 'AIMEAT_AGENTS_WAIT_FOR_COMPUTER_HOURS', key: 'agentsWaitForComputerHours', value: 72 },
   // What the operator watches, and who reads the node's own figures.
   { variable: 'AIMEAT_CONTENT_RISK', key: 'contentRiskMode', value: 'on', lost: 'text that tries to steer a person\'s AI is not marked' },
   { variable: 'AIMEAT_USAGE_WATCH', key: 'usageWatchMode', value: 'shadow' },

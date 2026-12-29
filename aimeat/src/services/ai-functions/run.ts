@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-29 — A refusal about the payer's money says no amount to another caller.
  *   2026-12-28 — modelsOfFunctionRun: the models a run's prompt body may use, for a caller that reads a stored record
  *     as its input, and RunOptions.models, which holds the run to them (security review portion 89).
  *   2026-12-25 — In the owner's name a version also holds the words it kept at an update (ownerWordsNow, caller-words-keep.ts).
@@ -64,6 +65,7 @@ import type { CallerContext } from '../caller-context.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { completeForOwner } from '../ai/completion.js';
 import { modelsOfAiCall } from '../ai/call-models.js';
+import { isPayersMoneyCode } from '../ai/ai-fix-words.js';
 import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { AiCompletionError } from '../ai-record/errors.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
@@ -76,7 +78,7 @@ import { extensionBodyRunner } from './body-extension-hook.js';
 import { ownerRunsBody } from '../ai-functions-record/contract.js';
 import { inputFieldNames } from './log-input.js';
 import { versionForOutsider } from './internal/version-terms.js';
-import { closedError, FunctionRunError } from '../ai-functions-record/run-error.js';
+import { closedError, FunctionRunError, payersMoneyError } from '../ai-functions-record/run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './internal/pay.js';
 import { giveBackQuotaTurn, takeQuotaTurn } from './internal/quota.js';
@@ -671,6 +673,8 @@ export async function runAiFunction(
       logger.error('ai-function: the body of a closed function failed', { ref, error: String(err) });
       throw closedError(ref, { code: 'AI_FUNCTION_FAILED', status: 500 });
     }
+    // How much money the payer has, and when it is full again, is the payer's to know (run-error.ts).
+    if (!ownersSide && !callersOwnAi && err instanceof FunctionRunError && isPayersMoneyCode(err.code)) throw payersMoneyError(ref, { code: err.code, status: err.statusCode });
     if (err instanceof FunctionRunError) throw err;
     // Nothing was asked. The job service makes this run again when there is room, and "Run now" says why it
     // did not run: it uses no turn.
@@ -681,6 +685,7 @@ export async function runAiFunction(
       }
       throw err;
     }
+    if (!ownersSide && !callersOwnAi && err instanceof AiCompletionError && isPayersMoneyCode(err.code)) throw payersMoneyError(ref, err);
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;
   } finally {

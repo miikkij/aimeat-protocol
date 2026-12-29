@@ -50,6 +50,7 @@
  *   targetsTheCutEnds · endTargetsRegisteredBy · endEcosystemAppCredentials · endAgentCredentials
  * @usage await endAgentCredentials(storage, gaii, { key: newPublicKey, holderChanged: true, tunnel: 'moved' });
  * @version-history
+ *   2026-12-29 — onlyIfKey: the cut of a removed computer ends nothing of an agent that got another key since.
  *   2026-12-25 — The `app` agent's new key calls the cut too (security review, decisions of portions 53 and 54).
  *   2026-12-25 — endEcosystemAppCredentials: the same cut for an ecosystem app. A new key, a revoked
  *     access token and a removal each wrote their own, and two kept the app's push targets (security
@@ -85,6 +86,11 @@ export interface CredentialCut {
    * pinned. Left out, the key stays as it is (the operator's sweep, which removes the agent next).
    */
   key?: string;
+  /**
+   * End the credentials only while the agent still has this key, the one the caller decided on. With
+   * another key the agent has a new holder since, and nothing ends (`ended` false).
+   */
+  onlyIfKey?: string;
   /** More fields written in the same update as the key and the stamp (a card, an approval mark). */
   fields?: Partial<AgentRecord>;
   /**
@@ -112,6 +118,8 @@ export interface CredentialCut {
 }
 
 export interface CredentialCutResult {
+  /** False when the agent is not there, or has another key than `onlyIfKey`: nothing ended. */
+  ended: boolean;
   /** The MCP OAuth refresh tokens deleted. */
   refreshTokensEnded: number;
   /** The delivery targets deleted. */
@@ -197,14 +205,22 @@ function closeAfterCut(principal: string, cut: Pick<CredentialCut, 'closeConnect
  */
 export async function endAgentCredentials(storage: Storage, gaii: string, cut: CredentialCut): Promise<CredentialCutResult> {
   const agent = await storage.getAgent(gaii);
-  if (!agent) return { refreshTokensEnded: 0, pushTargetsEnded: 0 };
-  await storage.revokeSessionsByGaii(gaii);
+  const nothing: CredentialCutResult = { ended: false, refreshTokensEnded: 0, pushTargetsEnded: 0 };
+  if (!agent) return nothing;
+  const conditional = cut.onlyIfKey !== undefined;
+  if (!conditional) await storage.revokeSessionsByGaii(gaii);
   const stamp = new Date().toISOString();
-  await storage.updateAgent(gaii, {
+  const written = await storage.updateAgent(gaii, {
     ...(cut.key !== undefined ? newAgentKey(cut.key) : {}),
     ...cut.fields,
     credentialsValidAfter: stamp,
-  });
+  }, conditional ? { publicKey: cut.onlyIfKey! } : undefined);
+  // The stamp refuses every older credential from the write on, so its session rows can end after it. Only
+  // those from before it: a holder that came in the meantime keeps its own.
+  if (conditional) {
+    if (!written) return nothing;
+    await storage.revokeSessionsByGaii(gaii, stamp);
+  }
   const refreshTokensEnded = await storage.deleteOAuthRefreshTokensByGaii(gaii);
   let pushTargetsEnded = 0;
   // Read after the stamp is written, so a target the new holder registers, with a credential issued
@@ -215,6 +231,7 @@ export async function endAgentCredentials(storage: Storage, gaii: string, cut: C
   }
   // The push devices it registered for its owner, by the same rule: those of its old credentials.
   if (cut.holderChanged || cut.endTargetsItRegistered) await endDevicesRegisteredBy(storage, agent.owner, gaii, stamp);
-  closeAfterCut(gaii, cut);
-  return { refreshTokensEnded, pushTargetsEnded };
+  // A new holder's live connection is not this cut's to close.
+  if (!conditional || (await storage.getAgent(gaii))?.publicKey === (cut.key ?? cut.onlyIfKey)) closeAfterCut(gaii, cut);
+  return { ended: true, refreshTokensEnded, pushTargetsEnded };
 }

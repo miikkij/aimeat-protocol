@@ -135,6 +135,7 @@ import { dispatchAiStep } from './engine-ai-step.js';
 import { dispatchFunctionStep } from './engine-function-step.js';
 import { dispatchInspector } from './engine-inspector.js';
 import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
+import { waitHours } from './computer-wait.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../../models/workflow-schemas.js';
 import { runReader, hiddenStepInputError } from './run-reader.js';
 import { memoryTarget } from '../../classification/labels.js';
@@ -698,6 +699,17 @@ export async function maybeAlertAgentOffline(deps: StepDeps, ownerGhii: string, 
   if (await anyAgentReachable(deps.storage, deps.config, ownerName, step)) return;
   const agents = (Array.isArray(step.agent) ? step.agent : (step.agent ? [step.agent] : [])).join(', ');
   const name = loc(run.defSnapshot.title) || run.workflowId;
+  if (run.steps[step.id]?.waitingComputer) {
+    const hours = waitHours(deps.config);
+    try {
+      await notify(deps.storage, ownerGhii, {
+        type: 'workflow_agent_offline', title: `Workflow "${name}" waits for your computer`,
+        body: `Step "${step.id}" starts when the computer of ${agents} is connected. The run waits for ${hours} hours.`,
+        link: openItemLink('workflows', run.workflowId), i18n: { key: 'workflow_waits_for_computer', vars: { name, step: step.id, agents, hours } },
+      });
+    } catch (err) { logger.warn('agents: in-app notify best-effort', { error: String(err) }); }
+    return;
+  }
   const graceMin = Math.round(AGENT_OFFLINE_GRACE_MS / 60_000);
   const title = 'Workflow agent offline';
   const body = `${name}: step "${step.id}" was dispatched but its agent (${agents}) looks offline — it will fail in ~${graceMin} min unless the agent connects.`;

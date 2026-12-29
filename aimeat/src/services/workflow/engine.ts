@@ -20,6 +20,7 @@
  *   const engine = new WorkflowEngine(config, storage);
  *   provideNodeService('workflow', engine); engine.setWebhookDispatcher(d); await engine.start();
  * @version-history
+ *   2026-12-29 — A step whose agent ended its task no longer says it waits for a computer.
  *   v1.0.0 — 2026-06-13 — Phase 4: state machine (signals-only + full-live), dispatch, task-terminal
  *     advance, notBefore-backoff retry + timeout via the watchdog sweep, restart recovery.
  *   v1.1.0 — 2026-06-15 — Finish notification: terminal full-live runs of a notify_on_finish workflow
@@ -233,6 +234,7 @@ import { refuseUnbuiltKeys } from './internal/start-keys.js';
 import { writeResultFailure, settleAnswer, type ResultWrite } from './internal/engine-answer.js';
 import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './internal/step-outcome.js';
 import { agentStepReport, agentTaskFailure } from './internal/agent-step-report.js';
+import { computerWaitOver } from './internal/computer-wait.js';
 import { appendRunLog } from './internal/run-log.js';
 import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import { capUsd, pinCostEstimates, aiCallAnswered, callIdOf, staleCall } from './run-cost.js';
@@ -568,6 +570,7 @@ export class WorkflowEngine {
         if (t && !isTerminalTaskStatus(t.status)) return; // still in flight
         if (t) tasks.push(t);
       }
+      computerWaitOver(rs, new Date().toISOString());
       // The model the agent reported, and the workspace rule that may require it (agent-step-report.ts).
       const required = await agentStepReport({ storage: this.storage, config: this.config }, run, rs, tasks);
 

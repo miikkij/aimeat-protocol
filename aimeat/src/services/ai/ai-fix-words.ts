@@ -18,6 +18,8 @@
  * @structure CapabilityReason · reasonOf · agentFixFor · aiSettingsUrl · personLocale · personFixFor ·
  *   withPersonFix · BalanceChoice · balanceChoices
  * @version-history
+ *   v1.6.0 — 2026-12-29 — BUDGET_EXHAUSTED on the node's key says which pocket is empty (SpentPocket): it told a
+ *     person with a used-up allowance to wait until midnight, when nothing would come back.
  *   v1.5.0 — 2026-12-23 — APP_NOT_ALLOWED names the tool and the page that change the owner's app list
  *     (security review portion 31, decision D3).
  *   v1.4.0 — 2026-12-22 — KEY_HELD names the tool that allows the saved key (security review portion 31).
@@ -46,9 +48,41 @@ export type CapabilityReason =
   | 'NO_MODEL' | 'NO_PROVIDER_SUPPORTS' | 'NO_KEY' | 'KEY_HELD' | 'POLICY_EMPTY' | 'BUDGET_EXHAUSTED' | 'RETIRED_MODEL'
   | 'UNTESTED' | 'APP_NOT_ALLOWED' | 'UNAVAILABLE' | 'BALANCE_SPENT';
 
+/**
+ * Which pocket of the node's key is empty, when a refusal with the reason BUDGET_EXHAUSTED is not
+ * about the person's own daily budget (allowance.ts NodeKeyStanding). The reason itself stays, because
+ * apps read it; the words and the choices follow the pocket.
+ */
+export type SpentPocket = 'allowance-spent' | 'month-spent' | 'account-daily-limit' | 'node-daily-limit' | 'service-key-spent' | 'too-costly';
+const SPENT_WORDS: Readonly<Record<SpentPocket, string>> = {
+  'allowance-spent': 'SPENT_ALLOWANCE', 'month-spent': 'SPENT_MONTH', 'account-daily-limit': 'SPENT_DAY', 'node-daily-limit': 'SPENT_DAY',
+  'service-key-spent': 'SPENT_SERVICE', 'too-costly': 'SPENT_TOO_COSTLY',
+};
+export interface Spent { pocket: SpentPocket; fullAgain?: string }
+
+/** The empty pocket a refusal names in its details, or undefined for the person's own budget. */
+export function spentOf(e: AiCompletionError): Spent | undefined {
+  const d = (e.details ?? {}) as { spent?: unknown; fullAgain?: unknown };
+  if (typeof d.spent !== 'string' || !Object.hasOwn(SPENT_WORDS, d.spent)) return undefined;
+  return { pocket: d.spent as SpentPocket, ...(typeof d.fullAgain === 'string' ? { fullAgain: d.fullAgain } : {}) };
+}
+
+function agentSpentFix(s: Spent): string {
+  switch (s.pocket) {
+    case 'month-spent': return `The owner's AI amount on this node for this month is used up. It is full again on ${s.fullAgain ?? 'the first day of next month'} (UTC). Tell the owner, with the choices in details.choices, and do not try the call again before then.`;
+    case 'account-daily-limit': case 'node-daily-limit': return 'The daily limit on the node\'s key is reached. It opens again at midnight UTC, or the owner sets their own key on the AI models page (settingsUrl).';
+    case 'service-key-spent': return 'The node\'s own AI key has no money left, and its operators have been told. The owner has nothing to buy: try again later, or the owner sets their own key on the AI models page (settingsUrl).';
+    case 'too-costly': return 'What is left of the owner\'s AI allowance does not cover this call. Send less text or ask for a shorter answer, or give the owner the choices in details.choices.';
+    default: return 'The owner\'s AI allowance on this node is used up, and it does not come back by itself. Tell the owner, with the choices in details.choices, and do not try the call again before they have acted.';
+  }
+}
+
 const KEY_CODES = new Set(['NO_API_KEY', 'NODE_KEY_HOST', 'ENCRYPTION_NOT_CONFIGURED']);
 const MODEL_CODES = new Set(['NO_IMAGE_MODEL', 'NO_STT_MODEL', 'NO_TTS_MODEL', 'NO_EMBED_MODEL']);
 const BUDGET_CODES = new Set(['QUOTA_EXHAUSTED', 'APP_QUOTA_EXHAUSTED', 'AGENT_QUOTA_EXHAUSTED']);
+
+/** Whether a refusal with this code is about the payer's own money: their budget, their allowance or their key's balance. */
+export const isPayersMoneyCode = (code: string): boolean => BUDGET_CODES.has(code) || code === 'AI_BALANCE_SPENT';
 
 /** The reason a refusal stands for. */
 export function reasonOf(e: AiCompletionError): CapabilityReason {
@@ -85,7 +119,8 @@ function heldProviderOf(e: AiCompletionError): string | undefined {
 }
 
 /** The fix written for an AI that can act on it, or pass it to the owner. */
-export function agentFixFor(reason: CapabilityReason, cap: AiCapability, providersThatCan: string[]): string {
+export function agentFixFor(reason: CapabilityReason, cap: AiCapability, providersThatCan: string[], spent?: Spent): string {
+  if (reason === 'BUDGET_EXHAUSTED' && spent) return agentSpentFix(spent);
   switch (reason) {
     case 'NO_MODEL': return `Set a model for ${cap} on one of the owner's AI providers (the owner does it on the AI models page), or ask the operator for a node default.`;
     case 'NO_PROVIDER_SUPPORTS': return `None of the owner's providers serves ${cap}. The owner adds a provider of type ${providersThatCan.join(', ') || '(none allowed on this node)'} on the AI models page and turns ${cap} on.`;
@@ -129,9 +164,10 @@ export async function personLocale(storage: Storage, gaii: string, lang?: Reques
  * do (`aipage.offDo.<reason>`). The AI models page shows the first alone beside its own button, since the
  * person is already where the second sends them. The SPA's keys use single braces.
  */
-export function personFixFor(locale: Locale, reason: CapabilityReason, cap: AiCapability, provider?: string): string {
+export function personFixFor(locale: Locale, reason: CapabilityReason, cap: AiCapability, provider?: string, spent?: Spent): string {
   const t = createT(locale);
-  const vars: Record<string, string> = { cap: t(`aipage.cap.${cap}`), provider: provider ?? '' };
+  const vars: Record<string, string> = { cap: t(`aipage.cap.${cap}`), provider: provider ?? '', day: spent?.fullAgain ?? '' };
+  if (reason === 'BUDGET_EXHAUSTED' && spent) return `${t(`aipage.off.${SPENT_WORDS[spent.pocket]}`)} ${t(`aipage.offDo.${SPENT_WORDS[spent.pocket]}`)}`.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
   const what = reason === 'UNTESTED' && !provider ? 'aipage.off.UNTESTED_ANY' : `aipage.off.${reason}`;
   return `${t(what)} ${t(`aipage.offDo.${reason}`)}`.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
 }
@@ -165,6 +201,7 @@ export async function withPersonFix(
   // A refusal the gate does not name a reason for (a bad request) has nothing to fix in settings.
   if (reason === 'UNAVAILABLE' && e.code !== 'AI_CAPABILITY_UNAVAILABLE') return e;
   const untested = reason === 'UNTESTED' ? untestedProviderOf(e) : undefined;
+  const spent = reason === 'BUDGET_EXHAUSTED' ? spentOf(e) : undefined;
   const locale = await personLocale(storage, gaii, lang);
   // A held key is allowed in its own provider's row, so the link opens that provider.
   const settingsUrl = aiSettingsUrl(config, untested ? { provider: untested.id, capability: cap }
@@ -176,12 +213,14 @@ export async function withPersonFix(
   e.details = {
     ...details,
     reason,
-    fix: personFixFor(locale, reason, cap, untested?.title),
-    agentFix: onlyLocal ? localOnlyFix(cap) : agentFixFor(reason, cap, []),
+    fix: personFixFor(locale, reason, cap, untested?.title, spent),
+    agentFix: onlyLocal ? localOnlyFix(cap) : agentFixFor(reason, cap, [], spent),
     ...(onlyLocal ? { requiresLocal: true } : {}),
     settingsUrl,
     ...(untested ? { testProvider: { id: untested.id, title: untested.title, capability: cap } } : {}),
     ...(reason === 'BALANCE_SPENT' ? { choices: balanceChoices(config, locale, settingsUrl, cap) } : {}),
+    // Nothing the person buys ends a daily limit or fills the operator's key.
+    ...(spent ? { choices: balanceChoices(config, locale, settingsUrl, cap).filter(c => c.kind !== 'buy' || ['allowance-spent', 'month-spent', 'too-costly'].includes(spent.pocket)) } : {}),
   };
   return e;
 }

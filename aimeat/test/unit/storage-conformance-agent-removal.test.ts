@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What the removal of an agent asks of the store, on both providers: deleteAgent with `madeAt`
  *   acts on the agent made at that time and on no later one of the name, revokeSessionsByGaii with
- *   `issuedBefore` leaves a later session, and listIdentitiesNamedInConversations names every identity of the
+ *   `issuedBefore` leaves a later session, updateAgent with `onlyIf` leaves an agent that has another key, and listIdentitiesNamedInConversations names every identity of the
  *   node that a conversation holds. Also the answers of a full group at one moment, which each provider
  *   orders in its own way.
  *
@@ -13,6 +13,7 @@
  * @structure provs · onEach · agent · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-agent-removal.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-29 — updateAgent with `onlyIf.publicKey`.
  *   v1.1.0 — 2026-12-22 — stampAgentIfMadeAt is gone; the sessions of a time and the identities with their
  *     threads (security review portion 31, round 11).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 31, round 10).
@@ -91,6 +92,29 @@ describe('revokeSessionsByGaii with issuedBefore', () => {
       for (const n of ['old', 'same', 'later', 'other']) revoked.push(await s.isSessionRevoked(id(n)));
       return { ended, revoked, again: await s.revokeSessionsByGaii(gaii, AT), rest: await s.revokeSessionsByGaii(gaii), last: await s.isSessionRevoked(id('later')) };
     })).toEqual({ ended: 2, revoked: [true, true, false, false], again: 0, rest: 1, last: true });
+  });
+});
+
+describe('updateAgent with onlyIf', () => {
+  it('writes while the agent has that key, and changes nothing once it has another', async () => {
+    expect(await onEach(async s => {
+      const gaii = await agent(s, 'keyed');
+      await s.updateAgent(gaii, { publicKey: 'first' });
+      const written = await s.updateAgent(gaii, { publicKey: 'second', displayName: 'Two' }, { publicKey: 'first' });
+      const late = await s.updateAgent(gaii, { publicKey: 'third', displayName: 'Three' }, { publicKey: 'first' });
+      const now = await s.getAgent(gaii);
+      return { written: written?.publicKey, late, key: now?.publicKey, name: now?.displayName };
+    })).toEqual({ written: 'second', late: null, key: 'second', name: 'Two' });
+  });
+
+  it('two at once on one key: one writes, the other gets null', async () => {
+    expect(await onEach(async s => {
+      const gaii = await agent(s, 'raced');
+      await s.updateAgent(gaii, { publicKey: 'first' });
+      const both = await Promise.all(['a', 'b'].map(publicKey => s.updateAgent(gaii, { publicKey }, { publicKey: 'first' })));
+      const winner = both.filter(Boolean);
+      return { wrote: winner.length, kept: winner[0]?.publicKey === (await s.getAgent(gaii))?.publicKey };
+    })).toEqual({ wrote: 1, kept: true });
   });
 });
 

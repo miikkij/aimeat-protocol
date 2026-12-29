@@ -35,6 +35,8 @@ import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { buildEvalCtx } from './eval-context.js';
 import { holdForDailyLimit, holdForDoer, tellWaitingDoer } from './team-doer.js';
+import { trackComputerWait } from './computer-wait.js';
+import { localAccountName } from '../../../utils/gaii.js';
 import { evalSignal, keyFailure, recordProgress, type Observed } from './engine-observe.js';
 import { template } from '../../workflow-authority/engine-util.js';
 import { dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, type StepDeps, type OnPushTerminal } from './engine-steps.js';
@@ -188,7 +190,9 @@ export async function runPass(p: PassDeps, ownerGhii: string, run: WorkflowRun, 
     } else taskIds = await dispatchStep(p.stepDeps(), ownerGhii, run, step, r, p.onAnswer);
     rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined; delete rs.startCounted;
     dispatchedAny = true; mutated = true;
-    // Heads-up if we just dispatched to an offline agent (the sweep fails it after the grace).
+    // The agent's computer is away and this node waits for it: the run says so from the start.
+    await trackComputerWait(p.stepDeps(), run, localAccountName(ownerGhii), step, rs, Date.now());
+    // Heads-up if we just dispatched to an offline agent (it waits, or the sweep fails it after the grace).
     await maybeAlertAgentOffline(p.stepDeps(), ownerGhii, run, step);
     return false;
   };

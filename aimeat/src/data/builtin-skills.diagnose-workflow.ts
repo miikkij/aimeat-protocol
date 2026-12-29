@@ -124,6 +124,10 @@ metadata:
    step, and a schedule's run for it is logged as skipped with outcome \`stopped\`. Nothing is
    broken then. Tell the owner the agent is stopped, and when they say so, start it with
    \`aimeat_agent_start\`; a skipped run is not made up, the next one happens at its time.
+   A step that is \`dispatched\` with \`waitingComputer\` has not failed: the computer of its agent is
+   not connected, and the step starts when it connects. Tell the owner to switch that computer on;
+   \`aimeat_connector_list\` names it. How long a step waits is the server's setting
+   \`agents.wait_for_computer_hours\`; at 0 the step ends as \`agent-offline\` after five minutes.
 5. **Retry semantics:** both are flags on the definition and both are off unless the workflow
    sets them — \`resume: true\` re-evaluates steps against reality instead of restart-and-skip,
    and \`skip_done: true\` leaves a step whose output already exists alone. Safe to suggest a

@@ -23,6 +23,7 @@
  * @usage
  *   onTunnelSocketOpened(info => schedulePendingEnrolment(deps, info));
  * @version-history
+ *   2026-12-29 — A closing socket names the identities it held (TunnelSocketClosed).
  *   v1.1.0 — 2026-10-10 — A socket closing is an event too (the connector registry records when a
  *     connector was last seen).
  *   v1.0.0 — 2026-10-08 — Initial: the pending-enrolment offer listens for a connector connecting.
@@ -41,7 +42,13 @@ export interface TunnelSocketOpened {
   installId: string | null;
 }
 
+export interface TunnelSocketClosed extends TunnelSocketOpened {
+  /** Every identity the socket held as it closed, the ones attached after it opened among them. */
+  principals: readonly string[];
+}
+
 type Listener = (info: TunnelSocketOpened) => void;
+type CloseListener = (info: TunnelSocketClosed) => void;
 const listeners = new Set<Listener>();
 
 /** Register a listener. Returns the function that removes it. */
@@ -59,16 +66,16 @@ export function emitTunnelSocketOpened(info: TunnelSocketOpened): void {
   }
 }
 
-const closeListeners = new Set<Listener>();
+const closeListeners = new Set<CloseListener>();
 
 /** Register a listener for a socket closing. Returns the function that removes it. */
-export function onTunnelSocketClosed(fn: Listener): () => void {
+export function onTunnelSocketClosed(fn: CloseListener): () => void {
   closeListeners.add(fn);
   return () => { closeListeners.delete(fn); };
 }
 
 /** Called by the tunnel manager once per socket that closes, after its identities are dropped. */
-export function emitTunnelSocketClosed(info: TunnelSocketOpened): void {
+export function emitTunnelSocketClosed(info: TunnelSocketClosed): void {
   for (const fn of closeListeners) {
     try { fn(info); } catch (err) {
       logger.warn('A tunnel close listener threw', { event: 'connect_tunnel.listener_failed', principal: info.principal, error: String(err) });

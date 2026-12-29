@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — aimeat_connector_remove.
  *   2026-12-26 — aimeat_handbook_get is `named`: part `book` of the Atelier specification lists the parts
  *     people published; every other part is the node's own text.
  *   2026-12-26 — aimeat_onboarding_declare_services takes at most 100 services (security review portion 80).
@@ -511,6 +512,20 @@ export const agentMessagingTools = [
         input: {
             connector: { type: 'string', required: true, description: 'The connector to name: its id, or its present name, from aimeat_connector_list.', zod: z.string().max(80) },
             name: { type: 'string', required: true, description: 'The new name, 1 to 60 characters.', zod: z.string().max(60) },
+        },
+    },
+    {
+        name: 'aimeat_connector_remove',
+        description: "Remove one of the account's computers and end the keys of the agents on it. Use it when the person tells you a computer was sold, given away, lost or is no longer used. The agents, their work and their data stay on the account; what ends is each agent's right to act from that computer, at once, and what is on the computer's own disk stays there. Before you call it, tell the person the computer's name and the agents on it (aimeat_connector_list), and wait for their yes. The answer names the agents whose keys ended (`keys_ended`), and what happens to each: `waiting_for_computer` get a new key from the next computer that connects, `owner_moves` are moved to another computer by the person on their Agents page, `sign_in_again` are older agents that sign in again, also those that worked on it before (`signed_in_before` in aimeat_connector_list) and work on another computer now, so name them to the person too. `not_ended` are agents of a service of this node, which keeps their key. When you remove it, the person decides where the agents go, so they are in `owner_moves`. A computer that is connected right now is refused (CONNECTOR_ONLINE) unless `connected` is true: use that for a lost computer that is still on.",
+        caller: 'agent', othersText: 'none',
+        visibility: agentEverywhere,
+        annotations: { title: 'Remove a Computer', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+        // The word DELETE /v1/agents/v2/connectors/:id asks of an agent.
+        scope: 'agent:write',
+        surfaces: ['admin'],
+        input: {
+            connector: { type: 'string', required: true, description: 'The computer: its id, or its present name, from aimeat_connector_list.', zod: z.string().max(80) },
+            connected: { type: 'boolean', description: 'true to remove a computer that is connected right now. Its connection closes.', zod: z.boolean().optional() },
         },
     },
     {

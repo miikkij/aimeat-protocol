@@ -16,6 +16,7 @@
  *   2026-12-27: the operator changed the limits of the account, with each limit and its new number.
  *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token'),
  *     and of their AI functions (data.what 'function').
+ *   2026-12-29: agent_acted_for_you says when an agent removed a computer.
  *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
  *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
  *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7; the posts that
@@ -155,6 +156,7 @@ const AGENT_ACTS = {
   purchase_limit_set: () => tr('home.feed.agentAct.purchaseLimitSet', '{by} set the daily purchase limit of {name}: {what}. You can change it on {name}\'s page.'),
   purchase_limit_removed: () => tr('home.feed.agentAct.purchaseLimitRemoved', '{by} removed the daily purchase limit of {name}: {what}. {name} does not spend money in that currency now.'),
   lia_owner_choice: () => tr('home.feed.agentAct.liaOwnerChoice', '{by} set the balancing test of {what} so that only you can approve it.'),
+  computer_removed: () => tr('home.feed.agentAct.computerRemoved', "{by} removed a computer, and its agents' keys ended: {what}."),
   organism_joined: () => tr('home.feed.agentAct.organismJoined', '{by} accepted an invitation for you: you are now a member of {what}.'),
   post_approved: () => tr('home.feed.agentAct.postApproved', '{by} approved a post that waited for your account {what}.'),
   post_refused: () => tr('home.feed.agentAct.postRefused', '{by} refused a post that waited for your account {what}. It was not published.'),

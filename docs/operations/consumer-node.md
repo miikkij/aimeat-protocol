@@ -111,7 +111,10 @@ operator's name and password. Then sign in and:
 1. add an email address to the operator's account and verify it (this also shows that mail works),
 2. turn on two-step sign-in,
 3. open `/v1/admin?tab=config` and look at `registration.mode`. Its value is `provisioned` and its source is
-   the mode.
+   the mode,
+4. when the node pays for the customers' AI with its own key (`AIMEAT_OPENROUTER_INSTANCE_KEY`), open the
+   Security page and set the alert "AI key out of money" to email. When that key is empty, AI stops for
+   every customer who has no key of their own.
 
 ## 6. Make a customer's account
 

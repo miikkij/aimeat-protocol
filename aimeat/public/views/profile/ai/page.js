@@ -12,6 +12,8 @@
  *   secConsumers
  * @usage import { renderPage } from './ai/page.js';
  * @version-history
+ *   v1.48.0 -- 2026-12-29 -- When the money on the node's key is used up, the page says so first, with what to do, and no longer
+ *     says "as long as the starter allowance lasts"; an account with a monthly amount reads that amount.
  *   v1.47.0 -- 2026-12-23 -- The budget section shows which apps may use the AI, and changes it
  *     (app-list.js; security review portion 31, decision D3).
  *   v1.46.1 -- 2026-12-22 -- The head and the strip say that the own key waits for the person while it is
@@ -151,6 +153,21 @@ const msg = (m) => (m ? html`<${Note} kind="message" error=${!!m.error}>${m.text
  */
 const simpleView = (ctx) => customerNode() && !ctx.keyed;
 
+/** The pocket of the node's key that is empty (services/ai/ai-fix-words.ts SpentPocket), or null. */
+const spentPocket = (ctx) => (ctx.keyed ? null : ctx.pv.power?.spent || null);
+/** Whether the account has a monthly amount on the node's key. */
+const hasMonth = (ctx) => Number(ctx.pv.power?.monthlyUsd) > 0 || ctx.pv.power?.spent === 'month-spent';
+const SPENT_CHIPS = { 'allowance-spent': 'chipAllowanceSpent', 'month-spent': 'chipMonthSpent' };
+
+/** The first thing on the page when the money is used up: what ended, what to do, and the top-up link when the
+ *  node sells credit. The simple view has that link in its head, so it is not drawn twice there. */
+function spentNote(ctx) {
+  const pocket = spentPocket(ctx);
+  if (!pocket || !ctx.pv.power.fix) return null;
+  const topup = pocket in SPENT_CHIPS && !simpleView(ctx) ? topupHref(getLocale()) : '';
+  return html`<${Note} kind="aside" role="status">${ctx.pv.power.fix}${topup ? html`${' '}<${Action} small href=${topup} newTab>${t('home.credit.topup')}<//>` : null}<//>`;
+}
+
 function renderSimple(ctx) {
   const loading = !ctx.settings;
   return html`
@@ -167,6 +184,7 @@ function renderSimple(ctx) {
       pages=${pageLinks(ctx.navigate)}
       after=${html`<${ctx.ConfirmUI} />`}>
       ${loading ? html`<${Note} kind="loading">${x('loading')}<//>` : html`
+        ${spentNote(ctx)}
         ${secToday(ctx)}
         <${FoldSection} id="ai-advanced" num="02" title=${x('simple.advanced')} sub=${x('simple.advancedSub')}
           lead=${x('simple.advancedLead')} open=${ctx.advancedOpen} onToggle=${() => ctx.setAdvancedOpen(!ctx.advancedOpen)}>
@@ -253,6 +271,7 @@ export function renderPage(ctx) {
       pages=${pageLinks(ctx.navigate)}
       after=${html`<${ctx.ConfirmUI} />`}>
       ${loading ? html`<${Note} kind="loading">${x('loading')}<//>` : html`
+        ${spentNote(ctx)}
         ${ctx.rl.view && ctx.rl.waiting ? html`<${Note} kind="aside">${x('rl.stripWaiting', { n: ctx.rl.waiting })}${' '}
           <${Action} small onClick=${() => { opens('ai-roles')(); setTimeout(() => scrollToSection('ai-roles'), 30); }}>${x('rl.title')} →<//><//>` : null}
         ${secConnection(ctx, '01', ctx.keyed ? row('ai-connection') : null)}
@@ -280,8 +299,11 @@ function mast(ctx) {
   const keyed = ctx.keyed;
   // The simple view's only tag is the low-credit warning: the credit itself is on its one card, and
   // "no key" read as a fault (v31 K58).
+  const spent = spentPocket(ctx);
+  const creditMark = SPENT_CHIPS[spent] ? { label: x(SPENT_CHIPS[spent]), tone: 'coral' }
+    : !spent && ctx.chat?.allowance_low ? { label: x('chipAllowanceLow'), tone: 'coral' } : null;
   const marks = !s ? [] : simpleView(ctx)
-    ? [ctx.chat?.allowance_low ? { label: x('chipAllowanceLow'), tone: 'coral' } : null]
+    ? [creditMark]
     // A tag says only what the strip and the head's paragraph do not: the strip has the payer, the
     // allowance and the day's budget, and the paragraph says there is no own key (round 3).
     : ownKeyHeld(s)
@@ -290,10 +312,10 @@ function mast(ctx) {
     ? [{ label: s.provider === 'openrouter' ? x('chipOwnKey') : x('chipOwnProvider'), tone: 'sun' }, { label: x('provider.' + (s.provider || 'openrouter')) }]
     : [
       // The warning before the allowance runs out (A1, 2026-10-29): below a tenth of what was bought.
-      ctx.chat?.allowance_low ? { label: x('chipAllowanceLow'), tone: 'coral' } : null, { label: x('provider.openrouter') }];
+      creditMark, { label: x('provider.openrouter') }];
   // On a customer's node the allowance is what the buyer paid for, not a starter gift (UX review C).
   const bought = customerNode();
-  const desc = !s ? '' : ownKeyHeld(s) ? x('descKeyHeld') : keyed ? x('desc', { host: ctx.host }) : x(bought ? 'descNoKeyBought' : 'descNoKey', { host: ctx.host, n: allowanceMoney(ctx.chat?.allowance_remaining_usd || 0) });
+  const desc = !s ? '' : ownKeyHeld(s) ? x('descKeyHeld') : keyed ? x('desc', { host: ctx.host }) : spent ? '' : x(hasMonth(ctx) ? 'descNoKeyMonth' : bought ? 'descNoKeyBought' : 'descNoKey', { host: ctx.host, n: allowanceMoney(ctx.chat?.allowance_remaining_usd || 0) });
   // A buyer on the node's key buys more credit in the store, so that is the loud action, there at all
   // times (v28 #19). The key, OpenRouter's pages and the rest are in Lisäasetukset (v31 K58).
   if (simpleView(ctx)) {
@@ -335,7 +357,7 @@ function strip(ctx) {
   const payer = held ? x('stripKeyHeld') : ctx.keyed ? x('stripOwnKey') : x('stripServerPays');
   return html`<${FigureStrip} items=${[
     { key: 'pays', n: payer, tone: 'coral', label: held ? x('keyLabel') : x('stripPays'),
-      sub: held ? x('stripKeyHeldSub') : ctx.keyed ? x('stripPaysSub', { provider: x('provider.' + (s.provider || 'openrouter')), host: ctx.host }) : (ctx.chat ? x(customerNode() ? 'stripAllowanceBought' : 'stripAllowance', { n: allowanceMoney(ctx.chat.allowance_remaining_usd || 0) }) : '') },
+      sub: held ? x('stripKeyHeldSub') : ctx.keyed ? x('stripPaysSub', { provider: x('provider.' + (s.provider || 'openrouter')), host: ctx.host }) : (ctx.chat && spentPocket(ctx) !== 'service-key-spent' ? x(hasMonth(ctx) ? 'stripMonthLeft' : customerNode() ? 'stripAllowanceBought' : 'stripAllowance', { n: allowanceMoney(ctx.chat.allowance_remaining_usd || 0) }) : '') },
     { key: 'today', n: u ? money(u.spent_today_usd) : '…', label: x('stripToday'), sub: u ? x('stripTodaySub', { n: money(u.daily_budget_usd) }) : '' },
     { key: 'month', n: r ? money(r.cost) : '…', label: x('stripMonth'), sub: r ? x('stripMonthSub', { calls: r.calls, apps: r.apps.length }) : '' },
     { key: 'roles', n: rl.view ? String(rl.roles.length) : '…', label: x('rl.title'), tone: rl.waiting ? 'coral' : undefined,
@@ -388,7 +410,7 @@ function secConnection(ctx, num = '01', fold = null) {
         own ? { k: x('keyLabel'), v: key, ...(held ? { state: 'attention' } : {}),
           sub: heldWords(held) || (s.hasApiKey ? x('keyStoredHint') : x('keyHint')), actions: keyDoors } : null,
       ].filter(Boolean)} />
-      ${!ctx.keyed && !simple ? html`<${Note} kind="quiet">${x('noKeyBody', { host: ctx.host })}<//>` : null}
+      ${!ctx.keyed && !simple && !spentPocket(ctx) ? html`<${Note} kind="quiet">${x(hasMonth(ctx) ? 'noKeyBodyMonth' : 'noKeyBody', { host: ctx.host })}<//>` : null}
     <//>`;
 }
 
@@ -490,7 +512,7 @@ function secConsumers(ctx, num = '08', fold = null) {
         { k: x('consumer.agents'), v: x('consumerAgentsBody') },
         { k: x('consumer.media'), v: x('consumerMediaBody') },
         { k: x('consumer.chat'), v: chat
-          ? (chat.pays === 'node' ? x('consumerChatNode', { host: ctx.host, model: chat.model || '' }) : chat.pays === 'own' ? x('consumerChatOwn') : x('consumerChatAllowance', { n: allowanceMoney(chat.allowance_remaining_usd || 0) }))
+          ? (chat.pays === 'node' ? x('consumerChatNode', { host: ctx.host, model: chat.model || '' }) : chat.pays === 'own' ? x('consumerChatOwn') : spentPocket(ctx) ? ctx.pv.power.fix : x(hasMonth(ctx) ? 'consumerChatMonth' : 'consumerChatAllowance', { n: allowanceMoney(chat.allowance_remaining_usd || 0) }))
           : x('consumerChatUnknown'), ...(chatMissed ? { sub: x('consumerChatSub') } : {}) },
         crewsRow,
         { k: x('consumer.agentRule'), v: x('consumerAgentRuleBody') },

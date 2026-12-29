@@ -53,6 +53,9 @@
  *     called them since ae6f30957 (2026-09-28), when the planner took the decision, and a tested,
  *     exported "which key pays" that production does not use misled readers (codebase analysis
  *     2026-11-03, item A10).
+ *   2026-12-29 — debitAllowance tells the person when a charge takes the allowance past a threshold
+ *     (allowance-notice.ts). An empty node key is 'service-key-spent' for an account with a monthly
+ *     amount: that key is the operator's, and the person has nothing to buy.
  *   v1.5.2 — 2026-11-01 — The node's key is nodeOpenRouterKey: on the own-key choice (ai.region_mode own) no shared key pays.
  *   v1.5.1 — 2026-10-31 — debitAllowance drops the cached balance of the node's key
  *     (markNodeKeyUsed), so a page after the call shows what the call left (v28 finding 9).
@@ -83,6 +86,7 @@ import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from '../ai-record/errors.js';
 import { readSystem, updateSystem } from '../classification/system-record.js';
 import { nodeKeySpent, markNodeKeyUsed } from './node-key-balance.js';
+import { tellAllowanceCrossed } from './allowance-notice.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { accountOf } from '../quota-record/account-scope.js';
@@ -137,7 +141,9 @@ export interface NodeKeyStanding {
   /** In 'limits' mode once the allowance is spent: what is left of the node-wide daily limit. */
   nodeHeadroomUsd?: number;
   /** Why it may not. */
-  reason?: 'allowance-spent' | 'month-spent' | 'account-daily-limit' | 'node-daily-limit' | 'node-key-spent';
+  reason?: 'allowance-spent' | 'month-spent' | 'account-daily-limit' | 'node-daily-limit' | 'node-key-spent' | 'service-key-spent';
+  /** With 'month-spent': the day the monthly amount is full again (UTC). */
+  fullAgain?: string;
   /** The sentence the caller is told. */
   message?: string;
   /** No allowance applies (a provider key on a node that gives none): the caller holds nothing. */
@@ -379,6 +385,11 @@ export async function nodeKeyStanding(
   // The money the key itself has, as OpenRouter keeps it, comes first: on a customer node it is the
   // balance the owner bought, and the allowance below is set high on purpose (ai/node-key-balance.ts).
   if (key === 'openrouter' && await nodeKeySpent(config)) {
+    // An account with a monthly amount uses the operator's key: it bought nothing that ran out.
+    if (await monthlyUsdOf(storage, config, gaii) > 0) {
+      return { remainingUsd: 0, mayPay: false, reason: 'service-key-spent',
+        message: 'The AI of this service is paused: its shared key has no money left. The people who run the service have been told. Your own allowance is not used meanwhile. You can set your own key in your AI settings.' };
+    }
     return { remainingUsd: 0, mayPay: false, reason: 'node-key-spent',
       message: 'The AI allowance this node bought is used up. The owner buys more, sets their own key in their AI settings, or turns on the free model.' };
   }
@@ -394,7 +405,7 @@ export async function nodeKeyStanding(
   if (remaining > 0) return { remainingUsd: remaining, mayPay: true, headroomUsd: remaining };
   if (config.aiNodeKeyWhenSpent !== 'limits') {
     if (rec.monthly_usd > 0) {
-      return { remainingUsd: 0, mayPay: false, reason: 'month-spent',
+      return { remainingUsd: 0, mayPay: false, reason: 'month-spent', fullAgain: nextMonthStart(),
         message: `This month's AI amount on this node ($${rec.monthly_usd.toFixed(2)}) is used up. It is full again on ${nextMonthStart()} (UTC), or set your own key in your AI settings.` };
     }
     return { remainingUsd: 0, mayPay: false, reason: 'allowance-spent',
@@ -448,9 +459,12 @@ export async function debitAllowance(
   try {
     const today = utcDay();
     const monthly_usd = await monthlyUsdOf(storage, config, gaii);
+    // The record the charge was made on: the last one the write read.
+    let charged: AllowanceRecord | undefined;
     const next = await oneAtATime(storage, gaii, async () => {
       await readAllowanceInTurn(storage, config, gaii);
       return changeAllowance(storage, config, gaii, rec => {
+        charged = rec;
         const monthSpent = monthSpentOf(rec);
         const fromGrant = monthly_usd > 0
           ? Math.min(grantLeft(rec), Math.max(0, costUsd - Math.max(0, monthly_usd - monthSpent)))
@@ -466,7 +480,13 @@ export async function debitAllowance(
       });
     });
     await countOnNodeDay(storage, config, costUsd);
-    return { ...next, monthly_usd };
+    const after: AllowanceView = { ...next, monthly_usd };
+    if (charged) {
+      const level = (rec: AllowanceView) => ({ left: remainingOf(rec), limit: allowanceLimitOf(rec) });
+      await tellAllowanceCrossed(storage, config, gaii, level({ ...charged, monthly_usd }), level(after), monthly_usd > 0)
+        .catch((err: unknown) => logger.warn('[allowance] the person was not told about their allowance', { gaii, error: String(err) }));
+    }
+    return after;
   } catch (err) {
     logger.warn('[allowance] debit failed; the node key was used and the balance will not show it', {
       gaii, costUsd, error: String(err),

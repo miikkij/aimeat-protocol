@@ -722,6 +722,8 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/ai/node-key-balance.ts :: let :: toldSpent": {"count": 1, "reason": "Whether this process has raised the alert about an empty node key. With a second process each one raises its own alert once, so an operator can get one per process; nothing is missed (2026-12-29)."},
+    "src/services/ai/node-key-balance.ts :: set :: onSpent": {"count": 1, "reason": "The listeners of this process for a node key that ran out (the operators' alert). With a second process each one that finds the key empty raises the alert itself, so an operator can get one per process; nothing is missed (2026-12-29)."},
     "src/services/ai/node-key-hold.ts :: let :: heldOnNode": {
       "count": 1,
       "reason": "DEBT"

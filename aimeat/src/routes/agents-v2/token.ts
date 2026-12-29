@@ -24,6 +24,7 @@
  * @structure registerAgentV2TokenRoute(router, config, storage)
  * @usage registerAgentV2TokenRoute(router, config, storage);
  * @version-history
+ *   2026-12-29 — A token made while the agent's credentials were cut is ended and refused.
  *   2026-12-25 — An agent that moved with its person gets no token here (403 AGENT_MOVED), as at
  *     POST /v1/auth/token; asked with the post-quantum pin in agentKeySignIn
  *     (services/identity/key-sign-in.ts; security review portion 53, F-b486fc7b04).
@@ -50,6 +51,7 @@ import { isValidGAII } from '../../utils/gaii.js';
 import { verifyCardJws, base64KeyToJwkX } from '../../services/agent/card.js';
 import { spendAssertion } from '../../services/request/assertion-spend.js';
 import { agentKeySignIn } from '../../services/identity/key-sign-in.js';
+import { agentCutMark, endSessionMintedAcrossCut, CUT_WHILE_MINTED } from '../../services/mcp/oauth-grant-cut.js';
 import { issueJWT, generateSessionId, AccountDisabledError } from '../../auth/jwt.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
@@ -221,6 +223,10 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
       issuedAt: new Date().toISOString(),
       expiresAt,
     });
+    if (await endSessionMintedAcrossCut(storage, agent.gaii, agentCutMark(agent), sessionId)) {
+      res.status(401).json(error(config.nodeId, 'INVALID_ASSERTION', CUT_WHILE_MINTED, undefined, KEY_NOT_PINNED));
+      return;
+    }
 
     await storage.updateAgent(agent.gaii, { lastSeen: new Date().toISOString() });
 

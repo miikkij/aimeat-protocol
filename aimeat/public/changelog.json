@@ -4,6 +4,28 @@
     {
       "date": "2026-12-29",
       "kind": "feature",
+      "id": "2026-12-29-your-own-agent-computer-works-without-help",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Your own agent computer works without help",
+        "fi": "Oma agenttitietokone toimii ilman apua"
+      },
+      "body": {
+        "en": "When you remove an agent computer, the keys of its agents stop working at once. The agents and their data stay, and they start on the next computer you connect. When your AI allowance is used up, AIMEAT says so and tells you how to go on. If the operator has set a waiting time, a workflow waits for a computer that is switched off, and you get a notification.",
+        "fi": "Kun poistat agenttitietokoneen, sen agenttien avaimet lakkaavat toimimasta heti. Agentit ja niiden tiedot säilyvät, ja agentit käynnistyvät seuraavalla koneella, jonka yhdistät. Kun tekoälyrajasi on käytetty, AIMEAT kertoo sen ja neuvoo, miten pääset jatkamaan. Jos palvelimen ylläpitäjä on asettanut odotusajan, työnkulku odottaa sammutettua konetta ja saat siitä ilmoituksen."
+      },
+      "summary": {
+        "en": "A removed computer loses its access, and AIMEAT tells you what work waits for and how to go on.",
+        "fi": "Poistettu kone menettää pääsynsä, ja AIMEAT kertoo, mitä työ odottaa ja miten pääset jatkamaan."
+      }
+    },
+    {
+      "date": "2026-12-29",
+      "kind": "feature",
       "id": "2026-12-29-one-account-can-be-restored-from-a-backup",
       "highlight": false,
       "audience": [

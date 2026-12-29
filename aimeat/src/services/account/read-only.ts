@@ -20,6 +20,7 @@
  *   toolOpenWhenReadOnly(tool, input)
  * @usage if (!toolOpenWhenReadOnly(tool)) { const no = await readOnlyRefusal(storage, principal); if (no) … }
  * @version-history
+ *   v1.1.0 — 2026-12-29 — Removing a computer stays open: it ends the keys on it (services/agents/remove-computer.ts).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 7).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -37,7 +38,7 @@ const turnsRenewalOff = (input: unknown): boolean => (input as { auto_renew?: un
 
 /** The acts that take access away and give nobody anything. */
 const ENDS_ACCESS: ReadonlyArray<readonly [method: string, path: RegExp]> = [
-  ['DELETE', /^\/v1\/(access\/tokens|agents|app-grants|ecosystem-apps|consent|shares|connections|connections\/agents|receivers)\/[^/]+$/],
+  ['DELETE', /^\/v1\/(access\/tokens|agents|app-grants|ecosystem-apps|consent|shares|connections|connections\/agents|agents\/v2\/connectors|receivers)\/[^/]+$/],
   ['DELETE', /^\/v1\/(app-grants\/[^/]+\/read-through|ecosystem-apps\/[^/]+\/capability-approvals)$/],
   ['DELETE', /^\/v1\/mcp-servers\/[^/]+\/(sign-in|grants\/[^/]+)$/],
   ['DELETE', /^\/v1\/secrets\/[^/]+\/approvals$/],
@@ -48,6 +49,7 @@ const ENDS_ACCESS: ReadonlyArray<readonly [method: string, path: RegExp]> = [
 /** The same acts as MCP tools. */
 const TOOLS_END_ACCESS: ReadonlySet<string> = new Set([
   'aimeat_subscription_cancel', 'aimeat_consent_revoke', 'aimeat_share_revoke', 'aimeat_ecosystem_app_revoke', 'aimeat_agent_delete', 'aimeat_agent_stop',
+  'aimeat_connector_remove',
   'aimeat_agent_scope_narrow', 'aimeat_mcp_grant_revoke', 'aimeat_mcp_sign_out', 'aimeat_secret_approval_withdraw', 'aimeat_app_internet_close',
 ]);
 

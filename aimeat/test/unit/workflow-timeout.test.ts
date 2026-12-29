@@ -1,9 +1,16 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { WorkflowEngine, isAgentReachable } from '../../src/services/workflow/engine.js';
 import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../src/services/connect-tunnel/manager.js';
+import { trackComputerWait } from '../../src/services/workflow/internal/computer-wait.js';
+import { decideBranches } from '../../src/services/workflow/internal/engine-fanout.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, MemoryRecord, AgentRecord } from '../../src/storage/interface.js';
 import type { WorkflowRun, WorkflowDef, WorkflowRunStep, ResolvedStepSignals, Signal } from '../../src/models/workflow-schemas.js';
+
+vi.mock('../../src/services/notify.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/services/notify.js')>(), notify: vi.fn(async () => undefined),
+}));
+import { notify } from '../../src/services/notify.js';
 
 // In-memory Storage covering the watchdog sweep path: getMemory/setMemory/listMemory(prefix) +
 // getAgentTask → null + the owner-scope aggregation helpers (getAgentsByOwner / getEcosystemAppsByOwner
@@ -101,7 +108,7 @@ function seed(storage: Storage, o: SeedOpts): { runId: string } {
   return { runId };
 }
 
-const engineFor = (storage: Storage) => new WorkflowEngine({ nodeId: NODE } as AimeatConfig, storage);
+const engineFor = (storage: Storage, more: Partial<AimeatConfig> = {}) => new WorkflowEngine({ nodeId: NODE, ...more } as AimeatConfig, storage);
 const readRun = async (storage: Storage, runId: string) =>
   (await storage.getMemory(OWNER, `workflows.run.${WF}.${runId}`))!.value as WorkflowRun;
 
@@ -256,4 +263,189 @@ describe('watchdog: agent-offline fast-fail', () => {
   });
 
   afterEach(() => setActiveConnectTunnelManager(null));
+});
+
+describe('watchdog: a step waits for its agent\'s computer (agents.wait_for_computer_hours)', () => {
+  const WAIT = { agentsWaitForComputerHours: 72 } as Partial<AimeatConfig>;
+  const HOUR = 60 * 60_000;
+  afterEach(() => setActiveConnectTunnelManager(null));
+
+  it('the step waits while the computer is off, past the grace and past its own time limit', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 5 * HOUR, timeoutMin: 60 });
+    await engineFor(storage, WAIT).sweep();
+    const run = await readRun(storage, 'run-1');
+    expect(run.steps.a.state).toBe('dispatched');
+    expect(run.steps.a.waitingComputer?.since).toBeTruthy();
+    expect(run.status).toBe('waiting-step');
+  });
+
+  it('the person is told once when the computer is switched off in the middle of the work', async () => {
+    const told = () => vi.mocked(notify).mock.calls.filter(c => c[2].i18n?.key === 'workflow_waits_for_computer');
+    vi.mocked(notify).mockClear();
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    // The computer was on when the step was dispatched, so nothing was said then.
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 20 * 60_000, timeoutMin: 60 });
+    const engine = engineFor(storage, WAIT);
+    await engine.sweep();
+    expect(told()).toHaveLength(1);
+    expect(told()[0][1]).toBe(OWNER);
+    await engine.sweep();
+    expect(told()).toHaveLength(1);
+    // Back, and away again: a laptop that sleeps many times a day sends one notice for the step.
+    setActiveConnectTunnelManager(tunnelHolding(`bot#alice@${NODE}`));
+    await engine.sweep();
+    setActiveConnectTunnelManager(null);
+    await engine.sweep();
+    expect((await readRun(storage, 'run-1')).steps.a.waitingComputer?.since).toBeTruthy();
+    expect(told()).toHaveLength(1);
+  });
+
+  it('its time limit counts from the moment the computer came back', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 5 * HOUR, timeoutMin: 60 });
+    const engine = engineFor(storage, WAIT);
+    await engine.sweep();
+    setActiveConnectTunnelManager(tunnelHolding(`bot#alice@${NODE}`));
+    await engine.sweep();
+    let run = await readRun(storage, 'run-1');
+    expect(run.steps.a.waitingComputer).toBeUndefined();
+    expect(run.steps.a.state).toBe('dispatched');
+    // The agent then does nothing for longer than the limit: the step times out as any other.
+    run.steps.a.computerBackAt = new Date(Date.now() - 61 * 60_000).toISOString();
+    await engine.sweep();
+    run = await readRun(storage, 'run-1');
+    expect(run.steps.a.state).toBe('timed-out');
+  });
+
+  it('a step that had begun its output waits too when the computer is switched off', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, {
+      successSignal: COUNT3, startedAtMsAgo: 5 * HOUR, timeoutMin: 60, keys: { 'art.a': 'x', 'art.b': 'y' },
+      priorProgress: { count: 2, min: 3, lastProgressAtMsAgo: 4 * HOUR },
+    });
+    await engineFor(storage, WAIT).sweep();
+    expect((await readRun(storage, 'run-1')).steps.a.state).toBe('dispatched');
+  });
+
+  it('the wait ends at the hours the setting gives', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 73 * HOUR, timeoutMin: 60 });
+    await engineFor(storage, WAIT).sweep();
+    expect((await readRun(storage, 'run-1')).steps.a.state).toBe('agent-offline');
+  });
+
+  it('an agent that is gone, or that the person stopped, is not waited for', async () => {
+    for (const stepAgent of [null, { ...staleSpawnAgent(), stoppedAt: new Date().toISOString() }] as const) {
+      const storage = memStorage({ stepAgent: stepAgent as Partial<AgentRecord> | null });
+      seed(storage, { successSignal: NOTHING, startedAtMsAgo: 6 * 60_000, timeoutMin: 60 });
+      await engineFor(storage, WAIT).sweep();
+      expect((await readRun(storage, 'run-1')).steps.a.state).toBe('agent-offline');
+    }
+  });
+
+  it('at 0, the default, the step fails at the grace as before', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 6 * 60_000, timeoutMin: 60 });
+    await engineFor(storage, { agentsWaitForComputerHours: 0 } as Partial<AimeatConfig>).sweep();
+    expect((await readRun(storage, 'run-1')).steps.a.state).toBe('agent-offline');
+  });
+
+  it('the hours count over every attempt, so a retry does not start them over', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    const { runId } = seed(storage, { successSignal: NOTHING, startedAtMsAgo: 6 * 60_000, timeoutMin: 60, retry: { max: 5, backoff_min: 1 } });
+    const seeded = await readRun(storage, runId);
+    // The second attempt, dispatched when the hours of the first wait were used.
+    seeded.steps.a.attempt = 1;
+    seeded.steps.a.computerWaitFrom = new Date(Date.now() - 73 * HOUR).toISOString();
+    await engineFor(storage, WAIT).sweep();
+    expect((await readRun(storage, runId)).steps.a.state).toBe('agent-offline');
+  });
+
+  it('a cancelled run ends the task that waits for the computer, and leaves the one an agent has in hand', async () => {
+    for (const waits of [true, false]) {
+      const storage = memStorage({ stepAgent: waits ? staleSpawnAgent() : reachableAgent() });
+      const moves: Array<[string, unknown]> = [];
+      Object.assign(storage, { updateAgentTaskIf: async (id: string, _w: unknown, u: { status: string }) => { moves.push([id, u.status]); return null; } });
+      seed(storage, { successSignal: NOTHING, startedAtMsAgo: 6 * 60_000, timeoutMin: 60 });
+      const engine = engineFor(storage, WAIT);
+      await engine.sweep();
+      expect(await engine.cancelRun(OWNER, WF, 'run-1')).toBe(true);
+      expect(moves).toEqual(waits ? [['t1', 'failed']] : []);
+    }
+  });
+
+  it('a step whose agent came back and ended its task, or whose output appeared, waits for no computer', async () => {
+    for (const how of ['task', 'output'] as const) {
+      const storage = memStorage({ stepAgent: staleSpawnAgent() });
+      seed(storage, { successSignal: COUNT3, startedAtMsAgo: 6 * 60_000, timeoutMin: 60 });
+      const engine = engineFor(storage, WAIT);
+      await engine.sweep();
+      expect((await readRun(storage, 'run-1')).steps.a.waitingComputer?.since).toBeTruthy();
+      if (how === 'task') {
+        const task = { id: 't1', status: 'done', ownerGaii: OWNER, scope: [{ name: 'workflow-run', value: `${WF}/run-1`, description: 'a' }] };
+        Object.assign(storage, { getAgentTask: async () => task });
+        await engine.onTaskTerminal(task as never, 'done');
+      } else {
+        for (const k of ['art.a', 'art.b', 'art.c']) await storage.setMemory({ key: k, ownerGaii: OWNER, value: 'x', visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: 't', updatedAt: 't' });
+        await engine.sweep();
+      }
+      const rs = (await readRun(storage, 'run-1')).steps.a;
+      expect(rs.state).toBe(how === 'task' ? 'output-red' : 'green');
+      expect(rs.waitingComputer).toBeUndefined();
+      expect(rs.computerWaitFrom).toBeUndefined();
+    }
+  });
+
+  it('a branch that goes on after its step is done times out, though the computer went away before', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    const { runId } = seed(storage, { successSignal: NOTHING, startedAtMsAgo: 5 * HOUR, timeoutMin: 60 });
+    const run = await readRun(storage, runId);
+    const step = { ...run.defSnapshot.steps[0], for_each: { list: ['x', 'y'], as: 'item', join: { mode: 'any', rest: 'continue' } } } as never;
+    const rs = run.steps.a;
+    rs.waitingComputer = { since: new Date().toISOString() };
+    rs.branches = [{ index: 0, state: 'green' }, { index: 1, state: 'dispatched' }] as unknown as WorkflowRunStep['branches'];
+    expect(decideBranches(step, rs, new Date().toISOString())).toBe('green');
+    expect(rs.waitingComputer).toBeUndefined();
+  });
+
+  it('a workspace step does not wait for a member who has left or withdrew', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    Object.assign(storage, { getMembership: async () => null });
+    const { runId } = seed(storage, { successSignal: NOTHING, startedAtMsAgo: 6 * 60_000, timeoutMin: 60 });
+    const run = await readRun(storage, runId);
+    run.defSnapshot.steps[0].by = { owner: 'carol' };
+    run.defSnapshot.scope = { organism: 'org-1', ws: 'ws-1', id: WF, version: 1 } as never;
+    const rs = run.steps.a;
+    const wait = await trackComputerWait({ storage, config: { nodeId: NODE, ...WAIT } as AimeatConfig }, run, 'alice', run.defSnapshot.steps[0], rs, Date.now());
+    expect(wait.waiting).toBe(false);
+    expect(rs.waitingComputer).toBeUndefined();
+  });
+
+  it('a second absence gets the whole time again, counted from when the computer was back', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    seed(storage, { successSignal: NOTHING, startedAtMsAgo: 73 * HOUR, timeoutMin: 60 });
+    const run = await readRun(storage, 'run-1');
+    const rs = run.steps.a;
+    const deps = { storage, config: { nodeId: NODE, ...WAIT } as AimeatConfig };
+    const back = new Date(Date.now() - 2 * HOUR).toISOString();
+    rs.computerBackAt = back;
+    expect((await trackComputerWait(deps, run, 'alice', run.defSnapshot.steps[0], rs, Date.now())).waiting).toBe(true);
+    expect(rs.computerWaitFrom).toBe(back);
+    // Without a return in between the hours of the first absence are used.
+    delete rs.computerBackAt; delete rs.computerWaitFrom; delete rs.waitingComputer;
+    expect((await trackComputerWait(deps, run, 'alice', run.defSnapshot.steps[0], rs, Date.now())).waiting).toBe(false);
+  });
+
+  it('the branches of a parallel step wait too', async () => {
+    const storage = memStorage({ stepAgent: staleSpawnAgent() });
+    const { runId } = seed(storage, { successSignal: NOTHING, startedAtMsAgo: 5 * HOUR, timeoutMin: 60 });
+    const seeded = await readRun(storage, runId);
+    seeded.defSnapshot.steps[0].for_each = { list: ['x'], as: 'item' } as never;
+    seeded.steps.a.branches = [{ index: 0, state: 'dispatched', startedAt: seeded.steps.a.startedAt, taskIds: ['t1'] }] as unknown as WorkflowRunStep['branches'];
+    await engineFor(storage, WAIT).sweep();
+    const run = await readRun(storage, runId);
+    expect(run.steps.a.branches?.[0]?.state).toBe('dispatched');
+    expect(run.steps.a.waitingComputer?.since).toBeTruthy();
+  });
 });

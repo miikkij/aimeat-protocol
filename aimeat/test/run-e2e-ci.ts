@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
  *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
  *   2026-12-26 -- Add e2e-cortex-memory-ceilings.ts: a cortex activation and a redeploy answer to the memory limits, 413 QUOTA_EXCEEDED (security review portion 71, Q3; U5 decision 17).
@@ -1457,6 +1458,8 @@ const ALL_SUITES = [
     // The owner's connectors as named, remembered machines: listed, renamed and forgotten, a proposal
     // that names one, and an agent that waits for the machine it was ordered to. Opens real tunnels.
     'test/e2e-agent-connectors.ts',
+    // Removing a computer ends the keys of its agents, for the owner, for an agent and over MCP.
+    'test/e2e-connector-remove.ts',
     // Whether a crew runtime runs an agent: the list, the Crew tab's read and the crew calls, on a
     // computer that says crew_def, one that says nothing, and none. Opens real tunnels.
     'test/e2e-crew-runtime.ts',

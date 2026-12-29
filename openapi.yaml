@@ -1677,6 +1677,12 @@ components:
           type: array
           items: { type: string }
           description: Names of agents ordered to it that have no key yet
+        signed_in_before:
+          type: array
+          items: { type: string }
+          description: >-
+            Names of older agents that ran on it before and run on another connector now. Removing this
+            connector ends their sign-in too, so they sign in again.
         programs:
           type: array
           nullable: true
@@ -10521,6 +10527,16 @@ components:
             type: object
             properties:
               state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken, waiting-doer] }
+              waitingComputer:
+                type: object
+                description: >-
+                  On a `dispatched` agent step: the agent's computer is not connected, and the step waits for it
+                  (`agents.wait_for_computer_hours`). It starts when the computer connects, and its time limit does
+                  not run meanwhile.
+                properties:
+                  since: { type: string, format: date-time, description: 'Absent in a workspace workflow, whose readers learn that the step waits and not when a member''s computer went away' }
+              computerBackAt: { type: string, format: date-time, description: 'When the agent was reachable again after such a wait. The time limit of the step counts from here. Absent in a workspace workflow.' }
+              computerWaitFrom: { type: string, format: date-time, description: 'From when the hours of the wait count, over every attempt until the agent is reachable again. Absent in a workspace workflow.' }
               waitingDoer:
                 type: object
                 description: >-
@@ -17375,14 +17391,22 @@ paths:
         '409': { description: 'Another connector has that name (NAME_TAKEN), or the name given as address fits more than one (AMBIGUOUS_CONNECTOR)' }
     delete:
       operationId: forgetConnector
-      summary: Forget a connector that is not connected
+      summary: Remove a connector and end the credentials of the agents on it
       description: |
         The same callers as the rename: the account holder, or their agent holding `agent:write`
         (or `account:security`); an app or ecosystem principal is refused. Removes the connector
-        from the owner's list. Its agents stay:
-        they are records on the node. An agent that was waiting for this connector is then offered
-        to whichever of the owner's connectors connects next. A connected connector is refused
-        (CONNECTOR_ONLINE), because it would be listed again at once.
+        from the owner's list and ends, at once, every credential of the agents on it: keys, tokens,
+        sign-ins over MCP and the delivery targets those credentials registered. The agents and
+        their data stay. Where the agents go depends on the caller. The account holder in person: an
+        agent with a key and a card waits and gets a new key from the next connector that connects.
+        An agent: such an agent keeps no usable key, and the account holder moves it to another
+        connector (`POST /v1/agents/v2/agents/{name}/move`). An older agent signs in again in both
+        cases, and so does one that worked on this connector before and works on another now, because the
+        first sign-in of an older agent outlives its move. The connector's anchor is deleted when the account holder removes the connector in
+        person. An agent made by an operator service keeps its key, which that service holds. An
+        agent that was waiting for this connector is offered to whichever of the owner's connectors
+        connects next when the account holder removes it, and goes on waiting for the account holder
+        when an agent does. A connected connector is refused (CONNECTOR_ONLINE) unless `connected=true`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -17390,13 +17414,36 @@ paths:
         - name: id
           in: path
           required: true
-          description: The install id
+          description: The install id, or the connector's present name
           schema: { type: string }
+        - name: connected
+          in: query
+          required: false
+          description: 'true removes a connector that is connected right now, and closes its connection'
+          schema: { type: boolean, default: false }
       responses:
-        '200': { description: Forgotten }
+        '200':
+          description: Removed, with what happened to its agents
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          forgotten: { type: boolean }
+                          keys_ended: { type: array, items: { type: string }, description: The agents whose credentials ended }
+                          waiting_for_computer: { type: array, items: { type: string }, description: The ones that get a new key from the next connector that connects }
+                          owner_moves: { type: array, items: { type: string }, description: 'The ones the account holder moves to another connector: those an agent''s removal leaves with no key or with no computer to wait for, and those whose approval was given with an access token that has ended' }
+                          sign_in_again: { type: array, items: { type: string }, description: The older agents that sign in again }
+                          not_ended: { type: array, items: { type: string }, description: 'Agents of an operator service: that service holds their keys, and this call did not end them' }
+        '401': { description: 'The access token this session stands on was withdrawn' }
         '403': { description: 'Not the account holder, and no agent:write; or an app or ecosystem principal' }
         '404': { description: No such connector on this account }
-        '409': { description: The connector is connected right now }
+        '409': { description: 'The connector is connected right now (CONNECTOR_ONLINE), the name fits more than one or is the id of one and the name of another (AMBIGUOUS_CONNECTOR), or agents went on arriving on it (CONNECTOR_BUSY)' }
 
   /v1/agents/v2/connectors/{id}/programs/{hash}:
     put:
@@ -29544,7 +29591,13 @@ paths:
         `agentFix`, the same fix for an AI; for UNTESTED `testProvider` { id, title, capability }; and
         for NO_PROVIDER_SUPPORTS the provider types that could serve it. Every AI call's refusal
         has the same `reason`, `fix`, `agentFix` and `settingsUrl` in `error.details`, and `requiresLocal: true` when every
-        provider was left out only for running off this machine (the app's `local.<capability>=yes` or a local role). Each capability is planned with the
+        provider was left out only for running off this machine (the app's `local.<capability>=yes` or a local role).
+        BUDGET_EXHAUSTED in a refusal on a key the operator pays with also has `spent`, which pocket is empty:
+        allowance-spent, month-spent (with `fullAgain`, the UTC day the monthly amount is full again),
+        account-daily-limit, node-daily-limit, service-key-spent (the operator's key has no money, and the
+        account has nothing to buy) or too-costly (what is left does not cover this call), and `choices`, the
+        ways on: { kind: buy, url } when the node names a store, { kind: own_key, url } and { kind: free_model }.
+        Without `spent` it is the person's own daily budget. Each capability is planned with the
         same gate a call runs, for this caller (an owner, an agent with its own key and lists, an app
         with its grant and its meta), and nothing is spent. Also the owner's model policy mode and
         whether it binds this caller, today's budget, the catalogue's snapshot, and `guide`, the skill
@@ -29556,7 +29609,10 @@ paths:
         latest? { name, platform?, lastSeen }, chat? }, whether the person's own AI is connected (at
         least one agent, or the node's chat with a model that would run; an app reads `connected`
         alone); `power` { state: ok | over | none, low, payer?: own | node | agent, spentTodayUsd,
-        limitUsd?, remainingUsd?, reason?, fix?, settingsUrl? }, whether a text call would run now,
+        limitUsd?, remainingUsd?, monthlyUsd?, spent?, reason?, fix?, settingsUrl? }, whether a text call would run now
+        (`spent` names the pocket of the node's key that is empty: allowance-spent, month-spent,
+        account-daily-limit, node-daily-limit, service-key-spent or too-costly; with `ok` the free model
+        answers meanwhile, and `monthlyUsd` is the account's monthly amount),
         is refused because the budget or the node's allowance is spent (`over`), or cannot run at all
         (`none`), in US dollars; and, for an app that declares AI roles, `needs` [{ capability: vision
         | image | transcription | speech, on, fix?, settingsUrl? }].
@@ -29572,7 +29628,7 @@ paths:
             type: string
       responses:
         '200':
-          description: data.capabilities, data.main { connected, agents?, latest?, chat? }, data.power { state, low, payer?, spentTodayUsd, limitUsd?, remainingUsd?, reason?, fix?, settingsUrl? }, data.needs? [{ capability, on, fix?, settingsUrl? }], data.policy { mode, appliesToCaller }, data.budget { dailyBudgetUsd, spentTodayUsd, keySource? }, data.own_key? { set, covers, not_covered }, data.catalog { refreshedAt, snapshot }, data.guide.
+          description: data.capabilities, data.main { connected, agents?, latest?, chat? }, data.power { state, low, payer?, spentTodayUsd, limitUsd?, remainingUsd?, monthlyUsd?, spent?, reason?, fix?, settingsUrl? }, data.needs? [{ capability, on, fix?, settingsUrl? }], data.policy { mode, appliesToCaller }, data.budget { dailyBudgetUsd, spentTodayUsd, keySource? }, data.own_key? { set, covers, not_covered }, data.catalog { refreshedAt, snapshot }, data.guide.
           content:
             application/json:
               schema:
@@ -94107,7 +94163,7 @@ paths:
       summary: A workflow run's log, its hash chain checked
       description: >-
         Every event of the run in order (run-started, step-dispatched, step-produced, step-failed,
-        step-skipped, step-not-taken, step-waiting-doer, question-asked, question-escalated,
+        step-skipped, step-not-taken, step-waiting-doer, step-waiting-computer, question-asked, question-escalated,
         question-answered, rerun, run-ended, run-cancelled, for a loop loop-round-started,
         loop-limit-reached and loop-ended with `detail.loop`, no-progress when a loop's paid round
         repeated the round before (the loop ended, or with on_no_progress ask it asks), for the cost guards
@@ -109349,7 +109405,7 @@ paths:
         `email` (a notification and an email at once) or `digest` (a notification and a place in one
         email a day). The alerts: `security_incident`, `usage_watch_finding`, `agents_stopped`,
         `export_failed`, `node_degraded`, `certificate_failed`, `hook_action_missing`, `job_failed`,
-        `content_reported`.
+        `content_reported`, `ai_key_spent` (the node's own OpenRouter key has no money left).
         Also who gets the email (`recipients`: the operators, how many of them have a verified
         address, and the further addresses in `emails`), whether the node sends mail (`mail_on`) and
         what waits for the day's email (`digest`). A person's own email settings are not in it. The

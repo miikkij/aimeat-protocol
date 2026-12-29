@@ -102,6 +102,7 @@ export function runRowOf(run: WorkflowRun): Record<string, unknown> {
       ...(s.by?.group ? { group: s.by.group } : {}),
       ...(rs?.state === 'waiting-human' && rs.human?.to ? { waiting_for: rs.human.to } : {}),
       ...(rs?.waitingDoer ? { waiting_doer: rs.waitingDoer.reason } : {}),
+      ...(rs?.waitingComputer ? { waiting_computer: true } : {}),
       ...(rs?.human?.answer ? { answer: rs.human.answer.pick, answered_by: rs.human.answer.by } : {}),
       ...(rs?.endedAt ? { ended_at: rs.endedAt } : {}),
     };

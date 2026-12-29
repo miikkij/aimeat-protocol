@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   2026-12-29 -- A step whose agent's computer is away reads "Waiting for your computer".
  *   v1.20.0 — 2026-12-09 — Loops, branches and sub-workflows (run-parts.js): each step says why it failed (code and message as served) and its loop's round, lists its branches one item each, and names its child run with a way to open it when the reader reads its workspace; sections "Loops", "Spending" (the run's or its tree's spend, holds and limit) and "Run log" (a page of events at a time, the chain's verdict, a download); a child run says which run started it. The title's question mark explains a workflow.
  *   v1.19.0 — 2026-12-05 — The words of the step states stand under the steps on the page's own ground, without the engine's tokens; in the rail the tinted marks could not be read on the dark block.
  *   v1.18.0 — 2026-12-05 — A workspace workflow's run shows its flow as the lane diagram, each step with its state in this run.
@@ -57,7 +58,7 @@ import { Mark, Marks, Label, Code } from '/components/Mark.js';
 import { Split, Stack } from '/components/Layout.js';
 import { Note } from '/components/Note.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
-import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed, kindWords } from './frame.js';
+import { c, loc, rel, day, durationWords, stepWord, stepTone, shownState, runWord, runTone, inFlight, toneStatus, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed, kindWords } from './frame.js';
 import { questionBlock } from './cover.js';
 import { secFlow } from './flow.js';
 import { verdictTone } from './detail.js';
@@ -74,7 +75,7 @@ export function renderRun(ctx, item, runId) {
 
   const def = run.defSnapshot || item.def;
   const v = verdictOf(run);
-  const inFlight = run.status === 'running' || run.status === 'waiting-step';
+  const live = inFlight(run);
   const green = def.steps.filter(s => run.steps?.[s.id]?.state === 'green').length;
   const took = run.endedAt ? durationWords(new Date(run.endedAt).getTime() - new Date(run.startedAt).getTime()) : '';
   const waiting = def.steps.filter(s => run.steps?.[s.id]?.state === 'waiting-human');
@@ -88,7 +89,7 @@ export function renderRun(ctx, item, runId) {
   const childAsks = ctx.pending.filter(p => childIds.has(p.runId));
   const asks = mine.length + childAsks.length;
   // While it waits for such an answer, the verdict says so rather than that the step is at work.
-  if (childAsks.length && !mine.length && inFlight) v.head = c('pipe.childAsks', { wf: loc(childAsks[0].workflowTitle) || childAsks[0].workflowId });
+  if (childAsks.length && !mine.length && live) v.head = c('pipe.childAsks', { wf: loc(childAsks[0].workflowTitle) || childAsks[0].workflowId });
   // The sections are numbered as they show.
   let shown = asks ? 1 : 0;
   const n = () => String(++shown).padStart(2, '0');
@@ -114,12 +115,12 @@ export function renderRun(ctx, item, runId) {
   const doors = html`
     ${failedStep && mayAct ? html`<${Loud} disabled=${ctx.cancelling} onClick=${() => ctx.handleRerun(item.def.id, run.runId, failedStep.id, stepTitle(failedStep))}>${c('rerunFrom', { step: stepTitle(failedStep) })}<//>` : null}
     ${asks ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
-    ${inFlight && mayAct ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
-    ${!inFlight && !isCheck && mayAct ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
+    ${live && mayAct ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
+    ${!live && !isCheck && mayAct ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
   // The words a step's state can be, each in its tone. They stand under the steps, on the page's own
   // ground: in the rail the tinted marks could not be read on the dark block, and a rail holds places
   // to go. The engine's own tokens are in the raw data at the end of the page, never here.
-  const stateWords = ['green', 'output-red', 'input-red', 'waiting-human', 'timed-out', 'agent-offline', 'skipped', 'not-taken', ...(team ? ['waiting-doer'] : [])];
+  const stateWords = ['green', 'output-red', 'input-red', 'waiting-human', 'waiting-computer', 'timed-out', 'agent-offline', 'skipped', 'not-taken', ...(team ? ['waiting-doer'] : [])];
   const railGroups = [];
 
   return renderPage(ctx, {
@@ -137,7 +138,8 @@ export function renderRun(ctx, item, runId) {
         <${WorkflowSteps} steps=${def.steps.map((s, i) => {
           const rs = run.steps?.[s.id] || {};
           const r = resolvedOf(s.id);
-          const tone = stepTone(rs.state);
+          const shown = shownState(rs);
+          const tone = stepTone(shown);
           const agents = stepAgents(s, r);
           const who = s.by ? doerWords(ctx, s, rs) : s.action?.kind === 'human-input' ? c('you') : s.action?.kind === 'workflow' ? kindWords(s) : agents.join(', ');
           const obs = ctx.observedWords(rs.outputObserved || rs.inputObserved);
@@ -152,14 +154,15 @@ export function renderRun(ctx, item, runId) {
             : rs.state === 'not-taken' ? (r?.when && rs.whenObserved !== undefined ? c('whyNotTaken', { what: signalWords(r.when) }) : c('whyNotTakenBranch'))
             : rs.state === 'skipped' ? c(run.refusal?.stoppedBefore ? 'whySkippedStopped' : 'whySkipped') : rs.state === 'timed-out' ? c('whyTimedOut') : rs.state === 'agent-offline' ? c('whyOffline')
             // A step with no output check of its own (a sub-workflow step) has nothing to name after "Produced".
-            : rs.state === 'green' ? (r?.success_signal ? c('whyGreen', { what: signalWords(r.success_signal) }) : '') : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) })
+            : rs.state === 'green' ? (r?.success_signal ? c('whyGreen', { what: signalWords(r.success_signal) }) : '') : shown === 'waiting-computer' ? rs.waitingComputer.since ? c('whyWaitingComputer', { since: rel(rs.waitingComputer.since) }) : c('whyWaitingComputerTeam')
+            : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) })
             : rs.state === 'waiting-doer' ? waitingDoerWhy(ctx, rs)
             : rs.state === 'waiting-human' && rs.human?.to ? T('whyAsked', { who: rs.human.to.join(', ') }) : '';
           return {
             key: s.id, num: String(i + 1).padStart(2, '0'), title: stepTitle(s), sub: `${s.id} · ${who}${s.offer ? ` · ${s.offer}` : ''}`,
             lines: [why, rs.human?.answer ? c('answered', { pick: picked, other: rs.human.answer.other || '', by: String(rs.human.answer.by || '').split('@')[0] }) : null, ...pipes.lines],
             extra: imgs.length || pipes.extra ? html`${imgs.length ? html`<${ImageStrip} images=${imgs} />` : null}${pipes.extra}` : null,
-            state: { word: rs.state === 'waiting-human' ? waitingHumanWord(ctx, rs) : stepWord(rs.state), tone: toneStatus(tone) },
+            state: { word: rs.state === 'waiting-human' ? waitingHumanWord(ctx, rs) : stepWord(shown), tone: toneStatus(tone) },
             notes: [obs, rs.attempt ? c('attemptsN', { n: rs.attempt + 1 }) : null, rs.endedAt ? html`<${Mark} kind="time">${rel(rs.endedAt)}<//>` : null],
           };
         })} />

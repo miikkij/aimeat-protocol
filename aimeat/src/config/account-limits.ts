@@ -14,6 +14,7 @@
  * @structure AccountLimitsConfig · accountLimitDefaults()
  * @usage interface AimeatConfig extends AccountLimitsConfig { … }; return { ...accountLimitDefaults(), … };
  * @version-history
+ *   v1.2.0 — 2026-12-29 — agents.wait_for_computer_hours (phase 8).
  *   v1.1.0 — 2026-12-27 — agents.max_per_account and ai.node_key_account_monthly_usd (phase 6).
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5).
  */
@@ -50,6 +51,12 @@ export interface AccountLimitsConfig {
    * monthly amount, and the allowance alone decides.
    */
   aiNodeKeyAccountMonthlyUsd: number;
+  /**
+   * agents.wait_for_computer_hours: how many hours a workflow step waits for the computer of its agent
+   * when that is switched off (services/workflow/internal/computer-wait.ts). Code default 0: the step
+   * fails when the agent has not answered in five minutes.
+   */
+  agentsWaitForComputerHours: number;
 }
 
 function whole(raw: string | undefined, fallback: number, max: number): number {
@@ -70,6 +77,7 @@ export function accountLimitDefaults(env: NodeJS.ProcessEnv = process.env): Acco
     messagesOneUntilAccepted: env.AIMEAT_MESSAGES_ONE_UNTIL_ACCEPTED === 'true',
     quotaPerAccount: env.AIMEAT_QUOTA_PER_ACCOUNT === 'true',
     agentsMaxPerAccount: whole(env.AIMEAT_AGENTS_MAX_PER_ACCOUNT, 0, 100_000),
+    agentsWaitForComputerHours: whole(env.AIMEAT_AGENTS_WAIT_FOR_COMPUTER_HOURS, 0, 720),
     aiNodeKeyAccountMonthlyUsd: amount(env.AIMEAT_AI_NODE_KEY_ACCOUNT_MONTHLY_USD, 0, 100_000),
   };
 }

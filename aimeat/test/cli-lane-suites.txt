@@ -387,3 +387,4 @@ e2e-account-limits
 e2e-own-limits
 e2e-shop-account-calls
 e2e-account-restore
+e2e-connector-remove

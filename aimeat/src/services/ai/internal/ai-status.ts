@@ -24,6 +24,8 @@
  * @structure LOW_SHARE · MainAiState · PowerState · powerOf() · mainAiOf()
  * @usage const power = await powerOf(storage, config, payer, textState, budget);
  * @version-history
+ *   2026-12-29 — `spent` names the pocket of the node's key that is empty, also while the free model answers, with the
+ *     person's sentence in `fix`; `monthlyUsd` is the account's monthly amount.
  *   2026-12-27 — The limit shown is the month's amount and what is left of the grant, when the account has a monthly amount (consumer accounts phase 6).
  *   v1.0.0 — 2026-11-07 — Initial (the sign-in pill's AI state).
  */
@@ -31,7 +33,8 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 import { allowanceLimitOf, nodeKeyStanding, readAllowance } from '../allowance.js';
-import type { CapabilityReason } from '../ai-fix-words.js';
+import { personFixFor, type CapabilityReason, type SpentPocket } from '../ai-fix-words.js';
+import { createT, type Locale } from '../../../i18n.js';
 
 /** Below this share of the budget left, `power.low` is true (the popup says it; the bolt stays yellow). */
 export const LOW_SHARE = 0.1;
@@ -61,13 +64,17 @@ export interface PowerState {
   limitUsd?: number;
   remainingUsd?: number;
   reason?: CapabilityReason;
-  /** The person's sentence for an 'over' or 'none' state, in their language. */
+  /** With the node's key: what the account may use in a calendar month, when it has a monthly amount. */
+  monthlyUsd?: number;
+  /** The pocket of the node's key that is empty. With 'ok' the free model answers meanwhile. */
+  spent?: SpentPocket;
+  /** The person's sentence for an 'over' or 'none' state, and for `spent`, in their language. */
   fix?: string;
   settingsUrl?: string;
 }
 
 interface TextLike {
-  on: boolean; keySource?: 'agent' | 'own' | 'node'; reason?: CapabilityReason; fix?: string; settingsUrl?: string;
+  on: boolean; keySource?: 'agent' | 'own' | 'node'; reason?: CapabilityReason; fix?: string; settingsUrl?: string; spent?: SpentPocket;
 }
 
 const round = (n: number): number => Math.round(n * 1e4) / 1e4;
@@ -78,14 +85,15 @@ const round = (n: number): number => Math.round(n * 1e4) / 1e4;
  */
 export async function powerOf(
   storage: Storage, config: AimeatConfig, payer: string, text: TextLike,
-  budget: { dailyBudgetUsd: number; spentTodayUsd: number },
+  budget: { dailyBudgetUsd: number; spentTodayUsd: number }, locale: Locale,
 ): Promise<PowerState> {
   const spentTodayUsd = round(budget.spentTodayUsd);
   if (!text.on) {
     const over = !!text.reason && SPENT.has(text.reason);
     return {
       state: over ? 'over' : 'none', low: false, spentTodayUsd,
-      ...(over && budget.dailyBudgetUsd > 0 ? { limitUsd: budget.dailyBudgetUsd, remainingUsd: 0 } : {}),
+      ...(text.spent ? { spent: text.spent } : {}),
+      ...(over && !text.spent && budget.dailyBudgetUsd > 0 ? { limitUsd: budget.dailyBudgetUsd, remainingUsd: 0 } : {}),
       ...(text.reason ? { reason: text.reason } : {}),
       ...(text.fix ? { fix: text.fix } : {}), ...(text.settingsUrl ? { settingsUrl: text.settingsUrl } : {}),
     };
@@ -95,9 +103,15 @@ export async function powerOf(
     const [standing, rec] = await Promise.all([nodeKeyStanding(storage, config, payer), readAllowance(storage, config, payer)]);
     const remainingUsd = round(standing.remainingUsd);
     const limitUsd = round(allowanceLimitOf(rec));
+    // An empty bought key ('node-key-spent') has its own notice, where the owner chooses (balanceChoices).
+    // An account that never had an allowance has used nothing up: the free model is what it has.
+    const never = standing.reason === 'allowance-spent' && limitUsd <= 0;
+    const spent = !standing.mayPay && !never && standing.reason && standing.reason !== 'node-key-spent' ? standing.reason : undefined;
     return {
       state: 'ok', payer: 'node', spentTodayUsd, limitUsd, remainingUsd,
       low: limitUsd > 0 && remainingUsd < limitUsd * LOW_SHARE,
+      ...(rec.monthly_usd > 0 ? { monthlyUsd: round(rec.monthly_usd) } : {}),
+      ...(spent ? { spent, fix: `${personFixFor(locale, 'BUDGET_EXHAUSTED', 'text', undefined, { pocket: spent, ...(standing.fullAgain ? { fullAgain: standing.fullAgain } : {}) })} ${createT(locale)('aipage.offDo.FREE_ANSWERS')}` } : {}),
     };
   }
   const limitUsd = budget.dailyBudgetUsd;

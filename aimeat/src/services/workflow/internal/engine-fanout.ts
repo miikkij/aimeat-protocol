@@ -30,6 +30,8 @@
  *   decideBranches · branchAnswered · waitsForTasks · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   2026-12-29 — A decided step has no wait for a computer left on it.
+ *   2026-12-29 — A branch's time does not run while its agent's computer is away (computer-wait.ts).
  *   v1.7.0 -- 2026-12-25 -- sweepBranches also times out a branch that goes on after its step is green.
  *   v1.6.0 -- 2026-12-25 -- A branch that answers after its step is green gets its own end state for an agent's task too,
  *     and also when the run has ended by then (waitsForTasks; judgeBranch asks no judge for an ended run).
@@ -282,6 +284,14 @@ export async function dispatchWaitingBranches(
  * or null (it waits for more branches).
  */
 export function decideBranches(step: WorkflowStep, rs: WorkflowRunStep, now: string): 'green' | 'red' | 'retry' | null {
+  const said = decided(step, rs, now);
+  // The sweep brings the wait for the agent's computer up to now only while the step is dispatched, so a mark
+  // left on a decided step would hold its open branches for good.
+  if (said) delete rs.waitingComputer;
+  return said;
+}
+
+function decided(step: WorkflowStep, rs: WorkflowRunStep, now: string): 'green' | 'red' | 'retry' | null {
   const fe = step.for_each;
   const bs = rs.branches ?? [];
   if (!fe || rs.state !== 'dispatched') return null;
@@ -443,7 +453,9 @@ export async function sweepBranches(fd: FanDeps, step: WorkflowStep, nowMs: numb
   const nowIso = new Date(nowMs).toISOString();
   let changed = false;
   const window = (step.timeout_min ?? 60) * 60_000;
-  const late = (b: WorkflowRunBranch): boolean => nowMs >= new Date(b.startedAt ?? rs.startedAt ?? nowIso).getTime() + window;
+  // No branch is late while the agent's computer is away, and its time counts from the computer's return (computer-wait.ts).
+  const back = rs.computerBackAt ? new Date(rs.computerBackAt).getTime() : 0;
+  const late = (b: WorkflowRunBranch): boolean => !rs.waitingComputer && nowMs >= Math.max(new Date(b.startedAt ?? rs.startedAt ?? nowIso).getTime(), back) + window;
   // The branches with their output there and no report of the model their workspace requires.
   const unreported = new Map<number, StepFailureInput>();
   for (const b of rs.branches) {

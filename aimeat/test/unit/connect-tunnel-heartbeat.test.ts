@@ -26,6 +26,14 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { VerifiedToken } from '../../src/auth/jwt.js';
 
+// An attach is judged on the credential it presents; here the credential is the identity's own name.
+vi.mock('../../src/auth/jwt.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/auth/jwt.js')>(), verifyJWT: async (t: string) => token(t),
+}));
+vi.mock('../../src/auth/middleware.js', async importOriginal => ({
+  ...await importOriginal<typeof import('../../src/auth/middleware.js')>(), credentialRevoked: async () => false,
+}));
+
 const OPENER = 'concierge#alice@node';
 const RIDER = 'news-fetcher#bob@node';
 
@@ -71,6 +79,20 @@ function fixture(at: number) {
 }
 
 afterEach(() => { vi.useRealTimers(); });
+
+describe('what the computer said at the upgrade', () => {
+  it('holds for an identity attached after the first one left the socket', async () => {
+    const mgr = new ConnectTunnelManager(config, {} as Storage);
+    const ws = new FakeWs();
+    mgr.handleConnection(ws as never, token(OPENER), 'raw-opener', 'pc-1');
+    const connections = (mgr as unknown as { connections: Map<string, { installId: string | null }> }).connections;
+    // The opener's credential ended; the socket stays for the identities it still carries.
+    connections.delete(OPENER);
+    ws.emit('message', JSON.stringify({ type: 'attach', id: 'a-1', agent: RIDER, token: RIDER }));
+    await vi.waitFor(() => expect(connections.get(RIDER)).toBeDefined());
+    expect(connections.get(RIDER)!.installId).toBe('pc-1');
+  });
+});
 
 describe('one heartbeat per socket', () => {
   it('refreshes every identity riding the socket, not only the one that sent it', () => {

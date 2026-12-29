@@ -20,6 +20,7 @@
  *   would choose cannot be checked before the call.
  * @structure PayContext · PayChoice · payContextFor · assertDataOwnerPolicy · refsOfRun
  * @version-history
+ *   2026-12-29 — A refusal about the payer's money says no amount to another caller.
  *   v1.3.0 — 2026-12-22 — A workflow or extension in the owner's name is paid by the owner, whatever
  *     `payers` says; a refusal of a closed function names no model (security review portion 33,
  *     F-be45e47a3d and F-21358b9461).
@@ -37,9 +38,10 @@ import { loadPolicyDecision } from '../../ai/policy-gate.js';
 import { isAllowed, parseModelRef, refOf } from '../../ai/policy.js';
 import { providersForOwner } from '../../ai/provider-store.js';
 import { prepareAiCall } from '../../ai/completion.js';
+import { isPayersMoneyCode } from '../../ai/ai-fix-words.js';
 import { AiCompletionError } from '../../ai-record/errors.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { closedError, FunctionRunError } from '../../ai-functions-record/run-error.js';
+import { closedError, FunctionRunError, payersMoneyError } from '../../ai-functions-record/run-error.js';
 import type { AiFunctionDefinition } from '../../ai-functions-record/definition.js';
 import { ownerRunsBody, type Payer } from '../../ai-functions-record/contract.js';
 
@@ -153,6 +155,7 @@ async function refsOfRun(deps: { storage: Storage; config: AimeatConfig }, ref: 
     return plan.candidates.map(c => refOf(c.provider.type, parseModelRef(c.model).id));
   } catch (err) {
     if (err instanceof AiCompletionError && !pay.reveal) throw closedError(ref, err);
+    if (err instanceof AiCompletionError && isPayersMoneyCode(err.code)) throw payersMoneyError(ref, err);
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;
   }

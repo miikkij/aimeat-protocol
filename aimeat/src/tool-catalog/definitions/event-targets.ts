@@ -8,6 +8,7 @@
  *   REST route calls (routes/admin/event-targets.ts).
  * @structure eventTargetTools
  * @version-history
+ *   2026-12-29 — The operator alert ai_key_spent.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.1 — 2026-12-23 — `secret` says when it is given again (security review portion 45, F-ae54c9137a).
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
@@ -16,7 +17,7 @@ import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
 const KINDS = ['refusal', 'operator', 'incident', 'team', 'trail', 'gateway', 'agent', 'stop', 'finding', 'ops'] as const;
-const ALERTS = ['security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded', 'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported'] as const;
+const ALERTS = ['security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded', 'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported', 'ai_key_spent'] as const;
 const CHANNELS = ['off', 'bell', 'email', 'digest'] as const;
 
 export const eventTargetTools = [

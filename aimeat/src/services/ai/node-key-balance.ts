@@ -25,6 +25,8 @@
  *   if (keyScope === 'node' && isNoCreditFailure(err)) await noteNodeKeyRefused(config, said);
  *   if (await nodeKeySpent(config)) { … refuse with the balance notice … }
  * @version-history
+ *   v1.3.1 — 2026-12-29 — A key with no limit of its own raises one alert, not one a minute.
+ *   v1.3.0 — 2026-12-29 — onNodeKeySpent(): the operators are told when the key runs out.
  *   v1.2.0 — 2026-12-22 — noteNodeKeyRefused(): a refusal for money marks the key spent only when
  *     OpenRouter says nothing is left, not when this one request was too large (F-8ecd957445).
  *   v1.1.1 — 2026-11-01 — The key is nodeOpenRouterKey: none on the own-key choice (ai.region_mode own).
@@ -51,12 +53,29 @@ const FETCH_TIMEOUT_MS = 5_000;
 const BALANCE_READ_BYTES = 64 * 1024;
 
 let spentSince: number | null = null;
+// The key was reported empty and has not been seen with money since. A key with no limit of its own answers no
+// balance, so its mark is cleared at each question; that answer is no sign of money and raises no new alert.
+// process-local: each process that finds the key empty raises its own alert, so an operator can get one per process.
+let toldSpent = false;
 let lastRecheck = 0;
 let cached: { key: string; at: number; value: NodeKeyBalance } | null = null;
 
+// process-local: who in this process wants to know that the key ran out (the operators' alert).
+const onSpent = new Set<() => void>();
+
+/** Call `fn` each time the node's key is found empty after it had money: a paid call answered, or its balance was read above zero. Answers how to stop. */
+export function onNodeKeySpent(fn: () => void): () => void {
+  onSpent.add(fn);
+  return () => { onSpent.delete(fn); };
+}
+
 /** The node's key answered that its money is spent (errors.ts isNoCreditFailure, read by route-run.ts). */
 export function markNodeKeySpent(): void {
-  if (spentSince === null) logger.warn('[ai] the node\'s OpenRouter key has no money left; calls on it are refused until its limit is raised');
+  if (spentSince === null) {
+    logger.warn('[ai] the node\'s OpenRouter key has no money left; calls on it are refused until its limit is raised');
+    if (!toldSpent) for (const fn of onSpent) fn();
+    toldSpent = true;
+  }
   spentSince ??= Date.now();
   lastRecheck = Date.now();
   cached = null;
@@ -87,6 +106,7 @@ export async function noteNodeKeyRefused(config: AimeatConfig, said: string): Pr
  * 0.30 USD beside 0,03 $ on the same node (v28 finding 9, 2026-10-31).
  */
 export function markNodeKeyUsed(): void {
+  toldSpent = false;
   cached = null;
 }
 
@@ -103,6 +123,7 @@ export async function nodeKeySpent(config: AimeatConfig): Promise<boolean> {
   if (balance && (balance.remainingUsd === null || balance.remainingUsd > 0)) {
     logger.info('[ai] the node\'s OpenRouter key has money again', { remainingUsd: balance.remainingUsd });
     spentSince = null;
+    if (balance.remainingUsd !== null) toldSpent = false;
     return false;
   }
   return true;
@@ -156,5 +177,5 @@ export async function allowanceShown(config: AimeatConfig, allowanceRemainingUsd
 
 /** Forget what this process knows, for a test. */
 export function resetNodeKeyBalanceForTests(): void {
-  spentSince = null; lastRecheck = 0; cached = null;
+  spentSince = null; toldSpent = false; lastRecheck = 0; cached = null;
 }

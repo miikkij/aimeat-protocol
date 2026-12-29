@@ -18,6 +18,8 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   2026-12-29 — An agent whose computer is off, or that has none and no key, waits for a computer also when it
+ *     had already taken the work.
  *   v1.3.1 — 2026-12-20 — The server step names `npx aimeat connect serve --http`, which connects the computer.
  *   v1.3.0 — 2026-12-13 — An agent with no computer whose webhook URL is on is not told it needs a
  *     computer: the program behind the webhook gets its work
@@ -83,22 +85,27 @@ export function problemOf(item, record, tasks, failing, connectors) {
     text: signInWords(record.credential)?.todo ?? '' } : null;
   if (isTalkAi(item) || item.used_by_app) return signin;
   // A computer that is off comes first: the agent can renew nothing while it is off.
-  if (item.connector && !item.connector.online && waiting > 0) {
+  // Work it had already taken stands still too, so "working now" would be wrong of it.
+  const held = waiting || item.active || 0;
+  if (item.connector && !item.connector.online && held > 0) {
     const pc = (connectors ?? []).find((c) => c.id === item.connector.id);
     return { kind: 'computer', task, pc: machineName(item.connector),
       short: w('problem.computer.short', 'Waits for its computer {pc}').replace('{pc}', machineName(item.connector)),
       title: w('problem.computer.title', '{name} waits for its computer').replace('{name}', name),
       text: w('problem.computer.text', '{name} works on the computer {pc}, and that computer is not on.').replace('{name}', name).replace('{pc}', machineName(item.connector))
         + (pc?.last_seen ? ' ' + w('problem.computer.seen', 'It was last connected {when}.').replace('{when}', ago(pc.last_seen)) : '')
-        + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
+        + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(held)) };
   }
   // An agent its webhook URL wakes needs no computer: the outside program that runs it gets the work.
   const wokenByWebhook = item.webhook && item.webhook.state !== 'off';
-  if (!item.connector && waiting > 0 && !wokenByWebhook) {
+  // An agent with no key yet works nowhere, so work it had taken before stands still too. One that has a key
+  // and no computer can run in a program of its own, so its taken work goes on.
+  const still = item.has_key === false ? held : waiting;
+  if (!item.connector && still > 0 && !wokenByWebhook) {
     return { kind: 'nocomputer', task,
       short: w('problem.nocomputer.short', 'Cannot start: no computer'),
       title: w('problem.nocomputer.title', '{name} needs a computer').replace('{name}', name),
-      text: w('problem.nocomputer.text', 'The agent has no computer yet.') + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
+      text: w('problem.nocomputer.text', 'The agent has no computer yet.') + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(still)) };
   }
   if (signin) return signin;
   if (task?.status === 'stalled') {

@@ -29,6 +29,7 @@
  * @structure OPERATOR_ALERTS · ALERT_CHANNELS · ALERT_DEFAULTS · raiseOperatorAlert · operatorAlertsView ·
  *   setOperatorAlerts · testOperatorAlert · sweepOperatorAlertDigest · alertEmail
  * @version-history
+ *   2026-12-29 — The alert ai_key_spent: the node's own AI key has no money left.
  *   v1.0.1 — 2026-12-19 — An alert tells each operator's open pages through the live event
  *     `notifications`: the bell showed a new alert only after a reload.
  *   v1.0.0 — 2026-12-19 — Initial (wish-aimeat-node-tapahtumien-l-hetys-useaan-ulkoiseen-j-rjestelm-).
@@ -53,7 +54,7 @@ import { digestText } from './sweeps.js';
 
 export const OPERATOR_ALERTS = [
     'security_incident', 'usage_watch_finding', 'agents_stopped', 'export_failed', 'node_degraded',
-    'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported',
+    'certificate_failed', 'hook_action_missing', 'job_failed', 'content_reported', 'ai_key_spent',
 ] as const;
 export type OperatorAlert = typeof OPERATOR_ALERTS[number];
 export const ALERT_CHANNELS = ['off', 'bell', 'email', 'digest'] as const;
@@ -67,7 +68,7 @@ export type AlertChannel = typeof ALERT_CHANNELS[number];
 export const ALERT_DEFAULTS: Readonly<Record<OperatorAlert, AlertChannel>> = {
     security_incident: 'email', node_degraded: 'email',
     usage_watch_finding: 'bell', agents_stopped: 'bell', export_failed: 'bell',
-    certificate_failed: 'bell', hook_action_missing: 'bell', job_failed: 'off', content_reported: 'bell',
+    certificate_failed: 'bell', hook_action_missing: 'bell', job_failed: 'off', content_reported: 'bell', ai_key_spent: 'bell',
 };
 
 export const OPERATOR_ALERTS_KEY = 'security.operator-alerts';

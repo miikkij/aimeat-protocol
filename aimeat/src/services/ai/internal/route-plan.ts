@@ -37,6 +37,7 @@
  * @structure
  *   ChosenBy · AiCandidate · RejectedCandidate · RoutePlanInput · planRoute · refusalFor
  * @version-history
+ *   2026-12-29 — A refusal for a spent allowance names the empty pocket in its details (spentDetails).
  *   2026-12-28 — `mayUse`: the rules of the content read for the call decide each model, the free and the EU model
  *     included (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-24 — One rule for a list with no key: when the node's own provider refuses too, its refusal is the
@@ -167,6 +168,8 @@ export interface NodeKeyAnswer {
   /** What one more call may cost this account (ai-allowance.ts NodeKeyStanding). */
   headroomUsd?: number;
   nodeHeadroomUsd?: number;
+  /** When a monthly amount is full again (allowance.ts NodeKeyStanding). */
+  fullAgain?: string;
   /** The node gives no allowance, so none limits this key (`provider` only). */
   unlimited?: boolean;
 }
@@ -405,6 +408,11 @@ function byAppPreference(list: RawEntry[], prefer: string[]): RawEntry[] {
   return out;
 }
 
+/** Which pocket was empty, for the words of the refusal (ai-fix-words.ts spentOf). */
+function spentDetails(standing: NodeKeyAnswer, tooCostly: boolean): Record<string, unknown> {
+  return { spent: tooCostly ? 'too-costly' : standing.reason ?? 'allowance-spent', ...(!tooCostly && standing.fullAgain ? { fullAgain: standing.fullAgain } : {}) };
+}
+
 /**
  * One call on a key the operator pays with, priced against what is left for the account (less what its
  * calls in flight hold). A price the catalogue names refuses the call when it does not fit. A guess
@@ -618,7 +626,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
               ? `${spent ?? 'Your allowance on this server is used up. Add more, or set your own key in your AI settings.'} `
                 + 'The free model as the last resort is off for you; you can turn it on in your AI routing rules (freeModelLastResort).'
               : (spent ?? 'Your allowance on this server is used up. Add more, or set your own key in your AI settings.');
-          reject(p, 'allowance-spent', message, { error: new AiCompletionError('QUOTA_EXHAUSTED', 402, message) });
+          reject(p, 'allowance-spent', message, { error: new AiCompletionError('QUOTA_EXHAUSTED', 402, message, spentDetails(allowance, tooCostly)) });
           continue;
         }
       }
@@ -638,7 +646,7 @@ export async function planRoute(input: RoutePlanInput): Promise<RoutePlan> {
           if (!standing.mayPay || price.tooCostly) {
             const message = price.tooCostly ? tooCostlyMessage(price.usd, price.room)
               : standing.message ?? 'Your allowance on this server is used up. Add more, or set your own key in your AI settings.';
-            reject(p, 'allowance-spent', message, { error: new AiCompletionError('QUOTA_EXHAUSTED', 402, message) });
+            reject(p, 'allowance-spent', message, { error: new AiCompletionError('QUOTA_EXHAUSTED', 402, message, spentDetails(standing, price.tooCostly)) });
             continue;
           }
           if (!standing.unlimited) allowanceRemainingUsd = standing.remainingUsd;

@@ -28,6 +28,9 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.8.0 — 2026-12-29 — Removing a computer ends the keys of its agents: the question names them, the
+ *     page says afterwards which wait and which sign in again, and a connected computer can be removed.
+ *     The desktop app's steps follow AIMEAT Agency 2.3: connect the computer first, then the model.
  *   v1.7.1 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
  *   v1.7.0 — 2026-12-12 — Which agent runs on which computer is one table (machines-matrix.js), where
  *     one press moves one agent; moving all of a computer's agents stays only on a computer that is
@@ -122,10 +125,11 @@ function DesktopApp() {
         <${Note} kind="lead">${m('app.lead', 'For your own Windows computer. The app runs your agents and shows whether they are healthy. You type no commands.')}<//>
         <${StepList} steps=${[
           m('app.step1', 'Download the app and install it.'),
-          html`${m('app.step2', 'Open it and add this AIMEAT by its address:')} <${Code}>${url}<//>`,
-          m('app.step3', 'The app shows a code. Approve the code here when AIMEAT asks you.'),
-          m('app.step4', 'Give the app your OpenRouter key. The agents on this computer use it for their AI.'),
-          m('app.step5', 'The computer appears on this page. Give it a name.'),
+          m('app.step2', 'Open the app, choose your language and press Begin. The first start downloads the parts the app needs.'),
+          html`${m('app.step3', 'Press “Connect this computer” in the app. Check that the address under “Another server” is this one:')} <${Code}>${url}<//>`,
+          m('app.step4', 'Your browser opens the approval page. Approve the computer there.'),
+          m('app.step5', 'Choose the AI model in the app. If your account has no AI key yet, the app shows you how to get one.'),
+          m('app.step6', 'The computer appears on this page. The agents you approve for it start on it by themselves.'),
         ]} />
         <${Actions}>
           <${Loud} href=${href} newTab>${m('app.download', 'Download AIMEAT Agency')}<//>
@@ -136,7 +140,7 @@ function DesktopApp() {
 }
 
 /** One machine: its facts, and the acts that concern it alone. */
-function Machine({ c, others, onChanged, confirm, embedded }) {
+function Machine({ c, others, onChanged, onRemoved, confirm, embedded }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState(c.name || '');
   const [menu, setMenu] = useState(null);
@@ -157,10 +161,21 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
     finally { setBusy(false); }
   };
 
+  // The agents whose keys end are named in the question, and a connected computer is removed only after
+  // the question said that it is connected (services/agents/remove-computer.ts asks for the same word).
+  const forgetQuestion = () => {
+    const named = (s) => s.replaceAll('{name}', machineName(c)).replace('{agents}', c.agents.join(', '));
+    const ask = c.agents.length
+      ? m('forgetAsk', "Remove {name}? The keys of the agents on it stop working at once: {agents}. The agents and their data stay, and they start on the next computer you connect. Files on the computer's own disk stay there.")
+      : m('forgetAskNone', 'Remove {name}? No agent runs on it. An agent that was waiting for it goes to the next computer you connect.');
+    const before = c.signed_in_before ?? [];
+    const all = before.length ? `${ask} ${m('forgetAskBefore', 'These agents worked on it before and work on another computer now. Their sign-in ends, so they must sign in again: {agents}.').replace('{agents}', before.join(', '))}` : ask;
+    return named(c.online ? `${m('forgetAskOn', '{name} is connected right now. Its connection closes when you remove it.')} ${all}` : all);
+  };
   const forget = () => confirm(
-    m('forgetAsk', 'Remove {name}? Its agents stay. An agent that was waiting for it goes to the next computer that connects.').replace('{name}', machineName(c)),
+    forgetQuestion(),
     async () => {
-      try { await apiDelete(path); onChanged(); }
+      try { const resp = await apiDelete(c.online ? `${path}?connected=true` : path); onRemoved(machineName(c), resp?.data); onChanged(); }
       catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     },
     { danger: true, confirmLabel: m('forget', 'Remove computer') },
@@ -263,7 +278,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
             <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Loading tools…') : m('ask', 'Show capabilities')}<//>`}
           ${everyone.length > 0 && others.length > 0 && !moving && !c.online && html`
             <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move agents to another computer')}<//>`}
-          ${!c.online && html`<${Action} small tone="danger" onClick=${forget}>${m('forget', 'Remove computer')}<//>`}
+          <${Action} small tone="danger" onClick=${forget}>${m('forget', 'Remove computer')}<//>
         <//>
       <//>
     <//>`;
@@ -286,6 +301,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
   const [machines, setMachines] = useState(null);
   const [accepting, setAccepting] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [removed, setRemoved] = useState('');
   const { confirm, ConfirmUI } = useConfirm();
 
   const load = useCallback(async () => {
@@ -296,6 +312,19 @@ export default function MachinesView({ navigate, embedded, focus }) {
       setLoadError('');
     } catch (err) { setLoadError(err?.message || String(err)); }
   }, []);
+
+  /** What happens to the agents of a removed computer, from the removal's own answer. */
+  const sayRemoved = (name, data) => {
+    const waiting = data?.waiting_for_computer ?? []; const again = data?.sign_in_again ?? [];
+    const move = data?.owner_moves ?? []; const kept = data?.not_ended ?? [];
+    setRemoved([
+      m('removed', '{name} was removed.').replace('{name}', name),
+      waiting.length ? m('removedWait', 'These agents wait for your next computer: {agents}.').replace('{agents}', waiting.join(', ')) : '',
+      again.length ? m('removedAgain', 'These agents must sign in again: {agents}.').replace('{agents}', again.join(', ')) : '',
+      move.length ? m('removedMove', 'Move these agents to another computer yourself on the Agents page: {agents}.').replace('{agents}', move.join(', ')) : '',
+      kept.length ? m('removedKept', 'The keys of these agents belong to a service of this server, so they stay as they are: {agents}.').replace('{agents}', kept.join(', ')) : '',
+    ].filter(Boolean).join(' '));
+  };
 
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -341,7 +370,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
       <//>`
     : html`<${Stack} gap="medium">
         ${machines.map((c) => html`
-          <${Machine} key=${c.id} c=${c} others=${machines.filter((o) => o.id !== c.id)} onChanged=${load} confirm=${confirm} embedded=${embedded} />`)}
+          <${Machine} key=${c.id} c=${c} others=${machines.filter((o) => o.id !== c.id)} onChanged=${load} onRemoved=${sayRemoved} confirm=${confirm} embedded=${embedded} />`)}
         ${machines.length > 1 && html`
           <${SubHeading} level=${2} desc=${m('matrix.desc', 'Press another computer on an agent\'s row to move that agent there.')}>
             ${m('matrix.title', 'Agents by computer')}
@@ -357,6 +386,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
       <${PageIntro} title=${m('title', 'Your computers')} help="concept.computer"
         sub=${m('sub', 'A computer is where your agents run: your laptop, a server, a computer in the cloud, or an AIMEAT instance from the store. An agent can use only what its computer can do and what you allowed it.')} />
 
+      ${removed && html`<${Note} kind="message">${removed}<//>`}
       ${accepting
         ? html`
           ${have}

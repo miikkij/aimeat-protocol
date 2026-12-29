@@ -14,6 +14,8 @@
  *   const daemon = await openDaemon(BASE, seat.token, { owner, nodeId, installId: 'x', installName: 'X', runModes: 'spawn' });
  *   const token = tokenOf(await mintWith(BASE, nodeId, gaii, keysByAgent.get(name)!));
  * @version-history
+ *   2026-12-29 — A daemon says which agents it was offered (`offered`) and whether the node ended its socket or
+ *     its token (`cutOff`), for e2e-connector-remove.
  *   2026-12-16 — Initial, for e2e-agent-holder-change and e2e-agent-key-change (security review
  *     portion 18).
  */
@@ -88,8 +90,9 @@ export function cardFor(offered: any, owner: string, nodeId: string, key: TestKe
 /** The key each agent holds after its latest enrolment, by agent name, as the machine that enrolled it would. */
 export const keysByAgent = new Map<string, TestKey>();
 
-/** A connector socket: `cardPatch` is merged into every card it signs next, `lastRefusal` is the node's last refusal of its cards. */
-export interface TestDaemon { close(): void; cardPatch: Record<string, unknown>; lastRefusal: any }
+/** A connector socket: `cardPatch` is merged into every card it signs next, `lastRefusal` is the node's last refusal of its cards,
+ *  `lateAnswer` makes it answer the offer with an error and send its cards a second later, as a slow computer does, `offered` every agent name the node offered it, `cutOff` whether the node ended its socket or its token. */
+export interface TestDaemon { close(): void; cardPatch: Record<string, unknown>; lastRefusal: any; lateAnswer: boolean; offered: string[]; cutOff: boolean }
 
 /** Open a connector socket that answers enrolment offers; resolves at the node's welcome. */
 export function openDaemon(
@@ -97,7 +100,7 @@ export function openDaemon(
     opts: { owner: string; nodeId: string; installId: string; installName: string; runModes: string },
 ): Promise<TestDaemon> {
     return new Promise((resolve, reject) => {
-        const daemon: TestDaemon = { close: () => undefined, cardPatch: {}, lastRefusal: null };
+        const daemon: TestDaemon = { close: () => undefined, cardPatch: {}, lastRefusal: null, lateAnswer: false, offered: [], cutOff: false };
         const ws = new WebSocket(base.replace(/^http/, 'ws') + '/v1/connect/tunnel', {
             headers: {
                 Authorization: `Bearer ${token}`, 'X-AIMEAT-Install': opts.installId,
@@ -110,6 +113,7 @@ export function openDaemon(
             const cards: string[] = [];
             const made = new Map<string, TestKey>();
             for (const offered of offer.agents) {
+                daemon.offered.push(offered.name);
                 const key = await makeKey();
                 made.set(offered.name, key);
                 cards.push(await signWith({ ...cardFor(offered, opts.owner, opts.nodeId, key), ...daemon.cardPatch }, key));
@@ -123,11 +127,16 @@ export function openDaemon(
             let frame: any;
             try { frame = JSON.parse(data.toString()); } catch { return; }
             if (frame.type === 'welcome') { clearTimeout(timer); daemon.close = close; resolve(daemon); return; }
+            if (frame.type === 'auth_revoked') { daemon.cutOff = true; return; }
             if (frame.type !== 'invoke') return;
-            const answer = frame.capability === ENROL_CAPABILITY ? enrol(frame.input)
+            const late = daemon.lateAnswer && frame.capability === ENROL_CAPABILITY;
+            if (late) setTimeout(() => void enrol(frame.input), 1_000);
+            const answer = late ? Promise.resolve({ ok: false, result: { code: 'SLOW', message: 'not ready yet' } })
+                : frame.capability === ENROL_CAPABILITY ? enrol(frame.input)
                 : Promise.resolve({ ok: false, result: { code: 'NO_HANDLER', message: 'nothing listening' } });
             void answer.then(r => ws.send(JSON.stringify({ type: 'invoke_result', id: frame.id, ok: r.ok, result: r.result })));
         });
+        ws.on('close', () => { daemon.cutOff = true; });
         ws.on('error', (e) => { clearTimeout(timer); reject(e); });
     });
 }

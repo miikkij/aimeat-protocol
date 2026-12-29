@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-29 — An enrolment whose computer is removed meanwhile ends the keys it pinned and hands out none.
+ *   2026-12-29 — The agents are recorded on the connector that sent their cards, however the offer was answered.
  *   2026-12-26 — Another account's grant reads as missing, 404 (consumer accounts phase 3).
  *   2026-12-26 — A card is held to the size limits of an arriving card (security review U8).
  *   2026-12-26 — The access token a new key stands on is the grant's when the grant says it, written with the
@@ -83,7 +85,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { buildGAII } from '../../utils/gaii.js';
+import { resolveIdentity, buildGAII } from '../../utils/gaii.js';
 import { MAX_CARDS_PER_SUBMIT } from '../../services/agent/key-migration.js';
 import { readCardJws, verifyCardJws, cardUri, jwksUri, cardIdentityDefects } from '../../services/agent/card.js';
 import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
@@ -98,6 +100,10 @@ import { patStillLive, endAgentApproval } from '../../services/owner/pat-approva
 import { recordConnectorMove } from '../../services/operator/owner-connector.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
+import { liveConnectorOf, recordPlacement } from '../../services/connector/registry.js';
+import { grantCutRefusal } from '../../services/mcp/oauth-grant-cut.js';
+import { tokenIssuedAt } from '../../auth/credential-age.js';
+import { generateKeyPair } from '../../auth/keypair.js';
 
 /**
  * More cards than any grant can legitimately carry. A bound, not a policy.
@@ -294,10 +300,32 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
     // Before the keys change, for a move an operator pressed: the person's history says who did it.
     await recordConnectorMove({ config, storage }, grant);
 
+    // The computer that sends the cards can be removed while they are enrolled (services/agents/remove-computer.ts).
+    // Its own credentials then ended after the token of this request was made, and a key pinned here would be
+    // on a computer the owner removed: every key this request pinned ends too, and none is handed out.
+    const sender = resolveIdentity(auth, config.nodeId);
+    const senderCut = async (): Promise<boolean> => !(await grantCutRefusal(storage, sender, tokenIssuedAt(auth))).ok;
+    const refuseForCut = async (): Promise<void> => {
+      for (const { record, publicKeyBase64 } of accepted) {
+        await endAgentCredentials(storage, record.gaii, {
+          key: (await generateKeyPair()).publicKey, onlyIfKey: publicKeyBase64, holderChanged: true, tunnel: 'moved',
+        });
+      }
+      logger.warn('Agent v2 enrolment ended: the computer that sent it was removed meanwhile', { event: 'agent_v2.enrol_sender_cut', principal: sender, owner: grant.owner });
+      emitChange('agents');
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'This computer\'s sign-in ended while its agents were enrolled, so their new keys ended too. Connect the computer again.'));
+    };
+    // An agent that enrols itself (a migration over its own connection) ends its own old token, so it goes last:
+    // what the token says is asked before that.
+    accepted.sort((a, b) => Number(a.record.gaii === sender) - Number(b.record.gaii === sender));
+    const enrolsItself = accepted.some(a => a.record.gaii === sender);
+
     const enrolled: Array<Record<string, unknown>> = [];
     const approvalEnded: string[] = [];
     for (const item of accepted) {
       const gaii = item.record.gaii;
+      const itself = gaii === sender;
+      if (itself && await senderCut()) { await refuseForCut(); return; }
       // ONE WRITE PER AGENT, and it is the only write this whole path makes. Every card was
       // verified before the loop started, so a rejected submission changes nothing at all and a
       // migrated agent is either fully moved or exactly what it was.
@@ -338,7 +366,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         // at a rekey; the ones the owner or another agent registered stay (Lifecycle Central decision of
         // 2026-12-16).
         const moved = grant.kind === 'move';
-        await endAgentCredentials(storage, gaii, {
+        const cut = await endAgentCredentials(storage, gaii, {
+          ...(itself ? { onlyIfKey: item.record.publicKey } : {}),
           key: item.publicKeyBase64, fields, holderChanged: moved, endTargetsItRegistered: true, tunnel: moved ? 'moved' : null,
           closeConnections: (p) => {
             if (moved) {
@@ -349,6 +378,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
             closeMcpSessionsForGaii(p);
           },
         });
+        if (itself && !cut.ended) { await refuseForCut(); return; }
       } else {
         await storage.updateAgent(gaii, { ...newAgentKey(item.publicKeyBase64), ...fields });
       }
@@ -395,6 +425,16 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         jwks_url: jwksUri(config.baseUrl, gaii),
       });
     }
+
+    // The keys are on the computer that sent the cards, also when its answer to the offer comes late or as
+    // an error: removing that computer ends the keys its row names (services/agents/remove-computer.ts).
+    const installId = liveConnectorOf(grant.owner, auth.sub);
+    if (installId && enrolled.length) {
+      await recordPlacement({ config, storage }, grant.owner, enrolled.map(e => String(e.name)), installId)
+        .catch(err => logger.warn('Enrolment: the connector record was not updated', { event: 'connector.placement_failed', owner: grant.owner, error: String(err) }));
+    }
+    // Last, after the row names them: a removal from now on finds them there.
+    if (!enrolsItself && await senderCut()) { await refuseForCut(); return; }
 
     logger.info('Agent v2 enrolment completed', {
       event: 'agent_v2.enrolled', principal: auth.sub, owner: grant.owner, count: enrolled.length,
