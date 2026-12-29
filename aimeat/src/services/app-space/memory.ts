@@ -22,9 +22,11 @@
  *   A SECRET IS REFUSED. A value holding an API key, a token or a private key is refused with 422
  *   SECRET_IN_VALUE, as the publish check refuses one in a page: every reader of the part would read it.
  * @structure SPACE_KEY_PREFIX · isSpaceKey · listSpaceKeys · readSpaceKey · writeSpaceKey · storeSpaceKey ·
- *   deleteSpaceKey
+ *   deletedKeysLimits · deleteSpaceKey
  * @usage const out = await writeSpaceKey({ storage, config }, { caller, appId, key: 'levels.one', value });
  * @version-history
+ *   v1.4.0 — 2026-12-29 — The deleted keys of each side are held to the space's own limits; the oldest go
+ *     first (security review portion 92).
  *   v1.3.0 — 2026-12-22 — Security review portion 30. The count of the space and the write are one step
  *     (F-4dedf8a1b9); a list's cursor names no key its reader may not read (F-cfdd119996); a provenance
  *     record is made only where the node makes them and stored only when the value is (C4).
@@ -41,6 +43,7 @@ import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
 import { audienceOfPart } from '../data-map-record/app-space-parts.js';
 import { checkAppSpaceQuota } from '../quota/app-space.js';
+import { afterBinnedDropped, keepNewestBinned } from '../quota/bin-room.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { announceSpacePart } from '../app-space-record/part-live.js';
@@ -205,17 +208,35 @@ export async function storeSpaceKey(deps: Deps, a: {
   return out;
 }
 
+/**
+ * How much of what was deleted the node keeps on each side of one space: the space's own limits again.
+ * Deleted keys count in no quota, so without this a space written and deleted in turn grew without end.
+ */
+export function deletedKeysLimits(config: Pick<AimeatConfig, 'appSpaceQuotaMb' | 'appSpaceMaxKeys'>): { maxKeys: number; maxBytes: number } {
+  return { maxKeys: config.appSpaceMaxKeys, maxBytes: config.appSpaceQuotaMb * 1024 * 1024 };
+}
+
+/**
+ * Delete one key: it leaves the space at once, and the node keeps it a while so that the operator can put
+ * it back. A delete is never refused for room. When the side's deleted keys pass deletedKeysLimits, the
+ * oldest of them are removed for good, whoever deleted them, and `older_removed` says how many went.
+ */
 export async function deleteSpaceKey(
   deps: Deps, ask: Ask & { key: string },
-): Promise<{ ok: true; side: string; key: string } | Refusal> {
+): Promise<{ ok: true; side: string; key: string; older_removed?: number } | Refusal> {
   if (!isSpaceKey(ask.key)) return badKey(ask.key);
   const kept = reserved(ask.key);
   if (kept) return kept;
   const d = await decideAppSpace(deps, { ...ask, act: 'delete', part: { kind: 'keys', path: ask.key } });
   if (!d.ok) return d;
   const owner = appSpaceOwner(d.app.appId, d.side);
-  const gone = await deps.storage.deleteMemory(owner, SPACE_KEY_PREFIX + ask.key, ask.caller.principal);
-  if (!gone) return { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no key "${ask.key}" on its ${d.side} side.` };
+  const key = SPACE_KEY_PREFIX + ask.key;
+  const older = await withSpaceWriteLock(deps.storage, d.app, async (): Promise<string[] | null> => {
+    if (!await deps.storage.deleteMemory(owner, key, ask.caller.principal)) return null;
+    return keepNewestBinned(deps.storage, owner, SPACE_KEY_PREFIX, key, deletedKeysLimits(deps.config));
+  });
+  if (!older) return { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no key "${ask.key}" on its ${d.side} side.` };
+  await afterBinnedDropped(deps, owner, older);
   await announceSpacePart(deps.storage, { app: d.app, side: d.side }, 'keys', ask.key);
-  return { ok: true, side: d.side, key: ask.key };
+  return { ok: true, side: d.side, key: ask.key, ...(older.length ? { older_removed: older.length } : {}) };
 }

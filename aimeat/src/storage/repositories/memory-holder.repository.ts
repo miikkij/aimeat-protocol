@@ -17,6 +17,8 @@
  * @structure MemoryHolderRepository · TaggedKeysPage · BinnedMemoryRow
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix, without reading its rows
+ *     (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.4.0 — 2026-12-27 — rewriteBinnedMemory: an erased account's name leaves a record in the bin, and the
  *     record stays there (security review portion 80).
@@ -85,6 +87,12 @@ export interface MemoryHolderRepository {
    * counts in {@link MemoryRepository.getMemoryTotals}.
    */
   listBinnedMemory(ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]>;
+
+  /**
+   * How many records of one holder lie in the bin under `prefix`, and their bytes, counted as
+   * `listBinnedMemory` counts them.
+   */
+  sumBinnedMemory(ownerGaii: string, prefix: string): Promise<{ keys: number; bytes: number }>;
 
   /**
    * Remove these keys of one holder for good, each with its archived earlier versions. Only what is in the

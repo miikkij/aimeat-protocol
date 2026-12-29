@@ -23,6 +23,7 @@
  * and apps have one together. ../quota-record/account-scope.ts says who is counted; every total here is asked there.
  *
  * @version-history
+ *   2026-12-29 — The total of an extension's namespace leaves out what it deleted (security review portion 92).
  *   2026-12-27 — A quota is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — countedFileBytes moved to quota-record/account-scope.ts (folder boundaries).
  *   2026-12-27 — quota.per_account: the totals are the account's when it is counted together, and the
@@ -133,7 +134,10 @@ export async function enforceExtensionMemoryLimits(
         const maxMb = config.extensionNamespaceMaxMb ?? 0;
         if (maxMb > 0) {
             // An extension publishes no skill, so a key shaped like a skill version counts here like any other.
-            const held = await storage.sumMemoryBytes(ownerGaii) + await storage.skillVersionBytes(ownerGaii);
+            // What it deleted does not count, so a delete makes room at once, as this refusal says; the
+            // deleted keys have a bound of their own (extension/internal/ctx.ts ctx.memory.delete).
+            const held = await storage.sumMemoryBytes(ownerGaii) + await storage.skillVersionBytes(ownerGaii)
+                - (await storage.sumBinnedMemory(ownerGaii, '')).bytes;
             if (held + valueSize > maxMb * 1024 * 1024) {
                 throw new Error(`QUOTA_EXCEEDED: this extension's memory holds ${(held / (1024 * 1024)).toFixed(1)} MB, and a new key would take it past the ${maxMb} MB this server allows one extension (the operator setting extensions.namespace_max_mb). Existing keys can still be updated: fold the new data into one of them, delete keys the extension no longer needs, or ask the operator to raise the setting.`);
             }

@@ -15,6 +15,7 @@
  *   invitedRows(host) → { set, destroy } · phaseOf(col, rec) · newProject(hub, ctx) · nodeAddress()
  * @usage const hub = projectHub(model, 'project'); hub.on(draw); hub.read();
  * @version-history
+ *   v2.0.2 — 2026-12-29 — An app on a domain of its own gives an AI the node's address, not the app's.
  *   v2.0.1 — 2026-12-28 — A project that is not in its usual state says so, and one that has ended stands last.
  *   v2.0.0 — 2026-12-28 — Initial.
  */
@@ -24,6 +25,7 @@ import { callout } from '../atelier/bound.js';
 import { emptyState } from '../atelier/state.js';
 import { stageField } from '../atelier/model-steps.js';
 import { formDialog } from '../atelier/model-form.js';
+import { APEX_URL } from '../_core/config.js';
 import { onPersonChange } from '../_core/account-change.js';
 import { t2, blockOf } from './words.js';
 import { waitOf } from './waits.js';
@@ -36,8 +38,17 @@ const LISTED = /^(organisms?|notifications?|workspaces?)\b(?!:)/;
 
 const ns = () => /** @type {any} */ (window).AIMEAT || {};
 
-/** The address of the AIMEAT this app is on: an app has an address of its own under it. */
-export function nodeAddress() { return location.origin.replace(/\/\/.*?\.apps\./, '//'); }
+/**
+ * The address of the AIMEAT this app is on, which the node writes into the library. An app has an address of its own,
+ * under the node's or on another domain, so the page's address says it only when the library has none. A page the node
+ * serves itself (`/v1/…`) keeps the address the person opened: it works from their machine, as the written one may not.
+ * @returns {string}
+ */
+export function nodeAddress() {
+  const read = location.origin.replace(/\/\/.*?\.apps\./, '//');
+  if (read === location.origin && String(location.pathname).startsWith('/v1/')) return read;
+  return (APEX_URL || read).replace(/\/+$/, '');
+}
 
 /** One call after another, a few at a time. @template T, R @param {T[]} all @param {(x: T) => Promise<R>} fn @returns {Promise<R[]>} */
 async function eachOf(all, fn) {

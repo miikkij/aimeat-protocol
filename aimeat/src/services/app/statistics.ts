@@ -30,6 +30,7 @@
  * @structure STATISTICS_DAYS_MAX · readOpens · readAppStatistics(storage, args)
  * @usage const stats = await readAppStatistics(storage, config, { ownerGhii, days: 30, limit: 50, offset: 0, postHolders, readsAs, reader });
  * @version-history
+ *   v1.1.1 — 2026-12-29 — `readsAs` can hold a caller to the public records (security review portion 90, D-3).
  *   v1.1.0 — 2026-12-25 — Sources and campaigns per app, events, four-week trends and search state
  *     (wish-tilastosivu-l-hteet-tapahtumat-trendit-hakun-kyvyys-ja-analy).
  *   v1.0.0 — 2026-12-24 — Initial: the Statistics page of the App Catalog (wish-tilastosivu-sovelluskatalogiin).
@@ -47,6 +48,7 @@ import { readAppSources } from '../visibility/app-sources.js';
 import { flushVisibility, nodeCountsVisibility } from '../visibility/visibility-counter.js';
 import { getVisibilitySettings } from '../visibility/visibility-settings.js';
 import type { ContentReader } from '../classification/reader.js';
+import type { OwnerRecordReader } from '../owner-scope/scope-read.js';
 import { readStatisticsEvents, STATISTICS_EVENTS_KEY, type StatisticsEvents } from './internal/statistics-events.js';
 import {
   TREND_DAYS, TREND_FLOOR, appSourcesView, searchCounts, searchOf, sourcesOf, trendsOf,
@@ -253,8 +255,8 @@ export async function readAppStatistics(storage: Storage, config: AimeatConfig, 
   offset?: number;
   /** Whose published posts the caller may read (connectionHoldersOf), or null when it may read none. */
   postHolders: readonly string[] | null;
-  /** Who asks, and whether they read the owner's private records (readsAsOwner). */
-  readsAs: { principal: string; all: boolean };
+  /** Who asks, and which of the owner's records they read (ownerRecordReaderOf). */
+  readsAs: OwnerRecordReader;
   /** Who the answer goes to: the owner's written events pass the classification reader. */
   reader: ContentReader;
 }): Promise<AppStatistics> {

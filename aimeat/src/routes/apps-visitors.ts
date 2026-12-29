@@ -19,6 +19,8 @@
  *   import { appsVisitorsRouter } from './routes/apps-visitors.js';
  *   app.use(appsVisitorsRouter(config, storage));   // before appsRouter, like appsCostRouter
  * @version-history
+ *   v1.4.0 — 2026-12-29 — An app grant reads the owner's written events with memory:read, or when their
+ *     record is public (ownerRecordReaderOf; security review portion 90, D-3).
  *   v1.3.0 — 2026-12-25 — The statistics carry the posts as events for a caller that may read them (postHoldersOf).
  *   v1.2.0 — 2026-12-24 — The read without an app answers the statistics of all the caller's apps.
  *   v1.1.0 — 2026-11-20 — Both routes take the app named without `.html` (services/app-record/app-ref.ts).
@@ -40,7 +42,7 @@ import {
 } from '../services/app/visitors.js';
 import { STATISTICS_LIMIT_MAX, readAppStatistics } from '../services/app/statistics.js';
 import { postHoldersOf } from '../services/connections/access.js';
-import { readsAsOwner } from '../services/owner-scope/scope-read.js';
+import { ownerRecordReaderOf } from '../services/owner-scope/scope-read.js';
 import { readerFor } from '../services/classification/reader.js';
 import { callerOf } from '../middleware/caller.js';
 
@@ -108,7 +110,7 @@ export function appsVisitorsRouter(config: AimeatConfig, storage: Storage): Rout
       }
       res.json(success(config.nodeId, await readAppStatistics(storage, config, {
         ownerGhii: caller.ownerGhii, days: clampDays(req.query.days), ...page.data, postHolders: postHoldersOf(caller),
-        readsAs: { principal: caller.principal, all: readsAsOwner(caller) }, reader: readerFor({ storage, config }, req.auth),
+        readsAs: ownerRecordReaderOf(caller), reader: readerFor({ storage, config }, req.auth),
       }), [{ description: 'One app: its places, countries and AIs', method: 'GET', url: '/v1/apps/visitors?filename={filename}' }]));
       return;
     }

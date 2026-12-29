@@ -11,6 +11,9 @@
  *   what somebody published is not that word's to give: a caller passes the holders it may read
  *   (connectionHoldersOf), or null, and then `posts` says it was not read.
  *
+ *   SO ARE THE WRITTEN EVENTS. An app grant reads their record when it also holds memory:read, or when
+ *   the record is public (ownerRecordReaderOf); `written` says when they were not read (Jouni, 2026-12-29).
+ *
  *   THE WRITTEN EVENTS ARE ONE MEMORY RECORD of the owner, STATISTICS_EVENTS_KEY, which the page and
  *   the owner's AI write through the memory API. No route of its own: a list of a few hundred lines
  *   that is always read whole. The record is written by a client, so it is read as any client input:
@@ -21,6 +24,8 @@
  * @structure STATISTICS_EVENTS_KEY · StatisticsEvent · parseWrittenEvents · appLinks · readStatisticsEvents
  * @usage const events = await readStatisticsEvents(storage, config, { ownerGhii, filenames, from, to, postHolders, readsAs, reader });
  * @version-history
+ *   v1.1.0 — 2026-12-29 — `written`: whether the owner's written events were read, and an app held to a
+ *     public record when it has no memory:read (security review portion 90, D-3).
  *   v1.0.1 — 2026-12-29 — The links of a text are found in one pass over it (security review portion 90, D-2).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -31,7 +36,7 @@ import { decodeUriSegment } from '../../../utils/uri-decode.js';
 import { listPublishHistory } from '../../connections/history.js';
 import { presentMemory } from '../../classification/present-memory.js';
 import type { ContentReader } from '../../classification/reader.js';
-import { ownerScopeView } from '../../owner-scope/scope-read.js';
+import { ownerScopeView, type OwnerRecordReader } from '../../owner-scope/scope-read.js';
 import { appFilenameCandidates } from '../../app-record/app-ref.js';
 import { servedDomain } from '../../app-domains-record/registry.js';
 import { cleanLabel } from '../../visibility/app-sources.js';
@@ -79,6 +84,12 @@ export interface StatisticsEvents {
     /** True when older posts inside the window were left out. */
     cut: boolean;
   };
+  /**
+   * Whether the owner's written events were read. False: their record's visibility keeps them from this
+   * caller. An app needs memory:read for a record that is not public, an agent memory:read-as-owner for
+   * a private one.
+   */
+  written: { read: boolean; reason: 'permission' | null };
 }
 
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -170,8 +181,8 @@ export async function readStatisticsEvents(storage: Storage, config: AimeatConfi
   to: string;
   /** Whose publishes the caller may read (connectionHoldersOf), or null when it may read none. */
   postHolders: readonly string[] | null;
-  /** Who asks, and whether they read the owner's private records (readsAsOwner). */
-  readsAs: { principal: string; all: boolean };
+  /** Who asks, and which of the owner's records they read (ownerRecordReaderOf). */
+  readsAs: OwnerRecordReader;
   /** Who the answer goes to, for the classification of the owner's record. */
   reader: ContentReader;
 }): Promise<StatisticsEvents> {
@@ -179,7 +190,11 @@ export async function readStatisticsEvents(storage: Storage, config: AimeatConfi
   const inWindow = (e: StatisticsEvent): boolean => e.day >= args.from && e.day <= args.to;
   const record = await storage.getMemory(args.ownerGhii, STATISTICS_EVENTS_KEY);
   // The record's visibility decides first, as on a memory read; then the owner's classification of it.
-  const [shown] = ownerScopeView(record ? [record] : [], args.readsAs.principal, args.readsAs.all);
+  const { principal, all, publicOnly = false } = args.readsAs;
+  const records = (record ? [record] : []).filter((r) => !publicOnly || r.visibility === 'public');
+  const [shown] = ownerScopeView(records, principal, all);
+  // Said without a look at the record for a caller held to public ones: a hidden record is not told from none.
+  const writtenRead = shown !== undefined || (!record && !publicOnly);
   const written = parseWrittenEvents((shown && await presentMemory(args.reader, shown))?.value, owner, args.filenames);
 
   const on = config.connectionsEnabled !== false;
@@ -203,5 +218,6 @@ export async function readStatisticsEvents(storage: Storage, config: AimeatConfi
   return {
     list: [...posts, ...written].filter(inWindow).sort((a, b) => b.day.localeCompare(a.day) || a.where.localeCompare(b.where)),
     posts: { read, reason: read ? null : on ? 'permission' : 'connections_off', cut },
+    written: { read: writtenRead, reason: writtenRead ? null : 'permission' },
   };
 }

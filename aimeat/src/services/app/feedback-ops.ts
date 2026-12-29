@@ -15,7 +15,8 @@
  *       own. Nobody else reaches an app the operator hid or one its audience does not admit them to.
  *     - Handle (status, answer, raise into the wish list): the people inside the build, and their
  *       agents (Jouni, 2026-12-12: an agent may raise an item into the wish list).
- *     - Withdraw: the giver their own item, the owner any item.
+ *     - Withdraw: the giver their own item, the owner any item. An app's token has the owner's half, and
+ *       the list over every app, on its own app only.
  *
  *   THE ORDER IS THE CHECK. Every refusal (the switch, the caps, the account's send limit) is made
  *   before the item is written, and an item whose opening message could not be delivered is taken
@@ -25,6 +26,8 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-29 — The list over every app and the owner's removal ask actsForThisApp too: an app of another
+ *     author read and removed the feedback on all of the owner's apps (security review portion 92, K-1).
  *   2026-12-26 — feedbackApp reads the owner with appOwnerName (`user:alice`, `alice@this-node`) and the
  *     name with resolveAppFilename (`club` is `club.html`), as the node MCP tools do; the REST route and
  *     the CLI dispatch code path answered NOT_FOUND to those forms (security review portion 75, C1).
@@ -47,6 +50,7 @@ import { isExternalPrincipal, isForeignPrincipal, isGEAI, isOwnerInPerson, local
 import { logger } from '../../utils/logger.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { credentialKind } from '../caller-facts.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { takeSendTurn, type SendTurn } from '../message-record/send-limit.js';
@@ -556,7 +560,9 @@ export async function withdrawFeedbackFor(
   if (!found.ok) return found;
   const { app, appId } = found;
   const me = isForeignPrincipal(caller) ? '' : ownerCoordinate(caller, config.nodeId);
-  const isOwner = !!me && localAccountName(me) === app.ownerName.toLowerCase();
+  // The owner's half is the build's, so an app's token has it only on its own app, as in insideBuild. The
+  // giver's half stays open to any app that holds social:write for the giver.
+  const isOwner = !!me && localAccountName(me) === app.ownerName.toLowerCase() && actsForThisApp(caller, appId);
   const item = liveItems(await readAppFeedback(storage, appId)).find(i => i.id === id);
   if (!item) return refuse(404, 'NOT_FOUND', `No feedback item "${id}" on this app.`);
   if (item.by !== me && !isOwner) return refuse(403, 'FORBIDDEN', 'Only the person who gave it, or the app\'s owner, removes a feedback item.');
@@ -569,7 +575,8 @@ export async function withdrawFeedbackFor(
 
 /**
  * GET /v1/apps/feedback: the feedback on every app of the caller's own, for "has any feedback come
- * in?". `status`: `open` (the default) or `all`; `app` narrows to one filename.
+ * in?". `status`: `open` (the default) or `all`; `app` narrows to one filename. An app's token reads the
+ * feedback on that app only, as on the app's own endpoint (actsForThisApp).
  */
 export async function myAppsFeedbackFor(
   storage: Storage, config: AimeatConfig, caller: MaybeCaller, query: { status?: unknown; app?: unknown } = {},
@@ -583,6 +590,7 @@ export async function myAppsFeedbackFor(
   const apps = [];
   let open = 0;
   for (const rec of await appFeedbackRecordsOf(storage, account)) {
+    if (!actsForThisApp(caller, rec.appId)) continue;
     const filename = rec.appId.slice(rec.appId.indexOf('/') + 1);
     if (only && !only.includes(filename.toLowerCase())) continue;
     const items = liveItems(rec, now);
@@ -600,7 +608,9 @@ export async function myAppsFeedbackFor(
     apps, open,
     meaning: open
       ? `${open} feedback item${open === 1 ? '' : 's'} on your apps wait for you. Each one is also a thread in your Messages.`
-      : 'No open feedback on your apps.',
+      : credentialKind(caller) === 'app'
+        ? 'No open feedback on this app. An app reads the feedback on itself only; the owner and their agents read it on every app.'
+        : 'No open feedback on your apps.',
   });
 }
 

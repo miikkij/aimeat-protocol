@@ -27,10 +27,16 @@
  *   AN EXTENSION'S SPACE IN A PERSON'S MEMORY HAS A BIN OF ITS OWN SIZE. What the extension deleted there
  *   stays restorable up to the space's own limits (keepBinnedWithin), so an extension that writes and
  *   deletes in turn does not use the room of the person's bin.
- * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · keepBinnedWithin · afterBinnedDropped
+ *   AN APP'S OWN SPACE HAS A BIN OF ITS OWN SIZE TOO, on each side (keepNewestBinned, asked by
+ *   services/app-space/memory.ts deleteSpaceKey). No account holds that space, so nobody's bin counts it.
+ *   So has an extension's own namespace `ext:<name>` (services/extension/internal/ctx.ts ctx.memory.delete).
+ * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · keepBinnedWithin · keepNewestBinned ·
+ *   afterBinnedDropped
  * @usage const { keys } = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
  *   await afterBinnedDropped(deps, holder, keys);                          // after it committed
  * @version-history
+ *   2026-12-29 — keepNewestBinned: the deleted keys of an app's own space, held to the space's limits
+ *     (security review portion 92).
  *   2026-12-28 — keepBinnedWithin: what one writer deleted under one prefix, held to that prefix's limits
  *     (security review portion 86).
  *   v1.2.0 — 2026-12-27 — dropOldestBinned answers the bytes that went too: an account counted together has
@@ -114,6 +120,37 @@ export async function keepBinnedWithin(
   }
   const gone = theirs.slice(0, first).map(r => r.key);
   if (gone.length) await storage.purgeBinnedMemory(holder, gone);
+  return gone;
+}
+
+/**
+ * Hold everything deleted under `prefix`, whoever deleted it, to `maxKeys` records and `maxBytes` bytes
+ * after the delete of `newest`: the oldest past them are removed for good, and `newest` always stays.
+ * Below the limits it reads one sum and no list, so a delete costs the same however much the bin holds.
+ * Runs in the transaction of the delete. Answers the keys that went.
+ */
+export async function keepNewestBinned(
+  storage: Storage, holder: string, prefix: string, newest: string, limits: { maxKeys: number; maxBytes: number },
+): Promise<string[]> {
+  const held = await storage.sumBinnedMemory(holder, prefix);
+  const over = (): boolean => held.keys > limits.maxKeys || held.bytes > limits.maxBytes;
+  const gone: string[] = [];
+  /** The rows read so far that stay: only `newest`, which may share its moment with older ones. */
+  let stay = 0;
+  while (over()) {
+    const rows = await storage.listBinnedMemory(holder, { limit: PASS, prefix, skip: stay });
+    const keys: string[] = [];
+    for (const r of rows) {
+      if (!over()) break;
+      if (r.key === newest) { stay++; continue; }
+      keys.push(r.key);
+      held.keys--;
+      held.bytes -= r.byteSize;
+    }
+    if (keys.length) await storage.purgeBinnedMemory(holder, keys);
+    gone.push(...keys);
+    if (rows.length < PASS) break;
+  }
   return gone;
 }
 

@@ -16,6 +16,7 @@
  * @structure spaceOverview
  * @usage const view = await spaceOverview({ storage, config }, { caller, appId, side: 'live' });
  * @version-history
+ *   v1.0.1 — 2026-12-29 — Answers `deleted` of the usage read too (security review portion 92).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -49,7 +50,7 @@ export async function spaceOverview(deps: Deps, ask: Omit<AppSpaceAsk, 'act' | '
   const rowStats = (await storage.appRowStats(d.app.appId)).filter(r => r.side === side);
   return {
     ok: true as const, app_id: d.app.appId, app: usage.app, side,
-    usage: usage.usage, limits: usage.limits, owner_usage: usage.owner_usage, shared_by: usage.shared_by,
+    usage: usage.usage, limits: usage.limits, deleted: usage.deleted, owner_usage: usage.owner_usage, shared_by: usage.shared_by,
     last_read_at: d.app.lastReadAt ?? null, last_write_at: d.app.lastWriteAt ?? null, unused_at: d.app.unusedAt ?? null,
     keys: keys.map(g => view(g, side === 'live' ? audienceOfPart(space, { kind: 'keys', path: `${g.name}.` }) : 'builders')),
     files: files.map(g => view(g, side === 'live' ? audienceOfPart(space, { kind: 'files', path: g.name ? `${g.name}/` : '' }) : 'builders')),

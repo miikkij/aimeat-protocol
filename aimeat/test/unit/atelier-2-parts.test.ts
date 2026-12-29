@@ -6,6 +6,7 @@
  *   happened and since when, the projects of the signed-in person, the text that starts an AI, the answer an AI
  *   without a connection brings back, and the tour (sdk-libs/atelier-2/).
  * @version-history
+ *   v1.3.1 — 2026-12-29 — The setup gives the library the address of the node the app is on; no assertion changed.
  *   v1.3.0 — 2026-12-28 — A step that waits for one named person, and the open and finished records as two lists.
  *   v1.2.0 — 2026-12-28 — What a waiting step is about stands on its row, one act on many records is one line, and a
  *     project that has ended says so and stands last.
@@ -59,7 +60,8 @@ const settle = async () => { for (let i = 0; i < 25; i++) await new Promise((r) 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 beforeAll(async () => {
-  restore = installGlobals({ motion: 'less' });
+  // The node writes its own address into the library it serves; the app's origin below is under it.
+  restore = installGlobals({ motion: 'less', baseUrl: 'http://example.test' });
   const find = document.getElementById?.bind(document);
   document.getElementById = (id: string) => (id === 'aimeat-model' ? { textContent: JSON.stringify(shown) } : find?.(id) ?? null);
   vi.stubGlobal('location', { origin: 'http://team-desk.apps.example.test', hostname: 'team-desk.apps.example.test', href: 'http://team-desk.apps.example.test/', pathname: '/', hash: '', search: '' });

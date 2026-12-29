@@ -13,6 +13,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
  *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
@@ -69,6 +70,13 @@ export const memoryHolderMethods = {
       `SELECT key, CASE WHEN archived = 0 AND NOT ${VERSION_KEY} THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt, deletedBy FROM memory
        WHERE ownerGaii = ? AND deletedAt IS NOT NULL${opts.prefix ? ' AND key GLOB ?' : ''} ORDER BY deletedAt, key LIMIT ? OFFSET ?`,
     ).all(ownerGaii, ...(opts.prefix ? [globPrefix(opts.prefix)] : []), Math.max(1, Math.floor(opts.limit)), Math.max(0, Math.floor(opts.skip ?? 0))) as BinnedMemoryRow[];
+  },
+
+  async sumBinnedMemory(this: HolderHost, ownerGaii: string, prefix: string): Promise<{ keys: number; bytes: number }> {
+    return this.db.prepare(
+      `SELECT COUNT(*) AS keys, COALESCE(SUM(CASE WHEN archived = 0 AND NOT ${VERSION_KEY} THEN COALESCE(byteSize, 0) ELSE 0 END), 0) AS bytes FROM memory
+       WHERE ownerGaii = ? AND key GLOB ? AND deletedAt IS NOT NULL`,
+    ).get(ownerGaii, globPrefix(prefix)) as { keys: number; bytes: number };
   },
 
   async purgeBinnedMemory(this: HolderHost, ownerGaii: string, keys: string[]): Promise<number> {

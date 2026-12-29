@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-29 — The deleted keys of an extension's namespace are held to the namespace's limits again; the
+ *     oldest go first (security review portion 92, N-1).
  *   2026-12-27 — getPublic reads nothing the node withholds (known/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — ctx.memory.getPublic answers a record of a closed app as the memory reads do, for the
  *     caller (services/app-rights/tools-manifest-reach.ts); the app owner's own extension reads it whole.
@@ -173,6 +175,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { ExtensionCtx } from '../runtime.js';
 import { enforceExtensionMemoryLimits } from '../../quota/quota.js';
+import { afterBinnedDropped, keepNewestBinned } from '../../quota/bin-room.js';
 import { isServerWrittenKey, serverWrittenKeyRefusal } from '../../../utils/reserved-keys.js';
 import { ownDoorRefusal } from '../../../utils/own-door-keys.js';
 import { extensionCrossNotify, safeNotificationLink } from './notify.js';
@@ -670,9 +673,13 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             delete: async (key) => {
                 const gone = await storage.deleteMemory(extMemoryOwner, key);
                 // A delete is a hand on the key too, and the row stays behind to say whose.
-                if (gone) recordMemoryTouch({
-                    ownerGaii: extMemoryOwner, key, writerPrincipal: extMemoryOwner, kind: 'delete',
-                });
+                if (gone) {
+                    recordMemoryTouch({ ownerGaii: extMemoryOwner, key, writerPrincipal: extMemoryOwner, kind: 'delete' });
+                    // Deleted keys count in no limit, so they are held to the namespace's own again, the oldest first.
+                    const maxMb = config.extensionNamespaceMaxMb ?? 0;
+                    await afterBinnedDropped({ storage, config }, extMemoryOwner, await keepNewestBinned(storage, extMemoryOwner, '', key,
+                        { maxKeys: config.memoryMaxKeysPerAgent, maxBytes: maxMb > 0 ? maxMb * 1024 * 1024 : Infinity }));
+                }
                 return gone;
             },
 

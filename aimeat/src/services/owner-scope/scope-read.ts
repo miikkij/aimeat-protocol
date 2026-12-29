@@ -22,7 +22,7 @@
  *   record of the owner or a sibling is left out. A consent or a key-space share the owner gave an
  *   agent is not consulted on this code path, because doing so costs storage reads per record on
  *   listings of thousands; the owner who wants the agent to read those grants the word.
- * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ReadLogBy · ownerScopeView(records, principal, all, log) ·
+ * @structure readsAsOwner(caller) · OwnerRecordReader · ownerRecordReaderOf(caller) · visibleToSameOwnerReader(record, principal) · ReadLogBy · ownerScopeView(records, principal, all, log) ·
  *   ownerScopeViewAdmitting(storage, records, principal, all, visitor, log) · sameOwnerReaderView(storage, records, reader) ·
  *   hiddenRecordRelabel(record, principal, all, visibility) · READ_AS_OWNER_NOTE · hiddenAsOwnerRows(rows, kept) · hiddenUpToCursor(rows, next) · readAsOwnerOmitted(omitted) ·
  *   READ_AS_OWNER_REQUIRED · hiddenOwnerRecordRefusal(record, principal, baseUrl)
@@ -30,6 +30,8 @@
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-29 — ownerRecordReaderOf: an app grant without memory:read reads only a public record in an
+ *     answer that asked another word (security review portion 90, D-3).
  *   2026-12-24 — The two views note the records they give an agent that reads as the owner, for the
  *     person's feed line on an operator service's reads (`log`; security review, item 49.5).
  *   2026-12-23 — readsAsOwner writes the owner's feed line for an agent it admits (security review
@@ -77,6 +79,25 @@ export function readsAsOwner(caller: Pick<CallerContext, 'kind' | 'has'> & Parti
   if (!caller.has(READ_AS_OWNER_SCOPE)) return false;
   if (caller.kind === 'agent' && caller.principal) noteStandingUse(caller.principal, [READ_AS_OWNER_SCOPE]);
   return true;
+}
+
+/**
+ * How a caller reads one of the owner's records inside an answer that asked another word than
+ * memory:read. `all`: as the owner does. `publicOnly`: only a record whose visibility is `public`.
+ * Neither: the ordinary tiers of a same-owner reader (ownerScopeView).
+ */
+export interface OwnerRecordReader { principal: string; all: boolean; publicOnly?: boolean }
+
+/**
+ * The OwnerRecordReader of this caller, for a route that does not ask memory:read itself (the statistics
+ * of an owner's apps ask signals:read). readsAsOwner admits every app grant, whatever it holds,
+ * because the route has asked for the word; here memory:read is asked of the app. An app acts as the owner's own identity,
+ * so without the word it is held to `public`, not to the tiers. The owner in person, the owner's agents
+ * and ecosystem apps are answered as by readsAsOwner (Jouni, 2026-12-29).
+ */
+export function ownerRecordReaderOf(caller: Pick<CallerContext, 'kind' | 'has' | 'principal'>): OwnerRecordReader {
+  if (caller.kind === 'app' && !caller.has('memory:read')) return { principal: caller.principal, all: false, publicOnly: true };
+  return { principal: caller.principal, all: readsAsOwner(caller) };
 }
 
 /** True when a same-owner reader that does not read as the owner may see this record. */

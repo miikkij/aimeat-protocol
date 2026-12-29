@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-29 — aimeat_app_space_delete and _usage say what is kept of the deleted keys (security review portion 92).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.1 — 2026-12-22 — The adopt, promote and rows texts say what an agent needs, how a copy is known
  *     and what stops a row; a full space refuses a write that adds (security review portion 30; Jouni, 2026-12-22).
@@ -101,7 +102,7 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_delete',
-        description: `${WHAT} Deletes one key (\`key\`) or one file (\`path\`) from one side. Same as DELETE /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
+        description: `${WHAT} Deletes one key (\`key\`) or one file (\`path\`) from one side, and its room is free at once, also in a full space. A file is gone for good. The node keeps a deleted key for some days (\`deleted.kept_days\` in aimeat_app_space_usage), and the node's operator can put it back; when a side's deleted keys take more than the space itself may hold, the oldest of them go for good before their days are over, and \`older_removed\` in the answer says how many went. Same as DELETE /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete From App Space', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -145,7 +146,7 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_usage',
-        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a limit a write that adds is refused (QUOTA_EXCEEDED), whoever writes; one that adds nothing and a delete always pass. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
+        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a limit a write that adds is refused (QUOTA_EXCEEDED), whoever writes; one that adds nothing and a delete always pass. \`deleted\` says how many deleted keys of each side the node still keeps, their bytes, the most it keeps a side (\`max_keys\`, \`max_bytes\`; past them the oldest go) and for how many days (\`kept_days\`); they take no room of the space. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'App Space Usage', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

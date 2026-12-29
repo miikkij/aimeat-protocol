@@ -12,6 +12,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
  *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
@@ -84,6 +85,17 @@ export const memoryHolderMethods = {
     const rows = await q.orderBy('deletedAt').orderBy(sql`"key" COLLATE "C"`).limit(Math.max(1, Math.floor(opts.limit))).offset(Math.max(0, Math.floor(opts.skip ?? 0))).execute();
     // An archived row and a kept skill version count no bytes in the kept total here (binnedMemoryBytes above).
     return rows.map(r => ({ key: r.key, byteSize: r.archived || isSkillVersionKey(r.key) ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!), deletedBy: r.deletedBy }));
+  },
+
+  async sumBinnedMemory(this: HolderHost, ownerGaii: string, prefix: string): Promise<{ keys: number; bytes: number }> {
+    const r = await this.db.selectFrom('Memory')
+      .select([
+        sql<string>`count(*)`.as('keys'),
+        sql<string>`coalesce(sum("byteSize") FILTER (WHERE NOT "archived" AND NOT ${VERSION_KEY}), 0)`.as('bytes'),
+      ])
+      .where('ownerGaii', '=', ownerGaii).where('key', 'like', likePrefix(prefix)).where('deletedAt', 'is not', null)
+      .executeTakeFirst();
+    return { keys: Number(r?.keys ?? 0), bytes: Number(r?.bytes ?? 0) };
   },
 
   async purgeBinnedMemory(this: HolderHost, ownerGaii: string, keys: string[]): Promise<number> {
