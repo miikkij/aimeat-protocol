@@ -10,6 +10,8 @@
  * @structure FLOW_* string constants + buildResearchStep()/buildFinishChecklist() fragments
  * @usage import { FLOW_SKIP_PHRASE, buildResearchStep } from './flow-constants.js';
  * @version-history
+ *   (2026-12-29) PITFALL_FOUR_QUESTIONS ends with the way out every report names, and says that a fold
+ *     into a skill or a check names the entry there and retires it in the same change.
  *   (2026-11-21) The finish step's "report what bit you" is four questions in order
  *     (PITFALL_FOUR_QUESTIONS): platform defect, this app only, general web craft, else search then report.
  *   (2026-11-20) The level is the finest unless the owner chose a lower one.
@@ -63,4 +65,7 @@ export function buildFinishChecklist(): string {
 export const PITFALL_FOUR_QUESTIONS = `(a) could the platform have prevented it (a check, a default, a refusal with its reason)? Then report it with \`${FLOW_TOOLS.pitfallReport}\` and \`kind: "platform-defect"\`, which answers with a ready wish text for the platform owner; `
     + '(b) is it about this app only? Then it goes in the app\'s own document in App Development Notes, not in the knowledge base; '
     + '(c) is it general web craft (CSS, a browser API, a library from outside AIMEAT)? Then it gets no entry; '
-    + `(d) otherwise search the knowledge base first (\`${FLOW_TOOLS.pitfallList}\` with the areas you touched), update the entry that is already there (\`supersedes\`), and report a new one with \`${FLOW_TOOLS.pitfallReport}\` (model, evidence and seen_version) only when none fits`;
+    + `(d) otherwise search the knowledge base first (\`${FLOW_TOOLS.pitfallList}\` with the areas you touched), update the entry that is already there (\`supersedes\`), and report a new one with \`${FLOW_TOOLS.pitfallReport}\` (model, evidence and seen_version) only when none fits. `
+    // E1 and E3 of the pitfall registry round (2026-12-29): an entry says what retires it, and a fold retires.
+    + 'Every report names its way out (`way_out`): a fix or a kit with its wish id (a platform defect\'s wish once it is written), the finding id of the check that will carry it, the skill and section that says it, or keep with the reason nothing can prevent it. '
+    + 'When you fold an entry into a skill or a check, name it there in the same change and retire the entry with retired_by naming the skill section or the check';
