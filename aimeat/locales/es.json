@@ -24305,6 +24305,8 @@
     "cfgDesc_quota_organism_decision_archive_months": "El registro de decisiones se archiva antes de recortarse. Una entrada recortada del registro de decisiones de un organismo permanece estos meses en su archivo, donde la exportación de aprobaciones todavía la encuentra. Un mes más antiguo se elimina (predeterminado 72; 0 conserva todos los meses).",
     "cfg_quota_approvals_export_max_rows": "Filas de una exportación de aprobaciones",
     "cfgDesc_quota_approvals_export_max_rows": "Filas que caben como máximo en una exportación de aprobaciones. Si hay más, se incluyen las más recientes y la exportación indica desde qué momento pedir la siguiente (predeterminado 10000).",
+    "cfg_quota_workspace_active_spaces_max": "Máximo de espacios activos por espacio de trabajo",
+    "cfgDesc_quota_workspace_active_spaces_max": "Cuántos espacios activos puede tener un espacio de trabajo (predeterminado 500). Los espacios archivados no se cuentan. Si un espacio de trabajo ya supera el límite, conserva todos los suyos y solo se rechaza uno nuevo.",
     "cfg_quota_workspace_max_versions": "Versiones conservadas por registro",
     "cfgDesc_quota_workspace_max_versions": "Versiones anteriores que se conservan de cada registro de un espacio de trabajo cuando se vuelve a publicar (predeterminado 20; 0 conserva todas).",
     "cfg_apps_asset_probe": "Comprobar los archivos de la aplicación antes de publicar",
@@ -42392,6 +42394,15 @@
           "low": "Más bajo: una cuenta o un organismo ocupa menos en la base de datos, pero sus bloqueos nuevos se rechazan antes.",
           "high": "Más alto: caben más bloqueos y más grandes, y la base de datos crece.",
           "tip": "Un bloqueo normal ocupa unos pocos kilobytes, así que en 50 MB caben miles. Sube el valor cuando llegue al límite alguien que los necesita todos."
+        },
+        "workspace_active_spaces_max": {
+          "title": "Máximo de espacios activos por espacio de trabajo",
+          "short": "Define cuántos espacios activos puede tener un espacio de trabajo. El valor predeterminado es 500, y los espacios archivados no se cuentan.",
+          "what": "Un espacio es una parte de un espacio de trabajo: una lista de registros o un conjunto de páginas de documentos. Cada espacio de trabajo se cuenta por separado. Un espacio está archivado cuando todo su contenido está archivado. Si un espacio de trabajo ya supera el límite, conserva todos sus espacios y se puede seguir trabajando en ellos; solo se rechaza uno nuevo, y la respuesta dice qué hacer. Un espacio archivado siempre se puede recuperar.",
+          "range": "De 10 a 10 000, en números enteros. El valor predeterminado es 500.",
+          "low": "Más bajo: los espacios de trabajo se mantienen pequeños y abren rápido, pero en uno grande hay que archivar espacios, o seguir en otro, antes.",
+          "high": "Más alto: caben más espacios en un espacio de trabajo, pero abre y muestra su contenido más despacio.",
+          "tip": "Sube el valor cuando un espacio de trabajo que se usa de verdad necesite más espacios a la vez. Si los antiguos ya están terminados, basta con archivarlos."
         }
       },
       "registration": {

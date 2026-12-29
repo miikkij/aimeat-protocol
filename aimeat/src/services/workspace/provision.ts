@@ -14,6 +14,8 @@
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   2026-12-30 — A new workspace with more spaces than one may have active is refused before anything is
+ *     written (QUOTA_EXCEEDED; services/place/space-room.ts; Jouni, 2026-12-30).
  *   2026-12-26 — The locks answer to the room of the organism: QUOTA_EXCEEDED, and nothing is written
  *     (services/place/lock-room.ts; security review portion 72, F-7e4aeccbbb).
  *   2026-12-26 — The locks and the registry entry are written only while the maker's account stands
@@ -69,6 +71,7 @@ import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 import { storeOrganismLocks } from '../place/lock-room.js';
+import { activeSpacesRefusal } from '../place/space-room.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -180,6 +183,8 @@ export async function provisionWorkspace(
     const unsafe = schema && typeof schema === 'object' ? schemaPatternRefusal(schema, `The schema for "${namespace}"`) : null;
     if (unsafe) throw new WorkspaceProvisionError(`${unsafe.code}: ${unsafe.message}`);
   }
+  const crowded = await activeSpacesRefusal(storage, _config, `organism.${input.orgId}.w.new`, null, man);
+  if (crowded) throw new WorkspaceMetaError(crowded.code, `${crowded.message} Nothing was written.`, { ...crowded.details });
   // Read before the envelope backfill fills in a default schemaRef, so only what the caller wrote is named.
   const ignored = ignoredProvisionFields(man.objectTypes, schemaMap);
   // The maker's account as it is now: the locks and the registry entry are written only while it stands.

@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-30 — workspaceActiveSpacesMax (AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX, default 500; Jouni, 2026-12-30).
  *   2026-12-26 — homeViewDefaults(): the view new accounts start with (config/home-view.ts; Jouni, 2026-12-26).
  *   2026-12-27 — accountLimitDefaults(): the message limits and the shared quota of one account (config/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — structureLockDefaults(): AIMEAT_STRUCTURE_LOCK_MAX_KB, _LOCKS_MAX_PER_ORGANISM and _LOCKS_QUOTA_MB (config/structure-locks.ts).
@@ -448,6 +449,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     appTransferOfferDays: Math.max(1, parseInt(process.env.AIMEAT_APP_TRANSFER_OFFER_DAYS ?? '14', 10) || 14),
     appLegalRecords: (['keep', 'export-and-consent', 'operator-holds'] as const).find(m => m === process.env.AIMEAT_APP_LEGAL_RECORDS) ?? 'keep',
     workspaceMaxVersions: parseInt(process.env.AIMEAT_WS_MAX_VERSIONS ?? '20', 10),
+    workspaceActiveSpacesMax: Math.max(1, parseInt(process.env.AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX ?? '500', 10) || 500),
     wsRowsMaxPerWorkspace: parseInt(process.env.AIMEAT_WS_ROWS_MAX_PER_WORKSPACE ?? '50000', 10),
     wsRowsQuotaMb: parseInt(process.env.AIMEAT_WS_ROWS_QUOTA_MB ?? '100', 10),
     wsRowsMaxRowKb: parseInt(process.env.AIMEAT_WS_ROWS_MAX_ROW_KB ?? '256', 10),

@@ -34,6 +34,7 @@
  *   reportLostWorkspacesOnce · rebuildLostWorkspace (EntryActor)
  * @usage const lost = await findLostWorkspaces({ storage, config });
  * @version-history
+ *   2026-12-30 — A rebuild is not held to the limit of active spaces (place/space-room.ts).
  *   2026-12-26 — The schema locks are listed without their schemas (security review portion 72).
  *   2026-12-26 — An incident that could not be written is an error, so the start step does not finish and the
  *     operator's check does not answer with the id of an incident that is not there (security review portion 59).
@@ -256,7 +257,8 @@ export async function rebuildLostWorkspace(storage: Storage, config: AimeatConfi
     summary: `Rebuilt on ${now.slice(0, 10)} from its records. The original name, description, rules and member roles were lost with the account that made it.`,
     objectTypes: normalizeObjectTypes(objectTypes as Array<Record<string, unknown>>),
   }, { orgId: org, fallbackName: name });
-  const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifest, storage);
+  // The spaces exist already, so the limit of active spaces does not stop the rebuild.
+  const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifest, storage, { restoring: true });
   if (!valid.valid) throw new Error('The rebuilt manifest was rejected by the manifest schema: ' + JSON.stringify(valid.errors));
   const made = await storage.createMemoryIfAbsent({
     key: `${root}.meta.manifest`, ownerGaii: holder, value: manifest, visibility: 'private', tags: ['rebuilt'], ttlHours: null,

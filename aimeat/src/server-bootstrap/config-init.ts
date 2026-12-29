@@ -12,6 +12,7 @@
  *     name an account by its bare name), and initializes revocation/session auth storage
  *
  * @version-history
+ *   2026-12-30 — The limit of active spaces in a workspace is bound to the config (bindSpaceRoom).
  *   2026-12-26 — A value the node's mode gave is marked as such in the settings' provenance (consumer accounts phase 4).
  *   2026-12-26 — Security review portion 77: a hook binding that cannot be read makes a blocking hook
  *     refuse, and the bindings come from the one read of the rows (F-fb53750a7a); the process lease is
@@ -103,6 +104,7 @@ import { settleFileIncidentsAtStart } from '../services/config/file-incidents.js
 import { settleDefaultCapsAtStart } from '../services/classification/default-caps.js';
 import { reportForgedOfferingsAtStart } from '../services/exchange/offering-source-check.js';
 import { bindAppAuditConfig } from '../services/app-audit/audit-archive.js';
+import { bindSpaceRoom } from '../services/place/space-room.js';
 import { queueAfterListen } from './after-listen.js';
 import type { Storage } from '../storage/interface.js';
 import { installFileStores } from '../services/file-store/file-store-resolver.js';
@@ -291,6 +293,8 @@ export async function initializeConfig(
   queueAfterListen('forged offerings', () => reportForgedOfferingsAtStart(storage, config));
   // The app audit log reads the operator's default limit from this config object, live.
   bindAppAuditConfig(config);
+  // The write guard of a workspace's manifest reads the limit of active spaces from it, live.
+  bindSpaceRoom(config);
   // The last day an https node reads the old refresh cookie name, set once when no source gave it,
   // so a restart does not move it (services/owner/session.ts). Never throws.
   await settleRefreshCookieWindowAtStart(config, storage);

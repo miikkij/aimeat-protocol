@@ -8,6 +8,7 @@ e2e-cli-routes  Compares the CLI handler with the node MCP tool itself: here bot
 e2e-app-model-tools  Compares the CLI handler with the node MCP tool itself: here both sides would be the CLI handler.
 e2e-app-model-tools-kinds  Compares the CLI handler with the node MCP tool itself: here both sides would be the CLI handler.
 e2e-account-delete  Compares the CLI handler with the node MCP tool itself: here both sides would be the CLI handler.
+e2e-workspace-active-spaces  Compares the CLI handler with the node MCP tool itself: here both sides would be the CLI handler.
 e2e-tool-route-parity  Compares the node MCP tool with its route: here the tool would be that route, so nothing would be compared.
 e2e-mcp-caller-kind  Holds which tokens the node MCP admits at the handshake, which a CLI handler does not make.
 e2e-mcp-a1d-limits  Holds that the node MCP counts calls by agent; the routes a CLI handler calls count by address, and the test has one.

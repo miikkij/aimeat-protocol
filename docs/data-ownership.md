@@ -252,6 +252,7 @@ appeal.
 | `AIMEAT_MEMORY_DELETE_GRACE_DAYS` | how long a deleted record can be taken back |
 | `AIMEAT_MEMORY_MAX_KEYS`, `AIMEAT_MEMORY_MAX_VALUE_SIZE_KB`, `AIMEAT_MEMORY_QUOTA_MB` | how much one identity may store; with `AIMEAT_QUOTA_PER_ACCOUNT` the person and their agents share one quota. The operator can give one account limits of its own, larger or smaller, and a smaller one deletes nothing (`aimeat_admin_account_limits_set`, `aimeat/src/services/quota-record/own-limits.ts`) |
 | `AIMEAT_STRUCTURE_LOCK_MAX_KB`, `AIMEAT_STRUCTURE_LOCKS_MAX_PER_ORGANISM`, `AIMEAT_STRUCTURE_LOCKS_QUOTA_MB` | how much room the structure locks of one account and of one organism take |
+| `AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX` | how many active spaces one workspace may hold; archived ones are not counted, and a workspace over the limit keeps all of its spaces |
 | `AIMEAT_WS_MAX_VERSIONS` | how many earlier versions a workspace record keeps |
 | `AIMEAT_WS_ROWS_MAX_PER_WORKSPACE`, `AIMEAT_WS_ROWS_QUOTA_MB`, `AIMEAT_WS_ROWS_MAX_ROW_KB` | workspace row limits |
 | `AIMEAT_CONSENT_ENABLED`, `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` | consent enforcement, and how long its audit is kept |

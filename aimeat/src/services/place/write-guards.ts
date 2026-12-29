@@ -16,11 +16,14 @@
  *   getNamespacePolicy()      — read the workspace manifest's objectType guard flags
  *   checkWriteGuard()         — the write-side decision, ValidationResult-shaped
  *   organismManifestSpacesRefusal() — the organism manifest keeps the spaces it declares
+ *   activeSpacesGuard()       — a manifest write stays inside the workspace's limit of active spaces
  *   checkDeleteGuard()        — the delete-side decision for append-only spaces
  *   historyNumberRefusal()    — a direct `.version.N` write past the number the next publish takes
  * @usage Called from validateMemoryWrite (every write surface funnels through it) and from the
  *   external delete routes. The publish path passes { viaPublish, expectedVersion }.
  * @version-history
+ *   2026-12-30 — A manifest write that would take a workspace over its limit of active spaces is refused
+ *     (workspace_active_spaces_max; space-room.ts; Jouni, 2026-12-30).
  *   2026-12-15 — A write of the organism's own manifest (organism.{id}.meta.manifest) that drops a space
  *     the stored record declares is refused (organism_manifest_spaces_kept), now that the organism
  *     manifest may hold objectives alone; a record with no spaces, and the patch form, write as before.
@@ -50,6 +53,8 @@
 import type { Storage } from '../../storage/interface.js';
 import type { ValidationResult } from '../schema-validator.js';
 import { declaredNamespaceOf } from './record-key.js';
+import { readWorkspaceMetaRecord } from './meta-read.js';
+import { activeSpacesRefusal, spaceRoomOfNode } from './space-room.js';
 
 export interface WriteGuardCtx {
   /** True when the write arrives through the draft → publish path (organisms/MCP publish). */
@@ -183,6 +188,9 @@ export async function checkWriteGuard(
 ): Promise<ValidationResult> {
   const spaces = await organismManifestSpacesRefusal(key, value, storage);
   if (spaces) return spaces;
+  // An import and a move put back a structure that existed, so the limit does not stop them.
+  const full = ctx?.restoring ? null : await activeSpacesGuard(key, value, storage);
+  if (full) return full;
   const parts = parseWorkspaceRecordKey(key);
   // Before the byte-identical pass below: a history row with an identical value still sets the number.
   if (!ctx?.viaPublish && !ctx?.restoring) {
@@ -321,6 +329,27 @@ async function organismManifestSpacesRefusal(key: string, value: unknown, storag
   return guardError('organism_manifest_spaces_kept',
     `this organism manifest declares the spaces ${dropped.map((s) => `"${s}"`).join(', ')}, and the value sent drops them. Nothing was written. Read the stored record (aimeat_organism_get, or aimeat_memory_read with owner_scope) and send it whole with its objectTypes. A patch (aimeat_memory_write patch, PATCH /v1/memory/{key}) keeps them only when your copy is the stored one: the person in person, or their agent with owner_scope true.`,
     { key, dropped_spaces: dropped, declared_spaces: stored });
+}
+
+/** A workspace's manifest: `organism.{id}.w.{ws}.meta.manifest`. */
+const WS_MANIFEST_RE = /^organism\.([^.]+)\.w\.([^.]+)\.meta\.manifest$/;
+
+/**
+ * A manifest write that adds spaces past the node's limit of active spaces is refused (space-room.ts),
+ * whatever surface it came through. An older organism's only workspace keeps its spaces in the
+ * organism's own manifest, so that record is under the same limit. The write is compared with the copy
+ * of the manifest that counts, not with the writer's own. Null when the write may go ahead.
+ */
+async function activeSpacesGuard(key: string, value: unknown, storage: Storage): Promise<ValidationResult | null> {
+  const ws = WS_MANIFEST_RE.exec(key);
+  const org = ws ? null : ORG_MANIFEST_RE.exec(key);
+  const config = ws || org ? spaceRoomOfNode() : null;
+  if (!config || !(declaredSpacesOf(value).length > config.workspaceActiveSpacesMax)) return null;
+  const stored = ws
+    ? (await readWorkspaceMetaRecord(storage, ws[1], ws[2], 'meta.manifest', config.nodeId))?.value
+    : await (await import('./record-helpers.js')).readOrganismMetaValue(storage, org![1], 'meta.manifest');
+  const full = await activeSpacesRefusal(storage, config, key.slice(0, -'.meta.manifest'.length), stored, value);
+  return full && guardError('workspace_active_spaces_max', `${full.message} Nothing was written.`, { key, ...full.details });
 }
 
 /** The delete-side guard: an append-only (create_only) namespace refuses .latest/.version deletes. */

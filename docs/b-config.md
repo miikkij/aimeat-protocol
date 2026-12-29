@@ -219,6 +219,7 @@ Defaults as shipped in `.env.example`.
 | `quota.structure_lock_max_kb` | `AIMEAT_STRUCTURE_LOCK_MAX_KB` | `256` | One structure lock (schema lock) in kB, 16 to 4096. A new or larger one past it is refused with `QUOTA_EXCEEDED`; a stored one keeps working. A lock a cortex or a package brings can be as large as `cortex.max_lib_size_kb` when that is larger |
 | `quota.structure_locks_max_per_organism` | `AIMEAT_STRUCTURE_LOCKS_MAX_PER_ORGANISM` | `20000` | Structure locks of one organism, its workspaces included. A new one past it is refused; the stored ones keep working |
 | `quota.structure_locks_quota_mb` | `AIMEAT_STRUCTURE_LOCKS_QUOTA_MB` | `50` | Structure locks in MB, for each account and for each organism separately. A lock that adds past it is refused; the stored ones keep working |
+| `quota.workspace_active_spaces_max` | `AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX` | `500` | Active spaces of one workspace. An archived space is not counted. A workspace over it keeps every space; only a new one is refused, with `QUOTA_EXCEEDED` |
 | `quota.storage_mb` | `AIMEAT_STORAGE_QUOTA_MB` | `100` | Files in MB, for each owner and for each agent separately. Past it as for memory above |
 | `quota.storage_max_file_size_mb` | `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `50` | One file |
 | `quota.table_file_max_mb` | `AIMEAT_TABLE_FILE_MAX_MB` | `50` | The largest Excel, CSV or JSON file read as a table. A larger file is refused, never read in part |

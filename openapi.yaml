@@ -71300,7 +71300,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
-          description: "QUOTA_EXCEEDED: the structure locks of `schemas` go over a limit of the organism's locks (see PUT /v1/memory/{key}/schema). `error.details.setting` names the setting. Nothing was written."
+          description: "QUOTA_EXCEEDED: the structure locks of `schemas` go over a limit of the organism's locks (see PUT /v1/memory/{key}/schema). `error.details.setting` names the setting. Or the workspace would hold more active spaces than `quota.workspace_active_spaces_max` allows; archived spaces are not counted. Nothing was written."
 
   /v1/organisms/{id}/workspace/spaces:
     post:
@@ -71348,7 +71348,7 @@ paths:
         '403': { description: "Not an active member, or a member without the contributor role; or an agent where the AI rules hold structure changes (AGENT_APPROVAL_REQUIRED, runs after a person approves)" }
         '404': { description: No such organism or workspace }
         '409': { description: "The workspace is archived, or it has no structure yet" }
-        '413': { description: "QUOTA_EXCEEDED: the schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema)" }
+        '413': { description: "QUOTA_EXCEEDED: the schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema), or the workspace would hold more active spaces than `quota.workspace_active_spaces_max` allows (archived spaces are not counted). Nothing was written" }
         '429': { description: The member already has 20 space suggestions waiting in this workspace }
 
   /v1/organisms/{id}/workspace/spaces/{space}/extensions:
@@ -72446,7 +72446,7 @@ paths:
         '410':
           description: "ACCOUNT_GONE: the caller's account was erased while the workspace was made. Nothing of it is stored."
         '413':
-          description: "QUOTA_EXCEEDED: the workspace's schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema). Nothing of the workspace is stored."
+          description: "QUOTA_EXCEEDED: the workspace's schemas go over a limit of the organism's structure locks (see PUT /v1/memory/{key}/schema), or its structure has more spaces than `quota.workspace_active_spaces_max` allows. Nothing of the workspace is stored."
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: discoverOrganismWorkspaces

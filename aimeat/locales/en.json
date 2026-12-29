@@ -23517,6 +23517,8 @@
     "cfgDesc_quota_organism_decision_archive_months": "The decision log is archived before it is trimmed. An entry trimmed from an organism's decision log stays this many months in its archive, where the approvals export still finds it. An older month is deleted (default 72, 0 keeps every month).",
     "cfg_quota_approvals_export_max_rows": "Rows in one approvals export",
     "cfgDesc_quota_approvals_export_max_rows": "Rows one approvals export holds at most. A larger one keeps the newest rows and says from which time to ask for the next export (default 10000).",
+    "cfg_quota_workspace_active_spaces_max": "Active spaces per workspace",
+    "cfgDesc_quota_workspace_active_spaces_max": "The most active spaces one workspace may hold (default 500). Archived spaces are not counted. A workspace already over the limit keeps all of them; only a new space is refused.",
     "cfg_quota_workspace_max_versions": "Versions kept per record",
     "cfgDesc_quota_workspace_max_versions": "Earlier versions kept of each workspace record when it is published again (default 20, 0 keeps all).",
     "cfg_apps_asset_probe": "Check app files before publishing",
@@ -41439,6 +41441,15 @@
           "low": "Lower: one account or organism takes less of the database, and its new locks are refused sooner.",
           "high": "Higher: more and larger locks fit, and the database grows.",
           "tip": "An ordinary lock takes a few kilobytes, so 50 MB holds thousands. Raise it when somebody who needs them all reaches the limit."
+        },
+        "workspace_active_spaces_max": {
+          "title": "Active spaces per workspace",
+          "short": "Sets how many active spaces one workspace may hold. The default is 500, and archived spaces are not counted.",
+          "what": "A space is one part of a workspace: a list of records or a set of document pages. Each workspace is counted on its own. A space is archived when all its content is archived. A workspace that is already over the limit keeps every space, and people go on working in them; only a new space is refused, and the answer says what to do. Bringing an archived space back is always allowed.",
+          "range": "10 to 10,000, in whole numbers. The default is 500.",
+          "low": "Lower: workspaces stay small and open fast, and a large one has to archive spaces or continue in another workspace sooner.",
+          "high": "Higher: one workspace holds more spaces, and it opens and lists its content more slowly.",
+          "tip": "Raise it when a workspace that is in real use needs more spaces at the same time. When the old ones are finished, archiving them is enough."
         }
       },
       "registration": {

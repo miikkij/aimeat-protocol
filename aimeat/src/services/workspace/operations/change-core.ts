@@ -31,6 +31,8 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-30 — applySpaces refuses a space past the workspace's limit of active ones (413 QUOTA_EXCEEDED;
+ *     services/place/space-room.ts; Jouni, 2026-12-30).
  *   2026-12-28 — organismHiddenFrom: a private organism answers a caller with no relation to it as a missing
  *     one, here and in space-extensions.ts and suggestions.ts (security review portion 87).
  *   2026-12-26 — applySpaces asks whether the organism has room for the locks before it writes (413
@@ -83,6 +85,7 @@ import { readStoredSections, readFormerPlaces, keepFormerPlaces, type Section, t
 import { recordRowAt } from '../../place/record-key.js';
 import { storeSpaceLocks } from '../internal/space-locks.js';
 import { lockRoom, organismLockRefusal } from '../../place/lock-room.js';
+import { activeSpacesRefusal } from '../../place/space-room.js';
 import { lockBytes, lockRowKey } from '../../../storage/schema-lock-size.js';
 import { attachedAsParticipant } from '../../place/agent-access.js';
 import { knownOrganism } from '../../place/known-to.js';
@@ -351,6 +354,8 @@ export async function applySpaces(
         // Before the schema locks and the write below, so a refused change writes nothing.
         const changed = fenceChangeRefusal(value, manifestValue, { principal: caller.principal, roles: caller.roles, scopes: caller.scopes });
         if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
+        const crowded = await activeSpacesRefusal(storage, config, root, value, manifestValue);
+        if (crowded) return refusal(crowded.status, crowded.code, `${crowded.message} Nothing was changed.`, { ...crowded.details });
         const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
         if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
         // The namespaces this change adds and sent a schema for, and whether the organism has room for the

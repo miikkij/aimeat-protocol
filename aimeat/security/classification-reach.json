@@ -5569,6 +5569,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: the copies of one key, so a write or a delete works on the freshest. Moved from workspace/write.ts on 2026-12-27."
     },
+    "src/services/place/space-room.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1
+      },
+      "why": "Reviewed 2026-12-30, the node's own read: whether a space holds an archived and an active record (one row's metadata each, no value), to count the active spaces of a workspace against the operator's limit. The caller gets the limit and the setting's name, no key and no content."
+    },
     "src/services/place/write-guards.ts": {
       "reads": {
         "listAllMemory": 3,

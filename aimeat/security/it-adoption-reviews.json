@@ -307,7 +307,7 @@
         "aimeat/src/routes/owners/exports.ts",
         "aimeat/src/services/app/transfer/erasure-plan.ts"
       ],
-      "digest": "sha256:4bda2526b2bf51d99627c30e"
+      "digest": "sha256:e9194fb924d02fe4edbdf241"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2026-12-29",
@@ -341,7 +341,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:05f236202ea7f9b384fb5b70"
+      "digest": "sha256:f95a3a8ccbdac6b6bce36151"
     },
     "README.md": {
       "reviewedOn": "2026-12-29",
@@ -658,7 +658,7 @@
       "aimeat/src/services/core-jobs/job-seeding.ts": "dd1e11df6d571009"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "277c3edb7913677d",
+      "docs/data-ownership.md": "3c5e632efc1de509",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "95b2ae7f0de0c56c",
@@ -704,7 +704,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "3eb15f569f0eb10f",
       "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
-      "aimeat/security/process-local-baseline.json": "e675fc8852367ea7",
+      "aimeat/security/process-local-baseline.json": "ad5849dd969a5d6e",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

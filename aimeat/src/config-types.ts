@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-30 — workspaceActiveSpacesMax (Jouni, 2026-12-30).
  *   2026-12-26 — HomeViewConfig mixed in (config/home-view.ts; Jouni, 2026-12-26).
  *   2026-12-27 — AccountLimitsConfig mixed in (config/account-limits.ts; consumer accounts phase 5).
  *   2026-12-26 — StructureLockConfig mixed in (config/structure-locks.ts): the room of schema locks.
@@ -422,6 +423,9 @@ export interface AimeatConfig extends UsageWatchConfig, ModerationConfig, Accoun
    *  manifest objectType's `maxVersions` overrides per space; append-only `create_only` spaces are
    *  NEVER pruned). 0 = keep all history. */
   workspaceMaxVersions: number;
+  /** The most active spaces one workspace may hold; archived ones are not counted (services/place/space-room.ts).
+   *  A workspace already over it keeps every space. AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX, default 500 (Jouni, 2026-12-30). */
+  workspaceActiveSpacesMax: number;
   /**
    * Workspace ROW spaces (`backing: 'rows'`), whose whole point is that a group's accumulated rows
    * do not draw on the individual member's memory budget. So these three are charged to the

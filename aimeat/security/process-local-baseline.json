@@ -1818,6 +1818,10 @@
       "count": 1,
       "reason": "Each process looks for the ended windows of the reads its own requests made; the lines are in storage."
     },
+    "src/services/place/space-room.ts :: map :: bound": {
+      "count": 1,
+      "reason": "The running config of each node this process serves, bound at start so the write guard can read the limit of active spaces; every process binds its own, and a saved setting reaches each process as every other setting does."
+    },
     "src/services/operator-services/read-log.ts :: let :: configRef": {
       "count": 1,
       "reason": "The config this process reads service names and page links from, bound at start; every process binds its own."

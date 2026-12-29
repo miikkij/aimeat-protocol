@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
  *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
  *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
@@ -2666,6 +2667,7 @@ const ALL_SUITES = [
     'test/e2e-surface-layout.ts',
     'test/e2e-workspace-activity.ts',
     'test/e2e-workspace-update.ts',
+    'test/e2e-workspace-active-spaces.ts',
     'test/e2e-workspace-kpi.ts',
     'test/e2e-workspace-revert.ts',
     'test/e2e-workspace-publish-guard.ts',

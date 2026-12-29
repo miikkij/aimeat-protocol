@@ -18,6 +18,7 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   2026-12-30 — quota.workspace_active_spaces_max: the most active spaces in one workspace (Jouni, 2026-12-30).
  *   2026-12-26 — site.front_page_view: the front page a visitor sees (Jouni, 2026-12-26).
  *   2026-12-26 — site.home_view and site.home_view_choice: the view new accounts start with, and whether
  *     a person may change it (Jouni, 2026-12-26).
@@ -64,7 +65,7 @@ type FeatureKey = 'aiProvenance' | 'aiProvenanceDetail' | 'aiProviderAllowlist' 
   | 'companyRegistryLookup' | 'companyRegistryYtjUrl' | 'companyRegistryViesUrl'
   | 'messageRetryTtlHours' | 'taskStallThresholdMinutes' | 'executionLogRetentionDays' | 'organismDecisionLogCap'
   | 'organismDecisionArchiveMonths' | 'approvalsExportMaxRows'
-  | 'workspaceMaxVersions' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
+  | 'workspaceMaxVersions' | 'workspaceActiveSpacesMax' | 'appAssetProbe' | 'screenshotAutoCapture' | 'screenshotIntervalMin' | 'screenshotSettleMs'
   | 'screenshotOnDemandPerHour' | 'homeRoomMonetise' | 'homeView' | 'homeViewChoice' | 'frontPageView' | 'buildCode' | 'siteKv' | 'inactivityNudge';
 
 export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
@@ -133,6 +134,7 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   { key: 'organismDecisionArchiveMonths', dotPath: 'quota.organism_decision_archive_months', envVar: 'AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS', type: 'number', validate: whole(0), immutable: false, description: 'Months an entry trimmed from an organism\'s decision log stays in its archive, where the approvals export still finds it; an older month is deleted (default 72, 0 keeps every month)', range: '0-1200' },
   { key: 'approvalsExportMaxRows', dotPath: 'quota.approvals_export_max_rows', envVar: 'AIMEAT_APPROVALS_EXPORT_MAX_ROWS', type: 'number', validate: whole(1), immutable: false, description: 'Rows one approvals export holds at most. A larger one keeps the newest rows and says from which time to ask for the next export (default 10000)', range: '1-1000000' },
   { key: 'workspaceMaxVersions', dotPath: 'quota.workspace_max_versions', envVar: 'AIMEAT_WS_MAX_VERSIONS', type: 'number', validate: whole(0), immutable: false, description: 'Earlier versions kept of each workspace record when it is published again (default 20, 0 keeps all)', range: '0-10000' },
+  { key: 'workspaceActiveSpacesMax', dotPath: 'quota.workspace_active_spaces_max', envVar: 'AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX', type: 'number', validate: whole(1), immutable: false, description: 'Most active spaces in one workspace (default 500). An archived space is not counted. A workspace already over the limit keeps all of them; only a new space is refused', range: '10-10000' },
 
   // ── Apps and the home page ──
   { key: 'appAssetProbe', dotPath: 'apps.asset_probe', envVar: 'AIMEAT_APP_ASSET_PROBE', type: 'boolean', validate: bool, immutable: false, description: 'Before an app is published, check that the scripts and styles it loads from this node exist. Off only where the node cannot reach itself' },

@@ -25,6 +25,7 @@
  *   - entryMatches / pageRank / groupOfPath / domainOf / groupRank / partsOf
  * @usage import { DOMAINS, groupOfPath, partsOf } from './config-layout.js';
  * @version-history
+ *   2026-12-30 — quota.workspace_active_spaces_max in the workspaces part (Jouni, 2026-12-30).
  *   2026-12-26 — site.front_page_view after them: the front page a visitor sees (Jouni, 2026-12-26).
  *   2026-12-26 — site.home_view and site.home_view_choice in the front part (Jouni, 2026-12-26).
  *   2026-12-27 — The group messages, and quota.per_account directly under the quotas (consumer accounts phase 5).
@@ -170,7 +171,7 @@ export const GROUP_PARTS = {
     { id: 'quota', paths: ['quota.per_account'] },
     { id: 'memory', paths: ['quota.memory_*', 'quota.structure_lock*'] },
     { id: 'files', paths: ['quota.storage_*', 'quota.table_file_*'] },
-    { id: 'workspaces', paths: ['quota.ws_rows_*', 'quota.workspace_max_versions', 'quota.organism_decision_*', 'quota.approvals_export_max_rows'] },
+    { id: 'workspaces', paths: ['quota.ws_rows_*', 'quota.workspace_active_spaces_max', 'quota.workspace_max_versions', 'quota.organism_decision_*', 'quota.approvals_export_max_rows'] },
     { id: 'app_space', paths: ['quota.app_space_*', 'quota.app_max_size_mb', 'quota.max_apps_per_agent'] },
     { id: 'actions', paths: ['quota.max_actions_per_agent', 'quota.min_trust_paid_actions'] },
   ],

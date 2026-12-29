@@ -124,6 +124,8 @@
  *     changes at once, one of each rule, lost one (security review portion 59).
  *   v1.18.8 — 2026-12-28 — updateWorkspaceMeta writes an agent_policy sent with add_spaces together with
  *     the new spaces, and asks the policy about both; the policy was left out without a word.
+ *   v1.18.9 — 2026-12-30 — updateWorkspaceMeta answers QUOTA_EXCEEDED where the new spaces go over the
+ *     workspace's limit of active ones, before anything is written (place/space-room.ts; Jouni, 2026-12-30).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -134,6 +136,7 @@ import {
 } from '../place/meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../place/fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../place/agent-policy-set.js';
+import { activeSpacesRefusal } from '../place/space-room.js';
 import { valueDigest } from '../place/manifest-change.js';
 import { isNodeReservedPart } from '../place/record-key.js';
 import { writeAsHolder } from './holder-write.js';
@@ -154,8 +157,8 @@ export class WorkspaceMetaError extends Error {
       // An agent's change of structure or of the AI rules that waits for a person
       // (services/place/agent-policy.ts). The HTTP status is 403, and `details` names the approval.
       | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED'
-      // The structure locks would go over a limit of the node (services/place/lock-room.ts). The HTTP
-      // status is 413, and `details` names the setting.
+      // The structure locks (services/place/lock-room.ts) or the active spaces (space-room.ts) would go
+      // over a limit of the node. The HTTP status is 413, and `details` names the setting.
       | 'QUOTA_EXCEEDED',
     message: string,
     /** Set with ACCESS_DENIED: the spaces the refused change touches. */
@@ -572,6 +575,9 @@ export async function updateWorkspaceMeta(
     : unionAfter?.added.length ? { ...(policyOnly ?? stored), objectTypes: unionAfter.objectTypes, ...(name ? { name } : {}) }
     : policyOnly ? (name ? { ...policyOnly, name } : policyOnly)
     : undefined;
+  // Before the approval below, which the first ask uses up, and before the schema locks are stored.
+  const full = heldAfter ? await activeSpacesRefusal(storage, config, root, manRec?.value, heldAfter) : null;
+  if (full) throw new WorkspaceMetaError(full.code, `${full.message} Nothing was changed.`, { ...full.details });
   // The schemas that differ from the locked ones: a space's fields are its structure too, so a call
   // with `schemas` alone meets the same rule. The same schema sent again changes nothing.
   const locked = schemas ? await readWorkspaceSchemas(storage, orgId, ws) : {};

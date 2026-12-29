@@ -24305,6 +24305,8 @@
     "cfgDesc_quota_organism_decision_archive_months": "Päätösloki arkistoidaan ennen poistoa. Organismin päätöslokista karsittu merkintä säilyy arkistossa näin monta kuukautta, ja hyväksyntöjen vienti löytää sen sieltä. Tätä vanhempi kuukausi poistetaan (oletus 72, 0 säilyttää kaikki kuukaudet).",
     "cfg_quota_approvals_export_max_rows": "Hyväksyntöjen viennin rivimäärä",
     "cfgDesc_quota_approvals_export_max_rows": "Määrittää, montako riviä yhteen hyväksyntöjen vientiin enintään mahtuu. Jos rivejä on enemmän, vientiin tulevat uusimmat, ja vienti kertoo, mistä ajasta alkaen seuraavaa pyydetään (oletus 10000).",
+    "cfg_quota_workspace_active_spaces_max": "Aktiivisia tiloja työtilassa enintään",
+    "cfgDesc_quota_workspace_active_spaces_max": "Kuinka monta aktiivista tilaa yhdessä työtilassa saa olla (oletus 500). Arkistoituja tiloja ei lasketa. Jos työtila on jo yli rajan, sen tilat säilyvät, ja palvelin hylkää vain uuden tilan.",
     "cfg_quota_workspace_max_versions": "Säilytettävät versiot tietuetta kohden",
     "cfgDesc_quota_workspace_max_versions": "Määrittää, montako aiempaa versiota kustakin työtilan tietueesta säilytetään, kun se julkaistaan uudelleen (oletus 20, 0 säilyttää kaikki).",
     "cfg_apps_asset_probe": "Sovelluksen tiedostojen tarkistus ennen julkaisua",
@@ -42392,6 +42394,15 @@
           "low": "Pienempi: yksi tili tai organismi vie vähemmän tilaa tietokannasta, mutta palvelin hylkää sen uudet lukitukset aiemmin.",
           "high": "Suurempi: lukituksia mahtuu enemmän ja ne voivat olla laajempia, mutta tietokanta kasvaa.",
           "tip": "Tavallinen lukitus vie muutaman kilotavun, joten 50 megatavuun mahtuu tuhansia lukituksia. Nosta arvoa, kun joku tulee rajaan ja tarvitsee kaikki lukituksensa."
+        },
+        "workspace_active_spaces_max": {
+          "title": "Aktiivisia tiloja työtilassa enintään",
+          "short": "Määrittää, kuinka monta aktiivista tilaa yhdessä työtilassa saa olla. Oletus on 500, eikä arkistoituja tiloja lasketa.",
+          "what": "Tila on yksi työtilan osa: luettelo tietueita tai joukko dokumenttisivuja. Raja koskee jokaista työtilaa erikseen. Tila on arkistoitu, kun kaikki sen sisältö on arkistoitu. Jos työtila on jo yli rajan, sen kaikki tilat säilyvät ja niissä voi jatkaa työtä. Palvelin hylkää vain uuden tilan ja kertoo, mitä voi tehdä. Arkistoidun tilan voi aina palauttaa.",
+          "range": "10–10 000 kokonaislukuina. Oletus on 500.",
+          "low": "Pienempi: työtilat pysyvät pieninä ja avautuvat nopeasti, mutta suuressa työtilassa on aiemmin arkistoitava tiloja tai jatkettava toisessa työtilassa.",
+          "high": "Suurempi: yhteen työtilaan mahtuu enemmän tiloja, mutta se avautuu ja luettelee sisältönsä hitaammin.",
+          "tip": "Nosta arvoa, kun oikeassa käytössä oleva työtila tarvitsee enemmän tiloja yhtä aikaa. Jos vanhat tilat ovat valmiita, niiden arkistointi riittää."
         }
       },
       "registration": {
