@@ -18,6 +18,7 @@
  *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
  *   2026-12-26 -- Add e2e-realtime-anonymous-upgrade-count.ts: a realtime upgrade with no credential in anonymous mode is counted per address (security review portion 74, F-6deb2f4833).
  *   2026-12-26 -- Add e2e-cli-dispatch-route-decides.ts: the CLI dispatch handlers leave the storage key and the company fields to the route.
+ *   2026-12-29 -- Add e2e-account-restore.ts: one account back from a backup, the others unchanged (consumer accounts phase 7).
  *   2026-12-27 -- Add e2e-shop-account-calls.ts: each call of a program that sells accounts is sent twice (consumer accounts phase 7).
  *   2026-12-27 -- Add e2e-own-limits.ts: the limits an operator gives one account (consumer accounts phase 6).
  *   2026-12-27 -- Add e2e-account-limits.ts: the message limits and the shared quota of one account (consumer accounts phase 5).
@@ -2792,6 +2793,8 @@ const ALL_SUITES = [
     'test/e2e-account-limits.ts',
     'test/e2e-own-limits.ts',
     'test/e2e-shop-account-calls.ts',
+    // One account's content back from a backup of the whole server while it runs (consumer accounts phase 7).
+    'test/e2e-account-restore.ts',
     // The install set records the owner's grant for each app it installs and lands the welcome link on
     // an app, which then signs in with no click; sign-in and registration from an app are refused.
     'test/e2e-install-set-grants.ts',

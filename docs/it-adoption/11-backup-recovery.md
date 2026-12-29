@@ -16,6 +16,7 @@ This page is for the sysadmin who owns backups and the continuity planner who se
 | A file from another node | The restore over the network asks for a one-time code that the node writes into its own log |
 | Schedule | None in the node: run `aimeat backup` from cron or a systemd timer, and copy the files off the machine |
 | Several processes | Stop them all and restore on the command line |
+| One account | What one account has lost comes back from a backup this node made, while the node runs and without touching another account. What is missing comes back; what is different is replaced only where the operator names it; nothing is deleted. A deleted account, credentials and permissions, removed agents and content an operator removed do not come back. The person reads it in their account history (`aimeat/src/services/node-backup/account-restore.ts`, `aimeat/test/e2e-account-restore.ts`; [One account from a backup](../operations/backup-and-restore.md#one-account-from-a-backup)) |
 | Tested | `aimeat/test/e2e-node-backup.ts` on both databases, a restore on a new machine included |
 
 ## What must be backed up

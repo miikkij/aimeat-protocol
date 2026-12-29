@@ -16,6 +16,7 @@
  * @structure BackupSink · StoredElsewhere · DatabaseCounts · ProgressStep · connectForBackup · fixTextForm · writePgBackup
  * @usage const counts = await writePgBackup(url, { owner, key }, sink, onProgress);
  * @version-history
+ *   v1.1.0 — 2026-12-29 — fixTextForm for a whole session, for the restore of one account.
  *   v1.0.2 — 2026-12-26 — The size of a file in a file store is whole at 2 GiB and more (migration 0204).
  *   v1.0.1 — 2026-12-25 — The backup's connection has TCP keepalive.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
@@ -69,13 +70,14 @@ export async function connectForBackup(url: string): Promise<pg.Client> {
   return client;
 }
 
-/** In the open transaction: fix how values are written as text, so the text means the same when it is read back. */
-export async function fixTextForm(c: pg.ClientBase): Promise<void> {
-  await c.query("SET LOCAL TimeZone = 'UTC'");
-  await c.query("SET LOCAL DateStyle = 'ISO, YMD'");
-  await c.query("SET LOCAL IntervalStyle = 'postgres'");
-  await c.query('SET LOCAL extra_float_digits = 3');
-  await c.query("SET LOCAL bytea_output = 'hex'");
+/** For the open transaction, or for the whole session: fix how values are written as text, so the text means the same when it is read back. */
+export async function fixTextForm(c: pg.ClientBase, reach: 'transaction' | 'session' = 'transaction'): Promise<void> {
+  const set = reach === 'session' ? 'SET SESSION' : 'SET LOCAL';
+  await c.query(`${set} TimeZone = 'UTC'`);
+  await c.query(`${set} DateStyle = 'ISO, YMD'`);
+  await c.query(`${set} IntervalStyle = 'postgres'`);
+  await c.query(`${set} extra_float_digits = 3`);
+  await c.query(`${set} bytea_output = 'hex'`);
 }
 
 /** `CASE` keeps a large value out of the row; its length says that pieces follow. */

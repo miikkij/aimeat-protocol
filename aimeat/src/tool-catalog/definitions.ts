@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-29 -- accountRestoreTools: aimeat_admin_account_restore (definitions/account-restore.ts).
  *   v1.x -- 2026-12-27 -- accountStateTools: aimeat_admin_account_state, aimeat_admin_account_read_only (definitions/account-state.ts).
  *   v1.x -- 2026-12-27 -- accountLimitTools: aimeat_admin_account_limits, aimeat_admin_account_limits_set (definitions/account-limits.ts).
  *   v1.x -- 2026-12-27 -- moderation.ts: aimeat_admin_content, aimeat_admin_content_decide, aimeat_admin_moderator_set.
@@ -202,6 +203,7 @@ import { ecosystemAppTools } from './definitions/ecosystem-apps.js';
 import { moderationTools } from './definitions/moderation.js';
 import { accountLimitTools } from './definitions/account-limits.js';
 import { accountStateTools } from './definitions/account-state.js';
+import { accountRestoreTools } from './definitions/account-restore.js';
 import { usageWatchTools } from './definitions/usage-watch.js';
 import { organismApprovalTools } from './definitions/organism-approvals.js';
 import { organismGroupTools } from './definitions/organism-groups.js';
@@ -351,6 +353,7 @@ const CATALOG: CatalogTool[] = [
     ...moderationTools,
     ...accountLimitTools,
     ...accountStateTools,
+    ...accountRestoreTools,
     ...usageWatchTools,
     ...broadcastSummaryTools,
     ...siteTemplateTools,
@@ -393,7 +396,7 @@ export type CatalogTool =
     | (typeof dataProductTools)[number] | (typeof reuseTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof accountDeleteTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]
     | (typeof keyReencryptTools)[number] | (typeof nodeBackupTools)[number] | (typeof disputeTools)[number] | (typeof workDisputeTools)[number] | (typeof csmTools)[number]
-    | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof accountLimitTools)[number] | (typeof accountStateTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]
+    | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof accountLimitTools)[number] | (typeof accountStateTools)[number] | (typeof accountRestoreTools)[number] | (typeof usageWatchTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
     | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]
     | (typeof financeTools)[number] | (typeof federationNetworkTools)[number];

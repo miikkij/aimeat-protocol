@@ -16,9 +16,12 @@
  *   the server writes a one-time code into its own log, and the restore asks for it: a stolen sign-in
  *   does not read the log. A request from the server's own machine needs no code, and neither does the
  *   command line.
- * @structure BackupsView · backupsView · startBackup · askRestore · DeskAnswer
+ *   ONE ACCOUNT is compared with a backup and restored by account-restore.ts, which takes the same turn:
+ *   one job at a time reads or makes a backup.
+ * @structure BackupsView · backupsView · startBackup · askRestore · DeskAnswer · runningJob · runJob · progressTold
  * @usage const out = startBackup(config, principal); if (!out.ok) refuse(out);
  * @version-history
+ *   v1.1.0 — 2026-12-29 — The jobs of account-restore.ts run here too, one job at a time for all (consumer accounts phase 7).
  *   v1.0.3 — 2026-12-25 — What is wrong with a file is answered by container.ts backupFileAnswer.
  *   v1.0.2 — 2026-12-25 — A restore that waits for the restart names the file that was checked.
  *   v1.0.1 — 2026-12-25 — The page's view reads the backup folder and does not make it.
@@ -42,7 +45,10 @@ import { RestoreError, checkRestore, peekRestore } from './restore.js';
 export const BACKUPS_DOMAIN = 'node-backups';
 
 export interface BackupJob {
-  what: 'backup' | 'restore';
+  /** account_check and account_restore read a backup for one account (account-restore.ts). */
+  what: 'backup' | 'restore' | 'account_check' | 'account_restore';
+  /** The account, for a job on one account. */
+  owner?: string;
   /** The backup being made or read. */
   id: string;
   phase: BackupPhase;
@@ -79,7 +85,7 @@ let problem: BackupProblem | null = null;
 const foreignGate = new SetupCodeGate();
 
 const refuse = (status: number, code: string, message: string): DeskAnswer => ({ ok: false, status, code, message });
-const busy = () => refuse(409, 'BACKUP_RUNNING', 'The server is already making or reading a backup. Wait until it is done, then try again.');
+export const busy = () => refuse(409, 'BACKUP_RUNNING', 'The server is already making or reading a backup. Wait until it is done, then try again.');
 const envFile = () => envFileAtStart()?.loaded ?? null;
 
 export async function backupsView(config: AimeatConfig): Promise<BackupsView> {
@@ -91,8 +97,26 @@ export async function backupsView(config: AimeatConfig): Promise<BackupsView> {
   };
 }
 
+export const runningJob = (): BackupJob | null => running;
+
+/** Where the running job is. A page needs no more than two steps a second. */
+export function progressTold(): (p: Partial<Pick<BackupJob, 'phase' | 'done' | 'of'>>) => void {
+  let told = 0;
+  return (p) => {
+    if (running) Object.assign(running, p);
+    if (Date.now() - told > 500) { told = Date.now(); emitChange(BACKUPS_DOMAIN); }
+  };
+}
+
+/** Runs a job of another file in the background, in the one turn there is. `work` keeps its own problem and never throws. The caller asked runningJob first. */
+export function runJob(job: Pick<BackupJob, 'what' | 'id' | 'owner'>, work: () => Promise<void>): void {
+  running = { ...job, phase: 'checking', done: 0, of: 1, started_at: new Date().toISOString() };
+  emitChange(BACKUPS_DOMAIN);
+  void work().finally(() => { running = null; emitChange(BACKUPS_DOMAIN); });
+}
+
 /** Runs one job in the background. Its end, good or bad, is on the view and on the live stream. */
-function run(what: BackupJob['what'], id: string, work: () => Promise<void>): void {
+function run(what: BackupProblem['what'], id: string, work: () => Promise<void>): void {
   running = { what, id, phase: what === 'backup' ? 'database' : 'checking', done: 0, of: 1, started_at: new Date().toISOString() };
   problem = null;
   emitChange(BACKUPS_DOMAIN);
@@ -109,16 +133,11 @@ export function startBackup(config: AimeatConfig): DeskAnswer {
   if (running) return busy();
   if (config.storageProvider === 'memory') return refuse(409, 'NO_STORAGE', 'This server keeps its data in memory only, so there is nothing to back up. Set AIMEAT_STORAGE to sqlite or postgres-kysely.');
   const id = backupFileName('made', config.nodeId, new Date());
-  let told = 0;
+  const onProgress = progressTold();
   run('backup', id, async () => {
     clearLeftovers(config);
     const made = await createBackup(config, {
-      path: join(backupDir(config), id), envFile: envFile(),
-      onProgress: (p) => {
-        if (running) Object.assign(running, p);
-        // A page needs no more than two steps a second.
-        if (Date.now() - told > 500) { told = Date.now(); emitChange(BACKUPS_DOMAIN); }
-      },
+      path: join(backupDir(config), id), envFile: envFile(), onProgress,
     });
     logger.info('node backup: made', { backup: id, tables: made.summary.tables, rows: made.summary.rows, files: made.summary.files, size: made.size });
     if (made.summary.missing_files.length > 0) logger.warn('node backup: some files the database names were already gone from their store', { files: made.summary.missing_files.slice(0, 20), count: made.summary.missing_files.length });

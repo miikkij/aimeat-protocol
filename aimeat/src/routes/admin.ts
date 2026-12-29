@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-29 -- Mounts admin/account-restore.ts: one account's content from a backup (consumer accounts phase 7).
  *   2026-12-27 -- Mounts admin/account-state.ts; the list has `read_only_at`; a repeated delete answers
  *     `already_deleted` (consumer accounts phase 7).
  *   2026-12-27 -- Mounts admin/account-limits.ts: the limits of one account (consumer accounts phase 6).
@@ -143,6 +144,7 @@ import { adminAgentsRouter } from './admin/agents.js';
 import { adminOwnerConnectorRouter } from './admin/owner-connector.js';
 import { adminAccountLimitsRouter } from './admin/account-limits.js';
 import { adminAccountStateRouter } from './admin/account-state.js';
+import { adminAccountRestoreRouter } from './admin/account-restore.js';
 import { adminMaintenanceRouter } from './admin/maintenance.js';
 import { adminEconomyRouter } from './admin/economy.js';
 import { adminMemoryRouter } from './admin/memory.js';
@@ -715,6 +717,7 @@ export function adminRouter(
     router.use(adminOwnerConnectorRouter(config, storage));
     router.use(adminAccountLimitsRouter(config, storage));
     router.use(adminAccountStateRouter(config, storage));
+    router.use(adminAccountRestoreRouter(config, storage));
     router.use(adminMaintenanceRouter(config, storage, maintenanceCache));
     router.use(adminEconomyRouter(config, storage));
     router.use(adminMemoryRouter(config, storage));

@@ -11,6 +11,7 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-29: the operator compared the account with a backup, or brought back from it what was missing.
  *   2026-12-27: the operator set the account to read only, with the reason, or ended that state.
  *   2026-12-27: the operator changed the limits of the account, with each limit and its new number.
  *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token'),
@@ -104,7 +105,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { ago, money, date } from '/js/format.js';
+import { ago, money, date, dateTime } from '/js/format.js';
 import { Timeline, TimelineRow } from '/components/Timeline.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { customerNode } from '/js/site.js';
@@ -286,6 +287,13 @@ export function line(item) {
           .replace('{reason}', () => d.reason || '');
       }
       if (d.area === 'account' && d.action === 'writable') return tr('home.feed.operatorAccountWritable', 'The operator of this server ended the read-only state of your account. You can make changes again.');
+      // The operator's restore of this one account from a backup (services/node-backup/account-restore.ts).
+      if (d.area === 'account' && d.action === 'restore_check') {
+        return tr('home.feed.operatorAccountRestoreCheck', 'The operator of this server compared your account with the backup of {when}. Nothing was changed.').replace('{when}', () => dateTime(d.backup_made));
+      }
+      if (d.area === 'account' && d.action === 'restore') {
+        return tr('home.feed.operatorAccountRestored', 'The operator of this server restored content of yours from the backup of {when}.').replace('{when}', () => dateTime(d.backup_made));
+      }
       if (d.area === 'account' && d.action === 'contracts-stop') return tr('home.feed.operatorContractsStopped', 'An operator stopped the contracts people had paid for in your EXCHANGE listings.');
       if (d.area === 'account' && d.action === 'contracts-run') return tr('home.feed.operatorContractsRun', 'An operator let the contracts people had paid for in your EXCHANGE listings work again.');
       if (d.area === 'role' && d.action === 'grant') return tr('home.feed.operatorRoleGranted', 'An operator gave you the operator role of this installation.');

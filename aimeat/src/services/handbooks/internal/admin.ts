@@ -46,6 +46,7 @@
  *   v1.57.0 -- 2026-12-14 -- Merging two networks: aimeat_network_agreement hand_over and retire (federation phase 4, 4.5).
  *   v1.56.0 -- 2026-12-14 -- Network agreements: aimeat_network_agreement (federation phase 4, 4.4).
  *   v1.55.0 -- 2026-12-13 -- Networks of nodes: the members behind, and the network's AIMEAT group (federation phase 3).
+ *   v1.54.2 -- 2026-12-29 -- One account from a backup: aimeat_admin_account_restore.
  *   v1.54.1 -- 2026-12-27 -- An account that only reads: aimeat_admin_account_read_only and _state.
  *   v1.54.0 -- 2026-12-13 -- Account lifecycle: aimeat_admin_owner_delete erases an account already deactivated.
  *   v1.53.0 -- 2026-12-13 -- Networks of nodes: aimeat_federation_network, what runs on the hub and what on
@@ -422,6 +423,13 @@ file while it runs: every account's data, the files, the settings and the keys. 
 the backups, the one being made, and how the last restore went. Offer one before an update or a large
 change. Downloading and restoring are the operator's own acts on the address in \`page\`; a restore
 keeps what was there first and restarts the node. Say that a copy belongs on another machine too.
+
+**One account from a backup (operator).** When one person has lost something, do not restore the whole
+node. \`aimeat_admin_account_restore\` with action "compare" lists what is missing from the account and what
+is different, and changes nothing; read action "status" until \`running\` is null. Tell the operator what is
+missing, then use action "restore": it brings back everything missing and replaces nothing. A changed item
+is replaced only when the operator picks it (\`replace_ids\`), because a file's present content is then lost.
+A deleted account does not come back; a closed one is opened again (\`aimeat_admin_owner_enable\`).
 
 **An outside service for every account (operator). The setting \`agents.operator_services\` (off: an
 empty list) names outside services that get an agent in every active account with nobody approving

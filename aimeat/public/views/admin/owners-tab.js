@@ -26,6 +26,8 @@
  *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.7.0 — 2026-12-29 — "Restore from a backup" in every row's menu, your own too: what one account has lost
+ *     comes back from a backup of the server (owners-tab.restore.js). A box says what it does.
  *   v3.6.0 — 2026-12-27 — The row's menu makes an account read only, with a reason the person reads, and lets
  *     it write again (owners-tab.read-only.js); a mark, a filter and a box say which accounts and what it means.
  *   v3.5.0 — 2026-12-27 — "Limits" in the menu of another account's row opens its limits (owners-tab.limits.js).
@@ -69,7 +71,7 @@ import { Section } from '/components/Section.js';
 import { Verdict } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
 import { Figure } from '/components/Figure.js';
-import { List, Row as Item, Name, Num, When, Cell, Doors, More } from '/components/List.js';
+import { List, Row as Item, Name, Num, When, Doors, More } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
@@ -85,6 +87,7 @@ import { HandoverBeforeClose } from './owners-tab.handover.js';
 import { StopContractsChoice } from './owners-tab.contracts.js';
 import { ReadOnlyQuestion } from './owners-tab.read-only.js';
 import { EraseOwnerDialog } from './owners-tab.erase.js';
+import { RestoreOwnerDialog } from './owners-tab.restore.js';
 import { OwnerLimitsDialog } from './owners-tab.limits.js';
 
 const R = (key, params) => t('dashboard.roster.' + key, params);
@@ -119,7 +122,7 @@ function agentWords(count) {
 }
 
 /** One row: the numeral, the name with its chips, the agent count, the day, the doors. */
-function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase, onLimits, onReadOnly, onWrite }) {
+function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onContracts, onErase, onLimits, onReadOnly, onWrite, onRestore }) {
   const doors = [];
   if (row.canGrant) doors.push(html`<${Action} small key="grant" onClick=${() => onGrant(row)}>${R('grantLabel')}<//>`);
   if (row.canRevoke) doors.push(html`<${Action} small key="revoke" onClick=${() => onRevoke(row)}>${R('askRevokeBtn')}<//>`);
@@ -133,6 +136,7 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
   if (row.canLimit) menu.push({ label: t('accountLimits.button'), run: () => onLimits(row) });
   if (row.canReadOnly) menu.push({ label: R('readOnlyBtn'), run: () => onReadOnly(row) });
   if (row.canWrite) menu.push({ label: R('writeBtn'), run: () => onWrite(row) });
+  menu.push({ label: t('dashboard.accountRestore.button'), run: () => onRestore(row) });
 
   const marks = html`
     ${row.you && html`<${Mark} tone="sun">${R('you').toLowerCase()}<//>`}
@@ -150,10 +154,7 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
       <${Name} id=${rowId(row.name)} onOpen=${onOpen} meta=${row.display} end=${marks}>${row.name}<//>
       <${Num} dim=${!row.agents}>${row.agents}<//>
       <${When} title=${dt(row.createdAt)}>${day(row.createdAt)}<//>
-      ${doors.length
-    ? html`<${Doors} menu=${menu.length ? menu : null}
-      menuLabel=${t('dashboard.ghiiPage.moreActs')}>${doors}<//>`
-    : html`<${Cell} meta>${row.you ? R('yours') : ''}<//>`}
+      <${Doors} menu=${menu} menuLabel=${t('dashboard.ghiiPage.moreActs')}>${doors}<//>
     <//>`;
 }
 
@@ -169,8 +170,10 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
   const [open, setOpen] = useState(null);
   const [erasing, setErasing] = useState(null);
   const [limiting, setLimiting] = useState(null);
+  const [restoring, setRestoring] = useState(null);
   // The menu row that opened the dialog is gone when it closes, so the focus goes to the account's name.
   const closeLimits = (row) => { setLimiting(null); if (row) setTimeout(() => focusRow(row.name)); };
+  const closeRestore = () => { const { name } = restoring; setRestoring(null); setTimeout(() => focusRow(name)); };
 
   const me = session?.owner || null;
   const rows = useMemo(() => decorate(data.owners, me), [data.owners, me]);
@@ -329,7 +332,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
               onOpen=${() => setOpen(open === row.name ? null : row.name)}
               onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable}
               onContracts=${askContracts} onErase=${setErasing} onLimits=${setLimiting}
-              onReadOnly=${askReadOnly} onWrite=${askWrite} />`)}
+              onReadOnly=${askReadOnly} onWrite=${askWrite} onRestore=${setRestoring} />`)}
         <//>
 
         ${found.length > PAGE && html`
@@ -347,6 +350,10 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
             <p>${R('readOnlyBody')}</p>
             <p><b>${R('readOnlyRule')}</b></p>
           <//>
+          <${SettingBox} label=${t('dashboard.accountRestore.button')}>
+            <p>${t('dashboard.accountRestore.boxBody')}</p>
+            <p><b>${t('dashboard.accountRestore.boxRule')}</b></p>
+          <//>
           <${SettingBox} label=${R('offLabel')} irreversible>
             <p>${R('offBody')}</p>
             <p>${R('offContracts')}</p>
@@ -363,6 +370,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
       <${ConfirmUI} />
       <${OwnerLimitsDialog} row=${limiting} onClose=${() => closeLimits(limiting)}
         onSaved=${(row) => { closeLimits(row); showToast(t('accountLimits.saved', { name: row.name })); }} />
+      <${RestoreOwnerDialog} row=${restoring} onClose=${closeRestore} toBackups=${() => switchPage('maintenance')} />
       <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)}
         onErase=${(row) => act(row.name, () => eraseOwner(row.name), 'doneErased')} />
     <//>

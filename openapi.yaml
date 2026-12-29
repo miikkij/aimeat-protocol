@@ -3889,6 +3889,65 @@ components:
         set_by: { type: string, nullable: true, description: Who set the account's own numbers last. }
         set_at: { type: string, format: date-time, nullable: true }
 
+    AccountRestoreKind:
+      type: string
+      enum: [app, app_data, memory, chat, workspace, file, message, bookkeeping, link]
+    AccountRestoreCounts:
+      type: object
+      description: How many items, by kind.
+      additionalProperties: { type: integer }
+    AccountRestoreView:
+      type: object
+      description: One account's restore from a backup, as the operator reads it.
+      properties:
+        owner: { type: string }
+        running: { type: object, nullable: true, description: 'The job for this account that runs now: `what` is account_check or account_restore.' }
+        comparison:
+          type: object
+          nullable: true
+          properties:
+            backup: { type: object, properties: { id: { type: string }, created_at: { type: string, format: date-time } } }
+            compared_at: { type: string, format: date-time }
+            missing: { $ref: '#/components/schemas/AccountRestoreCounts' }
+            changed: { $ref: '#/components/schemas/AccountRestoreCounts' }
+            left_out: { type: object, additionalProperties: { type: integer }, description: 'What a restore never brings back, by reason: removed_agent, server_record, secret, expired, in_bin, not_member, workspace_deleted, place_setting, app_moved, own_file_store, moderated.' }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, description: 'Names the item in `missing` and `replace`. The id of a changed item is of its present content: a later change gives it a new one.' }
+                  kind: { $ref: '#/components/schemas/AccountRestoreKind' }
+                  state: { type: string, enum: [missing, changed] }
+                  holder: { type: string, description: 'Whose it is: the person, an agent of theirs, an app (`app:<id>`) or an organism.' }
+                  name: { type: string }
+                  written_at: { type: string, format: date-time, nullable: true }
+                  count: { type: integer, description: 'How many records, messages or rows it holds.' }
+            total: { type: integer, description: How many items the filter finds. }
+            offset: { type: integer }
+            limit: { type: integer }
+        last_restore:
+          type: object
+          nullable: true
+          properties:
+            backup: { type: object, properties: { id: { type: string }, created_at: { type: string, format: date-time } } }
+            restored_at: { type: string, format: date-time }
+            added: { $ref: '#/components/schemas/AccountRestoreCounts' }
+            replaced: { $ref: '#/components/schemas/AccountRestoreCounts' }
+            not_written: { type: array, description: 'At most 200 of what was asked for and not written, with `reason`: taken, moved_on, app_not_here or holder_gone.', items: { type: object } }
+            not_written_count: { type: integer }
+            unknown_ids: { type: array, items: { type: string }, description: 'Ids that name nothing now: the item changed after the comparison, or it is back already.' }
+            left_out: { type: object, additionalProperties: { type: integer } }
+        last_problem:
+          type: object
+          nullable: true
+          properties:
+            what: { type: string, enum: [check, restore] }
+            backup: { type: string }
+            code: { type: string }
+            message: { type: string }
+            at: { type: string, format: date-time }
+
     AccountState:
       type: object
       description: The state of one account, as the operator reads it.
@@ -58853,7 +58912,7 @@ paths:
         are the files in AIMEAT_BACKUP_DIR, the newest first: `id`, `kind` (made, before-restore: kept by
         a restore of what it replaced, uploaded), `created_at`, `node_id`, `version`, `storage`, `size`
         and `password` (whether the file has one). `running` is the job that runs now
-        (`{ what: backup | restore, id, phase, done, of, started_at }`) or null, `last_problem` why the
+        (`{ what: backup | restore | account_check | account_restore, owner (for the two of one account), id, phase, done, of, started_at }`) or null, `last_problem` why the
         last job did not succeed, `last_restore` how the last restore went and what it wrote,
         `restore_waiting` whether one waits for the next start, `files_waiting` files that wait for their
         file store. `restore_with` is page, or command_line when several processes serve the node.
@@ -68521,6 +68580,114 @@ paths:
         '403': { description: Operator role required }
         '404': { description: 'NOT_FOUND: no account of that name.' }
         '409': { description: 'CONFLICT: the account runs this node, and an operator''s account is not kept read only.' }
+
+  /v1/admin/owners/{name}/restore:
+    get:
+      operationId: adminAccountRestoreView
+      summary: What one account has lost since a backup, and what a restore did (operator)
+      description: |
+        The work that runs for this account, the last comparison with a backup, and the last restore. The
+        results stay for an hour in the server's memory. `comparison` counts what is `missing` from the
+        account and what is `changed`, by kind, and lists the items page by page. `left_out` counts what a
+        restore never brings back, by reason. A change is announced on the live stream as node-backups. An
+        operator JWT, or the operator's agent holding `operator:admin` (`aimeat_admin_account_restore`).
+        Since 2026-12-29.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string, enum: [missing, changed] }, description: List only these items. }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/AccountRestoreKind' }, description: List only items of this kind. }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: The view
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountRestoreView' }
+        '400': { description: 'VALIDATION_ERROR: a wrong state, kind, offset or limit.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name.' }
+    post:
+      operationId: adminAccountRestore
+      summary: Bring back what one account has lost, from a backup of this node (operator)
+      description: |
+        Starts in the background, while the node runs, and answers at once; the result is in
+        `last_restore` of the GET. Without `missing` and `replace` everything missing comes back and
+        nothing is replaced. Nothing is deleted and no other account is touched. A replaced memory record
+        and workspace row keep the present content as an earlier version; a replaced file and app row lose
+        it. Sending the same call again brings nothing twice. The person reads it in their account history
+        (`operator_acted`). A deleted account is not restored. Problems found while the backup is read are
+        in `last_problem`: NOT_IN_BACKUP (the account is newer than the backup), OTHER_ACCOUNT (the name
+        belonged to another account then), OTHER_SERVER (this node did not make the file). Since 2026-12-29.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup]
+              additionalProperties: false
+              properties:
+                backup: { type: string, description: 'The id of the backup, from GET /v1/admin/backups.' }
+                password: { type: string, description: "The backup's password, when it has one." }
+                missing:
+                  description: Everything that is missing (the default), nothing of it, or the items with these ids.
+                  oneOf:
+                    - { type: string, enum: [all, none] }
+                    - { type: array, maxItems: 5000, items: { type: string } }
+                replace: { type: array, maxItems: 5000, items: { type: string }, description: The ids of the changed items the backup's content replaces. }
+      responses:
+        '202': { description: '`{ started: true, owner, backup }`' }
+        '400': { description: 'VALIDATION_ERROR: an unknown field, or a value of the wrong kind.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name. NO_SUCH_BACKUP: no such file in the backup folder.' }
+        '409': { description: 'BACKUP_RUNNING: one job on backups at a time. PASSWORD_REQUIRED or WRONG_PASSWORD. OTHER_SERVER, OTHER_STORAGE or NEWER_VERSION: this node does not use the file. STOP_EVERY_PROCESS: several processes serve the node.' }
+        '422': { description: 'NOT_A_BACKUP or DAMAGED: the file cannot be read.' }
+
+  /v1/admin/owners/{name}/restore/compare:
+    post:
+      operationId: adminAccountRestoreCompare
+      summary: Compare one account with a backup of this node (operator)
+      description: |
+        Starts in the background and answers at once; the result is in `comparison` of
+        GET /v1/admin/owners/{name}/restore. It changes nothing in the account but the line in the person's
+        account history that says it was done. The refusals are those of the restore. Since 2026-12-29.
+      tags: [Admin]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup]
+              additionalProperties: false
+              properties:
+                backup: { type: string, description: 'The id of the backup, from GET /v1/admin/backups.' }
+                password: { type: string, description: "The backup's password, when it has one." }
+      responses:
+        '202': { description: '`{ started: true, owner, backup }`' }
+        '400': { description: 'VALIDATION_ERROR: an unknown field, or a value of the wrong kind.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: Operator role required }
+        '404': { description: 'NOT_FOUND: no account of that name. NO_SUCH_BACKUP: no such file in the backup folder.' }
+        '409': { description: As in the restore }
+        '422': { description: 'NOT_A_BACKUP or DAMAGED: the file cannot be read.' }
 
   /v1/admin/owners/{name}:
     delete:

@@ -10,6 +10,7 @@
  * @structure BackupsSections · RestoreDialog · DownloadDialog · LastRestore
  * @usage <BackupsSections restoreOld={fn} showOk={fn} showErr={fn} />
  * @version-history
+ *   v1.1.0 — 2026-12-29 — Says when the server reads a backup for one account (owners-tab.restore.js).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { h, Fragment } from 'preact';
@@ -209,6 +210,7 @@ export function BackupsSections({ restoreOld, showOk, showErr }) {
           <${Line} wrap gap="medium">
             <${Loud} disabled=${!!job} onClick=${make}>${B('make')}<//>
             <${Note} kind="hint" inline>${job?.what === 'backup' ? B('phase.' + job.phase, { n: share(job) })
+              : job?.owner ? B('oneAccount', { name: job.owner })
               : upload !== null ? B('bringing', { n: Math.floor(upload * 100) }) : B('makeHint')}<//>
           <//>
           ${problem ? html`<${Note} kind="message" error>${problemWords(problem)}<//>` : null}

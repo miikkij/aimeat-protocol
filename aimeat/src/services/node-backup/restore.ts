@@ -14,6 +14,7 @@
  * @structure RestoreError · frameSource · peekRestore · checkRestore · restoreNode · runPendingRestore · restoreFromFile
  * @usage const done = await restoreNode(config, { path, password, envFile, writeEnvTo });
  * @version-history
+ *   v1.2.0 — 2026-12-29 — fitsThisServer: the storage and version check, which the restore of one account asks too.
  *   v1.1.3 — 2026-12-26 — Every present secret is asked whether it opens after the restore, and a restore notes
  *     what it left different (history.ts; security review portion 61b).
  *   v1.1.2 — 2026-12-26 — A present secret whose data key the restore writes over gives way to the backup's.
@@ -86,15 +87,7 @@ interface CheckInput { path: string; key?: Buffer; envFile: string | null; env: 
  */
 export async function peekRestore(config: AimeatConfig, opts: CheckInput): Promise<Omit<RestoreCheck, 'made_here' | 'digest'>> {
   const { header } = await readBackupHeader(opts.path);
-  if (config.storageProvider === 'memory') throw new RestoreError('NO_STORAGE', 'This server keeps its data in memory only, so a backup cannot be put back into it. Set AIMEAT_STORAGE to sqlite or postgres-kysely.');
-  if (header.storage !== config.storageProvider) {
-    const word = (s: string) => (s === 'sqlite' ? 'SQLite' : 'PostgreSQL');
-    throw new RestoreError('OTHER_STORAGE', `This backup is of a server that keeps its data in ${word(header.storage)}, and this one uses ${word(config.storageProvider)}. Set AIMEAT_STORAGE=${header.storage} here${header.storage === 'sqlite' ? '' : ' and DATABASE_URL to an empty database'}, then restore.`);
-  }
-  const here = getSoftwareVersion();
-  if (here !== 'unknown' && header.version !== 'unknown' && !versionAtLeast(here, header.version)) {
-    throw new RestoreError('NEWER_VERSION', `This backup was made with server version ${header.version}, and this server is ${here}. Update this server first, then restore.`);
-  }
+  fitsThisServer(config, header);
   const source = frameSource(opts.path, opts.key);
   try {
     const first = await source.next();
@@ -108,6 +101,19 @@ export async function peekRestore(config: AimeatConfig, opts: CheckInput): Promi
     const past = { made_at: typeof first.value.made_at === 'string' ? first.value.made_at : header.created_at, restores: first.value.restores };
     return { header, plan, settings, key_file: first.value.key_file as string | null, past };
   } finally { await source.close(); }
+}
+
+/** Whether a backup with this header can be read into this server's database: the storage and the version. Throws what the operator has to do. */
+export function fitsThisServer(config: AimeatConfig, header: BackupHeader): void {
+  if (config.storageProvider === 'memory') throw new RestoreError('NO_STORAGE', 'This server keeps its data in memory only, so a backup cannot be put back into it. Set AIMEAT_STORAGE to sqlite or postgres-kysely.');
+  if (header.storage !== config.storageProvider) {
+    const word = (s: string) => (s === 'sqlite' ? 'SQLite' : 'PostgreSQL');
+    throw new RestoreError('OTHER_STORAGE', `This backup is of a server that keeps its data in ${word(header.storage)}, and this one uses ${word(config.storageProvider)}. Set AIMEAT_STORAGE=${header.storage} here${header.storage === 'sqlite' ? '' : ' and DATABASE_URL to an empty database'}, then restore.`);
+  }
+  const here = getSoftwareVersion();
+  if (here !== 'unknown' && header.version !== 'unknown' && !versionAtLeast(here, header.version)) {
+    throw new RestoreError('NEWER_VERSION', `This backup was made with server version ${header.version}, and this server is ${here}. Update this server first, then restore.`);
+  }
 }
 
 /** Everything that is asked before a restore: what peekRestore asks, and that the whole file is there. */

@@ -13,9 +13,10 @@
  *   PUTTING IT BACK. The copy is written beside the database, checked, and renamed over it. The log
  *   files of the old database are removed first: they belong to the file that goes away, and SQLite
  *   would read them into the new one.
- * @structure writeSqliteBackup · sqliteIsEmpty · setSqliteAside · receiveSqlite · putSqliteInPlace
+ * @structure writeSqliteBackup · sqliteIsEmpty · setSqliteAside · receiveSqlite · unpackSqlite · putSqliteInPlace
  * @usage await writeSqliteBackup(path, tempDir, { owner, key }, sink);
  * @version-history
+ *   v1.1.0 — 2026-12-29 — unpackSqlite: the file of a backup beside a running server, for the restore of one account.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -97,8 +98,27 @@ export function setSqliteAside(path: string, to: string): void {
 
 /** Write the backup's database file beside `path` and check it. Answers where it is. */
 export async function receiveSqlite(path: string, size: number, source: RestoreSource): Promise<string> {
-  mkdirSync(dirname(path), { recursive: true });
   const incoming = `${path}.restoring`;
+  await unpackSqlite(incoming, size, source);
+  try {
+    const db = new Database(incoming, { readonly: true });
+    try {
+      const verdict = db.pragma('quick_check', { simple: true });
+      if (verdict !== 'ok') throw new Error(`the database in the backup does not pass its check: ${String(verdict)}`);
+    } finally { db.close(); }
+    return incoming;
+  } catch (err) {
+    rmSync(incoming, { force: true });
+    throw err;
+  }
+}
+
+/**
+ * Write the backup's database file to `incoming`. Nothing is left there when it is not whole. A running
+ * server uses it as it is: SQLite's own check reads the whole file at once and would stop the server for as long.
+ */
+export async function unpackSqlite(incoming: string, size: number, source: RestoreSource): Promise<void> {
+  mkdirSync(dirname(incoming), { recursive: true });
   rmSync(incoming, { force: true });
   const out = createWriteStream(incoming, { mode: 0o600 });
   try {
@@ -110,12 +130,6 @@ export async function receiveSqlite(path: string, size: number, source: RestoreS
     }
     out.end();
     await finished(out);
-    const db = new Database(incoming, { readonly: true });
-    try {
-      const verdict = db.pragma('quick_check', { simple: true });
-      if (verdict !== 'ok') throw new Error(`the database in the backup does not pass its check: ${String(verdict)}`);
-    } finally { db.close(); }
-    return incoming;
   } catch (err) {
     out.destroy();
     rmSync(incoming, { force: true });

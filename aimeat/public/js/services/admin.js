@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-29 — getAccountRestore, compareAccount and restoreAccount: one account from a backup (consumer accounts phase 7).
  *   2026-12-27 — setOwnerReadOnly: an account that reads and writes nothing (consumer accounts phase 7).
  *   2026-12-27 — getOwnerLimits and setOwnerLimits: the limits of one account.
  *   2026-12-26 — approveTemplate sends the listing's updatedAt as it was read (security review portion 63).
@@ -120,6 +121,13 @@ export const getOwnerLimits  = (name) => apiGet(`/v1/admin/owners/${encodeURICom
 export const setOwnerLimits  = (name, limits) => apiPut(`/v1/admin/owners/${encodeURIComponent(name)}/limits`, { limits });
 /** Keep an account read only, or let it write again. The person reads `reason`; an empty one is not sent. */
 export const setOwnerReadOnly = (name, on, reason) => apiPut(`/v1/admin/owners/${encodeURIComponent(name)}/read-only`, { on, ...(reason ? { reason } : {}) });
+
+// One account's lost content from a backup of the server (routes/admin/account-restore.ts). Both start the work and answer at once.
+const restorePath = (name) => `/v1/admin/owners/${encodeURIComponent(name)}/restore`;
+/** @param {string} name @param {{ state?: 'missing'|'changed', kind?: string, offset?: number, limit?: number }} [page] */
+export const getAccountRestore = (name, page = {}) => apiGet(`${restorePath(name)}?${new URLSearchParams(Object.entries(page).map(([k, v]) => [k, String(v)]))}`);
+export const compareAccount  = (name, body) => apiPost(`${restorePath(name)}/compare`, body);
+export const restoreAccount  = (name, body) => apiPost(restorePath(name), body);
 
 // ── Organism ownership: the operator's break-glass over an organism nobody inside can repair ──
 export const getAdminOrganisms   = (archived) => apiGet(`/v1/admin/organisms${archived ? '?archived=include' : ''}`);

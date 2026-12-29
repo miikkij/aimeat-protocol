@@ -17,6 +17,7 @@
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
+ *   v1.3.0 — 2026-12-29 — clearLeftovers takes the folder of an unfinished restore of one account too.
  *   v1.2.0 — 2026-12-25 — A waiting restore names the file it was checked with, and an upload never replaces a file.
  *   v1.1.1 — 2026-12-25 — backupFolder: reading the list no longer makes the folder.
  *   v1.1.0 — 2026-12-24 — The path of a backup or an upload is built from the name in the folder's own listing,
@@ -141,8 +142,9 @@ export async function keepNewestSafetyCopies(config: DirConfig): Promise<void> {
 /** What a backup or an upload that never finished left behind, when it is older than a day. */
 export function clearLeftovers(config: DirConfig, now = Date.now()): void {
   const dir = backupDir(config);
-  for (const name of readdirSync(dir).filter(n => /\.part$|^up_[0-9a-f]{16}$|^copy-[0-9a-f]{12}\.db/.test(n))) {
-    if (now - statSync(join(dir, name)).mtimeMs > 24 * 3600 * 1000) rmSync(join(dir, name), { force: true });
+  // account-…: the folder in which a restore of one account keeps the account's rows while it runs.
+  for (const name of readdirSync(dir).filter(n => /\.part$|^up_[0-9a-f]{16}$|^copy-[0-9a-f]{12}\.db|^account-[0-9a-f]{12}$/.test(n))) {
+    if (now - statSync(join(dir, name)).mtimeMs > 24 * 3600 * 1000) rmSync(join(dir, name), { force: true, recursive: true });
   }
 }
 

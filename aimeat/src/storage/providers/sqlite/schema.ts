@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-29 — The later columns of owners moved to schema-columns-owners.ts (max-file-lines).
  *   2026-12-28 — flags.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-28 — organism_memberships.addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-27 — owners.readOnlyAt, readOnlyBy and readOnlyReason (migration 0210).
@@ -160,6 +161,7 @@ import { applyExtensionColumns } from './schema-columns-extensions.js';
 import { applyAgentRuntimeColumns } from './schema-columns-agents.js';
 import { applyFileColumns } from './schema-columns-files.js';
 import { applyPeerColumns } from './schema-columns-peers.js';
+import { applyOwnerColumns } from './schema-columns-owners.js';
 import { applyPublishColumns } from './schema-columns-publish.js';
 import { applyMemoryColumns } from './schema-columns-memory.js';
 
@@ -701,18 +703,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('usage_rollup', 'answerCharsMax', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('usage_rollup', 'answersOverBudget', 'INTEGER NOT NULL DEFAULT 0');
 
-  // ── Owner lifecycle (mirrors Postgres 0047, BR-04) ──
-  // The first "account exists but cannot act" state: deactivation flag, who set it, and the SSO
-  // connection that manages the account's lifecycle over SCIM. Index AFTER the ALTERs, and partial,
-  // because unmanaged accounts are the common case.
-  safeAddColumn('owners', 'disabledAt', 'TEXT');
-  safeAddColumn('owners', 'disabledBy', 'TEXT');
-  safeAddColumn('owners', 'managedBy', 'TEXT');
-  // The read-only state of an account (mirrors Postgres 0210).
-  safeAddColumn('owners', 'readOnlyAt', 'TEXT');
-  safeAddColumn('owners', 'readOnlyBy', 'TEXT');
-  safeAddColumn('owners', 'readOnlyReason', 'TEXT');
-  db.exec('CREATE INDEX IF NOT EXISTS idx_owners_managed_by ON owners(managedBy) WHERE managedBy IS NOT NULL;');
+  applyOwnerColumns(db, safeAddColumn); // the closed, managed and read-only states (Postgres 0047 and 0210)
   // The fold's cursor. Both columns predate this change, so it could live in block 1 — it sits here
   // next to the ALTERs it belongs with, which costs nothing and keeps the change readable in one place.
   db.exec('CREATE INDEX IF NOT EXISTS idx_agent_usage_event_cursor ON agent_usage_event(ts, id);');

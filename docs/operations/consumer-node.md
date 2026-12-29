@@ -242,8 +242,8 @@ The limits every account starts with are in the same table of [the adoption pack
 
 ## 9. Before the first real customer
 
-- Turn on backups and restore one on another machine: [Backup and restore](backup-and-restore.md). A
-  restore brings back the whole node, not one customer.
+- Turn on backups and restore one on another machine: [Backup and restore](backup-and-restore.md).
+  What one customer has lost comes back [without touching the others](backup-and-restore.md#one-account-from-a-backup).
 - Go through the [hardening guide](../it-adoption/09-hardening-guide.md).
 - Read the operator's texts on `/v1/privacy` and `/v1/terms`: they must name who runs this node.
 - **Check what your extensions store.** An extension's record is public when its code does not name a
@@ -273,9 +273,12 @@ changes nothing.
 | Starts an export for the customer | `POST /v1/owners/{name}/exports` | 409 `EXPORT_RUNNING` with the export that runs in `details.export`. The customer downloads the file; the shop gets no download link |
 | Closes and opens an account | `POST /v1/admin/owners/{name}/disable` and `/enable` | stays closed, or open |
 | Deletes a closed account | `DELETE /v1/admin/owners/{name}` | `already_deleted: true` |
+| Brings back what a customer lost | `POST /v1/admin/owners/{name}/restore` with `{"backup":"…"}`, then `GET` of the same address ([One account from a backup](backup-and-restore.md#one-account-from-a-backup)) | brings nothing twice |
 
 - **The order when a customer stops paying:** read only, then the customer has time to export, then closed,
   then deleted. A deletion cannot be undone, and the name is not given to anybody again.
+- **A deleted account is not restored from a backup.** Close the account first and delete it later: a closed
+  account comes back with everything it has when you open it.
 - **An operator's own account** cannot be read only. The answer is 409 `CONFLICT`.
 - **After a restore of the whole node from a backup**, let the shop read the state of every account and send
   its calls again. The backup does not know what was made, limited or paid after it was taken.
@@ -285,4 +288,3 @@ changes nothing.
 | Not there | Until then |
 |---|---|
 | A shop: a page where people buy, and payments | Your own shop sends the calls above |
-| Restoring one customer's data from a backup | The customer exports their own data in the account settings |

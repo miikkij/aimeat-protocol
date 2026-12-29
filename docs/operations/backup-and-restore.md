@@ -16,6 +16,7 @@ made. It is the same file on PostgreSQL and on SQLite, and no other program is n
 | Make it | Put it back |
 |---|---|
 | Admin, **Maintenance** (`<node>/v1/admin?tab=maintenance`): **Make a backup** | the same page: **Restore**, or **Bring a backup file** and then Restore |
+| | one person's lost content only: [One account from a backup](#one-account-from-a-backup) |
 | on the server: `aimeat backup [file]` | on the server, with the node stopped: `aimeat restore <file>` |
 | from another machine: `aimeat backup <file> --url <node> --token <operator token> --password <password>` | `aimeat restore <file> --url <node> --token <operator token> --password <password>` |
 | your AI: "make a backup of the server" (`aimeat_admin_backup`) | the operator does it on the page |
@@ -135,6 +136,61 @@ included.
 container (`/app/data` is the same folder), and both compose files keep `/data` on a volume. A
 container started without a volume there loses its backups when it is removed. The volume is on the
 same machine as the database, so copy the backups to another one.
+
+## One account from a backup
+
+When one person has lost something, for example by deleting it, the operator brings it back from a
+backup without restoring the whole node. The node keeps running, and no other account is touched.
+
+1. Admin, **Accounts and operators** (`<node>/v1/admin?tab=owners`): open the menu of the account's row,
+   choose **Restore from a backup**, choose the backup and press **Compare**. The comparison changes
+   nothing. It lists what is missing from the account now and what is different.
+2. Leave **Bring back everything that is missing** on, or pick one by one. Of what is different, pick only
+   what the backup's version replaces. Nothing is picked for you.
+3. Press **Restore**. The result says what came back, what did not and why.
+
+Your AI does the same with `aimeat_admin_account_restore`, and a program over REST:
+
+```bash
+NODE=https://example.org; BACKUP=<id of the backup, from GET /v1/admin/backups>
+curl -X POST $NODE/v1/admin/owners/alice/restore/compare -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d "{\"backup\":\"$BACKUP\"}"
+# until "running" is null; "comparison" has the lists
+curl $NODE/v1/admin/owners/alice/restore -H "Authorization: Bearer $TOKEN"
+# everything that is missing, and nothing replaced
+curl -X POST $NODE/v1/admin/owners/alice/restore -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d "{\"backup\":\"$BACKUP\"}"
+```
+
+**What comes back:** the person's memory and that of their present agents, their chats, files, apps with
+every version and what the person's apps keep, the workspaces of an organism whose only member they are, their
+messages, their companies' books and the links of their knowledge. In an organism with other members, only what
+this account itself wrote comes back, and only into a workspace that is still there.
+
+**What does not:** passwords, keys and permissions, connections to other services, agents that were removed
+and what they stored, content an operator removed, content that was already in the bin or whose time had
+ended, the settings of an organism or a workspace, what another person wrote, and the files of a storage the
+person keeps of their own. The result counts these by reason.
+
+- **A deleted account is not restored**, because the deletion was somebody's decision and it holds. Open a
+  closed account again instead. When the name belonged to another account at the time of the backup, the
+  answer is `OTHER_ACCOUNT` and nothing is given.
+- **Only a backup this server made is used.** A file from another server could hold anything under the
+  person's name.
+- **What is replaced:** a memory record and a workspace row keep their present content as an earlier
+  version. A file and a row of an app lose it, so make a backup first when you are not sure.
+- **Visibility comes back as it was.** What was public in the backup is public again. Who may read a thing
+  that is replaced stays as it is now.
+- **The person's storage limit does not stop a restore**, so the account can be over its limit after it. It
+  then writes nothing new until there is room.
+- **A message is the person's own copy of it.** The copy can hold the name of somebody who has deleted their
+  account since.
+- **Sending the same restore again** brings nothing twice. The person reads both the comparison and the
+  restore in their account history.
+- The result stays for an hour in the process that did the work. With `AIMEAT_NODE_PROCESSES=multiple` the
+  answer is 409 `STOP_EVERY_PROCESS`: run the node with one process for the restore.
+
+This is run on both databases by `test/e2e-account-restore.ts`.
 
 ## What a node is
 

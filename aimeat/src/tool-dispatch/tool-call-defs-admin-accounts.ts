@@ -8,13 +8,14 @@
  * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
  * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
  * @version-history
+ *   2026-12-29 -- aimeat_admin_account_restore (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_state and aimeat_admin_account_read_only (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_limits and aimeat_admin_account_limits_set (consumer accounts phase 6).
  *   v1.0.1 -- 2026-12-25 -- The profile's two paths are written where they are called, for check:field-reach.
  *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalArray, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalArray, optionalNumber, query } from './tool-call-helpers.js';
 
 export const adminAccountCliTools: ConnectCliToolDefinition[] = [
     {
@@ -36,6 +37,25 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
         // → PUT /v1/admin/owners/:name/read-only
         name: 'aimeat_admin_account_read_only',
         handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/read-only`, { on: input.on, reason: optionalString(input, 'reason') }),
+    },
+    {
+        // → GET and POST /v1/admin/owners/:name/restore, POST /v1/admin/owners/:name/restore/compare
+        name: 'aimeat_admin_account_restore',
+        handler: ({ client }, input) => {
+            const action = optionalString(input, 'action') ?? 'status';
+            if (action === 'status') {
+                return client.get(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/restore${query({
+                    state: optionalString(input, 'state'), kind: optionalString(input, 'kind'), offset: optionalNumber(input, 'offset'), limit: optionalNumber(input, 'limit'),
+                })}`);
+            }
+            const backup = requiredString(input, 'backup');
+            const password = optionalString(input, 'password');
+            if (action === 'compare') return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/restore/compare`, { backup, password });
+            // A word this tool does not have never starts a restore.
+            if (action !== 'restore') throw new Error('INVALID_INPUT: action is status, compare or restore. Nothing was changed.');
+            const missing = optionalArray(input, 'missing_ids') ?? optionalString(input, 'missing');
+            return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/restore`, { backup, password, missing, replace: optionalArray(input, 'replace_ids') });
+        },
     },
     {
         name: 'aimeat_admin_owner_disable',

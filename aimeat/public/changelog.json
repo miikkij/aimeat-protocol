@@ -4,6 +4,27 @@
     {
       "date": "2026-12-29",
       "kind": "feature",
+      "id": "2026-12-29-an-account-can-be-set-to-read-only",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "An account can be set to read only",
+        "fi": "Tilin voi asettaa vain luku -tilaan"
+      },
+      "body": {
+        "en": "The operator can stop changes on one account without closing it, for example while a bill is unpaid. The person still signs in, reads and exports, and sees the reason.",
+        "fi": "Palvelimen ylläpitäjä voi estää muutokset yhdeltä tililtä esimerkiksi silloin, kun lasku on avoinna. Käyttäjä voi yhä kirjautua, lukea ja viedä tietonsa, ja hän näkee syyn."
+      },
+      "summary": {
+        "en": "The operator can stop changes on one account without closing it.",
+        "fi": "Palvelimen ylläpitäjä voi estää muutokset yhdeltä tililtä sulkematta sitä."
+      }
+    },
+    {
+      "date": "2026-12-29",
+      "kind": "feature",
       "id": "2026-12-29-follow-a-document-and-hear-when-it-changes",
       "highlight": false,
       "audience": [
