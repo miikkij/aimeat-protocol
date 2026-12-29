@@ -341,7 +341,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:e5a686ba01efc6193b19f6aa"
+      "digest": "sha256:b298ceefe2520cb513cb3331"
     },
     "README.md": {
       "reviewedOn": "2026-12-29",
@@ -692,19 +692,19 @@
       "aimeat/src/services/federation/network/member.ts": "84ac9b21d58527b2",
       "aimeat/src/services/schedule/fire-claim.ts": "17cacc44daa78133",
       "aimeat/src/services/once-only-step.ts": "b07a1a2bdb7f683c",
-      "aimeat/src/services/event-bus.ts": "bc864782a4e74461",
+      "aimeat/src/services/event-bus.ts": "b352e89a6e142f27",
       "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/mcp/legacy-sessions.ts": "739c873505a3f33d",
       "aimeat/src/services/passkeys/passkeys.ts": "748b8871e204692b",
       "aimeat/src/services/account-facts/two-step.ts": "25609416772cff70",
-      "aimeat/src/middleware/rate-limit.ts": "579dc239e97dc93d",
+      "aimeat/src/middleware/rate-limit.ts": "c7f1da3fb1fa7311",
       "aimeat/src/services/ai-jobs/service.ts": "c21056da1e7695f5",
       "aimeat/src/services/config/apply.ts": "d28aefaaf61a485e",
       "aimeat/src/services/operator-record/access-audit.ts": "59c2792b9bf81529",
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "3eb15f569f0eb10f",
       "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
-      "aimeat/security/process-local-baseline.json": "cf5319649a06587a",
+      "aimeat/security/process-local-baseline.json": "1fd5cba45db8bd75",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

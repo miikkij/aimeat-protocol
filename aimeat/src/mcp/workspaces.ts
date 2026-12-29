@@ -19,6 +19,7 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows (./workspace-follow.ts).
  *   2026-12-26 — aimeat_workspace_update names QUOTA_EXCEEDED where the organism has no room for a schema
  *     lock (security review portion 72, F-7e4aeccbbb).
  *   2026-12-15 — aimeat_workspace_object_delete asks the workflow check of the key it removes as well
@@ -264,6 +265,7 @@ import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWork
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/place/roles.js';
 import { registerWorkspaceMemberTools } from './workspace-members.js';
 import { registerWorkspaceMemberChangeTools } from './workspace-member-changes.js';
+import { registerWorkspaceFollowTools } from './workspace-follow.js';
 import { afterRecordsGone } from '../services/workspace/records-delete-op.js';
 import { registerWorkspaceTransferTool } from './workspace-transfer.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
@@ -717,6 +719,9 @@ export function registerWorkspaceTools(
     // workspace, and a manager's decision on a member's suggestion. ./workspace-member-changes.ts,
     // calling the services the REST routes call.
     registerWorkspaceMemberChangeTools(mcp, { storage, config }, caller);
+
+    // ── aimeat_workspace_follow / _follows ── the person hears when a document changes. ./workspace-follow.ts.
+    registerWorkspaceFollowTools(mcp, { storage, config }, caller);
 
     // ── aimeat_workspace_transfer ── (workspace export/import as a base64 ZIP)
     // Extracted to workspace-transfer.ts; registered here to preserve tool order.

@@ -236,13 +236,13 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:1e77509aff0624d153e9d617",
+      "digest": "sha256:c944cf1dae22f4a4d8361c92",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -627,7 +627,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:39d5c510ed38497250e23d8c",
+      "digest": "sha256:83a47ff2286de3c56b778db3",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -841,7 +841,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:86af318ce9a29e028b4453de",
+      "digest": "sha256:7cd7e24edc89a6d98da7770a",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -869,7 +869,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:d5be13e5b7863e1cc9f2fe13",
+      "digest": "sha256:eb8b7b7fc4d916eeb00fe800",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1146,7 +1146,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "ad009ead6bce0c6a",
-      "aimeat/src/services/organism/lifecycle.ts": "ddaac5846e507ac2",
+      "aimeat/src/services/organism/lifecycle.ts": "706404c66401e5e6",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-workspace-contracts": {
@@ -1169,7 +1169,7 @@
       "aimeat/src/services/extension/schedules.ts": "4c5519f84b845b75"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "7a50732fe19f7a7c",
+      "aimeat/src/routes/memory/bulk.ts": "aa45b14288917370",
       "aimeat/src/routes/memory/key.ts": "0fa6eb6e973f29b0",
       "aimeat/src/services/memory-bin/bin.ts": "275d5e2e1bd24aa9",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
@@ -1286,7 +1286,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "f8e1ac5a9dca7361"
+      "aimeat/test/run-e2e-ci.ts": "e23bbeb3aa96ef71"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
@@ -1295,7 +1295,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "f8e1ac5a9dca7361"
+      "aimeat/test/run-e2e-ci.ts": "e23bbeb3aa96ef71"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

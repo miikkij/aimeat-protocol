@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-29 — The memory-write event names the writer.
  *   2026-12-29 — A package manifest stored with sharing.morsel_price is patched under the new name (node 5.0.0).
  *   2026-12-27 — The key limit is the account's own when the operator gave it one (consumer accounts phase 6).
  *   2026-12-27 — A patch takes the tags the record already has whatever their number (utils/memory-tags.ts).
@@ -575,14 +576,12 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         });
     }
     // `gaii` is where it LANDED; the hand is the session, the only thing that names who did this.
-    recordMemoryTouch({
-        ownerGaii: gaii, key, kind: 'write',
-        writerPrincipal: auth.app ? tallyWriterOf(capCaller, config.nodeId, auth.app) : writer,
-    });
+    const writtenBy = auth.app ? tallyWriterOf(capCaller, config.nodeId, auth.app) : writer;
+    recordMemoryTouch({ ownerGaii: gaii, key, kind: 'write', writerPrincipal: writtenBy });
     emitResourceUpdated(gaii, `aimeat://memory/${encodeURIComponent(key)}`);
     if (created) emitResourceListChanged(gaii);
     stats?.increment('memory_writes');
-    emitMemoryWritten(gaii, key, created ? 'created' : 'updated');
+    emitMemoryWritten(gaii, key, created ? 'created' : 'updated', writtenBy);
     await reconcileAfterSourceWrite(storage, gaii, key);
 
     let publishRequest: ReturnType<typeof publishRequestedBody> | undefined;

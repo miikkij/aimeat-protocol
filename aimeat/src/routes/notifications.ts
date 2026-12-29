@@ -17,6 +17,8 @@
  *   - DELETE /v1/notifications          — clear notifications (all, or a given { ids }) — the bell's "Clear all"
  * @usage app.use(notificationsRouter(config, storage));
  * @version-history
+ *   2026-12-29 — `messages_withheld` counts messages only: the notice of a followed document, which GET gives
+ *     an agent or an app without its title, has no permission to ask for.
  *   2026-12-26 — GET gives an AI reader the risk marks of every notice that repeats another account's words,
  *     as it gave them for a message: an invitation to a matter, a signing request, a note with a request
  *     (security review portion 80).
@@ -85,7 +87,7 @@ import { logger } from '../utils/logger.js';
 import { answerNotifications, outcomeOfAction, type NotifAnswer } from '../services/notifications/answers.js';
 import { callerPrincipal, isOwnerInPerson, resolveIdentity } from '../utils/gaii.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import { withheldFrom, withoutQuote, wordsOfOthers } from '../services/notifications/withheld.js';
+import { quotesMessage, withheldFrom, withoutQuote, wordsOfOthers } from '../services/notifications/withheld.js';
 import { MESSAGES_READ_AS_OWNER_SCOPE } from '../services/owner-scope/mailbox-reader.js';
 import { riskForRead, withRisk } from '../services/content/risk-read.js';
 import { serviceAsk } from '../services/permission-ask.js';
@@ -114,7 +116,8 @@ async function notificationInboxData(
     // message is left out, as on every memory read (services/notifications/withheld.ts).
     .map((r) => {
       if (!withheldFrom(reader, r)) return r.value as NotifValue;
-      withheld++;
+      // Only a message has a permission to ask for; a followed document's notice says where it is read.
+      if (quotesMessage(r.value)) withheld++;
       return withoutQuote(r.value, reader) as unknown as NotifValue;
     })
     // Who sent it and which group it belongs to travel with every row, derived for the rows

@@ -29,6 +29,7 @@
  * @structure AREA_OF_TOOL · areaLimitRefusal(tool, deps) · withAreaRateLimit(register, deps)
  * @usage const limited = withAreaRateLimit(register, { principal: () => gaii, roles: () => roles });
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow counts in the limit of its route.
  *   2026-12-23 — aimeat_work_dispute counts in the work limit, as its routes under /v1/work do.
  *   2026-12-22 — aimeat_app_domain_add, _check and _remove count in the limits of their REST routes (F-0bbf46a4b5).
  *   2026-12-20 — aimeat_app_msc_roles counts in the limit of /v1/apps/:appId/msc-roles.
@@ -114,6 +115,7 @@ const ROUTE_LIMIT_OF_TOOL: ReadonlyMap<string, RouteLimitOfTool> = new Map<strin
   ['aimeat_workspace_space_add', { limit: 'workspace.spaces-add' }],
   ['aimeat_workspace_sections_set', { limit: 'workspace.sections-set' }],
   ['aimeat_workspace_suggestions', { limit: 'workspace.suggestion-decide', counts: (a) => a.action === 'decide' }],
+  ['aimeat_workspace_follow', { limit: 'workspace.follow' }],
   ['aimeat_workspace_rows_append', { limit: 'workspace.rows-append' }],
   ['aimeat_workspace_rows_restore', { limit: 'workspace.row-restore' }],
   ['aimeat_workspace_access', { limit: 'workspace.access-request', counts: (a) => a.action === 'request' }],

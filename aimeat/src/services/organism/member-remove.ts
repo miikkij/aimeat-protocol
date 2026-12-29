@@ -22,6 +22,7 @@
  * @usage
  *   const out = await removeOrganismMember(storage, config, { organism, callerOwner, targetRaw, ban });
  * @version-history
+ *   2026-12-29 — A removed member's follows in the organism end (services/workspace-follow/store.ts).
  *   v1.4.0 -- 2026-12-14 -- The member list loses the removed name in storage, as the list is when the
  *     change runs (storage removeOrganismMemberName), so every other writer's change stays.
  *   v1.3.0 -- 2026-12-14 -- The membership and the member list change in the organism's member-list
@@ -45,6 +46,7 @@ import { emitChange } from '../event-bus.js';
 import { placeKeepsDepartedContent } from '../workspace/place-held.js';
 import { onResponsibleDeparted } from '../app/organism-binding/hooks.js';
 import { inMemberListOrder } from '../organism-record/member-list-lock.js';
+import { dropFollowsOfMember } from '../workspace-follow/store.js';
 
 /** A refusal with the status and code the HTTP door has always sent, so no door invents its own. */
 export class MemberRemoveError extends Error {
@@ -115,6 +117,8 @@ export async function removeOrganismMember(
   });
   // The agents and the workspace grants, which the roster arrays above do not reach.
   await revokeDepartedMemberAccess(storage, config, { organism, departing: target });
+  // What they follow in the organism's workspaces ends with the membership.
+  await dropFollowsOfMember(storage, config.nodeId, organism.id, target);
   // The apps the member answered for stay the organism's and wait for a new responsible person.
   await onResponsibleDeparted({ storage, config }, organism, target);
 

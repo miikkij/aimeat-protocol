@@ -2255,6 +2255,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/workspace-follow/notices.ts :: map :: nodes": {
+      "count": 1,
+      "reason": "The changes of followed items that wait to be told, per node. Each process tells of the changes it made itself and leaves the relayed event of another, so a second process misses none and doubles none. A normal stop writes what waits (server-bootstrap/process-buffers.ts); a process that dies does not tell of it (2026-12-29)."
+    },
     "src/services/workflow/team-consent.ts :: set :: allowedListeners": {
       "count": 1,
       "reason": "The engine's listener for a step a member just allowed, so the step starts at once. A consent allowed on a second process does not reach this process's listener; the step waits for this engine's next pass, which reads the consent from storage. Nothing is lost, the start is later."

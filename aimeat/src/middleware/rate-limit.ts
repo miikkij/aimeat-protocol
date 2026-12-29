@@ -10,6 +10,8 @@
  * @usage app.use(rateLimit({ windowMs, max }, roleMultipliers))
  *        const loginLimit = rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs }))
  * @version-history
+ *   2026-12-29 — RouteLimit names the limit of POST and DELETE /v1/workspace-follows ('workspace.follow'),
+ *     which aimeat_workspace_follow counts in.
  *   2026-12-24 — limitCallerOf and limitCallerKey: a request the node sends to itself for a caller counts
  *     to that caller's account in a limit kept per address, not to the node's own address, which every
  *     such caller shares (security review portion 53, F-b5e77c3180).
@@ -137,7 +139,7 @@ export type RateArea = 'memory' | 'work' | 'boards' | 'flags' | 'appeals' | 'cat
 export type RouteLimit =
     | 'workspace.drafts' | 'workspace.doc-append' | 'workspace.doc-section'
     | 'workspace.spaces-add' | 'workspace.sections-set' | 'workspace.suggestion-decide'
-    | 'workspace.rows-append' | 'workspace.row-restore' | 'workspace.access-request'
+    | 'workspace.rows-append' | 'workspace.row-restore' | 'workspace.access-request' | 'workspace.follow'
     | 'appdev.templates' | 'appdev.proofs'
     | 'provenance.declare'
     | 'companies.create' | 'companies.signatories-proposal' | 'companies.statement'

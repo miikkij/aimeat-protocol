@@ -16,6 +16,8 @@
  *   addBusTransport/emitRemote/isRemoteEvent (other processes).
  * @usage import { emitDelivery } from '../services/event-bus.js';
  * @version-history
+ *   2026-12-29 — MemoryWriteEvent.by: who made the write, for the notices of a followed document.
+ *     emitMemoryWrittenQuietly: the write of a step's answer, which starts nothing and tells the followers.
  *   2026-12-22 — packageDomain(name): a change of one data package on a domain of its own.
  *   v1.0.0 — pre-2026-06 — Initial change-event bus for SSE live updates.
  *   v1.1.0 — 2026-06-10 — Add the agent-scoped `delivery` channel for the
@@ -473,11 +475,18 @@ export interface MemoryWriteEvent {
    * (a publish updates the published `.latest` view) — consumers default to 'updated' when absent.
    */
   op?: 'created' | 'updated';
+  /**
+   * Who made the write, where the write path knows: the principal, or an app acting for a person as
+   * `eco:<app>#<owner>@<node>` (services/value/tally-writer.ts). `ownerGaii` is the record's holder,
+   * which for a workspace document is often another person than the one who published. Left out where the
+   * principal did not act: a visitor's message on a public form, a program's message to a webhook.
+   */
+  by?: string;
   timestamp: number;
 }
 
-export function emitMemoryWritten(ownerGaii: string, key: string, op?: 'created' | 'updated'): void {
-  fire('memoryWritten', { ownerGaii, key, ...(op ? { op } : {}), timestamp: Date.now() } satisfies MemoryWriteEvent);
+export function emitMemoryWritten(ownerGaii: string, key: string, op?: 'created' | 'updated', by?: string): void {
+  fire('memoryWritten', { ownerGaii, key, ...(op ? { op } : {}), ...(by ? { by } : {}), timestamp: Date.now() } satisfies MemoryWriteEvent);
   // Every central write path names its key here, so a key inside a workspace tells that workspace's
   // open pages from this one place.
   const inWs = workspaceOfKey(key);
@@ -492,6 +501,19 @@ export function onMemoryWrittenEvent(handler: (evt: MemoryWriteEvent) => void): 
 
 export function offMemoryWrittenEvent(handler: (evt: MemoryWriteEvent) => void): void {
   bus.off('memoryWritten', handler);
+}
+
+/**
+ * A write that starts nothing: the answer of a workflow step or of an AI job (services/memory/write.ts
+ * `noTriggers`). It is an event of its own, so no contract, trigger or push can start from it and make a
+ * loop. A listener here only tells people, once, so the event stays in the process that made the write.
+ */
+export function emitMemoryWrittenQuietly(ownerGaii: string, key: string, by?: string): void {
+  bus.emit('memoryWrittenQuietly', { ownerGaii, key, ...(by ? { by } : {}), timestamp: Date.now() } satisfies MemoryWriteEvent);
+}
+
+export function onMemoryWrittenQuietly(handler: (evt: MemoryWriteEvent) => void): void {
+  bus.on('memoryWrittenQuietly', handler);
 }
 
 // ── Rows-appended channel ───────────────────────────────────────────────────

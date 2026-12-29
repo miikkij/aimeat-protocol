@@ -5,6 +5,7 @@ which day, and why a word was chosen. A writer does not need it to compose a tex
 you want to know why a decided word is what it is. A change to the table adds its line here, the
 newest at the top.
 
+- **2026-12-29**: *follow* / *seurata* / *seguir* one document or record gets its row in `terms-sharing-and-messages.md`, the word the new-agent page already uses for following a space (2026-10-12). No cold reader has read it yet.
 - **2026-12-27**: two rows for the limits of one account: *limits* / *rajat* / *límites* with *the server's setting* / *palvelimen asetus* / *la configuración del servidor* in `terms-pages-settings-admin.md`, and *monthly amount* / *kuukausisumma* / *monto mensual* in `terms-ai-and-pacing.md`. *Kiintiö* stays for memory and files alone, because an agent or a message is counted, not stored. No cold reader has read them yet.
 - **2026-12-27**: an app's own explaining gets two rows in `terms-apps-and-packages.md`: *introduction* / *esittely* / *presentación*, and the button *Help* / *Ohje* / *Ayuda* with its five entries. *Johdanto* was left out, because it starts a text and does not present a thing. No cold reader has read them yet.
 - **2026-12-27**: the account of an outside person that has a last day gets its row in `terms-people-and-agents.md`: *temporary account* / *määräaikainen tili* / *cuenta temporal*. *Vierastili* was left out, because it says nothing about the last day. No cold reader has read them yet.

@@ -15,6 +15,7 @@
  *     mint, emailed code = its password; per-inviter quota; app-origin callable via organism:invite scope)
  * @usage app.use(organismsRouter(config, storage));
  * @version-history
+ *   2026-12-29 — /v1/workspace-follows is registered here (routes/organisms/workspace-follow.ts).
  *   2026-12-28 -- The refusal of an agent the organism does not admit names the organism only to a caller who may
  *     know of it; on the routes for somebody outside it, a stranger's agent gets the answer of a missing one
  *     (security review portion 87).
@@ -134,6 +135,7 @@ import { registerOrganismWorkspaceRowRoutes } from './organisms/workspace-rows.j
 import { registerOrganismWorkspaceDocumentRoutes } from './organisms/workspace-documents.js';
 import { registerOrganismWorkspacePageRoutes } from './organisms/workspace-pages.js';
 import { registerOrganismWorkspaceMemberChangeRoutes } from './organisms/workspace-member-changes.js';
+import { registerWorkspaceFollowRoutes } from './organisms/workspace-follow.js';
 import { registerOrganismWorkspaceSpaceExtensionRoutes } from './organisms/workspace-space-extensions.js';
 import { registerOrganismWorkspaceToolRoutes } from './organisms/workspace-tool-routes.js';
 import { registerOrganismGateRoutes } from './organisms/gates.js';
@@ -195,6 +197,8 @@ export function organismsRouter(config: AimeatConfig, storage: Storage): Router 
   registerOrganismWorkspacePageRoutes(router, config, storage, H);
   // A member's change to a workspace (a space, the sections) and the decision on a member's suggestion.
   registerOrganismWorkspaceMemberChangeRoutes(router, config, storage);
+  // What a person follows in their workspaces: a notice when a document or record changes.
+  registerWorkspaceFollowRoutes(router, config, storage);
   // Name an extension of the caller's own account on one space of a workspace (add-only).
   registerOrganismWorkspaceSpaceExtensionRoutes(router, config, storage);
   // The workspace index read and the draft write, as the node's MCP tools run them (workspace-tool-ops).

@@ -5139,6 +5139,27 @@
       },
       "why": "Reviewed 2026-10-11 (AI visibility, layer B), the node's own read: the owner's visibility settings record (signals.visibility.settings, reserved prefix): the counting switch and the analytics tag ids; and the key listing of that one record across owners, to say on the privacy page whether any account holder uses an analytics service (a yes or no per service, no owner named). No content."
     },
+    "src/services/workspace-follow/follow.ts": {
+      "reads": {
+        "getMemoryByKeysAnyOwner": 2
+      },
+      "why": "Written 2026-12-29, checked: the workspace items a person follows, read by key. Each one goes through reader.show of the request's own classification reader before its title is answered, and one the reader is kept from is answered as a missing one; a new follow passes the person's reader too."
+    },
+    "src/services/workspace-follow/notices.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-29, the node's own read: the person's last notice about a followed item, for whether it is unread. The changed item itself passes the classification reader of the person who gets the notice."
+    },
+    "src/services/workspace-follow/store.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemory": 1,
+        "getMemoryByKeysAnyOwner": 1,
+        "listMemoryMeta": 1
+      },
+      "why": "Written 2026-12-29, the node's own read: the follow records in the persons' service namespaces, which hold ids and times and no content."
+    },
     "src/services/workflow/about-read.ts": {
       "reads": {
         "getMemory": 1

@@ -5188,6 +5188,34 @@ components:
           type: string
           nullable: true
           description: ISO timestamp of the most-recently-updated instance, or null
+    WorkspaceFollow:
+      type: object
+      required: [organism_id, ws, space, instance_id, document, readable, followed_at, url]
+      properties:
+        organism_id: { type: string }
+        ws: { type: string }
+        space: { type: string, description: The space's name }
+        instance_id: { type: string }
+        title: { type: string, description: The name it has now; absent when it cannot be read }
+        document: { type: boolean, description: 'True for a page of a document space, false for a record' }
+        readable: { type: boolean, description: 'Whether it can be read now: false after a lost right and for a deleted item' }
+        followed_at: { type: string, format: date-time }
+        last_notified_at: { type: string, format: date-time, description: When the person was last told of a change to it; absent before the first time }
+        url: { type: string, description: 'The page of a document, or the workspace a record is in' }
+
+    WorkspaceFollowAnswer:
+      allOf:
+        - $ref: '#/components/schemas/AimeatEnvelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              required: [following, already, follow]
+              properties:
+                following: { type: boolean, enum: [true] }
+                already: { type: boolean, description: It was followed before this call }
+                follow: { $ref: '#/components/schemas/WorkspaceFollow' }
+
     WorkspaceGraphNode:
       type: object
       description: A workspace node for the interactive mindmap (root of the workspace-level graph).
@@ -92940,6 +92968,121 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/workspace-follows:
+    get:
+      operationId: listWorkspaceFollows
+      summary: The workspace documents and records you follow
+      description: |
+        What the caller's person follows, newest follow first, in pages. An agent or an app, hosted or
+        ecosystem, gets the follows of its person that it may read itself; the others are left out, and
+        it gets no `total`. To the person, `readable: false` says that the item cannot be read now: the right to it
+        is lost, or it has been deleted. Such an item gives no notification, and its title is left out.
+        Since 2026-12-29. Needs `organism:read`.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: organism_id, in: query, required: false, description: Only this organism, schema: { type: string } }
+        - { name: ws, in: query, required: false, description: Only this workspace; needs organism_id, schema: { type: string } }
+        - { name: limit, in: query, required: false, description: How many in one answer, schema: { type: integer, minimum: 1, maximum: 150, default: 50 } }
+        - { name: cursor, in: query, required: false, description: The next_cursor of the previous answer, schema: { type: string } }
+      responses:
+        '200':
+          description: One page of follows
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [follows]
+                        properties:
+                          follows: { type: array, items: { $ref: '#/components/schemas/WorkspaceFollow' } }
+                          total: { type: integer, description: Every follow the filter matches; absent for an agent and an app }
+                          next_cursor: { type: string, description: Present when there are more }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: followWorkspaceDocument
+      summary: Follow a workspace document or record
+      description: |
+        The caller's person gets a notification each time somebody else publishes a change to it: the
+        bell, and a push by their own settings (group `organisms`). Their own changes, in person or
+        through an app, give none; the changes of their own agents do, and so does what a visitor sends on
+        their public form or a program through their webhook, which names nobody. While the notification about an
+        item is unread, changes within ten minutes of it add no new one, and a later change replaces it.
+        A draft gives none until it is published. A row of a row space cannot be followed.
+
+        The caller and the person must both be able to read the workspace, and they are asked again
+        when a notification is written: whoever has lost the right hears nothing. A missing item and
+        one the caller may not read answer the same 404. A follow is private to the person, is in the
+        export of their account, and ends with the item, the workspace, the organism, the membership or
+        the account. At most 300 in one workspace, in at most 100 workspaces. No memory route writes
+        one. Since 2026-12-29. Needs `organism:read`.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organism_id, ws, space, instance_id]
+              properties:
+                organism_id: { type: string, maxLength: 256 }
+                ws: { type: string, maxLength: 256 }
+                space: { type: string, maxLength: 256, description: The space's name or namespace }
+                instance_id: { type: string, maxLength: 1024, description: The record/document id }
+      responses:
+        '200': { description: 'It was followed already; nothing changed (`already: true`)', content: { application/json: { schema: { $ref: '#/components/schemas/WorkspaceFollowAnswer' } } } }
+        '201': { description: The follow is set, content: { application/json: { schema: { $ref: '#/components/schemas/WorkspaceFollowAnswer' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'FOLLOW_LIMIT: 300 items are followed in this workspace already, or items in 100 workspaces' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      operationId: unfollowWorkspaceDocument
+      summary: Stop following a workspace document or record
+      description: |
+        Removes the follow. Asks no access to the workspace, so a person who has lost it can still stop.
+        `was_following` says whether there was one. An agent or an app gets it only for a workspace it
+        may read. Since 2026-12-29. Needs `organism:read`.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: organism_id, in: query, required: true, schema: { type: string } }
+        - { name: ws, in: query, required: true, schema: { type: string } }
+        - { name: space, in: query, required: true, description: The space's name or namespace, schema: { type: string } }
+        - { name: instance_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The item is not followed now
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [following]
+                        properties:
+                          following: { type: boolean, enum: [false] }
+                          was_following: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
   /v1/workflows:
     get:
       operationId: listWorkflows

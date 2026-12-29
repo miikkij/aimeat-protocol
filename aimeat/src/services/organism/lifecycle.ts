@@ -32,6 +32,7 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-29 — A deleted organism, and a member who leaves, end the follows there (services/workspace-follow/store.ts).
  *   2026-12-28 — An outsider does not join an open organism without an invitation, EXTERNAL_ACCOUNT (Core FED-57).
  *   2026-12-28 — A shape's level stays private where the node's organism default is private, and a create
  *     or a raise to `listed` asks the publish gate as `public` does (security review portion 87).
@@ -164,6 +165,7 @@ import { forgetTeamLinks } from '../team-record/forget-links.js';
 import { forgetHandovers } from '../team-record/forget-handovers.js';
 import { forgetTeamTools } from '../team-record/tools-store.js';
 import { forgetAiPermission } from '../ai-permission-record/record.js';
+import { dropFollowsOfMember, dropFollowsUnder } from '../workspace-follow/store.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
 
@@ -782,6 +784,8 @@ export async function leaveOrganism(
   // Someone who walked out keeps neither, whichever surface they left through. This call stood in the
   // REST leave route only, so aimeat_organism_leave left both behind.
   await revokeDepartedMemberAccess(storage, config, { organism, departing: leaverOwner });
+  // What they follow in the organism's workspaces ends with the membership.
+  await dropFollowsOfMember(storage, config.nodeId, organism.id, leaverOwner);
   // The apps the leaver answered for stay the organism's and wait for a new responsible person.
   await onResponsibleDeparted({ storage, config }, organism, leaverOwner);
   emitChange('organisms');
@@ -855,6 +859,8 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   await forgetTeamStart(storage, organismId, `system@${nodeId}`);
   await forgetTeamTools(storage, organismId);
   await forgetAiPermission(storage, organismId);
+  // What people follow in its workspaces, kept in each follower's service namespace.
+  await dropFollowsUnder(storage, organismId);
   if (team) {
     await forgetTeamLinks(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);
     await forgetHandovers(storage, config ?? ({ nodeId } as AimeatConfig), organismId, team);

@@ -21,6 +21,7 @@
  * @structure sweepMemoryBin(storage, config)
  * @usage started by server-bootstrap/service-init.ts on a timer
  * @version-history
+ *   2026-12-29 — A document the sweep ends for good takes the follows of it.
  *   2026-12-23 — A purged record takes the content risk marks that stayed with it in the bin
  *     (services/content/risk-bin.ts; security review portion 41).
  *   2026-12-16 — A workspace document the sweep ends for good (no copy left live or in the bin) takes
@@ -35,6 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { binnedRowsBefore, settleRiskOfPurged } from '../content/risk-bin.js';
 import { binnedDocumentsBefore, dropThreadsOfPurgedDocuments } from '../place/document-purge.js';
+import { dropFollowsOfPurgedDocuments } from '../workspace-follow/store.js';
 
 /**
  * Remove everything that has been in the bin longer than the grace window.
@@ -72,6 +74,9 @@ export async function sweepMemoryBin(storage: Storage, config: AimeatConfig): Pr
         return 0;
       });
       if (comments > 0) logger.info('memory bin: comment threads of purged documents removed', { event: 'memory.bin.threads', comments });
+      // And nobody follows it any more (services/workspace-follow/store.ts).
+      await dropFollowsOfPurgedDocuments({ storage, config }, docs).catch((err: unknown) =>
+        logger.warn('memory bin: the follows of purged documents stay', { error: String(err) }));
     }
     if (removed > 0) {
       logger.info('memory bin: records past the grace window removed for good', {

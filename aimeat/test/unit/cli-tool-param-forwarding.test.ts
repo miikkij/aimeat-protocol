@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow's follow chooses the method, measured in e2e-workspace-follow.ts.
  *   2026-12-27 — aimeat_app_delete's reason rides with `owner`, measured in query-value-refusals.test.ts.
  *   2026-12-25 — aimeat_ecosystem_app_revoke gets a PROBE_SETUP entry (security review, item E2.3).
  *   2026-12-25 — aimeat_admin_agents: the parameters of anchor and move_to_key ride on those two actions and are
@@ -418,6 +419,9 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_workspace_follow: {
+        follow: "Conditional, not dropped: false sends DELETE /v1/workspace-follows in place of the POST. The handler runs both ways against a node in test/e2e-workspace-follow.ts.",
+    },
     aimeat_reuse: Object.fromEntries(['q', 'uses', 'free', 'where', 'limit', 'id', 'purpose', 'work', 'name_visible', 'accept_price', 'accept_currency', 'material', 'max_month', 'currency', 'organism_id', 'ws', 'file', 'sheet', 'space', 'importable', 'filter', 'receipt', 'language', 'why', 'maker', 'from', 'watch', 'folder', 'share', 'stop', 'auto', 'accept_licence']
         .map(p => [p, "Conditional, not dropped: it rides on another action than 'share', where the probe holds `action`. Every action is measured with every parameter in test/unit/reuse-dispatch.test.ts."])),
     aimeat_commerce_beneficiary_paid_outside: {

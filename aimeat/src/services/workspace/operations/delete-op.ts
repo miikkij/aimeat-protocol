@@ -18,6 +18,7 @@
  *   const out = await deleteWorkspaceOp({ storage, config }, callerOf(req, nodeId, storage), id, ws);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-29 — A wiped workspace takes the follows of its documents (services/workspace-follow/store.ts).
  *   2026-12-26 — The schema locks to delete are listed without their schemas (security review portion 72).
  *   2026-12-26 — Moved unchanged out of services/organism/operations/delete-op.ts, whose history has
  *     what happened before.
@@ -30,6 +31,7 @@ import { teamDeleteGate } from '../../team-record/action-gate.js';
 import { memberRoleOf } from '../share.js';
 import { removeWorkspaceRegistration } from '../provision.js';
 import { dropWorkspaceWorkflows } from '../../workflow-team/team-teardown.js';
+import { dropFollowsUnder } from '../../workspace-follow/store.js';
 import { updateOrganismStructure } from '../../structure/snapshot.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
@@ -95,6 +97,7 @@ export async function wipeWorkspaceStores(deps: Deps, id: string, ws: string | u
   const rows = await storage.deleteWorkspaceRowsOf(id, ws);
   await dropWorkspaceWorkflows(deps, id, ws ?? null); // its installed workflows live outside its key root (services/workflow-team/team-teardown.ts)
   await forgetWorkspacePermission(storage, id, ws);
+  await dropFollowsUnder(storage, id, ws); // what people follow there, kept in each follower's service namespace
   const registryCopies = ws ? await removeWorkspaceRegistration(storage, id, ws) : 0;
   return { memoryKeys, schemas, rows: rows.rows, rowRevisions: rows.revisions, registryCopies };
 }

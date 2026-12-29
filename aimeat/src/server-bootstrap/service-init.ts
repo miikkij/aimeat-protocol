@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-29 — The notices of a followed workspace document are installed (services/workspace-follow/notices.ts).
  *   2026-12-26 — The daily package job clears the names of erased accounts from the withdrawn versions.
  *   2026-12-26 — settleRowsLeftOnce(), after the node listens: the rows older account erasures left (Jouni, 2026-12-26).
  *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
@@ -248,6 +249,7 @@ import { refreshOpenings } from '../services/internet-opening/opening-registry.j
 import { refreshAppDomains } from '../services/app-domains-record/registry.js';
 import { startAgentStop } from '../services/agent/stop-drill.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
+import { installFollowNotices } from '../services/workspace-follow/notices.js';
 import { registerAiFunctions } from './ai-functions.js';
 import { bindLegacyExtensionSecrets } from '../services/extension-record/secrets.js';
 import { runExtensionActionAsSystem } from '../services/extension/system-run.js';
@@ -344,6 +346,8 @@ export async function initializeServices(
   await startAgentStop({ storage, config });
   // The refinery, ai and dataproduct kinds (./schedule-kinds.ts).
   registerScheduleKinds(scheduler, storage, config);
+  // Who follows a workspace document hears that it changed.
+  installFollowNotices({ storage, config });
   // ctx.ai.fn and the schedule kind `function` (./ai-functions.ts).
   registerAiFunctions(scheduler, storage, config);
 

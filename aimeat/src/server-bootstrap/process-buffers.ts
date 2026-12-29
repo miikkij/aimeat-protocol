@@ -18,6 +18,7 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-29 — flushProcessBuffers writes the notices of followed workspace documents that still wait.
  *   2026-12-25 — configureUsageWatch gets setAgentStopped, which its stop step calls (import cycle), and
  *     content/risk-read.ts is imported here, because no write path reaches it by itself any more.
  *   2026-12-25 — useComponentNaming: the setting extensions.component_names reaches the name resolver.
@@ -245,6 +246,9 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownStandingUse();
   const { shutdownServiceReadLog } = await import('../services/operator-services/read-log.js');
   await shutdownServiceReadLog();
+  // The changes of followed workspace documents whose followers were not told yet.
+  const { flushFollowNotices } = await import('../services/workspace-follow/notices.js');
+  await flushFollowNotices();
   const { shutdownWriteTallyBuffer } = await import('../services/value/write-tally-buffer.js');
   await shutdownWriteTallyBuffer();
   const { shutdownValueSignals } = await import('../services/value/signal-buffer.js');

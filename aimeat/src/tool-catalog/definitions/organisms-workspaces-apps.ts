@@ -5,6 +5,7 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows (./workspace-follow.ts).
  *   2026-12-28 — aimeat_organism_create and aimeat_organism_update say that listed asks the publish gate as
  *     public does, and what the default level is (security review portion 87).
  *   2026-12-28 — aimeat_organism_member_add says that a direct add is no acceptance of messages where the
@@ -166,6 +167,7 @@ const ORGANISM_PLACE_AND_ROSTER_INPUT = {
 // one. Spread in place below, so the catalog order is exactly what it was before the extraction.
 import { workspaceSpaceTools } from './workspace-spaces.js';
 import { workspaceMemberChangeTools } from './workspace-member-changes.js';
+import { workspaceFollowTools } from './workspace-follow.js';
 import { appPublishTools } from './apps-publish.js';
 
 export const organismsWorkspacesAppsTools = [
@@ -666,6 +668,7 @@ export const organismsWorkspacesAppsTools = [
         },
     },
     ...workspaceMemberChangeTools,
+    ...workspaceFollowTools,
     {
         name: 'aimeat_organism_create',
         description: 'Create a new ORGANISM (a shared, governed container for people + agents): one place every AI the person connects and every person they invite reads and writes. You become its creator/admin/member, and it gets a discussion board. Give a `shape` to start it with ready workspaces (own-work, team, company, family, club, project; GET /v1/organisms/shapes lists what each makes), or add workspaces afterwards with aimeat_workspace_create. With a shape the answer lists `workspaces` (made, each with its ws id, kind, name and spaces: use that workspace, do not make another for the same purpose) and `workspaces_not_created` (each with its reason); create a missing one with aimeat_workspace_create. When the organism is for a package or an app that makes its own workspace, give no shape: the shape\'s workspace would stay beside it unused. Use this to bootstrap a collaboration space from scratch. When the node asks the owner before making something public, a public or listed organism is created private and the answer has publish_request: tell the owner what waits and give them its approve_url.',

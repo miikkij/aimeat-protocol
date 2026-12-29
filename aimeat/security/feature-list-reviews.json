@@ -92,7 +92,7 @@
       "digest": "sha256:4693d1aff6f2eb5f82511b3f"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -106,7 +106,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:a55174c13c72b3d98f5ac69d"
+      "digest": "sha256:0b457bf29f9855518c0dada4"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-29",
@@ -129,7 +129,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:ec05bca23dd10fde19295d0c"
+      "digest": "sha256:72a32e54db98707b85f7999b"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -260,7 +260,7 @@
       "digest": "sha256:a2dde36f4f49aef83b881c2a"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -279,7 +279,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:1a501d82f98c799bd6674305"
+      "digest": "sha256:3967cd829d87b7e9a179df65"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-29",
@@ -397,7 +397,7 @@
         "aimeat/src/services/request/web-bot-auth.ts",
         "aimeat/src/services/sign-in/single-use-tickets.ts"
       ],
-      "digest": "sha256:1cc30af17755db9ef9117a7d"
+      "digest": "sha256:aae41e87e2f7be5f0e13233b"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-29",
@@ -990,7 +990,7 @@
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/storage-files.ts": "19d4c70d78533cd7",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f8cecc240a5f0e5a",
-      "aimeat/src/services/memory-bin/sweep.ts": "04cab7a6d96e0b50",
+      "aimeat/src/services/memory-bin/sweep.ts": "0949177c5cdc0b23",
       "aimeat/src/services/schema-lock/rule.ts": "f92b7438571b0b47",
       "aimeat/src/services/discovery/librarian.ts": "8d6fa4e4af03a8de",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
@@ -998,7 +998,7 @@
       "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
     },
     "6. Organisms, workspaces and knowledge": {
-      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "8e0e60ae6e13feaf",
+      "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "3841ac40dc6f072f",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "da2396728761d0b6",
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
@@ -1232,7 +1232,7 @@
       "aimeat/src/services/boards/subscriptions.ts": "1373c90bce284430",
       "aimeat/src/services/boards/visibility.ts": "53fa2215c10e9957",
       "aimeat/src/services/boards/write.ts": "59567bc2df629f23",
-      "aimeat/src/routes/notifications.ts": "d087a084cf005ab7",
+      "aimeat/src/routes/notifications.ts": "3882b934c81b61cb",
       "aimeat/src/services/notifications/agent-gone.ts": "e5928fd9736dab28",
       "aimeat/src/services/notifications/answers.ts": "036036dcbc7c5c6e",
       "aimeat/src/services/notifications/create.ts": "bda3edde74a04677",
@@ -1246,12 +1246,12 @@
       "aimeat/src/services/notifications/push-send.ts": "71b47817c615600b",
       "aimeat/src/services/notifications/push.ts": "d477d1a8a04ef0c1",
       "aimeat/src/services/notifications/recipient-words.ts": "c4af5b665cfbabac",
-      "aimeat/src/services/notifications/retention.ts": "df853bba0038207d",
+      "aimeat/src/services/notifications/retention.ts": "88fc5f9d2df407c0",
       "aimeat/src/services/notifications/settings.ts": "3afdbd7cd75a4cf6",
       "aimeat/src/services/notifications/sign-out-devices.ts": "71a41d0ad312405b",
       "aimeat/src/services/notifications/sweeps.ts": "4595f6855fc735dd",
       "aimeat/src/services/notifications/templates.ts": "010f35cce517364e",
-      "aimeat/src/services/notifications/withheld.ts": "6182667510d9105f",
+      "aimeat/src/services/notifications/withheld.ts": "a94bc4f970452cbe",
       "aimeat/src/routes/push.ts": "5ded11f6b9d6627b",
       "aimeat/src/routes/presence.ts": "4dffc4a62ec1e605",
       "aimeat/src/routes/realtime.ts": "b6ac762620ffddae",
@@ -1464,7 +1464,7 @@
     },
     "20. Security": {
       "aimeat/src/middleware/app-origin-sign-in.ts": "9944dc1e844669c7",
-      "aimeat/src/middleware/rate-limit.ts": "579dc239e97dc93d",
+      "aimeat/src/middleware/rate-limit.ts": "c7f1da3fb1fa7311",
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/utils/url-validator.ts": "c3c6553b0872970b",
       "aimeat/src/services/federation/network-policy.ts": "a35819c764f04b32",

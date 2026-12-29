@@ -10,23 +10,29 @@
  *   Asked where a memory value is shown (services/classification/present-memory.ts), so a `notif.`
  *   record answers the same on every memory read as on GET /v1/notifications. A search answer leaves a
  *   withheld notice out, because a match would say which words the message holds.
- * @structure WithheldNotice · quotesMessage(value) · mayReadQuotes(reader) · withheldFrom(reader, record) ·
+ * @structure WithheldNotice · FOLLOW_NOTICE_TYPE · quotesMessage(value) · mayReadQuotes(reader) · withheldFrom(reader, record) ·
  *   withoutQuote(value, reader)
  * @usage const value = withheldFrom(reader, record) ? withoutQuote(record.value, reader) : record.value;
  * @version-history
+ *   2026-12-29 — The notice of a followed document gives an agent or an app no title and no address: the
+ *     list of follows gives them by the reader's own rights.
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32, F-70a23f8c4b).
  */
 import { MESSAGES_READ_AS_OWNER_SCOPE, mailboxReaderOf, type MailboxPrincipal } from '../owner-scope/mailbox-reader.js';
+import { isOwnerInPerson } from '../../utils/gaii.js';
 import { sourceOf } from './settings.js';
 
 /** The key prefix of a notice (services/notify.ts NOTIF_PREFIX, which this file cannot import). */
 const NOTICE_KEY = 'notif.';
 
+/** The type of the notice that a followed document has changed. */
+export const FOLLOW_NOTICE_TYPE = 'workspace_follow_changed';
+
 /** What a notice says in place of the message it is about. */
 export interface WithheldNotice {
-  /** The permission the owner grants for reading it. */
-  permission: string;
+  /** The permission the owner grants for reading it; absent when no permission shows it. */
+  permission?: string;
   says: string;
 }
 
@@ -55,15 +61,35 @@ export function mayReadQuotes(reader: NoticeReader): boolean {
   return reader.kind === 'system' || (!!reader.auth && mailboxReaderOf(reader.auth, '') !== null);
 }
 
-/** Whether this record is a notice whose message this reader may not read. */
+/**
+ * Whether this is the notice of a followed document (services/workspace-follow/notices.ts). It was written
+ * for the person, by what the person may read: its title, its writer and its address.
+ */
+function namesFollowedDocument(value: unknown): boolean {
+  const n = value as Notice;
+  return !!n && typeof n === 'object' && n.type === FOLLOW_NOTICE_TYPE;
+}
+
+/** Whether this reader is the person themselves or the node's own work. */
+const readsAsPerson = (reader: NoticeReader): boolean => reader.kind === 'system' || isOwnerInPerson(reader.auth);
+
+/** Whether this record is a notice whose words this reader may not read. */
 export function withheldFrom(reader: NoticeReader, record: { key: string; value: unknown }): boolean {
-  return record.key.startsWith(NOTICE_KEY) && !mayReadQuotes(reader) && quotesMessage(record.value);
+  if (!record.key.startsWith(NOTICE_KEY)) return false;
+  return namesFollowedDocument(record.value) ? !readsAsPerson(reader) : !mayReadQuotes(reader) && quotesMessage(record.value);
 }
 
 /** The notice without the message: what it is, when it came and which permission shows the rest. */
 export function withoutQuote(value: unknown, reader: NoticeReader): Record<string, unknown> {
   const n = { ...(value as Record<string, unknown>) };
   delete n.i18n;
+  if (namesFollowedDocument(value)) {
+    // An agent or an app may be kept out of a document its person reads (a classification, an organism
+    // that admits listed agents only), so it reads the title where its own rights are asked.
+    const says = 'The document\'s name and address are left out: the list of what the person follows '
+      + '(aimeat_workspace_follows, GET /v1/workspace-follows) gives them for each one you may read, with the time it last changed.';
+    return { ...n, title: 'A followed document has changed', body: '', link: '', actions: [], withheld: { says } satisfies WithheldNotice };
+  }
   const permission = reader.auth?.roles?.includes('app') ? 'messages:read' : MESSAGES_READ_AS_OWNER_SCOPE;
   const withheld: WithheldNotice = {
     permission,

@@ -26,6 +26,7 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-29 — The signal's write event names nobody, as the turn's does: a visitor caused it, not the form's owner.
  *   2026-12-27 — A form kept from the public takes no turn; a visitor still reads and deletes a conversation
  *     they started (consumer accounts phase 5).
  *   2026-12-23 — A turn is marked by the publish (`fromOutside`), on the record of whoever holds the
@@ -213,7 +214,7 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         }
         if (wakes) {
           const signal = await publishDraftsBatch(org, ws, cfg.thread.signalNamespace, [threadId], publisher, undefined,
-            { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } }, { bindLinkedFiles: false });
+            { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } }, { bindLinkedFiles: false, unnamed: true });
           if (signal.refusal || !signal.results[0]?.ok) {
             // The message is stored and no agent was woken: the owner's list shows it as waiting.
             logger.warn('Intake thread: the signal was not stored, so no agent is woken for this turn', {

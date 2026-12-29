@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-29 — "How a place stays current": a person follows one page or record (aimeat_workspace_follow).
  *   2026-12-28 — A club starts private where the node's organisms do, and listing one can wait for the person.
  *   2026-12-24 — A structure change waits only where the person asked for it.
  *   2026-12-24 — "Which AI may have the material": the permission a manager writes down (aimeat_ai_permission).
@@ -245,5 +246,10 @@ Knowledge here has a lifecycle. Keep the readme's "what is current" section true
 stops mattering, say so there and archive the material (\`aimeat_organism_archive\` for a whole
 workspace or organism). A place nobody cleans up becomes too large for any AI to use. Offer this once when a
 workspace has grown and nothing in it has changed for a long time.
+
+When the person wants to hear about one page or record ("tell me when this changes"), follow it for
+them with \`aimeat_workspace_follow\`: they get a notification each time somebody else, or an agent of
+theirs, publishes a change. Do not make a schedule that checks it. The follow ends when they leave the
+organism.
 `,
 };

@@ -18,10 +18,11 @@
  *   `.nullable()` where the handler treats null as "not given" or "clear it", so a form that sends
  *   null for an empty field is not refused.
  * @structure OrganismCreateBody · OrganismUpdateBody · AccessRequestBody · WorkspaceCreateBody ·
- *   CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactInviteCancelBody · ContactUpdateBody · ProfileUpdateBody ·
+ *   WorkspaceFollowBody · CommentCreateBody · CONTACT_LIMITS · ContactAddBody · ContactInviteCancelBody · ContactUpdateBody · ProfileUpdateBody ·
  *   SetupSettingsBody · DecideProviderKeyBody
  * @usage router.post('/v1/organisms', requireAuth(), requireScope('organism:write'), validateBody(OrganismCreateBody, config.nodeId), …)
  * @version-history
+ *   2026-12-29 — WorkspaceFollowBody: POST and DELETE /v1/workspace-follows.
  *   2026-12-26 — A list of tags, links or interests has at most 50 items (security review U8, F-882020c832).
  *   v1.9.0 — 2026-12-24 — ProfileClearBody: POST /v1/admin/ghii/:ghii/profile/clear (security review, item 45.1).
  *   v1.8.0 — 2026-12-22 — DecideProviderKeyBody: PUT /v1/ai/decide/providers/:id/key.
@@ -178,6 +179,14 @@ export const AccessRequestBody = z.looseObject({
 export const WorkspaceCreateBody = z.looseObject({
     name: requiredText(INPUT_LIMITS.name),
     readme: documentText().nullable().optional(),
+});
+
+/** POST /v1/workspace-follows, and the query of its DELETE: the document or record, as the comment routes name one. */
+export const WorkspaceFollowBody = z.looseObject({
+    organism_id: requiredText(INPUT_LIMITS.id),
+    ws: requiredText(INPUT_LIMITS.id),
+    space: requiredText(INPUT_LIMITS.id),
+    instance_id: requiredText(INPUT_LIMITS.key),
 });
 
 /** POST /v1/organisms/:id/comments. The stored body is cut at 10 000 characters, as before. */

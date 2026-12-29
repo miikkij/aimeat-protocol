@@ -15,6 +15,7 @@
  *   - isOpenQuestion(notice)
  * @usage const turn = await takeSenderTurn(ghii, source); await trimNotices(storage, ghii, NOTIF_PREFIX);
  * @version-history
+ *   v1.1.1 -- 2026-12-29 -- The notice of a followed document is no open question, whatever button it has.
  *   v1.1.0 -- 2026-12-26 -- A notice the node writes for a person who sends it to others counts for that person
  *     (F-fab6846dd5).
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 32, F-a68aeef88b, F-fff3296da0, F-cb455e921e).
@@ -23,6 +24,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { accountLimiter, type AccountTurn } from '../account/limits.js';
 import { senderKey, type NotifSource } from './settings.js';
+import { FOLLOW_NOTICE_TYPE } from './withheld.js';
 
 /** Notices one app, agent, outside app or extension may write to one person: as many as messages in a minute. */
 export const SENDER_NOTICE_LIMIT = { windowMs: 60_000, max: 30 };
@@ -46,11 +48,14 @@ export const MAX_KEPT_NOTICES = 5000;
 /** What a trim leaves, so that a full inbox is not trimmed again at every notice. */
 const KEPT_AFTER_TRIM = 4500;
 
-type Kept = { read?: boolean; answered?: unknown; ref?: string; actions?: Array<{ kind?: string }> } | null;
+type Kept = { type?: string; read?: boolean; answered?: unknown; ref?: string; actions?: Array<{ kind?: string }> } | null;
 
-/** Whether the notice asks something that nobody has answered: a question of a flow, or a button that decides one. */
+/**
+ * Whether the notice asks something that nobody has answered: a question of a flow, or a button that decides
+ * one. The button of a followed document's notice stops the follow and answers nothing, so that notice ages as others do.
+ */
 export function isOpenQuestion(notice: Kept): boolean {
-  if (!notice || notice.answered) return false;
+  if (!notice || notice.answered || notice.type === FOLLOW_NOTICE_TYPE) return false;
   return !!notice.ref || (notice.actions ?? []).some(a => a?.kind === 'api');
 }
 

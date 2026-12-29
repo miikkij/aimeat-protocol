@@ -17,10 +17,11 @@
  *   prefix, comments included (operations/delete-op.ts of workspace and organism, organism/lifecycle.ts deleteOrganismRecords),
  *   and an account erasure keeps the person's documents and comments in the organism
  *   (services/workspace/place-held.ts).
- * @structure PurgedDocument · binnedDocumentsBefore · dropThreadsOfPurgedDocuments
+ * @structure PurgedDocument · binnedDocumentsBefore · anyCopyLeft · dropThreadsOfPurgedDocuments
  * @usage const docs = await binnedDocumentsBefore(storage, cutoff); await storage.purgeDeletedMemory(cutoff);
  *   await dropThreadsOfPurgedDocuments(storage, config, docs);
  * @version-history
+ *   2026-12-29 — anyCopyLeft is exported: the follows of a purged document end by the same question.
  *   2026-12-25 — removeDocumentThread is imported from place/comment-thread.ts, where it moved; no change in behaviour.
  *   v1.0.2 — 2026-12-25 — A restore or a delete between two pages of the bin hides no copy: a document with
  *     a restorable draft lost its comments (security review portion 59, F-bc9dc1a667).
@@ -62,7 +63,7 @@ export async function binnedDocumentsBefore(storage: Storage, cutoffIso: string)
 }
 
 /** Whether any current copy of the document is left, live or in the bin, under anyone. */
-async function anyCopyLeft(storage: Storage, base: string): Promise<boolean> {
+export async function anyCopyLeft(storage: Storage, base: string): Promise<boolean> {
   const copies = [base, `${base}.latest`, `${base}.draft`];
   if ((await storage.getMemoryByKeysAnyOwner(copies)).length) return true;
   // A draft a publish consumed is in the bin too, and counts: it can still be restored. Every page is

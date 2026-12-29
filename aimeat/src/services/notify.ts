@@ -26,6 +26,7 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-29 — NotifyResult.key: the key of the stored notice.
  *   2026-12-26 — `sentFor`: a notice the node writes for a person who sends it to others counts in that
  *     person's limit (F-fab6846dd5).
  *   2026-12-26 — `wordsBy`: a notice that repeats another account's words says so on its record, so an AI
@@ -267,6 +268,8 @@ export interface NotifyInput {
 
 export interface NotifyResult {
   stored: boolean; pushed: boolean; held: boolean; muted: boolean;
+  /** The stored notice's memory key, for a sender that looks at it later (workspace-follow/notices.ts). */
+  key?: string;
   /** The sender is past its limit for this person (notifications/retention.ts): nothing was stored. */
   limited?: AccountLimitRefusal;
 }
@@ -438,6 +441,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
       return { ...result, held: false };
     }
     result.stored = true;
+    result.key = key;
     await trimNotices(storage, recipientGhii, NOTIF_PREFIX);
     if (!wantPush || quiet) return result;
 

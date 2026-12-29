@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-29 — A publish tells the memory-write event who published, and names nobody when a visitor or a
+ *     program caused it (`fromOutside`, `unnamed`).
  *   2026-12-26 — A row of the decision log is `meta.decisions.gate-<uuid>`, which no memory route writes, so the
  *     approvals export tells it from a decision somebody wrote there (security review portion 72, F-b74534863d).
  *   2026-12-26 — publishDraft refuses a publish that names another version than the published one in every
@@ -457,7 +459,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     recordMemoryTouch({ ownerGaii: latestOwner, key: `${base}.latest`, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(draftValue) });
     // Memory Contracts (reactive): publishing a watched record fires Tracked Response evaluation
     // (gated O(1) on the track-registry in the subscriber).
-    emitMemoryWritten(latestOwner, `${base}.latest`);
+    emitMemoryWritten(latestOwner, `${base}.latest`, undefined, publisher);
     // Write-time classification of the published record (TARGET-082 V3): scheduled, never awaited.
     classifyAfterWrite({ storage, config }, latestOwner, `${base}.latest`, draftValue);
     // A shared write: the content risk marks, when its writer (the draft's author) is not the
@@ -499,7 +501,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // X-7e6a6818e3, F-6c30a43fe7). Default true: a member's own publish opens what they link.
     // fromOutside: a program or a visitor sent the values (an incoming webhook, a public form), so their
     // content risk marks are made at the intake point, on the record as it is held after the publish.
-    opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean },
+    // unnamed: the publisher did not act (fromOutside means it too), so the write event names nobody.
+    opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean; unnamed?: boolean },
   ): Promise<{ results: BatchPublishItemResult[]; refusal?: UndeclaredSpaceRefusal }> =>
     publishBatchUntilStored({ storage, config }, instances, (ids, earlier) => publishBatchOnce(organismId, ws, namespace, ids, publisher, expectedVersions, directValues, opts, earlier));
 
@@ -508,7 +511,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     organismId: string, ws: string | undefined, namespace: string, instances: string[], publisher: string,
     expectedVersions: Record<string, number | null> | undefined,
     directValues: Record<string, { value: unknown; visibility?: MemoryRecord['visibility']; aiProvenanceId?: string }> | undefined,
-    opts: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean } | undefined,
+    opts: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean; fromOutside?: boolean; unnamed?: boolean } | undefined,
     earlier: ReadonlyMap<string, LostPublish>,
   ): Promise<BatchAttempt<UndeclaredSpaceRefusal>> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
@@ -726,7 +729,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // ...and schedule write-time classification of each (TARGET-082 V3), never awaited.
     for (const e of toEmit.filter(stored)) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
-      emitMemoryWritten(e.owner, e.key);
+      emitMemoryWritten(e.owner, e.key, undefined, opts?.fromOutside || opts?.unnamed ? undefined : publisher);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
       if (!opts?.fromOutside) checkPublished({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, risk.checks.get(e.key), e.writer);
       void noteResultApproved(storage, { orgId: organismId, ws: ws ?? null, writer: e.writer, statement: e.statement, approver: publisher, what: namespace });

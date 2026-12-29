@@ -13,6 +13,7 @@
  * @structure CLOSED · makeOrganism · fillWorkspace · workspaceFill · organismKinds
  * @usage import { organismKinds } from './kinds-core-organism.js';
  * @version-history
+ *   2026-12-29 -- The kind `followed page of a workspace` (/v1/workspace-follows).
  *   2026-12-26 -- Initial (consumer accounts phase 3): out of kinds-core.ts, and the workspace has content.
  */
 import { randomUUID } from 'node:crypto';
@@ -140,6 +141,8 @@ function workspaceArgs(props: Record<string, any>, tool: string, p: Parts): Reco
 }
 
 const publicOrg = (w: World) => w.memo.get('publicOrg') ?? 'none';
+/** What a follow names beside the workspace: a page alice follows. */
+const followedPage = (w: World) => ({ organism_id: w.memo.get('followedOrg') ?? 'none', space: 'note', instance_id: 'doc-1' });
 const NOT_SHARED = 'It answers only what the workspace shares with everybody, and a closed one shares nothing, so its owner gets the answer of a missing one too.';
 
 export const organismKinds: Kind[] = [
@@ -183,5 +186,22 @@ export const organismKinds: Kind[] = [
             { what: /^GET \/v1\/organisms\/\{id\}\/workspace\/public\//, why: NOT_SHARED },
             { what: /^POST \/v1\/organisms\/\{id\}\/workspace\/engagements(\/retire)?$/, why: 'It stores the caller\'s own statement about their own agent under the workspace id they give, and looks no workspace up.' },
         ],
+    },
+    {
+        // A workspace of its own: the follow ends with the workspace, and the last writes of the kind above delete that one.
+        name: 'followed page of a workspace',
+        make: async (w) => {
+            const org = await makeOrganism(w, `Followed ${w.word}`, CLOSED);
+            const { ws } = await w.post(`/v1/organisms/${org}/workspaces`, w.alice.token, { name: `Followed work ${w.word}`, manifest: { objectTypes: SPACES } });
+            await w.post(`/v1/organisms/${org}/workspace/records/publish`, w.alice.token, { ws, namespace: 'shared.notes', records: [{ id: 'doc-1', value: { title: `Page ${w.word}`, markdown: w.word } }] });
+            w.memo.set('followedOrg', org);
+            await w.post('/v1/workspace-follows', w.alice.token, { ...followedPage(w), ws });
+            return { real: ws, made: `ws-${ws.slice(3).split('').reverse().join('')}` };
+        },
+        under: (p) => p === '/v1/workspace-follows',
+        params: () => ({}), query: (w, id) => ({ ...followedPage(w), ws: id }), body: (w, id) => ({ ...followedPage(w), ws: id }),
+        // The kind `workspace` asks the two tools.
+        args: () => null,
+        read: (w, id) => `/v1/workspace-follows?organism_id=${followedPage(w).organism_id}&ws=${id}`,
     },
 ];

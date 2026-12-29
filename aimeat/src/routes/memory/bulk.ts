@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — The memory-write event names the writer.
  *   2026-12-29 — An import takes a backup's package manifest with the old pacing name (node 5.0.0).
  *   2026-12-27 — A batch and an import measure against the account's own limits (consumer accounts phase 6).
  *   2026-12-26 — A company's public facts are written and removed with company:write (F-625e24d7b2).
@@ -422,9 +423,10 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // Fire the same reactive/live-update signals a single write does, for each entry actually written.
     for (const it of result.items) {
       if (it.status === 'created' || it.status === 'updated') {
-        recordMemoryTouch({ ownerGaii: gaii, key: it.key, writerPrincipal: req.auth!.app ? tallyWriterOf(callerOf(req, config.nodeId, storage), config.nodeId, req.auth!.app) : resolve(req), kind: 'write' });
+        const by = req.auth!.app ? tallyWriterOf(callerOf(req, config.nodeId, storage), config.nodeId, req.auth!.app) : resolve(req);
+        recordMemoryTouch({ ownerGaii: gaii, key: it.key, writerPrincipal: by, kind: 'write' });
         emitResourceUpdated(gaii, `aimeat://memory/${encodeURIComponent(it.key)}`);
-        emitMemoryWritten(gaii, it.key, it.status);
+        emitMemoryWritten(gaii, it.key, it.status, by);
       }
     }
     if (result.created > 0) emitResourceListChanged(gaii);
@@ -677,8 +679,9 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     for (const it of result.items) {
       if (it.status === 'created' || it.status === 'updated') {
-        recordMemoryTouch({ ownerGaii: gaii, key: it.key, writerPrincipal: req.auth!.app ? tallyWriterOf(callerOf(req, config.nodeId, storage), config.nodeId, req.auth!.app) : resolve(req), kind: 'write' });
-        emitMemoryWritten(gaii, it.key, it.status);
+        const by = req.auth!.app ? tallyWriterOf(callerOf(req, config.nodeId, storage), config.nodeId, req.auth!.app) : resolve(req);
+        recordMemoryTouch({ ownerGaii: gaii, key: it.key, writerPrincipal: by, kind: 'write' });
+        emitMemoryWritten(gaii, it.key, it.status, by);
         // An import brings content from outside the node: its risk marks are written beside it.
         contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: gaii, key: it.key }, { point: 'intake' });
       }

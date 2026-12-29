@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-29 — The memory-write event names the writer, and a write with `noTriggers` tells the people who
+ *     follow the document (emitMemoryWrittenQuietly).
  *   2026-12-27 — The tags of a request are counted here (`tagLimit`), with the stored record in hand.
  *   2026-12-27 — A package's record list is refused to an agent and an app in every namespace (security
  *     review portion 73).
@@ -244,7 +246,7 @@ import { emitChange, emitRecordChangeAt } from '../event-bus.js';
 import { WELCOME_KEY } from '../home/welcome.js';
 import { enqueueMemoryReplication } from './replication.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
-import { emitMemoryWritten } from '../event-bus.js';
+import { emitMemoryWritten, emitMemoryWrittenQuietly } from '../event-bus.js';
 import { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
@@ -936,7 +938,8 @@ export async function afterMemoryWrite(
 
     // Memory Contracts: a write to a watched key fires Tracked Response evaluation. The subscriber
     // gates on the track registry, so a write nobody watches does no work.
-    if (!noTriggers) emitMemoryWritten(gaii, key, existed ? 'updated' : 'created');
+    if (noTriggers) emitMemoryWrittenQuietly(gaii, key, writerPrincipal);
+    else emitMemoryWritten(gaii, key, existed ? 'updated' : 'created', writerPrincipal);
 
     // An app-tool manifest / agent offers doc IS the source of truth for its EXCHANGE listing —
     // reprice a tool and the market follows, with no separate listing step. Its report is carried out

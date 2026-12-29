@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows call /v1/workspace-follows.
  *   2026-12-25 — aimeat_workspace_member_grant answers organism_member and invitation, and skipped_creator for the
  *     workspace's creator, as the node MCP tool; it dropped the first two and called the third a refusal.
  *   2026-12-25 — aimeat_workspace_rows_append passes expected_updated_at.
@@ -331,6 +332,25 @@ export const organismTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_workspace_comment_delete',
         handler: ({ client }, input) => client.delete(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/comments/${encodeURIComponent(requiredString(input, 'comment_id'))}${query({ ws: requiredString(input, 'ws'), space: requiredString(input, 'space'), instance_id: requiredString(input, 'instance_id') })}`),
+    },
+    {
+        name: 'aimeat_workspace_follow',
+        handler: ({ client }, input) => {
+            const at = {
+                organism_id: requiredString(input, 'organism_id'), ws: requiredString(input, 'ws'),
+                space: requiredString(input, 'space'), instance_id: requiredString(input, 'instance_id'),
+            };
+            return input.follow === false
+                ? client.delete(`/v1/workspace-follows${query(at)}`)
+                : client.post('/v1/workspace-follows', at);
+        },
+    },
+    {
+        name: 'aimeat_workspace_follows',
+        handler: ({ client }, input) => client.get(`/v1/workspace-follows${query({
+            organism_id: optionalString(input, 'organism_id'), ws: optionalString(input, 'ws'),
+            limit: input.limit === undefined ? undefined : String(input.limit), cursor: optionalString(input, 'cursor'),
+        })}`),
     },
     // ── Workspace ROW spaces. This is the door a fleet daemon actually calls, and it is the one a
     //    parameter added to the other two has historically failed to reach. ──

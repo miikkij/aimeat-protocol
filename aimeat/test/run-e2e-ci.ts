@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-29 -- Add e2e-workspace-follow.ts: a person follows a workspace document and the server tells them when it changes.
  *   2026-12-27 -- Add e2e-removed-app-offers.ts: an app removed with its package offers no tool to others, and one published under the name gives them back.
  *   2026-12-26 -- Add e2e-cortex-memory-ceilings.ts: a cortex activation and a redeploy answer to the memory limits, 413 QUOTA_EXCEEDED (security review portion 71, Q3; U5 decision 17).
  *   2026-12-26 -- Add e2e-offers-record-version.ts: the offers document is written on the version its writer read, on REST and in the CLI handler (security review U7, decision 5, F-2052f2dd7e).
@@ -2683,6 +2684,7 @@ const ALL_SUITES = [
     'test/e2e-row-labels.ts',
     'test/e2e-workspace-doc-edit.ts',
     'test/e2e-workspace-member-changes.ts',
+    'test/e2e-workspace-follow.ts',
     'test/e2e-workspace-public-sharing.ts',
     'test/e2e-workspace-public-records.ts',
     // The same public read as an ICS feed a calendar program subscribes to, and the feed key that
