@@ -6,6 +6,7 @@
  *   and the REST side is the limiter server.ts mounts on /v1/memory. A call within the limit runs the
  *   tool (the designed use); a tool outside every area is not counted.
  * @version-history
+ *   2026-12-29 — The storage double answers the read of the account that a tool which writes asks (services/account/read-only.ts).
  *   2026-12-16 — aimeat_provenance_embed counts in the limit of POST /v1/provenance and /embed, the company
  *     create, signatory proposal and statement in their routes' limits (an update or a register check is not
  *     counted), and aimeat_docsign_validate and _lookup in theirs (security review portion 17,
@@ -49,7 +50,7 @@ function restCall(limiter: ReturnType<typeof rateLimit>, sub: string): number {
 }
 
 const config = { nodeId: 'area-test-node', mcp: {} } as unknown as AimeatConfig;
-const storage = {} as unknown as Storage;
+const storage = { getOwner: async () => null } as unknown as Storage;
 
 describe('the REST 429 (coherence C-1)', () => {
     it('is the node\'s error envelope, with the node and a request id, code and message as before', () => {

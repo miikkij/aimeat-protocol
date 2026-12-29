@@ -9,6 +9,7 @@
  *   the word it needs, not "not found" (QA audit E1-01, D2-01, F5-02, E2-02, E5-01, E5-04).
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-tool-fault.test.ts
  * @version-history
+ *   2026-12-29 — The storage double answers the read of the account that a tool which writes asks (services/account/read-only.ts).
  *   2026-10-20 — On MCP SDK v2: tools register with registerTool, and an unknown tool rejects with -32602 as the spec has it (SDK v2 migration step 4b).
  *   2026-10-16 — Initial (QA audit E1-01, D2-01, F5-02, E2-02, E5-01, E5-04).
  */
@@ -60,7 +61,7 @@ beforeAll(async () => {
   const deps = {
     scopes: () => ['memory:read'],
     principal: () => 'probebot#owner@probe-node',
-    storage: {} as Storage,
+    storage: { getOwner: async () => null } as unknown as Storage,
     config: { nodeId: 'probe-node' } as unknown as AimeatConfig,
   };
   const register = toolRegistrar(mcp.registerTool.bind(mcp) as (...a: unknown[]) => unknown, deps);
