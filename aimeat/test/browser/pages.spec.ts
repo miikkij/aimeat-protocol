@@ -13,6 +13,8 @@
  *   What a page does is verified in a browser when it is built (skill aimeat-frontend-verify).
  * @structure EXPECTED · troubles() · restOf() · openEach() · openTabs() · the tests
  * @version-history
+ *   v1.2.0 — 2026-12-29 — The front page shows the signage screen the operator named. Its frame loads when the
+ *     browser comes near it, so the page's own test met a blocked frame only now and then.
  *   v1.1.1 — 2026-12-27 — A page is at rest when nothing on it loads and its text stands still (settle, from the
  *     accessibility sweep). Playwright's `networkidle` ended while a slow page had asked for a sixth of its
  *     files, and did not end at all on a page that reads its data again while the other paths write.
@@ -22,7 +24,7 @@
  */
 import type { Page } from '@playwright/test';
 import { settle, trackRequests } from '../../scripts/lib/sweep-pages.js';
-import { expect, newOwner, OPERATOR, signedIn, test, visitor, WEB } from './kit.js';
+import { expect, newOwner, OPERATOR, SIGNAGE_SAYS, signedIn, test, visitor, WEB } from './kit.js';
 import { registeredTabs, sectionOwners, type Tab, type View } from './registry.js';
 
 const SIGNED_OUT = [
@@ -142,6 +144,16 @@ test('a visitor who picks Finnish has Finnish after a reload and on the next pag
     await expect(page.locator('html')).toHaveAttribute('lang', 'fi');
     await page.goto('/v1/home');
     await expect(page.getByRole('main').getByRole('button', { name: 'Kirjaudu sisään', exact: true })).toBeVisible();
+});
+
+test('the front page shows the signage screen the operator named, on an address outside the node', async ({ browser }) => {
+    const page = await visitor(browser);
+    const found = troubles(page);
+    await page.goto('/v1/portal');
+    const frame = page.getByTitle('The live signage screen');
+    await frame.scrollIntoViewIfNeeded();
+    await expect(frame.contentFrame().getByText(SIGNAGE_SAYS)).toBeVisible();
+    expect(found).toEqual([]);
 });
 
 test('the main pages open without an error for a visitor', async ({ browser }) => {

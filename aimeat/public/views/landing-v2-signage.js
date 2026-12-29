@@ -9,9 +9,10 @@
  *   panel. The addresses are the block's settings, so an operator can point the frame at their own
  *   screen.
  *
- *   FRAMING WORKS BECAUSE THE APP ALLOWS IT. An app served on its own origin names the apex in its
- *   frame-ancestors (utils/app-csp.ts) and the apex names the app host in its frame-src, so the
- *   page needs nothing else. A screen that needs a sign-in shows its sign-in door in the frame,
+ *   WHAT THE FRAME MAY SHOW. An app served on its own origin names the apex in its frame-ancestors
+ *   (utils/app-csp.ts), and the apex names the app host in its frame-src. A screen elsewhere is framed
+ *   when it is on the host of the node's own setting, which frame-src names too
+ *   (server-bootstrap/static-files.ts), and when that server lets another site frame it. A screen that needs a sign-in shows its sign-in door in the frame,
  *   which is why the default is a public screen.
  * @structure SignageShowcase
  * @usage import { SignageShowcase } from '/views/landing-v2-signage.js';

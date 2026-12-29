@@ -11,6 +11,8 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.24.0 -- 2026-12-29 -- The SPA's frame-src names the origin of the signage screen the operator set
+ *     (site.signage_url). A screen that is not one of this node's apps was blocked, so its frame stayed empty.
  *   v1.23.3 -- 2026-12-26 -- A file asked for with an address that is no URL, or with empty path
  *     segments, is served with no-cache: the cache header's callback no longer throws on it, and only
  *     addresses the shell writes reach the content tag cache.
@@ -187,6 +189,18 @@ function warnAboutMissingVendoredAssets(publicDir: string): void {
 }
 
 /**
+ * The origin of the signage screen the front page frames, as a frame-src source with a space before it,
+ * or '' when none is set. Read per request, because the operator changes the setting while the node runs.
+ * An address that holds a character with a meaning in a policy (`;`, `,`, `*`) gives nothing.
+ */
+function signageFrameSrc(config: AimeatConfig): string {
+  const address = config.siteLinks?.signage ?? '';
+  if (!URL.canParse(address)) return '';
+  const { origin } = new URL(address);
+  return /^https?:\/\/[a-z0-9.:[\]-]+$/.test(origin) ? ` ${origin}` : '';
+}
+
+/**
  * Set up static file serving, CSP headers, locale files, and PWA assets.
  */
 /**
@@ -332,7 +346,7 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
         "connect-src 'self' wss: ws:",
         "img-src 'self' data: blob:",
         "font-src 'self'",
-        `frame-src 'self' blob: data:${appFrameSrc}${pageFrameSrc}`,
+        `frame-src 'self' blob: data:${appFrameSrc}${pageFrameSrc}${signageFrameSrc(config)}`,
         "object-src 'none'",
         "base-uri 'self'",
       ].join('; '));

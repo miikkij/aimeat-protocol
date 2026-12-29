@@ -14,6 +14,7 @@
  *   const page = await signedIn(browser, bob);
  *   await openTab(page, 'memory', 'Memory');
  * @version-history
+ *   v1.1.0 — 2026-12-29 — The signage screen the test node names (SIGNAGE) answers in every person's browser.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { randomBytes } from 'node:crypto';
@@ -32,6 +33,10 @@ function fromRunner(name: string): string {
 export const API = fromRunner('BROWSER_API');
 export const WEB = fromRunner('BROWSER_WEB');
 export const OPERATOR = { name: fromRunner('BROWSER_OPERATOR'), password: fromRunner('BROWSER_OPERATOR_PASSWORD') };
+
+/** The signage screen the node's front page frames. Its host does not exist: the browser gets this page. */
+const SIGNAGE = fromRunner('AIMEAT_SITE_SIGNAGE_URL');
+export const SIGNAGE_SAYS = 'Open today from 9 to 17';
 
 export interface Answer { status: number; body: any }
 
@@ -53,7 +58,11 @@ export const newOwner = (label: string): Promise<RegisteredOwner> => registerOwn
 
 /** A person who is not signed in, in a browser of their own. */
 export async function visitor(browser: Browser): Promise<Page> {
-    const page = await (await browser.newContext()).newPage();
+    const context = await browser.newContext();
+    await context.route(`${new URL(SIGNAGE).origin}/**`, route => route.fulfill({
+        contentType: 'text/html', body: `<!DOCTYPE html><title>Screen</title><link rel="icon" href="data:,"><p>${SIGNAGE_SAYS}</p>`,
+    }));
+    const page = await context.newPage();
     const tour = page.getByRole('complementary', { name: 'New here?' });
     await page.addLocatorHandler(tour, () => tour.getByRole('button', { name: 'Not now' }).click());
     return page;

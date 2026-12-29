@@ -377,7 +377,7 @@ export const PORTAL_BLOCKS: readonly SurfaceBlockDef[] = [
                 type: 'string',
                 default: '',
                 maxLength: 400,
-                description: 'The address of the signage screen the frame shows. A public screen, so a visitor sees it without signing in. Empty uses the node\'s AIMEAT_SITE_SIGNAGE_URL.',
+                description: 'The address of the signage screen the frame shows. A public screen, so a visitor sees it without signing in. The page can frame an app of this node or an address on the same host as AIMEAT_SITE_SIGNAGE_URL, and no other. Empty uses the node\'s AIMEAT_SITE_SIGNAGE_URL.',
             },
             admin: {
                 type: 'string',
