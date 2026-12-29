@@ -12,6 +12,7 @@
  * @structure GuideOpening · GUIDE_OPENINGS: pack id → opening
  * @usage import { GUIDE_OPENINGS } from './guide-openings.js';
  * @version-history
+ *   2026-12-29 — aimeat-tour's opening.
  *   2026-12-20 — aimeat-datafile's and aimeat-picture's openings.
  *   v1.0.0 — 2026-12-19 — Initial: the 63 AIMEAT-made libraries, each read against its guide and its source.
  */
@@ -128,6 +129,13 @@ export const GUIDE_OPENINGS: Record<string, GuideOpening> = {
     notWhen: 'the file is not a picture, or must be kept exactly as it is: use aimeat-storage. A game\'s sprites and sounds are aimeat-assets.',
     example: 'button.onclick = async () => { const p = await AIMEAT.picture.take({ camera: true, maxSide: 1200 }); if (p) entry.photo = p.key; }; // a small photo with no location data, stored under p.key',
     triggers: ['photo', 'camera', 'resize', 'kuva', 'valokuva', 'kamera'],
+  },
+  'aimeat-tour': {
+    need: 'show a newcomer around a page that is not on the Atelier kit',
+    useWhen: 'a page that does not load the Atelier kit walks a person through its parts one place at a time: a lit place on a dimmed page, a card that says what it is for, and a sheet at the bottom on a phone.',
+    notWhen: 'the app is on the Atelier kit: it has the same tour as AIMEAT.atelier.tour, with the header button and the owner\'s switch for the invitation.',
+    example: 'const tr = AIMEAT.tour.tour({ steps: [{ title: \'What this is\', text: \'Keeps your errands.\' }, { target: \'#add\', text: \'Add one here.\' }] }); helpButton.onclick = () => tr.start(); // the walk starts from the button',
+    triggers: ['tour', 'walkthrough', 'opastus', 'recorrido'],
   },
   'aimeat-ai': {
     need: 'have AI write, summarise, draw or transcribe in the app',

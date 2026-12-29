@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * 2026-12-29 - aimeat-tour.js: the kit's guided tour alone (sdk-libs/tour/).
  * 2026-12-23 - The sign-in link by email is offered when mailIsOn() says the node sends mail (config/smtp.ts; security review portion 50, C3).
  * v2.27.0 - 2026-12-21 - The aimeat-auth prelude says whether the node refuses sign-in from an app's own address (appSignInRefused, auth.app_origin_sign_in_refuse), which the library follows (auth/app-sign-in.js).
  * v2.26.0 - 2026-12-20 - aimeat-picture.js joins SDK_LIB_NAMES: a picture picked or taken, made smaller with its location data dropped, and stored (AIMEAT.picture).
@@ -257,6 +258,9 @@ const SDK_LIB_NAMES = [
   // aimeat-embed.js — an app frames an application that runs on its own address (a public application
   // of Microservices Central) and answers its host-bridge requests with the person's permission.
   'embed',
+  // aimeat-tour.js — the kit's guided tour alone, for a page that does not load the whole kit: the
+  // node's own pages (components/PageTour.js) and an app that is not on the Atelier kit.
+  'tour',
 ] as const;
 
 /**

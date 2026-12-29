@@ -17,6 +17,7 @@
  *       share their group, and prompts/get returns a body with the node values already filled.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-mcp-orientation.ts
  * @version-history
+ *   2026-12-29 — 17s: the list of tours says no step count.
  *   2026-12-25 — 17l: the index of the setting explanations is read part by part, on MCP and REST;
  *     a new concept moved the `ai` area to the second part.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -747,6 +748,8 @@ async function main() {
             const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours' } }, 474)).body);
             const rest = await fetch(`${BASE}/v1/prompts/tours/sections/start?format=txt`).then(r => r.text());
             assert(start === rest, `MCP equals REST: ${start.slice(0, 120)}`);
+            // No step count: the index counts every view's steps, and a person walks only those on their screen.
+            assert(!/\d+ steps/.test(start), `the list says a step count: ${start.match(/.*\d+ steps.*/)?.[0]}`);
             for (const link of ['/v1/home#tour', '/v1/home?agents=1#tour', '/v1/profile#tour', '/v1/chat#tour', '/v1/appcat#tour', '/v1/appcat?app=<owner>/<filename>#tour', '/v1/admin#tour']) {
                 assert(start.includes(`${BASE}${link}`), `the list gives ${link}: ${start.slice(0, 300)}`);
             }

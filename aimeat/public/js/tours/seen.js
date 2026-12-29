@@ -17,6 +17,8 @@
  * @structure TOURS_KEY · readSeen() → Promise<map|null> · isSeen(map, def) · markSeen(def) → Promise<void>
  * @usage const seen = await readSeen(); if (seen && !isSeen(seen, def)) showInvite(); … await markSeen(def);
  * @version-history
+ *   v1.1.0 — 2026-12-29 — A tour already marked at its version writes nothing; the record had reached
+ *     version 42 for seven marks (wish-opastuksen-nelj-korjausta-kielen-vaihto-hidas-lataus-turhat-).
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import { getMemory, updateMemory, createMemory } from '/js/services/memory.js';
@@ -56,15 +58,27 @@ export function isSeen(map, def) {
   return Number(map[def.id] || 0) >= (def.version || 1);
 }
 
+/** The seen map this page load already read or wrote, or null when it has none. */
+async function known() {
+  if (!reading) return null;
+  const r = await reading;
+  return r ? r.seen : null;
+}
+
 /**
- * Remember that this tour, at this version, was started or declined. Read again before writing, so a
+ * Remember that this tour, at this version, was started or declined. A tour already marked at this
+ * version writes nothing: every press of the compass wrote the record again, a version each time,
+ * and the person's memory showed the record as its latest change. Read again before writing, so a
  * tour seen in another tab is kept; one retry on a version conflict.
  * @param {{ id: string, version?: number }} def
  */
 export async function markSeen(def) {
   if (!hasSession()) return;
+  const before = await known();
+  if (before && isSeen(before, def)) return;
   const write = async () => {
     const now = await load();
+    if (isSeen(now.seen, def)) { reading = Promise.resolve(now); return; }
     const seen = { ...now.seen, [def.id]: Math.max(Number(now.seen[def.id] || 0), def.version || 1) };
     if (now.version == null) await createMemory(TOURS_KEY, { seen }, 'private');
     else await updateMemory(TOURS_KEY, { seen }, now.version);

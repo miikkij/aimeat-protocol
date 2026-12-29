@@ -46,6 +46,7 @@
  *   2026-12-22 - aimeat-auth 1.14.0: a press on Sign In in an app always shows a window or a sentence.
  *   2026-12-21 - aimeat-auth's aiDoc: on a node that refuses sign-in from an app's address the library
  *     rejects the password, registration and passkey calls there and showLoginModal() opens signIn().
+ *   2026-12-29 - aimeat-tour (TOUR_PACKS, sdk-tour.ts), the kit's guided tour alone, joins after aimeat-picture.
  *   2026-12-20 - aimeat-picture (PICTURE_PACKS, sdk-picture.ts) joins after aimeat-datafile;
  *     aimeat-markdown 1.4.0 (page links) and aimeat-editor 1.2.0 (the toolbar in three languages,
  *     page-link and key pickers) in the aiDoc and changelog.
@@ -285,6 +286,7 @@ import { LABELS_PACKS } from './sdk-labels.js';
 import { VALIDATE_PACKS } from './sdk-validate.js';
 import { DATAFILE_PACKS } from './sdk-datafile.js';
 import { PICTURE_PACKS } from './sdk-picture.js';
+import { TOUR_PACKS } from './sdk-tour.js';
 import { DATAPACKAGE_PACKS } from './sdk-datapackage.js';
 import { PARTIES_PACKS } from './sdk-parties.js';
 
@@ -487,6 +489,7 @@ export const SDK_PACKS: LibraryPack[] = [
   ...VALIDATE_PACKS,
   ...DATAFILE_PACKS,
   ...PICTURE_PACKS,
+  ...TOUR_PACKS,
   ...AI_PACKS,
   ...DECIDE_PACKS,
   ...REFINERY_PACKS,

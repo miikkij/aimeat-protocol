@@ -10,6 +10,7 @@
  *   (services/handbooks/page-tours.ts) gives every tour's link and steps and refuses an id it does not have.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-tours.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-29 - The AI's list says no step count and the tour part no step number.
  *   v1.1.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
  *   v1.1.0 - 2026-12-16 - An open app (?app=) has its own tour, not the list's.
  *   v1.0.0 - 2026-12-13 - Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
@@ -165,6 +166,12 @@ describe('the AI\'s handbook part', () => {
   it('lists every tour with the link that starts it', () => {
     const start = tours.pageTourPiece('start', 'https://node.example/');
     for (const t of DATA.tours) expect(start.text).toContain(`https://node.example${t.address}#tour`);
+  });
+  it('says no step count and no step number, which the index cannot know for a screen', () => {
+    // The index holds every view's steps: the Apps list said 11 for a tour a person walks in 7.
+    const start = tours.pageTourPiece('start', 'https://node.example');
+    expect(start.text).not.toMatch(/\d+ steps/);
+    for (const t of DATA.tours) expect(tours.pageTourPiece(t.id, 'https://node.example').text).not.toMatch(/^\d+\. /m);
   });
   it('gives one tour\'s steps in three languages', () => {
     const agents = tours.pageTourPiece('agents', 'https://node.example');

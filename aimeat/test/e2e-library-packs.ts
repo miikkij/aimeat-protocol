@@ -10,6 +10,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-29 - aimeat-tour: served at a small part of the kit's size, with its look and its guide.
  *   2026-12-26 - aimeat-calendar is 1.1.0 (a file read in part, long repeats).
  *   2026-12-25 - The bundles are held to lines per kB, not to a size that every new feature passes.
  *   2026-12-24 - aimeat-data holds the data model (50 kB, 90 kB without minifying), and aimeat-print
@@ -627,5 +628,27 @@ await test('aimeat-datafile is served, found by a need, and writes and reads a C
   assert(back.errors[0]?.message === 'Rivi 3: price ei ole luku (x).', `the Finnish problem: ${JSON.stringify(back.errors)}`);
   const other = f.parse(f.toJson([], { app: 'notes' }), { app: 'expenses' });
   assert(other.ok === false && other.errors[0].code === 'wrongApp', 'a backup of another app was taken in');
+});
+await test('aimeat-tour is served a small part of the kit\'s size, with its look and its guide', async () => {
+  // The node's own pages load it for their guided tours: the whole kit kept a slow phone waiting over four seconds.
+  const [tour, kit, css] = await Promise.all([
+    fetch(`${BASE}/v1/libs/aimeat-tour.js`), fetch(`${BASE}/v1/libs/aimeat-atelier.js`), fetch(`${BASE}/lib/aimeat-atelier/tour.css`),
+  ]);
+  assert(tour.status === 200 && kit.status === 200 && css.status === 200, `status: tour ${tour.status}, kit ${kit.status}, css ${css.status}`);
+  const [tourText, kitText] = await Promise.all([tour.text(), kit.text()]);
+  assert(tourText.length * 10 < kitText.length, `the tour (${tourText.length}) is not a small part of the kit (${kitText.length})`);
+  const store: Record<string, string> = {};
+  const localStorage = { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = String(v); }, removeItem: (k: string) => { delete store[k]; } };
+  const document = { documentElement: { lang: 'en', getAttribute: () => null }, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {}, cookie: '' };
+  const location = { search: '', pathname: '/', hostname: 'node.example' };
+  const navigator = { language: 'en-US', languages: ['en-US'] };
+  const window: Record<string, any> = { localStorage, document, location, navigator, addEventListener: () => {} };
+  runInNewContext(tourText, { window, console, URL, Intl, navigator, localStorage, document, location, addEventListener: () => {}, setTimeout, clearTimeout }, { timeout: 5000 });
+  assert(window.AIMEAT?.tour?.version === '1.0.0' && typeof window.AIMEAT.tour.tour === 'function', 'the tour library attached no AIMEAT.tour');
+  assert(typeof window.AIMEAT.tour.i18n?.setLang === 'function', 'the tour library gives no way to set its language');
+  const { body } = await json('/v1/library-packs/aimeat-tour');
+  assert(body.data?.pack?.ai_doc?.includes('AIMEAT.tour'), 'aimeat-tour has no AI usage guide');
+  const missing = await fetch(`${BASE}/v1/libs/aimeat-tours.js`);
+  assert(missing.status === 404, `a library that does not exist answered ${missing.status}`);
 });
 finish();

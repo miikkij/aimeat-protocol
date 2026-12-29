@@ -39,7 +39,7 @@
  * @parts tour card · counter · title · text · hint · close · spot · invite · button
  * @fork tour Write the steps into a dialog of your own; you give up the spotlight, the phone's bottom sheet, the page's #aimeat-tour block (which the node reads too), the languages, the invitation and the owner's switch for it.
  * @use tour explain
- * @structure tour(spec) → { start, end, next, back, point, invite, button, list, places, set, isRunning, destroy }
+ * @structure tour(spec) → { start(which?, { at? }), end, next, back, point, invite, button, list, places, set, isRunning, destroy }
  *   · readTourBlock(doc) · tourSeen/markTourSeen
  * @usage
  *   const tr = AIMEAT.atelier.tour({ tours: [{ id: 'first', title: { en: 'First tour', fi: 'Ensimmäinen opastus' },
@@ -47,6 +47,10 @@
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
+ *   2026-12-29 — start(which, { at }) starts at a given step, so a host that draws the tour again in
+ *     another language continues where the person was; the same source is served alone as
+ *     aimeat-tour.js (sdk-libs/tour/), for a page that does not load the whole kit
+ *     (wish-opastuksen-nelj-korjausta-kielen-vaihto-hidas-lataus-turhat-). Additive.
  *   v0.85.0 — 2026-12-27 — ownerAllowsInvite() and choose(), for the introduction and the Help menu.
  *   2026-12-23 — The approved vocabulary in Spanish.
  *   v0.76.1 — 2026-12-20 — A place as tall as the window with less room than the card's width on
@@ -516,10 +520,13 @@ export function tour(spec) {
 
   /**
    * Start a tour: by id, by position, or an object { id?, steps } made on the spot (not remembered
-   * as seen). With nothing, the first tour.
+   * as seen). With nothing, the first tour. `at` starts at that step (counted from 0, held to the
+   * tour's length): a host that draws the same tour again in another language continues where the
+   * person was.
    * @param {string|number|TourDef} [which]
+   * @param {{ at?: number }} [opts]
    */
-  function start(which) {
+  function start(which, opts) {
     if (destroyed) return false;
     /** @type {TourDef|null} */
     const def = which && typeof which === 'object'
@@ -536,7 +543,8 @@ export function tour(spec) {
     before = document.activeElement;
     listen();
     buttons.forEach(paintButton);
-    show(0, 1);
+    const at = Math.floor(Number(opts && opts.at) || 0);
+    show(Math.max(0, Math.min(at, def.steps.length - 1)), 1);
     return true;
   }
 

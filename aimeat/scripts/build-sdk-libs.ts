@@ -15,6 +15,7 @@
  *   - checkSdkLibs()  → --check: fail (non-zero) if any committed bundle is stale vs its sources
  * @usage  pnpm build:sdk   ·   pnpm check:sdk   (also run by `pnpm dev`)
  * @version-history
+ *   2026-12-29 - aimeat-tour.js, the kit's guided tour alone (sdk-libs/tour/index.js).
  *   v1.20.0 - 2026-12-19 - The bundles ship without spacing and with shortened syntax (esbuild
  *     minifyWhitespace and minifySyntax; names are kept): the largest fell from 1452 kB to 999 kB, and
  *     from 316 kB to 268 kB as a browser receives it. The readable code is the source under
@@ -120,6 +121,8 @@ export const SDK_LIBS: SdkLib[] = [
   { name: 'auth', entry: 'auth/index.js' },
   { name: 'atelier', entry: 'atelier/index.js' },
   { name: 'atelier-2', entry: 'atelier-2/index.js' },
+  // The kit's guided tour alone, from the same source (atelier/tour.js), for a page without the kit.
+  { name: 'tour', entry: 'tour/index.js' },
   { name: 'living', entry: 'living/index.js' },
   { name: 'onto', entry: 'onto/index.js' },
   { name: 'push', entry: 'push/index.js' },

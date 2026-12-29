@@ -8,6 +8,8 @@
  *   the card drawn over it, and a section taller than a phone held the sheet to 52 px.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-tour-placement.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-29 - start(which, { at }) starts at that step, and aimeat-tour.js is the kit's own
+ *     tour (wish-opastuksen-nelj-korjausta-kielen-vaihto-hidas-lataus-turhat-).
  *   v1.1.0 - 2026-12-20 - A whole view in the middle of the window: the card narrowed beside it, and
  *     cardSpot's decision read without a browser.
  *   v1.0.1 - 2026-12-16 - Types follow the current code (check:test-types back to its baseline).
@@ -145,5 +147,43 @@ describe('cardSpot, the placement decision on a wide screen', () => {
   it('goes over the place at the top edge only when no side has 220 px', () => {
     const at = kit.cardSpot(box(150, 0, 980, 800), 352, 180, 1280, 800);
     expect(at).toEqual({ top: 8, left: 150, side: 'over' });
+  });
+});
+
+describe('where a tour starts, and the tour served alone', () => {
+  const steps = [{ title: 'One', text: 'First.' }, { title: 'Two', text: 'Second.' }, { title: 'Three', text: 'Third.' }];
+  const title = () => doc.body.querySelector('[data-ak-part="title"]')?.textContent;
+  const counter = () => doc.body.querySelector('[data-ak-part="counter"]')?.textContent;
+
+  it('starts at the step it is given, counts from there, and walks on from it', () => {
+    const tr = kit.tour({ steps });
+    expect(tr.start(0, { at: 1 })).toBe(true);
+    expect(title()).toBe('Two');
+    expect(counter()).toBe('Step 2 of 3');
+    tr.next();
+    expect(title()).toBe('Three');
+    tr.end();
+  });
+
+  it('holds a step past the end to the last one, and starts at the first without one', () => {
+    const tr = kit.tour({ steps });
+    tr.start(0, { at: 9 });
+    expect(title()).toBe('Three');
+    tr.end();
+    tr.start();
+    expect(title()).toBe('One');
+    tr.end();
+  });
+
+  it('is the same tour as the kit\'s when served alone as aimeat-tour.js', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
+    const lib = await import('../../src/static/sdk-libs/tour/index.js');
+    expect((window as any).AIMEAT.tour).toBe(lib.tourLib);
+    expect(lib.tourLib.tour).toBe(kit.tour);
+    expect(typeof lib.tourLib.i18n.setLang).toBe('function');
+    const tr = lib.tourLib.tour({ steps });
+    tr.start(0, { at: 2 });
+    expect(title()).toBe('Three');
+    tr.end();
   });
 });
