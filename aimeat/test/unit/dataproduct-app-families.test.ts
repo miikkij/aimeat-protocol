@@ -67,6 +67,14 @@ describe('a wide publishable row and a narrower one', () => {
         expect(await offered([row('crm.*', { publishable: true }), row('crm.people.*', { personalData: 'yes', publishable: true })])).toBe('NO_COLUMNS');
     });
 
+    it('a still narrower row that says nothing takes no mark away', async () => {
+        const silent = row('crm.people.1', { personalData: 'unstated', domains: undefined });
+        expect(await offered([row('crm.*', { publishable: true }), row('crm.people.*', { personalData: 'yes' }), silent])).toEqual({ names: ['Oulu'] });
+        expect(await offered([row('crm.*', { publishable: true }), row('crm.people.*', { publishable: false }), silent])).toEqual({ names: ['Oulu'] });
+        // Offered by its own mark, and still personal: left out unless it is named.
+        expect(await offered([row('crm.*', { personalData: 'yes' }), row('crm.people.*', { publishable: true, personalData: 'unstated', domains: undefined })])).toBe('NO_COLUMNS');
+    });
+
     it('two rows for the same family: one that says personal is enough', async () => {
         expect(await offered([row('crm.*', { publishable: true }), row('crm.*', { personalData: 'yes' })])).toBe('NO_COLUMNS');
     });

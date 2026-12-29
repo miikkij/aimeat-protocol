@@ -249,7 +249,7 @@ async function tellHeld(deps: ReuseDeps): Promise<void> {
         await change(deps, ownerGhii, w.id, (x) => {
             // As it is at this moment: another process may have told it.
             state.n = now.reduce((n, m) => n + (x.paces?.[maker]?.held[m] ?? 0), 0);
-            return { ...x, paces: released(x.paces, maker, state.n ? now : [], Date.now()), told: x.told + (state.n ? 1 : 0) };
+            return { ...x, paces: released(x.paces, maker, held.map(([m]) => m), state.n ? now : [], Date.now()), told: x.told + (state.n ? 1 : 0) };
         });
         if (state.n && newest) await tellFound(deps, ownerGhii, w, { title: newest.card.title, maker: localAccountName(newest.ownerGhii) }, state.n);
     }

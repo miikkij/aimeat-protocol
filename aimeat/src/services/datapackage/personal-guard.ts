@@ -38,7 +38,8 @@
  *   if (!guard.ok) return refusal;
  *   if (guard.askOwner) → publish below public, and the caller files the request
  * @version-history
- *   2026-12-29 — isPersonal is exported, so a data product's sources ask the same rule (security review portion 90).
+ *   2026-12-29 — isPersonal is exported, so a data product's sources ask the same rule, and it reads the mark as
+ *     the record of processing does (map-read.ts personalMarkOf); statesPersonal (security review portion 90).
  *   2026-12-22 — namesExtension moved to services/data-map-record/app-places.ts.
  *   v1.2.0 — 2026-12-15 — The confirmation is the owner's: an app, an extension or an unattended run
  *     that sends it gets `askOwner`, and the publish files one publish request instead of going public;
@@ -59,6 +60,7 @@ import { logger } from '../../utils/logger.js';
 import type { PublicConfirmation } from '../datapackage-record/audience-record.js';
 import { appDataMapId } from '../app-record/app-ref.js';
 import { namesExtension } from '../data-map-record/app-places.js';
+import { personalMarkOf } from '../data-map-record/map-read.js';
 
 export const PERSONAL_DATA_PUBLIC = 'PERSONAL_DATA_PUBLIC' as const;
 
@@ -89,7 +91,10 @@ async function readAppDataMap(storage: Storage, ownerGhii: string, appId: string
 }
 
 /** A row that says its data is personal: the one rule for a publish and for a data product's sources. */
-export const isPersonal = (r: DataMapRow): boolean => r.personalData === 'yes' || (Array.isArray(r.domains) && r.domains.length > 0);
+export const isPersonal = (r: DataMapRow): boolean => personalMarkOf(r) === 'yes' || (Array.isArray(r.domains) && r.domains.length > 0);
+
+/** A row that says yes or no of personal data. `unstated` is silence, and silence decides nothing over another row. */
+export const statesPersonal = (r: DataMapRow | null | undefined): r is DataMapRow => !!r && (isPersonal(r) || personalMarkOf(r) !== 'unstated');
 
 /** A row about the package's own storage family: `datapkg/` with the package name or a wildcard. */
 function namesPackage(r: DataMapRow, name: string): boolean {

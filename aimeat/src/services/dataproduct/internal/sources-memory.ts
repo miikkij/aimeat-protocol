@@ -66,7 +66,7 @@ import {
 import { presenceOf, declaredColumns } from './shape.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
 import { closestRows, familyMatches, ownDataMaps } from '../../data-map-record/app-places.js';
-import { isPersonal } from '../../datapackage/personal-guard.js';
+import { isPersonal, statesPersonal } from '../../datapackage/personal-guard.js';
 
 const now = () => new Date().toISOString();
 
@@ -188,6 +188,9 @@ async function mayLeave(call: SourceCall, records: MemoryRecord[], exporting: bo
 /** A row about the owner's own memory. One that says its data is kept elsewhere says nothing of a memory key of the same name. */
 const inOwnerMemory = (r: DataMapRow): boolean => typeof r?.where !== 'string' || r.where.startsWith('owner-memory');
 
+/** Is the data under this key personal? The closest row that says yes or no decides; a closer one that is silent takes nothing away. */
+const personalAt = (rows: readonly DataMapRow[], key: string): boolean => closestRows(rows.filter(statesPersonal), key).some(isPersonal);
+
 /** An app's data, limited to the families its data map marks publishable. */
 export async function readAppSource(call: SourceCall, exporting: boolean): Promise<ResolvedSource> {
     const { deps, caller, spec } = call;
@@ -204,12 +207,12 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
     if (!publishable.length) {
         throw sourceError(spec, 'NOT_PUBLISHABLE', `no row of the data map of "${appId}" is marked "publishable": true. A row without the mark is not offered as material.`);
     }
-    // The rows that say what a key is: the closest ones that cover it, a row marked publishable with them.
-    const deciding = map.held.filter(r => r.publishable === true || inOwnerMemory(r));
-    const closest = (key: string) => closestRows(deciding, key);
+    // The rows that may say what a key is, a row marked publishable with them. The closest that says something decides.
+    const about = map.held.filter(r => r.publishable === true || inOwnerMemory(r));
+    const deciding = about.filter(r => typeof r.publishable === 'boolean' || statesPersonal(r));
     // A closer row that keeps its family out (`publishable: false`, or personal data without the mark) decides over a wider one.
     const keptOut = (key: string) => {
-        const rows = closest(key);
+        const rows = closestRows(deciding, key);
         return !rows.some(r => r.publishable === true) && rows.some(r => r.publishable === false || isPersonal(r));
     };
     const listed = await listOwnerScopeMemory(deps.storage, deps.config.nodeId, caller.owner, { prefix: spec.key_prefix });
@@ -223,7 +226,7 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
     if (!shown.length) throw sourceError(spec, 'NOT_FOUND', `nothing under "${spec.key_prefix}" is there for you to read.`, 404);
     await mayLeave(call, shown, exporting);
     const personalFamily = publishable.some(p => isPersonal(p) && shown.some(r => familyMatches(p.what, r.key)))
-        || shown.some(r => closest(r.key).some(isPersonal));
+        || shown.some(r => personalAt(about, r.key));
     const raw = shown.flatMap(r => rowsOfValue(call, r));
     const table = tableOf(spec.id, shapeRows(raw, spec.columns));
     return {
@@ -237,7 +240,7 @@ export async function readAppSource(call: SourceCall, exporting: boolean): Promi
 /** Does the data map of one of the owner's apps mark this key of their memory as personal data? */
 async function markedPersonal(call: SourceCall, key: string): Promise<boolean> {
     const maps = await ownDataMaps(call.deps.storage, call.caller.ownerGhii);
-    return [...maps.values()].some(m => Array.isArray(m.held) && closestRows(m.held.filter(inOwnerMemory), key).some(isPersonal));
+    return [...maps.values()].some(m => Array.isArray(m.held) && personalAt(m.held.filter(inOwnerMemory), key));
 }
 
 /** One memory key, the array at rows_at. */

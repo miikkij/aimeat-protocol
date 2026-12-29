@@ -13,7 +13,7 @@
  *
  *   NO NAMES ARE KEPT: the person and the folder are marks (./match-news.ts markOf), so the record of one
  *   account holds nothing of what another account named.
- * @structure Pace · Paces · paced(paces, maker, material, n, now) · heldIn(paces) · released(paces, maker, told, now)
+ * @structure Pace · Paces · paced(paces, maker, material, n, now) · heldIn(paces) · released(paces, maker, looked, told, now)
  * @usage const { paces, tell } = paced(w.paces, markOf(owner), markOf(material), 3, Date.now()); // tell: 0 = later
  * @version-history
  *   v1.0.0 — 2026-12-29 — Initial (security review, portion 90).
@@ -60,9 +60,13 @@ export function paced(paces: Paces | undefined, maker: string, material: string,
 export const heldIn = (paces: Paces | undefined): Array<{ maker: string; held: Array<[material: string, n: number]> }> =>
     Object.entries(paces ?? {}).map(([maker, p]) => ({ maker, held: Object.entries(p.held) })).filter(p => p.held.length > 0);
 
-/** Nothing of `maker` waits any more. When it is told, a new day begins, with the folders `told` in it. */
-export function released(paces: Paces | undefined, maker: string, told: string[], now: number): Paces {
+/**
+ * The folders of `maker` a round `looked` at wait no more; one whose hit came after the round read what waits
+ * stays for the next. When some are told, a new day begins, with the folders `told` in it.
+ */
+export function released(paces: Paces | undefined, maker: string, looked: string[], told: string[], now: number): Paces {
     const was = paces?.[maker];
     if (!was) return paces ?? {};
-    return kept({ ...paces, [maker]: told.length ? { since: new Date(now).toISOString(), told, held: {} } : { ...was, held: {} } }, now);
+    const held = Object.fromEntries(Object.entries(was.held).filter(([material]) => !looked.includes(material)));
+    return kept({ ...paces, [maker]: told.length ? { since: new Date(now).toISOString(), told, held } : { ...was, held } }, now);
 }

@@ -133,7 +133,10 @@ describe('the count a search keeps', () => {
     for (let f = 0; f < 300; f++) p = paced(p, 'alice', `folder${f}`, 2, 1_000_000).paces;
     expect(heldIn(p)).toHaveLength(1);
     expect(heldIn(p)[0]!.held.length).toBeLessThanOrEqual(20);
-    p = released(p, 'alice', ['folder7'], 2_000_000);
+    const looked = heldIn(p)[0]!.held.map(([m]) => m);
+    // A folder the round did not look at waits on.
+    expect(heldIn(released(p, 'alice', looked.slice(1), ['folder7'], 2_000_000))[0]!.held).toEqual([[looked[0], 2]]);
+    p = released(p, 'alice', looked, ['folder7'], 2_000_000);
     expect(heldIn(p)).toEqual([]);
     expect(paced(p, 'alice', 'folder7', 1, 2_000_000).tell).toBe(0);
     expect(paced(p, 'alice', 'folder7', 1, 2_000_000 + 25 * HOUR)).toMatchObject({ tell: 1 });
