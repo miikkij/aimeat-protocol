@@ -436,6 +436,9 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // No suite reaches AIMEAT's own package repository, the production default. e2e-package-catalogue
         // names the test node itself as its repository through the admin config, with its own key.
         AIMEAT_PACKAGE_REPOSITORY_URL: process.env.AIMEAT_PACKAGE_REPOSITORY_URL ?? '',
+        // Nor aimeat.io, which the version check asks and tells which AIMEAT runs: port 9 answers nothing.
+        // e2e-node-update starts nodes of its own that ask each other.
+        AIMEAT_UPDATE_CHECK_NODE: process.env.AIMEAT_UPDATE_CHECK_NODE ?? 'http://127.0.0.1:9',
         // The same for the open data catalogues a material search asks, on by default in production. A catalogue
         // that answered one search and not the next turned e2e-stranger-lists red. Their reading is unit tested.
         AIMEAT_REUSE_CATALOGUES: process.env.AIMEAT_REUSE_CATALOGUES ?? '',

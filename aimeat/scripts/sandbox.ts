@@ -72,6 +72,7 @@
  *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   2026-12-29 -- A sandbox asks for new versions and reports nothing.
  *   v1.18.1 -- 2026-12-26 -- The start has no time limit: the wait ends when the node answers or its process ends.
  *   v1.18.0 -- 2026-12-23 -- The operator's country, hosting and supervisory authority are set (invented
  *     facts), so /v1/privacy and /v1/terms answer here: without them both answer 503, and the nightly
@@ -276,6 +277,8 @@ function sandboxEnv(port: number, dbPath: string): Record<string, string> {
         // The idle stop (scripts/lib/sandbox-idle.mjs) watches this process.
         AIMEAT_SANDBOX_IDLE_WATCH: '1',
         AIMEAT_DEV_MODE: 'true',
+        // A sandbox is not an installation: it asks aimeat.io for new versions and tells it nothing.
+        AIMEAT_UPDATE_CHECK_REPORT: process.env.AIMEAT_UPDATE_CHECK_REPORT ?? 'off',
         AIMEAT_ANONYMOUS: 'true',
 
         // A person signs in here by hand, so the tarpit's production step (4 s, doubling) is a

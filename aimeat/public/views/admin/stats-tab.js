@@ -26,6 +26,7 @@
  *   - StatsTab (default) — the reads, and the six sections
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v4.1.0 — 2026-12-29 — Section 07 on the node other AIMEATs ask for new versions (stats-tab.installations.js).
  *   v4.0.0 — 2026-09-27 — Library components only: Section, Verdict and Readings, FigureStrip, the
  *     filter Tabs for the period, TextField for the two dates, Action for the doors and the copy,
  *     SettingBox for the paste, Beside for the checks and the paste; admin-stats.css goes.
@@ -67,6 +68,7 @@ import { rangeFor, daysInRange, counterRows } from './stats-tab.data.js';
 import { WhatMoved, TheDays } from './stats-tab.days.js';
 import { LiveNow, DidItArrive } from './stats-tab.live.js';
 import { buildStatsPrompt } from './stats-tab.prompt.js';
+import { Installations } from './stats-tab.installations.js';
 
 const S = (key, params) => t('admin.stats.' + key, params);
 
@@ -265,5 +267,6 @@ export default function StatsTab({ data }) {
     <${LiveNow} live=${sd} gauges=${sd.gauges || {}} />
     <${DidItArrive} period=${sd} />
     <${AskAi} from=${from} to=${to} />
+    <${Installations} from=${from} to=${to} />
   <//>`;
 }

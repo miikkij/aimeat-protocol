@@ -12,6 +12,8 @@
  *   WHAT IS NEW IS A DIFF. The stub's change log carries one entry this node already has (the newest
  *   of its own public/changelog.json) and one it does not; only the second may come back.
  * @version-history
+ *   v2.0.0 — 2026-12-29 — Two nodes of the suite's own: an installed one asks the other when it starts, is
+ *     counted once a day, and its operator sees the answer and what was told (node 5.0.0).
  *   v1.2.1 — 2026-10-13 — GET /v1/build from a node started from dist/ (the nightly sweep) is held to
  *     the build stamp: commit_source stamp, state fresh, a dirty flag. The test expected a source run
  *     only and was red in every nightly sweep since 2026-10-11 (issues #19, #20).
@@ -30,6 +32,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerOwner } from './helpers/owner-login.js';
 import { NODE_ENTRY_ENV } from './helpers/node-entry.js';
+import { restartNodeProcess, startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
+import { suitePort } from './helpers/free-port.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,7 +63,7 @@ const server: Server = createServer((req, res) => {
     const send = (status: number, body: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (stub.fail) return send(500, { error: 'stub down' });
     const url = req.url ?? '';
-    if (url === '/aimeat/latest') return send(200, { name: 'aimeat', version: stub.latest });
+    if (url === '/aimeat/latest') return send(200, { name: 'aimeat', version: stub.latest, engines: { node: '>=99.1.0' } });
     if (url.startsWith('/-/v1/search')) return send(200, { objects: [{ package: { name: 'aimeat', version: stub.latest, date: RELEASED } }] });
     if (url === '/aimeat') return send(200, { time: { [stub.latest]: RELEASED } });
     if (url === `/aimeat@${stub.latest}/dist/public/changelog.json`) return send(200, { entries: [NEW_ENTRY, localNewest] });
@@ -169,6 +173,82 @@ await test('Cleanup: both settings back to their defaults', async () => {
         assert(r.status === 200, `reset ${path}: ${r.status} ${short(r.body)}`);
     }
 });
+
+// ── Two nodes: the one the others ask, and an installed one ──
+
+let central: NodeProcess | undefined;
+let installed: NodeProcess | undefined;
+const asOperator = (n: NodeProcess, path: string, init: RequestInit = {}) => n.json(path, { ...init, headers: auth(n.operator.token) });
+const until = async (what: string, ask: () => Promise<boolean>) => {
+    for (let i = 0; i < 60; i++) { if (await ask()) return; await new Promise(r => setTimeout(r, 500)); }
+    throw new Error(`not within 30 s: ${what}`);
+};
+const reportsToday = async (): Promise<number> => (await asOperator(central!, '/v1/admin/installations')).body.data.days.at(-1)?.reports ?? 0;
+
+try {
+    const centralPort = suitePort(31600, BASE);
+    const centralUrl = `http://localhost:${centralPort}`;
+    await test('The node others ask: it reads the registry, and answers the newest version and its own to anybody', async () => {
+        central = await startNodeProcess({ port: centralPort, nodeId: `central-${stamp}`, operatorName: `cop${stamp}`, env: {
+            AIMEAT_UPDATE_CHECK_NODE: centralUrl, AIMEAT_UPDATE_CHECK_SOURCE: SOURCE,
+            AIMEAT_RELEASE_ADVICE: JSON.stringify([{ below: newer, text: { en: 'Take the new one.', fi: 'Ota uusi.' } }, { below: '1.0.0', text: { en: 'Not for this one.' } }]),
+        } });
+        const r = await central.json('/v1/releases/latest');
+        assert(r.status === 200 && r.body.data.published?.version === newer && r.body.data.published.released_at === RELEASED, `latest: ${r.status} ${short(r.body)}`);
+        assert(r.body.data.running?.version === current && !('changelog' in r.body.data), `running: ${short(r.body.data)}`);
+        const before = stub.hits;
+        const log = await central.json('/v1/releases/latest?include=changelog');
+        assert(log.body.data.changelog?.[0]?.title?.en === NEW_ENTRY.title.en, `changelog: ${short(log.body.data.changelog)}`);
+        for (let i = 0; i < 5; i++) await central.json('/v1/releases/latest?include=changelog');
+        assert(stub.hits <= before + 1, `seven requests from strangers made ${stub.hits - before} registry reads`);
+    });
+
+    await test('An installed node asks at start by itself, is counted once, and its operator sees the answer and what was told', async () => {
+        const port = suitePort(31700, BASE);
+        installed = await startNodeProcess({ port, nodeId: `installed-${stamp}`, operatorName: `iop${stamp}`, env: {
+            // A test node tells nobody about itself, and this one is to be counted as an installation.
+            AIMEAT_TEST_MODE: 'false', AIMEAT_UPDATE_CHECK_NODE: centralUrl, AIMEAT_UPDATE_CHECK_SOURCE: '',
+        } });
+        await until('the report of the start reaches the other node', async () => await reportsToday() === 1);
+        const hits = stub.hits;
+        const d = (await asOperator(installed, '/v1/admin/node-update')).body.data;
+        assert(d.latest === newer && d.updateAvailable === true && d.releasedAt === RELEASED, `status: ${short(d)}`);
+        assert(d.source === centralUrl && d.sourceRunning === current, `source ${d.source}, which runs ${d.sourceRunning}`);
+        assert(d.whatsNew?.length === 1 && d.whatsNew[0].title.en === NEW_ENTRY.title.en, `whatsNew: ${short(d.whatsNew)}`);
+        assert(d.recommended?.needs_node_js === 99 && d.recommended.notes.length === 1 && d.recommended.notes[0].fi === 'Ota uusi.', `recommended: ${short(d.recommended)}`);
+        assert(d.report.level === 'usage' && d.report.to === centralUrl && d.report.last.report.version === current && !!d.report.last.report.use, `report: ${short(d.report)}`);
+        assert(!JSON.stringify(d.report.last.report).includes(String(stamp)), `the report names the node or a person: ${short(d.report.last.report)}`);
+        assert(stub.hits === hits, 'reading the status asked the registry again');
+    });
+
+    await test('A restart on the same day asks again and is not counted again', async () => {
+        await restartNodeProcess(installed!);
+        await until('the check of the restart', async () => (await asOperator(installed!, '/v1/admin/node-update')).body.data.checkedAt !== null);
+        await new Promise(r => setTimeout(r, 1500));
+        assert(await reportsToday() === 1, `reports today: ${await reportsToday()}`);
+    });
+
+    await test('A report without a version is refused, the counts are the operator\'s only, and a wrong period is refused', async () => {
+        const post = (body: unknown) => central!.json('/v1/releases/check', { method: 'POST', body: JSON.stringify(body) });
+        assert((await post({ first: ['day'] })).status === 400, 'a report without a version');
+        assert((await post({ version: '1.0.0 && x', first: ['day'] })).status === 400, 'a version that is not one');
+        assert((await central!.json('/v1/admin/installations')).status === 401, 'without a session');
+        assert((await asOperator(central!, '/v1/admin/installations?from=2026-01-01')).status === 400, 'half a period');
+        const other = await registerOwner(central!.baseUrl, `cother${stamp}`);
+        assert((await central!.json('/v1/admin/installations', { headers: auth(other.token) })).status === 403, 'an owner who is not the operator');
+        assert(await reportsToday() === 1, 'the refused reports changed the counts');
+    });
+
+    await test('With the report off, the installed node asks and tells nothing', async () => {
+        const set = await asOperator(installed!, '/v1/admin/config', { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'node.update_check_report', value: 'off' }] }) });
+        assert(set.status === 200, `set: ${set.status} ${short(set.body)}`);
+        const d = (await asOperator(installed!, '/v1/admin/node-update?refresh=true')).body.data;
+        assert(d.latest === newer && d.report.level === 'off' && d.report.to === null && d.recommended === null, `status: ${short(d)}`);
+    });
+} finally {
+    await stopNodeProcess(installed);
+    await stopNodeProcess(central);
+}
 
 await new Promise<void>(resolve => server.close(() => resolve()));
 finish();

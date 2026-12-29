@@ -7319,6 +7319,89 @@ components:
           description: Who pays when the node is used, as a call planned now would find it.
         why: { type: string, description: One sentence on which case applied. }
 
+    InstallReport:
+      type: object
+      description: |
+        What an installed AIMEAT tells with its version check. It has no name, no address, no
+        identifier and no content. `first`, `updated_from` and `use` are in the first report of a day,
+        `use` only with `node.update_check_report` at `usage`. A size class is one of 0, 1, 2-9, 10-99,
+        100-999 and 1000+.
+      required: [version]
+      additionalProperties: true
+      properties:
+        version: { type: string, description: 'The version the node runs.' }
+        node_js: { type: integer, nullable: true, description: 'The Node.js major version.' }
+        mode: { type: string, description: 'standard or consumer.' }
+        type: { type: string, description: 'full, relay, mirror or personal.' }
+        profile: { type: string, description: 'local or public.' }
+        storage: { type: string }
+        federation: { type: string }
+        install: { type: string, description: 'npm, npx, source, docker, desktop or unknown.' }
+        os: { type: string, description: 'windows, macos, linux or other.' }
+        first: { type: array, items: { type: string }, description: 'The periods this is the first report of: day, week, month, ever.' }
+        updated_from: { type: string, description: 'The version at the last report, when it was another one.' }
+        use:
+          type: object
+          additionalProperties: true
+          properties:
+            accounts: { type: string, description: 'Size class.' }
+            agents: { type: string, description: 'Size class.' }
+            features: { type: array, items: { type: string } }
+            tools: { type: object, additionalProperties: { type: string }, description: 'AIMEAT''s own tools that were called, each with a size class.' }
+            failed: { type: object, additionalProperties: { type: string }, description: 'The tools whose calls failed, each with a size class.' }
+    LatestRelease:
+      type: object
+      required: [published, running, checked_at]
+      properties:
+        published:
+          type: object
+          nullable: true
+          properties:
+            version: { type: string }
+            released_at: { type: string, format: date-time, nullable: true }
+        running:
+          type: object
+          properties:
+            version: { type: string }
+            commit: { type: string, nullable: true }
+        checked_at: { type: string, format: date-time, nullable: true }
+        changelog: { type: array, nullable: true, items: { type: object, additionalProperties: true } }
+        recommended:
+          type: object
+          description: Only in the answer to a report.
+          properties:
+            action: { type: string, enum: [none, update] }
+            version: { type: string, nullable: true }
+            needs_node_js: { type: integer, nullable: true }
+            notes: { type: array, items: { type: object, additionalProperties: { type: string } } }
+    InstallTally:
+      type: object
+      properties:
+        counts: { type: boolean, description: 'Whether other AIMEATs report to this node.' }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        active:
+          type: object
+          description: How many AIMEATs reported on the last full day, in its week so far and in its month so far.
+          properties:
+            day: { type: integer }
+            week: { type: integer }
+            month: { type: integer }
+        new_installs: { type: integer, description: 'First reports ever in the period.' }
+        days: { type: array, items: { type: object, properties: { day: { type: string, format: date }, reports: { type: integer } } } }
+        setup_day: { type: string, format: date, nullable: true, description: 'The last full day, which `setup` counts.' }
+        setup: { type: object, additionalProperties: { type: object, additionalProperties: { type: integer } } }
+        updated: { type: object, additionalProperties: { type: integer }, description: 'Updates from one version to another in the period.' }
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              tool: { type: string }
+              reports: { type: integer, description: 'Daily reports that named the tool.' }
+              calls_at_least: { type: integer, description: 'The sum of the smallest numbers of the size classes.' }
+              failed_reports: { type: integer }
+
     RunningBuild:
       type: object
       description: Which code a node process runs, as GET /v1/build and GET /v1/health report it.
@@ -51199,16 +51282,18 @@ paths:
       operationId: getNodeUpdate
       summary: Is a newer AIMEAT out
       description: |
-        Operator only. Whether npm has a newer `aimeat` than the version this node runs, when it was
+        Operator only. Whether a newer AIMEAT is published than the version this node runs, when it was
         released, which change-log entries it has that this node does not, and a prompt for Claude
         Code or Codex that updates the node. The site header asks this for an operator and shows a
         notice when `updateAvailable` is true. The same data as the `aimeat_admin_node_update` MCP
         tool.
 
-        The node asks the registry at most once every six hours (a failure is retried after thirty
-        minutes) and only when this endpoint is called. With the `node.update_check` setting off it
-        asks nothing and answers `enabled: false`. `node.update_check_source` replaces
-        registry.npmjs.org and unpkg.com with one base URL.
+        The node asks `node.update_check_node` (https://aimeat.io) when it starts and once a day, and
+        this endpoint gives that answer; a failure is retried after thirty minutes. With the
+        `node.update_check` setting off it asks nobody and answers `enabled: false`.
+        `node.update_check_source` names a package mirror that is asked instead. `report` says what the
+        check tells about this node (`node.update_check_report`) and holds the last daily report word
+        for word.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -51216,7 +51301,7 @@ paths:
         - name: refresh
           in: query
           required: false
-          description: '`true` asks the registry now instead of answering from the six-hour cache.'
+          description: '`true` asks now instead of giving the answer of the last daily check.'
           schema: { type: string, enum: ['true', 'false'] }
       responses:
         '200':
@@ -51234,7 +51319,16 @@ paths:
                         properties:
                           enabled: { type: boolean, description: 'False when the operator switched the check off.' }
                           current: { type: string, description: 'The version this node runs.' }
-                          latest: { type: string, nullable: true, description: 'The newest version on npm.' }
+                          latest: { type: string, nullable: true, description: 'The newest published version.' }
+                          source: { type: string, nullable: true, description: 'The address that was asked: an AIMEAT node or a package registry.' }
+                          sourceRunning: { type: string, nullable: true, description: 'The version the node that was asked runs itself. Null when a package registry was asked.' }
+                          recommended:
+                            type: object
+                            nullable: true
+                            description: What the node that was asked recommends to a node like this one.
+                            properties:
+                              needs_node_js: { type: integer, nullable: true, description: 'The Node.js major version the newer release needs, when this machine has an older one.' }
+                              notes: { type: array, items: { type: object, additionalProperties: { type: string } }, description: 'Sentences for the operator, each by language.' }
                           updateAvailable: { type: boolean }
                           releasedAt: { type: string, format: date-time, nullable: true }
                           whatsNew:
@@ -51252,6 +51346,19 @@ paths:
                               workingDir: { type: string }
                           prompt: { type: string, nullable: true, description: 'The update prompt, present when an update is available.' }
                           setting: { type: string, enum: [node.update_check] }
+                          report:
+                            type: object
+                            description: What this node tells about itself with the check.
+                            properties:
+                              level: { type: string, enum: ['off', basic, usage] }
+                              to: { type: string, nullable: true, description: 'The node that is told, or null when nobody is.' }
+                              last:
+                                type: object
+                                nullable: true
+                                properties:
+                                  at: { type: string, format: date-time }
+                                  report: { $ref: '#/components/schemas/InstallReport' }
+                              setting: { type: string, enum: [node.update_check_report] }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -114327,6 +114434,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
+  /v1/releases/latest:
+    get:
+      operationId: getLatestRelease
+      tags: [Discovery]
+      summary: The newest published AIMEAT version
+      description: |
+        The newest published version this node knows, and the version it runs. An installed AIMEAT asks
+        this from https://aimeat.io when its operator has set `node.update_check_report` to `off`;
+        otherwise it asks `POST /v1/releases/check`. A node that itself asks another node gives what
+        that node last answered, so a request here never makes it send one.
+      security: []
+      parameters:
+        - name: include
+          in: query
+          required: false
+          description: '`changelog` adds the published version''s change log.'
+          schema: { type: string, enum: [changelog] }
+      responses:
+        '200':
+          description: The versions
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/LatestRelease' }
+
+  /v1/releases/check:
+    post:
+      operationId: checkRelease
+      tags: [Discovery]
+      summary: Say which AIMEAT runs and get the newest version and a recommendation
+      description: |
+        The version check of an installed AIMEAT. It says how it is set up, and gets the newest
+        published version, the version this node runs, and what this node recommends to a node like it.
+        The first report of a day is added to this node's counts when this node is one that others
+        report to. The report itself and the address it came from are not stored. Only `version` is
+        required, and a value this node does not know is counted as `other`. At most 60 an hour from
+        one address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InstallReport' }
+      responses:
+        '200':
+          description: The versions and the recommendation
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/LatestRelease' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '429': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/admin/installations:
+    get:
+      operationId: getInstallations
+      tags: [Admin]
+      summary: What the installed AIMEATs report to this node
+      description: |
+        Operator only. Counts of the daily reports other AIMEATs sent with their version check: how many
+        run, their versions, modes and set-up, the tools they use most and the tools that fail. Give both days, or neither for the last thirty days (at most 366).
+        `counts` is false on a node that is not asked by others. The same data as
+        `aimeat_admin_statistics` with `installations: true`.
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: from, in: query, required: false, schema: { type: string, format: date } }
+        - { name: to, in: query, required: false, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/InstallTally' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /v1/build:
     get:
       operationId: getBuildInfo

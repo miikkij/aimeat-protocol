@@ -6,8 +6,8 @@
  *   AIMEAT is out, and the dialog it opens: which version, when it was released, what is new in it,
  *   the prompt that updates the node for Claude Code or Codex, and where the notice is switched off.
  *
- *   One read of GET /v1/admin/node-update when an operator's header mounts. The node keeps the
- *   answer for six hours, so a page load costs nothing more. No update, the check switched off or
+ *   One read of GET /v1/admin/node-update when an operator's header mounts. The node asks once a
+ *   day and keeps the answer, so a page load costs nothing more. No update, the check switched off or
  *   the check failing all render nothing: a notice that can only say "nothing to see" is noise.
  *
  *   The prompt is the node's (services/node-update-prompt.ts), not written here, so the dialog and
@@ -18,6 +18,8 @@
  * @structure NodeUpdateNotice({ session, onNavigate, onShown }) · entryText(value)
  * @usage html`<${NodeUpdateNotice} session=${session} onNavigate=${(p) => navigate(p)} onShown=${setShown} />`
  * @version-history
+ *   v1.2.0 — 2026-12-29 — The version the asked server runs, what it recommends, and what this server
+ *     tells it (node 5.0.0).
  *   v1.1.0 — 2026-09-30 — After the browser check: the dialog's parts stand apart (Stack), the prompt
  *     is folded (one scroll area on a phone), the tag keeps one line, and closing takes ?nodeUpdate=1
  *     out of the address.
@@ -30,6 +32,7 @@ import { t, getLocale } from '/js/i18n.js';
 import { date } from '/js/format.js';
 import { getNodeUpdate } from '/js/services/admin.js';
 import { swallowed } from '/js/swallowed.js';
+import { parseUrl } from '/js/parse-url.js';
 import { Modal } from '/components/Modal.js';
 import { Mark, Label, Code } from '/components/Mark.js';
 import { Facts } from '/components/Facts.js';
@@ -58,6 +61,7 @@ export function NodeUpdateNotice({ session, onNavigate, onShown }) {
   const [open, setOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
+  const [toldOpen, setToldOpen] = useState(false);
   const operator = isOperator(session);
   const shown = !!(operator && status && status.enabled && status.updateAvailable);
 
@@ -87,6 +91,10 @@ export function NodeUpdateNotice({ session, onNavigate, onShown }) {
     if (url.searchParams.has('nodeUpdate')) { url.searchParams.delete('nodeUpdate'); history.replaceState(history.state, '', url); }
   };
   const go = (e, path) => { e?.preventDefault?.(); close(); onNavigate?.(path); };
+  // The server that was asked, as people name it: aimeat.io. A package registry has no version to show.
+  const asked = status.sourceRunning ? parseUrl(status.source)?.host || null : null;
+  const advice = status.recommended;
+  const told = status.report?.to ? status.report.last?.report : null;
   const news = Array.isArray(status.whatsNew) ? status.whatsNew : null;
 
   const footer = html`
@@ -100,9 +108,12 @@ export function NodeUpdateNotice({ session, onNavigate, onShown }) {
         <${Facts} rows=${[
           { k: t('nodeUpdate.running'), v: status.current, mono: true },
           { k: t('nodeUpdate.newest'), v: status.latest, mono: true },
+          ...(asked ? [{ k: t('nodeUpdate.askedRuns', { host: asked }), v: status.sourceRunning, mono: true }] : []),
           { k: t('nodeUpdate.released'), v: status.releasedAt ? date(status.releasedAt) : t('nodeUpdate.releasedUnknown') },
           { k: t('nodeUpdate.installed'), v: t(`nodeUpdate.method.${status.install?.method || 'unknown'}`) },
         ]} />
+        ${advice?.needs_node_js ? html`<${Note} kind="aside">${t('nodeUpdate.needsNode', { n: advice.needs_node_js, version: status.latest })}<//>` : null}
+        ${(advice?.notes || []).map((n, i) => html`<${Note} key=${i} kind="aside">${entryText(n)}<//>`)}
 
         <${Stack}>
           <${Label} ruled>${t('nodeUpdate.whatsNew')}<//>
@@ -133,6 +144,10 @@ export function NodeUpdateNotice({ session, onNavigate, onShown }) {
             ${t('nodeUpdate.stopText')}${' '}
             <${Action} tone="link" href=${CONFIG_PATH} onClick=${(e) => go(e, CONFIG_PATH)}>${t('nodeUpdate.openConfig')}<//>
           <//>
+          ${told ? html`<${Collapsible} title=${t('nodeUpdate.told', { host: asked || status.report.to })} open=${toldOpen} onToggle=${() => setToldOpen((o) => !o)}>
+            <${Note} kind="caption" size="body">${t('nodeUpdate.toldText')}<//>
+            <${Code} block>${JSON.stringify(told, null, 2)}<//>
+          <//>` : null}
           <div><${Action} small disabled=${checking} onClick=${again}>${checking ? t('nodeUpdate.checking') : t('nodeUpdate.checkAgain')}<//></div>
         <//>
       <//>

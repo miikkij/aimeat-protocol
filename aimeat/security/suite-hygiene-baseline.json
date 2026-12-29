@@ -168,7 +168,7 @@
    "lines": 1042
   },
   "test/e2e-capabilities.ts": {
-   "lines": 1238
+   "lines": 1237
   },
   "test/e2e-catalogue-identity.ts": {
    "mcpOauth": 1
@@ -299,9 +299,6 @@
   },
   "test/e2e-key-space-shares.ts": {
    "mcpOauth": 1
-  },
-  "test/e2e-knowledge.ts": {
-   "lines": 803
   },
   "test/e2e-librarian.ts": {
    "deviceFlow": 1

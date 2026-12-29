@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — The version check runs at start and every 24 hours (server-bootstrap/update-check-round.ts).
  *   2026-12-27 — An idle connection stays open for 75 s, not Node's 5 s: a busy node reset requests that had
  *     arrived on a connection it was about to close.
  *   2026-12-26 — A realtime upgrade with no credential that anonymous mode lets in is counted per network
@@ -154,6 +155,7 @@ import { passwordOffLockoutWarning, twoStepWithoutTotpWarning } from './services
 import { trackRequests, drainServer } from './server-bootstrap/drain.js';
 import { noteListeningServer } from './services/request/injector.js';
 import { runAfterListen } from './server-bootstrap/after-listen.js';
+import { startUpdateCheckRounds } from './server-bootstrap/update-check-round.js';
 import { relaunchProcess, watchRelaunchParent, takeCarriedSetupCode, SETUP_CODE_CARRY_ENV } from './server-bootstrap/relaunch.js';
 import { setRestarter } from './services/node/lifecycle.js';
 import { shutdownTimes } from './config/runtime.js';
@@ -254,6 +256,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
     }
     // The start steps that read a whole kind of rows run now, in the background (after-listen.ts).
     runAfterListen();
+    startUpdateCheckRounds(storage, config);
     // ── Node type banner ──
     const bannerLabel =
       config.federationRole === 'operator' ? 'GENESIS-OPERATOR NODE' :

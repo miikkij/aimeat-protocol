@@ -3769,6 +3769,9 @@ function reconcileSuiteList(filtered: boolean): void {
 
 // Before anything reads the pins: the lane decides what every suite's node is started with.
 if (process.argv.includes('--production-settings')) process.env[PRODUCTION_LANE_ENV] = '1';
+// No node of a run asks aimeat.io for a new version or is counted there: a node a suite starts itself
+// inherits this. Port 9 answers nothing. e2e-node-update sets its own.
+process.env.AIMEAT_UPDATE_CHECK_NODE ??= 'http://127.0.0.1:9';
 const TARGET = resolveTarget();
 const BASE_URL = TARGET.baseUrl;
 

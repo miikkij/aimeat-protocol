@@ -1617,6 +1617,12 @@
       "count": 1,
       "reason": "Which .env this process read at start; each process reads its own at its start."
     },
+    "src/server-bootstrap/update-check-round.ts :: interval :: startUpdateCheckRounds": { "count": 1, "reason": "The daily version check. A second process asks too; the day record in storage lets one of them send the report (2026-12-29)." },
+    "src/services/node/published-release.ts :: let :: release": { "count": 1, "reason": "This process's copy of a public answer (the newest published version), kept an hour; a second process reads its own." },
+    "src/services/node/published-release.ts :: let :: releaseInflight": { "count": 1, "reason": "The registry read this process makes now, shared by its own callers; a second process makes its own." },
+    "src/services/node/published-release.ts :: let :: changelog": { "count": 1, "reason": "This process's copy of a published version's change log, which never changes; a second process reads its own." },
+    "src/services/node/published-release.ts :: let :: changelogInflight": { "count": 1, "reason": "The change log read this process makes now, shared by its own callers; a second process makes its own." },
+    "src/services/node/update-view.ts :: let :: counting": { "count": 1, "reason": "How many reports this process counts now, so a burst does not fill it; a second process limits its own work, and the day record's version decides every write." },
     "src/services/node/update-check.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"

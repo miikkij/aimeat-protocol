@@ -13,6 +13,7 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-29 — POST /v1/releases/check is parsed at 128 kB.
  *   2026-12-23 — The raw body is kept beside a relay claim too, whose digest covers it (security review portion 46).
  *   2026-12-23 — The raw body is kept for a network member's whole-request signature too (security review portion 47).
  *   2026-12-23 — ConfigSources carries the config files the start could not read (`unreadFiles`), for the
@@ -277,6 +278,8 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     // POST /v1/mcp/register (open client registration) carries a name and a few addresses, and needs
     // no credential: it is parsed at 64 kB, not at the /v1/mcp file-call size (secaudit2026oct22).
     const limit = req.path === '/v1/mcp/register' ? '64kb'
+      // A report names each of AIMEAT's own tools twice at most.
+      : req.path === '/v1/releases/check' ? '128kb'
       : needsLargeBody ? `${config.jsonBodyLimitLargeMb}mb` : `${config.jsonBodyLimitMb}mb`;
     // A UCP request may be signed (RFC 9421), and its Content-Digest is over the exact bytes, so the
     // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts). So does a request

@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-29 — The settings of the version check (internal/schema-update-check.ts).
  *   2026-12-27 — messages.new_people_per_day, messages.new_account_people_per_day, messages.new_account_days,
  *     messages.one_until_accepted and quota.per_account, all mutable (consumer accounts phase 5).
  *   2026-12-26 — quota.structure_lock_max_kb, quota.structure_locks_max_per_organism and
@@ -246,6 +247,7 @@ import { USAGE_WATCH_CONFIG_FIELDS } from './internal/schema-usage-watch.js';
 import { EMAIL_CONFIG_FIELDS } from './internal/schema-email.js';
 import { RUNTIME_CONFIG_FIELDS } from './internal/schema-runtime.js';
 import { ACCESS_CONFIG_FIELDS } from './internal/schema-access.js';
+import { UPDATE_CHECK_CONFIG_FIELDS } from './internal/schema-update-check.js';
 import { FEATURE_CONFIG_FIELDS } from './internal/schema-features.js';
 import { EXTENSION_LOAD_CONFIG_FIELDS } from './internal/schema-extension-load.js';
 import { NODE_LIMITS_CONFIG_FIELDS } from './internal/schema-node-limits.js';
@@ -490,8 +492,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   ...HELP_CONFIG_FIELDS,
   { key: 'devMode', dotPath: 'node.dev_mode', envVar: 'AIMEAT_DEV_MODE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: true, description: 'Development mode (localhost webhooks, credential reset preserves data)', adminDisplay: 'visible' },
   { key: 'testMode', dotPath: 'node.test_mode', envVar: 'AIMEAT_TEST_MODE', type: 'boolean', validate: v => typeof v === 'boolean', immutable: true, description: 'Test mode (re-registration wipes account for E2E test isolation)', adminDisplay: 'visible' },
-  { key: 'updateCheck', dotPath: 'node.update_check', envVar: 'AIMEAT_UPDATE_CHECK', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Ask npm for a newer AIMEAT (at most every six hours, when an operator opens a page) and show operators a notice in the header when there is one. Off: no request leaves this node and no notice appears' },
-  { key: 'updateCheckSource', dotPath: 'node.update_check_source', envVar: 'AIMEAT_UPDATE_CHECK_SOURCE', type: 'string', validate: v => typeof v === 'string' && (v.trim() === '' || /^https?:\/\/\S+$/.test(v.trim())), immutable: false, description: 'Where the version check asks. Empty uses registry.npmjs.org and unpkg.com. A base URL replaces both, for a node behind a package mirror' },
+  ...UPDATE_CHECK_CONFIG_FIELDS,
   { key: 'anonymousMode', dotPath: 'node.anonymous_mode', envVar: 'AIMEAT_ANONYMOUS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Allow anonymous access without authentication' },
 
   // ── Federation (mutable, additional) ──

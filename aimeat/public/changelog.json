@@ -2,6 +2,27 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-29",
+      "kind": "feature",
+      "id": "2026-12-29-aimeat-asks-aimeat-io-for-updates",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "AIMEAT asks aimeat.io for updates",
+        "fi": "AIMEAT kysyy päivitykset aimeat.io:sta"
+      },
+      "body": {
+        "en": "Your server asks aimeat.io when it starts and once a day, and shows you the newest version, the version aimeat.io runs and what is new. The check also tells aimeat.io how your server is set up and, once a day, which AIMEAT tools were used, without names, addresses or content. You can read the last report word for word, and reduce it or turn it off in the admin settings under \"What the version check tells\".",
+        "fi": "Palvelimesi kysyy aimeat.io:lta, kun se käynnistyy ja kerran vuorokaudessa, ja näyttää uusimman version, aimeat.io:n oman version ja sen, mitä uutta on. Samalla se kertoo aimeat.io:lle, miten palvelin on asennettu, ja kerran vuorokaudessa, mitä AIMEATin työkaluja on käytetty. Nimiä, osoitteita tai sisältöä se ei lähetä. Voit lukea viimeisimmän raportin sanasta sanaan. Raportin voi supistaa tai poistaa käytöstä ylläpidon asetuksessa ”Mitä versiotarkistus kertoo”."
+      },
+      "summary": {
+        "en": "Your server tells you when a new version is out, and gets a recommendation from aimeat.io for its own mode.",
+        "fi": "Palvelimesi kertoo, kun uusi versio on julkaistu, ja saa aimeat.io:lta suosituksen omaan toimintatilaansa."
+      }
+    },
+    {
       "date": "2026-12-27",
       "kind": "feature",
       "id": "2026-12-27-test-and-staging-copies-of-your-application-on-microservices-central",

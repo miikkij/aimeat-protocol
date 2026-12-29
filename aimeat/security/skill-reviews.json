@@ -613,7 +613,7 @@
       "digest": "sha256:43e1bfc32146055cecec3c6b"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -627,7 +627,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:c8736fdd69fec152f8e8d421",
+      "digest": "sha256:a0a13efffd2936bad1e12d83",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -743,7 +743,7 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
@@ -751,7 +751,7 @@
         "aimeat/src/services/builder/app-prompt.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:3dee1f4c96616fc037828cb1",
+      "digest": "sha256:eab6347d08954d6585dc1958",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -836,40 +836,40 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:c146128ce4f16f7192ce4bcd",
+      "digest": "sha256:86af318ce9a29e028b4453de",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:c15d653dc8f86f13319d8f74",
+      "digest": "sha256:f9c595d0481e9c621efbc4f7",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:change-prover": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/test/unit/publish-history-retention.test.ts"
       ],
-      "digest": "sha256:d5bfcb02112fb9e0ca2b8328",
+      "digest": "sha256:ee7e6c4ea54bf367f9934e5a",
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:a1cd5db93a609c1128704ee3",
+      "digest": "sha256:d5be13e5b7863e1cc9f2fe13",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -890,20 +890,20 @@
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/sandbox.ts"
       ],
-      "digest": "sha256:15f91ced2363bb3b2e3c93ce",
+      "digest": "sha256:7e79eca80714eca90a1a7663",
       "note": "It checks pages on the session's sandbox node against the decisions the lead points it at."
     },
     "agent:ui-design-review": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         ".claude/rules/page-guidance.md"
       ],
-      "digest": "sha256:1f0ec2a552a6e21b418f70c8",
+      "digest": "sha256:8250b209bfbfa8533c4ff69e",
       "note": "It looks at pages on the session's sandbox node and judges them by the page-guidance rule and skill aimeat-design-language."
     }
   },
@@ -1074,7 +1074,7 @@
       "aimeat/src/services/themes/selkea.ts": "a6b722d7e9bdbbc7"
     },
     "project:aimeat-frontend-verify": {
-      "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
+      "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
       "aimeat/src/services/builder/app-prompt.ts": "bcb2b04076b457ed",
@@ -1169,9 +1169,9 @@
       "aimeat/src/services/extension/schedules.ts": "4c5519f84b845b75"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "1cc7ad2f3e50dcc3",
+      "aimeat/src/routes/memory/bulk.ts": "7a50732fe19f7a7c",
       "aimeat/src/routes/memory/key.ts": "0fa6eb6e973f29b0",
-      "aimeat/src/services/memory-bin/bin.ts": "5d1a4663795c4a4d",
+      "aimeat/src/services/memory-bin/bin.ts": "275d5e2e1bd24aa9",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
       "aimeat/src/services/owner/erasure.ts": "5c08d3f8df4f1b8d",
@@ -1286,16 +1286,16 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "654542e466b60a38"
+      "aimeat/test/run-e2e-ci.ts": "f8e1ac5a9dca7361"
     },
     "agent:browser-verifier": {
-      "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
+      "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
       "aimeat/scripts/a11y-sweep.ts": "db73967f5176ec00"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "654542e466b60a38"
+      "aimeat/test/run-e2e-ci.ts": "f8e1ac5a9dca7361"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1305,10 +1305,10 @@
       ".claude/skills/aimeat-organism-records/SKILL.md": "c5638f56721da9f9"
     },
     "agent:ui-conformance": {
-      "aimeat/scripts/sandbox.ts": "b47c20c30139a021"
+      "aimeat/scripts/sandbox.ts": "0866193fc84c39a2"
     },
     "agent:ui-design-review": {
-      "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
+      "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
       ".claude/rules/page-guidance.md": "daa6c27f38c82f7d"
     },
     "node:aimeat-goal-recipes": {
@@ -1380,7 +1380,7 @@
       "aimeat/src/static/sdk-libs/app-space/index.js": "7594da7cbec01d80"
     },
     "agent:change-prover": {
-      "aimeat/scripts/sandbox.ts": "b47c20c30139a021",
+      "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
       "aimeat/test/unit/publish-history-retention.test.ts": "180987fed9a6b3c7"
     },
     "project:aimeat-coherence-review": {

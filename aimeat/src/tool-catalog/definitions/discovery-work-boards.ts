@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — The version check tools name the asked node's answer: aimeat_admin_statistics takes `installations`,
+ *     and aimeat_admin_node_update is declared to hold other people's text.
  *   2026-12-28 — aimeat_board_read names the answer for an account's own reply under a removed post
  *     (security review portion 85, C-8).
  *   2026-12-27 — The short answer of aimeat_discover keeps an entry's content_risk.
@@ -748,20 +750,21 @@ export const discoveryWorkBoardsTools = [
         input: {
             from: { type: 'string', required: false, description: 'First day of the period, inclusive, as YYYY-MM-DD. Give `to` as well or neither is used.' },
             to: { type: 'string', required: false, description: 'Last day of the period, inclusive, as YYYY-MM-DD. Give `from` as well or neither is used.' },
+            installations: { type: 'boolean', required: false, description: 'true: answer instead what other installed AIMEATs reported to this node with their version check: how many run, their versions, modes and set-up, the tools they use most and the ones that fail. Counts only, over the period or the last thirty days.' },
         },
     },
     {
         name: 'aimeat_admin_node_update',
-        description: 'Operator-only. Is a newer AIMEAT out on npm than the version this node runs? Answers the running version (`current`), the newest on npm (`latest`), `updateAvailable`, when the newer one was released, `whatsNew` (the change-log entries it has and this node does not, newest first; each title and body is a string or an object by language), how the node looks to be installed (`install.method`: npm, npx, source, docker, desktop or unknown, a guess from its own paths), and `prompt`: a ready prompt that updates the node, for an AI with a shell on the machine the node runs on (Claude Code, Codex). Show the person the version, the date and what is new in their own words, and offer the prompt; the update restarts the node, so it is theirs to start. After an update, call again with refresh: true and check that `current` is the new version. The node asks npm at most once every six hours; with the node.update_check setting off it asks nothing and answers enabled: false. The same data as GET /v1/admin/node-update. Returns an operator-role error for non-operators.',
-        caller: 'operator', othersText: 'none',
+        description: 'Operator-only. Is a newer AIMEAT published than the version this node runs? Answers the running version (`current`), the newest published one (`latest`), the version the asked server runs itself (`source`, `sourceRunning`: https://aimeat.io by default), `updateAvailable`, what that server recommends to a node like this one (`recommended`: a newer Node.js it needs, and notes by language), when the newer one was released, `whatsNew` (the change-log entries it has and this node does not, newest first; each title and body is a string or an object by language), how the node looks to be installed (`install.method`: npm, npx, source, docker, desktop or unknown, a guess from its own paths), and `prompt`: a ready prompt that updates the node, for an AI with a shell on the machine the node runs on (Claude Code, Codex). Show the person the version, the date and what is new in their own words, and offer the prompt; the update restarts the node, so it is theirs to start. After an update, call again with refresh: true and check that `current` is the new version. `report` is what this node tells about itself with the check (node.update_check_report: usage, basic or off) and its last daily report word for word: show it when the person asks what their node sends. The node asks when it starts and once a day; with the node.update_check setting off it asks nobody, tells nothing and answers enabled: false. The same data as GET /v1/admin/node-update. Returns an operator-role error for non-operators.',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
-        // Reads npm, an outside service, but changes nothing anywhere.
+        // Asks another server, but changes nothing anywhere.
         annotations: { title: 'Admin: Newer AIMEAT Version', readOnlyHint: true, openWorldHint: true },
         scope: 'operator:admin',
-        // On `admin`: Is a newer AIMEAT on npm, what is new in it, and the prompt that updates the node.
+        // On `admin`: Is a newer AIMEAT published, what is new in it, and the prompt that updates the node.
         surfaces: ['admin'],
         input: {
-            refresh: { type: 'boolean', required: false, description: 'Ask the registry now instead of answering from the six-hour cache.' },
+            refresh: { type: 'boolean', required: false, description: 'Ask now instead of giving the answer of the last daily check.' },
         },
     },
     {

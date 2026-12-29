@@ -66,8 +66,10 @@ export const getDashboard    = ()       => apiGet('/v1/admin/dashboard');
 export const getConfig       = ()       => apiGet('/v1/admin/config');
 export const saveConfig      = (changes)=> apiPut('/v1/admin/config', { changes });
 export const deleteConfig    = (path)   => apiDelete(`/v1/admin/config/${encodeURIComponent(path)}`);
-// Is a newer AIMEAT on npm; `refresh` skips the node's six-hour cache.
+// Is a newer AIMEAT published; `refresh` asks now instead of giving the last daily answer.
 export const getNodeUpdate   = (refresh = false) => apiGet(`/v1/admin/node-update${refresh ? '?refresh=true' : ''}`);
+// What other installed AIMEATs reported to this node (services/node/install-tally.ts).
+export const getInstallations = (from, to) => apiGet(`/v1/admin/installations${from && to ? `?from=${from}&to=${to}` : ''}`);
 
 // ── Consul ──
 export const getStorageStats       = (limit = 168) => apiGet(`/v1/admin/storage-stats?limit=${limit}`);

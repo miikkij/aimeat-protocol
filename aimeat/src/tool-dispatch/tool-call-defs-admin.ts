@@ -264,7 +264,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
             const to = optionalString(input, 'to');
             const no = statsPeriodRefusal(from, to);
             if (no) throw inputError(no);
-            return client.get(`/v1/stats${query({ from, to })}`);
+            return client.get(`${input.installations === true ? '/v1/admin/installations' : '/v1/stats'}${query({ from, to })}`);
         },
     },
     {

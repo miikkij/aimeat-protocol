@@ -10,8 +10,10 @@ node still on 3.x reads [From 3.x to 4.0.0](#from-3x-to-400) as well.
   reads the same with
   `aimeat_admin_node_update` (`GET /v1/admin/node-update`): the running version, the newest one, what
   is new, how this node seems to be installed, and a ready prompt with the steps for that install.
-- The check asks the npm registry. `AIMEAT_UPDATE_CHECK` turns it off and
-  `AIMEAT_UPDATE_CHECK_SOURCE` points it elsewhere.
+- The node asks `https://aimeat.io` when it starts and once a day. `AIMEAT_UPDATE_CHECK=false` turns the
+  check off, `AIMEAT_UPDATE_CHECK_NODE` names another AIMEAT server, and `AIMEAT_UPDATE_CHECK_SOURCE` a
+  package mirror. The check says how the node is set up and which AIMEAT tools are used
+  ([what it tells](#what-else-changes-in-500)); `AIMEAT_UPDATE_CHECK_REPORT=off` sends nothing.
 - What changed is on the node's own changelog page (`/v1/changelog`, read from
   `aimeat/public/changelog.json`). [CHANGELOG.md](../../CHANGELOG.md) holds the releases up to 3.15.0
   only.
@@ -73,6 +75,19 @@ Stored data needs no change. A consent, a knowledge package or a capability stor
 is read under the new one.
 
 ### What else changes in 5.0.0
+
+**The version check asks aimeat.io, at start and once a day, and says which AIMEAT runs here.** Until 4.9.0
+the node asked the npm registry when an operator opened a page, and sent nothing about itself. The check
+now sends two things. With every check, how the node is set up: its version, mode, type, security
+profile, database kind, federation role, installation method, operating system and Node.js major version.
+Once a day also what it is used for: size classes of the accounts and agents, which optional features are
+on, and which of AIMEAT's own tools were called and which failed (size classes). It sends no name, address, node id, installation id, setting text, app or extension name, or
+content (`aimeat/src/services/node/install-report.ts` is the whole list). aimeat.io adds the report to
+daily counts and stores neither the report nor the IP address with them. The operator reads the last
+report word for word in `aimeat_admin_node_update`, and in the update notice when there is one. To
+change it: `AIMEAT_UPDATE_CHECK_REPORT=basic` sends only the set-up, `off` sends nothing, and
+`AIMEAT_UPDATE_CHECK=false` makes no request. A node behind a mirror (`AIMEAT_UPDATE_CHECK_SOURCE`)
+tells nobody anything.
 
 **An app no longer signs people in with a form of its own.** Sign-in and registration requests from an
 app's own address are refused with 403 `APP_ORIGIN_SIGN_IN`, so an app never holds a person's whole

@@ -5644,10 +5644,19 @@
      "slug": "g-19-new-version-notice",
      "cells": [
       "<strong>New-version notice</strong>",
-      "When npm has a newer AIMEAT, an operator sees it in the header. The dialog says when it was released and what is new in it since this node's version, and gives a prompt that Claude Code or Codex runs to back the node up, update it the way it was installed and check the result. The node asks npm at most every six hours and only when an operator opens a page; one setting switches the check off.",
-      "<code>/v1/admin/node-update</code>, <code>aimeat_admin_node_update</code>, setting <code>node.update_check</code>"
+      "When a newer AIMEAT is published, an operator sees it in the header. The dialog says when it was released, what is new in it since this node's version, which version aimeat.io runs and what aimeat.io recommends to a node like this one, and gives a prompt that Claude Code or Codex runs to back the node up, update it the way it was installed and check the result. The node asks aimeat.io when it starts and once a day. The check says how the node is set up (version, mode, database, installation method, operating system) and, once a day, which of AIMEAT's own tools were used and how much in size classes, with no names, addresses, identifiers or content; the operator reads the last report word for word, and one setting reduces it or switches it off, another switches the whole check off.",
+      "<code>/v1/admin/node-update</code>, <code>aimeat_admin_node_update</code>, <code>/v1/releases/latest</code>, <code>/v1/releases/check</code>, settings <code>node.update_check</code>, <code>node.update_check_node</code>, <code>node.update_check_report</code>, <code>node.update_check_source</code>"
      ],
-     "plain": "New-version notice When npm has a newer AIMEAT, an operator sees it in the header. The dialog says when it was released and what is new in it since this node's version, and gives a prompt that Claude Code or Codex runs to back the node up, update it the way it was installed and check the result. The node asks npm at most every six hours and only when an operator opens a page; one setting switches the check off. /v1/admin/node-update, aimeat_admin_node_update, setting node.update_check"
+     "plain": "New-version notice When a newer AIMEAT is published, an operator sees it in the header. The dialog says when it was released, what is new in it since this node's version, which version aimeat.io runs and what aimeat.io recommends to a node like this one, and gives a prompt that Claude Code or Codex runs to back the node up, update it the way it was installed and check the result. The node asks aimeat.io when it starts and once a day. The check says how the node is set up (version, mode, database, installation method, operating system) and, once a day, which of AIMEAT's own tools were used and how much in size classes, with no names, addresses, identifiers or content; the operator reads the last report word for word, and one setting reduces it or switches it off, another switches the whole check off. /v1/admin/node-update, aimeat_admin_node_update, /v1/releases/latest, /v1/releases/check, settings node.update_check, node.update_check_node, node.update_check_report, node.update_check_source"
+    },
+    {
+     "slug": "g-19-installed-aimeats",
+     "cells": [
+      "<strong>Installed AIMEATs</strong>",
+      "On a node that others ask for new versions, the operator sees how many AIMEATs run, their versions, modes and set-up, the tools used most and the tools that fail, and writes a recommendation for the nodes of given versions and modes. Limits: only counts are kept, for 400 days, and anybody can send a report, so the numbers are an indication.",
+      "<code>/v1/admin/installations</code>, <code>aimeat_admin_statistics</code> (<code>installations</code>), <code>/v1/admin</code> Statistics, setting <code>node.release_advice</code>"
+     ],
+     "plain": "Installed AIMEATs On a node that others ask for new versions, the operator sees how many AIMEATs run, their versions, modes and set-up, the tools used most and the tools that fail, and writes a recommendation for the nodes of given versions and modes. Limits: only counts are kept, for 400 days, and anybody can send a report, so the numbers are an indication. /v1/admin/installations, aimeat_admin_statistics (installations), /v1/admin Statistics, setting node.release_advice"
     },
     {
      "slug": "g-19-build-it-with-you",
@@ -6486,6 +6495,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2027-01 (since 2026-12-28; Core 2026-12 from 2026-12-03 and Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 677
+  "rows": 678
  }
 }

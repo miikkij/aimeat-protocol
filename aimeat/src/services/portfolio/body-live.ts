@@ -59,6 +59,8 @@ export function mdText(s: unknown, max = 300): string {
 
 export interface ChangelogEntry {
   date: string;
+  /** The version it shipped in, when the entry names one. */
+  version?: string;
   kind?: string;
   title: Record<string, string>;
   body?: Record<string, string>;

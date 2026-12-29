@@ -10,6 +10,7 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-29 — `unsigned`: a request that names no node is not signed with this node's key.
  *   2026-12-26 — A 307/308 that would resend a body from https to http is refused, also on the same host
  *     (security review portion 76).
  *   2026-12-24 — A `toPeer` answer through the guard notes the origin as public (utils/public-origin.ts), so
@@ -167,6 +168,8 @@ export function stripTrailingSlashes(url: string): string {
 }
 
 export interface SafeFetchInit extends RequestInit {
+  /** Send no Web Bot Auth signature, which names this node's address and key: for a request that promises to name nobody. */
+  unsigned?: boolean;
   /** Max redirect hops to follow (each re-validated). Default 5. */
   maxRedirects?: number;
   /**
@@ -233,7 +236,7 @@ export function setOutboundRequestSigner(signer: OutboundRequestSigner | null): 
  * in `allowOrigins` connects without it: the operator's own word decides that host.
  */
 export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promise<Response> {
-  const { maxRedirects = 5, sensitiveHeaders = [], allowOrigins, allowHosts, toPeer, ...fetchInit } = init;
+  const { maxRedirects = 5, sensitiveHeaders = [], allowOrigins, allowHosts, toPeer, unsigned = false, ...fetchInit } = init;
   const hostList = allowHosts ? allowHosts.map(h => h.toLowerCase()) : null;
   let target = urlStr;
   // The origin the caller's headers were meant for. Once a redirect leaves it, anything the caller
@@ -292,7 +295,7 @@ export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promi
       ...fetchInit, method, body, headers: hopHeaders, redirect: 'manual',
       ...(operatorOrigin ? {} : { dispatcher: guardedDispatcher() } as Record<string, unknown>),
     };
-    if (outboundSigner) {
+    if (outboundSigner && !unsigned) {
       try {
         const sigHeaders = await outboundSigner(target);
         if (sigHeaders) {

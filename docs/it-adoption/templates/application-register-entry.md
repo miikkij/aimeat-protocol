@@ -1,6 +1,6 @@
 # Template: application register entry
 
-> Checked against AIMEAT node 4.3.1 (commit 3bacfcdc5) on 2026-11-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -11,7 +11,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | Field | Answer | Source |
 |---|---|---|
 | Application name | AIMEAT node | `aimeat/package.json` |
-| Version | 4.2.0 at the time of checking; the running version is in `GET /v1/build` | `aimeat/package.json`, [upgrading](../../operations/upgrading.md) |
+| Version | 5.0.0 at the time of checking; the running version is in `GET /v1/build` | `aimeat/package.json`, [upgrading](../../operations/upgrading.md) |
 | Short description | A self-hosted store for the knowledge people and their AI agents bring and own: records, files, shared workspaces, small web apps and agents, used mainly through AI chat over MCP and through web pages for status and settings | [01 Overview](../01-overview.md) |
 | Purpose in this organisation | [ORGANIZATION] *The business use, e.g. "shared knowledge base for project teams, used through their own AI assistants".* | |
 | Business owner | [ORGANIZATION] *Person and unit accountable for the use.* | |
@@ -84,7 +84,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 
 | Field | Answer | Source |
 |---|---|---|
-| Account creation | `AIMEAT_REGISTRATION_MODE`: `open` (default), `oauth`, `invite` or `closed` | `aimeat/.env.example` |
+| Account creation | `AIMEAT_REGISTRATION_MODE`: `open` (default), `oauth`, `invite`, `provisioned` (only SCIM or an install set makes an account) or `closed` | `aimeat/.env.example` |
 | Joiner and leaver process | [ORGANIZATION] *SCIM from the IdP, or the manual steps and who does them.* | SCIM per SSO connection (`aimeat_admin_sso_scim_token`) |
 | Disabling an account | An operator disables an owner | `aimeat_admin_owner_disable` |
 | AI agents | An agent connects by device authorization: the owner approves it and picks its permissions; the owner sees and removes every agent; an agent passes on only permissions it holds | `aimeat/src/routes/agents/device-auth.ts`, `aimeat/src/services/agent/scope-add.ts`, `aimeat_agents_list` |
@@ -99,7 +99,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 |---|---|---|
 | Server administration | [ORGANIZATION] *Team, access method, and privileged access management.* | The supplied unit runs the node as user `aimeat` (`aimeat/deploy/aimeat.service`) |
 | Application updates | Stop, install, start; database migrations run by themselves at start, in order, each once; going back means restoring the backup taken before the update | [Upgrading](../../operations/upgrading.md) |
-| Update notices | The node asks `registry.npmjs.org` and `unpkg.com` for a newer version and shows operators a notice; `AIMEAT_UPDATE_CHECK` turns the check off, and `AIMEAT_UPDATE_CHECK_SOURCE` points it at a mirror | `aimeat_admin_node_update`, `aimeat/src/services/node/update-check.ts`, [upgrading](../../operations/upgrading.md) |
+| Update notices | The node asks `aimeat.io` for a newer version at start and once a day and shows operators a notice. It tells how the node is set up and which AIMEAT tools are used, with no names and no content; `AIMEAT_UPDATE_CHECK_REPORT=off` tells nothing. `AIMEAT_UPDATE_CHECK` turns the check off, and `AIMEAT_UPDATE_CHECK_SOURCE` points it at a mirror | `aimeat_admin_node_update`, `aimeat/src/services/node/update-check.ts`, [upgrading](../../operations/upgrading.md) |
 | Update window and approver | [ORGANIZATION] *When updates are applied and who approves them.* | [12 Updates and releases](../12-updates-releases.md) |
 | Operating system patching | [ORGANIZATION] *Patch process and interval.* | Not part of AIMEAT |
 | Database patching | [ORGANIZATION] *Patch process for PostgreSQL.* | Not part of AIMEAT |

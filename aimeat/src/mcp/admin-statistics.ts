@@ -26,6 +26,8 @@
  * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-29 — aimeat_admin_statistics with installations: what the installed AIMEATs report to this
+ *     node, the read GET /v1/admin/installations makes (services/node/install-tally.ts).
  *   2026-12-25 — The check of the period moved to utils/stats-period.ts, which the CLI dispatch asks too.
  *   2026-12-23 — aimeat_admin_usage with an owner writes the operator's audit row, as the route does
  *     (security review portion 45, F-1639105c76).
@@ -59,6 +61,7 @@ import { toolError } from './tool-error.js';
 import { statsPeriodRefusal } from '../utils/stats-period.js';
 import { NODE_LIMIT, nodeAppErrorsOverview } from '../services/app/error-overview.js';
 
+import { installTally } from '../services/node/install-tally.js';
 import { reviewAppErrors } from '../services/app/error-review.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
@@ -78,8 +81,12 @@ export function registerAdminStatisticsTools(
   mcp.registerTool('aimeat_admin_statistics', { description: descriptionFor('aimeat_admin_statistics'),
     inputSchema: zodShapeFor('aimeat_admin_statistics'),
     annotations: annotationsFor('aimeat_admin_statistics') },
-    async ({ from, to }) => {
+    async ({ from, to, installations }) => {
       if (!(await operatorName())) return refuse(OPERATOR_AGENT_REFUSAL);
+      if (installations === true) {
+        const bad = statsPeriodRefusal(from, to, 'the last thirty days.');
+        return bad ? refuse(bad) : text(await installTally(storage, config, from, to));
+      }
       if (!config.statsEnabled) return refuse('Statistics are switched off on this node.');
       const stats = getStats();
       if (!stats) return refuse('The counters are not running on this node yet.');

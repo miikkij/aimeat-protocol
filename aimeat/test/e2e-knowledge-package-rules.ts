@@ -563,7 +563,7 @@ await test('a manifest stored with sharing.morsel_price is changed by its owner 
   const closed = await json(`/v1/knowledge/${id}/entries/e1/visibility`, { method: 'PATCH', headers: auth, body: JSON.stringify({ visibility: 'private' }) });
   assert(closed.status === 200, `close the entry: ${closed.status} ${JSON.stringify(closed.body?.error)}`);
   const anon = await json(`/v1/memory/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(`packages/${id}/e1`)}`);
-  assert(anon.status !== 200 && !JSON.stringify(anon.body).includes('open text'), `the closed entry was served: ${anon.status}`);
+  assert(anon.status === 404 && !JSON.stringify(anon.body).includes('open text'), `the closed entry was served: ${anon.status}`);
   await renamed('after the entry was closed');
 
   await store();
@@ -583,7 +583,7 @@ await test('a manifest stored with sharing.morsel_price is changed by its owner 
 
   await store();
   const copied = await json('/v1/memory/copy', { method: 'POST', headers: { Authorization: `Bearer ${member.agentToken}` }, body: JSON.stringify({ source_gaii: owner.ghii, key, visibility: 'private' }) });
-  assert(copied.status === 200 || copied.status === 201, `copy: ${copied.status} ${JSON.stringify(copied.body?.error)}`);
+  assert(copied.status === 200, `copy: ${copied.status} ${JSON.stringify(copied.body?.error)}`);
   const gone = await json(at(key), { method: 'DELETE', headers: auth });
   assert(gone.status === 200, `delete: ${gone.status}`);
   const back = await json(`${at(key)}/restore`, { method: 'POST', headers: auth, body: '{}' });

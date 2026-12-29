@@ -3856,6 +3856,18 @@
       },
       "why": "Reviewed 2026-11-15 (team setup T16): reads the team's structure snapshot (organism.{id}.meta.structure) for its updatedAt only, the date the operator's team list shows. No value of it is answered."
     },
+    "src/services/node/install-report-daily.ts": {
+      "reads": {
+        "getMemory": 2
+      },
+      "why": "Reviewed 2026-12-29, the node's own read: the last report this node sent with its version check (node.install-report under system@<node>), to send one a day and to show it to the operator. Version, set-up values and size classes; no person's content."
+    },
+    "src/services/node/install-tally.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-29, the node's own read: the daily counts of the reports other installed AIMEATs sent (node.installs.<day> under system@<node>), shown to the operator. Numbers only; no person's content."
+    },
     "src/services/node/resident-agent.ts": {
       "reads": {
         "getOwnerScopeMemory": 1

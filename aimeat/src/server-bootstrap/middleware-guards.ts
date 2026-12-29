@@ -12,6 +12,7 @@
  *   - maintenancePageHtml(nodeId, message): renders the auto-refreshing maintenance page
  *
  * @version-history
+ *   2026-12-29 — /v1/releases/ passes a maintenance stop.
  *   v1.3.0 — 2026-12-26 — A mirror's guard names the writes it lets through (MIRROR_ALLOWS), because it runs
  *     before every route now (security review portion 77, F-11690c49f8).
  *   v1.2.2 — 2026-11-04 — GET /v1/health/live and /v1/health/ready pass a maintenance stop, as /v1/health does (codebase analysis 2026-11-03, HA stage 1).
@@ -104,6 +105,8 @@ export function setupGuards(
       p.startsWith('/views/') || p.startsWith('/lib/') || p.startsWith('/locales/') ||
       p.startsWith('/assets/') || p.startsWith('/v1/libs/') ||
       p === '/v1/site/header-nav' || p === '/v1/build' ||
+      // Other installed AIMEATs ask this node for the newest version, and a stop here is not theirs.
+      p.startsWith('/v1/releases/') ||
       // And the way IN: a token that expires mid-stop must be renewable, and an operator who is
       // signed out must be able to sign back in, or the stop locks the person who called it out
       // of the only screen that ends it. Both doors keep their own rate limit and tarpit, and

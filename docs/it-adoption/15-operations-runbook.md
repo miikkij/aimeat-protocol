@@ -1,6 +1,6 @@
 # 15 Operations runbook
 
-> Checked against AIMEAT node 4.9.0 (commit 84b85027b) on 2026-12-28. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 How an AIMEAT node is installed, configured and run day to day, what to do when a common symptom appears, and who is responsible for what. It is for the operator (the account with the node's admin role, `docs/coding-guidelines/identity-model.md`) and for the IT and security staff behind that account. The order of first-time steps is on [00 Go-live checklist](00-go-live-checklist.md); this page is what comes after, plus the short install sequence.
 
@@ -62,7 +62,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | `AIMEAT_HOME_COMPUTERS_ENABLED`, `AIMEAT_HOME_COMPUTERS_MAX_PER_ACCOUNT` | `true`, `50` | `false` when people may not join an AIMEAT on a computer of their own to this node; the second is how many computers one account may have joined, `0` for no limit | [people's home computers](../operations/federation.md#peoples-home-computers) |
 | `AIMEAT_HOME_COMPUTERS_ACCOUNT_ACCESS` | `true` | `false` when a home computer may not read or write in its person's account on this node | [people's home computers](../operations/federation.md#peoples-home-computers) |
 | `AIMEAT_HOME_COMPUTERS_FOLDERS`, `AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB` | `true`, `2048` | `false` when people may not share folders of a computer of their own through this node; the second is how many megabytes one account may download from them in a day, `0` for no limit | [people's home computers](../operations/federation.md#peoples-home-computers) |
-| `AIMEAT_UPDATE_CHECK` | on (asks the npm registry) | Off on a node without internet egress | `aimeat/src/config/update-check.ts` |
+| `AIMEAT_UPDATE_CHECK` | on (asks aimeat.io at start and once a day) | Off on a node without internet egress | `aimeat/src/config/update-check.ts` |
 | `AIMEAT_SEALED_CONFIG_KEYS` | empty | The paths the hosting party fixes, when host and operator differ | [environment examples, host-sealed settings](../coding-guidelines/environment-configs.md#host-sealed-settings) |
 | `AIMEAT_LOG_LEVEL` | `info` | `info` or `warn` | `aimeat/src/config/runtime.ts` |
 
@@ -144,7 +144,7 @@ R responsible, A accountable, C consulted, I informed. An organism is AIMEAT's s
 - `aimeat backup` and the Maintenance page back up the whole node into one file; nothing runs them on a schedule, and `GET /v1/admin/backup` is a partial JSON export, not a backup ([backup and restore](../operations/backup-and-restore.md#what-is-not-a-backup)).
 - Going back to an older version needs the backup taken before the update; an older version does not undo database changes ([upgrading](../operations/upgrading.md#the-update)).
 - Only the newest release receives security fixes; there is no long-term support line (`.github/SECURITY.md`).
-- The node asks the npm registry for updates by default, an outbound connection an isolated network must turn off (`AIMEAT_UPDATE_CHECK`).
+- The node asks aimeat.io for updates by default and tells it how the node is set up and which AIMEAT tools are used. An isolated network must turn the connection off (`AIMEAT_UPDATE_CHECK`); `AIMEAT_UPDATE_CHECK_REPORT=off` turns off only what is told.
 - `AIMEAT_STATS_ACCESS` defaults to `public` in code although the example file sets `operator`; a node that does not copy the example exposes statistics (`aimeat/src/config.ts`).
 
 ## Open questions

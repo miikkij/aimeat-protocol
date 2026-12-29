@@ -1,6 +1,6 @@
 # 12 Updates and releases
 
-> Checked against AIMEAT node 4.9.0 (commit 10734e77f) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 This page is for the people who approve and apply updates: the system owner, the sysadmin and the security officer. It says how the project makes a release, what a release consists of, what you can verify about its integrity and what you cannot, how an update and a rollback work, and how security fixes are announced. The step-by-step procedure stays in [Upgrading](../operations/upgrading.md).
 
@@ -77,8 +77,8 @@ What you can verify yourself:
 
 | Channel | Information | Source |
 |---|---|---|
-| Notice in the node | An operator sees a header notice when npm has a newer version. `aimeat_admin_node_update` (`GET /v1/admin/node-update`) gives the running and newest versions, what is new, the detected install method and the steps for it | [Upgrading](../operations/upgrading.md#find-out-what-is-available), `aimeat/src/services/node/update-check.ts` |
-| Turning it off | `AIMEAT_UPDATE_CHECK=false`; `AIMEAT_UPDATE_CHECK_SOURCE` points it at an internal mirror | `aimeat/src/config/update-check.ts` |
+| Notice in the node | An operator sees a header notice when a newer version is published. `aimeat_admin_node_update` (`GET /v1/admin/node-update`) gives the running and newest versions, what is new, the detected install method and the steps for it | [Upgrading](../operations/upgrading.md#find-out-what-is-available), `aimeat/src/services/node/update-check.ts` |
+| Turning it off | `AIMEAT_UPDATE_CHECK=false`; `AIMEAT_UPDATE_CHECK_SOURCE` points it at an internal mirror; `AIMEAT_UPDATE_CHECK_REPORT=off` keeps the check and tells nothing about the node | `aimeat/src/config/update-check.ts` |
 | Change log | `/changelog.json` and `/v1/changelog` on every node; entries of kind `security` have an impact sentence | `aimeat/public/changelog.json` |
 | npm | `npm view aimeat version` | `.github/SECURITY.md` |
 
@@ -119,7 +119,7 @@ The rollback point is the backup. Its recovery point is the moment you took it: 
 - The SBOM is generated on demand and kept as a weekly scan artefact; it is not attached to a release.
 - Database changes are forward only; rollback needs the backup taken before the update, and loses what was written after it.
 - The upgrade test covers one step, from the previous release to the new build; a jump over several releases is not tested in the repository (`aimeat/test/upgrade-from-release.ts`).
-- The update check is on by default and calls `registry.npmjs.org` and `unpkg.com`.
+- The update check is on by default. It calls `aimeat.io` at start and once a day, and tells how the node is set up and which AIMEAT tools are used, with no names and no content (`AIMEAT_UPDATE_CHECK_REPORT`).
 - The desktop installers are not code-signed for Windows or macOS; only the updater files are signed (`.github/workflows/release-desktop.yml`).
 - The repository describes no process for publishing GitHub security advisories or CVE identifiers for fixed vulnerabilities.
 

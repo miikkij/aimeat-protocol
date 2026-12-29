@@ -1,6 +1,6 @@
 # Template: organisation profile
 
-> Checked against AIMEAT node 4.5.0 (commit 4ecc3ea12) on 2026-12-03. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -36,7 +36,7 @@ The operator name and email feed the controller field of the node's own register
 
 | Field | Answer | AIMEAT fact and source |
 |---|---|---|
-| Hosting model | [ORGANIZATION] *On-premises, private cloud or public cloud, and the provider.* | AIMEAT needs no vendor-hosted component; it is one Node.js process ([02 Architecture](../02-architecture.md)) |
+| Hosting model | [ORGANIZATION] *On-premises, private cloud or public cloud, and the provider.* | AIMEAT needs no vendor-hosted component; it is one Node.js process by default, and several on one PostgreSQL database when you set that up ([02 Architecture](../02-architecture.md)) |
 | Hosting provider and location | [ORGANIZATION] *Provider name and country, e.g. "own data centre, Finland".* | `AIMEAT_OPERATOR_HOSTING_NAME`, `AIMEAT_OPERATOR_HOSTING_LOCATION`; the node lists the hosting as a processor when set (`aimeat/src/services/compliance/derived.ts`) |
 | Installation method | [ORGANIZATION] *npm package, from source, Docker, or systemd unit.* | npm, source and Docker: [upgrading](../../operations/upgrading.md); unit file `aimeat/deploy/aimeat.service`; images `aimeat/Dockerfile`, `aimeat/docker-compose.yml` |
 | Operating system | [ORGANIZATION] *Distribution and version, e.g. "Ubuntu 24.04 LTS".* | The unit file assumes Linux with systemd and libjemalloc2 (`aimeat/deploy/aimeat.service`) |
@@ -48,13 +48,13 @@ The operator name and email feed the controller field of the node's own register
 | Security profile | [ORGANIZATION] *public for anything reachable from outside the organisation's network; local otherwise.* | `AIMEAT_SECURITY_PROFILE`; on `public` the node logs a warning for each unsafe setting at start (`aimeat/.env.example`, "Startup self-check") |
 | Where the secrets are kept | [ORGANIZATION] *`.env` file, process manager, or secret store; who can read it.* | `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_KEY_PASSPHRASE`, node key at `AIMEAT_NODE_KEY_PATH` ([backup and restore](../../operations/backup-and-restore.md)) |
 | Federation with other nodes | [ORGANIZATION] *standalone (no other nodes), or which peers and why.* | `AIMEAT_FEDERATION_ROLE`, `standalone` in `aimeat/.env.example`; [federation](../../operations/federation.md) |
-| Outbound network allowed | [ORGANIZATION] *Egress allowlist: model provider, SMTP relay, registry.npmjs.org and unpkg.com for the update check, the EU trusted lists and certificate issuers (OCSP, CRL, issuer certificates) for signature checks.* | Update check `AIMEAT_UPDATE_CHECK`, or a mirror with `AIMEAT_UPDATE_CHECK_SOURCE` (`aimeat/src/services/node/update-check.ts`); signature checks fetch online `AIMEAT_DOCSIGN_ONLINE_CHECKS`, on by default (`aimeat/src/services/config/internal/schema-docsign.ts`, [document signing](../../document-signing.md)); private-address egress off `AIMEAT_ALLOW_PRIVATE_EGRESS` |
+| Outbound network allowed | [ORGANIZATION] *Egress allowlist: model provider, SMTP relay, aimeat.io for the update check, the EU trusted lists and certificate issuers (OCSP, CRL, issuer certificates) for signature checks.* | Update check `AIMEAT_UPDATE_CHECK`, or a mirror with `AIMEAT_UPDATE_CHECK_SOURCE`; what it tells about the node `AIMEAT_UPDATE_CHECK_REPORT` (`aimeat/src/services/node/update-check.ts`); signature checks fetch online `AIMEAT_DOCSIGN_ONLINE_CHECKS`, on by default (`aimeat/src/services/config/internal/schema-docsign.ts`, [document signing](../../document-signing.md)); private-address egress off `AIMEAT_ALLOW_PRIVATE_EGRESS` |
 
 ## 4. Identity provider and sign-in
 
 | Field | Answer | AIMEAT fact and source |
 |---|---|---|
-| Who may get a new account | [ORGANIZATION] *open, oauth, invite or closed. An organisation node usually takes oauth or invite.* | `AIMEAT_REGISTRATION_MODE`, default `open` (`aimeat/.env.example`) |
+| Who may get a new account | [ORGANIZATION] *open, oauth, invite, provisioned (only SCIM or an install set makes an account) or closed. An organisation node usually takes oauth or invite.* | `AIMEAT_REGISTRATION_MODE`, default `open` (`aimeat/.env.example`) |
 | Identity provider | [ORGANIZATION] *Microsoft Entra ID (OIDC), a SAML 2.0 IdP, or local accounts only.* | Entra: `AIMEAT_ENTRA_OAUTH_ENABLED`, off by default. SAML and SCIM: `AIMEAT_SSO_ENABLED`, off by default. [Organisation node sign-in](../../organisation-node-sign-in.md) |
 | Allowed Entra tenants | [ORGANIZATION] *Directory (tenant) GUIDs of your organisation and approved partners.* | `AIMEAT_ENTRA_ALLOWED_TENANTS`, `AIMEAT_ENTRA_LINK_DOMAINS` |
 | Provisioning and deprovisioning | [ORGANIZATION] *SCIM from the IdP, or a manual leaver process.* | SCIM token per SSO connection: `aimeat_admin_sso_scim_token` |

@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-29 — releasesRouter: the version other installed AIMEATs ask for.
  *   2026-12-27 — The addresses of a switched feature are listed in switched-routes.ts.
  *   2026-12-26 — A switched feature is mounted with flagged.mountSwitch(), which reads the switch on every
  *     request (flagged-mount.ts; security review portion U8).
@@ -236,6 +237,7 @@ import { validateRouter } from '../routes/validate.js';
 import { unfurlRouter } from '../routes/unfurl.js';
 import { mcpRouter } from '../mcp/index.js';
 import { portalRouter } from '../routes/portal.js';
+import { releasesRouter } from '../routes/node/releases.js';
 import { publicStatsRouter } from '../routes/public-stats.js';
 import { publicEventsRouter } from '../routes/public-events.js';
 import { portfolioRouter } from '../routes/portfolio.js';
@@ -734,6 +736,7 @@ export async function mountRoutes(
   app.use(registrationInvitesRouter(config, storage));
 
   app.use(portalRouter(config, storage));
+  app.use(releasesRouter(config, storage));
   app.use(portalApiRouter(config, storage));
   app.use(publicStatsRouter(config, storage));
   app.use(publicEventsRouter(config, storage));

@@ -254,6 +254,13 @@ await test("aimeat_admin_statistics: refused to the ordinary owner's agent; the 
     assert(half.isError && /both/.test(half.text), `from without to: ${half.text.slice(0, 200)}`);
 });
 
+await test("aimeat_admin_statistics with installations: refused to the ordinary owner's agent; the operator's agent reads the counts", async () => {
+    assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_statistics', { installations: true }), 'member installations');
+    const r = await callTool(opAdmin, 'aimeat_admin_statistics', { installations: true });
+    // This node asks another one, so nobody reports to it and it says so.
+    assert(!r.isError && r.data.counts === false && Array.isArray(r.data.tools), `operator installations: ${r.text.slice(0, 300)}`);
+});
+
 await test("aimeat_admin_disputes / _dispute_rule: refused to the ordinary owner's agent; the operator's agent lists, and an unknown dispute is NOT_FOUND", async () => {
     assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_disputes', {}), 'member disputes');
     assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_dispute_rule', { id: 'no-such-dispute', ruling: 'split' }), 'member ruling');

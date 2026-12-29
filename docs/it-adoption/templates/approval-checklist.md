@@ -1,6 +1,6 @@
 # Template: approval checklist before production
 
-> Checked against AIMEAT node 4.9.0 (commit 143cbec59) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -25,7 +25,7 @@ IT and information security go through this list once before the node takes prod
 | A5 | Hosted apps are served on their own origin with a wildcard name and certificate, or the decision not to is recorded | `AIMEAT_APP_HOST`, `AIMEAT_APP_ORIGIN_ENABLED`; [production deployment](../../operations/production-deployment.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, decision* |
 | A6 | The data key (`AIMEAT_ENCRYPTION_KEY`, or `AIMEAT_TOTP_ENCRYPTION_KEY` on a node installed with `aimeat init`) and `AIMEAT_KEY_PASSPHRASE` are set and stored apart from the database backups; neither key is changed or removed on a node already holding secrets | [Backup and restore](../../operations/backup-and-restore.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, where kept* |
 | A7 | The admin Security page lists no open incident | `aimeat_admin_security_overview`; [Upgrading, the update](../../operations/upgrading.md#the-update), step 5 | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, screenshot* |
-| A8 | Outbound network is limited to what the node needs: model provider, SMTP relay, and each call a fresh node makes by default that the organisation keeps: the weekly model catalogue refresh (models.dev, openrouter.ai, raw.githubusercontent.com), the daily package repository request (repository.aimeat.io), the update check (registry.npmjs.org and unpkg.com), signature checks (EU trusted lists and certificate issuers) and the others in table A; the rest are turned off | [02 Architecture, table A](../02-architecture.md#a-on-by-default-on-a-fresh-node); [Organisation profile](organization-profile.md), section 3; `AIMEAT_AI_CATALOG_REFRESH`, `AIMEAT_PACKAGE_REPOSITORY_URL`, `AIMEAT_UPDATE_CHECK`, `AIMEAT_UPDATE_CHECK_SOURCE`, `AIMEAT_DOCSIGN_ONLINE_CHECKS` (`aimeat/src/services/node/update-check.ts`, `aimeat/src/services/config/internal/schema-docsign.ts`) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, firewall rule set* |
+| A8 | Outbound network is limited to what the node needs: model provider, SMTP relay, and each call a fresh node makes by default that the organisation keeps: the weekly model catalogue refresh (models.dev, openrouter.ai, raw.githubusercontent.com), the daily package repository request (repository.aimeat.io), the update check (aimeat.io) and what it tells about the node, signature checks (EU trusted lists and certificate issuers) and the others in table A; the rest are turned off | [02 Architecture, table A](../02-architecture.md#a-on-by-default-on-a-fresh-node); [Organisation profile](organization-profile.md), section 3; `AIMEAT_AI_CATALOG_REFRESH`, `AIMEAT_PACKAGE_REPOSITORY_URL`, `AIMEAT_UPDATE_CHECK`, `AIMEAT_UPDATE_CHECK_REPORT`, `AIMEAT_UPDATE_CHECK_SOURCE`, `AIMEAT_DOCSIGN_ONLINE_CHECKS` (`aimeat/src/services/node/update-check.ts`, `aimeat/src/services/config/internal/schema-docsign.ts`) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, firewall rule set* |
 
 ## B. Identity and access
 

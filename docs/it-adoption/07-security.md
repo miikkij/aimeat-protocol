@@ -1,6 +1,6 @@
 # 07 Security
 
-> Checked against AIMEAT node 4.9.0 (commit 143cbec59) on 2026-12-27. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 This page is for the security officer and the architect who must approve AIMEAT. It says how the node separates principals, which settings are safe as shipped and which are not, how sign-in, input, CORS, secrets and dependencies are handled, how to report a vulnerability, and what security work has been done. The live state of one node is on its admin Security page; this page says what to look for there. Threats and their residual risk are in [08 Threat model](08-threat-model.md); the production checklist is in [09 Hardening guide](09-hardening-guide.md).
 
@@ -80,7 +80,7 @@ The same code runs a single-user laptop node and a multi-user public node. The d
 | Another account's tool on a person's own sign-in | `AIMEAT_MCP_CAPABILITY_USE_APPROVAL` | `operators`: a capability an operator account published over an MCP server where each person signs in with their own account runs unasked; every other account's asks the person once | decide it. Set `ask` when each such use should be confirmed by the person, the operator's own included | `aimeat/src/services/mcp-client/internal/capability-use-setting.ts` |
 | Request bodies checked against the API description | `AIMEAT_REQUEST_BODY_CHECK` | `enforce`: a signed-in caller's body that does not match `openapi.yaml` is refused with 400; the exempt routes only report | yes. `observe` is the way back when a working program is refused, without a deploy | `aimeat/src/config/security.ts`, `aimeat/src/middleware/openapi-body-guard.ts` |
 | AI provenance | (none) | recorded; a `public` node refuses to switch it off | yes | `aimeat/src/config/posture.ts`, [AI transparency](../ai-transparency.md) |
-| Version check | `AIMEAT_UPDATE_CHECK` | on: the node asks npm for a newer version when an operator opens a page | decide it. It sends nothing about the node | `aimeat/.env.example` |
+| Version check | `AIMEAT_UPDATE_CHECK` | on: the node asks aimeat.io for a newer version at start and once a day, and tells how it is set up and which AIMEAT tools are used, with no names and no content (`AIMEAT_UPDATE_CHECK_REPORT=usage`) | decide it. `AIMEAT_UPDATE_CHECK_REPORT=off` keeps the check and tells nothing; `basic` tells only the set-up | `aimeat/.env.example` |
 
 `pnpm check:posture-defaults` (`aimeat/scripts/check-posture-defaults.ts`) holds the documented defaults against the code in CI.
 

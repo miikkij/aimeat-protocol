@@ -224,12 +224,16 @@ say that; a secret is set on its \`set_path\` and never read back; a setting the
 refused) · \`aimeat_admin_mint\` (mint morsels — irreversible ledger credit, daily cap enforced; it adds
 pacing nobody earned, so use it sparingly).
 
-**Updates (operator).** \`aimeat_admin_node_update\` — is a newer AIMEAT out on npm than this node
+**Updates (operator).** \`aimeat_admin_node_update\` — is a newer AIMEAT published than this node
 runs, when it was released, and what is new in it (\`whatsNew\`, the change-log entries the node does
 not have yet). Tell the operator the version, the date and the new things in plain words. Its
 \`prompt\` is a ready update prompt for an AI with a shell on the node's machine (Claude Code, Codex):
 offer it, and let the operator decide when, because the update restarts the node. After an update,
-call it with \`refresh: true\` and check that \`current\` is the new version.
+call it with \`refresh: true\` and check that \`current\` is the new version. The node asks aimeat.io when it
+starts and once a day; \`report\` is what it tells about itself with that check, word for word, and the
+setting \`node.update_check_report\` reduces it or switches it off. On a node that others ask,
+\`aimeat_admin_statistics\` with \`installations: true\` counts what they reported: versions, modes, the
+tools used most and the ones that fail.
 
 **The node's own front page, per language (operator).** \`aimeat_site_template\` reads, stores and
 deletes a whole HTML page the operator wrote, which / serves instead of the built-in front page, and

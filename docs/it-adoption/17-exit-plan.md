@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.9.0 (commit 8b4c20c16) on 2026-12-28. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -97,7 +97,7 @@ The person's apps are handed on before anything is deleted, by the person's choi
 | Question | Answer | Source |
 |---|---|---|
 | Licence | MIT: use, change, fork and redistribute, also internally, with the notice kept | `LICENSE` |
-| Licence keys or activation | None for the node itself. The node calls no service the project runs. By default it asks npm and unpkg for a newer version (`AIMEAT_UPDATE_CHECK`) and refreshes its model catalogue (`AIMEAT_AI_CATALOG_REFRESH`); you can turn both off | `aimeat/src/config/update-check.ts`, `aimeat/src/services/ai/catalog/internal/sources.ts` |
+| Licence keys or activation | None for the node itself. By default it calls two services the project runs: `aimeat.io` for a newer version (`AIMEAT_UPDATE_CHECK`) and `repository.aimeat.io` for the package catalogue (`AIMEAT_PACKAGE_REPOSITORY_URL`). It also refreshes its model catalogue (`AIMEAT_AI_CATALOG_REFRESH`). You can turn all three off, and the node works without them | `aimeat/src/config/update-check.ts`, `aimeat/src/services/ai/catalog/internal/sources.ts` |
 | Hosted services the node needs | None. The project's demo node is not needed to run your node; AI providers, identity providers and SMTP are ones you choose | [02 Architecture](02-architecture.md) |
 | Building it yourself | `pnpm install` and `pnpm build` in the aimeat folder, or `aimeat/Dockerfile`; the repository's own checks run locally with `pnpm check:fast` | [Upgrading](../operations/upgrading.md#the-update), `aimeat/scripts/check-fast.ts` |
 | Third-party components | Listed in `THIRD-PARTY-NOTICES.md` and in the SBOM (`pnpm sbom`) | `aimeat/scripts/gen-sbom.ts` |

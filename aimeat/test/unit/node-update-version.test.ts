@@ -11,7 +11,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AimeatConfig } from '../../src/config.js';
-import { getNodeUpdateStatus, SEMVER_RE } from '../../src/services/node/update-check.js';
+import { getNodeUpdateStatus, whatsNew } from '../../src/services/node/update-check.js';
+import { asChangelog, SEMVER_RE } from '../../src/services/node/published-release.js';
 
 let server: Server;
 let base = '';
@@ -82,5 +83,20 @@ describe('the latest version the registry names', () => {
     it('reads the shapes npm publishes and nothing around them', () => {
         for (const ok of ['3.24.0', '4.0.0-beta.1', '10.2.3-rc-2']) expect(SEMVER_RE.test(ok), ok).toBe(true);
         for (const bad of ['3.24', 'v3.24.0', '3.24.0 && rm -rf /', '3.24.0\n', '$(id)']) expect(SEMVER_RE.test(bad), bad).toBe(false);
+    });
+});
+
+describe('the change log another server sent', () => {
+    it('keeps the fields a change log has, its version included, and nothing else', () => {
+        const log = asChangelog([
+            { date: '2026-12-28', version: '5.1.0', kind: 'feature', id: 'x', title: { en: 'New', fi: 'Uusi', 'not a language': 'x' }, body: { en: 'b'.repeat(9000) } },
+            { date: 'yesterday', title: { en: 'No date' } }, { date: '2026-12-27' }, null,
+        ]);
+        expect(log).toEqual([{ date: '2026-12-28', version: '5.1.0', kind: 'feature', title: { en: 'New', fi: 'Uusi' }, body: { en: 'b'.repeat(4000) } }]);
+        expect(asChangelog({ entries: [] })).toBeNull();
+    });
+    it('does not name an entry this node has, also when its title is a plain string', () => {
+        const mine = [{ date: '2026-12-27', title: 'Old' }] as never;
+        expect(whatsNew(asChangelog([{ date: '2026-12-28', title: { en: 'New' } }, { date: '2026-12-27', title: 'Old' }])!, mine).map(e => e.title.en)).toEqual(['New']);
     });
 });
