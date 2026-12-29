@@ -9,6 +9,7 @@
  * @structure registerCalibratorTools()
  * @usage registerCalibratorTools(mcp, storage, config, caller) — from mcp/register-all.ts
  * @version-history
+ *   v1.0.3 — 2026-12-29 — delete and batch_delete pass the session's reader, for the owner's notice of an unread delete.
  *   v1.0.2 — 2026-12-29 — version_create passes the session's reader too (security review portion 92, J-1).
  *   v1.0.1 — 2026-12-26 — update, batch_create and batch_update pass the session's reader, as their routes do
  *     (security review portion 69, F-844ba5766a).
@@ -78,11 +79,11 @@ export function registerCalibratorTools(
             case 'batch': return answer(await getBatch(deps, gaii, reader, id, batchId));
             case 'create': return answer(await createProject(deps, gaii, body));
             case 'update': return answer(await updateProject(deps, gaii, reader, id, body));
-            case 'delete': return answer(await deleteProject(deps, gaii, id));
+            case 'delete': return answer(await deleteProject(deps, gaii, reader, id));
             case 'version_create': return answer(await createVersion(deps, gaii, reader, id, body));
             case 'batch_create': return answer(await createBatch(deps, gaii, reader, id, body));
             case 'batch_update': return answer(await updateBatch(deps, gaii, reader, id, batchId, body));
-            case 'batch_delete': return answer(await deleteBatch(deps, gaii, id, batchId));
+            case 'batch_delete': return answer(await deleteBatch(deps, gaii, reader, id, batchId));
             default: return { ...toolError('INVALID_INPUT', `Unknown action "${checked.action}".`) };
         }
     });

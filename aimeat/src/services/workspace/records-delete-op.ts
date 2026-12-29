@@ -7,11 +7,13 @@
  *   services/workspace/tool-ops.ts when that file reached the line ceiling; it re-exports every name,
  *   so no importer changes.
  * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp() ·
- *   afterRecordsGone() · afterDocumentKeyGone() · afterDocumentKeyBack()
+ *   binnedByThis() · afterRecordsGone() · afterDocumentKeyGone() · afterDocumentKeyBack()
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  *   await afterRecordsGone(deps, caller.principalView, { orgId, ws, namespace, ids: [id] });
  * @version-history
+ *   2026-12-29 — A batch delete by an agent tells the owner when it removed records the agent may not read
+ *     (classification/unread-delete.ts).
  *   2026-12-16 — afterDocumentKeyBack(): a document copy restored from the bin goes back into its
  *     section at the place its delete took it out of; the fingerprint is made again by the next
  *     inspection (wish-a-restored-workspace-document-returns-to-its-place-in-its-se).
@@ -53,6 +55,8 @@ import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { logger } from '../../utils/logger.js';
 import { teamDeleteGate } from '../team-record/action-gate.js';
+import { readerForCaller } from '../classification/reader.js';
+import { recordItem, removedOf, unreadBy, tellOwnerOfUnreadDelete, type UnreadItem } from '../classification/unread-delete.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
 import { managesPlaceHeld } from './place-held.js';
@@ -171,7 +175,8 @@ export async function deleteRecordsBatchOp(
         return role === '' || role === 'draft' || role === 'latest' || /^version\.\d+$/.test(role);
     };
 
-    const refs: { ownerGaii: string; key: string }[] = [];
+    // `base` is the record's own address, which the owner's notice names.
+    const refs: { ownerGaii: string; key: string; base: string }[] = [];
     const deleted: { id: string; keys: number }[] = [];
     const failed: { id: string; reason: string }[] = [];
     // ONE value-free (ownerGaii, key) scan of the namespace: the delete needs only addresses. Read
@@ -193,18 +198,27 @@ export async function deleteRecordsBatchOp(
             && (r.ownerGaii === callerId || isSameOwner(r.ownerGaii, callerId)
                 || (placeManager && isOrganismNamespace(r.ownerGaii, organismId))));
         if (family.length === 0) { failed.push({ id: rid, reason: 'nothing to delete (or not owned by you)' }); continue; }
-        for (const r of family) refs.push({ ownerGaii: r.ownerGaii, key: r.key });
+        for (const r of family) refs.push({ ownerGaii: r.ownerGaii, key: r.key, base });
         deleted.push({ id: rid, keys: family.length });
     }
     // An AI's delete in a team's workspaces waits for a lead (services/team-record/action-gate.ts, T7).
     const held = deleted.length ? await teamDeleteGate(deps, caller, deleted.map(d => `${root}.${namespace}.${d.id}`)) : null;
     if (held) return refuse(held.status, held.code, held.message, held.details);
 
+    // An agent that removes what it may not read tells the owner, once for the batch
+    // (services/classification/unread-delete.ts). An extension's delete is the extension's own work.
+    const reader = caller.extension ? null
+        : readerForCaller(deps, { gaii: callerId, owner: caller.ownerName, roles: caller.roles, ...(caller.scopes ? { scopes: [...caller.scopes] } : {}) });
+    const unread = await unreadBy(reader, refs.map(r => recordItem(r, r.base)));
     let removed = 0;
+    const since = new Date().toISOString();
     if (refs.length) {
         removed = await storage.bulkBinMemory(refs, callerId);
     }
     if (removed > 0) {
+        const mine = !unread.length || removed === refs.length ? unread
+            : removedOf(unread, await binnedByThis(storage, unread, nsPrefix, callerId, since));
+        await tellOwnerOfUnreadDelete(deps, reader, mine);
         // What each record's delete takes with it, as the single delete does (afterRecordsGone).
         await afterRecordsGone(deps, { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes },
             { orgId: organismId, ws, namespace, ids: deleted.map(d => d.id) });
@@ -220,6 +234,34 @@ export async function deleteRecordsBatchOp(
             .catch(err => { logger.warn('deleteRecordsBatchOp: timeline best-effort', { error: String(err) }); });
     }
     return { ok: true, data: { deleted, failed, rows_removed: removed } };
+}
+
+/** One page of a holder's bin. */
+const BIN_PAGE = 1000;
+
+/**
+ * Which records of these holders this delete put in the bin, asked only when it removed fewer than it
+ * named: another request removed some in between, and the storage says how many went, not which. The bin
+ * names who deleted a record and when. A read that fails is logged and answers none.
+ */
+async function binnedByThis(
+    storage: WorkspaceOpsDeps['storage'], items: readonly UnreadItem[], prefix: string, callerId: string, since: string,
+): Promise<{ ownerGaii: string; key: string }[]> {
+    const out: { ownerGaii: string; key: string }[] = [];
+    try {
+        for (const holder of new Set(items.map(i => i.holder))) {
+            if (!holder) continue;
+            for (let skip = 0; ; skip += BIN_PAGE) {
+                const page = await storage.listBinnedMemory(holder, { prefix, limit: BIN_PAGE, skip });
+                for (const r of page) if (r.deletedBy === callerId && r.deletedAt >= since) out.push({ ownerGaii: holder, key: r.key });
+                if (page.length < BIN_PAGE) break;
+            }
+        }
+    } catch (err) {
+        logger.warn('deleteRecordsBatchOp: could not tell which records went, so the owner is not told', { error: String(err) });
+        return [];
+    }
+    return out;
 }
 
 /**

@@ -18075,7 +18075,13 @@
   "notiftext.approval_answer_outdated.body": "Cambió después de pedirlo, así que no se hizo nada. Vuelve a pedirlo si aún lo necesitas.",
   "notiftext.agent_standing_work_stopped.title": "Eliminaste a {agent}, y su trabajo recurrente se detuvo",
   "notiftext.agent_standing_work_stopped.body": "{agent} había hecho programaciones ({schedules}) y flujos de trabajo guardados ({workflows}). Se conservan, pero no se ejecutan. Si apruebas un agente nuevo con el nombre {agent}, vuelven a ejecutarse a su nombre. Para detenerlos del todo, elimínalos en la pestaña Programador.",
-  "notiftext.agent_standing_work_resumed.title": "El nuevo agente {agent} retomó el trabajo recurrente de un agente anterior",
+  "notiftext.unread_delete.title": "{agent} eliminó algo que no puede leer",
+  "notiftext.unread_delete.body": "Eliminado: {what}. Este agente tiene permiso para eliminar, pero la clasificación o una regla de IA no le permite leer este contenido. Puedes recuperarlo hasta el {until}, si la papelera no se llena antes: pídele a tu IA que lo recupere.",
+  "notiftext.unread_delete_held.title": "{agent} eliminó algo que no puede leer",
+  "notiftext.unread_delete_held.body": "Eliminado: {what}. Este agente tiene permiso para eliminar, pero la clasificación o una regla de IA no le permite leer este contenido. Quien administra este servidor puede recuperarlo hasta el {until}, si la papelera no se llena antes.",
+  "notiftext.unread_delete_final.title": "{agent} eliminó algo que no puede leer",
+  "notiftext.unread_delete_final.body": "Eliminado: {what}. Este agente tiene permiso para eliminar, pero la clasificación o una regla de IA no le permite leer este contenido. No se puede recuperar.",
+  "notiftext.agent_standing_work_resumed.title":"El nuevo agente {agent} retomó el trabajo recurrente de un agente anterior",
   "notiftext.agent_standing_work_resumed.body": "Un agente anterior con el nombre {agent} había hecho programaciones ({schedules}) y flujos de trabajo guardados ({workflows}). Ahora vuelven a ejecutarse a nombre de este agente, con los permisos que le diste. Si este agente no debe hacerlos, elimínalos en la pestaña Programador.",
   "notiftext.eco_recipe_paused.title": "La automatización de {app} inició {max} tareas de agentes en una hora y ahora espera",
   "notiftext.eco_recipe_paused.body": "Los datos nuevos que encajan en la automatización de {app} se guardan, y no inician ningún agente hasta que pase la hora. Si no esperabas tantos datos, mira la automatización en la página Aplicaciones externas y el programa que escribe los datos.",
@@ -40128,6 +40134,13 @@
         "what": "Un agente puede preparar trabajo que se repite, por ejemplo un informe cada mañana. Cuando eliminas el agente, ese trabajo se detiene, porque ya no queda nadie que lo haga. El trabajo no se elimina, por si vuelves a conectar el agente.",
         "tipLabel": "Recomendación",
         "tip": "Elimina las programaciones en la pestaña Programador si no las necesitas. Consérvalas si vas a conectar el agente de nuevo."
+      },
+      "unread_delete": {
+        "title": "Un agente eliminó contenido que no puede leer",
+        "short": "Un agente con permiso para eliminar quitó contenido que la clasificación o una regla de IA no le permite leer.",
+        "what": "Leer y eliminar son dos permisos distintos. Un agente puede tener permiso para eliminar aunque la clasificación o una regla de IA le oculte el contenido, así que puede eliminar algo que nunca vio. La eliminación se hace igual que antes. Recibes este aviso para que compruebes si era lo que querías. Un registro va a la papelera y se puede recuperar durante un tiempo. Un archivo y una fila de una tabla no se pueden recuperar.",
+        "tipLabel": "Recomendación",
+        "tip": "Pregúntale al agente por qué eliminó esto. Si fue un error, pídele a tu IA que recupere el registro. Si este agente no debe eliminar nada, quítale el permiso para eliminar en la página Agentes."
       },
       "agent_standing_work_resumed": {
         "title": "Trabajo recurrente retomado por un agente nuevo",

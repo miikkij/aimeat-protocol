@@ -38,6 +38,8 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-29 — deleteWorkspaceInstance takes `by`: the owner is told when an agent deletes a record it may not
+ *     read (classification/unread-delete.ts).
  *   2026-12-27 — findWorkspaceRecord moved to place/find-record.ts (folder boundaries).
  *   2026-12-26 — `ifVersion: null` counts a copy of any holder at the moment of the write: two people who
  *     created one new record at once each stored a copy, and both were told that theirs landed.
@@ -92,6 +94,8 @@ import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
+import type { ContentReader } from '../classification/reader.js';
+import { recordItem, removedOf, unreadBy, tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
 import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../place/shared-profile-key.js';
 import { binGoneRiskEntries, carryRiskEntries } from '../content-record/risk-holder.js';
 import { logger } from '../../utils/logger.js';
@@ -275,22 +279,28 @@ export async function writeWorkspaceRecord(
  * What a delete takes with it besides the rows (the document's marks and its section filing) is the
  * caller's to run once the rows are gone: services/workspace/records-delete-op.ts afterRecordsGone.
  *
+ * `by` is the caller's reader: an agent that removes a record it may not read tells the owner
+ * (services/classification/unread-delete.ts).
+ *
  * Returns how many keys were removed.
  */
 export async function deleteWorkspaceInstance(
     storage: Storage,
-    args: { base: string; callerGhii: string; manager?: boolean },
+    args: { base: string; callerGhii: string; manager?: boolean; by?: { reader: ContentReader; config: AimeatConfig } },
 ): Promise<number> {
-    const { base, callerGhii } = args;
-    const rows = await storage.listMemoryKeysByPrefix(base);
-    let deleted = 0;
+    const { base, callerGhii, by } = args;
+    const rows = (await storage.listMemoryKeysByPrefix(base)).filter(r => isInstanceRowOf(base, callerGhii, r, args.manager === true));
+    const unread = await unreadBy(by?.reader, rows.map(r => recordItem(r, base)));
+    const removed: typeof rows = [];
     let publishedGone = false;
     for (const r of rows) {
-        if (isInstanceRowOf(base, callerGhii, r, args.manager === true) && await storage.deleteMemory(r.ownerGaii, r.key)) {
-            deleted++;
+        if (await storage.deleteMemory(r.ownerGaii, r.key)) {
+            removed.push(r);
             if (r.key === `${base}.latest`) publishedGone = true;
         }
     }
+    const deleted = removed.length;
+    if (by) await tellOwnerOfUnreadDelete({ storage, config: by.config }, by.reader, removedOf(unread, removed));
     if (deleted) {
         // The workspace's open pages re-read: its members', and, when the published copy went, a
         // stream that follows the workspace's public share (ChangeEvent.publishedKey).

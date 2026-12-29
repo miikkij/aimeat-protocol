@@ -17290,7 +17290,13 @@
   "notiftext.approval_answer_outdated.body": "It changed after it was asked, so nothing was done. Ask again if it is still needed.",
   "notiftext.agent_standing_work_stopped.title": "You removed {agent}, so its repeating work stopped",
   "notiftext.agent_standing_work_stopped.body": "{agent} had made scheduled tasks ({schedules}) and saved workflows ({workflows}). They are kept, but they do not run. If you approve a new agent with the name {agent}, they start again under it. To stop them for good, delete them on the Scheduler tab.",
-  "notiftext.agent_standing_work_resumed.title": "The new agent {agent} took over repeating work from an earlier agent",
+  "notiftext.unread_delete.title": "{agent} deleted something it may not read",
+  "notiftext.unread_delete.body": "Deleted: {what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. You can restore it until {until}, unless the bin fills up before that: ask your AI to restore it.",
+  "notiftext.unread_delete_held.title": "{agent} deleted something it may not read",
+  "notiftext.unread_delete_held.body": "Deleted: {what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. The operator of this server can restore it until {until}, unless the bin fills up before that.",
+  "notiftext.unread_delete_final.title": "{agent} deleted something it may not read",
+  "notiftext.unread_delete_final.body": "Deleted: {what}. This agent has the right to delete, but the classification or an AI rule keeps this content from it. It cannot be restored.",
+  "notiftext.agent_standing_work_resumed.title":"The new agent {agent} took over repeating work from an earlier agent",
   "notiftext.agent_standing_work_resumed.body": "An earlier agent with the name {agent} had made scheduled tasks ({schedules}) and saved workflows ({workflows}). They now run again under this agent, with the permissions you gave it. If this agent should not do them, delete them on the Scheduler tab.",
   "notiftext.eco_recipe_paused.title": "The automation of {app} started {max} agent tasks in an hour and waits now",
   "notiftext.eco_recipe_paused.body": "New data that fits the automation of {app} is saved, and it starts no agent until the hour has passed. If you did not expect this much data, look at the automation on the Outside apps page and at the program that writes the data.",
@@ -39177,6 +39183,13 @@
         "what": "An agent can set up work that repeats, for example a report every morning. When you remove the agent, that work stops, because nobody is left to do it. The work is not deleted, in case you connect the agent again.",
         "tipLabel": "Recommendation",
         "tip": "Delete the scheduled tasks on the Scheduler tab if you do not need them. Keep them if you will connect the agent again."
+      },
+      "unread_delete": {
+        "title": "An agent deleted content it may not read",
+        "short": "One of the agents that may delete here removed content whose classification or AI rule keeps it from that agent.",
+        "what": "The right to read and the right to delete are two permissions. An agent can have the right to delete while a classification or a rule for AI hides the content from it, so it can remove something it never saw. The delete is done as before. You are told so that you can check that it was meant. A record goes to the bin and can be restored for some time. A file and a row of a table cannot be restored.",
+        "tipLabel": "Recommendation",
+        "tip": "Ask the agent why it deleted this. If it was a mistake, ask your AI to restore the record. If this agent should not delete anything, take the right to delete away from it on the Agents page."
       },
       "agent_standing_work_resumed": {
         "title": "Repeating work resumed by a new agent",

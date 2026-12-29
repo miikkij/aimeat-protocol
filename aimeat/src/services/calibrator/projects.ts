@@ -15,6 +15,8 @@
  *   getVersion · createBatch · listBatches · getBatch · updateBatch · deleteBatch
  * @usage const out = await createProject(deps, ownerGhii, { name }); if (!out.ok) …
  * @version-history
+ *   v1.2.0 — 2026-12-29 — deleteProject and deleteBatch take the caller's reader: the owner is told when an agent
+ *     deletes a project or batch it may not read (classification/unread-delete.ts).
  *   v1.1.1 — 2026-12-29 — createVersion takes the caller's reader too: a new version of a project the reader
  *     may not see answers NOT_FOUND and is not stored (security review portion 92, J-1).
  *   v1.1.0 — 2026-12-26 — updateProject, updateBatch and createBatch take the caller's reader: a project,
@@ -32,6 +34,7 @@ import { emitRecordChangePriorUnknown } from '../event-bus.js';
 import { createCalibratorDetailService, type CalibratorDetail } from '../db/calibrator-detail-db-service.js';
 import type { ContentReader } from '../classification/reader.js';
 import * as present from '../classification/present-memory.js';
+import { recordItem, removedOf, unreadBy, tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
 import type { MemoryRecord } from '../../storage/interface.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
@@ -243,12 +246,19 @@ export async function updateProject(deps: CalibratorDeps, gaii: string, reader: 
   return { ok: true, data: { project: shownWritten(reader, key, project) } };
 }
 
-/** DELETE /v1/calibrator/:id — the project and everything under it. */
-export async function deleteProject(deps: CalibratorDeps, gaii: string, id: string): Promise<CalResult<{ deleted: number }>> {
+/** What of these records the reader may not see, for the owner's notice of a delete (classification/unread-delete.ts). */
+const unreadOf = (reader: ContentReader, records: MemoryRecord[], name: string) =>
+  unreadBy(reader, records.map(m => recordItem(m, name)));
+
+/** DELETE /v1/calibrator/:id — the project and everything under it. One notice when the agent may not read some of it. */
+export async function deleteProject(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string): Promise<CalResult<{ deleted: number }>> {
   const allKeys = await deps.storage.listMemory(gaii, { prefix: `calibrator.${id}.` });
+  const unread = await unreadOf(reader, allKeys, `calibrator.${id}`);
+  const removed: MemoryRecord[] = [];
   for (const m of allKeys) {
-    await deps.storage.deleteMemory(gaii, m.key);
+    if (await deps.storage.deleteMemory(gaii, m.key)) removed.push(m);
   }
+  await tellOwnerOfUnreadDelete(deps, reader, removedOf(unread, removed));
   emitRecordChangePriorUnknown('memory', gaii, 'private');
   return { ok: true, data: { deleted: allKeys.length } };
 }
@@ -440,10 +450,12 @@ export async function updateBatch(deps: CalibratorDeps, gaii: string, reader: Co
 }
 
 /** DELETE /v1/calibrator/:id/batches/:batchId — one batch. */
-export async function deleteBatch(deps: CalibratorDeps, gaii: string, id: string, batchId: string): Promise<CalResult<{ deleted: number }>> {
+export async function deleteBatch(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, batchId: string): Promise<CalResult<{ deleted: number }>> {
   const record = await deps.storage.getMemory(gaii, `calibrator.${id}.batch.${batchId}`);
   if (!record) return notFound('Batch not found.');
-  await deps.storage.deleteMemory(gaii, `calibrator.${id}.batch.${batchId}`);
+  const unread = await unreadOf(reader, [record], record.key);
+  const removed = await deps.storage.deleteMemory(gaii, `calibrator.${id}.batch.${batchId}`);
+  if (removed) await tellOwnerOfUnreadDelete(deps, reader, unread);
   emitRecordChangePriorUnknown('memory', gaii, 'private');
   return { ok: true, data: { deleted: 1 } };
 }

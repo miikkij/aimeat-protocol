@@ -10,6 +10,7 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-29 — The two longer forms of the notice of an unread delete share its explanation (HELP_ALIAS).
  *   2026-12-25 — This browser's push subscription belongs to the person who turned it on; another person's
  *     page drops it and does not register it to them (security review portion 55).
  *   2026-12-24 — The parts of a profile that the operator cleared are named in the reader's language (readerVars).
@@ -301,7 +302,7 @@ function readerVars(key, vars) {
 export function actionTextOf(a) { return (a?.i18n?.key && said(`notiftext.${a.i18n.key}`, a.i18n.vars || {})) || null; }
 
 /** Notices that share one explanation with another key. */
-const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept', network_handover_ask_open: 'network_handover_ask' };
+const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept', network_handover_ask_open: 'network_handover_ask', unread_delete_held: 'unread_delete', unread_delete_final: 'unread_delete' };
 /**
  * The explanation term of a notice (`explain.notice.<key>.*`, components/ExplainDialog.js), or null
  * when its kind has none. The bell and the Notifications page draw a question mark for it.

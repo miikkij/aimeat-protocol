@@ -19,6 +19,8 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-29 — aimeat_workspace_object_delete tells the owner when the agent deletes a record it may not read
+ *     (services/classification/unread-delete.ts).
  *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows (./workspace-follow.ts).
  *   2026-12-26 — aimeat_workspace_update names QUOTA_EXCEEDED where the organism has no room for a schema
  *     lock (security review portion 72, F-7e4aeccbbb).
@@ -688,6 +690,7 @@ export function registerWorkspaceTools(
             // The delete tells the workspace's live domain itself (services/workspace/write.ts).
             const deleted = await deleteWorkspaceInstance(storage, {
                 base, callerGhii: ownerGhii, manager: placeManager,
+                by: { reader: readerForAgent({ storage, config }, agentGaii), config },
             });
             if (deleted === 0) return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
             // What the delete takes with it, the one function the batch delete runs too

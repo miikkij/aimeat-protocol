@@ -129,7 +129,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:37cbec41f4df01827e7cc756"
+      "digest": "sha256:fc054de9a91bffd70116949c"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -202,7 +202,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:4640f7909ecd635251a5abdd"
+      "digest": "sha256:1acc5466fb6ca618a07d7c2a"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-28",
@@ -1003,7 +1003,7 @@
       "aimeat/src/services/organism-join-requests/access-targets.ts": "da2396728761d0b6",
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
       "aimeat/src/routes/organisms/membership.ts": "e2be6422d3c889fe",
-      "aimeat/src/routes/organisms/workspace-rows.ts": "1aa56ee9a84b9069",
+      "aimeat/src/routes/organisms/workspace-rows.ts": "c0dd666bc709b2ef",
       "aimeat/src/routes/organisms/intake.ts": "4925fa67a8a42d2e",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
@@ -1014,10 +1014,11 @@
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "7ac92308eb25c9d1",
       "aimeat/src/services/workspace-rows/internal/row-retention.ts": "8a046d7a8ef9ea64",
       "aimeat/src/services/workspace-rows/internal/row-risk.ts": "b084a8e7655abe6b",
+      "aimeat/src/services/workspace-rows/internal/unread-rows.ts": "e0e04ac8809a4e51",
       "aimeat/src/services/workspace-rows/row-quota.ts": "d1705a8f554bd196",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "d3124c97d7f603e1",
       "aimeat/src/services/workspace-rows/row-schema.ts": "71d6a1d71f85d840",
-      "aimeat/src/services/workspace-rows/row-service.ts": "0fd0a58877ad81d1",
+      "aimeat/src/services/workspace-rows/row-service.ts": "414f6071911a2cc8",
       "aimeat/src/services/knowledge/delete-package.ts": "2c270fac47fd0e6b",
       "aimeat/src/services/knowledge/knowledge.ts": "8f763d5ae3d29236",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "adb0ecd51b069315",
@@ -1117,7 +1118,7 @@
       "aimeat/src/tool-catalog/definitions/living.ts": "f53ad40630d9519d",
       "aimeat/src/tool-catalog/definitions/calibrator.ts": "8f85ffde341df6c6",
       "aimeat/src/services/calibrator/internal/templates.ts": "5e14ec97b8828c1e",
-      "aimeat/src/services/calibrator/projects.ts": "50ccb784c24f8bb5",
+      "aimeat/src/services/calibrator/projects.ts": "fd662dd18c587b2a",
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287",
       "aimeat/src/services/ai/roles.ts": "8aa7ec18826e02a0",
       "aimeat/src/services/ai/policy-store.ts": "84faf5c9077b7535",
@@ -1135,7 +1136,7 @@
       "aimeat/src/routes/ai-decide.ts": "65a176e0929e779f",
       "aimeat/src/routes/ai-decide-rules.ts": "c7290bb1590eb2f6",
       "aimeat/src/routes/ai-jobs.ts": "8e0df3c5974b1233",
-      "aimeat/src/routes/calibrator.ts": "f196cd3bcc6be38d",
+      "aimeat/src/routes/calibrator.ts": "1a4cccbe4511df38",
       "aimeat/src/routes/living.ts": "151e7d9daa4baa98",
       "aimeat/src/tool-catalog/definitions/ai-models.ts": "c9bf3f92b8fa4331",
       "aimeat/src/tool-catalog/definitions/decide.ts": "9050e89c3b58da99"

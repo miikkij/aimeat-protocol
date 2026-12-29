@@ -19,8 +19,10 @@
  *     - the node's classification.agent_clearance_default gives a new agent its clearance.
  *   The operator (the suite's first account) turns classification on for every owner and sets the
  *   start value back and the switch off at the end.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-clearance
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=classification-clearance
  * @version-history
+ *   2026-12-29 -- DELETE UNREAD: an agent deletes a record and a file above its clearance, the owner is told
+ *     once for each, and another of her agents restores the record.
  *   2026-12-24 -- Security review, item 50.5e: a raise by an agent without agent:permissions-add is
  *     answered SCOPE_DENIED with that word, where the suite asserted PERSON_REQUIRED.
  *   2026-12-15 -- Rule 2b: a refused start value leaves 'sisainen' on GET /v1/admin/config.
@@ -206,6 +208,48 @@ await test('The owner still reads all of it, and her log counts what was kept fr
     const rows = (log.body.data.rows as Body[]).filter(r => String(r.purpose ?? '').includes('clearance'));
     assert(rows.some(r => r.key === SECRET), `a refused row for the record: ${JSON.stringify(log.body.data.rows).slice(0, 600)}`);
     assert(rows.some(r => r.key === FILE), `a refused row for the file: ${JSON.stringify(rows).slice(0, 600)}`);
+});
+
+// The clearance limits reading and not deleting: the delete goes through and the owner is told
+// (services/classification/unread-delete.ts), and another of her agents puts the record back.
+const unreadNotices = async (): Promise<Body[]> => {
+    const r = await call('GET', '/v1/notifications?limit=200', alice.token);
+    assert(r.status === 200, `notifications: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    return (r.body.data.notifications as Body[]).filter(n => n.type === 'unread_delete');
+};
+await test('DELETE UNREAD: the agent deletes a Confidential record and a file it cannot read; the owner has one notice for each, and her other agent restores the record', async () => {
+    const key = `clr.gone.${stamp}`;
+    const w = await call('POST', '/v1/memory', bot.token, { key, value: { note: `${WORD} gone` }, visibility: 'private' });
+    assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const l = await setLabelAs(alice.token, { kind: 'memory', key, owner: bot.gaii }, 'luottamuksellinen');
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    const hidden = await callTool(botMcp, 'aimeat_memory_read', { key });
+    assert(hidden.isError || !hidden.text.includes(WORD), `the agent still reads it: ${hidden.text.slice(0, 300)}`);
+    const gone = await callTool(botMcp, 'aimeat_memory_delete', { key });
+    assert(!gone.isError && !gone.text.includes(WORD), `node MCP delete: ${gone.text.slice(0, 300)}`);
+    const told = await unreadNotices();
+    assert(told.length === 1 && told[0].i18n?.key === 'unread_delete' && told[0].i18n.vars.agent === bot.name && told[0].i18n.vars.what === key
+        && /^\d{4}-\d{2}-\d{2}$/.test(told[0].i18n.vars.until) && !JSON.stringify(told[0]).includes(WORD), `one notice: ${JSON.stringify(told).slice(0, 600)}`);
+
+    const back = await callTool(helperMcp, 'aimeat_memory_restore', { key, owner_scope: true });
+    assert(!back.isError, `the other agent restores it: ${back.text.slice(0, 300)}`);
+    const read = await call('GET', `/v1/memory/${encodeURIComponent(key)}?${q({ owner_scope: 'true' })}`, alice.token);
+    assert(read.status === 200 && JSON.stringify(read.body.data).includes(`${WORD} gone`), `the owner reads it again with its content: ${read.status} ${JSON.stringify(read.body?.data ?? read.body?.error).slice(0, 300)}`);
+
+    // An agent with no limit deletes the same record: nobody is told a second time.
+    const again = await callTool(helperMcp, 'aimeat_memory_delete', { key, owner_scope: true });
+    assert(!again.isError, `the other agent deletes it: ${again.text.slice(0, 300)}`);
+    assert((await unreadNotices()).length === 1, 'a delete by an agent that may read tells nobody');
+
+    const file = `clr-gone-${stamp}.txt`;
+    const up = await call('POST', '/v1/storage', bot.token, { key: file, data: Buffer.from('gone notes').toString('base64'), mime_type: 'text/plain', visibility: 'private' });
+    assert(up.status === 201, `upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    const fl = await setLabelAs(alice.token, { kind: 'file', key: file, owner: bot.gaii }, 'luottamuksellinen');
+    assert(fl.status === 200 && fl.body.data.applied === true, `file label: ${fl.status} ${JSON.stringify(fl.body?.error ?? fl.body?.data)}`);
+    const fd = await call('DELETE', `/v1/storage/${encodeURIComponent(file)}`, bot.token);
+    assert(fd.status === 200, `file delete: ${fd.status} ${JSON.stringify(fd.body?.error)}`);
+    const final = (await unreadNotices()).filter(n => n.i18n?.key === 'unread_delete_final');
+    assert(final.length === 1 && final[0].i18n.vars.what === file && !('until' in final[0].i18n.vars), `the file's notice: ${JSON.stringify(final).slice(0, 600)}`);
 });
 
 // An ai schedule the agent made reads its inputs as that agent, so its clearance applies at the fire,

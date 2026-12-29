@@ -21,6 +21,7 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-29 — An agent's delete of a record it may not read tells the owner (classification/unread-delete.ts).
  *   2026-12-29 — A knowledge package with the old pacing name comes back from the bin (node 5.0.0).
  *   2026-12-28 — A record of a skill, a knowledge package or a data package a moderator decided against stays
  *     in the bin, as a decided record does (security review portion 85, H-3).
@@ -155,6 +156,8 @@ import { memoryRemoved, memoryRestored } from '../memory/removal-hooks.js';
 import { memoryCapRefusal, memoryWriterAsk } from '../memory-gate/publish-gate.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
+import { readerForCaller } from '../classification/reader.js';
+import { unreadBy, tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
 import { closedNodeLevel } from '../closed-node-level.js';
 import type { MemoryRecord } from '../../storage/interface.js';
 import { isServiceNamespace } from '../../utils/service-namespace.js';
@@ -507,10 +510,16 @@ export async function deleteMemoryRecord(deps: MemoryBinDeps, req: MemoryBinRequ
       return { ok: false, code: removal.refusal.code as 'SESSION_COMPLETED' | 'SESSION_COMPLETING', message: removal.refusal.message, status: removal.refusal.statusCode };
     }
   }
+  // Asked before the delete, told after it: an agent that removes what it may not read tells the owner
+  // (classification/unread-delete.ts). An operator's delete in another namespace has its own trail.
+  const reader = req.ownerOverride ? null
+    : readerForCaller(deps, { gaii: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes });
+  const unread = await unreadBy(reader, [{ holder: found, name: req.key, target: memoryTarget(found, req.key) }]);
   const deleted = await deps.storage.deleteMemory(found, req.key, req.caller);
   if (!deleted) {
     return { ok: false, code: 'NOT_FOUND', message: `Memory key not found: ${req.key}` };
   }
+  await tellOwnerOfUnreadDelete(deps, reader, unread);
   // THE VIEW LEARNS FROM HERE, not from each door. The REST route emitted and the MCP tools did
   // not, which is the drift the SSE parity gate exists to catch: the same capability, and only one
   // of its doors told the screen anything. A record only its owner read is told to that owner's

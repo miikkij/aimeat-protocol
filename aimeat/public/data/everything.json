@@ -6418,6 +6418,15 @@
      "plain": "What an agent may read at most off Give one agent the highest classification it may read, such as Internal for a customer service agent. Content classified higher, its own classification or its place's, is hidden from that agent on every read (memory lists, search and reads, files, workspace documents and rows, board posts, over MCP and REST) and counted in your audit log as refused, not listed; the agent also cannot give it to an AI or send it out. The limit holds when the agent is not there too: an AI schedule the agent made and a decision run it started read their inputs as the agent, and a schedule whose input is classified higher stops with a reason that names the limit and the agent's page. No limit is the default, and the operator can give new agents a start value. You set it on the agent's card. Another of your agents with the permission to change agents' permissions lowers it; raising it or removing the limit takes the permission to give your other agents permissions (agent:permissions-add) too, and goes at most up to that agent's own (403 CLEARANCE_NOT_HELD); an agent never changes its own (403). Limits: an unattended run of yours (your own schedules and decision runs), a personal access token and an ecosystem app have no agent record here, so no limit applies to them on this axis. agent card (\"May read at most\"), PATCH /v1/agents/:name/clearance, aimeat_operator_agent_configure (clearance), GET /v1/agents (clearance), classification.agent_clearance_default (AIMEAT_AGENT_CLEARANCE_DEFAULT)"
     },
     {
+     "slug": "g-24-told-when-an-agent-deletes-what-it-may-not-read",
+     "cells": [
+      "<strong>Told when an agent deletes what it may not read</strong> <span class=\"ev-mark showroom-slab--sun\">off</span>",
+      "The right to delete and the right to read are two permissions, so an agent can delete content that its classification or a rule on AI hides from it. The delete goes through as before, and you get a notice: which agent, which address, and the last day it can be restored. A record goes to the bin and your AI can restore it until that day, unless the bin fills up before; what a shared place holds itself, the operator restores; a file and a row of a table cannot be restored, and the notice says so. One delete is one notice, also when it removed many records. It covers memory records, workspace documents and records, rows, files, skills and the Prompt Calibrator. Limits: an agent that may read the content, you yourself, an app you use, an extension and a personal access token cause no notice.",
+      "your notifications, <code>GET /v1/notifications</code> (type <code>unread_delete</code>), <code>aimeat_memory_restore</code>"
+     ],
+     "plain": "Told when an agent deletes what it may not read off The right to delete and the right to read are two permissions, so an agent can delete content that its classification or a rule on AI hides from it. The delete goes through as before, and you get a notice: which agent, which address, and the last day it can be restored. A record goes to the bin and your AI can restore it until that day, unless the bin fills up before; what a shared place holds itself, the operator restores; a file and a row of a table cannot be restored, and the notice says so. One delete is one notice, also when it removed many records. It covers memory records, workspace documents and records, rows, files, skills and the Prompt Calibrator. Limits: an agent that may read the content, you yourself, an app you use, an extension and a personal access token cause no notice. your notifications, GET /v1/notifications (type unread_delete), aimeat_memory_restore"
+    },
+    {
      "slug": "g-24-conflicts-first-in-what-others-can-see",
      "cells": [
       "<strong>Conflicts first in what others can see</strong> <span class=\"ev-mark showroom-slab--sun\">off</span>",
@@ -6522,6 +6531,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2027-01 (since 2026-12-28; Core 2026-12 from 2026-12-03 and Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 681
+  "rows": 682
  }
 }

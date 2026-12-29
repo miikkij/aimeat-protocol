@@ -19,6 +19,8 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2026-12-29 -- DELETE /v1/skills/:name says who asks in every scope, so the owner is told when an agent
+ *     deletes a skill it may not read.
  *   2026-12-27 -- POST /v1/skills answers 413 QUOTA_EXCEEDED for a skill the holder's storage limit does
  *     not take (security review portion 72, item 10).
  *   2026-12-26 -- GET /v1/apps/:owner/:filename/skills with nothing to list names the app as the caller sent it, so
@@ -544,8 +546,8 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       const deleted = await deleteSkill(storage, config, scope, name, {
-        owner: accessor.ownerName ?? undefined,
-        ...(scope === 'workspace' ? { org: req.query.organism as string, ws: req.query.ws as string, accessor } : {}),
+        owner: accessor.ownerName ?? undefined, accessor,
+        ...(scope === 'workspace' ? { org: req.query.organism as string, ws: req.query.ws as string } : {}),
       });
       if (!deleted) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Skill not found: ${name}`));

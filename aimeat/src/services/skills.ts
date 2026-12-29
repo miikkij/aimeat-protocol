@@ -32,6 +32,7 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-29 — deleteSkill tells the owner when an agent deletes a skill it may not read (skill/reader.ts).
  *   2026-12-27 — What the skill store holds beside the memory counts the account's own quota (consumer accounts phase 6).
  *   2026-12-27 — A publish asks the holder's memory quota for what it adds and is refused with
  *     QUOTA_EXCEEDED past it (skill/room.ts); the node's own skills are not asked (security review
@@ -134,7 +135,7 @@ import { validateSkillFiles, SKILL_NAME_RE } from './skill/md.js';
 import { canReadWorkspace } from './place/access.js';
 import { assertWsSkillWrite, mayActOnEveryWsSkillCopy, wsWriteCaller } from './skill/workspace-gate.js';
 import { localAccountName } from '../utils/gaii.js';
-import { showSkillRecords } from './skill/reader.js';
+import { showSkillRecords, unreadSkillRecords } from './skill/reader.js';
 import { listAcrossOwners, listMetaAcrossOwners, manifestsAcrossOwners, freshestByKey, writtenByWsWriters } from './skill/records.js';
 import { CAS_ATTEMPTS, updateMemoryRecord } from './record-cas.js';
 import { skillProvenanceId, type SkillPublishProvenance } from './skill/provenance.js';
@@ -530,9 +531,11 @@ function bumpPatch(version: string): string {
 export interface DeleteSkillOpts {
   /** Bare owner name — user scope. */
   owner?: string;
-  /** Workspace scope target + accessor for the membership gate. */
+  /** Workspace scope target. */
   org?: string;
   ws?: string;
+  /** Who asks: the membership gate of a workspace skill, and the owner's notice when an agent deletes a
+   *  skill it may not read (skill/reader.ts unreadSkillRecords). The node's own deletes give none. */
   accessor?: SkillAccessor;
 }
 
@@ -558,17 +561,23 @@ export async function deleteSkill(
       ...await storage.listMemoryKeysByPrefix(wsVersionPrefix(opts.org, opts.ws, name)),
     ].filter(r => everyCopy || localAccountName(r.ownerGaii) === mine);
     if (records.length === 0) return false;
-    for (const r of records) await storage.deleteMemory(r.ownerGaii, r.key);
+    const unread = await unreadSkillRecords({ storage, config }, opts.accessor, wsManifestKey(opts.org, opts.ws, name), records);
+    const removed: typeof records = [];
+    for (const r of records) if (await storage.deleteMemory(r.ownerGaii, r.key)) removed.push(r);
+    await unread.tell(removed);
     return true;
   }
   const ownerGaii = scopeOwnerGhii(config, scope, opts.owner);
   const existing = await storage.getMemory(ownerGaii, manifestKey(name));
   if (!existing) return false;
   const files = await storage.listMemory(ownerGaii, { prefix: filePrefix(name) });
-  for (const f of files) await storage.deleteMemory(ownerGaii, f.key);
   const snapshots = await storage.listMemory(ownerGaii, { prefix: versionPrefix(name) });
-  for (const s of snapshots) await storage.deleteMemory(ownerGaii, s.key);
-  await storage.deleteMemory(ownerGaii, manifestKey(name));
+  // The manifest goes last, so a delete that stops half way still finds the skill the next time.
+  const records = [...files, ...snapshots, existing];
+  const unread = await unreadSkillRecords({ storage, config }, scope === 'user' ? opts.accessor : undefined, manifestKey(name), records);
+  const removed: typeof records = [];
+  for (const r of records) if (await storage.deleteMemory(ownerGaii, r.key)) removed.push(r);
+  await unread.tell(removed);
   // A request waiting to make it public names content that is gone; one created again starts at 1.0.0.
   if (scope === 'user' && opts.owner) await settleRequestsForRemovedTarget({ storage, config }, ownerGaii, 'skill', { owner: opts.owner, name }, `the skill ${name}`);
   return true;

@@ -28,6 +28,7 @@
  *   - PUT  /v1/calibrator/:id/batches/:batchId — update batch
  *   - DELETE /v1/calibrator/:id/batches/:batchId — delete batch
  * @version-history
+ *   v2.5.3 — 2026-12-29 — The two deletes pass the caller's reader, for the owner's notice of an unread delete.
  *   v2.5.2 — 2026-12-29 — A new version passes the caller's reader, as an update does (security review portion 92, J-1).
  *   v2.5.1 — 2026-11-27 — The write fence asks with the caller's resolved principal, not the raw `sub`.
  *   v2.5.0 — 2026-11-26 — The writes refuse an operator service's agent unless its entry's prefixes cover
@@ -153,7 +154,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Delete project (cascade) ──
   router.delete('/v1/calibrator/:id', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await deleteProject(deps, gaii, req.params.id as string));
+    send(res, await deleteProject(deps, gaii, readerOf(req), req.params.id as string));
   });
 
   // ── Create version ──
@@ -201,7 +202,7 @@ export function calibratorRouter(config: AimeatConfig, storage: Storage): Router
   // ── Delete batch ──
   router.delete('/v1/calibrator/:id/batches/:batchId', ...write, async (req: Request, res: Response) => {
     const gaii = ownerOf(req, res); if (!gaii) return;
-    send(res, await deleteBatch(deps, gaii, req.params.id as string, req.params.batchId as string));
+    send(res, await deleteBatch(deps, gaii, readerOf(req), req.params.id as string, req.params.batchId as string));
   });
 
   return router;

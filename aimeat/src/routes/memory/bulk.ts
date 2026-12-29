@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — A bulk delete by an agent tells the owner when it removed what the agent may not read
+ *     (classification/unread-delete.ts). fullMemory and otherReason moved unchanged to batch-quota.ts.
  *   2026-12-29 — The memory-write event names the writer.
  *   2026-12-29 — An import takes a backup's package manifest with the old pacing name (node 5.0.0).
  *   2026-12-27 — A batch and an import measure against the account's own limits (consumer accounts phase 6).
@@ -164,7 +166,7 @@
 
 import type { Router } from 'express';
 import { ZipArchive } from 'archiver';
-import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import type { MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireScope, requireExternalPrincipal, requireLocalSession } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { singleQuery } from '../../middleware/single-query.js';
@@ -221,38 +223,13 @@ import { signedInOnly } from '../../config/visibility.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { teamDeleteGate } from '../../services/team-record/action-gate.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
-import { accountWords, binnedBytesOf, keysTogetherWords, memoryTotalsOf } from '../../services/quota-record/account-scope.js';
+import { accountWords } from '../../services/quota-record/account-scope.js';
 import { limitsFor } from '../../services/quota-record/own-limits.js';
-import { sizeWords, type QuotaFigures } from '../../services/quota/full-words.js';
+import { sizeWords } from '../../services/quota/full-words.js';
+import { fullMemory, otherReason } from './batch-quota.js';
+import { memoryTarget } from '../../services/classification/label-rows.js';
+import { unreadBy, tellOwnerOfUnreadDelete } from '../../services/classification/unread-delete.js';
 import { heldEchoRefusal, withoutRiskMark } from '../../services/content-risk/risk-echo.js';
-import type { AimeatConfig } from '../../config.js';
-
-/**
- * Why entries of a batch did not fit, as values: `data.quota` of the answer, the figures a single write's
- * refusal has in `error.details.quota`, so a page says the cause once and in the reader's language. The
- * memory in use is read after the batch, so it counts the entries that did fit; `adding_bytes` is the size
- * of the `entries` that did not. Undefined when the quota refused none.
- */
-async function fullMemory(
-  storage: Storage, config: AimeatConfig, gaii: string, items: BulkWriteItem[],
-  result: { items: { key: string; reason?: string }[] },
-): Promise<(QuotaFigures & { entries: number }) | undefined> {
-  const refused = new Set(result.items.filter(i => i.reason === 'memory quota exceeded').map(i => i.key));
-  if (refused.size === 0) return undefined;
-  return {
-    setting: 'quota.memory_mb',
-    used_bytes: (await memoryTotalsOf({ storage, config }, gaii)).bytes - await binnedBytesOf({ storage, config }, gaii),
-    quota_bytes: (await limitsFor({ storage, config }, gaii)).memoryQuotaMb * 1024 * 1024,
-    adding_bytes: items.filter(i => refused.has(i.key)).reduce((sum, i) => sum + Buffer.byteLength(JSON.stringify(i.value ?? null), 'utf8'), 0),
-    entries: refused.size,
-  };
-}
-
-/** Why an entry failed for another cause than the byte quota. A full key limit says whose it is when an account is counted together. */
-function otherReason(config: AimeatConfig, gaii: string, reason: string | undefined): string {
-  const words = reason === 'key quota reached' ? keysTogetherWords(config, gaii) : '';
-  return words ? `${reason}.${words}` : reason ?? 'failed';
-}
 
 export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // Data-access redesign (Phase 1): the batched write/import + owner-scope reads run through the
@@ -808,6 +785,11 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
+    // One notice to the owner for the request, when an agent removes what it may not read (classification/unread-delete.ts).
+    const reader = readerFor({ storage, config }, req.auth);
+    const unread = await unreadBy(reader, records.filter(r => !keys || keys.has(r.key))
+      .map(r => ({ holder: r.ownerGaii, name: r.key, target: memoryTarget(r.ownerGaii, r.key) })));
+    const gone = new Set<string>();
     let deleted = 0;
     const deletedVisibility: string[] = [];
     for (const r of records) {
@@ -817,12 +799,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       if (r.key.startsWith(SESSION_KEY_PREFIX) && (await prepareSessionRemoval(storage, r.ownerGaii, r.key)).refusal) continue;
       if (await storage.deleteMemory(r.ownerGaii, r.key)) {
         deleted++;
+        gone.add(r.key);
         deletedVisibility.push(r.visibility);
         memoryRemoved({ storage, config }, r.ownerGaii, r.key);
         emitResourceUpdated(r.ownerGaii, `aimeat://memory/${encodeURIComponent(r.key)}`);
       }
     }
     if (deleted > 0) { emitResourceListChanged(gaii); emitRecordChange('memory', gaii, ...deletedVisibility); }
+    await tellOwnerOfUnreadDelete({ storage, config }, reader, unread.filter(u => gone.has(u.name)), keys ? {} : { what: `${prefix}*` });
     res.json(success(config.nodeId, { deleted }));
   });
 

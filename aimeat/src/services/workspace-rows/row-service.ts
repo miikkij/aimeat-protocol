@@ -34,6 +34,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-29 — deleteRow and deleteRowsBefore take the caller's reader: the owner is told when an agent deletes
+ *     rows it may not read (internal/unread-rows.ts, classification/unread-delete.ts).
  *   2026-12-26 — openSpace: an extension the space names keeps the reason of a refusal, also when its installer
  *     is no member; it was answered as a missing workspace.
  *   2026-12-26 — openSpace: a person outside the organism meets every refusal of a row space as a missing
@@ -171,6 +173,8 @@ import { agentActHold } from '../place/agent-policy.js';
 import { dropWorkspaceRiskEntry } from '../content-risk/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './internal/row-risk.js';
+import { unreadRow, unreadRowsBefore } from './internal/unread-rows.js';
+import { tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
 import { knownWorkspace, workspaceMissingText } from '../place/workspace-known.js';
 import type { ContentRisk } from '../content-risk/risk-types.js';
 
@@ -767,15 +771,17 @@ async function rowWriteHold(deps: RowServiceDeps, caller: RowCaller, organismId:
 
 export async function deleteRow(
   deps: RowServiceDeps, caller: RowCaller,
-  organismId: string, wsId: string, spaceName: string, rowId: string,
+  organismId: string, wsId: string, spaceName: string, rowId: string, reader?: ContentReader,
 ): Promise<void> {
   const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   if (!(await deps.storage.getWorkspaceRow(organismId, wsId, space.namespace, rowId))) throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   await teamRowGate(deps, caller, organismId, wsId, space.namespace, `row ${rowId}`);
+  const unread = await unreadRow(reader, { organismId, wsId, namespace: space.namespace }, rowId);
   const removed = await deps.storage.deleteWorkspaceRow(organismId, wsId, space.namespace, rowId);
   if (!removed) {
     throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   }
+  await tellOwnerOfUnreadDelete(deps, reader, unread, { final: true });
   // The row's kept revisions go with it: the delete authority removed the row, and a removed row has
   // no history to come back from.
   await deps.storage.deleteWorkspaceRowRevisions(organismId, wsId, space.namespace, rowId);
@@ -786,7 +792,7 @@ export async function deleteRow(
 
 export async function deleteRowsBefore(
   deps: RowServiceDeps, caller: RowCaller,
-  organismId: string, wsId: string, spaceName: string, before: string,
+  organismId: string, wsId: string, spaceName: string, before: string, reader?: ContentReader,
 ): Promise<number> {
   const space = await openSpace(deps, caller, organismId, wsId, spaceName, 'write');
   const cutoff = isoOr(before, 'before', '');
@@ -795,7 +801,9 @@ export async function deleteRowsBefore(
   }
   if (!((await deps.storage.workspaceRowStats(organismId, wsId, space.namespace))[0]?.rows)) return 0;
   await teamRowGate(deps, caller, organismId, wsId, space.namespace, `rows before ${cutoff}`);
+  const unread = await unreadRowsBefore(deps.storage, reader, { organismId, wsId, namespace: space.namespace }, cutoff);
   const removed = await deps.storage.deleteWorkspaceRowsBefore(organismId, wsId, space.namespace, cutoff);
+  if (removed) await tellOwnerOfUnreadDelete(deps, reader, unread, { final: true });
   // The revisions of the rows removed here go with them (sweepRevisions drops a gone row's), and so do
   // their content risk marks.
   if (removed) await sweepRevisions(deps, organismId, wsId, space);

@@ -18075,7 +18075,13 @@
   "notiftext.approval_answer_outdated.body": "Kohde muuttui pyynnön jälkeen, joten mitään ei tehty. Pyydä uudelleen, jos tarvitset sitä yhä.",
   "notiftext.agent_standing_work_stopped.title": "Poistit agentin {agent}, joten sen toistuvat työt pysähtyivät",
   "notiftext.agent_standing_work_stopped.body": "{agent} oli tehnyt ajastuksia ({schedules}) ja tallentanut työnkulkuja ({workflows}). Ne säilyvät, mutta ne eivät käynnisty. Jos hyväksyt uuden agentin, jonka nimi on {agent}, ne käynnistyvät taas sen nimissä. Jos haluat lopettaa ne kokonaan, poista ne Ajastin-välilehdellä.",
-  "notiftext.agent_standing_work_resumed.title": "Uusi agentti {agent} jatkaa vanhan agentin toistuvia töitä",
+  "notiftext.unread_delete.title": "{agent} poisti sisältöä, jota se ei saa lukea",
+  "notiftext.unread_delete.body": "Poistettu: {what}. Tällä agentilla on oikeus poistaa, mutta sisällön luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä sisältöä. Voit palauttaa sisällön {until} asti, jos roskakori ei täyty sitä ennen: pyydä tekoälyäsi palauttamaan se.",
+  "notiftext.unread_delete_held.title": "{agent} poisti sisältöä, jota se ei saa lukea",
+  "notiftext.unread_delete_held.body": "Poistettu: {what}. Tällä agentilla on oikeus poistaa, mutta sisällön luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä sisältöä. Tämän palvelimen ylläpitäjä voi palauttaa sisällön {until} asti, jos roskakori ei täyty sitä ennen.",
+  "notiftext.unread_delete_final.title": "{agent} poisti sisältöä, jota se ei saa lukea",
+  "notiftext.unread_delete_final.body": "Poistettu: {what}. Tällä agentilla on oikeus poistaa, mutta sisällön luokitus tai tekoälyä koskeva sääntö estää sitä lukemasta tätä sisältöä. Sisältöä ei voi palauttaa.",
+  "notiftext.agent_standing_work_resumed.title":"Uusi agentti {agent} jatkaa vanhan agentin toistuvia töitä",
   "notiftext.agent_standing_work_resumed.body": "Aiempi agentti, jonka nimi oli myös {agent}, oli tehnyt ajastuksia ({schedules}) ja tallentanut työnkulkuja ({workflows}). Ne käynnistyvät nyt taas tämän agentin nimissä ja niillä oikeuksilla, jotka annoit sille. Jos et halua, että tämä agentti tekee niitä, poista ne Ajastin-välilehdellä.",
   "notiftext.eco_recipe_paused.title": "Sovelluksen {app} automaatio käynnisti tunnissa {max} agenttitehtävää ja odottaa nyt",
   "notiftext.eco_recipe_paused.body": "Sovelluksen {app} automaatioon sopivat uudet tiedot tallentuvat, mutta ne eivät käynnistä agenttia ennen kuin tunti on kulunut. Jos et odottanut näin paljon tietoja, katso automaatiota Ulkoiset sovellukset -sivulla ja ohjelmaa, joka tietoja kirjoittaa.",
@@ -40128,6 +40134,13 @@
         "what": "Agentti voi tehdä toistuvia töitä, esimerkiksi raportin joka aamu. Kun poistat agentin, nämä työt pysähtyvät, koska kukaan ei enää tee niitä. Töitä ei poisteta siltä varalta, että yhdistät agentin uudelleen.",
         "tipLabel": "Suositus",
         "tip": "Poista ajastukset Ajastin-välilehdellä, jos et tarvitse niitä. Säilytä ne, jos aiot yhdistää agentin uudelleen."
+      },
+      "unread_delete": {
+        "title": "Agentti poisti sisältöä, jota se ei saa lukea",
+        "short": "Agentti, jolla on oikeus poistaa, poisti sisältöä, jota se ei saa lukea luokituksen tai tekoälyä koskevan säännön takia.",
+        "what": "Lukeminen ja poistaminen ovat kaksi eri oikeutta. Agentilla voi olla oikeus poistaa, vaikka luokitus tai tekoälyä koskeva sääntö piilottaa sisällön siltä. Silloin se voi poistaa jotain, mitä se ei ole nähnyt. Poisto tehdään kuten ennenkin. Saat ilmoituksen, jotta voit tarkistaa, oliko poisto tarkoitettu. Tietue siirtyy roskakoriin, ja sen voi palauttaa jonkin aikaa. Tiedostoa ja taulukon riviä ei voi palauttaa.",
+        "tipLabel": "Suositus",
+        "tip": "Kysy agentilta, miksi se poisti tämän. Jos poisto oli virhe, pyydä tekoälyäsi palauttamaan tietue. Jos agentin ei pidä poistaa mitään, ota siltä poisto-oikeus pois Agentit-sivulla."
       },
       "agent_standing_work_resumed": {
         "title": "Uuden agentin jatkamat toistuvat työt",

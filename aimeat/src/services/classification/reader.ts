@@ -62,6 +62,8 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.15.0 — 2026-12-29 — show() takes `opts.asking`: which items this reader may see, with no audit row, exception
+ *     use or warning, for a delete that tells the owner what an agent removed unread (unread-delete.ts).
  *   v2.14.0 — 2026-12-28 — useForAi() takes `models`, the models that may answer the call (ai-record/models-of-call.ts):
  *     a rule that depends on the model is asked about those, and the call is held to the ones it lets. The node's
  *     own unattended run is judged by its model only: what useForAi() accepted, its show() gives. keptFromRun()
@@ -178,7 +180,8 @@ export interface ContentReader {
   /**
    * `opts.whole`: the caller serves the content as it is after asking (a yes/no gate before the
    * original rows or bytes), so content of a regulated domain that show() would protect is held back
-   * instead (regulated-gate.ts ShowPath).
+   * instead (regulated-gate.ts ShowPath). `opts.asking`: the caller only asks what this reader may see
+   * and serves nothing, so nothing is written.
    */
   show<T>(items: readonly T[], targetOf: (item: T) => ContentLabelTarget | null, opts?: ShowPath): Promise<T[]>;
   /**
@@ -439,8 +442,13 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       // The node's own work (a background run with no caller) is not a reader of content here, so
       // it reads nothing; what it sends to a model still passes useForAi.
       if (who.kind === 'system') return [...given];
+      // A question whether this reader may see the items (ShowPath.asking) serves nothing, so it leaves no
+      // audit row, no exception use and no warning, and it is about the labels alone.
+      const asking = !!opts?.asking;
+      const refused = (d: Decided, purpose: string) => { if (!asking) audit(d, 'refused', purpose); };
+      const used = (e: ClassificationException, purpose: string) => { if (!asking) recordExceptionUse(e, who.principal, who.kind, purpose); };
       // A record a moderator decided against is gone for every reader but its owner and the operator.
-      const items = await withoutDecidedRecords(deps.storage, given, targetOf, { principal: who.identity, auth: who.auth });
+      const items = asking ? [...given] : await withoutDecidedRecords(deps.storage, given, targetOf, { principal: who.identity, auth: who.auth });
       const targets = items.map(targetOf);
       const decided = await decideAll(deps, targets);
       // "The AI cannot send what it cannot see" (decided 2026-09-30): a person's 'ai-send' exception
@@ -460,33 +468,33 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         const pass = (item: typeof items[number]) => passed.push({ i, item });
         const d = decided[i];
         if (!d) { pass(items[i]); continue; }
-        if (!(await inside(d.label.audience, d.target.scope))) { audit(d, 'refused', `audience${viaContainer(d)}`); continue; }
+        if (!(await inside(d.label.audience, d.target.scope))) { refused(d, `audience${viaContainer(d)}`); continue; }
         // Above the agent's clearance: hidden and counted, whatever exception the person made for
         // AI reading, because the clearance is the owner's limit on this one agent.
-        if (await clearance.refuses(d.label, d.policy)) { audit(d, 'refused', `clearance${viaContainer(d)}`); continue; }
+        if (await clearance.refuses(d.label, d.policy)) { refused(d, `clearance${viaContainer(d)}`); continue; }
         // Only a model on this machine reads it, and no exception opens that (external-ai.ts).
         if (!accepted.has(exceptionKey(d.target)) && await external.refuses(d.label)) {
-          audit(d, 'refused', `outside model${viaContainer(d)}`);
+          refused(d, `outside model${viaContainer(d)}`);
           keptBack.set(exceptionKey(d.target), `Its classification, ${d.label.name.en}${viaContainer(d)}, lets only an AI model on this server read it.`);
           continue;
         }
         if (keptInOrganism(d)) {
           const leave = (excepted.get(exceptionKey(d.target)) ?? []).find(e => e.action === 'leave');
-          if (!leave) { audit(d, 'refused', `federation: organism${viaContainer(d)}`); continue; }
-          recordExceptionUse(leave, who.principal, who.kind, `federation:${who.auth!.relay}`);
+          if (!leave) { refused(d, `federation: organism${viaContainer(d)}`); continue; }
+          used(leave, `federation:${who.auth!.relay}`);
         }
         // An anonymous reader is read the strictest way, as an AI (decided 2026-09-30): nothing
         // tells who is behind it, so what the label hides from an AI does not reach it either.
         if (who.kind === 'ai' || who.kind === 'anonymous') {
           if (d.label.aiVisibility === 'hidden') {
             const aiSend = (excepted.get(exceptionKey(d.target)) ?? []).find(e => e.action === 'ai-send');
-            if (!aiSend) { audit(d, 'refused', `hidden from AI${viaContainer(d)}`); continue; }
-            recordExceptionUse(aiSend, who.principal, who.kind, 'shown');
+            if (!aiSend) { refused(d, `hidden from AI${viaContainer(d)}`); continue; }
+            used(aiSend, 'shown');
             pass(items[i]);
             continue;
           }
-          if (d.label.audit) shown.push(d);
-          if (d.label.aiVisibility === 'warning') {
+          if (d.label.audit && !asking) shown.push(d);
+          if (d.label.aiVisibility === 'warning' && !asking) {
             warn(d);
             const item = items[i];
             pass(item && typeof item === 'object' && !Array.isArray(item)
@@ -501,7 +509,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       const accept = (i: number) => { const t = targets[i]; return t ? accepted.get(exceptionKey(t)) : undefined; };
       const keep = (i: number, why: string) => { const t = targets[i]; if (t) keptBack.set(exceptionKey(t), why); };
       const judged = passed.filter(p => !accept(p.i));
-      const barred = new Map((await permission.barred(judged.map(p => targets[p.i]))).map((why, k) => [judged[k]!.i, why]));
+      const barred = new Map((await permission.barred(judged.map(p => targets[p.i]), { asking })).map((why, k) => [judged[k]!.i, why]));
       for (const [i, why] of barred) if (why) keep(i, why);
       const allowed = passed.filter(p => !barred.get(p.i));
       // What a model on this server was accepted for goes whole: a domain's mode is about a model elsewhere.

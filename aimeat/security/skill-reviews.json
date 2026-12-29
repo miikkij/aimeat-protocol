@@ -598,7 +598,7 @@
       "digest": "sha256:73bf8b7dfbf0387f9d5e971f"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -610,7 +610,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:43e1bfc32146055cecec3c6b"
+      "digest": "sha256:a9315e94670719fbf701edb4"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-29",
@@ -627,7 +627,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:83a47ff2286de3c56b778db3",
+      "digest": "sha256:136f0ad7d28f17cd89adc439",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -678,11 +678,11 @@
       "digest": "sha256:ab1c109ac76a5e1b5bcf4996"
     },
     "node:use-app-bound-skills": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:dc1586c79ed1a4fbff6ba20f"
+      "digest": "sha256:1521cb7b61a420760104f44b"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-12-27",
@@ -1035,7 +1035,7 @@
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "f6c9b93ab13361e8"
+      "aimeat/src/routes/skills.ts": "02685bfb15685171"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "f015d05023f879c3"
@@ -1169,9 +1169,9 @@
       "aimeat/src/services/extension/schedules.ts": "4c5519f84b845b75"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "aa45b14288917370",
+      "aimeat/src/routes/memory/bulk.ts": "54a948f43ae6cbf1",
       "aimeat/src/routes/memory/key.ts": "0fa6eb6e973f29b0",
-      "aimeat/src/services/memory-bin/bin.ts": "275d5e2e1bd24aa9",
+      "aimeat/src/services/memory-bin/bin.ts": "1d5bc568928b07a4",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
       "aimeat/src/services/owner/erasure.ts": "9ec3d825a3761df4",
@@ -1211,7 +1211,7 @@
       "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
       "aimeat/src/services/extension-record/ctx-contract.ts": "e7bcd37f51ec946e",
       "aimeat/src/services/connect-tunnel/push.ts": "f99e5f9488bac23f",
-      "aimeat/src/services/workspace-rows/row-service.ts": "0fd0a58877ad81d1",
+      "aimeat/src/services/workspace-rows/row-service.ts": "414f6071911a2cc8",
       "aimeat/src/services/refinery/pipeline.ts": "8cad7aed45c0a0bd",
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f"
     },

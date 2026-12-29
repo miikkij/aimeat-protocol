@@ -19,6 +19,7 @@
  * @structure registerOrganismWorkspaceRowRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceRowRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-29 — The two row deletes pass the caller's reader, for the owner's notice of an unread delete.
  *   2026-12-25 — The append takes expected_updated_at on a row and answers updated_at for each (409 VERSION_CONFLICT).
  *   2026-12-15 — The append and restore limits are named (workspace.rows-append, workspace.row-restore),
  *     so aimeat_workspace_rows_append and _rows_restore count in them too (coherence C4, security review M16).
@@ -226,6 +227,7 @@ export function registerOrganismWorkspaceRowRoutes(
       try {
         const removed = await deleteRowsBefore(
           deps, callerOf(req), req.params.id as string, ws, req.params.space as string, before,
+          readerFor(deps, req.auth),
         );
         res.json(success(config.nodeId, { removed }));
       } catch (err) { fail(res, err); }
@@ -240,7 +242,7 @@ export function registerOrganismWorkspaceRowRoutes(
       try {
         await deleteRow(
           deps, callerOf(req), req.params.id as string, ws,
-          req.params.space as string, req.params.rowId as string,
+          req.params.space as string, req.params.rowId as string, readerFor(deps, req.auth),
         );
         res.json(success(config.nodeId, { deleted: true }));
       } catch (err) { fail(res, err); }

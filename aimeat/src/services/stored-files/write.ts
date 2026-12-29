@@ -37,6 +37,8 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-29 — removeStorageFile tells the owner when an agent deletes a file it may not read
+ *     (classification/unread-delete.ts).
  *   2026-12-26 — groupBindingRefusal takes the writer: a file is not bound to a group of others. A file that
  *     has the group already keeps it when it is written again, also after its writer left the group.
  *   2026-12-26 — directFileMaxBytes moved to services/file-store/file-limits.ts, so a move of a person's
@@ -180,6 +182,9 @@ import { organismVisibilityRefusal, isStoredVisibility } from '../place/visibili
 import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';
+import { readerFor } from '../classification/reader.js';
+import { fileTarget } from '../classification/labels.js';
+import { tellOwnerOfUnreadDelete, unreadBy } from '../classification/unread-delete.js';
 import {
     fileRaiseAsk, keptFileLevel, mintPublishCarry, fileFilePublishRequest, closedFileLevel, fileCapRefusal,
     publicFileUpdateAsker, type StoragePublishGate, type FilePublishFiled,
@@ -689,12 +694,17 @@ export async function removeStorageFile(
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'You can only delete your own files' };
     }
 
+    // An agent that removes a file it may not read tells the owner (services/classification/unread-delete.ts).
+    // A stored file has no bin, so the notice says that it cannot be restored.
+    const reader = gate ? readerFor(deps, gate.caller.auth) : null;
+    const unread = await unreadBy(reader, [{ holder: ownerGaii, name: key, target: fileTarget(ownerGaii, key, existing.workspaceRef) }], { whole: true });
     const deleted = await storage.deleteStorageFile(ownerGaii, key);
     if (!deleted) {
         // The row was there a moment ago and is not now. Another door removed it in between, which
         // is the caller's desired end state, but saying "deleted" would claim work we did not do.
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `File not found: ${key}` };
     }
+    await tellOwnerOfUnreadDelete(deps, reader, unread, { final: true });
 
     deps.emitResourceUpdated?.(ownerGaii, `aimeat://storage/${encodeURIComponent(key)}`);
     deps.emitResourceListChanged?.(ownerGaii);

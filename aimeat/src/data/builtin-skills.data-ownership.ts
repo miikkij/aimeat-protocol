@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-29 — Section 4: the owner's notice when an agent deletes what it may not read
+ *     (services/classification/unread-delete.ts).
  *   2026-12-29 — A history asks about a sum and an average of a personal column too (security review portion 90, A-4),
  *     and starts again when the product turns from rows to figures (A-1).
  *   2026-12-27 — Paragraphs are wrapped again with no word changed, so SKILL.md is under 500 lines.
@@ -489,7 +491,8 @@ What an export leaves out, and why:
   oldest in it go before that date as the person writes on; your own writes do that only with
   \`memory:purge\`, and are refused there without it. A workspace document's comments stay while any copy of it can come back, return
   with a restore, and go when its last copy leaves the bin. A restored document also returns to its
-  place in its section.
+  place in its section. When an agent deletes what a classification or an AI rule hides from it, the owner
+  gets a notice with the address and the last day of a restore: put it back when they ask.
 - \`aimeat_memory_restore\` with the same \`key\` puts it back, while the window is open. It needs
   \`memory:write\`. \`NOT_RESTORABLE\` means it was never deleted, is not theirs, or the window closed.
   \`MORSEL_PRICE_REMOVED\` means the record is an app tool manifest or an offers document that still holds the

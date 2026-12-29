@@ -40,6 +40,7 @@
  *   const out = await gate.show(items, targets, covers);       // HELD for what is held back
  *   const use = await gate.use(targets, { model, capability, redacts }, covers);
  * @version-history
+ *   v1.5.0 — 2026-12-29 — ShowPath.asking: show() answers what is held back and writes no mark.
  *   v1.4.0 — 2026-12-28 — modelRule(): whether the modes in force depend on the model, for a call that says which
  *     models may answer it (ai-record/models-of-call.ts; security review portion 89).
  *   v1.3.0 — 2026-12-24 — RegulatedFact.unavailable: content waits for an outside model while the
@@ -166,6 +167,11 @@ export interface ShowPath {
    * cannot pass on what show() would protect: protect and drop content is held back like local.
    */
   whole?: boolean;
+  /**
+   * The caller only asks which items this reader may see and serves none of them (unread-delete.ts):
+   * no audit row or mark is written, no exception counts as used, and no item is changed.
+   */
+  asking?: boolean;
 }
 
 export interface RegulatedGate {
@@ -284,6 +290,10 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
         const t = targets[i];
         if (!f || !t) continue;
         const e = excepted.get(i);
+        if (opts?.asking) {
+          if (f.mode === 'block' || (!e && heldWithout(f, outside, whole))) out[i] = HELD;
+          continue;
+        }
         if (f.mode === 'block') {
           out[i] = HELD;
           marks.push(e

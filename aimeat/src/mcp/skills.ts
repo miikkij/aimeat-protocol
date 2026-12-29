@@ -14,6 +14,8 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-29 — aimeat_skill_delete says who asks in every scope, so the owner is told when the agent deletes a
+ *     skill it may not read.
  *   2026-12-27 — aimeat_skill_publish answers QUOTA_EXCEEDED for a skill the holder's storage limit does
  *     not take (security review portion 72, item 10).
  *   2026-12-25 — aimeat_skill_list view=linked refuses the shared anonymous principal with AUTH_REQUIRED,
@@ -420,8 +422,8 @@ export function registerSkillsTools(
                 // The owner comes from the session, never from the input: a user-scope skill under
                 // another name is not this principal's to remove.
                 deleted = await deleteSkill(storage, config, targetScope, name, {
-                    owner: ownerName,
-                    ...(targetScope === 'workspace' ? { org: organism_id, ws: workspace_id, accessor: acc } : {}),
+                    owner: ownerName, accessor: acc,
+                    ...(targetScope === 'workspace' ? { org: organism_id, ws: workspace_id } : {}),
                 });
             } catch (e) {
                 // A workspace the agent's owner may not write, refused before any record goes.

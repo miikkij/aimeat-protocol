@@ -13,6 +13,7 @@
  * @structure registerWorkspaceRowTools(mcp, deps, caller)
  * @usage registerWorkspaceRowTools(mcp, { storage, config, agentGaii, writerGaii, scopes }, caller);
  * @version-history
+ *   2026-12-29 — aimeat_workspace_rows_delete passes the agent's reader, for the owner's notice of an unread delete.
  *   2026-12-25 — aimeat_workspace_rows_append takes expected_updated_at and answers updated_at, as its route.
  *   2026-12-13 — aimeat_workspace_rows_delete, _revisions and _restore ask memory:purge beside organism:write
  *     in the handler, and aimeat_workspace_rows_append asks organism:write or organism:rows, as their REST
@@ -172,10 +173,10 @@ export function registerWorkspaceRowTools(
             }
             try {
                 if (row_id) {
-                    await deleteRow(rowDeps, rowCaller(), organism_id, ws, space, row_id);
+                    await deleteRow(rowDeps, rowCaller(), organism_id, ws, space, row_id, readerForAgent({ storage, config }, agentGaii));
                     return ok({ deleted: row_id });
                 }
-                const removed = await deleteRowsBefore(rowDeps, rowCaller(), organism_id, ws, space, before!);
+                const removed = await deleteRowsBefore(rowDeps, rowCaller(), organism_id, ws, space, before!, readerForAgent({ storage, config }, agentGaii));
                 return ok({ removed });
             } catch (err) { return rowFail(err); }
         });

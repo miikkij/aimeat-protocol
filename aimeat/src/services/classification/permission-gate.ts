@@ -27,6 +27,7 @@
  *   PERMISSION_LABEL · LOG_KEY · placeKey
  * @usage const gate = permissionGate(deps, who, external); const why = await gate.barred(targets);
  * @version-history
+ *   v1.2.0 — 2026-12-29 — barred() takes `asking`: the answer alone, with no log row and no notice.
  *   v1.1.0 — 2026-12-28 — modelRule(): the models the rules in force let have the content, for a call that says
  *     which models may answer it (ai-record/models-of-call.ts). barred() tells of every place that kept
  *     something back, not of the first one only (security review portion 89).
@@ -56,8 +57,8 @@ export interface PermissionGateDeps {
 export interface PermissionReader { kind: ReaderKind | 'system'; principal: string; account: string | null }
 
 export interface PermissionGate {
-  /** For each target, why the reader does not get it, or null. */
-  barred(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<Array<string | null>>;
+  /** For each target, why the reader does not get it, or null. `asking`: nothing is served, so nothing is logged or told. */
+  barred(targets: ReadonlyArray<ContentLabelTarget | null>, opts?: { asking?: boolean }): Promise<Array<string | null>>;
   /** Which models the content may go to, or null when no rule in force here depends on the model. */
   modelRule(targets: ReadonlyArray<ContentLabelTarget | null>): Promise<((model: string) => boolean) | null>;
   /** Whether the call may go to the model. `accept` writes the log of a call every check let through. */
@@ -139,7 +140,7 @@ export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, 
   }
 
   return {
-    async barred(targets) {
+    async barred(targets, opts) {
       const out: Array<string | null> = targets.map(() => null);
       if (who.kind !== 'ai' && who.kind !== 'anonymous') return out;
       const found = await hits(targets);
@@ -162,6 +163,7 @@ export function permissionGate(deps: PermissionGateDeps, who: PermissionReader, 
         const why = reasonOf(h.live);
         if (why) { out[i] = whyBarred(why, h.live, name); kept.push(h); } else passed.push(h);
       });
+      if (opts?.asking) return out;
       const reader = who.kind === 'anonymous' ? 'anonymous' : `program:${name || ANY_PROGRAM}`;
       log(passed, 'shown', reader, 'read by an AI the permission allows');
       log(kept, 'refused', reader, 'kept from an AI the permission does not allow');
