@@ -16,6 +16,7 @@
  * @structure runDataproductJob · runDataproductOnChange
  * @usage scheduler.registerKindExecutor('dataproduct', (job) => runDataproductJob(storage, config, job));
  * @version-history
+ *   2026-12-29 — A run after a source change of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-23 — The daily run of a history that also runs on a change is labelled on-change.
  *   2026-12-22 — A run after a source change that fails tells the owner (tellChangeRunFailed).
  *   v1.1.0 — 2026-11-01 — runDataproductOnChange: the run after a source change, as the definition's
@@ -26,6 +27,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, ScheduledJobRecord } from '../../storage/interface.js';
 import type { JobRunResult } from '../schedule/types.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { callerFromAuth } from '../caller-context.js';
 import { scheduleActor } from '../schedule/actor.js';
 import { runStored, tellChangeRunFailed } from './service.js';
@@ -59,11 +61,12 @@ export async function runDataproductJob(storage: Storage, config: AimeatConfig, 
 
 /**
  * Build a product that runs when its source changes, as the maker its definition names. A definition
- * that is gone or no longer runs on a change is left alone: the change runner forgets it.
+ * that is gone or no longer runs on a change is left alone: the change runner forgets it. One of a
+ * read-only or deactivated account is built at the next change after the account opens.
  */
 export async function runDataproductOnChange(storage: Storage, config: AimeatConfig, ownerGhii: string, name: string): Promise<void> {
     const def = asDefinition((await storage.getMemory(ownerGhii, dataProductKey(name)))?.value);
-    if (!def || !runsOnChange(def) || !def.runAs) return;
+    if (!def || !runsOnChange(def) || !def.runAs || await pausedAccountSkip(storage, ownerGhii)) return;
     try {
         await runAsMaker(storage, config, { ...def.runAs, ownerScope: ownerGhii, createdAt: def.createdAt }, name, ON_CHANGE);
     } catch (err) {

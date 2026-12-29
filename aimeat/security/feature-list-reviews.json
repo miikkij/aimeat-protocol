@@ -66,7 +66,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:1c059b76e2ba33a83da4ff25"
+      "digest": "sha256:27e81f23c499e3950981f92f"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-29",
@@ -129,7 +129,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:72a32e54db98707b85f7999b"
+      "digest": "sha256:e57178926b4a20fe082be1d3"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -921,7 +921,7 @@
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "fac2d7c30ce45848",
       "aimeat/src/services/ecosystem/automation-notify.ts": "d4a23b6f97204333",
-      "aimeat/src/services/ecosystem/automation.ts": "b592de095eefcb02",
+      "aimeat/src/services/ecosystem/automation.ts": "f8f121e3922b37ed",
       "aimeat/src/services/ecosystem/earlier-data.ts": "a17f2eac3f11f7c1",
       "aimeat/src/services/ecosystem/eco-capability-approvals.ts": "82bacf5e9dcf18e3",
       "aimeat/src/services/ecosystem/erased-account-apps-once.ts": "d61f7c3c942dff63",
@@ -1038,7 +1038,7 @@
       "aimeat/src/services/living/internal/pulse-store.ts": "5f7e7bcb59c2dfb4",
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
-      "aimeat/src/services/living/pulse.ts": "72a89bbee7c704a3",
+      "aimeat/src/services/living/pulse.ts": "7af3c50dd338f558",
       "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
     },
     "7. The agent fleet": {

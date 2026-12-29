@@ -20,6 +20,7 @@
  *   - TRACKED_RESPONSE_SPEC — served inline spec for self-description
  * @usage import { createTrackedResponse, evaluateTrackedKey } from './tracked-response.js';
  * @version-history
+ *   2026-12-29 — A contract of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-26 — Security review portion 65. A contract is decided on its record as it is stored now, and
  *     every change is written on the version it was decided on, so a reply goes once and never after a
  *     stored cancel (F-96bb79c1e7). One automatic reply per message that arrived is outside the send
@@ -66,6 +67,7 @@ import { stampAutonomousOutput } from '../ai-provenance/provenance.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { isSameOwner } from '../../utils/gaii.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { claimedSweep } from '../process-lease.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { memoryCeilings } from '../memory/ceilings.js';
@@ -378,6 +380,7 @@ async function evaluateContract(ctx: DeliveryCtx, row: ContractRow): Promise<Tra
       }
       const watched = await readWatched(storage, c.watch.key, c.ownerGaii);
       if (!watched || !conditionMet(watched.value, c.watch.condition)) return held;   // not yet — stay watching
+      if (await pausedAccountSkip(storage, row.ownerGaii)) return held;   // the reconciler takes it when the account opens
 
       // Both modes: an approved draft is sent to the same peer as it stands.
       const result = await resultForPeer(ctx, c, watched);
@@ -521,6 +524,8 @@ export async function reconcileTrackedResponses(ctx: DeliveryCtx, round = Math.f
     const rows = waiting.get(row.ownerGaii);
     if (rows) rows.push(row); else waiting.set(row.ownerGaii, [row]);
   }
+  // Left out before the turns are given, so a paused account's contracts take none from the others.
+  for (const owner of [...waiting.keys()]) if (await pausedAccountSkip(ctx.storage, owner)) waiting.delete(owner);
   let evaluated = 0;
   for (const row of rowsOfRound(waiting, round)) {
     try {

@@ -5,11 +5,14 @@
  * @description What a restore of one account never undoes (consumer accounts phase 7): a decision the
  *   server's staff made against the person's content, another person's erasure, an access the person took
  *   back, and who was in an organism with them when the backup was made. Every refusal stands beside the
- *   thing of the same kind that does come back.
+ *   thing of the same kind that does come back. Nothing that a job of the server acts on starts again either:
+ *   an automatic reply, a report subscription and a saved search stay away, a living document is paused.
  *
  *   It starts its own node in this process (28788), with its database and its backups on the disk.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-account-restore-limits
  * @version-history
+ *   v1.1.0 — 2026-12-29 — Decisions against a page, a data package and an app; records that start work; a
+ *     workspace deleted while the restore runs; an app opened to an organism the person left.
  *   v1.0.0 — 2026-12-29 — Initial (security reading of the restore of one account).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -19,6 +22,7 @@ import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const PORT = 28788;
 const S = Date.now().toString(36).slice(-5);
@@ -31,9 +35,10 @@ let op: Person, alice: Person, bob: Person, carol: Person, dave: Person;
 let shop: McpAgent, helper: McpAgent, kept: McpAgent;
 let backup = '';
 let club = '', own = '', team = '';
-let clubWs = '', ownWs = '', teamWs = '';
+let clubWs = '', ownWs = '', teamWs = '', goneWs = '';
 let appId = '';
 let last: any;
+let running = false;
 const T = new Date().toISOString();
 const dir = mkdtempSync(join(tmpdir(), 'aimeat-account-limits-'));
 
@@ -57,6 +62,12 @@ const message = (id: string, status: string) => node.storage.createDirectMessage
     origin: 'local', originNodeId: node.nodeId, createdAt: T,
 } as never);
 const APP = '<!doctype html><html><head><title>Shop</title></head><body>shop</body></html>';
+const living = (id: string) => `organism.${own}.w.${ownWs}.living.${id}.latest`;
+const livingValue = (title: string, status: object = {}) => ({ type: 'living-config', title, charter: { cadence: 'hourly' }, template: [], status });
+const page = (p: string) => `<!DOCTYPE html><html><head><title>${p}</title></head><body>the words of ${p}</body></html>`;
+const decide = async (type: string, id: string) => ok(await send('POST', '/v1/moderation/decisions', op.token, { type, id, act: 'delete', reason: 'It breaks the rules.' }), `${type} is deleted by the staff`);
+const hide = async (name: string, hidden: boolean) => ok(await send('POST', `/v1/admin/apps/${alice.name}/${name}/moderate`, op.token, { hidden, reason: 'A report about it.' }), `${name} hidden ${hidden}`);
+const packageFiles = async (name: string) => (await node.storage.listStorageFiles(alice.ghii)).filter(f => f.key.startsWith(`datapkg/${name}`)).length;
 const publish = (filename: string) => send('POST', '/v1/apps', alice.token, { filename, mime_type: 'text/html', content: Buffer.from(APP).toString('base64'), name: 'Shop', description: 'An app with a price.' });
 const organism = async (who: Person, name: string) => ok(await send('POST', '/v1/organisms', who.token, { name: `${name}-${S}`, description: name, type: 'team', visibility: 'private' }), name, 201).organism.id as string;
 const workspace = async (who: Person, org: string, name: string) => ok(await send('POST', `/v1/organisms/${org}/workspaces`, who.token, {
@@ -70,9 +81,9 @@ const close = async (who: Person) => {
     ok(await send('DELETE', `/v1/admin/owners/${who.name}`, op.token), `${who.name} is deleted`);
 };
 
-async function restore(): Promise<any> {
+async function restore(choice: object = {}, step = ''): Promise<any> {
     const at = `/v1/admin/owners/${alice.name}/restore`;
-    ok(await send('POST', at, shop.token, { backup }), 'restore', 202);
+    ok(await send('POST', at + step, shop.token, { backup, ...choice }), `restore${step}`, 202);
     for (let i = 0; i < 300; i++) {
         const v = ok(await send('GET', `${at}?limit=500`, shop.token), 'the view');
         if (!v.running) { assert(!v.last_problem, JSON.stringify(v.last_problem)); return v; }
@@ -124,6 +135,20 @@ async function main() {
         await file('own/private.txt', 'private'); await file('own/public.txt', 'public');
         await file('own/club.txt', 'workspace', `${club}/${clubWs}`); await file('own/team.txt', 'workspace', `${team}/${teamWs}`); await file('own/org.txt', `organism:${team}`);
         await message(`queued-${S}`, 'queued'); await message(`sent-${S}`, 'delivered');
+        // What a job of the server acts on, and three living documents.
+        for (const key of ['tracked-response.tr_1.latest', 'reports.sub.weekly', 'reuse.watch.w1']) await put(alice.ghii, key, { of: key });
+        for (const id of ['lost', 'binned', 'kept']) await put(alice.ghii, living(id), livingValue(`${id} then`));
+        // Two apps the operator hid: the first by a decision, the second before decisions were kept. Two opened to an organism.
+        for (const name of ['shown.html', 'held.html', 'team.html', 'club.html']) ok(await publish(name), name, 201);
+        await hide('shown.html', true);
+        await node.storage.setAppOperatorHidden(alice.ghii, 'held.html', true, { by: op.name, at: T, reason: 'Long ago.' });
+        await node.storage.setAppAccess(alice.ghii, 'team.html', `organism:${team}`); await node.storage.setAppAccess(alice.ghii, 'club.html', `organism:${club}`);
+        // Her page and two data packages.
+        ok(await send('PUT', '/v1/portfolio/upload', alice.token, { html: page('her page'), enable: true }), 'her page');
+        for (const name of ['bad', 'good']) ok(await send('POST', '/v1/datapackages', alice.token, { name: `${name}-${S}`, changes: 'First.', visibility: 'public', resources: [{ name: 'rows', rows: [{ n: name }] }] }), name, 201);
+        // A workspace of the shared organism that bob deletes later.
+        goneWs = await workspace(alice, club, 'Gone');
+        await node.storage.appendWorkspaceRows([row(club, goneWs, 'g-hers', alice, 'hers')]);
         helper = await makeAgent(node.baseUrl, alice, ['*'], 'helper');
         kept = await makeAgent(node.baseUrl, alice, ['*'], 'kept');
         for (const a of [helper, kept]) await put(a.gaii, 'agent.note', `written by the first ${a.name}`);
@@ -150,6 +175,23 @@ async function main() {
         for (const [org, ws, id] of [[club, clubWs, 'c-hers'], [club, clubWs, 'c-his'], [own, ownWs, 'o-hers'], [own, ownWs, 'o-carol']] as const) await node.storage.deleteWorkspaceRow(org, ws, 'log', id);
         for (const key of ['own/private.txt', 'own/public.txt', 'own/club.txt', 'own/team.txt', 'own/org.txt']) await node.storage.deleteStorageFile(alice.ghii, key);
         for (const id of [`queued-${S}`, `sent-${S}`]) await node.storage.deleteDirectMessage(id, alice.ghii);
+        for (const name of ['tracked-response.tr_1.latest', 'reports.sub.weekly', 'reuse.watch.w1', living('lost')]) await purge(alice.ghii, name);
+        await node.storage.deleteMemory(alice.ghii, living('binned'), alice.ghii);
+        await put(alice.ghii, living('kept'), livingValue('kept now', { version: 7 }));
+        await hide('shown.html', false);
+        for (const name of ['shown.html', 'held.html', 'team.html', 'club.html']) ok(await send('DELETE', `/v1/apps/${name}`, alice.token), `${name} is deleted`);
+        await decide('portfolio', alice.ghii);
+        await decide('data_package', `${alice.ghii}::bad-${S}`);
+        for (const f of await node.storage.listStorageFiles(alice.ghii)) if (f.key.startsWith(`datapkg/good-${S}`)) await node.storage.deleteStorageFile(alice.ghii, f.key);
+        assert(!await node.storage.getStorageFile(alice.ghii, 'portfolio/index.html') && await packageFiles(`bad-${S}`) === 0 && await packageFiles(`good-${S}`) === 0, 'the page and both packages are gone');
+        // The workspace goes while the restore runs: after it read which ones there are, before it writes the row.
+        await node.storage.deleteWorkspaceRow(club, goneWs, 'log', 'g-hers');
+        const real = node.storage.getMembership.bind(node.storage);
+        let asked = false;
+        node.storage.getMembership = async (organismId: string, who: string) => {
+            if (!asked && running && organismId === club && who === alice.name) { asked = true; ok(await send('DELETE', `/v1/organisms/${club}/workspace?ws=${goneWs}`, alice.token), 'the workspace is deleted meanwhile'); }
+            return real(organismId, who);
+        };
         // One agent is removed and made again under its name; the other one lost its record.
         ok(await send('DELETE', '/v1/agents/helper', alice.token), 'the agent is removed');
         const again = await makeAgent(node.baseUrl, alice, ['*'], 'helper');
@@ -161,7 +203,10 @@ async function main() {
         expectRefusal(hers, 403, 'ACCESS_DENIED');
         assert(await valueOf(alice.ghii, 'notes.plain') === null, 'nothing came back by that');
 
+        running = true;
         last = await restore();
+        running = false;
+        assert(asked, 'the workspace was deleted while it ran');
         assert(await valueOf(alice.ghii, 'notes.plain') === 'the words of notes.plain', `the restore ran: ${JSON.stringify(last.last_restore)}`);
     });
 
@@ -169,7 +214,7 @@ async function main() {
         assert(await valueOf(alice.ghii, 'notes.decided') === null, 'the decided record stays away');
         assert(await valueOf(alice.ghii, 'notes.binned.staff') === null, 'the one the operator binned stays in the bin');
         assert(await valueOf(alice.ghii, 'notes.binned.self') === 'the words of notes.binned.self', 'her own comes back');
-        assert(last.last_restore.left_out.moderated === 2, `both are counted: ${JSON.stringify(last.last_restore.left_out)}`);
+        assert(last.last_restore.left_out.moderated > 2, `they are counted: ${JSON.stringify(last.last_restore.left_out)}`);
     });
 
     await test('an organism that was shared then gives only what she wrote, also when she is alone in it now', async () => {
@@ -212,8 +257,47 @@ async function main() {
         assert(await valueOf(kept.gaii, 'agent.note') === 'written by the first kept', 'the agent that stayed has its record');
     });
 
-    await test('everything else was written', async () => {
-        assert(last.last_restore.not_written_count === 0, `nothing was refused: ${JSON.stringify(last.last_restore)}`);
+    await test('a page and a data package the staff deleted stay away, and the other package comes back', async () => {
+        assert(!await node.storage.getStorageFile(alice.ghii, 'portfolio/index.html'), 'the page');
+        assert(await packageFiles(`bad-${S}`) === 0, 'the decided package');
+        assert(await packageFiles(`good-${S}`) > 0, 'the other one is back');
+    });
+
+    await test('an app the operator showed again is not hidden, and one with no record of that stays hidden', async () => {
+        const [shown, held] = [await node.storage.getApp(alice.ghii, 'shown.html'), await node.storage.getApp(alice.ghii, 'held.html')];
+        assert(shown && !shown.operatorHidden && !shown.operatorHideReason, `shown: ${shown?.operatorHidden} ${shown?.operatorHideReason}`);
+        assert(held?.operatorHidden === true, `hidden still: ${held?.operatorHidden}`);
+    });
+
+    await test('an app opened to an organism is open to it only while she is a member', async () => {
+        const access = async (name: string) => (await node.storage.getApp(alice.ghii, name))?.access;
+        assert(await access('team.html') === 'owner', `the one she left: ${await access('team.html')}`);
+        assert(await access('club.html') === `organism:${club}`, `the one she is in: ${await access('club.html')}`);
+    });
+
+    await test('a record that a job of the server acts on stays away', async () => {
+        for (const key of ['tracked-response.tr_1.latest', 'reports.sub.weekly', 'reuse.watch.w1']) assert(await valueOf(alice.ghii, key) === null, key);
+        assert(last.last_restore.left_out.server_record >= 3, `they are counted: ${JSON.stringify(last.last_restore.left_out)}`);
+    });
+
+    await test('a living document comes back paused, and one that is replaced keeps its present status', async () => {
+        for (const id of ['lost', 'binned']) {
+            const v = await valueOf(alice.ghii, living(id)) as { title?: string; status?: { paused?: boolean } } | null;
+            assert(v?.title === `${id} then` && v.status?.paused === true, `${id}: ${JSON.stringify(v)}`);
+        }
+        const { items } = (await restore({}, '/compare')).comparison;
+        const item = items.find((i: { name: string; state: string }) => i.name === living('kept') && i.state === 'changed');
+        assert(item, 'the changed one is listed');
+        const r = (await restore({ missing: 'none', replace: [item.id] })).last_restore;
+        assert(r.replaced.workspace === 1, JSON.stringify(r));
+        const v = await valueOf(alice.ghii, living('kept')) as { title: string; status: object };
+        assert(v.title === 'kept then' && sameJson(v.status, { version: 7 }), JSON.stringify(v));
+    });
+
+    await test('nothing is written into a workspace that was deleted meanwhile, and everything else was written', async () => {
+        assert(await rowNow(club, goneWs, 'g-hers') === null, 'its row stays away');
+        const { not_written, not_written_count } = last.last_restore;
+        assert(not_written_count > 0 && not_written.every((n: { reason: string; kind: string }) => n.reason === 'moved_on' && n.kind === 'workspace'), `only that one: ${JSON.stringify(last.last_restore)}`);
     });
 
     node.server.close();

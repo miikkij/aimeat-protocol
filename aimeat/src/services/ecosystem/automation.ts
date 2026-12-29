@@ -22,6 +22,7 @@
  *   - matchesKeyGlob(glob, key) — the tiny prefix/`*` matcher (reuses the workflow globToRegExp)
  * @usage import { runAutomationRecipesForWrite } from './automation.js';
  * @version-history
+ *   2026-12-29 — No recipe starts for a read-only or deactivated account.
  *   2026-12-25 — A recipe's agent goes on the list as it is stored at the write (putAgentOnList), so a list
  *     changed meanwhile keeps its change (security review portion 58, coherence C3).
  *   2026-12-25 — A recipe's agent is listed only while its account stands (security review portion 58, C1).
@@ -44,6 +45,7 @@ import { globToRegExp } from '../workflow/signal-eval.js';
 import { nodeContext } from '../node/context.js';
 import { localAccountOf, buildGAII, parseGEAI } from '../../utils/gaii.js';
 import { accountsNow } from '../account/late-write.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { logger } from '../../utils/logger.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
@@ -217,7 +219,7 @@ export async function runAutomationRecipesForWrite(
   if (!recipes.length) return;
 
   const matching = recipes.filter(r => r.enabled && r.trigger?.kind === 'data-published' && matchesKeyGlob(r.trigger.keyGlob, key));
-  if (!matching.length) return;
+  if (!matching.length || await pausedAccountSkip(storage, owner)) return;
 
   const scheduler = nodeContext().scheduler;
   if (!scheduler) {

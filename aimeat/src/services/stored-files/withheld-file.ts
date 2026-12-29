@@ -17,10 +17,11 @@
  *
  *   On every node, a picture of an app that does not open for the reader is read as a private file
  *   (visibilityNow).
- * @structure packageWithheld · FileReader · visibilityNow · fileDecided · readTierOf · guardTierOf
+ * @structure packageWithheld · FileReader · visibilityNow · targetsOfFile · readTierOf · guardTierOf
  * @usage const now = await visibilityNow({ storage, config }, ownerGaii, key, file.visibility, req.auth ?? null);
  *   const tier = readTierOf(ownerGaii, key, now.visibility, callerAccount);
  * @version-history
+ *   v1.2.1 — 2026-12-29 — targetsOfFile, which the restore of one account asks too.
  *   v1.2.0 — 2026-12-28 — visibilityNow (security review portion 87).
  *   v1.1.0 — 2026-12-28 — guardTierOf: a closed account's file goes to the guard at its stored visibility,
  *     and a decided one as private (security review portion 85, B-4).
@@ -114,11 +115,17 @@ export function guardTierOf(ownerGaii: string, key: string, visibility: string, 
   return decided(account, ownerGaii, key) ? 'private' : visibility;
 }
 
-/** Did a moderator decide against the file, the app it pictures or the data package it belongs to? */
-function decided(account: string, ownerGaii: string, key: string): boolean {
+/** The file itself, the app it pictures and the data package it belongs to, as a moderator's decision names them. */
+export function targetsOfFile(account: string, ownerGaii: string, key: string): Array<{ type: 'file' | 'app' | 'data_package'; id: string }> {
   const app = APP_PICTURE.exec(key)?.[2];
   const pkg = PACKAGE_FILE.exec(key)?.[1];
-  return contentWithheld(null, 'file', `${ownerGaii}::${key}`)
-    || (!!app && contentWithheld(null, 'app', `${account}/${app}`))
-    || (!!pkg && contentWithheld(null, 'data_package', `${ownerGaii}::${pkg}`));
+  return [
+    { type: 'file', id: `${ownerGaii}::${key}` },
+    ...(app ? [{ type: 'app' as const, id: `${account}/${app}` }] : []),
+    ...(pkg ? [{ type: 'data_package' as const, id: `${ownerGaii}::${pkg}` }] : []),
+  ];
 }
+
+/** Did a moderator decide against the file, the app it pictures or the data package it belongs to? */
+const decided = (account: string, ownerGaii: string, key: string): boolean =>
+  targetsOfFile(account, ownerGaii, key).some(t => contentWithheld(null, t.type, t.id));

@@ -6,7 +6,9 @@
  *   and while the operator keeps it read only (./read-only.ts). One read of the account row, asked by the
  *   work that acts in the account's name with no token: a schedule fire, a workflow trigger, a run in
  *   flight, an unattended extension run, an AI job, the goal sweep, the reuse rounds, a weekly team
- *   message and a post that waits.
+ *   message, a post that waits, an automatic reply, a living document's pulse, a report subscription, a
+ *   payment reminder, the weekly fixer of an app, the monthly answer test, a data product that runs on a
+ *   source change and an app's automation. A new job of this kind asks it too.
  *
  *   WHAT IT DOES. The work is SKIPPED with a sentence that names the state. Nothing is deleted or
  *   switched off, so the work goes on at its next time when the operator opens the account. A skip is
@@ -23,6 +25,7 @@
  * @structure AccountPause · accountPauseOf(storage, identity) · pausedAccountSkip(storage, identity) · pauseSentence(pause)
  * @usage const skip = await pausedAccountSkip(storage, job.ownerScope); if (skip) { ...skip... }
  * @version-history
+ *   v1.0.1 — 2026-12-29 — Eight more jobs ask it; the list above names them.
  *   v1.0.0 — 2026-12-27 — Initial: deactivatedAccountSkip and deactivatedAccountOf of ./deactivated.ts, which
  *     also answer for a read-only account (consumer accounts phase 7).
  */

@@ -38,6 +38,7 @@
  *   writeReminderText · dismissReminder · (./send.ts) sendReminder
  * @usage const { reminders, settings } = await listReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   2026-12-29 — A reminder of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-26 — writeReminderText `mayMail`: a text written without outbound:send is not mailed by the
  *     node itself; it waits for the owner (security review portion 73, F-786340f20c).
  *   v1.3.0 — 2026-12-24 — A text somebody wrote keeps the sum it was written for, and asks for the approval
@@ -68,6 +69,7 @@ import { euros } from '../finance/invoice-pdf.js';
 import { UNCHANGED } from '../record-cas.js';
 import { sendLocalizedNotice, type NoticeText } from '../notifications/localized-notice.js';
 import { emitChange } from '../event-bus.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { changeBook, changeEntry, readReminderBook, templateText, viewOf, withTodaysText, type OwedInvoice, type Reminder, type ReminderView } from './internal/book.js';
 import { beingSent, REMINDERS_LINK, requireOverdue, sendDueReminders, settleInterrupted } from './internal/send.js';
 
@@ -179,9 +181,12 @@ async function tellWaiting(storage: Storage, ownerGhii: string, autoSend: boolea
  * changes nothing the second time. With `autoSend` on, a new proposal is mailed at once, and one whose
  * mail did not go out is tried again on another day. Returns the invoices that got a new proposal and
  * wait, and those that were mailed, and tells the owner about those that wait for approval.
+ * For a read-only or deactivated account nothing is proposed, written or mailed: a look at the list
+ * runs this too, and the answer then holds the unpaid invoices alone.
  */
 export async function ensureReminders(deps: Deps, ownerGhii: string): Promise<{ proposed: string[]; sent: string[]; unpaid: OwedInvoice[] }> {
   const { storage } = deps;
+  if (await pausedAccountSkip(storage, ownerGhii)) return { proposed: [], sent: [], unpaid: await unpaidPastDue(storage, ownerGhii) };
   await settleInterrupted(deps, ownerGhii);
   const unpaid = await unpaidPastDue(storage, ownerGhii);
   const byId = new Map(unpaid.map((inv) => [inv.id, inv]));

@@ -25,6 +25,7 @@
  *   members- and public-visibility ones (services/owner-scope/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
  * @version-history
+ *   2026-12-29 — A due document of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-28 — A section's sources are read for the models of its call, and the calls are held to them
  *     (ai-record/models-of-call.ts; security review portion 89).
  *   2026-12-26 — A pulse asks the holder's memory limits before it writes: refused, it stops with QUOTA_EXCEEDED
@@ -114,6 +115,7 @@ import type { Locale } from '../../i18n.js';
 import { calendarDayText } from '../../utils/calendar-day.js';
 import { recipientLocale } from '../notifications/recipient-words.js';
 import { logger } from '../../utils/logger.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { localAccountName, isGEAI, ownerGhiiOf, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { agentScopesNow } from '../../auth/effective-scopes.js';
@@ -725,7 +727,7 @@ export async function scanAllDue(storage: Storage, config: AimeatConfig, service
       const cfg = rec?.value as Record<string, unknown> | null | undefined;
       if (!cfg || cfg.type !== 'living-config') continue;
       const wsItems = countsActivity(cfg) ? await workspaceItems(storage, loc) : [];
-      if (!evaluateDue(cfg, wsItems)) continue;
+      if (!evaluateDue(cfg, wsItems) || await pausedAccountSkip(storage, meta.ownerGaii)) continue;
       try { await pulseInstanceServer(storage, config, meta.ownerGaii, loc, cfg, services); pulsed++; }
       catch (e) { logger.warn(`living pulse failed for ${meta.key}: ${String((e as Error).message || e)}`); }
     }

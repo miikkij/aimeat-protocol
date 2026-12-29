@@ -35,7 +35,7 @@
       "digest": "sha256:7c78efcc0d94ca623bf8f6a6"
     },
     "node:aimeat-quote-to-payment": {
-      "reviewedOn": "2026-12-26",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/services/quotes/quote-requests.ts",
@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:0a7d0a6eda04efeb5c8a65d1"
+      "digest": "sha256:7d88cffbb57d379f14cf8466"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-27",
@@ -841,7 +841,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:7cd7e24edc89a6d98da7770a",
+      "digest": "sha256:e33b0b3b7d4307ef83d97874",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -869,7 +869,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:eb8b7b7fc4d916eeb00fe800",
+      "digest": "sha256:0f47a92da040b1a8f1805ba0",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1286,7 +1286,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "e23bbeb3aa96ef71"
+      "aimeat/test/run-e2e-ci.ts": "a84b92858f071f17"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
@@ -1295,7 +1295,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "e23bbeb3aa96ef71"
+      "aimeat/test/run-e2e-ci.ts": "a84b92858f071f17"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1367,7 +1367,7 @@
       "aimeat/src/tool-catalog/definitions/finance.ts": "8a4f296cca6aa887",
       "aimeat/src/services/quotes/quote-requests.ts": "919e3b1cf8c68053",
       "aimeat/src/services/quotes/quote-service.ts": "2db253d8d85b8b0c",
-      "aimeat/src/services/payment-reminders/reminders.ts": "b94fc5d7fd6b5026",
+      "aimeat/src/services/payment-reminders/reminders.ts": "deaa696edb22635f",
       "aimeat/src/services/docsign/email-link.ts": "6483a2261be9b251",
       "aimeat/src/routes/docsign/docsign-link.ts": "31117b6b52ae81b5"
     },

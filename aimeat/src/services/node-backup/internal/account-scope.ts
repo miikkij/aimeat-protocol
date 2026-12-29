@@ -12,10 +12,11 @@
  *   back whole. Who may enter, a public link and an intake form never come back with it.
  *
  *   RECORDS THE SERVER ACTS ON (utils/reserved-keys.ts), credentials (services/secret/records.ts) and
- *   workflow definitions stay out: they give rights, move money or start work. A conversation with the AI
- *   is the person's own text and comes back.
+ *   workflow definitions stay out: they give rights, move money or start work. So do three kinds of record
+ *   that a job of the server reads and acts on (STARTS_WORK). A conversation with the AI is the person's own
+ *   text and comes back. A living document is content and comes back paused (account-write.ts).
  * @structure ItemKind · LeftOutReason · AccountScope · scopeOf(deps, owner) · placeOfRecord(scope, holder, key) ·
- *   placeOfWorkspace(scope, organismId, ws)
+ *   placeOfWorkspace(scope, organismId, ws) · readersNow · appAccessNow · isPriceOrAccess · isLivingConfigKey
  * @usage const place = placeOfRecord(scope, holder, key); if ('out' in place) left.add(place.out);
  * @version-history
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 7).
@@ -100,8 +101,20 @@ export function readersNow(scope: AccountScope, visibility: string, ref: string)
   return kept.length > 0 ? { visibility, workspaceRef: kept.join(' ') } : { visibility: 'private', workspaceRef: null };
 }
 
+/** Who may open an app that comes back: an organism the person has left since is no longer opened to. */
+export function appAccessNow(scope: AccountScope, access: string): string {
+  const organism = /^organism:(.+)$/.exec(access)?.[1];
+  return organism && !scope.organisms.has(organism) ? 'owner' : access;
+}
+
 /** A record that says at what price something is sold, or who reads an app's data. An agent's offers, an app's tools and its data map. */
 export const isPriceOrAccess = (key: string): boolean => /^agents\..+\.offers$/.test(key) || /^apps\..+\.(tools|datamap)$/.test(key);
+
+/** Automatic replies (message/tracked-response.ts), report subscriptions (reports/subscriptions.ts) and saved searches (reuse/watches.ts): a job acts on the record itself. */
+const STARTS_WORK = /^(tracked-response|reports\.sub|reuse\.watch)\./;
+
+/** A living document's settings, which the pulse (living/pulse.ts) reads. */
+export const isLivingConfigKey = (key: string): boolean => /^organism\.[^.]+\.w\.[^.]+\.living\.[^.]+\.latest$/.test(key);
 
 export function placeOfRecord(scope: AccountScope, holder: string, key: string): { out: LeftOutReason } | { kind: ItemKind } {
   if (isSecretRecordKey(key)) return { out: 'secret' };
@@ -122,6 +135,6 @@ export function placeOfRecord(scope: AccountScope, holder: string, key: string):
     return { kind: 'workspace' };
   }
   if (key.startsWith('chat.')) return { kind: 'chat' };
-  if (isReservedServerKey(key)) return { out: 'server_record' };
+  if (isReservedServerKey(key) || STARTS_WORK.test(key)) return { out: 'server_record' };
   return { kind: holder.startsWith('app:') ? 'app_data' : 'memory' };
 }

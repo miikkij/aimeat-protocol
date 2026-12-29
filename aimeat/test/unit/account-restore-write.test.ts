@@ -3,9 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One piece of a restore is asked about again right before it is written, because reading a large
- *   backup takes minutes: content of an organism the person has left since is not written, and the settings of an
+ *   backup takes minutes: content of an organism the person has left since, or of a workspace deleted since, is not written, and the settings of an
  *   app are not written when the app is not there.
  * @version-history
+ *   v1.1.0 — 2026-12-29 — The workspace is asked about too.
  *   v1.0.0 — 2026-12-29 — Initial (security reading of the restore of one account).
  */
 import { describe, expect, it } from 'vitest';
@@ -18,8 +19,11 @@ const backup = {
   scope: { who: { owner: 'alice', ghii: 'alice@node' } }, stage: { unit: () => [] },
   db: { add: async () => { throw new Error(WROTE); } },
 } as unknown as OpenedBackup;
-const ctx = (status: string | null, app: boolean) => ({
-  config: {}, storage: { getMembership: async () => (status ? { status } : null), getApp: async () => (app ? {} : null) },
+const ctx = (status: string | null, app: boolean, workspaces = ['ws1']) => ({
+  config: { nodeId: 'node' }, storage: {
+    listAllMemory: async () => ({ items: [{ key: 'organism.org.meta.workspaces', ownerGaii: 'alice@node', value: { workspaces: workspaces.map(id => ({ id, name: id })) } }], total: 1 }),
+    getMembership: async () => (status ? { status } : null), getApp: async () => (app ? {} : null),
+  },
 }) as unknown as Ctx;
 const piece = (table: 'memory' | 'workspace_row', cells: Record<string, string>, more: object = {}): Piece => {
   const row = { at: 1, key: '["k"]', unit: '["k"]', cells, size: 0 };
@@ -28,7 +32,7 @@ const piece = (table: 'memory' | 'workspace_row', cells: Record<string, string>,
 const write = (c: Ctx, p: Piece) => writePiece(c, backup, {} as never, p);
 
 describe('a piece right before it is written', () => {
-  const pieces = [piece('workspace_row', { organismId: 'org' }), piece('memory', { key: 'organism.org.w.ws1.notes.a', value: '1' })];
+  const pieces = [piece('workspace_row', { organismId: 'org', wsId: 'ws1' }), piece('memory', { key: 'organism.org.w.ws1.notes.a', value: '1' })];
 
   it('is not written into an organism the person has left', async () => {
     for (const p of pieces) for (const status of ['left', 'banned', null]) expect(await write(ctx(status, true), p)).toBe('moved_on');
@@ -36,6 +40,13 @@ describe('a piece right before it is written', () => {
 
   it('is written while the person is a member', async () => {
     for (const p of pieces) await expect(write(ctx('active', true), p)).rejects.toThrow(WROTE);
+  });
+
+  it('is not written into a workspace that was deleted, unless that workspace comes back with it', async () => {
+    for (const p of pieces) {
+      expect(await write(ctx('active', true, ['ws2']), p)).toBe('moved_on');
+      await expect(write(ctx('active', true, ['ws2']), { ...p, lost: 'org/ws1' })).rejects.toThrow(WROTE);
+    }
   });
 
   it('is written with its app, and not without it', async () => {

@@ -196,7 +196,9 @@ curl -X PUT https://example.org/v1/admin/owners/alice/read-only -H "Authorizatio
 The customer signs in, reads and exports, and reads your reason when a change is refused. They can also end a
 subscription or its renewal, take away an access they gave (an agent, an access token, an app's permission, a
 share) and delete the account. An app reads the refusal without your reason. An outside program that has an
-incoming webhook of the account still delivers to it. `{"on":false}` lets the account write again.
+incoming webhook of the account still delivers to it. What the server does by itself in the customer's name
+waits: schedules, workflows, automatic replies, living documents, reports and payment reminders.
+`{"on":false}` lets the account write again.
 
 **To stop an account**, use the admin page or `POST /v1/admin/owners/<name>/disable`. It ends the customer's
 sessions at once and deletes nothing.

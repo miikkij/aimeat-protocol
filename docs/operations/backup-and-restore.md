@@ -171,10 +171,16 @@ records there belong to the organism, and its workspace has its own bin.
 **What does not:** passwords, keys and permissions, connections to other services, agents that were removed
 and what they stored, content an operator removed, content that was already in the bin or whose time had
 ended, the settings of an organism or a workspace, what another person wrote, and the files of a storage the
-person keeps of their own. A price and the list of who may read an app's data come back only together with
+person keeps of their own. Workflows, schedules, automatic replies, report subscriptions and saved searches
+stay away too, because the server would start working in the person's name by itself. The person makes them
+again. A price and the list of who may read an app's data come back only together with
 their app. The result counts these by reason.
 
-- **An app that comes back** is not bound to its organism again. The person binds it.
+- **An app that comes back** is not bound to its organism again. The person binds it. An app that was open to
+  an organism the person has left since opens only for the person. An app you hid before the backup and have
+  shown again since is not hidden.
+- **A living document comes back paused.** The person starts it on the Living page. One that is replaced keeps
+  its present state.
 - **An organism the person shared with others when the backup was made** gives back only the
   rows the person wrote, also when the others have left it since.
 - **An agent that was removed and made again under the same name** does not get what the earlier one stored.
@@ -199,7 +205,7 @@ their app. The result counts these by reason.
 - The result stays for an hour in the process that did the work. With `AIMEAT_NODE_PROCESSES=multiple` the
   answer is 409 `STOP_EVERY_PROCESS`: run the node with one process for the restore.
 
-This is run on both databases by `test/e2e-account-restore.ts`.
+This is run on both databases by `test/e2e-account-restore.ts` and `test/e2e-account-restore-limits.ts`.
 
 ## What a node is
 

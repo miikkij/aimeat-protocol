@@ -19,6 +19,7 @@
  *   fixerPrompt · findingsOnPage · elementInHtml · BehaviourFixError
  * @usage const run = await runBehaviourFix(storage, config, ownerGhii, 'shop.html', 'owner');
  * @version-history
+ *   2026-12-29 — The weekly run of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-25 — The draft is stored only while the account the run started for stands, held to the write
  *     itself (security review portion 60).
  *   2026-12-22 — The call is held against what is really spent today, so the owner's calls in flight
@@ -57,6 +58,7 @@ import { fencedBlocks } from '../ai/llm-strip.js';
 import { withKeyLock } from '../signals/signal-service.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { pausedAccountSkip } from '../account/paused.js';
 
 /** The longest app the agent is given; a larger one is reported, not cut. */
 const MAX_APP_CHARS = 120_000;
@@ -254,7 +256,7 @@ export async function runWeeklyBehaviourFixer(storage: Storage, config: AimeatCo
   for (const { ownerGaii, key } of await storage.listMemoryKeysByPrefix(BEHAVIOUR_SETTINGS_KEY)) {
     if (key !== BEHAVIOUR_SETTINGS_KEY || !localAccountOf(ownerGaii)) continue;
     const settings = await getBehaviourSettings(storage, ownerGaii);
-    if (!settings.fixer) continue;
+    if (!settings.fixer || await pausedAccountSkip(storage, ownerGaii)) continue;
     result.owners++;
     const report = await readBehaviour(storage, config, ownerGaii, { days: 7 });
     const apps = report.apps.filter((a) => a.counting && a.findings.length > 0).slice(0, MAX_APPS_PER_WEEK);

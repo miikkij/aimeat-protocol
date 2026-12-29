@@ -32,6 +32,7 @@
  * @usage const view = await readAnswerTest(storage, config, ownerGhii);
  *   const record = await runAnswerTest(storage, config, ownerGhii, 'owner');
  * @version-history
+ *   2026-12-29 — The monthly run of a read-only or deactivated account waits (services/account/paused.ts).
  *   v1.0.2 — 2026-12-22 — A run whose account is erased meanwhile asks no further question and keeps no
  *     record (ai/account-watch.ts; security review portion 31), and a question is held against
  *     what is really spent of the daily budget, so the owner's ordinary calls in flight neither refuse
@@ -65,6 +66,7 @@ import { updateRecord } from '../record-cas.js';
 import { recordAccountEvent } from '../account/events.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { pausedAccountSkip } from '../account/paused.js';
 
 /** The usage rows of the test are kept under this app id, so the owner sees what the test cost. */
 const APP_ID = 'visibility-answer-test';
@@ -404,7 +406,7 @@ export async function runMonthlyAnswerTests(storage: Storage, config: AimeatConf
   const month = monthOf(new Date().toISOString());
   for (const { ownerGaii, key } of await storage.listMemoryKeysByPrefix(VISIBILITY_SETTINGS_KEY)) {
     if (key !== VISIBILITY_SETTINGS_KEY || !localAccountOf(ownerGaii)) continue;
-    if (!(await getVisibilitySettings(storage, ownerGaii)).answerTest) continue;
+    if (!(await getVisibilitySettings(storage, ownerGaii)).answerTest || await pausedAccountSkip(storage, ownerGaii)) continue;
     result.owners++;
     if (await storage.getMemory(ownerGaii, answerTestKey(month))) continue;
     try {

@@ -11,6 +11,9 @@
  *   comparison read. A record's present content stays as an earlier version of it, and a workspace row's as a
  *   revision. A file and an app's row have no earlier versions: their present content is gone.
  *
+ *   A LIVING DOCUMENT comes back paused, because its next pulse would spend the person's money and write in
+ *   their name. One that is replaced keeps the status it has now.
+ *
  *   THE ACCOUNT IS HELD in the same transaction as each write (storage/backup/account-present.ts, and
  *   services/account/late-write.ts for a write through the storage), so an account that is erased while this
  *   runs gets nothing afterwards. A file's bytes may go to a file store, which no transaction holds: the
@@ -28,14 +31,14 @@ import { whenMs } from '../../../storage/backup/ended-rights.js';
 import type { MemoryRecord, StorageFileRecord } from '../../../storage/interface.js';
 import { AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { memoryRestored } from '../../memory/removal-hooks.js';
-import type { WorkspaceRegistryEntry } from '../../place/meta-read.js';
+import { workspaceRegistrations, type WorkspaceRegistryEntry } from '../../place/meta-read.js';
 import { organismNamespace } from '../../place/own-namespace.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { afterDocumentKeyBack } from '../../workspace/records-delete-op.js';
 import { logger } from '../../../utils/logger.js';
 import type { Ctx, OpenedBackup } from './account-read.js';
-import { readersNow } from './account-scope.js';
-import { appIsHere, newRow, type Piece } from './account-walk.js';
+import { isLivingConfigKey, readersNow } from './account-scope.js';
+import { appIsHere, newRow, pausedLiving, type Piece } from './account-walk.js';
 
 /** taken: another thing has its number or its name now. moved_on: it changed after the comparison. app_not_here: its app did not come back. holder_gone: the agent is removed. */
 export type NotAddedReason = 'taken' | 'moved_on' | 'app_not_here' | 'holder_gone';
@@ -62,19 +65,36 @@ async function add(b: OpenedBackup, identity: string, rows: NewRow[], must = row
   return 'holder_gone';
 }
 
+/** The column of an app's row that says no operator hides it, in the form of each database. */
+const SHOWN: Cells = { operatorHiddenBy: null, operatorHiddenAt: null, operatorHideReason: null };
+
+/** Take a record out of the bin. A living document is paused in the same write. */
+async function outOfBin(ctx: Ctx, account: AccountsNow, holder: string, key: string): Promise<boolean> {
+  const { storage } = ctx;
+  return account.write(async () => {
+    if (!await storage.restoreMemory(holder, key)) return false;
+    const rec = isLivingConfigKey(key) ? await storage.getMemory(holder, key) : null;
+    const value = rec && pausedLiving(rec.value);
+    if (value) await storage.setMemoryIfVersion({ ...rec, value, version: rec.version + 1, updatedAt: new Date().toISOString() }, rec.version);
+    return true;
+  });
+}
+
 async function addMissing(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p: Piece): Promise<NotAddedReason | null> {
   const { storage, config } = ctx;
   if (p.table === 'app') {
     // The app's id is what its space and its grants are addressed by, so it is written with the app.
     const ids = b.stage.unit('identity', keyOf({ ownerGhii: p.row.cells.ownerGaii, filename: p.row.cells.filename }, tableOf('identity').unit));
     const drafts = b.stage.unit('draft', p.row.unit);
-    const out = await add(b, p.holder, [...p.rows.map(r => newRow(b, 'app', r)), ...ids.map(r => newRow(b, 'identity', r)), ...drafts.map(r => newRow(b, 'draft', r))], p.rows.length);
+    const versions = p.rows.map(r => newRow(b, 'app', r));
+    if (p.shown) for (const v of versions) Object.assign(v.cells, SHOWN, { operatorHidden: b.db.side ? 0 : 'false' });
+    const out = await add(b, p.holder, [...versions, ...ids.map(r => newRow(b, 'identity', r)), ...drafts.map(r => newRow(b, 'draft', r))], p.rows.length);
     return typeof out === 'string' ? out : out.slice(0, p.rows.length).every(Boolean) ? null : 'taken';
   }
   if (p.table === 'memory') {
     const key = text(p.row.cells.key);
     if (p.now?.cells.deletedAt) {
-      if (!await account.write(() => storage.restoreMemory(p.holder, key))) return 'moved_on';
+      if (!await outOfBin(ctx, account, p.holder, key)) return 'moved_on';
     } else {
       const out = await add(b, p.holder, [newRow(b, 'memory', p.row), ...b.stage.unit('history', p.row.unit).map(r => newRow(b, 'history', r))], 1);
       if (typeof out === 'string') return out;
@@ -149,7 +169,9 @@ async function replaceChanged(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p
       const out = await add(b, p.holder, [{ t: history, cells: kept, bytes: null }]);
       if (typeof out === 'string') return out === 'taken' ? 'moved_on' : out;
     }
-    const next: MemoryRecord = { ...present, value: JSON.parse(text(p.row.cells.value)) as unknown, updatedAt: now, aiProvenanceId: text(p.row.cells.aiProvenanceId) || undefined };
+    const back = JSON.parse(text(p.row.cells.value)) as unknown;
+    const status = isLivingConfigKey(key) && pausedLiving(back) ? (present.value as { status?: unknown } | null)?.status : undefined;
+    const next: MemoryRecord = { ...present, value: status ? { ...(back as object), status } : back, updatedAt: now, aiProvenanceId: text(p.row.cells.aiProvenanceId) || undefined };
     return await account.write(() => storage.setMemoryIfVersion(next, present.version)) ? null : 'moved_on';
   }
   const c = p.row.cells;
@@ -172,9 +194,11 @@ async function replaceChanged(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p
 export async function writePiece(ctx: Ctx, b: OpenedBackup, account: AccountsNow, p: Piece): Promise<NotAddedReason | null> {
   if (p.holder.startsWith('app:') && !await appIsHere(b, p.holder.slice(4).replace(/~draft$/, ''))) return 'app_not_here';
   if (p.withApp && !await ctx.storage.getApp(b.scope.who.ghii, p.withApp)) return 'app_not_here';
-  // The memberships were read when the work began, and a large backup takes minutes.
-  const organism = p.table === 'workspace_row' ? text(p.row.cells.organismId) : /^organism\.([^.]+)\./.exec(text(p.row.cells.key))?.[1];
+  // The memberships and the workspaces were read when the work began, and a large backup takes minutes.
+  const [, organism, ws] = p.table === 'workspace_row' ? ['', text(p.row.cells.organismId), text(p.row.cells.wsId)]
+    : /^organism\.([^.]+)\.(?:w\.([^.]+)\.)?/.exec(text(p.row.cells.key)) ?? [];
   if (organism && (await ctx.storage.getMembership(organism, b.scope.who.owner))?.status !== 'active') return 'moved_on';
+  if (organism && ws && !p.lost && !(await workspaceRegistrations(ctx.storage, organism, { nodeId: ctx.config.nodeId })).has(ws)) return 'moved_on';
   if (p.table === 'file') return writeFile(ctx, b, p);
   return p.state === 'missing' ? addMissing(ctx, b, account, p) : replaceChanged(ctx, b, account, p);
 }

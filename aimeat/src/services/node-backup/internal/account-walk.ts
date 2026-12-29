@@ -12,7 +12,7 @@
  *
  *   AN ITEM'S ID is a digest. The id of a changed item takes in what is on the server at that moment, so an
  *   id chosen from an older comparison no longer matches a record that was written since.
- * @structure ItemState · Piece · LeftOut · newRow(b, table, row) · appIsHere(b, appId) · piecesOf(ctx, b, leftOut)
+ * @structure ItemState · Piece · LeftOut · pausedLiving(value) · newRow(b, table, row) · appIsHere(b, appId) · piecesOf(ctx, b, leftOut)
  * @usage for await (const piece of piecesOf(ctx, b, left)) list.add(piece);
  * @version-history
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 7).
@@ -32,10 +32,13 @@ import { appDataMapKey } from '../../data-map-record/data-map-types.js';
 import { isStaffAccount } from '../../moderation/staff.js';
 import { decisionOnRecord } from '../../moderation/targets-of-record.js';
 import { standingDecision } from '../../moderation/standing.js';
+import { NODE_REPORTER } from '../../moderation/review.js';
 import { legacyPacingWriteRefusal } from '../../morsel/legacy-pacing-write.js';
+import { PORTFOLIO_HTML_KEY } from '../../portfolio-record/config.js';
 import { isPipelineFileKey } from '../../stored-files/own-files.js';
+import { targetsOfFile } from '../../stored-files/withheld-file.js';
 import type { Ctx, OpenedBackup } from './account-read.js';
-import { isPriceOrAccess, placeOfRecord, placeOfWorkspace, readersNow, type ItemKind, type LeftOutReason } from './account-scope.js';
+import { appAccessNow, isLivingConfigKey, isPriceOrAccess, placeOfRecord, placeOfWorkspace, readersNow, type ItemKind, type LeftOutReason } from './account-scope.js';
 
 export type ItemState = 'missing' | 'changed';
 
@@ -60,6 +63,8 @@ export interface Piece {
   lost?: string;
   /** The app that must be there again before it is written. */
   withApp?: string;
+  /** An app the operator had hidden when the backup was made, and shows again since. */
+  shown?: true;
 }
 
 /** What was not taken, by reason. */
@@ -80,6 +85,13 @@ function parsed(key: string, v: unknown): unknown {
 /** What the node decided against content holds here also where moderation.binding_decisions is off: this is the operator's own act, not the person's. */
 const decisions = (ctx: Ctx) => ({ ...ctx.config, bindingDecisions: true });
 
+/** The value of a living document that comes back: paused, so that the person starts it and no pulse does. Null for any other value. */
+export function pausedLiving(value: unknown): Record<string, unknown> | null {
+  const v = value as { type?: unknown; status?: unknown } | null;
+  if (typeof v !== 'object' || v?.type !== 'living-config') return null;
+  return { ...v, status: { ...(typeof v.status === 'object' ? v.status : null), paused: true } };
+}
+
 /** A row with its bytes, ready to be written. */
 export function newRow(b: OpenedBackup, id: AccountTableId, row: StagedRow): NewRow {
   const t = tableOf(id);
@@ -87,6 +99,11 @@ export function newRow(b: OpenedBackup, id: AccountTableId, row: StagedRow): New
   for (const c of t.empty ?? []) if (c in cells) cells[c] = null;
   // A message that waited to be sent is a copy now: the delivery round (message-delivery/delivery.ts) must not send it.
   if (id === 'message' && cells.direction === 'outbound' && (cells.status === 'queued' || cells.status === 'failed')) Object.assign(cells, { status: 'undeliverable', error: 'restored_from_backup' });
+  if (id === 'app' && cells.access) cells.access = appAccessNow(b.scope, text(cells.access));
+  if (id === 'memory' && isLivingConfigKey(text(cells.key))) {
+    const paused = pausedLiving(parsed(text(cells.key), cells.value));
+    if (paused) cells.value = JSON.stringify(paused);
+  }
   if (id === 'memory' && cells.visibility) Object.assign(cells, readersNow(b.scope, text(cells.visibility), text(cells.workspaceRef)));
   return { t, cells, bytes: t.bytes ? b.stage.bytes(row.at) ?? Buffer.alloc(0) : null };
 }
@@ -120,6 +137,13 @@ export async function appIsHere(b: OpenedBackup, appId: string): Promise<boolean
   const t = tableOf('identity');
   const now = (await b.db.look(t, ['appId'], [JSON.stringify([appId])], { extra: ['ownerGhii'] })).values().next().value;
   return now?.cells.ownerGhii === b.scope.who.ghii;
+}
+
+/** The operator hid the app before the backup and withdrew that since. Without a record of a decision nobody knows it, and the app stays hidden. */
+async function shownSince(ctx: Ctx, app: string, version: Cells): Promise<boolean> {
+  if (!['1', 't', 'true'].includes(text(version.operatorHidden))) return false;
+  const filedBy = `${NODE_REPORTER}@${ctx.config.nodeId}`;
+  return (await ctx.storage.getFlagsByTarget('app', app)).some(f => f.flaggedBy === filedBy && f.status === 'dismissed' && whenMs(f.reviewedAt ?? null) >= whenMs(version.operatorHiddenAt));
 }
 
 /** The apps: which come back, and whose space (`app:<id>`) has a place to come back to. */
@@ -158,11 +182,12 @@ async function* apps(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Map<string, 
       if (await standingDecision(ctx.storage, decisions(ctx), 'app', `${text(r.cells.ownerName)}/${name}`)) { left('moderated'); continue; }
       const versions = b.stage.unit('app', r.unit);
       const last = versions.reduce((a, v) => (Number(v.cells.versionNumber) > Number(a.cells.versionNumber) ? v : a));
+      const shown = await shownSince(ctx, `${text(r.cells.ownerName)}/${name}`, last.cells);
       if (own && !spaces.has(text(own.cells.appId))) spaces.set(text(own.cells.appId), 'comes_back');
       for (const key of [appToolsKey(name), appDataMapKey(appDataMapId(name))]) settings.set(key, name);
       yield {
         id: digest('app', r.unit), kind: 'app', state: 'missing', holder: text(r.cells.ownerGaii), name, written_at: isoOf(last.cells.createdAt),
-        table: 'app', row: last, rows: versions, now: null,
+        table: 'app', row: last, rows: versions, now: null, ...(shown ? { shown } : {}),
       };
     }
   }
@@ -229,6 +254,19 @@ async function binnedByStaff(ctx: Ctx, b: OpenedBackup, by: unknown): Promise<bo
   return text(by) !== '' && localAccountOf(text(by)) !== b.scope.who.owner && await isStaffAccount(ctx.storage, text(by));
 }
 
+/** Staff decided against the file or against what it is a part of: an app, a data package, the person's page. */
+async function fileDecided(ctx: Ctx, b: OpenedBackup, holder: string, key: string): Promise<boolean> {
+  const { owner, ghii } = b.scope.who;
+  const targets = [
+    ...targetsOfFile(owner, holder, key),
+    // An agent of the person may hold the file; the decision names the person.
+    ...(holder === ghii ? [] : targetsOfFile(owner, ghii, key).filter(t => t.type === 'data_package')),
+    ...(key === PORTFOLIO_HTML_KEY ? [{ type: 'portfolio' as const, id: ghii }] : []),
+  ];
+  for (const t of targets) if (await standingDecision(ctx.storage, decisions(ctx), t.type, t.id)) return true;
+  return false;
+}
+
 async function* files(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): AsyncGenerator<Piece> {
   const t = tableOf('file');
   for (const part of b.stage.rows('file', 50)) {
@@ -248,7 +286,7 @@ async function* files(ctx: Ctx, b: OpenedBackup, left: Left, spaces: Spaces): As
       if (!spaceIsOpen(spaces, holder)) { left('app_moved'); continue; }
       const place = key.startsWith('organism.') ? placeOfRecord(b.scope, holder, key) : null;
       if (place && 'out' in place) { left(place.out); continue; }
-      if (await standingDecision(ctx.storage, decisions(ctx), 'file', `${holder}::${key}`)) { left('moderated'); continue; }
+      if (await fileDecided(ctx, b, holder, key)) { left('moderated'); continue; }
       const state = there ? 'changed' : 'missing';
       yield {
         id: digest('file', r.key, there ? `${there.state}.${about(there.cells)}` : ''), kind: holder.startsWith('app:') ? 'app_data' : 'file', state, holder, name: key,

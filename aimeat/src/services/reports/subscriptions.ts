@@ -37,6 +37,7 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   2026-12-29 — A subscription of a read-only or deactivated account waits (services/account/paused.ts).
  *   v1.4.0 — 2026-12-26 — An organism's report to others names the organism and the sender, and counts in
  *     the sender's limit (F-fab6846dd5).
  *   v1.3.3 — 2026-12-26 — An active organism admin who is not an owner sends an organism or workspace
@@ -67,6 +68,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { pausedAccountSkip } from '../account/paused.js';
 import { notify, type NotifyInput } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
 import { canReadWorkspace, isOrgManager } from '../access-guard.js';
@@ -393,12 +395,16 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
   // One run's share per writer, and the reports it has computed (secaudit2026nov23 round 1).
   const built = new Map<string, number>();
   const memo: ReportMemo = new Map();
+  const paused = new Map<string, boolean>();
   for (let offset = 0; ; offset += PAGE) {
     const { items } = await storage.listAllMemory({ prefix: SUBSCRIPTION_PREFIX, limit: PAGE, offset });
     for (const rec of items) {
       const writerGhii = ownerGhiiOf(rec.ownerGaii);
       // Only a person's own record counts: a subscription in an agent's namespace is the agent's note.
       if (writerGhii !== rec.ownerGaii) continue;
+      // Nothing is sent or stamped for a read-only or deactivated account; the subscription stays due.
+      if (!paused.has(writerGhii)) paused.set(writerGhii, await pausedAccountSkip(storage, writerGhii) !== null);
+      if (paused.get(writerGhii)) continue;
       const parsed = parseSubscription(rec.key.slice(SUBSCRIPTION_PREFIX.length), rec.value);
       if (!parsed.ok) {
         // A record the person can open says why it sends nothing; one that is not an object stays as it is.
