@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — ExecutionLogEntry moved to types/execution-log.ts (pure extraction at the 800-line limit).
  *   2026-12-28 — OrganismMembershipRecord.addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-28 — CortexActivationArtifacts.partsWrittenAt (inside the stored JSON, no migration).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsHolders
@@ -666,26 +667,6 @@ export interface ScheduledJobRecord {
   timezone?: string;         // IANA tz, e.g. "Europe/Helsinki" (DST-correct via croner)
   constraints?: ScheduleConstraint[];  // budget/run guards (opt-in)
   runCount?: number;         // lifetime successful fires (constraint state)
-}
-
-// ── Execution Log (Scheduler Run History) ────────────────────────────
-
-export interface ExecutionLogEntry {
-  id: string;
-  jobId: string;
-  jobName: string;
-  /** Mirrors ScheduledJobRecord['type'] — a run log that cannot name a kind cannot explain it. */
-  type: 'extension' | 'core' | 'ai' | 'agent_task' | 'workflow' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct' | 'function';
-  extensionName?: string;
-  actionId?: string;
-  trigger: 'cron' | 'manual' | 'activate';
-  result: 'success' | 'error' | 'skipped';
-  errorMessage?: string;
-  durationMs: number;
-  memoryReads: string[];   // memory keys read during execution
-  memoryWrites: string[];  // memory keys written during execution
-  taskId?: string;         // agent_task fires: the spawned AgentTaskRecord id
-  createdAt: string;
 }
 
 // ── Extension Instances ──────────────────────────────────────────────

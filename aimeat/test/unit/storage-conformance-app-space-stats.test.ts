@@ -14,6 +14,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-space-stats.test.ts
  * @version-history
+ *   2026-12-29 — sumBinnedAppSpaces and listBinnedAppSpaces (security review portion 92, N-1).
  *   2026-12-22 — lockAppSpaceWrites holds two writes of one scope apart (security review portion 30).
  *   2026-12-09 — The totals and sumAppSpaceUsageOfOwner count only the keys under `appspace.` and the
  *     files under `appspace/`: a key and a file outside them, `_` included, count nowhere (app space phase 5).
@@ -112,6 +113,44 @@ describe('AppSpaceStatsRepository on both providers', () => {
       parts: [[true, 105, 0]],
       ownerSum: [4, true],
       owners: ['game.html', 'none.html'],
+    });
+  });
+
+  it('sums and lists the deleted keys of the apps under one ceiling, the oldest delete first', async () => {
+    const r = await onEach(async (s, p) => {
+      const ids = { one: idOf(p, 'b1'), two: idOf(p, 'b2'), org: idOf(p, 'b3'), other: idOf(p, 'b4') };
+      const own = `carol${p}@n`, org = `org-${p}`;
+      for (const [n, id] of Object.entries(ids)) {
+        await s.ensureAppIdentity({ appId: id, ownerGhii: n === 'other' ? `dave${p}@n` : own, ownerName: 'x', filename: `${n}.html`, createdAt: '2026-12-08T10:00:00.000Z' });
+      }
+      await s.setAppOrganism(ids.org, org);
+      const at = '2026-12-01T10:00:00.000Z';
+      const gone = async (owner: string, k: string) => {
+        await key(s, owner, k, 50, at);
+        await s.deleteMemory(owner, k, own);
+        await new Promise(done => { setTimeout(done, 5); });
+      };
+      await gone(`app:${ids.two}`, 'appspace.a');
+      await gone(`app:${ids.one}~draft`, 'appspace.b');
+      await gone(`app:${ids.one}`, 'appspace.c');
+      await gone(`app:${ids.one}`, 'outside.prefix');
+      await gone(`app:${ids.org}`, 'appspace.d');
+      await gone(`app:${ids.other}`, 'appspace.e');
+      await key(s, `app:${ids.one}`, 'appspace.live', 50, at);
+      const name = (o: string) => Object.entries(ids).find(([, id]) => o.startsWith(`app:${id}`))![0] + (o.endsWith('~draft') ? '~draft' : '');
+      const mine = await s.listBinnedAppSpaces({ ownerGhii: own }, { limit: 10 });
+      const sum = await s.sumBinnedAppSpaces({ ownerGhii: own });
+      return {
+        mine: mine.map(x => [name(x.ownerGaii), x.key]),
+        sums: [sum > 0, sum === mine.reduce((n, x) => n + x.byteSize, 0)],
+        page: (await s.listBinnedAppSpaces({ ownerGhii: own }, { limit: 1, skip: 1 })).map(x => x.key),
+        organism: (await s.listBinnedAppSpaces({ organismId: org }, { limit: 10 })).map(x => x.key),
+        none: [await s.sumBinnedAppSpaces({ ownerGhii: `nobody${p}@n` }), (await s.listBinnedAppSpaces({ organismId: 'none' }, { limit: 10 })).length],
+      };
+    });
+    expect(same(r)).toEqual({
+      mine: [['two', 'appspace.a'], ['one~draft', 'appspace.b'], ['one', 'appspace.c']],
+      sums: [true, true], page: ['appspace.b'], organism: ['appspace.d'], none: [0, 0],
     });
   });
 

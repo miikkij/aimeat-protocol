@@ -344,7 +344,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:d595750bce2597b4e0c2340d"
+      "digest": "sha256:801a1c5659e9a67ca4082021"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-25",
@@ -702,7 +702,7 @@
         "aimeat/src/services/workflow/internal/team-run.ts",
         "aimeat/src/services/workflow/internal/engine-rerun.ts"
       ],
-      "digest": "sha256:10d4191eade66f062f928753"
+      "digest": "sha256:a0fbf8e5015ccac221c5953e"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-26",
@@ -1043,7 +1043,7 @@
     "node:diagnose-a-workflow": {
       "aimeat/src/models/workflow-schemas.ts": "7e04faba45556458",
       "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
-      "aimeat/src/services/scheduler.ts": "f7374e2143f5bcdc",
+      "aimeat/src/services/scheduler.ts": "d038ed420c975b85",
       "aimeat/src/services/ai/internal/route-plan.ts": "1a28081930fe2541",
       "aimeat/src/services/workflow/internal/team-doer.ts": "8d5741fd0c34d89c",
       "aimeat/src/services/workflow/internal/team-run.ts": "5cd4129a948991ec",
@@ -1375,8 +1375,8 @@
       "aimeat/src/services/app-space/adopt.ts": "b53e952e52b37261",
       "aimeat/src/services/app-space/internal/adopt-sources.ts": "88f1504dc9a50246",
       "aimeat/src/services/app-space/access.ts": "5313cc0741e9ee91",
-      "aimeat/src/services/quota/app-space.ts": "4604732c314aaf8c",
-      "aimeat/src/tool-catalog/definitions/app-space.ts": "fb71e2d64f9f2d0c",
+      "aimeat/src/services/quota/app-space.ts": "aa5fe768f9e142ce",
+      "aimeat/src/tool-catalog/definitions/app-space.ts": "7e5dd09a7a999e8d",
       "aimeat/src/static/sdk-libs/app-space/index.js": "7594da7cbec01d80"
     },
     "agent:change-prover": {

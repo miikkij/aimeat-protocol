@@ -7,6 +7,7 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-29 — sumBinnedAppSpaces, listBinnedAppSpaces (security review portion 92, N-1).
  *   v1.3.0 — 2026-12-26 — A file of 2 GiB or more counts whole (../stored-file-size.ts, migration 0204).
  *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites (security review portion 30, F-4dedf8a1b9).
  *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
@@ -17,8 +18,8 @@
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
-import type { AppSpaceGroup, AppSpaceTotals } from '../../../types/app-space-stats.js';
-import { spaceContentByOwner } from '../app-space-sums.js';
+import type { AppSpaceGroup, AppSpaceTotals, AppsOfOneCeiling, BinnedSpaceKey } from '../../../types/app-space-stats.js';
+import { listBinnedSpaces, spaceContentByOwner, sumBinnedSpaces } from '../app-space-sums.js';
 import { STORED_FILE_SIZE } from '../stored-file-size.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
@@ -42,6 +43,14 @@ const toGroup = (r: Row): AppSpaceGroup => ({
 const bound = (n: number, max: number) => Math.max(1, Math.min(Math.floor(n), max));
 
 export const appSpaceStatsMethods = {
+  async sumBinnedAppSpaces(this: Db, apps: AppsOfOneCeiling): Promise<number> {
+    return sumBinnedSpaces(this.db, apps);
+  },
+
+  async listBinnedAppSpaces(this: Db, apps: AppsOfOneCeiling, opts: { limit: number; skip?: number }): Promise<BinnedSpaceKey[]> {
+    return listBinnedSpaces(this.db, apps, bound(opts.limit, 5000), Math.max(0, Math.floor(opts.skip ?? 0)));
+  },
+
   async appSpaceKeyGroups(this: Db, spaceOwner: string, prefix: string): Promise<AppSpaceGroup[]> {
     const r = await sql<Row>`
       WITH k AS (SELECT substr("key", ${prefix.length + 1}) AS rest, "byteSize", "updatedAt" FROM "Memory"

@@ -1880,6 +1880,7 @@ export interface ExecutionLog {
   jobName: string;
   memoryReads: Generated<Json>;
   memoryWrites: Generated<Json>;
+  ownerScope: string | null;
   result: string;
   taskId: string | null;
   trigger: string;

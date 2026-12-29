@@ -7,13 +7,15 @@
  * @structure eraseSchedulesOf(storage, nodeId, name, ghii)
  * @usage await step('scheduled_jobs', () => eraseSchedulesOf(storage, nodeId, name, ghii), …);   // erasure.ts
  * @version-history
+ *   v1.2.0 — 2026-12-29 — So does the run log of a schedule deleted before the erasure (security review
+ *     portion 92, I-3).
  *   v1.1.0 — 2026-12-25 — The run log of each schedule goes with it (security review portion 61a, coherence Q2).
  *   v1.0.0 — 2026-12-23 — Moved unchanged from erasure.ts, which passed the 800-line limit.
  */
 import type { Storage } from '../../../storage/interface.js';
 import { dropInstructionHold } from '../../schedule/instruction-hold.js';
 
-/** Answers the line for the deletion log, or null when the account had no schedule. */
+/** Answers the line for the deletion log, or null when the account had no schedule and no run of one. */
 export async function eraseSchedulesOf(storage: Storage, nodeId: string, name: string, ghii: string): Promise<string | null> {
   const jobs = await storage.listScheduledJobs({});
   // Every job that acts in this account, whoever made it: the account's agents and ecosystem apps
@@ -29,5 +31,8 @@ export async function eraseSchedulesOf(storage: Storage, nodeId: string, name: s
     await storage.deleteExecutionLogsOfJob(j.id);
     await storage.deleteScheduledJob(j.id);
   }
-  return ownerJobs.length ? `scheduled_jobs:${ownerJobs.length}` : null;
+  // Last the runs of schedules that were deleted before the erasure: the row names the account itself.
+  const earlier = await storage.deleteExecutionLogsOfAccount([ghii, name]);
+  if (ownerJobs.length) return `scheduled_jobs:${ownerJobs.length}`;
+  return earlier ? `schedule_runs:${earlier}` : null;
 }

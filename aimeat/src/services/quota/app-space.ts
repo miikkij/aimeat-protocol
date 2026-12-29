@@ -18,9 +18,15 @@
  *   pass, also over the limit. Past the key limit the remedy is to fold small keys into one record: a
  *   value can hold 1024 kB. services/quota/quota.ts asks this file for a file written in an app space; this
  *   file imports nothing from it (no cycle).
- * @structure appSpaceUsage · sharedAppSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
+ *
+ *   WHAT WAS DELETED COUNTS IN NONE OF THEM, and the node keeps it a while. The kept keys are held to the same
+ *   limits a second time: each side of a space to the app's (services/app-space/memory.ts deletedKeysLimits),
+ *   and all apps under one shared ceiling together to that ceiling (keepDeletedWithinSharedCeiling), so many
+ *   apps do not each keep an app's full size of deleted keys (Jouni, 2026-12-29).
+ * @structure appSpaceUsage · sharedAppSpaceUsage · keepDeletedWithinSharedCeiling · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
  * @version-history
+ *   v1.6.0 — 2026-12-29 — keepDeletedWithinSharedCeiling (security review portion 92, N-1).
  *   v1.5.0 — 2026-12-27 — An owner's app spaces have the owner's own limit when the operator gave one (consumer accounts phase 6).
  *   v1.4.0 — 2026-12-22 — A write that adds past a limit is refused; it was let through against morsels
  *     from the app owner's balance (Jouni, 2026-12-22).
@@ -35,6 +41,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
+import { keepNewestOfSpaces } from './bin-room.js';
 import { quotaFullWords } from './full-words.js';
 import { limitsFor } from '../quota-record/own-limits.js';
 
@@ -72,33 +79,49 @@ export interface AppSpaceQuotaResult {
   reason?: string;
 }
 
-/**
- * Would this write fit? `addBytes` is the size written, `replacingBytes` the size it replaces (an
- * update of a key or of a file), `newKeys` the keys it adds.
- */
+export interface SharedCeiling { quotaBytes: number; quotaMb: number; setting: string; whose: string; organismId: string | null }
+
 /**
  * The shared ceiling an app counts against with the apps beside it: its organism's when it is bound to
- * one (quota.app_space_organism_mb), its owner's otherwise (quota.app_space_owner_mb). Its bytes, the
- * ceiling, and the words a refusal names it with.
+ * one (quota.app_space_organism_mb), its owner's otherwise (quota.app_space_owner_mb), and the words a
+ * refusal names it with.
  */
-export async function sharedAppSpaceUsage(config: AimeatConfig, storage: Storage, app: AppIdentityRow): Promise<{
-  bytes: number; quotaBytes: number; quotaMb: number; setting: string; whose: string; organismId: string | null;
-}> {
+async function sharedAppSpaceCeiling(config: AimeatConfig, storage: Storage, app: AppIdentityRow): Promise<SharedCeiling> {
   if (app.organismId) {
-    const u = await storage.sumAppSpaceUsageOfOrganism(app.organismId);
     return {
-      bytes: u.bytes, quotaBytes: config.appSpaceOrganismQuotaMb * MB, quotaMb: config.appSpaceOrganismQuotaMb,
+      quotaBytes: config.appSpaceOrganismQuotaMb * MB, quotaMb: config.appSpaceOrganismQuotaMb,
       setting: 'quota.app_space_organism_mb', whose: 'the organism\'s app spaces', organismId: app.organismId,
     };
   }
-  const u = await storage.sumAppSpaceUsageOfOwner(app.ownerGhii);
   const { appSpaceOwnerQuotaMb } = await limitsFor({ storage, config }, app.ownerGhii);
   return {
-    bytes: u.bytes, quotaBytes: appSpaceOwnerQuotaMb * MB, quotaMb: appSpaceOwnerQuotaMb,
+    quotaBytes: appSpaceOwnerQuotaMb * MB, quotaMb: appSpaceOwnerQuotaMb,
     setting: 'quota.app_space_owner_mb', whose: 'the owner\'s app spaces', organismId: null,
   };
 }
 
+/** The shared ceiling, with the bytes the apps under it hold together. */
+export async function sharedAppSpaceUsage(config: AimeatConfig, storage: Storage, app: AppIdentityRow): Promise<SharedCeiling & { bytes: number }> {
+  const u = app.organismId ? await storage.sumAppSpaceUsageOfOrganism(app.organismId) : await storage.sumAppSpaceUsageOfOwner(app.ownerGhii);
+  return { bytes: u.bytes, ...await sharedAppSpaceCeiling(config, storage, app) };
+}
+
+/**
+ * Hold the deleted keys of every app under the app's shared ceiling, both sides, to that ceiling again,
+ * after the delete of `newest` (./bin-room.ts keepNewestOfSpaces). Runs in the transaction of the delete,
+ * under the ceiling's write lock (../app-space-record/write-lock.ts). Answers the keys that went.
+ */
+export async function keepDeletedWithinSharedCeiling(
+  config: AimeatConfig, storage: Storage, app: AppIdentityRow, newest: { ownerGaii: string; key: string },
+): Promise<Map<string, string[]>> {
+  const { quotaBytes } = await sharedAppSpaceCeiling(config, storage, app);
+  return keepNewestOfSpaces(storage, app.organismId ? { organismId: app.organismId } : { ownerGhii: app.ownerGhii }, newest, quotaBytes);
+}
+
+/**
+ * Would this write fit? `addBytes` is the size written, `replacingBytes` the size it replaces (an
+ * update of a key or of a file), `newKeys` the keys it adds.
+ */
 export async function checkAppSpaceQuota(
   config: AimeatConfig, storage: Storage,
   ask: { app: AppIdentityRow; addBytes: number; replacingBytes?: number; newKeys?: number },

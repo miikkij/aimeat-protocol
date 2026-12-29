@@ -9,6 +9,7 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-29 — A run-log row names the account the run was for (security review portion 92, I-3).
  *   2026-12-29 — Whether an account's job waits is asked in schedule/extension-job-off.ts (jobWaits). No change in what runs.
  *   2026-12-27 — A schedule waits while its account is read only, as while it is deactivated (account/paused.ts)
  *     (consumer accounts phase 7).
@@ -774,6 +775,8 @@ export class Scheduler {
       id: randomUUID(),
       jobId: job.id,
       jobName: job.name,
+      // The erasure of the account finds the row by this when the schedule was deleted before it.
+      ownerScope: job.type === 'core' ? undefined : job.ownerScope ?? job.createdBy,
       type: job.type,
       extensionName: job.extensionName,
       actionId: job.actionId,

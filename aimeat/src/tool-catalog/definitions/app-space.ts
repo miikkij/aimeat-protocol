@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-29 — aimeat_app_space_delete says that the apps under one ceiling keep deleted keys within it together.
  *   2026-12-29 — aimeat_app_space_delete and _usage say what is kept of the deleted keys (security review portion 92).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.1 — 2026-12-22 — The adopt, promote and rows texts say what an agent needs, how a copy is known
@@ -102,7 +103,7 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_delete',
-        description: `${WHAT} Deletes one key (\`key\`) or one file (\`path\`) from one side, and its room is free at once, also in a full space. A file is gone for good. The node keeps a deleted key for some days (\`deleted.kept_days\` in aimeat_app_space_usage), and the node's operator can put it back; when a side's deleted keys take more than the space itself may hold, the oldest of them go for good before their days are over, and \`older_removed\` in the answer says how many went. Same as DELETE /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
+        description: `${WHAT} Deletes one key (\`key\`) or one file (\`path\`) from one side, and its room is free at once, also in a full space. A file is gone for good. The node keeps a deleted key for some days (\`deleted.kept_days\` in aimeat_app_space_usage), and the node's operator can put it back; when a side's deleted keys take more than the space itself may hold, the oldest of them go for good before their days are over, and so do the oldest across every app of the owner (or of the organism) when their deleted keys together take more than those apps may hold together; \`older_removed\` in the answer says how many went. Same as DELETE /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete From App Space', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

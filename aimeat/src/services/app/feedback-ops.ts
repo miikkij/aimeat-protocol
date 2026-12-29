@@ -26,6 +26,8 @@
  *   myAppsFeedbackFor · stampPendingFixes · feedbackItemView
  * @usage return sendAppOp(res, config.nodeId, await sendFeedbackFor(storage, config, req.auth!, refOf(req), req.body));
  * @version-history
+ *   2026-12-29 — A new item is refused with 409 FEEDBACK_FULL when every item the app may hold is open; it
+ *     was stored past the cap (security review portion 92, K-4).
  *   2026-12-29 — The list over every app and the owner's removal ask actsForThisApp too: an app of another
  *     author read and removed the feedback on all of the owner's apps (security review portion 92, K-1).
  *   2026-12-26 — feedbackApp reads the owner with appOwnerName (`user:alice`, `alice@this-node`) and the
@@ -64,7 +66,7 @@ import { addRoadmapEntry, removeRoadmapEntry } from './roadmap.js';
 import { actsForThisApp, appAudienceStanding } from './news.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from '../app-record/op-outcome.js';
 import {
-  APP_FEEDBACK_OPEN_PER_ACCOUNT, APP_FEEDBACK_PER_DAY, FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUSES,
+  APP_FEEDBACK_MAX, APP_FEEDBACK_OPEN_PER_ACCOUNT, APP_FEEDBACK_PER_DAY, FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUSES,
   FEEDBACK_TEXT_MAX, appFeedbackMode, appFeedbackRecordsOf, changeAppFeedback, isOpen, isStale, liveItems,
   readAppFeedback, type AppFeedbackContext, type AppFeedbackItem, type FeedbackKind, type FeedbackStatus,
 } from './feedback.js';
@@ -289,10 +291,20 @@ export async function sendFeedbackFor(
   const declared = parseDeclaredProvenanceInput(body.ai_provenance);
   if (!declared.ok) return refuse(400, 'INVALID_INPUT', `ai_provenance: ${declared.violations.map(v => `${v.path} ${v.message}`).join('; ')}`);
 
-  const openOf = (items: AppFeedbackItem[]) => items.filter(i => i.by === giver && isOpen(i)).length;
-  const limitRefusal = refuse(409, 'FEEDBACK_LIMIT_REACHED',
-    `You already have ${APP_FEEDBACK_OPEN_PER_ACCOUNT} open feedback items on this app. Wait until the author has handled some, or withdraw one of yours.`);
-  if (openOf(liveItems(await readAppFeedback(storage, appId))) >= APP_FEEDBACK_OPEN_PER_ACCOUNT) return limitRefusal;
+  /** The refusal of one more item beside these: the giver's own limit first, then the app's. */
+  const noRoom = (items: AppFeedbackItem[]): AppOpRefusal | null => {
+    const open = items.filter(isOpen);
+    if (open.filter(i => i.by === giver).length >= APP_FEEDBACK_OPEN_PER_ACCOUNT) {
+      return refuse(409, 'FEEDBACK_LIMIT_REACHED',
+        `You already have ${APP_FEEDBACK_OPEN_PER_ACCOUNT} open feedback items on this app. Wait until the author has handled some, or withdraw one of yours.`);
+    }
+    // A closed item leaves for a new one (changeAppFeedback); open ones all wait for the author.
+    return open.length >= APP_FEEDBACK_MAX
+      ? refuse(409, 'FEEDBACK_FULL', `This app's feedback list is full: ${APP_FEEDBACK_MAX} items wait for its author. Your feedback was not saved. Send it again when the author has handled some.`)
+      : null;
+  };
+  const full = noRoom(liveItems(await readAppFeedback(storage, appId)));
+  if (full) return full;
 
   const turn = await dailyTurns.bump(giver, { windowMs: DAY_MS });
   if (turn.count > APP_FEEDBACK_PER_DAY) {
@@ -318,11 +330,13 @@ export async function sendFeedbackFor(
   if (!prov.ok) return prov.refusal;
   try {
     await changeAppFeedback(storage, appId, rec => {
-      if (openOf(rec.items) >= APP_FEEDBACK_OPEN_PER_ACCOUNT) throw Object.assign(new Error('limit'), { limit: true });
+      const refusal = noRoom(rec.items);
+      if (refusal) throw Object.assign(new Error('limit'), { refusal });
       rec.items.unshift(item);
     });
   } catch (e) {
-    if ((e as { limit?: boolean }).limit) return limitRefusal;
+    const { refusal } = e as { refusal?: AppOpRefusal };
+    if (refusal) return refusal;
     throw e;
   }
   const sent = await sendFeedbackOpening({ storage, config }, {

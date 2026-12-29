@@ -141,10 +141,12 @@ part with who reads each part, which is what to show the person.
 
 A deleted key gives its room back at once, also in a full space, and a deleted file is gone for good. The node
 keeps a deleted key for some days, 7 by default, and its operator can put it back. On each side it keeps at
-most as much of what was deleted as the space itself may hold; past that the oldest deleted keys go for good
-before their days are over, whoever deleted them, and \`older_removed\` in the delete's answer says how many
-went. \`deleted\` in \`aimeat_app_space_usage\` says what is kept now. Tell the person before you delete many
-large keys: the ones they deleted earlier may go with it.
+most as much of what was deleted as the space itself may hold, and for all the owner's apps together (or the
+organism's) at most what those apps may hold together; past that the oldest deleted keys go for good
+before their days are over, whoever deleted them and in whichever of those apps, and \`older_removed\` in the
+delete's answer says how many went. \`deleted\` in \`aimeat_app_space_usage\` says what this app keeps now.
+Tell the person before you delete many large keys: the ones they deleted earlier may go with it, also in
+another of their apps.
 
 A fork starts with an empty space. A transfer to another owner takes the space with it. Deleting
 the app deletes the space.

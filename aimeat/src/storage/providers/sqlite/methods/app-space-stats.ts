@@ -7,6 +7,7 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(SqliteStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-29 — sumBinnedAppSpaces, listBinnedAppSpaces (security review portion 92, N-1).
  *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites (security review portion 30, F-4dedf8a1b9).
  *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
  *     `appspace/`, from the rows rather than the owner's memory totals, and names each kind's bytes
@@ -15,8 +16,8 @@
  */
 import type Database from 'better-sqlite3';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
-import type { AppSpaceGroup, AppSpaceTotals } from '../../../types/app-space-stats.js';
-import { spaceContentByOwner } from '../repos/app-space-sums.js';
+import type { AppSpaceGroup, AppSpaceTotals, AppsOfOneCeiling, BinnedSpaceKey } from '../../../types/app-space-stats.js';
+import { listBinnedSpaces, spaceContentByOwner, sumBinnedSpaces } from '../repos/app-space-sums.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Database.Database };
@@ -38,6 +39,14 @@ const toGroup = (r: Row): AppSpaceGroup => ({
 const bound = (n: number, max: number) => Math.max(1, Math.min(Math.floor(n), max));
 
 export const appSpaceStatsMethods = {
+  async sumBinnedAppSpaces(this: Db, apps: AppsOfOneCeiling): Promise<number> {
+    return sumBinnedSpaces(this.db, apps);
+  },
+
+  async listBinnedAppSpaces(this: Db, apps: AppsOfOneCeiling, opts: { limit: number; skip?: number }): Promise<BinnedSpaceKey[]> {
+    return listBinnedSpaces(this.db, apps, bound(opts.limit, 5000), Math.max(0, Math.floor(opts.skip ?? 0)));
+  },
+
   async appSpaceKeyGroups(this: Db, spaceOwner: string, prefix: string): Promise<AppSpaceGroup[]> {
     const rows = this.db.prepare(`
       WITH k AS (SELECT substr(key, ? + 1) AS rest, byteSize, updatedAt FROM memory

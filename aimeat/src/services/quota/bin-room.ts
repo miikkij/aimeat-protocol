@@ -29,12 +29,16 @@
  *   deletes in turn does not use the room of the person's bin.
  *   AN APP'S OWN SPACE HAS A BIN OF ITS OWN SIZE TOO, on each side (keepNewestBinned, asked by
  *   services/app-space/memory.ts deleteSpaceKey). No account holds that space, so nobody's bin counts it.
+ *   All app spaces of one owner, or of one organism, together keep at most their shared ceiling again
+ *   (keepNewestOfSpaces, asked by ./app-space.ts).
  *   So has an extension's own namespace `ext:<name>` (services/extension/internal/ctx.ts ctx.memory.delete).
  * @structure BIN_QUOTAS · isTodaysCheckout · CHECKOUT_PREFIX · dropOldestBinned · keepBinnedWithin · keepNewestBinned ·
- *   keepNewestBinnedAfter · afterBinnedDropped
+ *   keepNewestBinnedAfter · keepNewestOfSpaces · afterBinnedDropped
  * @usage const { keys } = await dropOldestBinned(storage, holder, bytes); // in the write's transaction
  *   await afterBinnedDropped(deps, holder, keys);                          // after it committed
  * @version-history
+ *   2026-12-29 — keepNewestOfSpaces: the deleted keys of all app spaces under one ceiling, held to it
+ *     together (security review portion 92, N-1).
  *   2026-12-29 — keepNewestBinned: the deleted keys of an app's own space, held to the space's limits
  *     (security review portion 92).
  *   2026-12-28 — keepBinnedWithin: what one writer deleted under one prefix, held to that prefix's limits
@@ -46,6 +50,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import type { AppsOfOneCeiling } from '../../storage/types/app-space-stats.js';
 import { workspaceDocCopyOfKey } from '../place/shared-profile-key.js';
 import { dropThreadsOfPurgedDocuments, type PurgedDocument } from '../place/document-purge.js';
 import { logger } from '../../utils/logger.js';
@@ -169,6 +174,37 @@ export async function keepNewestBinnedAfter(
     await storage.lockAppSpaceWrites(`bin:${holder}`);
     return keepNewestBinned(storage, holder, '', newest, limits);
   });
+}
+
+/**
+ * Hold the deleted keys of every app space of these apps, both sides, to `maxBytes` together after the
+ * delete of `newest`: the oldest go for good, whichever app they were deleted in, and `newest` always
+ * stays. Below the limit it reads one sum and no list. Runs in the transaction of the delete, under the
+ * write lock of the apps' shared ceiling. Answers the keys that went, by the space that held them.
+ */
+export async function keepNewestOfSpaces(
+  storage: Storage, apps: AppsOfOneCeiling, newest: { ownerGaii: string; key: string }, maxBytes: number,
+): Promise<Map<string, string[]>> {
+  const gone = new Map<string, string[]>();
+  let over = await storage.sumBinnedAppSpaces(apps) - maxBytes;
+  /** The rows read so far that stay: `newest`, and an archived row, which counts no bytes. */
+  let stay = 0;
+  while (over > 0) {
+    const rows = await storage.listBinnedAppSpaces(apps, { limit: PASS, skip: stay });
+    const page = new Map<string, string[]>();
+    for (const r of rows) {
+      if (over <= 0) break;
+      if (!(r.byteSize > 0) || (r.key === newest.key && r.ownerGaii === newest.ownerGaii)) { stay++; continue; }
+      page.set(r.ownerGaii, [...page.get(r.ownerGaii) ?? [], r.key]);
+      over -= r.byteSize;
+    }
+    for (const [holder, keys] of page) {
+      await storage.purgeBinnedMemory(holder, keys);
+      gone.set(holder, [...gone.get(holder) ?? [], ...keys]);
+    }
+    if (rows.length < PASS) break;
+  }
+  return gone;
 }
 
 /** What follows once the removal is committed: the comments of ended documents, and a line in the log. */

@@ -13,6 +13,8 @@
  *   - notifications: GET/PATCH preferences with channel/cooldown/quiet-hours/type validation
  *
  * @version-history
+ *   2026-12-29 — An anchor under an id that is taken says so without saying what holds it, unless the node is
+ *     the caller's own (security review portion 92, I-4).
  *   2026-12-26 — Another account's personal node or push registration answers as one that does not exist
  *     (nodeFor, 404 NOT_FOUND); it answered 403 FORBIDDEN, which told that the node is there.
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -90,8 +92,9 @@ export function personalRouter(
 
   /**
    * The personal node a request names, for its owner or the operator. For everybody else it answers as
-   * a node that does not exist: a personal node is its owner's own computer, and that it is anchored
-   * here is told to nobody else. Null means the answer is sent.
+   * a node that does not exist: a personal node is its owner's own computer, and what runs on it and
+   * whose it is are told to nobody else. That an id is taken shows only to somebody who tries to anchor
+   * under that id, because two nodes cannot have one id. Null means the answer is sent.
    */
   const nodeFor = async (req: Request, res: Response, nodeId: string, action: string): Promise<PersonalNodeRecord | null> => {
     const node = await storage.getPersonalNode(nodeId);
@@ -138,7 +141,9 @@ export function personalRouter(
         // Check if already registered
         const existing = await storage.getPersonalNode(node_id);
         if (existing) {
-          res.status(409).json(error(config.nodeId, 'CONFLICT', `Personal node ${node_id} is already anchored`));
+          res.status(409).json(error(config.nodeId, 'CONFLICT', existing.ownerName === owner_name
+            ? `You have already anchored your personal node ${node_id} here. To anchor it again, remove it first with DELETE /v1/personal/anchor/${node_id}.`
+            : `The id ${node_id} cannot be used here. Choose another id for your personal node.`));
           return null;
         }
 

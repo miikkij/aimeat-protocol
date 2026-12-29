@@ -55116,8 +55116,11 @@ paths:
         never refused for room. The node keeps a deleted key for `quota.memory_delete_grace_days`, and
         its operator can put it back. When the deleted keys of one side pass the space's own limits
         (`quota.app_space_mb` or `quota.app_space_max_keys`), the oldest of them are removed for good
-        before that time, whoever deleted them; the key deleted now always stays. `older_removed`, in the
-        answer only when some went, says how many.
+        before that time, whoever deleted them; the key deleted now always stays. The deleted keys of
+        every app that shares one ceiling (the owner's apps, `quota.app_space_owner_mb`, or one
+        organism's, `quota.app_space_organism_mb`) are together held to that ceiling in the same way, so
+        a delete can remove the oldest deleted keys of another of those apps. `older_removed`, in the
+        answer only when some went, says how many in all.
       tags: [Apps]
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
@@ -55275,7 +55278,8 @@ paths:
         `owner_usage` and `limits.owner_bytes` are the organism's shared ceiling
         (`quota.app_space_organism_mb`), and `shared_by` says whose ceiling they are. `deleted` says how
         many deleted keys of each side the node still keeps and their bytes, which count in no quota, the
-        most it keeps a side, past which the oldest go, and for how many days. The owner, the
+        most it keeps a side, past which the oldest go, and for how many days; the deleted keys of every
+        app that shares the ceiling are together held to `limits.owner_bytes` too. The owner, the
         collaborators and the operator read it; an operator's read goes in the app's audit log.
       tags: [Apps]
       security:
@@ -60214,7 +60218,9 @@ paths:
         (`version`, `view`, `lang`, `browser`). The feedback opens a Messages thread from the giver to
         the app's owner, and every change the author makes is a line in that thread. One account holds
         at most 10 open items on one app (409 FEEDBACK_LIMIT_REACHED) and gives at most 20 a day
-        (429 FEEDBACK_DAILY_LIMIT); the account's message send limit applies (429 RATE_LIMITED).
+        (429 FEEDBACK_DAILY_LIMIT); the account's message send limit applies (429 RATE_LIMITED). An app
+        holds at most 500 items: a new one takes the place of the oldest closed one, and while all 500
+        are open it is refused and not saved (409 FEEDBACK_FULL).
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -60254,7 +60260,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: FEEDBACK_LIMIT_REACHED, or the opening message could not be delivered.
+          description: FEEDBACK_LIMIT_REACHED, FEEDBACK_FULL, or the opening message could not be delivered.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -110198,8 +110204,9 @@ paths:
       description: |
         Registers a personal node against this operator node. Owner session; requires the
         `tunnel:connect` scope. The `owner_name` in the body must match the authenticated owner.
-        Returns 503 when personal-node support is disabled, 409 if the node id is already anchored,
-        and 503 (`CAPACITY_FULL`) when the operator's slot limit is reached. One owner anchors at
+        Returns 503 when personal-node support is disabled, 409 `CONFLICT` if the node id cannot be used
+        (the message says that the node is already anchored only when it is the caller's own), and 503
+        (`CAPACITY_FULL`) when the operator's slot limit is reached. One owner anchors at
         most `personal_nodes.max_per_owner` nodes (AIMEAT_PERSONAL_NODE_MAX_PER_OWNER, default 3,
         0 = no limit); the next one is refused with 409 `PERSONAL_NODE_LIMIT`, whose `details`
         give the `limit`, the owner's node ids and the call that frees a slot

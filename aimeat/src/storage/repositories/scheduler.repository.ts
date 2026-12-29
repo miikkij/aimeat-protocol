@@ -10,6 +10,8 @@
  *   - execution-log methods: create, filtered list/count, and prune-before-date retention
  *
  * @version-history
+ *   v1.3.0 — 2026-12-29 — deleteExecutionLogsOfAccount: the run log of a schedule deleted before the erasure
+ *     (security review portion 92, I-3).
  *   v1.2.0 — 2026-12-25 — incrementScheduledRunCount: a run counted by one increment in the database (security
  *     review portion 61a, coherence C4). deleteExecutionLogsOfJob, for the erasure (coherence Q2).
  *   v1.1.0 — 2026-10-04 — claimScheduledFire: one cron fire runs once when two processes share a database.
@@ -58,4 +60,9 @@ export interface SchedulerRepository {
   pruneExecutionLogs(beforeDate: string): Promise<number>;
   /** Delete every entry of one job, for an account erasure that deletes the job. Returns how many. */
   deleteExecutionLogsOfJob(jobId: string): Promise<number>;
+  /**
+   * Delete every entry whose `ownerScope` is one of these names of an account, for that account's erasure:
+   * the runs of a schedule that was deleted before it. Returns how many.
+   */
+  deleteExecutionLogsOfAccount(ownerScopes: string[]): Promise<number>;
 }

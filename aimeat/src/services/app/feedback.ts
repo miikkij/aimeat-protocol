@@ -25,7 +25,9 @@
  *
  *   SHAPE. One key per app (`appfeedback.<app segment>`) in the platform namespace `app-feedback`,
  *   so nobody writes it through the memory API. The record is one collection read as a unit, capped
- *   at APP_FEEDBACK_MAX items, of which one account may hold APP_FEEDBACK_OPEN_PER_ACCOUNT open ones.
+ *   at APP_FEEDBACK_MAX items, of which one account may hold APP_FEEDBACK_OPEN_PER_ACCOUNT open ones. A
+ *   new item takes the place of the oldest closed one; when every item is open it is refused
+ *   (services/app/feedback-ops.ts sendFeedbackFor), so no open item is dropped and the cap holds.
  *   Every change is written on the version it read.
  * @structure
  *   - AppFeedbackItem / AppFeedbackRecord / APP_FEEDBACK_SPEC — the record
@@ -37,6 +39,7 @@
  *   const rec = await readAppFeedback(storage, 'alice/club.html');
  *   await changeAppFeedback(storage, appId, rec => { rec.items.unshift(item); });
  * @version-history
+ *   2026-12-29 — The header says what happens when every item is open (security review portion 92, K-4).
  *   2026-12-13 — feedbackGivenBy: what eraseFeedbackGivenBy removes, for the giver's data export.
  *   v1.0.1 — 2026-12-13 — FEEDBACK_KINDS and FEEDBACK_STATUSES moved to utils/app-feedback-words.ts
  *     and re-exported here, so the tool catalog imports no service.
@@ -54,7 +57,7 @@ export const APP_FEEDBACK_SPEC = 'aimeat.appfeedback/1' as const;
 export const NS_APP_FEEDBACK = 'app-feedback';
 export const APP_FEEDBACK_PREFIX = 'appfeedback.';
 
-/** Items one app holds at most. A full record drops its oldest closed items first. */
+/** Items one app holds at most. A full record drops its oldest closed items first, and takes no new item when all are open. */
 export const APP_FEEDBACK_MAX = 500;
 /** Open items one account may hold on one app: room for real feedback, not for a flood. */
 export const APP_FEEDBACK_OPEN_PER_ACCOUNT = 10;

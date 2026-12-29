@@ -8,6 +8,8 @@
  *   10 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-node
  * @version-history
+ *   2026-12-29 — An anchor under a taken id: the owner reads that the node is anchored, another account
+ *            reads that the id cannot be used, and A's node stays.
  *   2026-12-26 — Another owner's personal node answers 404 NOT_FOUND, as one that does not exist.
  *   2026-12-25 — Rule 2b: the anchored nodes are read after each anchor, refusal and visibility change.
  *   2026-10-25 — Phase 4d: one owner anchors at most personal_nodes.max_per_owner nodes (default 3),
@@ -235,6 +237,28 @@ await test('cross-owner: owner B cannot read, flip or destroy owner A\'s persona
     assert(still.status === 200, `A's node must survive B's attempts, got ${still.status}`);
     assert(still.body.data?.node_id === personalNodeId, `node_id after B's attempts: ${still.body.data?.node_id}`);
     assert(still.body.data?.visibility !== 'public', `B must not have flipped A's node public: ${still.body.data?.visibility}`);
+});
+
+await test('cross-owner: an anchor under owner A\'s node id tells owner B only that the id cannot be used', async () => {
+    const taken = (token: string, name: string) => json('/v1/personal/anchor', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ node_id: personalNodeId, owner_name: name, public_key: 'test-key-base64', agent_gaiis: [], visibility: 'private' }),
+    });
+    const other = await taken(ownerBToken, ownerBName);
+    assert(other.status === 409 && other.body.error?.code === 'CONFLICT', `expected 409 CONFLICT, got ${other.status} ${JSON.stringify(other.body?.error)}`);
+    const words = JSON.stringify(other.body);
+    assert(!/anchored/i.test(words) && !words.includes(ownerName), `the refusal tells B that a node is there: ${words}`);
+    assert(/another id/.test(words), `the refusal says what to do: ${words}`);
+
+    // A's own second anchor says that the node is A's and how to anchor it again.
+    const own = await taken(ownerToken, ownerName);
+    assert(own.status === 409 && own.body.error?.code === 'CONFLICT', `expected 409 CONFLICT, got ${own.status} ${JSON.stringify(own.body?.error)}`);
+    assert(/already anchored/.test(own.body.error?.message ?? '') && own.body.error.message.includes(`/v1/personal/anchor/${personalNodeId}`),
+        `A reads what is there and what to do: ${own.body.error?.message}`);
+
+    const still = await json('/v1/personal/status', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(still.body.data?.node_id === personalNodeId, `A's node after both refusals: ${still.body.data?.node_id}`);
 });
 
 await test('GET /v1/personal/nodes — a NON-operator owner is refused the full inventory', async () => {

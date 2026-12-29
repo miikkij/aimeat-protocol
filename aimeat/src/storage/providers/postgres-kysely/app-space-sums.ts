@@ -15,9 +15,12 @@
  *   WHAT IS COUNTED. `keys` counts the live keys (not archived, not deleted); `keyBytes` every row
  *   under the prefix that is not deleted, a key's kept versions included. A deleted key makes room at
  *   once: a full space refuses what adds, so its owner must be able to make room (services/quota/app-space.ts).
- * @structure sumSpaces(db, filter) · spaceContentByOwner(db, owners)
+ * @structure sumBinnedSpaces(db, filter) · listBinnedSpaces(db, filter, limit, skip) · sumSpaces(db, filter) ·
+ *   spaceContentByOwner(db, owners)
  * @usage return sumSpaces(this.db, { ownerGhii });
  * @version-history
+ *   v1.3.0 — 2026-12-29 — sumBinnedSpaces and listBinnedSpaces: the deleted keys of the same spaces
+ *     (security review portion 92, N-1).
  *   v1.2.0 — 2026-12-26 — A file of 2 GiB or more counts whole (stored-file-size.ts, migration 0204).
  *   v1.1.0 — 2026-12-22 — A deleted key not yet purged takes no room (Jouni, 2026-12-22).
  *   v1.0.0 — 2026-12-09 — Initial: the space totals counted every memory row and file of the owner
@@ -27,28 +30,47 @@ import { sql, type Kysely } from 'kysely';
 import type { DB } from './db-types.js';
 import { STORED_FILE_SIZE } from './stored-file-size.js';
 import { APP_SPACE_FILE_PREFIX, APP_SPACE_KEY_PREFIX } from '../../../utils/app-id.js';
+import type { AppsOfOneCeiling, BinnedSpaceKey } from '../../types/app-space-stats.js';
 
 const KP = APP_SPACE_KEY_PREFIX;
 const FP = APP_SPACE_FILE_PREFIX;
 const FILE_SIZE = sql.raw(STORED_FILE_SIZE);
 
-/**
- * Bytes and live keys of every app space of one owner's apps not bound to an organism, or of one
- * organism's apps, both sides, with the app rows' bytes. One statement.
- */
-export async function sumSpaces(
-  db: Kysely<DB>, filter: { ownerGhii: string } | { organismId: string },
-): Promise<{ bytes: number; keys: number }> {
-  const where = 'ownerGhii' in filter
+/** `apps` and `spaces`, the space owners of both sides, of the apps that share one ceiling. */
+const spacesOf = (filter: AppsOfOneCeiling) => sql`
+    WITH apps AS (SELECT "appId" FROM "AppIdentity" WHERE ${'ownerGhii' in filter
     ? sql`"ownerGhii" = ${filter.ownerGhii} AND "organismId" IS NULL`
-    : sql`"organismId" = ${filter.organismId}`;
-  const r = await sql<{ mb: string; mk: string; fb: string; rb: string }>`
-    WITH apps AS (SELECT "appId" FROM "AppIdentity" WHERE ${where}),
+    : sql`"organismId" = ${filter.organismId}`}),
     spaces AS (
       SELECT 'app:' || "appId" AS o FROM apps
       UNION ALL
       SELECT 'app:' || "appId" || '~draft' FROM apps
-    )
+    )`;
+
+/** The deleted keys of those spaces, for the two reads below. */
+const BINNED = sql`m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP} AND m."deletedAt" IS NOT NULL`;
+
+/** The bytes of the deleted keys in the bin of those spaces; an archived row counts none. One statement. */
+export async function sumBinnedSpaces(db: Kysely<DB>, filter: AppsOfOneCeiling): Promise<number> {
+  const r = await sql<{ b: string }>`${spacesOf(filter)}
+    SELECT coalesce(sum(m."byteSize") FILTER (WHERE NOT m."archived"), 0) AS b FROM "Memory" m WHERE ${BINNED}`.execute(db);
+  return Number(r.rows[0]?.b ?? 0);
+}
+
+/** Those deleted keys, the oldest delete first. */
+export async function listBinnedSpaces(db: Kysely<DB>, filter: AppsOfOneCeiling, limit: number, skip: number): Promise<BinnedSpaceKey[]> {
+  const r = await sql<{ o: string; k: string; b: number }>`${spacesOf(filter)}
+    SELECT m."ownerGaii" AS o, m."key" AS k, CASE WHEN m."archived" THEN 0 ELSE m."byteSize" END AS b FROM "Memory" m WHERE ${BINNED}
+    ORDER BY m."deletedAt", m."ownerGaii" COLLATE "C", m."key" COLLATE "C" LIMIT ${limit} OFFSET ${skip}`.execute(db);
+  return r.rows.map(x => ({ ownerGaii: x.o, key: x.k, byteSize: Number(x.b ?? 0) }));
+}
+
+/**
+ * Bytes and live keys of every app space of one owner's apps not bound to an organism, or of one
+ * organism's apps, both sides, with the app rows' bytes. One statement.
+ */
+export async function sumSpaces(db: Kysely<DB>, filter: AppsOfOneCeiling): Promise<{ bytes: number; keys: number }> {
+  const r = await sql<{ mb: string; mk: string; fb: string; rb: string }>`${spacesOf(filter)}
     SELECT
       (SELECT coalesce(sum(m."byteSize"), 0) FROM "Memory" m
         WHERE m."ownerGaii" IN (SELECT o FROM spaces) AND left(m."key", ${KP.length}) = ${KP} AND m."deletedAt" IS NULL) AS mb,

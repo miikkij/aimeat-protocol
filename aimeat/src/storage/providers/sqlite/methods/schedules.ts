@@ -8,6 +8,8 @@
  * @structure scheduleMethods
  * @usage Object.assign(SqliteStorage.prototype, scheduleMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — A run-log row keeps the account it was for (execution_log.ownerScope), and
+ *     deleteExecutionLogsOfAccount (security review portion 92, I-3).
  *   2026-12-25 — incrementScheduledRunCount: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
  *     deleteExecutionLogsOfJob, for the erasure (coherence Q2). The increment's name starts with a
  *     write's verb: a name the write guard reads as a read (count…) would not wait for an open
@@ -181,8 +183,8 @@ export const scheduleMethods = {
   async createExecutionLog(this: SqliteStorage, entry: ExecutionLogEntry): Promise<ExecutionLogEntry> {
     this.db.prepare(
       `INSERT INTO execution_log (id, jobId, jobName, type, extensionName, actionId,
-       "trigger", result, errorMessage, durationMs, memoryReads, memoryWrites, taskId, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       "trigger", result, errorMessage, durationMs, memoryReads, memoryWrites, taskId, ownerScope, createdAt)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       entry.id, entry.jobId, entry.jobName, entry.type,
       entry.extensionName ?? null, entry.actionId ?? null,
@@ -191,6 +193,7 @@ export const scheduleMethods = {
       JSON.stringify(entry.memoryReads),
       JSON.stringify(entry.memoryWrites),
       entry.taskId ?? null,
+      entry.ownerScope ?? null,
       entry.createdAt,
     );
     return entry;
@@ -241,6 +244,11 @@ export const scheduleMethods = {
     return this.db.prepare('DELETE FROM execution_log WHERE jobId = ?').run(jobId).changes;
   },
 
+  async deleteExecutionLogsOfAccount(this: SqliteStorage, ownerScopes: string[]): Promise<number> {
+    if (!ownerScopes.length) return 0;
+    return this.db.prepare(`DELETE FROM execution_log WHERE ownerScope IN (${ownerScopes.map(() => '?').join(',')})`).run(...ownerScopes).changes;
+  },
+
   deserializeExecutionLog(this: SqliteStorage, row: Record<string, unknown>): ExecutionLogEntry {
     return {
       id: row.id as string,
@@ -256,6 +264,7 @@ export const scheduleMethods = {
       memoryReads: JSON.parse(row.memoryReads as string || '[]'),
       memoryWrites: JSON.parse(row.memoryWrites as string || '[]'),
       taskId: (row.taskId as string) || undefined,
+      ownerScope: (row.ownerScope as string) || undefined,
       createdAt: row.createdAt as string,
     };
   },

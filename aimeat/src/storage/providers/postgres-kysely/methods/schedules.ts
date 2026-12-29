@@ -6,6 +6,8 @@
  *   cron scheduler + the agents-card next-run + execution history. Translated 1:1 from the Prisma
  *   implementation. Replaces the listScheduledJobs startup-compat placeholder.
  * @version-history
+ *   2026-12-29 — A run-log row keeps the account it was for (migration 0211), and deleteExecutionLogsOfAccount
+ *     (security review portion 92, I-3).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   2026-12-25 — incrementScheduledRunCount: runCount + 1 in one UPDATE (security review portion 61a, coherence C4).
  *     deleteExecutionLogsOfJob, for the erasure (coherence Q2).
@@ -45,6 +47,7 @@ function toLog(r: Selectable<ExecutionLog>): ExecutionLogEntry {
     actionId: r.actionId ?? undefined, trigger: r.trigger as ExecutionLogEntry['trigger'], result: r.result as ExecutionLogEntry['result'],
     errorMessage: r.errorMessage ?? undefined, durationMs: r.durationMs, memoryReads: (r.memoryReads ?? []) as ExecutionLogEntry['memoryReads'],
     memoryWrites: (r.memoryWrites ?? []) as ExecutionLogEntry['memoryWrites'], taskId: r.taskId ?? undefined, createdAt: iso(r.createdAt),
+    ownerScope: r.ownerScope ?? undefined,
   };
 }
 
@@ -117,7 +120,7 @@ export const scheduleMethods = {
       id: entry.id, jobId: entry.jobId, jobName: entry.jobName, type: entry.type, extensionName: entry.extensionName ?? null,
       actionId: entry.actionId ?? null, trigger: entry.trigger, result: entry.result, errorMessage: entry.errorMessage ?? null,
       durationMs: entry.durationMs, memoryReads: jsonb(entry.memoryReads ?? []), memoryWrites: jsonb(entry.memoryWrites ?? []),
-      taskId: entry.taskId ?? null, createdAt: new Date(entry.createdAt),
+      taskId: entry.taskId ?? null, ownerScope: entry.ownerScope ?? null, createdAt: new Date(entry.createdAt),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).execute();
     return entry;
@@ -146,6 +149,11 @@ export const scheduleMethods = {
   },
   async deleteExecutionLogsOfJob(this: PostgresKyselyStorage, jobId: string): Promise<number> {
     const r = await this.db.deleteFrom('ExecutionLog').where('jobId', '=', jobId).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
+  },
+  async deleteExecutionLogsOfAccount(this: PostgresKyselyStorage, ownerScopes: string[]): Promise<number> {
+    if (!ownerScopes.length) return 0;
+    const r = await this.db.deleteFrom('ExecutionLog').where('ownerScope', 'in', ownerScopes).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 };

@@ -25,6 +25,8 @@
  *   deletedKeysLimits · deleteSpaceKey
  * @usage const out = await writeSpaceKey({ storage, config }, { caller, appId, key: 'levels.one', value });
  * @version-history
+ *   v1.5.0 — 2026-12-29 — The deleted keys of all apps under one shared ceiling are held to it together
+ *     (security review portion 92, N-1).
  *   v1.4.0 — 2026-12-29 — The deleted keys of each side are held to the space's own limits; the oldest go
  *     first (security review portion 92).
  *   v1.3.0 — 2026-12-22 — Security review portion 30. The count of the space and the write are one step
@@ -42,7 +44,7 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk, type AppSpaceDecision, type AppSpaceSide } from './access.js';
 import { audienceOfPart } from '../data-map-record/app-space-parts.js';
-import { checkAppSpaceQuota } from '../quota/app-space.js';
+import { checkAppSpaceQuota, keepDeletedWithinSharedCeiling } from '../quota/app-space.js';
 import { afterBinnedDropped, keepNewestBinned } from '../quota/bin-room.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
@@ -218,8 +220,9 @@ export function deletedKeysLimits(config: Pick<AimeatConfig, 'appSpaceQuotaMb' |
 
 /**
  * Delete one key: it leaves the space at once, and the node keeps it a while so that the operator can put
- * it back. A delete is never refused for room. When the side's deleted keys pass deletedKeysLimits, the
- * oldest of them are removed for good, whoever deleted them, and `older_removed` says how many went.
+ * it back. A delete is never refused for room. When the side's deleted keys pass deletedKeysLimits, or those
+ * of every app under the same shared ceiling pass that ceiling, the oldest of them are removed for good,
+ * whoever deleted them, and `older_removed` says how many went in all.
  */
 export async function deleteSpaceKey(
   deps: Deps, ask: Ask & { key: string },
@@ -231,12 +234,14 @@ export async function deleteSpaceKey(
   if (!d.ok) return d;
   const owner = appSpaceOwner(d.app.appId, d.side);
   const key = SPACE_KEY_PREFIX + ask.key;
-  const older = await withSpaceWriteLock(deps.storage, d.app, async (): Promise<string[] | null> => {
+  const older = await withSpaceWriteLock(deps.storage, d.app, async (): Promise<Array<[string, string[]]> | null> => {
     if (!await deps.storage.deleteMemory(owner, key, ask.caller.principal)) return null;
-    return keepNewestBinned(deps.storage, owner, SPACE_KEY_PREFIX, key, deletedKeysLimits(deps.config));
+    const ofSide = await keepNewestBinned(deps.storage, owner, SPACE_KEY_PREFIX, key, deletedKeysLimits(deps.config));
+    return [[owner, ofSide], ...await keepDeletedWithinSharedCeiling(deps.config, deps.storage, d.app, { ownerGaii: owner, key })];
   });
   if (!older) return { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no key "${ask.key}" on its ${d.side} side.` };
-  await afterBinnedDropped(deps, owner, older);
+  for (const [holder, keys] of older) await afterBinnedDropped(deps, holder, keys);
   await announceSpacePart(deps.storage, { app: d.app, side: d.side }, 'keys', ask.key);
-  return { ok: true, side: d.side, key: ask.key, ...(older.length ? { older_removed: older.length } : {}) };
+  const gone = older.reduce((n, [, keys]) => n + keys.length, 0);
+  return { ok: true, side: d.side, key: ask.key, ...(gone ? { older_removed: gone } : {}) };
 }

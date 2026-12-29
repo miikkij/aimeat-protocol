@@ -13,6 +13,7 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-29 — Re-exports types/execution-log.ts, moved out of organisms-federation.ts (max-file-lines).
  *   2026-12-26 — Re-exports types/schema-locks.ts, moved out of types/apps.ts (max-file-lines).
  *   2026-12-25 — AccountHoldRepository: a write that holds its accounts against their erasure
  *     (./account-hold.ts; security review portion 58).
@@ -96,6 +97,7 @@ export * from './types/app-gates.js';
 export * from './types/schema-locks.js';
 export * from './types/packages.js';
 export * from './types/organisms-federation.js';
+export * from './types/execution-log.js';
 export * from './types/approvals.js';
 // The knowledge-package types, extracted from the module above on 2026-10-20 at the 800-line limit.
 // Re-exported here so every consumer keeps reading them from this one place.

@@ -7,9 +7,11 @@
  *   folder, the totals of many apps at once for the operator's Apps page, and the last read and write
  *   of a space with the mark of a space nobody read in 12 months (spec §13). Every read is one
  *   grouped statement, never a statement per app or per key.
- * @structure AppSpaceGroup · AppSpaceTotals · AppSpaceStatsRepository
+ * @structure AppSpaceGroup · AppSpaceTotals · AppsOfOneCeiling · BinnedSpaceKey · AppSpaceStatsRepository
  * @usage const groups = await storage.appSpaceKeyGroups(appSpaceOwner(appId, 'live'));
  * @version-history
+ *   v1.3.0 — 2026-12-29 — sumBinnedAppSpaces and listBinnedAppSpaces: the deleted keys of the apps that
+ *     share one ceiling (security review portion 92, N-1).
  *   v1.2.0 — 2026-12-22 — lockAppSpaceWrites: a write's count and its write are one step (security
  *     review portion 30, F-4dedf8a1b9, F-448cf789ee).
  *   v1.1.0 — 2026-12-09 — The totals count only the space's own keys and files (the `appspace.` and
@@ -44,7 +46,23 @@ export interface AppSpaceTotals {
   rowBytes: number;
 }
 
+/**
+ * The apps that share one ceiling (services/quota/app-space.ts): one owner's apps not bound to an
+ * organism, or one organism's apps.
+ */
+export type AppsOfOneCeiling = { ownerGhii: string } | { organismId: string };
+
+/** A deleted key of an app space, still in the bin: its space owner, the stored key and what it counts. */
+export interface BinnedSpaceKey { ownerGaii: string; key: string; byteSize: number }
+
 export interface AppSpaceStatsRepository {
+  /**
+   * The bytes of the deleted keys still in the bin of every app space of these apps, both sides, under
+   * `appspace.`. An archived row counts none, as in listBinnedMemory. One aggregate.
+   */
+  sumBinnedAppSpaces(apps: AppsOfOneCeiling): Promise<number>;
+  /** Those deleted keys, the oldest delete first: at most `limit` rows, after the first `skip`. */
+  listBinnedAppSpaces(apps: AppsOfOneCeiling, opts: { limit: number; skip?: number }): Promise<BinnedSpaceKey[]>;
   /**
    * The live keys of one space owner (`app:<id>` or `app:<id>~draft`) that start with `prefix`
    * (services/app-space-record/prefixes.ts SPACE_KEY_PREFIX), grouped by the first segment after it, at most

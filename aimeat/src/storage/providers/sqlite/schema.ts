@@ -547,7 +547,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('agent_directives', 'budgetLimits', 'TEXT');
 
   // Agent Scheduler columns, and the claimed cron fire (schema-columns-scheduler.ts).
-  applySchedulerColumns(safeAddColumn);
+  applySchedulerColumns(db, safeAddColumn);
 
   // The agents table's columns from the push layer to the v2 identity (schema-columns-agents.ts).
   applyAgentRuntimeColumns(safeAddColumn);

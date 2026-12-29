@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-space-deleted-bound.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely --import tsx scripts/test-unit-postgres.ts test/unit/app-space-deleted-bound.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-29 — The apps under one shared ceiling keep deleted keys within it together.
  *   v1.0.0 — 2026-12-29 — Initial (security review portion 92).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -26,6 +27,100 @@ const { names, storageOf } = twoProviders(['sqlite', ...(DB ? ['postgres-kysely'
 
 const MB = 1024 * 1024;
 const BIG = 'x'.repeat(900 * 1024);
+
+describe.each(names)('the deleted keys of the apps under one shared ceiling (%s)', (name) => {
+  /** Apps of one new owner, by file name, under a shared ceiling of two values of BIG. */
+  async function apps(files: string[], limits: Partial<AimeatConfig> = {}) {
+    const s: TestStorage = storageOf(name);
+    const p = await people(s);
+    const deps = { storage: s, config: { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.example', appSpaceOwnerQuotaMb: 2, ...limits } as AimeatConfig };
+    const caller = callerFromAuth({ sub: p.alice, owner: p.alice, roles: ['owner'], scopes: [] }, NODE, s);
+    const ids: Record<string, string> = {};
+    for (const file of files) {
+      await s.createApp({
+        ownerGaii: p.aliceGhii, ownerName: p.alice, filename: `${file}.html`, versionNumber: 1, manifest: { name: file } as AppRecord['manifest'],
+        mimeType: 'text/html', size: 6, data: Buffer.from('<html>'), createdAt: new Date().toISOString(),
+      } as AppRecord);
+      ids[file] = (await s.getAppIdentityByApp(p.aliceGhii, `${file}.html`))!.appId;
+    }
+    /** Write the key and delete it: what the delete answers. */
+    const gone = async (file: string, key: string, side: 'live' | 'draft' = 'live', value: unknown = BIG) => {
+      expect((await writeSpaceKey(deps, { caller, appId: ids[file], key, value, side })).ok).toBe(true);
+      return deleteSpaceKey(deps, { caller, appId: ids[file], key, side });
+    };
+    const bin = async (file: string, side: 'live' | 'draft' = 'live') =>
+      (await s.listBinnedMemory(appSpaceOwner(ids[file], side), { limit: 1000 })).map(r => r.key.slice(SPACE_KEY_PREFIX.length));
+    return { s, ids, gone, bin, deps, caller };
+  }
+
+  it('hold at most the ceiling together: the oldest go first, whichever app they were deleted in', async () => {
+    const f = await apps(['one', 'two', 'three']);
+    expect(await f.gone('one', 'a')).toEqual({ ok: true, side: 'live', key: 'a' });
+    expect(await f.gone('two', 'b', 'draft')).toEqual({ ok: true, side: 'draft', key: 'b' });
+    expect(await f.gone('three', 'c')).toEqual({ ok: true, side: 'live', key: 'c', older_removed: 1 });
+    expect([await f.bin('one'), await f.bin('two', 'draft'), await f.bin('three')]).toEqual([[], ['b'], ['c']]);
+    expect(await f.gone('one', 'd', 'draft')).toMatchObject({ older_removed: 1 });
+    expect([await f.bin('one', 'draft'), await f.bin('two', 'draft'), await f.bin('three')]).toEqual([['d'], [], ['c']]);
+  });
+
+  it('deletes in two apps at the same moment leave no more than the ceiling', async () => {
+    const f = await apps(['one', 'two'], { appSpaceOwnerQuotaMb: 8 });
+    for (const file of ['one', 'two']) for (const k of ['a', 'b', 'c']) {
+      await writeSpaceKey(f.deps, { caller: f.caller, appId: f.ids[file], key: k, value: BIG, side: 'live' });
+    }
+    (f.deps.config as { appSpaceOwnerQuotaMb: number }).appSpaceOwnerQuotaMb = 2;
+    const all = await Promise.all(['one', 'two'].flatMap(file => ['a', 'b', 'c'].map(key => deleteSpaceKey(f.deps, { caller: f.caller, appId: f.ids[file], key, side: 'live' }))));
+    expect(all.every(r => r.ok)).toBe(true);
+    expect((await f.bin('one')).length + (await f.bin('two')).length).toBe(2);
+  });
+
+  it('an organism\'s apps share the organism\'s ceiling, and the owner\'s other apps are not counted in it', async () => {
+    const f = await apps(['own', 'club', 'team'], { appSpaceOrganismQuotaMb: 1 });
+    const organism = `org-${f.ids.club}`;
+    await f.s.setAppOrganism(f.ids.club, organism);
+    await f.s.setAppOrganism(f.ids.team, organism);
+    await f.gone('own', 'mine');
+    await f.gone('club', 'a');
+    expect(await f.gone('team', 'b')).toMatchObject({ older_removed: 1 });
+    expect([await f.bin('own'), await f.bin('club'), await f.bin('team')]).toEqual([['mine'], [], ['b']]);
+  });
+
+  it('more than one page of old small keys goes in one delete, and the newest stays', async () => {
+    const f = await apps(['one', 'two'], { appSpaceOwnerQuotaMb: 1 });
+    const t = new Date(Date.now() - 3_600_000).toISOString(), holder = appSpaceOwner(f.ids.one, 'live');
+    for (let i = 0; i < 1100; i++) {
+      const key = `${SPACE_KEY_PREFIX}old.${String(i).padStart(5, '0')}`;
+      await f.s.setMemory({ key, ownerGaii: holder, value: 'x'.repeat(1000), visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: t, updatedAt: t } as MemoryRecord);
+      await f.s.deleteMemory(holder, key, f.caller.principal);
+    }
+    (f.deps.config as { appSpaceOwnerQuotaMb: number }).appSpaceOwnerQuotaMb = 0.01;
+    expect(await f.gone('two', 'last', 'live', 'y'.repeat(9000))).toMatchObject({ ok: true });
+    expect(await f.bin('two')).toEqual(['last']);
+    expect((await f.bin('one')).length).toBeLessThanOrEqual(1);
+  }, 120_000);
+
+  it('USE KEPT: below the ceiling a delete ends nothing and lists nothing, and another person\'s keys never count', async () => {
+    const f = await apps(['one', 'two']);
+    const other = await apps(['theirs']);
+    await other.gone('theirs', 'x'); await other.gone('theirs', 'y');
+    const listed = vi.spyOn(f.s, 'listBinnedAppSpaces');
+    await f.gone('one', 'a'); await f.gone('two', 'b');
+    expect(listed).toHaveBeenCalledTimes(0);
+    await f.gone('two', 'c');
+    listed.mockRestore();
+    expect([await f.bin('one'), await f.bin('two'), await other.bin('theirs')]).toEqual([[], ['b', 'c'], ['x', 'y']]);
+  });
+
+  it('USE KEPT: a delete larger than the ceiling itself is kept, and it can be put back', async () => {
+    const f = await apps(['one', 'two']);
+    await f.gone('one', 'a');
+    expect((await writeSpaceKey(f.deps, { caller: f.caller, appId: f.ids.two, key: 'big', value: BIG, side: 'live' })).ok).toBe(true);
+    (f.deps.config as { appSpaceOwnerQuotaMb: number }).appSpaceOwnerQuotaMb = 0.5;
+    expect(await deleteSpaceKey(f.deps, { caller: f.caller, appId: f.ids.two, key: 'big', side: 'live' })).toMatchObject({ ok: true, older_removed: 1 });
+    expect(await f.s.restoreMemory(appSpaceOwner(f.ids.two, 'live'), `${SPACE_KEY_PREFIX}big`)).toBe(true);
+    expect(await readSpaceKey(f.deps, { caller: f.caller, appId: f.ids.two, key: 'big' })).toMatchObject({ ok: true, value: BIG });
+  });
+});
 
 describe.each(names)('the deleted keys of an app space (%s)', (name) => {
   /** One app of a new owner, with the limits the test sets. */
