@@ -12,6 +12,8 @@
  *   curated entries a publish check enforces beside the traps.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-pitfall-covers.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — The not-shipped curated example is team-data-in-personal-memory: namespace-rule now
+ *     carries enforcedBy (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura).
  *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, G0 and E2).
  */
 import { describe, it, expect } from 'vitest';
@@ -131,7 +133,9 @@ describe('a shipped check named for a learned entry exists', () => {
 
     it('counts every curated id a publish check enforces as a shipped finding', () => {
         for (const p of getAppdevPitfalls().filter(e => e.enforcedBy)) expect(shippedFindingIds().has(p.id), p.id).toBe(true);
-        expect(shippedFindingIds().has('namespace-rule')).toBe(false);
+        // A curated entry no check names. namespace-rule was this example until it got its enforcedBy
+        // (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura, 2026-12-29).
+        expect(shippedFindingIds().has('team-data-in-personal-memory')).toBe(false);
     });
 });
 

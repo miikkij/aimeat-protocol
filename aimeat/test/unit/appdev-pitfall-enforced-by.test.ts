@@ -12,6 +12,9 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-29 — No floor of twenty visible curated entries (decision-the-appdev-pitfall-research-list-has-no-
+ *     floor-of-twenty-cura): the overview test holds every curated entry reachable instead, and an entry of
+ *     STAY_VISIBLE may leave the list when a check or a skill names it. ENFORCED names namespace-rule.
  *   2026-12-29 — ENFORCED names the seven entries of the pitfall registry round (four page-code warnings,
  *     the cortex already-active answer, the action call path 404 and the manifest identity refusal); the
  *     check modules are also looked up in services/extension, services/cortex and routes/extensions.
@@ -78,10 +81,19 @@ const ENFORCED: Record<string, string> = {
   'cortex-register-reactivate': 'already-active:alreadyActiveAnswer',
   'callext-path': 'action-call-path:actionCallPathRefusal',
   'ext-manifest-strict': 'manifest:buildExtensionRecordFromManifest',
+  // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura: the read-only publish warning names it.
+  'namespace-rule': 'artifact-lint:checkAgentDataReads',
 };
 
-/** Entries that stay in the research list: no check covers what they say. */
+/**
+ * Entries that stayed in the research list because no check covered what they said. Since
+ * decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29) one may leave it
+ * when a check names it (enforcedBy) or a skill says it (status outdated with retiredBy).
+ */
 const STAY_VISIBLE = ['handle-both-auth-paths', 'namespace-rule', 'auth-pill-overflow', 'login-is-silent-only'];
+/** Whether a curated entry is in the research list: active, and named by no check. */
+const inResearchList = (p: { status?: string; enforcedBy?: string } | undefined): boolean =>
+  (p?.status ?? 'active') === 'active' && !p?.enforcedBy;
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const moduleFile = (m: string): string | undefined =>
@@ -124,11 +136,15 @@ describe('a curated pitfall a publish check enforces names the check', () => {
   });
 
   it('leaves the entries no check covers active and without enforcedBy', () => {
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): an entry of
+    // STAY_VISIBLE stays active without enforcedBy, or leaves because a check or a skill names it.
+    const every = new Map(getAppdevPitfalls({ includeOutdated: true }).map(p => [p.id, p]));
     for (const id of STAY_VISIBLE) {
-      const p = byId.get(id);
+      const p = every.get(id);
       expect(p, id).toBeDefined();
-      expect(p?.status ?? 'active', id).toBe('active');
-      expect(p?.enforcedBy, id).toBeUndefined();
+      if (inResearchList(p)) continue;
+      if (p?.status === 'outdated') expect(p.retiredBy, `${id}: outdated with no retiredBy`).toBeTruthy();
+      else expect(ENFORCED[id], `${id}: enforcedBy ${p?.enforcedBy} is not in ENFORCED`).toBe(p?.enforcedBy);
     }
   });
 });
@@ -211,14 +227,25 @@ describe('the research overview lists an enforced entry apart', () => {
     const cur = out.pitfalls_curated as { items: Array<{ id: string }>; total: number; enforced_at_publish: number; enforced: Array<{ id: string; title: string; enforced_by: string }> };
     const shown = new Set(cur.items.map(i => i.id));
     for (const id of Object.keys(ENFORCED)) expect(shown.has(id), id).toBe(false);
-    for (const id of STAY_VISIBLE) expect(shown.has(id), id).toBe(true);
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): an entry of
+    // STAY_VISIBLE is shown while it is in the research list, and may leave it when a check or a skill names it.
+    const every = getAppdevPitfalls({ includeOutdated: true });
+    const one = new Map(every.map(p => [p.id, p]));
+    for (const id of STAY_VISIBLE) expect(shown.has(id), id).toBe(inResearchList(one.get(id)));
     expect(cur.enforced_at_publish).toBe(cur.enforced.length);
     expect(cur.enforced.length).toBeGreaterThanOrEqual(Object.keys(ENFORCED).length);
     const row = cur.enforced.find(e => e.id === 'inline-js-does-not-parse');
     expect(row?.enforced_by).toBe('artifact-lint:checkInlineScripts');
     expect(typeof row?.title).toBe('string');
-    // The old overview test reads total >= 20: the visible list keeps that many.
-    expect(cur.total).toBeGreaterThanOrEqual(20);
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): no floor on the
+    // visible count. Every curated entry stays reachable: counted in items, named under enforced, or, when
+    // outdated, carrying what retired it (it opens by its id, GET /v1/appdev/pitfalls/{id}).
+    const named = new Set(cur.enforced.map(e => e.id));
+    expect(cur.total).toBe(every.filter(inResearchList).length);
+    for (const p of every) {
+      if (p.status === 'outdated') expect(p.retiredBy, `${p.id}: outdated with no retiredBy`).toBeTruthy();
+      else if (p.enforcedBy) expect(named.has(p.id), `${p.id}: not under enforced`).toBe(true);
+    }
   });
 
   it('marks a curated entry verified more than two minor versions back, and counts them', async () => {

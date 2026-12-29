@@ -7,6 +7,9 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-overview).
  * @version-history
+ *   2026-12-29 — No floor of twenty curated entries (decision-the-appdev-pitfall-research-list-has-no-floor-of-
+ *     twenty-cura): the index is held by its shape, and an entry no check covered may leave the list when a
+ *     check or a skill names it.
  *   2026-12-28 — The template for an app that keeps records leads the index.
  *   2026-12-25 — needs: one search over every source of parts, alone with sections=parts.
  *   2026-12-19 — needs: the need search over REST, MCP and the public pack index, and its quiet cases.
@@ -118,7 +121,10 @@ await test('overview returns every section with caps + drill-downs', async () =>
     // The builder skill leads, whatever order the store lists the node skills in: with more node
     // skills than the cap, a builder skill left to the store's order can fall past the cut.
     assert(d.skills.node.items[0]?.ref === 'node:aimeat-app-builder-atelier-2' && d.skills.node.items.some((s: any) => s.ref === 'node:aimeat-app-builder-atelier'), `the builder skill leads the node skills: ${d.skills.node.items[0]?.ref}`);
-    assert(d.pitfalls_curated.total >= 20 && d.pitfalls_curated.facets, 'curated pitfalls index missing');
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): no floor on the
+    // visible count; the index is there, and what a check enforces is named under enforced.
+    assert(typeof d.pitfalls_curated.total === 'number' && d.pitfalls_curated.facets
+        && Array.isArray(d.pitfalls_curated.enforced) && d.pitfalls_curated.enforced.length > 0, 'curated pitfalls index missing');
 });
 
 await test('?sections= narrows the payload', async () => {
@@ -137,7 +143,16 @@ await test('curated pitfalls a publish check enforces are listed apart under enf
     assert(Array.isArray(enforced) && enforced.length === c.enforced_at_publish && enforced.length >= 20, `enforced: ${JSON.stringify(c.enforced_at_publish)}`);
     assert(enforced.every(e => !shown.has(e.id) && /^[a-z-]+:[A-Za-z]+$/.test(e.enforced_by) && e.title), 'an enforced entry is still in items, or names no check');
     assert(enforced.some(e => e.id === 'grid-track-blowout' && e.enforced_by === 'app-mobile-lint:gridTrackFindings'), 'grid-track-blowout not listed as enforced');
-    assert(shown.has('handle-both-auth-paths') && shown.has('namespace-rule'), 'an entry no check covers left the research list');
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): an entry no check
+    // covers stays in the research list, and may leave it when a check names it (then it is under enforced)
+    // or a skill says it (then it is outdated with what retired it); it opens by its id either way.
+    for (const id of ['handle-both-auth-paths', 'namespace-rule']) {
+        const e = await json(`/v1/appdev/pitfalls/${id}`);
+        const p = e.body.data?.pitfall;
+        assert(e.status === 200 && p?.id === id, `${id} does not open: ${e.status}`);
+        const where = shown.has(id) ? 'items' : enforced.some(x => x.id === id) ? 'enforced' : p.status === 'outdated' && p.retiredBy ? 'retired' : null;
+        assert(where === (p.enforcedBy ? 'enforced' : p.status === 'outdated' ? 'retired' : 'items'), `${id} left the research list with no check or skill naming it: ${where}`);
+    }
     const one = await json('/v1/appdev/pitfalls/inline-js-does-not-parse');
     assert(one.status === 200 && one.body.data.pitfall.enforcedBy === 'artifact-lint:checkInlineScripts', `entry: ${JSON.stringify(one.body.data?.pitfall?.enforcedBy)}`);
     const mobile = await json('/v1/appdev/overview?sections=pitfalls_curated&areas=mobile', { headers: { Authorization: `Bearer ${tokenA}` } });

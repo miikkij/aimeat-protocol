@@ -12,6 +12,14 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-29 — Eleven more entries marked outdated with retiredBy (and two in appdev-pitfalls-late.ts), each
+ *     naming the skill, the build section, the library guide or the answer that already says it:
+ *     login-is-silent-only, apps-localhost-cross-site, three-namespaces, no-max-tokens, long-ai-calls-timeout,
+ *     edit-published-app, syntax-check-that-checked-nothing, keyboard-viewport, realtime-handlers-before-connect,
+ *     schedule-next-run-needs-the-year, and auth-pill-overflow (Classic era; the Atelier shell holds the pill).
+ *     Each still opens by its id. namespace-rule stays active with enforcedBy artifact-lint:checkAgentDataReads,
+ *     the publish warning that already carries its id. The research list has no floor of twenty curated
+ *     entries (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura).
  *   2026-12-29 — enforcedBy on own-payment-check, session-fetch-parsed (page-code-lint), cortex-register-reactivate,
  *     callext-path and ext-manifest-strict, whose answers now name them; +webgl-renderer-throws-without-gpu and
  *     +own-fixed-overlay-under-the-node-marks (appdev-pitfalls-page-checks.ts). html-built-from-values names
@@ -390,6 +398,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'namespace-rule',
+    enforcedBy: 'artifact-lint:checkAgentDataReads',
     title: 'Data your agents wrote is not in the owner\'s namespace',
     symptom: 'The app shows the signed-in owner an empty screen while the data is plainly there: an agent wrote it minutes ago, the owner can see it in their own memory list, and the app\'s list() returns nothing at all. Or a delete answers ok and the record is still there, or an agent\'s update never shows because the owner holds an older copy of the same key.',
     fix: 'An agent writes under ITS own identity (`name#owner@node`), and an app token is role `app`, which gets no automatic owner-scope broadening, so an unscoped read legitimately finds nothing. Name the namespace on every operation: `AIMEAT.data.list({ prefix, ownerScope: true })` covers the owner GHII and every agent of theirs (each item has owner_gaii), `{ agent: "name#owner@node" }` picks one, `AIMEAT.data.getPublic(gaii, key)` reads a specific public record, and `AIMEAT.data.delete(key, { ownerScope: true })` removes a key an agent wrote (check what it answers rather than catching and ignoring it, or a refused delete looks done). When the owner and an agent both hold one key, owner-scope reads return the owner\'s copy. The build specification states this in its platform section `agent-data` (`aimeat_handbook_get { tier: "build-app-atelier/agent-data" }`).',
@@ -466,6 +475,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- auth from an app origin -----------------------------------------
   E({
     id: 'login-is-silent-only',
+    status: 'outdated', retiredBy: 'platform section lib-auth and the calling-the-node session text; aimeat-auth session.js names signIn() in the console',
     title: 'AIMEAT.auth.login() restores a session; AIMEAT.auth.signIn() is the one that asks',
     symptom: 'A custom "Sign in" button calling AIMEAT.auth.login() does nothing when there is no session to restore: login() is silent, returns null and never opens anything. Called from a click, it says so once in the console and names signIn().',
     fix: 'Call `AIMEAT.auth.login()` at start to restore, and `AIMEAT.auth.signIn()` from your own button\'s click handler to sign in: it runs the interactive grant inside the user gesture on an app origin and opens the sign-in dialog elsewhere, resolving to the session or null. The login pill\'s own button calls the same function. Never script a click on the pill: its first button is the language and theme cluster, not Sign In.',
@@ -488,6 +498,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'apps-localhost-cross-site',
+    status: 'outdated', retiredBy: 'app-builder verify section, step 6 (data/builtin-skills.app-builder-common.ts)',
     title: '*.apps.localhost is another site than localhost: an app does not sign itself in there',
     symptom: 'On a node whose base address is bare localhost, the owner signs in on the node, opens the app on <name>.apps.localhost, and the app stays signed out: its silent sign-in answers login_required, because a browser takes localhost and apps.localhost for two sites and does not send the node\'s cookie to the sign-in frame. The same app signs itself in on aimeat.io (*.apps.aimeat.io is the same site as aimeat.io).',
     fix: 'Do not change the app for this: it is the local address, not the app. Check the app on a node whose apps share its site: a sandbox (pnpm sandbox) runs at aimeat.localhost with apps at apps.aimeat.localhost, where the app signs itself in as on aimeat.io; any local node gets the same with AIMEAT_BASE_URL=http://aimeat.localhost:<port> and AIMEAT_APP_HOST=apps.aimeat.localhost. A browser opens that address; a Node script on Windows does not resolve *.localhost (fetch failed), so it calls localhost or 127.0.0.1 on the same port. On a node at bare localhost, sign in with the sign-in window, or with AIMEAT.auth.loginWithPassword(...) evaluated ON the app origin, and do not reload (an app-origin login() goes through the sign-in frame only).',
@@ -502,6 +513,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- extensions & cortex ---------------------------------------------
   E({
     id: 'three-namespaces',
+    status: 'outdated', retiredBy: 'skill aimeat-extension-builder, sections 4 and 5 (ctx.memory is ext:{name}; getPublic reads public keys only)',
     title: 'Owner, extension and instance namespaces: never confuse them',
     symptom: 'Translations or settings "not found", an extension reads the wrong store, or a person\'s data kept by an extension is readable by anyone. Classic mistake: reading user data via getPublic("ext:...").',
     fix: 'Owner data (translations, settings, user content) is read via AIMEAT.data.get(key), e.g. AIMEAT.data.get("service.i18n.fi"). Extension data (`ext:{name}`) is written ONLY by the extension and read via the public getter; an instance of an extension has its own `ext:{name}.{instanceId}`. An extension\'s writes are public by default: pass `{ visibility: "private" }` on EVERY ctx.memory.set that holds somebody\'s personal data. An extension action\'s ctx.memory reads its own namespace and never the caller\'s memory, so an app tool backed by an action cannot return the caller\'s own records: give agents app tools that read public or the extension\'s own data, and let the person\'s own agent read their records with the memory tools. A tool for other accounts\' agents needs `public: true` on its action and is published with aimeat_app_tools_publish, action_id `ext:<name>:<action>`; a tool with no pacing and no price is listed only to the owner\'s own agents. The extension is sovereign, cortex trusts the ext API, the app trusts cortex, and no layer bypasses the one below.',
@@ -563,6 +575,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- AI calls from apps ----------------------------------------------
   E({
     id: 'no-max-tokens',
+    status: 'outdated', retiredBy: 'the aimeat-ai library guide (data/library-packs/sdk-ai.ts), and every answer carries truncated, capped_at and a warning',
     title: 'Do not cap an AI call\'s output, and read `truncated` on every answer',
     symptom: 'An answer that stops mid-sentence and reads like a model failure. A cap cuts it, and so can a limit the owner saved in their AI settings. The answer then has `truncated: true` (for the call\'s own max_tokens also `capped_at` and a `warning`, which the console shows), and a page that does not read it shows half an answer as the whole one.',
     fix: 'Do not pass max_tokens to AIMEAT.ai.complete(). Every answer has `finish_reason` and `truncated` (true when the provider cut it at a length limit): when truncated is true, show the answer as unfinished or ask again, never as the whole answer. A generation that needs minutes belongs in AIMEAT.ai.job: a text job runs with no cap, a limit the owner saved included, and the record from AIMEAT.ai.job.get() or waitFor() has the same `finish_reason` and `truncated`.',
@@ -574,6 +587,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'long-ai-calls-timeout',
+    status: 'outdated', retiredBy: 'the aimeat-ai library guide, job section (data/library-packs/guide-sections.ts), and the timeout error\'s jobHint',
     title: 'A generation that takes minutes is a job, not a held-open request',
     symptom: 'A long completion from the app dies with the tab, the network or a proxy timeout, and the person clicks again and pays twice. The error then contains `jobHint`, and the console names AIMEAT.ai.job once.',
     fix: 'AIMEAT.ai.complete() holds one request open and never retries on its own, so keep it for answers that come back in seconds. For anything longer use `AIMEAT.ai.job.start({ prompt, result_key })` and `AIMEAT.ai.job.waitFor(id)`: the node runs it with the owner\'s key, writes the answer to result_key, and the page can close in between.',
@@ -587,6 +601,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- publishing over MCP ---------------------------------------------
   E({
     id: 'edit-published-app',
+    status: 'outdated', retiredBy: 'skill aimeat-app-builder-atelier, the fork step (aimeat_app_draft_seed, change, publish under the same filename)',
     title: 'Editing a published app: seed a draft, change it, publish it under the same filename',
     symptom: 'Rebuilding an app from scratch, publishing under a new filename, or looking for the source in aimeat_app_get (which returns the manifest, not the HTML) loses version history and forks the audience.',
     fix: 'aimeat_app_draft_seed copies the live app into a draft on the node; change it with aimeat_app_draft_read / aimeat_app_draft_replace, open its preview_url, and publish with aimeat_app_draft_publish under the SAME filename, which bumps the version. When you need a local copy, GET the app\'s download_url (the stored file). A copy saved from the inline page contains the node\'s serve marks; publishing one still works, because the publish removes those marks before storing and names them in served_marks_removed, but the stored file is the one to edit. To undo a release that broke the app, do not seed and republish by hand: aimeat_app_manage { action: "rollback", filename, version, note } puts that version back as the newest in one call and records why.',
@@ -625,6 +640,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'syntax-check-that-checked-nothing',
+    status: 'outdated', retiredBy: 'app-builder publish-checks section (data/builtin-skills.app-builder-common.ts)',
     title: 'A syntax check given no file reports a pass for nothing',
     symptom: '"SYNTAX OK" for a file that was never parsed. `node --check bad.js` correctly exits 1, but `node --check $FILE` with $FILE empty or unset reads empty stdin, parses that, and exits 0 printing nothing, identical to a real pass. One unset variable voids every syntax claim in the session.',
     fix: 'Name the file explicitly and let a read error be an error: node -e \'const f=process.argv[1],s=require("fs").readFileSync(f,"utf8");new (require("vm").Script)(s,{filename:f});console.log("parsed:",f)\' app-script.js',
@@ -650,6 +666,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'keyboard-viewport',
+    status: 'outdated', retiredBy: 'skill aimeat-app-builder-atelier, the fork step adds interactive-widget=resizes-content to the genre\'s viewport',
     title: 'Bottom-pinned inputs hide behind the on-screen keyboard',
     symptom: 'position:fixed;bottom:0 anchors to the LAYOUT viewport; the keyboard shrinks only the visual viewport, so the composer ends up under the keyboard, or a dead gap appears when the height is double-counted.',
     fix: 'The Atelier shell (`shell-atelier`) has interactive-widget=resizes-content in its viewport meta; the Design Book genres do not, so a page forked from a genre adds it. Where a browser does not honour it, size the pane from visualViewport (body top to visualViewport bottom). With resizes-content, dvh ALREADY excludes the keyboard, so never also subtract the keyboard height. Keep a message list pinned to the bottom instead of scrollIntoView({block:"center"}) on the composer. Verify by focusing the input and shrinking the viewport height (780 to 440): the composer bottom should meet the viewport bottom.',
@@ -673,6 +690,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'auth-pill-overflow',
+    status: 'outdated', retiredBy: 'Classic era: the Atelier shell mounts the pill in its bar and clips its overflow (data/app-templates/shells.ts)',
     title: 'The login pill next to other header widgets overflows a portrait phone',
     symptom: 'On a ~390px phone the page zooms out and every font renders tiny: an un-shrinkable header row (the pill beside a brand and extra toggles) forces shrink-to-fit.',
     fix: 'mountLoginButton renders compact on every origin by default: signed in, an account button with a popover; signed out, Sign In and one settings trigger. Use the Atelier shell, which mounts the pill in its bar and clips horizontal overflow on its frame. Put no other fixed-width widgets in the bar (the pill already has language and theme) and let flex children shrink (min-width:0). On a page outside the shell, keep body{overflow-x:clip} (clip, NOT hidden, which breaks position:sticky). Verify at 390px and phone landscape per element: `[...document.querySelectorAll("body *")].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5)` must be empty.',
@@ -722,6 +740,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- realtime -----------------------------------------------------------
   E({
     id: 'realtime-handlers-before-connect',
+    status: 'outdated', retiredBy: 'the realtime library guide (data/library-packs/sdk.ts); realtime.js 1.3.0 forgives joined and an early broadcast',
     title: 'Register rt.on(...) handlers BEFORE rt.connect()',
     symptom: 'A peer who joined early never appears, or a broadcast from the first seconds is never seen: frames that arrive before a handler exists are not replayed.',
     fix: 'Attach your rt.on(...) handlers first, then call rt.connect(). Since realtime.js v1.3.0 two things forgive the other order: a `joined` handler added after the join is called with it, and a broadcast sent while the socket is still opening is queued and sent when it opens. peer-joined, broadcast and presence frames still are not replayed.',
@@ -735,6 +754,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   // ---- sending and scheduling -------------------------------------------
   E({
     id: 'schedule-next-run-needs-the-year',
+    status: 'outdated', retiredBy: 'app-builder dates-numbers section: a schedule\'s next run shows the year (data/builtin-skills.app-builder-common.ts)',
     title: 'A schedule\'s next-run time without the year reads as this week',
     symptom: 'A schedule with a day-and-month cron shows a next run of "04.08. 21:00", which looks like this week and is next year. A failed one-shot (max_runs 1) no longer does this: the node turns it off and it has no next run.',
     fix: 'Print the year whenever you show a schedule\'s next-run time outside a month grid, and show lastRunResult and lastRunError beside it. A schedule that is off has no nextRunAt: show it as finished or failed from lastRunResult, never as upcoming.',

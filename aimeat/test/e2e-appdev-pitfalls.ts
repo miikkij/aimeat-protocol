@@ -8,6 +8,8 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-pitfalls).
  * @version-history
+ *   v1.2.1 — 2026-12-29 — The realtime filter reads the registry with its retired entries: the one realtime
+ *     entry is retired (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura).
  *   v1.2.0 — 2026-11-15 — A second principal is refused: the owner's agent holding memory:read only
  *     gets 403 SCOPE_DENIED on POST /v1/appdev/pitfalls/learned and nothing is stored, and an agent
  *     holding memory:write reports the entry (the suite's denial-coverage exemption is removed).
@@ -67,7 +69,9 @@ await test('severity ordering: critical, then warn, then info, never decreasing'
 });
 
 await test('?applies_to=realtime filters to realtime entries', async () => {
-  const { body } = await json('/v1/appdev/pitfalls?applies_to=realtime');
+  // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): the one realtime entry
+  // is retired (the realtime library guide says it), so the filter is read over the registry with its retired entries.
+  const { body } = await json('/v1/appdev/pitfalls?applies_to=realtime&include_outdated=1');
   const d = body.data;
   assert(d.pitfalls.length > 0, 'no realtime entries');
   assert(d.pitfalls.every((p: any) => p.appliesTo.includes('realtime')), 'filter leaked non-realtime entries');

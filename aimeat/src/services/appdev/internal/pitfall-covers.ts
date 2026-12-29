@@ -17,6 +17,9 @@
  * @structure CHECKED_PITFALLS · allPitfallCovers · coveredBy · checkedBy · shippedFindingIds · heldBack · HeldBack
  * @usage import { heldBack } from './internal/pitfall-covers.js';
  * @version-history
+ *   v1.1.0 — 2026-12-29 — CHECKED_PITFALLS names the eight learned entries whose answers the pitfall registry
+ *     round changed (two page-code warnings, the DOMParser line, the morsel-price refusal, the test-mode
+ *     re-registration note, the public-action memory warning, the kept-version and publishRecords refusals).
  *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, G0 and E2).
  */
 
@@ -36,6 +39,17 @@ export const CHECKED_PITFALLS: Readonly<Record<string, string>> = {
   // The update answer of an extension that held the permission to email any address files the
   // operator's question again for the new code and carries approval_request (code-changed).
   'ext/extension-update-drops-email-policy': 'services/extension/email-policy-ask:askOperatorsForEmailPolicy',
+  // Pitfall registry round, 2026-12-29 (G1-G3): the publish, install and refusal answers that now name the trap.
+  'ui/webgl-renderer-throws-without-gpu': 'services/app/internal/page-code-lint:webglRendererFindings',
+  'ui/own-fixed-overlay-under-the-node-marks': 'services/app/internal/page-code-lint:chromeReserveFindings',
+  'app/text-of-received-html-through-innerhtml-runs-code': 'services/app/generated-code-lint:htmlSinkFindings',
+  'publish/tools-manifest-price-morsels-blocks-every-edit': 'models/app-tool-schemas:legacyToolPriceRefusal',
+  'publish/local-test-node-reregister-wipes-account': 'routes/ghii/register-login:restarted_note',
+  'ext/app-tool-for-outsiders-stores-in-private-ext-memory': 'services/extension/public-memory-warning:publicActionMemoryWarnings',
+  // A kept version refuses other code with 409 VERSION_EXISTS; the build spec's versions section says the same since this round.
+  'ext/kept-extension-version-is-immutable': 'services/component-address/versions:versionExistsRefusal',
+  // publishRecords refuses a visibility outside the valid values and names them; the build spec's ctx table names the index shape.
+  'ext/workspace-publishrecords-visibility-and-index-shape': 'services/workspace/operations/records-publish-op:VISIBILITIES',
 };
 
 /** Every served text that covers a learned entry: the skills, the build specifications and the library guides. */

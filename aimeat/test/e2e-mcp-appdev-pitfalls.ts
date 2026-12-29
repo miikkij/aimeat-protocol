@@ -9,6 +9,10 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-appdev-pitfalls).
  * @version-history
+ *   2026-12-29 — No floor of twenty curated entries in the default list, the overview or the paged list
+ *     (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura): the tests hold every curated
+ *     entry reachable instead (named under enforced, listed with enforced: true, opened by its id), and the
+ *     paged list holds two full pages.
  *   2026-12-29 — The pitfall registry round: a report without a way out is stored pending and asked for,
  *     a wrong one is refused, PATCH sets one; the list names enforced curated entries and covered own
  *     entries apart, enforced: true lists them, and each still opens. Additive: no earlier case changed.
@@ -227,9 +231,18 @@ await test('list scope=platform includes the curated registry', async () => {
     const body = await A.call('aimeat_appdev_pitfall_list', { scope: 'platform', limit: 100 });
     const out = JSON.parse(body.result.content[0].text);
     const curated = out.pitfalls.filter((p: any) => p.source === 'curated');
-    assert(curated.length >= 20, `curated entries missing: ${curated.length}`);
-    assert(curated.some((p: any) => p.id === 'login-is-silent-only'), 'known curated id missing');
-    assert(out.facets.source.curated >= 20, 'source facet missing');
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): the default list has
+    // no floor of twenty curated entries. Every curated entry stays reachable instead: one a check enforces is
+    // named under enforced and listed with enforced: true, and every entry, a retired one too, opens by its id.
+    assert(curated.every((p: any) => !p.enforced_by), `an enforced curated entry is in the default list: ${JSON.stringify(curated.map((p: any) => p.id))}`);
+    const enforcedRefs = ((out.enforced ?? []) as any[]).map(e => e.ref).filter((r: string) => !r.includes('/'));
+    assert(enforcedRefs.length > 0 && enforcedRefs.every((r: string) => !curated.some((p: any) => p.id === r)), `enforced: ${JSON.stringify(out.enforced)}`);
+    const wide = JSON.parse((await A.call('aimeat_appdev_pitfall_list', { scope: 'platform', limit: 100, enforced: true })).result.content[0].text);
+    const wideIds = new Set(wide.pitfalls.filter((p: any) => p.source === 'curated').map((p: any) => p.id));
+    for (const id of [...curated.map((p: any) => p.id), ...enforcedRefs]) assert(wideIds.has(id), `${id} is not listed with enforced: true`);
+    assert(wide.facets.source.curated === wideIds.size, `source facet: ${wide.facets.source.curated} vs ${wideIds.size}`);
+    const known = await json('/v1/appdev/pitfalls/login-is-silent-only');
+    assert(known.status === 200 && known.body.data?.pitfall?.id === 'login-is-silent-only', `known curated id missing: ${known.status}`);
 });
 
 await test('knowledge_get reads the reserved package; knowledge_contribute to it is redirected', async () => {
@@ -329,7 +342,9 @@ await test('pagination: limit/offset slice with stable total', async () => {
     const o1 = JSON.parse(p1.result.content[0].text);
     const o2 = JSON.parse(p2.result.content[0].text);
     assert(o1.pitfalls.length === 2 && o2.pitfalls.length === 2, 'page sizes wrong');
-    assert(o1.total === o2.total && o1.total >= 20, `totals: ${o1.total}/${o2.total}`);
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): no floor of twenty;
+    // the total holds two full pages, and is the same on both.
+    assert(o1.total === o2.total && o1.total >= 4, `totals: ${o1.total}/${o2.total}`);
     const k1 = new Set(o1.pitfalls.map((p: any) => p.id ?? p.key));
     assert(o2.pitfalls.every((p: any) => !k1.has(p.id ?? p.key)), 'pages overlap');
 });
@@ -351,7 +366,11 @@ await test('aimeat_appdev_overview merges learned pitfalls + curated + packs in 
     assert(out.model === 'claude-haiku-4.5', 'model echo missing');
     assert(out.pitfalls_learned.items.some((p: any) => p.model === 'claude-haiku-4.5'), 'learned entry missing from overview');
     assert(out.pitfalls_learned.model_facets['claude-haiku-4.5'] >= 1, 'model facet missing');
-    assert(out.pitfalls_curated.total >= 20, 'curated index missing');
+    // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): no floor on the
+    // visible count; the curated index is there, and what a check enforces is named under enforced.
+    const pc = out.pitfalls_curated;
+    assert(typeof pc.total === 'number' && Array.isArray(pc.items) && pc.facets
+        && Array.isArray(pc.enforced) && pc.enforced.length > 0 && pc.enforced.length === pc.enforced_at_publish, 'curated index missing');
     assert(/aimeat-app-builder/.test(out.skills.builder_skill), 'builder skill pointer missing');
 });
 

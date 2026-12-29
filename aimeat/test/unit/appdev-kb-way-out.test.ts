@@ -12,6 +12,8 @@
  *   active: nothing said what would retire them, and 1 of 8 platform defects had got its wish.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-kb-way-out.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — The G0 test lists every active curated entry no check names, with no floor of twenty
+ *     (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura).
  *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, E1 and G0).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -159,8 +161,10 @@ describe('the merged index names what is said elsewhere apart (G0)', () => {
         expect(out.enforced.map(e => e.ref).sort()).toEqual(enforced.map(p => p.id).sort());
         expect(out.enforced.every(e => /\/v1\/appdev\/pitfalls\//.test(e.open))).toBe(true);
         expect(out.held_back).toBe(enforced.length);
-        // The old contract: the visible list keeps at least twenty curated entries.
-        expect(out.pitfalls.filter(p => p.source === 'curated').length).toBeGreaterThanOrEqual(20);
+        // decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura (2026-12-29): no floor on the
+        // visible count; every active curated entry no check names is listed, however few they are.
+        expect(out.pitfalls.filter(p => p.source === 'curated').map(p => p.id).sort())
+            .toEqual(getAppdevPitfalls().filter(p => !p.enforcedBy).map(p => p.id).sort());
     });
 
     it('lists them again with enforced: true', async () => {
