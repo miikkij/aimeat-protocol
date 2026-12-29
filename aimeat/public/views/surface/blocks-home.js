@@ -17,6 +17,8 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-29: What came of a press in "Waiting for you" and on an agent's proposal is said in the
+ *     page's toast (`ctx.showToast`; security review portion 90).
  *   2026-12-26: The new view's home (`ctx.focusView`): what waits is one list, the feed says each
  *     result's first sentence (home/away-results.js), and the agents band has no proposals, because
  *     the list above it has them.
@@ -304,7 +306,7 @@ export function WaitingBlock(/** @type {{ ctx?: any, props?: Record<string, any>
   return html`<div class="rail-mark" data-rail-count=${data.total ? String(data.total) : ''}>
     <${FoldFacts} summary=${Number(data.total) > 0 ? counted('home.fold.sum.waiting', '{n} waiting', Number(data.total)) : tr('home.fold.sum.none', 'nothing waiting')}
       times=${(data.items ?? []).map((it) => it.at)} />
-    <${WaitingBand} data=${data} navigate=${ctx?.navigate} stacked=${!!ctx?.focusView} />
+    <${WaitingBand} data=${data} navigate=${ctx?.navigate} showToast=${ctx?.showToast} stacked=${!!ctx?.focusView} />
   </div>`;
 }
 
@@ -368,7 +370,7 @@ export function AgentsBlock(/** @type {{ ctx?: any, props?: Record<string, any>,
   return html`<div class="rail-mark" data-rail-count=${total ? String(total) : ''}>
     <${FoldFacts} summary=${summary} />
     ${/* The new home lists every proposal under "Waiting for you" at its top, so not here again. */''}
-    <${AgentsBand} data=${ctx?.focusView ? { ...data, proposals: [] } : data} navigate=${ctx?.navigate} />
+    <${AgentsBand} data=${ctx?.focusView ? { ...data, proposals: [] } : data} navigate=${ctx?.navigate} showToast=${ctx?.showToast} />
   </div>`;
 }
 

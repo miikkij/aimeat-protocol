@@ -19,10 +19,15 @@
  *   not know yet is shown by its subject and opens its page.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure WaitingBand({ data, navigate }) · WaitingRows({ data, navigate, groups }) · wordsOf(item) ·
+ * @structure WaitingBand({ data, navigate, showToast }) · WaitingRows({ data, navigate, showToast, groups }) · wordsOf(item) ·
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   2026-12-29 — An agent proposal's row, its approval and the words after it are the ones of the two
+ *     other lists of proposals (js/services/agent-proposal.js): the row shows the permissions the approval
+ *     gives, the approval names them, and the answer names the schedule or says why none was saved. A
+ *     refused approval keeps its buttons (security review portion 90). What came of a press is also said
+ *     in the page's toast (`showToast`), because the row goes when the list is read again.
  *   v1.12.0 — 2026-12-28 — A request to publish an action in the catalogue reads as one that makes something public.
  *   v1.11.0 — 2026-12-26 — `stacked`, the new home's rows: one list without the group names, the detail
  *     under the name, and one loud action, the first row's (`quiet`: none). The count of unread messages
@@ -55,8 +60,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiPost } from '/js/api.js';
-import { resolvedTimeZone } from '/js/display-prefs.js';
-import { cronWords } from '/js/cron-words.js';
+import { rowWords, approvalBody, approvedWords } from '/js/services/agent-proposal.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
@@ -169,7 +173,7 @@ function unitWords(needs, v) {
 
 /**
  * The sentence of one row and the line under it, from the item's kind.
- * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string, schedule?: string }} item
+ * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number, needs?: string, schedule?: string, holds?: string[], place_default?: boolean, beyond_place?: string[] }} item
  * @returns {{ name: string, desc: string }}
  */
 export function wordsOf(item) {
@@ -177,10 +181,8 @@ export function wordsOf(item) {
   const detail = item.detail || '';
   switch (item.kind) {
     case 'agent_proposal': {
-      // When it would work, said before the press that starts it on that clock.
-      const clock = item.schedule
-        ? tr('home.agents.when.clockAt', 'On a schedule, {words}').replace('{words}', cronWords(item.schedule)) : '';
-      const desc = [detail, clock].filter(Boolean).join(' · ');
+      // When it would work and what it may reach, said before the press that starts it with both.
+      const desc = [detail, rowWords(item)].filter(Boolean).join(' · ');
       // An agent that came with an app is said to come with it: the install proposed it in the
       // person's own name, and "<you> proposes an agent" read as the person proposing to themself.
       if (v.from && item.from_kind === 'app') {
@@ -274,10 +276,19 @@ function decideWords(kind) {
   return { yes: tr('profile.agents.new.approve', 'Approve'), no: tr('profile.agents.new.decline', 'Decline') };
 }
 
-/** What a decided row says until the list is read again. */
-function settledWords(kind, answer) {
-  if (answer !== 'approve') return tr('home.waiting.done.decline', 'Declined.');
-  return kind === 'agent_task' ? tr('home.waiting.done.started', 'Started. The result comes under its recent work.') : tr('home.waiting.done.approve', 'Approved.');
+/**
+ * What came of a press, for the row and the page's toast; `data` is what the node answered it. `error`: the
+ * agent was made and its schedule was not.
+ * @returns {{ text: string, error: boolean }}
+ */
+function settledWords(item, answer, data) {
+  const said = (text) => ({ text, error: false });
+  if (answer !== 'approve') return said(tr('home.waiting.done.decline', 'Declined.'));
+  if (item.kind === 'agent_proposal') {
+    const subject = item.subject || '';
+    return approvedWords(data, item.from_kind === 'app' ? withoutApp(subject, item.from) : subject);
+  }
+  return said(item.kind === 'agent_task' ? tr('home.waiting.done.started', 'Started. The result comes under its recent work.') : tr('home.waiting.done.approve', 'Approved.'));
 }
 
 /** The word on the action of a row that opens its place. */
@@ -303,28 +314,37 @@ function leadOf(total, toOpen) {
  * band draws every group; the Settings overview passes `groups` to leave out the counts to open.
  * `stacked` (the new home): one list in the same order without the group names, each row's detail under
  * its name, and the first row's action the only loud one (`quiet`: none, another part of the page has it).
- * @param {{ data: { total?: number, items?: Array<any> }, navigate?: (path: string) => void, groups?: string[], stacked?: boolean, quiet?: boolean }} props
+ * `showToast` is the page's own, because the page stays when the last row takes this list away: a decided
+ * row is gone about a second after the press, when the live update reads the list again.
+ * @param {{ data: { total?: number, items?: Array<any> }, navigate?: (path: string) => void, showToast?: (text: string, error?: boolean) => void, groups?: string[], stacked?: boolean, quiet?: boolean }} props
  */
-export function WaitingRows({ data, navigate, groups, stacked = false, quiet = false }) {
+export function WaitingRows({ data, navigate, showToast, groups, stacked = false, quiet = false }) {
   const [busy, setBusy] = useState(false);
   // What a decided row says until the list is read again: the row keeps its place, so the next row
   // does not move under the pointer of a person who decides several in a row.
   const [settled, setSettled] = useState(/** @type {Record<string, string>} */ ({}));
+  // Why an approval of an agent proposal was refused: it still waits, so its row keeps its line and its
+  // buttons, and the list as it is read again shows what it asks now.
+  const [refused, setRefused] = useState(/** @type {Record<string, string>} */ ({}));
 
   const items = data.items ?? [];
   const keyOf = (it) => `${it.kind}|${it.id}`;
+  const lineOf = (it, words) => settled[keyOf(it)] || [refused[keyOf(it)], words.desc].filter(Boolean).join(' ');
 
   async function decide(item, answer) {
     const call = item.decide?.[answer];
     if (!call || busy) return;
     setBusy(true);
+    const proposal = item.kind === 'agent_proposal';
     try {
-      // An agent proposal can carry a rhythm; its hour is on this person's clock.
-      await apiPost(call.url, item.kind === 'agent_proposal' && answer === 'approve'
-        ? { timezone: resolvedTimeZone() } : {});
-      setSettled((s) => ({ ...s, [keyOf(item)]: settledWords(item.kind, answer) }));
+      // An approval of a proposal names the permissions the row showed, and the clock its hour is on.
+      const resp = await apiPost(call.url, proposal && answer === 'approve' ? approvalBody(item) : {});
+      const said = settledWords(item, answer, resp?.data);
+      setSettled((s) => ({ ...s, [keyOf(item)]: said.text }));
+      showToast?.(said.text, said.error);
     } catch (err) {
-      setSettled((s) => ({ ...s, [keyOf(item)]: err?.message || tr('home.waiting.done.failed', 'The action failed. Open the item and try again there.') }));
+      const why = err?.message || tr('home.waiting.done.failed', 'The action failed. Open the item and try again there.');
+      (proposal ? setRefused : setSettled)((s) => ({ ...s, [keyOf(item)]: why }));
     } finally {
       setBusy(false);
     }
@@ -343,7 +363,7 @@ export function WaitingRows({ data, navigate, groups, stacked = false, quiet = f
     return html`
       <${Row} key=${keyOf(item)}>
         <${Name} href=${item.href} onFollow=${follow(item.href)}>${words.name}<//>
-        <${Desc}>${done || words.desc}<//>
+        <${Desc}>${lineOf(item, words)}<//>
         <${Doors}>
           ${done ? null : item.decide
             ? html`
@@ -362,7 +382,7 @@ export function WaitingRows({ data, navigate, groups, stacked = false, quiet = f
     const First = i === 0 && !quiet ? Loud : Action;
     return html`
       <${Row} key=${keyOf(item)}>
-        <${Name} href=${item.href} onFollow=${follow(item.href)} desc=${done || words.desc}>${words.name}<//>
+        <${Name} href=${item.href} onFollow=${follow(item.href)} desc=${lineOf(item, words)}>${words.name}<//>
         <${Doors}>
           ${done ? null : item.decide
             ? html`
@@ -405,9 +425,9 @@ export function moreThanShown(data) {
 export const moreWords = (n) => fill(tr('home.waiting.more', '{n} more wait for you.'), { n });
 
 /**
- * @param {{ data: { total: number, to_open?: number, items: Array<any>, partial?: string[] }, navigate?: (path: string) => void, stacked?: boolean, quiet?: boolean }} props
+ * @param {{ data: { total: number, to_open?: number, items: Array<any>, partial?: string[] }, navigate?: (path: string) => void, showToast?: (text: string, error?: boolean) => void, stacked?: boolean, quiet?: boolean }} props
  */
-export function WaitingBand({ data, navigate, stacked = false, quiet = false }) {
+export function WaitingBand({ data, navigate, showToast, stacked = false, quiet = false }) {
   const total = data.total ?? (data.items ?? []).length;
   const more = moreThanShown(data);
   const title = tr('home.waiting.title', 'Waiting for you');
@@ -417,7 +437,7 @@ export function WaitingBand({ data, navigate, stacked = false, quiet = false }) 
   return html`
     <${Band} title=${html`${title}${total ? html` <${Mark} kind="count">${total}<//>` : ''} <${HelpTip} term="home.waiting" label=${title} />`}>
       ${total ? null : html`<${Note} kind="state" tone="fine">${leadOf(total, data.to_open ?? 0)}<//>`}
-      <${WaitingRows} data=${data} navigate=${navigate} stacked=${stacked} quiet=${quiet} />
+      <${WaitingRows} data=${data} navigate=${navigate} showToast=${showToast} stacked=${stacked} quiet=${quiet} />
       ${more > 0 && html`<${BandNote}>${moreWords(more)}<//>`}
       ${(data.partial ?? []).length > 0 && html`<${Note} kind="quiet">${tr('home.waiting.partial', 'A part of the list could not be read just now.')}<//>`}
     <//>`;

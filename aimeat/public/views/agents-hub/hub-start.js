@@ -21,6 +21,8 @@
  * @usage html`<${HubStart} data=${hub} waiting=${waiting.data} items=${items} problems=${byName} computers=${pcs}
  *          navigate=${navigate} onOpen=${open} onOpenServer=${openServer} onDone=${made} onServerDone=${started} onSettings=${all} />`
  * @version-history
+ *   2026-12-29 — `sayDecided`, the page's toast, for what came of a press on a waiting row (security
+ *     review portion 90).
  *   v1.1.0 — 2026-12-26 — The ideas this AIMEAT does by itself, and its work among the agents. The
  *     activity is a fold.
  *   v1.0.0 — 2026-12-26 — Initial (the new view's agents page).
@@ -125,10 +127,11 @@ function ServerRow({ work, onOpen }) {
 
 /**
  * @param {{ data: any, waiting: any, items: Array<any>, problems: Map<string, any>, computers: Array<any>,
- *   navigate: (p: string) => void, onOpen: (name: string) => void, onOpenServer: (id: string) => void,
+ *   navigate: (p: string) => void, sayDecided?: (text: string, error?: boolean) => void,
+ *   onOpen: (name: string) => void, onOpenServer: (id: string) => void,
  *   onDone: (name: string) => void, onServerDone: (id: string) => void, onSettings: () => void }} props
  */
-export function HubStart({ data, waiting, items, problems, computers, navigate, onOpen, onOpenServer, onDone, onServerDone, onSettings }) {
+export function HubStart({ data, waiting, items, problems, computers, navigate, sayDecided, onOpen, onOpenServer, onDone, onServerDone, onSettings }) {
   const [activity, setActivity] = useState(false);
   const recent = data?.recent ?? [];
   const serverWork = data?.server_work ?? [];
@@ -142,7 +145,7 @@ export function HubStart({ data, waiting, items, problems, computers, navigate, 
 
     ${waits.items.length ? html`
       <${PageSection} group ends title=${w('waits.title', 'Waits for you')}>
-        <${WaitingRows} data=${waits} navigate=${navigate} stacked quiet />
+        <${WaitingRows} data=${waits} navigate=${navigate} showToast=${sayDecided} stacked quiet />
       <//>` : null}
 
     <${PageSection} group ends title=${w('start.yours', 'Your agents')}>

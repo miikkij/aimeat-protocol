@@ -12,6 +12,9 @@
  * @structure serverLine(work) · HubServerWork({ work, onChanged, onGone })
  * @usage html`<${HubServerWork} key=${work.id} work=${work} onChanged=${reload} onGone=${() => open(null)} />`
  * @version-history
+ *   v1.1.0 — 2026-12-29 — "Change" keeps a timetable its fields have no choice for (every 30 min, twice a
+ *     day) and says it in words; saving new instructions replaced it with once a week (security review
+ *     portion 90).
  *   v1.0.0 — 2026-12-26 — Initial (the new view's agents page).
  */
 import { h } from 'preact';
@@ -33,7 +36,8 @@ import { TextArea } from '/components/TextField.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Row, Stack } from '/components/Layout.js';
-import { WhenFields, cronOf, choiceOf } from '/views/agents-hub/hub-routines.js';
+import { WhenFields, keptTime } from '/views/agents-hub/hub-routines.js';
+import { startingChoice, newCron } from '/views/agents-hub/when-choice.js';
 import { costWords, useTextAi } from '/views/agents-hub/server-ideas.js';
 import { w, cadenceWords } from '/views/agents-hub/hub-words.js';
 
@@ -45,10 +49,10 @@ const asText = (value) => (typeof value === 'string' ? value : value == null ? '
 
 /** The time and the instructions, changed in place. */
 function ChangeForm({ work, onSaved, onCancel }) {
-  const now = choiceOf(work.cron);
-  const [often, setOften] = useState(now?.often ?? 'weekly');
-  const [at, setAt] = useState(now?.at ?? '8.00');
-  const [day, setDay] = useState(now?.day ?? '1');
+  const now = startingChoice(work.cron);
+  const [often, setOften] = useState(now.often);
+  const [at, setAt] = useState(now.at);
+  const [day, setDay] = useState(now.day);
   const [say, setSay] = useState(/** @type {string|null} */ (null));
   const [before, setBefore] = useState('');
   const [busy, setBusy] = useState(false);
@@ -65,8 +69,8 @@ function ChangeForm({ work, onSaved, onCancel }) {
     if (busy || !say?.trim()) return;
     setBusy(true); setProblem('');
     try {
-      const cron = cronOf(often, at, day);
-      await updateSchedule(work.id, { ...(cron !== work.cron ? { cron } : {}), ...(say.trim() !== before ? { prompt: say.trim() } : {}) });
+      const cron = newCron(work.cron, { often, at, day });
+      await updateSchedule(work.id, { ...(cron ? { cron } : {}), ...(say.trim() !== before ? { prompt: say.trim() } : {}) });
       onSaved();
     } catch (err) { setProblem(err?.message || String(err)); setBusy(false); }
   };
@@ -75,6 +79,7 @@ function ChangeForm({ work, onSaved, onCancel }) {
     <${Box} name=${w('server.change', 'Change the time or the instructions')}>
       <${Fields}>
         <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
+        ${keptTime(often, work.cron, work.timezone)}
         <${TextArea} label=${w('routine.what', 'Instructions')} value=${say ?? ''} disabled=${say === null} onInput=${setSay} grow />
         <${FormActions}>
           <${Loud} control disabled=${busy || !say?.trim()} onClick=${save}>${w('server.save', 'Save')}<//>

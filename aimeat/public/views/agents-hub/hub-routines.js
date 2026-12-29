@@ -13,9 +13,12 @@
  *   same schedule the new-agent page makes.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure choiceOf(cron) · cronOf(often, at, day) · WhenFields(props) · HubRoutines({ name, onChanged })
+ * @structure WhenFields(props) · keptTime(often, cron, timezone) · HubRoutines({ name, onChanged }) (the crons are in when-choice.js)
  * @usage html`<${HubRoutines} name=${item.name} onChanged=${reload} />`
  * @version-history
+ *   v1.5.0 — 2026-12-29 — "Change the time" opens on the routine's own time (it always opened on every day
+ *     at 8.00). A timetable the fields have no choice for is said in words and kept until the person
+ *     chooses one. The crons moved to when-choice.js (security review portion 90).
  *   v1.4.0 — 2026-12-26 — cronOf and WhenFields are exported and choiceOf reads a cron back: the work
  *     this AIMEAT does by itself asks for its time with the same fields (hub-server-work.js). "Run now"
  *     says a skipped or failed run as one (it said "Started" for every outcome but busy).
@@ -45,69 +48,47 @@ import { Stack, Columns } from '/components/Layout.js';
 import { Select } from '/components/Select.js';
 import { listAgentSchedules, setScheduleEnabled, triggerSchedule, deleteSchedule, setScheduleCron, createAgentSchedule } from '/js/services/schedules.js';
 import { w, cadenceWords } from '/views/agents-hub/hub-words.js';
+import { cronWordsIn } from '/js/cron-words.js';
+import { OFTEN, cronOf, startingChoice, firstRun } from '/views/agents-hub/when-choice.js';
 
-const OFTEN = ['hourly', 'daily', 'weekdays', 'weekly'];
 const DAYS = ['1', '2', '3', '4', '5', '6', '0'];
 
-/** Hours and minutes from "8.00" or "08:00"; 8.00 when the words are not a time. */
-function timeOf(at) {
-  const m = /^(\d{1,2})[.:](\d{2})$/.exec(String(at || '').trim());
-  return { hh: m ? Math.min(23, Number(m[1])) : 8, mm: m ? Math.min(59, Number(m[2])) : 0 };
-}
-
-/** The choice a cron of cronOf() was made from, or null for a timetable the form cannot show. */
-export function choiceOf(cron) {
-  const m = /^(\d{1,2}) (\*|\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(String(cron || '').trim());
-  if (!m || (m[2] === '*' && m[3] !== '*')) return null;
-  const often = m[2] === '*' ? 'hourly' : m[3] === '*' ? 'daily' : m[3] === '1-5' ? 'weekdays' : 'weekly';
-  return { often, at: `${m[2] === '*' ? 0 : m[2]}.${m[1].padStart(2, '0')}`, day: often === 'weekly' ? m[3] : '1' };
-}
-
-/** The cron for a choice of how often, a time and, weekly, a day (0 Sunday … 6 Saturday). */
-export function cronOf(often, at, day) {
-  const { hh, mm } = timeOf(at);
-  if (often === 'hourly') return `${mm} * * * *`;
-  if (often === 'weekdays') return `${mm} ${hh} * * 1-5`;
-  if (often === 'weekly') return `${mm} ${hh} * * ${day}`;
-  return `${mm} ${hh} * * *`;
-}
-
-/** When a routine with this choice would first run, in this browser's time, so the person sees what they chose. */
-function firstRun(often, at, day) {
-  const { hh, mm } = timeOf(at);
-  const now = new Date();
-  const next = new Date(now);
-  next.setSeconds(0, 0);
-  if (often === 'hourly') {
-    next.setMinutes(mm);
-    if (next <= now) next.setHours(next.getHours() + 1);
-    return next;
-  }
-  next.setHours(hh, mm);
-  const fits = (d) => (often === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : often === 'weekly' ? String(d.getDay()) === day : true);
-  while (next <= now || !fits(next)) next.setDate(next.getDate() + 1);
-  return next;
-}
-
-/** How often, on which day, at what time, and when it would first run. */
+/**
+ * How often, on which day, at what time, and when it would first run. With no rhythm chosen (a schedule
+ * whose timetable has no choice here, when-choice.js), only the choice shows, and the form adds keptTime().
+ */
 export function WhenFields({ often, setOften, at, setAt, day, setDay }) {
-  return html`
+  const choice = html`
     <${Choice} boxed cols=${4} label=${w('routine.often', 'Frequency')} value=${often} onChange=${setOften}
-      options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', weekly: 'Once a week' }[o]) }))} />
+      options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', weekly: 'Once a week' }[o]) }))} />`;
+  if (!often) return choice;
+  return html`
+    ${choice}
     ${often === 'weekly' ? html`<${Select} label=${w('routine.day', 'Day')} value=${day} onChange=${setDay}
       options=${DAYS.map((d) => [d, w(`cadence.day${d}`, d)])} />` : null}
     ${often !== 'hourly' ? html`<${TextField} label=${w('routine.at', 'Time')} value=${at} onInput=${setAt} placeholder="8.00" maxLength=${5} />` : null}
     <${Note} kind="hint">${w('routine.first', 'First run: {when}').replace('{when}', dateTime(firstRun(often, at, day).toISOString(), { dateStyle: 'full', timeStyle: 'short' }))}<//>`;
 }
 
+/** The timetable a schedule keeps while none of the fields' rhythms is chosen, as a line under them. */
+export function keptTime(often, cron, timezone) {
+  if (often) return null;
+  return html`<${Note} kind="hint">${w('routine.kept', 'Current schedule: {words}. It does not change unless you choose a new frequency.').replace('{words}', cronWordsIn(cron, timezone))}<//>`;
+}
+
 /** One routine with its switch and the acts on it. */
 function Routine({ job, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [often, setOften] = useState('daily');
+  const [often, setOften] = useState('');
   const [at, setAt] = useState('8.00');
   const [day, setDay] = useState('1');
-  const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
+  // The fields open on the routine's own time.
+  const edit = () => {
+    const now = startingChoice(job.cron);
+    setOften(now.often); setAt(now.at); setDay(now.day); setEditing(true);
+  };
+  const [said,setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
   const run = async (fn, okText) => {
     if (busy) return;
     setBusy(true); setSaid(null);
@@ -138,13 +119,14 @@ function Routine({ job, onChanged }) {
         ${editing ? html`
           <${Fields}>
             <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
+            ${keptTime(often, job.cron, job.effectiveTimezone || job.timezone)}
             <${FormActions}>
-              <${Loud} control disabled=${busy} onClick=${() => run(async () => { await setScheduleCron(job.id, cronOf(often, at, day)); setEditing(false); }, w('routine.saved', 'Saved.'))}>${w('routine.saveTime', 'Save the time')}<//>
+              <${Loud} control disabled=${busy || !often} onClick=${() => run(async () => { await setScheduleCron(job.id, cronOf(often, at, day)); setEditing(false); }, w('routine.saved', 'Saved.'))}>${w('routine.saveTime', 'Save the time')}<//>
               <${Action} disabled=${busy} onClick=${() => setEditing(false)}>${w('routine.cancel', 'Cancel')}<//>
             <//>
           <//>` : html`
           <${Actions}>
-            <${Action} small disabled=${busy} onClick=${() => setEditing(true)}>${w('routine.change', 'Change the time')}<//>
+            <${Action} small disabled=${busy} onClick=${edit}>${w('routine.change', 'Change the time')}<//>
             <${Action} small disabled=${busy} onClick=${runNow}>${w('routine.runNow', 'Run now')}<//>
             <${Action} small tone="danger" disabled=${busy} onClick=${() => run(() => deleteSchedule(job.id), w('routine.removed', 'Removed.'))}>${w('routine.remove', 'Remove')}<//>
           <//>`}

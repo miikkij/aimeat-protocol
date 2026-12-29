@@ -16,6 +16,7 @@
  *   ServerIdeaCard({ idea, ai, onDone, onCancel, navigate })
  * @usage html`<${ServerIdeaCard} idea=${idea} ai=${ai} onDone=${(id) => open(id)} onCancel=${close} navigate=${navigate} />`
  * @version-history
+ *   2026-12-29 — cronOf comes from when-choice.js, where it moved.
  *   v1.0.0 — 2026-12-26 — Initial (the new view's agents page).
  */
 import { h } from 'preact';
@@ -32,7 +33,8 @@ import { TextArea } from '/components/TextField.js';
 import { Fields } from '/components/Field.js';
 import { Action, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
-import { WhenFields, cronOf } from '/views/agents-hub/hub-routines.js';
+import { WhenFields } from '/views/agents-hub/hub-routines.js';
+import { cronOf } from '/views/agents-hub/when-choice.js';
 import { w, cadenceWords } from '/views/agents-hub/hub-words.js';
 
 /**

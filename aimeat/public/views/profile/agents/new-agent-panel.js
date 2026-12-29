@@ -26,6 +26,10 @@
  * @structure NewAgentPanel({ session, showToast, onCreated, agents, open, setOpen, onWaiting })
  * @usage <${NewAgentPanel} session=${session} showToast=${showToast} onCreated=${loadData} />
  * @version-history
+ *   v2.21.0 -- 2026-12-29 -- A proposal's row says when the agent would work and every permission its approval
+ *     gives, and the message after it names the schedule that was made or why none was. Create does not
+ *     approve a proposal that an agent had already made under the same name
+ *     (js/services/agent-proposal.js; security review portion 90).
  *   v2.20.0 -- 2026-12-26 -- Approve sends the person's time zone: the approval makes the schedule a proposal names.
  *   v2.19.0 -- 2026-12-20 -- A permission the crew runtime counted beyond the chosen reach is not approved by the
  *     one press: the proposal waits in the list, and approving it there names the list the row showed (seen_scopes).
@@ -77,8 +81,8 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { resolvedTimeZone } from '/js/display-prefs.js';
-import { areaLine, invitesPeople, invitesSentence } from '/js/consent-vocab.js';
+import { areaLine } from '/js/consent-vocab.js';
+import { rowWords, approvalBody, approvedWords, approvalStop } from '/js/services/agent-proposal.js';
 import { Section } from '/components/Section.js';
 import { CREW_TEMPLATES, buildTemplate } from '/js/crew-templates.js';
 import { SCOPE_TEMPLATES } from '/js/scope-model.js';
@@ -158,8 +162,8 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
 
   /** What came back from an approval, said once, in the words of what is true now. */
   function announce(data, displayName) {
-    const key = data?.attached ? 'done' : data?.waiting_for_connector ? 'madeWaiting' : 'madeNotRunning';
-    showToast(t('profile.agents.new.' + key).replaceAll('{name}', displayName));
+    const said = approvedWords(data, displayName);
+    showToast(said.text, said.error);
   }
 
   async function create() {
@@ -184,16 +188,17 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
       if (!id) throw new Error(t('profile.agents.new.failed'));
       // The crew runtime may count words the starting shape's tools need beyond what this form showed
       // (scope_check.added). The owner has not seen those, so this press does not approve them: the
-      // proposal waits in the list below, where its whole list shows, and the owner approves it there.
-      const shown = SCOPE_TEMPLATES[form.scopes] ?? SCOPE_TEMPLATES.standard;
-      const unseen = (proposed.data.proposal.scope_check?.added ?? [])
-        .filter((w) => !shown.includes('*') && !shown.includes(w) && !shown.includes(`${w.split(':')[0]}:*`));
-      if (unseen.length > 0) {
-        setRefusal(t('profile.agents.new.toolWordsWait').replace('{words}', areaLine(unseen, t)));
+      // proposal waits in the list below, where its whole list shows, and the owner approves it there. So
+      // does a proposal that an agent had already made under this name.
+      const stop = await approvalStop(proposed.data, SCOPE_TEMPLATES[form.scopes] ?? SCOPE_TEMPLATES.standard, form.displayName.trim() || name);
+      if (stop) {
+        setRefusal(stop.reason === 'permissions' ? t('profile.agents.new.toolWordsWait').replace('{words}', stop.areas) : stop.text);
         await load();
         return;
       }
-      const approved = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(id)}/approve`, {});
+      // The form offers no schedule, so none is made.
+      const approved = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(id)}/approve`,
+        { ...approvalBody({ scopes: proposed.data.proposal.scopes }), schedule: null });
       announce(approved?.data, form.displayName.trim() || name);
       setForm(BLANK);
       setOpen(false);
@@ -215,8 +220,7 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
       // An approval names the list this row showed, so a word added since is refused, not given.
       const resp = await apiPost(
         `/v1/agents/v2/agent-proposals/${encodeURIComponent(proposal.id)}/${decision}`,
-        // A rhythm the proposal names becomes the agent's schedule, on this person's clock.
-        decision === 'approve' ? { seen_scopes: proposal.holds ?? proposal.scopes ?? [], timezone: resolvedTimeZone() } : {},
+        decision === 'approve' ? approvalBody(proposal) : {},
       );
       if (decision === 'approve') announce(resp?.data, proposal.display_name || proposal.name);
       else showToast(t('profile.agents.new.declined').replace('{name}', proposal.display_name || proposal.name));
@@ -317,9 +321,8 @@ export default function NewAgentPanel({ session, showToast, onCreated, agents, o
                 <${Name}>${pr.display_name || pr.name}<//>
                 <${Desc} sub=${html`
                     ${t('profile.agents.new.proposedBy').replace('{who}', pr.proposed_by)}
-                    ${(pr.scopes ?? []).length > 0 && html` · ${areaLine(pr.scopes, t)}`}
-                    ${!pr.crew_def && html` · ${t('profile.agents.new.noDefinition')}`}
-                    ${invitesPeople(pr.scopes ?? []) && html` · ${invitesSentence(t)}`}`}>${pr.purpose}<//>
+                    ${rowWords(pr) && html` · ${rowWords(pr)}`}
+                    ${!pr.crew_def && html` · ${t('profile.agents.new.noDefinition')}`}`}>${pr.purpose}<//>
                 <${Doors}>
                   <${Loud} control disabled=${busy} onClick=${() => settle(pr, 'approve')}>
                     ${t('profile.agents.new.approve')}

@@ -19,6 +19,7 @@
  * @structure isStarting(state, prefs) · FocusStart · FocusHome
  * @usage html`<${FocusHome} state=${state} journey=${journey} prefs=${prefs} … />` (index.js)
  * @version-history
+ *   2026-12-29 — The starting page gives "Waiting for you" the page's toast (security review portion 90).
  *   v1.0.0 — 2026-12-26 — Initial (the new view, first batch).
  */
 import { h } from 'preact';
@@ -47,20 +48,20 @@ export function isStarting(state, prefs) {
 }
 
 /** What waits for a person who is starting: nothing while nothing waits, and the start card has the loud action. */
-function Waiting({ navigate }) {
+function Waiting({ navigate, showToast }) {
   const { data } = useShared(waitingKey(), waitingPath(), WAITING_DOMAINS);
   if (!data || !(Number(data.total) > 0 || Number(data.by_kind?.unread) > 0)) return null;
-  return html`<${WaitingBand} data=${data} navigate=${navigate} stacked quiet />`;
+  return html`<${WaitingBand} data=${data} navigate=${navigate} showToast=${showToast} stacked quiet />`;
 }
 
 /** The starting page of a new person. */
-export function FocusStart({ session, state, journey, navigate, openSettings, writePrefs }) {
+export function FocusStart({ session, state, journey, navigate, showToast, openSettings, writePrefs }) {
   const name = realName(session);
   return html`
     <${PageIntro} title=${name ? t('homeStart.welcomeNamed', { name }) : t('homeStart.welcome')} sub=${t('homeStart.welcomeSub')} />
     <${WishTask} connected=${!!state.connected} journey=${journey} startsBelow />
     <${StartCard} state=${state} journey=${journey} />
-    <${Waiting} navigate=${navigate} />
+    <${Waiting} navigate=${navigate} showToast=${showToast} />
     <${Actions} apart>
       <${Action} control onClick=${openSettings}>${t('home.settings.open')}<//>
       <${Action} control onClick=${() => writePrefs({ startSkipped: true })}>${t('homeStart.skip')}<//>

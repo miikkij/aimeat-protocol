@@ -31,6 +31,9 @@
  *   const draft = await draftAgent('Sort my incoming mail and draft the answers', { tools, known: { apps, places } });
  *   const out = await startAgent(draft, { when: 'clock', cron: '0 7 * * 1-5', connector: id });
  * @version-history
+ *   v1.13.0 — 2026-12-29 — startAgent approves only what the page showed: the approval names the proposal's
+ *     permissions, and a permission the crew runtime added or a proposal an agent had made under the same
+ *     name waits for the person in their lists (security review portion 90).
  *   v1.12.0 — 2026-12-26 — The approval makes the schedule on the node, so an agent approved anywhere
  *     else gets it too: approveProposal sends the rhythm and the time zone, and scheduleFor is gone.
  *   v1.11.0 — 2026-12-20 — approveProposal sends `seen_scopes` when the choice carries the list the page showed.
@@ -88,6 +91,7 @@ import { swallowed } from '/js/swallowed.js';
 import { buildTemplate } from '/js/crew-templates.js';
 import { SCOPE_TEMPLATES } from '/js/scope-model.js';
 import { resolvedTimeZone } from '/js/display-prefs.js';
+import { approvalStop } from '/js/services/agent-proposal.js';
 import {
   DEFAULT_TOOL_MENU, knownBlock, namedIn, withNeededTools, readOnlyTools, extraScopes,
   RECORDS_FEATURE, recordsBlock, watchedPlace, withRecordSpaces, withSpaceNote, browserBlock, withBrowserSites, withToolSkus,
@@ -389,15 +393,17 @@ export async function approveProposal(id, choice) {
 /**
  * Make the agent a draft describes: propose it, then approve it, as the person pressing.
  * `choice`: { when, cron, connector, watch }, where `watch` is what an agent that works on records
- * watches: { organism_id, workspace_id, spaces }.
+ * watches: { organism_id, workspace_id, spaces }. Throws an Error with code PROPOSAL_WAITS, its message
+ * a sentence for the person, when the proposal must be approved from the lists that show it whole.
  */
 export async function startAgent(draft, choice) {
   const always = choice.when === 'always';
+  const scopes = scopesFor(draft, choice);
   const proposed = await apiPost('/v1/agents/v2/agent-proposals', {
     name: draft.name,
     display_name: draft.displayName || draft.name,
     purpose: draft.purpose,
-    scopes: scopesFor(draft, choice),
+    scopes,
     // A task-runner's task starts without asking the owner each time, which is what an agent that
     // works on a clock, answers people or works on records needs.
     mode: 'task-runner',
@@ -405,9 +411,13 @@ export async function startAgent(draft, choice) {
     crew_def: definitionFor(draft, choice.when, choice.watch),
     ...(choice.connector ? { connector: choice.connector } : {}),
   });
-  const id = proposed?.data?.proposal?.id;
-  if (!id) throw new Error('NO_PROPOSAL');
-  return approveProposal(id, choice);
+  const proposal = proposed?.data?.proposal;
+  if (!proposal?.id) throw new Error('NO_PROPOSAL');
+  // The press approves what the page showed. A proposal with permissions beyond that, or one an agent had
+  // already made under this name, waits in the person's lists instead (services/agent-proposal.js).
+  const stop = await approvalStop(proposed.data, scopes, draft.displayName || draft.name);
+  if (stop) throw Object.assign(new Error(stop.text), { code: 'PROPOSAL_WAITS' });
+  return approveProposal(proposal.id, { ...choice, seenScopes: proposal.scopes });
 }
 
 /**

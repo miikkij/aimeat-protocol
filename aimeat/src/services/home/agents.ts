@@ -37,6 +37,9 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.12.0 — 2026-12-29 — A proposal carries the schedule its approval makes and the permissions it
+ *     gives (`schedule`, `holds`, `place_default`, `beyond_place`), so the home's row shows both before
+ *     the press (security review portion 90).
  *   v1.11.0 — 2026-12-26 — `server_work` with `all`: the account's `ai` schedules with their newest
  *     answers (home/server-work.ts).
  *   v1.10.0 — 2026-12-26 — `latest` on a worker and a connected agent with `all`: its newest finished or
@@ -71,7 +74,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
-import { listProposals } from '../agent/proposals.js';
+import { listProposals, approvalPreviews, type ApprovalPreview } from '../agent/proposals.js';
 import { listConnectors, wantedInstalls } from '../connector/registry.js';
 import { readCrewState } from '../crews/def-store.js';
 import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
@@ -176,11 +179,17 @@ export interface WebhookView {
 }
 
 export interface HomeAgentsView {
+  /**
+   * What waits for the person's yes, with what the approval does: `schedule` is the five-field cron it
+   * makes a schedule of (null: none), and `holds`, `place_default` and `beyond_place` the permissions
+   * it gives (agent/proposals.ts approvalPreview, as GET /v1/agents/v2/agent-proposals lists them).
+   */
   proposals: Array<{
     id: string; name: string; display_name: string; purpose: string;
     proposed_by: string; by_person: boolean;
     connector: { id: string; name: string | null } | null;
-  }>;
+    schedule: string | null;
+  } & ApprovalPreview>;
   workers: HomeWorker[];
   /** How many workers the person has in all; `workers` holds the most recently active of them. */
   worker_total: number;
@@ -381,11 +390,16 @@ async function readHomeAgentsNow(
     : new Map<string, LatestResult>();
   for (const w of workers) w.latest = latest.get(w.name) ?? null;
 
+  const waiting = proposals.filter(p => p.state === 'proposed');
+  const gives = await approvalPreviews(deps, owner, waiting.map(p => p.scopes));
+
   return {
-    proposals: proposals.filter(p => p.state === 'proposed').map(p => ({
+    proposals: waiting.map((p, i) => ({
       id: p.id, name: p.name, display_name: p.display_name, purpose: p.purpose,
       proposed_by: p.proposed_by, by_person: p.proposed_by === owner,
       connector: p.install_id ? { id: p.install_id, name: p.connector_name ?? null } : null,
+      schedule: p.schedule || null,
+      ...gives[i],
     })),
     workers,
     worker_total: all.length,

@@ -24,6 +24,8 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   2026-12-29 — What came of a press on a waiting row is said in a toast, because the live update takes
+ *     the row away (security review portion 90).
  *   v4.2.0 — 2026-12-26 — The new view (js/home-view.js): the first screen starts from a sentence and
  *     shows each agent's newest result (hub-start.js), a worker opens on its result (hub-now.js), and
  *     `&view=settings` holds sign-ins, basic agents and defaults (hub-all.js). `&s=<id>` opens work
@@ -58,6 +60,7 @@ import { PageIntro } from '/components/PageIntro.js';
 import { Spinner } from '/components/Spinner.js';
 import { ErrorNote } from '/components/ErrorNote.js';
 import { Note } from '/components/Note.js';
+import { ToastBox, useToastState } from '/components/Toast.js';
 import { FormActions } from '/components/Field.js';
 import { Loud } from '/components/Action.js';
 import { Panes, Pane, PaneHead, PaneScroll } from '/components/ConversationPane.js';
@@ -132,6 +135,9 @@ export default function AgentsPageView({ navigate }) {
   const [loadError, setLoadError] = useState('');
   const [address, setAddress] = useState(readAddress());
   const [toast, setToast] = useState(/** @type {{ ok: boolean, text: string }|null} */ (null));
+  // What came of a press on a waiting row: a toast is in sight wherever the pane is scrolled, and the
+  // `toast` note above is drawn at the end of the pane.
+  const [decided, sayDecided] = useToastState({ hold: true });
   const waiting = useWaiting(!!session);
   // The view the person uses (js/home-view.js): in the new one the first screen is hub-start.js, a
   // worker opens on its newest result, and view=settings holds what is about all agents.
@@ -227,9 +233,9 @@ export default function AgentsPageView({ navigate }) {
         <${PaneScroll}>
           ${focus
             ? html`<${HubStart} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} computers=${computers}
-                navigate=${navigate} onOpen=${open} onOpenServer=${openWork} onDone=${(name) => { load(); open(name); }}
+                navigate=${navigate} sayDecided=${sayDecided} onOpen=${open} onOpenServer=${openWork} onDone=${(name) => { load(); open(name); }}
                 onServerDone=${async (id) => { await load(); openWork(id); }} onSettings=${() => go('view=settings')} />`
-            : html`<${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} onOpen=${open} />`}
+            : html`<${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} sayDecided=${sayDecided} onOpen=${open} />`}
           <${StopAllSection} showToast=${showToast} />
           ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}
         <//>
@@ -250,5 +256,6 @@ export default function AgentsPageView({ navigate }) {
           onOpen=${open} onOverview=${() => open(null)} onNew=${openNew} onComputers=${openComputers} />`}>
         ${area}
       <//>
+      <${ToastBox} toast=${decided} hold />
     <//>`;
 }

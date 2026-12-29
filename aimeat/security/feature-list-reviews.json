@@ -132,7 +132,7 @@
       "digest": "sha256:ec05bca23dd10fde19295d0c"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -151,7 +151,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:0467bc4d493d0d61ada51946"
+      "digest": "sha256:b8174b84118f69ae47861990"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-28",
@@ -334,7 +334,7 @@
       "digest": "sha256:3054ebcc3a69a90177be362a"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -348,7 +348,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:522575861069b70490f8ade5"
+      "digest": "sha256:1fdc70bbe8d6fcbbca1c059b"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-29",
@@ -1045,7 +1045,7 @@
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
       "aimeat/src/services/agent/task-start-write.ts": "2a095f815e78e8a1",
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
-      "aimeat/src/services/agent/proposals.ts": "7efa5126023370b1",
+      "aimeat/src/services/agent/proposals.ts": "bc35adfc7a0a73c7",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f8cecc240a5f0e5a",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
@@ -1364,7 +1364,7 @@
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
       "aimeat/src/services/compliance/domain-floor.ts": "1368a8874f553614",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "cf83f1de0fc56723",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "ca96c7ba6d5d6afa",
       "aimeat/src/services/owner-export/internal/export-sections.ts": "78d9be553d98d651",
       "aimeat/src/services/consent-audit/mydata-receipt.ts": "d9f2ff392f530dd7",
       "aimeat/src/routes/ai-provenance.ts": "fa026a43952034d3",

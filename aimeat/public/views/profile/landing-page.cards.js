@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — WaitingForYou says what came of a press in the page's toast, because the row goes
+ *     (security review portion 90).
  *   2026-12-27 — The usage card has the agents beside their limit, and the AI amount of the month.
  *   2026-12-26 — "Continue" opens an app with no handle on this page (security review portion 82).
  *   2026-12-22 — AI spending names the row of the apps past a day's 200 names "Other apps".
@@ -144,13 +146,13 @@ const WAITING_GROUPS = ['decide', 'answer'];
  * the same things. The counts to open are left out: they are the top bar's own numbers. Draws nothing
  * when nothing waits. Until 2026-11-26 this was a list of its own (GET /v1/organisms/waiting) that
  * held only the organisms' items, so the bar said three while this listed one. */
-export function WaitingForYou({ data }) {
+export function WaitingForYou({ data, showToast }) {
   if (!data || !data.total) return null;
   const more = moreThanShown(data);
   return html`
     <${Note} kind="aside" size="small">
       <${Group} title=${t('profile.landing.waitingTitle') || 'Waiting for you'}>
-        <${WaitingRows} data=${data} groups=${WAITING_GROUPS} />
+        <${WaitingRows} data=${data} showToast=${showToast} groups=${WAITING_GROUPS} />
         ${more > 0 ? html`<${Note} kind="quiet">${moreWords(more)}<//>` : null}
       <//>
     <//>

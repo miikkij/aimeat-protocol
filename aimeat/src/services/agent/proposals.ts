@@ -27,11 +27,13 @@
  *   disagree), and no proposal may exceed what this node allows at all. Neither is re-implemented
  *   here.
  * @structure AgentProposal · RunModeCorrection · heldTaskWarnings() · proposalApprovalUrl() · proposalNextStep() · proposalRunModeFor() ·
- *   proposalScopesFor() · approvalPreview() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
+ *   proposalScopesFor() · approvalPreview() · approvalPreviews() · proposerIsOwnerSession() · proposeAgent() · listProposals() · readProposal() ·
  *   recordProposalDefinition() · settleProposal() · forgetProposer()
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-29 — approvalPreviews(): the previews of a whole list with one read of the account, for the
+ *     lists on the home (security review portion 90). approvalPreview() is the same code for one.
  *   2026-12-26 — A proposal with commerce:*, exchange:* or connections:* also warns that every task waits for
  *     the owner (security review portion 76, coherence C10).
  *   2026-12-26 — A bundled agent whose name an agent or a waiting proposal of another app has gets a
@@ -262,18 +264,32 @@ export interface ApprovalPreview {
  * (decision-an-agent-proposal-shows-every-permission-the-agent-will-hold).
  */
 export async function approvalPreview(ctx: ProposalContext, owner: string, asked: readonly string[]): Promise<ApprovalPreview> {
-  const holds = await proposalScopesFor(ctx, owner, asked);
+  return (await approvalPreviews(ctx, owner, [asked]))[0];
+}
+
+/**
+ * approvalPreview() for a list of proposals of one owner, in the list's order: the owner's AI default and
+ * "Allow always" words are the same for every proposal, so they are read once and not per proposal.
+ */
+export async function approvalPreviews(ctx: ProposalContext, owner: string, asked: ReadonlyArray<readonly string[]>): Promise<ApprovalPreview[]> {
+  if (asked.length === 0) return [];
+  const lists = asked.map(a => withCrewRuntimeScopes(a));
+  // The rule of proposalScopesFor, with its one read shared by the list.
+  if (lists.some(l => !l.includes('ai:use')) && await ownerDefaultIsNode(ctx, owner)) {
+    for (const l of lists) if (!l.includes('ai:use')) l.push('ai:use');
+  }
   const place = placeAgentScopes(ctx.config);
-  for (const w of place ?? []) if (!scopeIsCovered(holds, w)) holds.push(w);
+  let standing: readonly string[] = [];
   try {
-    const standing = standingWordsFor(ctx.config, await readStanding(ctx.storage, `${owner}@${ctx.config.nodeId}`));
-    for (const w of standing) if (!scopeIsCovered(holds, w)) holds.push(w);
+    standing = standingWordsFor(ctx.config, await readStanding(ctx.storage, `${owner}@${ctx.config.nodeId}`));
   } catch (err) {
     // The preview without them still says everything the place's default gives; the approval adds them.
     logger.warn(`[agent-proposals] the owner's "Allow always" words were not read for a preview: ${(err as Error).message}`);
   }
-  const beyond = place ? holds.filter(w => !scopeIsCovered(place, w)) : [];
-  return { holds, place_default: place !== null, beyond_place: beyond };
+  return lists.map(holds => {
+    for (const w of [...(place ?? []), ...standing]) if (!scopeIsCovered(holds, w)) holds.push(w);
+    return { holds, place_default: place !== null, beyond_place: place ? holds.filter(w => !scopeIsCovered(place, w)) : [] };
+  });
 }
 
 export interface AgentProposal {

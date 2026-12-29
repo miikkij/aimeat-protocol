@@ -32,6 +32,9 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-29 — An `agent_proposal` row carries the permissions its approval gives (`holds`,
+ *     `place_default`, `beyond_place`), so the row shows them and the approval names them; when they
+ *     cannot be read, the row has no `decide` and opens the proposal's page (security review portion 90).
  *   2026-12-26 — An `agent_proposal` row carries `schedule`, the rhythm its approval starts.
  *   2026-12-26 — The help questions are read unmarked: this list marks its own rows.
  *   2026-12-26 — An agent reads the waiting tasks of the person's other agents only when it may read
@@ -88,7 +91,7 @@ import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import { HELP_ASK_SCOPE, HELP_ANSWER_SCOPE, MATTERS_WRITE_SCOPE, RULES_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { listMatters, matterPath, type MatterWait } from '../matters/view.js';
 import { readRules, rulePath } from '../learned-rules/view.js';
-import { listProposals } from '../agent/proposals.js';
+import { listProposals, approvalPreviews, type ApprovalPreview } from '../agent/proposals.js';
 import { mailboxReaderOf, readOwnerConversations, readOwnerInbox } from '../owner/mailbox-reads.js';
 import { listInbox } from '../help/questions.js';
 import { teamWaitingFor } from '../team/waiting.js';
@@ -146,6 +149,13 @@ export interface HomeWaitingItem {
     detail?: string;
     /** The rhythm an agent proposal names (a five-field cron): approving it makes this schedule. */
     schedule?: string;
+    /**
+     * The permissions approving an agent proposal gives the agent (agent/proposals.ts ApprovalPreview). A
+     * client that approves shows them and sends `holds` as `seen_scopes`.
+     */
+    holds?: ApprovalPreview['holds'];
+    place_default?: ApprovalPreview['place_default'];
+    beyond_place?: ApprovalPreview['beyond_place'];
     /** ISO time it began to wait. */
     at?: string;
     /**
@@ -283,7 +293,11 @@ const agentProposals: WaitingSource = {
         const self = (p: { proposed_by: string }) => !agentNameOf(p.proposed_by) && localAccountName(p.proposed_by) === caller.owner;
         const appIds = [...new Set(open.filter(p => self(p) && p.source_app?.app_id).map(p => p.source_app!.app_id))];
         const appNames = new Map(await Promise.all(appIds.map(async id => [id, await bundledAppName(deps, id)] as const)));
-        return open.map(p => {
+        const gives = await approvalPreviews(deps, caller.owner, open.map(p => p.scopes)).catch((err: Error) => {
+            logger.warn('home-waiting: what the proposals\' approvals give could not be read', { error: err.message });
+            return null;
+        });
+        return open.map((p, i) => {
             const agent = agentNameOf(p.proposed_by);
             const appName = p.source_app?.app_id ? appNames.get(p.source_app.app_id) : null;
             const proposer: ProposerWords = agent ? { from: shown.get(agent) ?? agent, from_kind: 'agent' }
@@ -298,8 +312,12 @@ const agentProposals: WaitingSource = {
                 ...(p.schedule ? { schedule: p.schedule } : {}),
                 at: p.proposed_at,
                 href: `/v1/home?new-agent=1&proposal=${encodeURIComponent(p.id)}`,
-                // Approving is the person's own press (requireOwnerPrincipal); no tool approves it.
-                decide: { approve: { method: 'POST' as const, url: `${base}/approve` }, decline: { method: 'POST' as const, url: `${base}/decline` } },
+                // Approving is the person's own press (requireOwnerPrincipal); no tool approves it. Without the
+                // permissions it gives, the row opens the proposal's page and offers no press here.
+                ...(gives ? {
+                    ...gives[i],
+                    decide: { approve: { method: 'POST' as const, url: `${base}/approve` }, decline: { method: 'POST' as const, url: `${base}/decline` } },
+                } : {}),
             };
         });
     },

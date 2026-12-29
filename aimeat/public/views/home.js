@@ -16,6 +16,8 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-29: The blocks get the page's toast (`ctx.showToast`): what came of a press on a row that the
+ *     live update then takes away (security review portion 90).
  *   2026-12-26: The new view (focus-home.js) for an account that has it on: `view.active` of the home
  *     state. This page picks the view; the current one is drawn as before.
  *   2026-12-27: Moved from views/home/ (folder boundaries).
@@ -253,8 +255,9 @@ function AccountHome({ navigate }) {
   // The page column when there is no rail: the home settings list its sections from it.
   const [pageRoot, setPageRoot] = useState(null);
 
-  // One line of feedback, and only for things that went wrong: the steps themselves report by
-  // changing, which is louder than a message that fades.
+  // One line of feedback for the settings dialog, and only for things that went wrong: the steps
+  // themselves report by changing, which is louder than a message that fades. A row that goes when it is
+  // decided cannot, so the blocks get `say` itself (ctx.showToast).
   const showToast = useCallback((msg) => say(msg, 'error'), [say]);
 
   const openSettings = useCallback(() => setSettingsOpen(true), []);
@@ -301,6 +304,7 @@ function AccountHome({ navigate }) {
   const ctx = {
     session,
     navigate,
+    showToast: say,
     openSettings,
     // On the onboarding home the next step stands at the top of the page (the wish card or NextStep),
     // so the path inside the steps does not name a second one.
@@ -350,7 +354,7 @@ function AccountHome({ navigate }) {
 
   const page = focus ? (starting
     ? html`<${FocusStart} session=${session} state=${state} journey=${journey} navigate=${navigate}
-        openSettings=${openSettings} writePrefs=${writePrefs} />`
+        showToast=${say} openSettings=${openSettings} writePrefs=${writePrefs} />`
     : html`<${FocusHome} Renderer=${SurfaceRenderer} session=${session} state=${state} journey=${journey} prefs=${prefs} writePrefs=${writePrefs}
         surface=${surface} ctx=${ctx} fold=${fold} visit=${visit} navigate=${navigate} />`)
     : html`

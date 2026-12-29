@@ -18,10 +18,14 @@
  *
  *   Composed from library components only (Band, NamedRow, LineList, List, TextField, Action, Mark, Note);
  *   it has no sheet of its own.
- * @structure AgentsBand({ data, navigate }) · whenWords(worker) · machineName(connector) · agentName(worker) ·
+ * @structure AgentsBand({ data, navigate, showToast }) · whenWords(worker) · machineName(connector) · agentName(worker) ·
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-29 — A proposal's row says when the agent would work and what it may reach, Approve names the
+ *     permissions the row showed, and the answer says the schedule that was made or why none was. A
+ *     refused approval keeps the row's buttons (js/services/agent-proposal.js; security review portion 90).
+ *     The answer is also said in the page's toast (`showToast`), because the live update takes the row away.
  *   2026-12-26 — Approve sends the person's time zone: the approval makes the schedule a proposal names.
  *   2026-12-26 — The new agent's page writes the draft at once only after this press
  *     (js/services/pressed-sentence.js; security review portion 81).
@@ -52,7 +56,6 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { ago } from '/js/format.js';
-import { resolvedTimeZone } from '/js/display-prefs.js';
 import { customerNode } from '/js/site.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
@@ -65,7 +68,7 @@ import { TextField } from '/components/TextField.js';
 import { Action, Loud } from '/components/Action.js';
 import { Mark, Marks } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
-import { cronWordsIn } from '/js/cron-words.js';
+import { clockWords, rowWords, approvalBody, approvedWords } from '/js/services/agent-proposal.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { GoalsPart } from './goals-part.js';
 
@@ -91,8 +94,7 @@ export function agentName(worker) {
 /** When an agent works, in the words the proposal page offers. */
 export function whenWords(worker) {
   if (worker.when === 'clock' && worker.schedule?.cron) {
-    return tr('home.agents.when.clockAt', 'On a schedule, {words}')
-      .replace('{words}', cronWordsIn(worker.schedule.cron, worker.schedule.timezone));
+    return clockWords(worker.schedule.cron, worker.schedule.timezone);
   }
   if (worker.when === 'always') return tr('home.agents.when.always', 'Always on');
   if (worker.when === 'records') return tr('home.agents.when.records', 'When something new arrives in a workspace');
@@ -159,8 +161,8 @@ function handleOf(id) {
   return beforeAt.includes('#') ? beforeAt.split('#')[0] : beforeAt;
 }
 
-/** @param {{ data: any, navigate?: (path: string) => void }} props */
-export function AgentsBand({ data, navigate }) {
+/** @param {{ data: any, navigate?: (path: string) => void, showToast?: (text: string, error?: boolean) => void }} props */
+export function AgentsBand({ data, navigate, showToast }) {
   const [say, setSay] = useState('');
   // What became of a proposal decided on this band, by id: the sentence shown in its row until the
   // live update takes the row away.
@@ -173,13 +175,15 @@ export function AgentsBand({ data, navigate }) {
     setBusy(true);
     try {
       const resp = await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(p.id)}/${decision}`,
-        // A proposal can carry a rhythm; its hour is on this person's clock (services/schedule/proposal-schedule.ts).
-        decision === 'approve' ? { timezone: resolvedTimeZone() } : {});
-      const d = resp?.data;
-      const key = decision === 'decline' ? 'declined' : d?.attached ? 'done' : d?.waiting_for_connector ? 'madeWaiting' : 'madeNotRunning';
-      setSettled((s) => ({ ...s, [p.id]: tr('profile.agents.new.' + key, '').replaceAll('{name}', name) }));
+        decision === 'approve' ? approvalBody(p) : {});
+      const said = decision === 'approve'
+        ? approvedWords(resp?.data, name)
+        : { text: tr('profile.agents.new.declined', '').replaceAll('{name}', name), error: false };
+      setSettled((s) => ({ ...s, [p.id]: { text: said.text } }));
+      showToast?.(said.text, said.error);
     } catch (err) {
-      setSettled((s) => ({ ...s, [p.id]: err?.message || tr('profile.agents.new.failed', '') }));
+      // The proposal still waits, so its row keeps its line and its buttons, and the refusal stands where the purpose was.
+      setSettled((s) => ({ ...s, [p.id]: { text: err?.message || tr('profile.agents.new.failed', ''), refused: true } }));
     } finally {
       setBusy(false);
     }
@@ -222,7 +226,10 @@ export function AgentsBand({ data, navigate }) {
                 name opens its own page to change it first. The rows were links only, and a buyer saw
                 text with nothing to press (v31 K49). */''}
           <${List} cols="name-desc-doors">
-            ${proposals.map((p) => html`
+            ${proposals.map((p) => {
+              const said = settled[p.id];
+              const open = !said || said.refused;
+              return html`
               <${Row} key=${p.id}>
                 <${Name} href=${newAgentPath('&proposal=' + encodeURIComponent(p.id))}
                   onFollow=${(e) => { if (!navigate) return; e.preventDefault(); navigate(newAgentPath('&proposal=' + encodeURIComponent(p.id))); }}>
@@ -230,13 +237,14 @@ export function AgentsBand({ data, navigate }) {
                     ? tr('home.agents.proposed', 'Proposed agent: {name}').replace('{name}', p.display_name)
                     : tr('home.agents.proposedBy', '{who} proposes an agent: {name}').replace('{who}', handleOf(p.proposed_by)).replace('{name}', p.display_name)}
                 <//>
-                <${Desc}>${settled[p.id] || p.purpose}<//>
+                <${Desc} sub=${open ? rowWords(p) : null}>${said?.text || p.purpose}<//>
                 <${Doors}>
-                  ${!settled[p.id] && html`
+                  ${open && html`
                     <${Loud} control disabled=${busy} onClick=${() => settle(p, 'approve')}>${tr('profile.agents.new.approve', 'Approve')}<//>
                     <${Action} small row disabled=${busy} onClick=${() => settle(p, 'decline')}>${tr('profile.agents.new.decline', 'Decline')}<//>`}
                 <//>
-              <//>`)}
+              <//>`;
+            })}
           <//>
         <//>`}
 

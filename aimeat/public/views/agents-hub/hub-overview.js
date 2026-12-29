@@ -16,6 +16,8 @@
  * @structure AGENT_WAITS · ActivityTable({ recent, onOpen }) · HubOverview({ data, waiting, items, problems, navigate, onOpen })
  * @usage html`<${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${byName} navigate=${navigate} onOpen=${open} />`
  * @version-history
+ *   2026-12-29 — `sayDecided`, the page's toast, for what came of a press on a waiting row (security
+ *     review portion 90).
  *   v2.1.0 — 2026-12-26 — The activity table is a component of its own, shared with the new view's
  *     first screen (hub-start.js); this overview draws the same as before.
  *   v2.0.0 — 2026-12-12 — Waits for you lists what stops each agent, in its row's words, and opens the
@@ -62,9 +64,9 @@ export function ActivityTable({ recent, onOpen }) {
 }
 
 /**
- * @param {{ data: any, waiting: any, items: Array<any>, problems: Map<string, any>, navigate: (p: string) => void, onOpen: (name: string) => void }} props
+ * @param {{ data: any, waiting: any, items: Array<any>, problems: Map<string, any>, navigate: (p: string) => void, sayDecided?: (text: string, error?: boolean) => void, onOpen: (name: string) => void }} props
  */
-export function HubOverview({ data, waiting, items, problems, navigate, onOpen }) {
+export function HubOverview({ data, waiting, items, problems, navigate, sayDecided, onOpen }) {
   const recent = data?.recent ?? [];
   const byName = new Map(items.map((it) => [it.name, it]));
   const waits = { ...(waiting ?? {}), items: (waiting?.items ?? []).filter((it) => AGENT_WAITS.has(it.kind)) };
@@ -79,7 +81,7 @@ export function HubOverview({ data, waiting, items, problems, navigate, onOpen }
           href: `/v1/home?agents=1&a=${encodeURIComponent(name)}`,
           onClick: (e) => { e?.preventDefault?.(); onOpen(name); },
         }))} />` : null}
-      ${waits.items.length ? html`<${WaitingRows} data=${waits} navigate=${navigate} />` : null}
+      ${waits.items.length ? html`<${WaitingRows} data=${waits} navigate=${navigate} showToast=${sayDecided} />` : null}
     <//>
 
     <${PageSection} group ends title=${w('feed.title', 'Activity')}>

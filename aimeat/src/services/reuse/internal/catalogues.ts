@@ -65,6 +65,7 @@ export function cataloguesOf(config: Pick<AimeatConfig, 'reuseCatalogues'>): Cat
 // process-local: a second process asks the catalogue once more for the same words.
 // The bytes are kept and not the parsed value, whose size in memory nobody can tell.
 const kept = new Map<string, { at: number; body: Buffer }>();
+// process-local: it bounds the memory of this process, and each process counts its own.
 let keptBytes = 0;
 /** What a kept answer holds in memory: its whole block, which may be larger than the answer. */
 const weight = (body: Buffer): number => body.buffer.byteLength;

@@ -24078,6 +24078,10 @@ paths:
                                   properties:
                                     id: { type: string }
                                     name: { type: string, nullable: true }
+                                schedule: { type: string, nullable: true, description: "The five-field cron its approval makes a schedule of, in the approver's time zone; null when it names none." }
+                                holds: { type: array, items: { type: string }, description: "Every permission the approval gives the agent. A client that approves shows them and sends them as `seen_scopes`." }
+                                place_default: { type: boolean, description: "True when the place's default for agents is part of `holds`." }
+                                beyond_place: { type: array, items: { type: string }, description: "On a store place, the permissions beyond that default; empty elsewhere." }
                           workers:
                             type: array
                             items:
@@ -25231,6 +25235,9 @@ paths:
                                     posts that wait on one of the person's connected accounts, one row per
                                     account with `count`, answered through GET /v1/connections/waiting.
                                 schedule: { type: string, description: "On an `agent_proposal` row, the rhythm the proposal names (a five-field cron). Approving it makes this schedule." }
+                                holds: { type: array, items: { type: string }, description: "On an `agent_proposal` row, every permission the approval gives the agent. A client that approves shows them and sends them as `seen_scopes`." }
+                                place_default: { type: boolean, description: "On an `agent_proposal` row, true when the place's default for agents is part of `holds`." }
+                                beyond_place: { type: array, items: { type: string }, description: "On an `agent_proposal` row on a store place, the permissions beyond that default; empty elsewhere." }
                                 at: { type: string, format: date-time, description: When it began to wait. }
                                 count: { type: integer, description: "How many, on look rows, team rows, approval rows and rows of waiting posts." }
                                 href: { type: string, description: The path on this node where a person opens it. }
@@ -32939,7 +32946,8 @@ paths:
       summary: Add an address that gets the compliance report, or change one
       tags: [Compliance, Admin]
       description: >-
-        Node operator only, holding `compliance:write`. The address is the key: a new one is added, one
+        Node operator only, holding `compliance:write` and `compliance:read`, because the email gives the
+        report's content away; 403 SCOPE_DENIED names the missing one. The address is the key: a new one is added, one
         already on the list is changed, and what the body leaves out stays. A new address gets the
         summary once a month in the node's language unless the body says otherwise, and its first
         report leaves when the next week or month begins. With `full` the whole report is attached,
@@ -32982,12 +32990,13 @@ paths:
       tags: [Compliance, Admin]
       description: >-
         Node operator only, holding `compliance:write`. `who` is the address's id or the address
-        itself. MCP: aimeat_compliance_snapshot (action `mail_remove`).
+        itself. The answer is the list for a caller that also holds `compliance:read`, and otherwise
+        only `removed`. MCP: aimeat_compliance_snapshot (action `mail_remove`).
       security: [{ BearerAuth: [] }]
       parameters: [{ name: who, in: path, required: true, schema: { type: string } }]
       responses:
         '200':
-          description: The list as it is now.
+          description: The list as it is now, or only that the address was removed.
           content:
             application/json:
               schema:
@@ -32995,7 +33004,13 @@ paths:
                   - $ref: '#/components/schemas/AimeatEnvelope'
                   - type: object
                     properties:
-                      data: { $ref: '#/components/schemas/ComplianceReportMailList' }
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/ComplianceReportMailList'
+                          - type: object
+                            required: [removed]
+                            properties:
+                              removed: { type: boolean, enum: [true] }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -33006,7 +33021,8 @@ paths:
       summary: Send one compliance report now, marked as a test
       tags: [Compliance, Admin]
       description: >-
-        Node operator only, holding `compliance:write`. Sends to an address on the list, named by its
+        Node operator only, holding `compliance:write` and `compliance:read` (403 SCOPE_DENIED names
+        the missing one). Sends to an address on the list, named by its
         id or by the address (`who`), and changes nothing about when the next report leaves. 409
         MAIL_OFF when this node sends no mail, 429 TOO_SOON for a second test within a minute, 502
         MAIL_FAILED when the mail server did not take the message. MCP: aimeat_compliance_snapshot
@@ -41126,8 +41142,9 @@ paths:
         `keep_months` (12 by default). A product with a history also runs once a day when it has no clock
         of its own, and keeps the 10 newest of the versions made since the history began. The earlier
         days keep the audience they were read under, also when the source is opened later or the product
-        is deleted and defined again (409 AUDIENCE_WIDER_THAN_SOURCE). A personal column needs
-        `confirm_personal: true` from the owner or the owner's agent, not from an app; it holds for the
+        is deleted and defined again (409 AUDIENCE_WIDER_THAN_SOURCE). A personal column, also one that
+        came through another data product of the owner or from a memory record a data map of theirs
+        marks personal, needs `confirm_personal: true` from the owner or the owner's agent, not from an app; it holds for the
         source column and the `keep_months` it was given for (409 HISTORY_PERSONAL_DATA). A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
         nothing is written.
 

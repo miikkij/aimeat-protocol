@@ -17,6 +17,7 @@
  *   - PresencePill + PresenceDialog — header status pill that opens the availability settings dialog
  *   - LandingPage — main orchestrator (default export)
  * @version-history
+ *   2026-12-29 — "Waiting for you" gets the page's toast (security review portion 90).
  *   v3.32.0 — 2026-12-26 — In the new view the menu is focus-menu.js: twelve pages in sight and the rest in
  *     groups that open. A link to a page opens no group; the current view's menu is unchanged.
  *   v3.31.1 — 2026-12-26 — An operator's page named in the address, or remembered, opens the overview for
@@ -762,7 +763,7 @@ export default function LandingPage({ tier, stats, homeUsage, homeAgents, sessio
             switchTab=${(id) => open(id, 'main')} />
           ${/* Each panel is a section of the contents rail: a marker with no box of its own, listed
                 once the panel has drawn something (components/ContentsRail.js). */''}
-          ${railMark('waiting', t('profile.landing.waitingTitle'), html`<${WaitingForYou} data=${waiting.data} />`)}
+          ${railMark('waiting', t('profile.landing.waitingTitle'), html`<${WaitingForYou} data=${waiting.data} showToast=${showToast} />`)}
           ${railMark('next', t('profile.landing.nextTitle'), html`<${NextSteps} switchTab=${(id) => open(id, 'main')} />`)}
           <${CardGrid} cols="panels">
             ${railMark('continue', t('profile.landing.continueTitle'), html`<${ContinueCard} />`)}
