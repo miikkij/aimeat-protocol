@@ -11,6 +11,8 @@
  * @usage
  *   const r = await publishRecordsBatchOp(deps, caller, { organismId, ws, namespace, instances });
  * @version-history
+ *   2026-12-29 — A direct value is kept under any id: `constructor` found the property every object has, and
+ *     the value was lost.
  *   2026-12-26 — The room of a publish is asked with its keys (services/quota/room.ts; change-prover).
  *   2026-12-23 — `fromOutside`, for the values an incoming webhook sends (security review portion 41).
  *   2026-12-23 — A direct value that is a held item sent back without its words fails alone with
@@ -223,7 +225,8 @@ export async function publishRecordsBatchOp(
     const levelById = new Map<string, StoredLevel>();
     const provenance = directValueProvenance(deps, caller, args);
     if (useRecords) {
-        directValues = {};
+        // No prototype: an id is the caller's text, and `constructor` or `__proto__` must name only its own value.
+        directValues = Object.create(null) as Record<string, { value: unknown; visibility?: MemoryRecord['visibility']; aiProvenanceId?: string }>;
         ids = [];
         for (let i = 0; i < list.length; i++) {
             const r = list[i] as { id?: unknown; value?: unknown; visibility?: unknown; ai_provenance?: unknown; ai_provenance_id?: unknown } | null;

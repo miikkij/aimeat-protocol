@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-29 — publishDraftsBatch reads a direct value and a named version only where the caller gave one for that
+ *     id: an id such as `constructor` found the property every object has.
  *   2026-12-29 — A publish tells the memory-write event who published, and names nobody when a visitor or a
  *     program caused it (`fromOutside`, `unnamed`).
  *   2026-12-26 — A row of the decision log is `meta.decisions.gate-<uuid>`, which no memory route writes, so the
@@ -586,7 +588,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const base = `${nsPrefix}${instance}`;
       const items = allRows.filter(r => r.key === base || r.key.startsWith(`${base}.`));
       // Draft-less import: use the supplied value as the source; else read the record's .draft.
-      const direct = directValues ? directValues[instance] : undefined;
+      const direct = directValues && Object.hasOwn(directValues, instance) ? directValues[instance] : undefined;
       const fromDraft = draftToPublish(items, base, earlier.get(instance));
       const draft = direct
         ? { value: direct.value, ownerGaii: publisher, visibility: (direct.visibility ?? 'owner') as MemoryRecord['visibility'], tags: [] as string[], aiProvenanceId: direct.aiProvenanceId }
@@ -608,7 +610,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // refusals below (append-only, expected version, schema) can still refuse it. Opened after the
       // batch has written, for the records that passed, as publishDraft does (N1).
       const normalized = await normalizeDocValueImages(storage, config, draft.value, localAccountName(ownerGhii));
-      const expectedVersion = expectedVersions?.[instance] ?? null;
+      const expectedVersion = expectedVersions && Object.hasOwn(expectedVersions, instance) ? expectedVersions[instance] : null;
 
       const maxN = maxVersionOf(versionsByBase.get(base) ?? []);
       const existingLatest = existingLatestEarly;

@@ -22,6 +22,7 @@
  *   that must tell is made after it, and when the second has arrived the first is asked for. Changes are
  *   delivered in order, so its absence is an answer and no guess about time.
  * @version-history
+ *   v1.0.1 — 2026-12-29 — The record with the id `constructor` is read back: its words are stored.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=workspace-follow
@@ -330,6 +331,9 @@ await test('A record of that name written through the memory route follows nothi
 await test('A record nobody follows, named as every object\'s constructor, tells B nothing', async () => {
     const w = await json('/v1/memory', { method: 'POST', headers: auth(A), body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.constructor.latest`, value: { title: 'Read this' }, visibility: 'workspace' }) });
     await publish(A, 'constructor', 'Read this');
+    // Read back: a publish under this id once answered 200 on PostgreSQL and stored no words.
+    const stored = await json(`/v1/memory/${encodeURIComponent(`organism.${orgId}.w.${WS}.shared.notes.constructor.latest`)}`, { headers: auth(A) });
+    assert(stored.body.data?.value?.title === 'Read this', `the published words are stored: ${stored.status} ${JSON.stringify(stored.body.data?.value ?? stored.body.error)}`);
     await delivered(B);
     assert(!(await changed(B)).some(n => n.title.includes('Read this')), `nothing about it (the bare write answered ${w.status})`);
 });
