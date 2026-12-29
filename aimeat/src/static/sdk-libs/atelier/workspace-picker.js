@@ -38,6 +38,13 @@
  *   AIMEAT.organism (organisms, findOrCreateWorkspace, remember, recall, rememberList, recallList,
  *   and workspaces for the workspace's name on the one-line view), feature-detected on the page.
  *
+ *   THE WORKSPACE THE APP HAS OPEN. An app that opens a workspace from its own address (?org=&ws=)
+ *   and also mounts the picker passes it as `open: { orgId, wsId }`. When the mount then recalls
+ *   another choice (another workspace, or the private one), onReady is not called and the open
+ *   workspace is the one in use on the one-line view and for the blocks below; the remembered choice
+ *   is left as it was. The person's own pick, and Change, call onReady as always. Without `open`, or
+ *   when the remembered choice is the open workspace, nothing changes.
+ *
  *   THE SAMPLE STATE. `sample: true`, or an `app` that is still a fill's <placeholder>, draws marked
  *   sample organisms and changes nothing; onReady is never called.
  *
@@ -51,13 +58,16 @@
  * @tokens workspacePicker --ak-mem-width
  * @fork workspacePicker Copying it out means calling AIMEAT.organism's recall(app, { verify: true }), organisms(), findOrCreateWorkspace() and remember() yourself, in that order, and keeping the one-line view of a remembered choice; with multiple, recallList() and rememberList() instead of recall() and remember().
  * @use workspacePicker pick
- * @structure workspacePicker(spec) · findArgs · start · draw (using line, list, choose) · pick · choosePrivate · switchTo · removeEntry · names · the sample
+ * @structure workspacePicker(spec) · findArgs · start · draw (using line, list, choose) · pick · choosePrivate · switchTo · removeEntry · names · differs/keepOpen (open) · the sample
  * @usage
  *   AIMEAT.atelier.workspacePicker({ target: '#home', app: 'cadence', name: 'CRM', kind: 'cadence-crm',
  *     purpose: 'Customers and deals', objectTypes, schemas: CRM_SCHEMAS, onReady: (c) => openWorkspace(c.orgId, c.wsId) });
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lattice', name: 'LATTICE', allowPrivate: true, onReady: (c) => setHome(c) });
  *   AIMEAT.atelier.workspacePicker({ target, app: 'lahetin', name: 'Space', multiple: true, onReady: (list, now) => open(now) });
  * @version-history
+ *   v0.87.0 — 2026-12-29 — open: { orgId, wsId }, the workspace the app has open: a mount that recalls
+ *     another choice keeps it in use and does not call onReady (appdev pitfall
+ *     atelier/workspace-picker-onready-on-mount-switches-workspace). Without it nothing changes.
  *   v0.86.0 — 2026-12-28 — whenClosed: 'ask' offers a request where the app's workspace is there and closed to the
  *     person, and openTo: 'members' opens a new workspace to the whole organism.
  *   v0.84.0 — 2026-12-26 — The names one person typed are not shown to the next (security review portion 84).
@@ -134,7 +144,7 @@ function same(a, b) {
  * @param {{ target?: string|Element, app: string, name?: string, kind?: string, purpose?: string,
  *   objectTypes?: any[], schemas?: Record<string, any>, manifest?: Record<string, any>,
  *   find?: 'schemas', allowPrivate?: boolean|'true', multiple?: boolean|'true', title?: string, sample?: boolean,
- *   variant?: 'dense', whenClosed?: 'ask', openTo?: 'members',
+ *   variant?: 'dense', whenClosed?: 'ask', openTo?: 'members', open?: { orgId: string, wsId: string }|null,
  *   onReady?: (choice: (PickedWorkspace|PickedWorkspace[]|null), current?: (PickedWorkspace|null)) => any, onCancel?: () => void }} spec  `onCancel` hears that the person kept the workspace in use
  * @returns {{ el: HTMLElement, choice: () => (PickedWorkspace|null), list: () => PickedWorkspace[],
  *   isPrivate: () => boolean, change: () => void, refresh: () => Promise<void>, destroy: () => void }}
@@ -174,6 +184,9 @@ export function workspacePicker(spec) {
   let who = '';
   // Each start() is one generation; an answer that arrives after a newer start is dropped.
   let gen = 0;
+  /** The workspace the app has open (`open`), until the first recall has been compared with it. @type {{ orgId: string, wsId: string }|null} */
+  let openAtMount = !sample && spec.open && spec.open.orgId && spec.open.wsId
+    ? { orgId: String(spec.open.orgId), wsId: String(spec.open.wsId) } : null;
 
   function lib() { return sample ? null : orgLib(); }
 
@@ -566,6 +579,44 @@ export function workspacePicker(spec) {
     draw();
   }
 
+  /**
+   * Whether what recall answered names another workspace than `open`, the one the app has open:
+   * a remembered workspace that is not it, or the private choice. Nothing remembered is no difference.
+   */
+  function differs(found, open) {
+    if (!found || !open) return false;
+    if (multiple) {
+      const list = Array.isArray(found.list) ? found.list : [];
+      if (!list.length && !(found.private && allowPrivate)) return false;
+      if (found.private && allowPrivate && !found.current) return true;
+      return !same(found.current || list[0], open);
+    }
+    if (found.private && allowPrivate) return true;
+    return !!(found.orgId && found.wsId) && !same(found, open);
+  }
+
+  /**
+   * The mount found a remembered choice other than the workspace the app has open (`open`): the
+   * open one stays in use and is what the one-line view and the blocks below follow. onReady is not
+   * called, because the app has that workspace open already; the person's own pick calls it as usual.
+   * The remembered choice stays as it was: nothing is written.
+   */
+  function keepOpen(found, opened, mine) {
+    const c = /** @type {PickedWorkspace} */ ({ orgId: opened.orgId, wsId: opened.wsId, recalled: false });
+    priv = false;
+    if (multiple) {
+      kept = (Array.isArray(found.list) ? found.list : []).map(function (x) { return /** @type {PickedWorkspace} */ ({ orgId: x.orgId, wsId: x.wsId, recalled: true }); });
+      choice = kept.filter(function (x) { return same(x, c); })[0] || c;
+    } else {
+      choice = c;
+    }
+    mode = 'using';
+    announceWorkspace(spec.app, choice);
+    draw();
+    const named = kept.indexOf(choice) >= 0 ? kept : [choice].concat(kept);
+    (async function () { for (const x of named) await names(x, mine); })();
+  }
+
   /** multiple: the kept list and the one in use, from recallList (or recall on an older library). */
   async function recallKept(o) {
     if (typeof o.recallList === 'function') return o.recallList(spec.app, { verify: true });
@@ -597,6 +648,13 @@ export function workspacePicker(spec) {
       failure = refusal(e) || String(e);
     }
     if (mine !== gen) return;
+    // The workspace the app has open counts for the first answer that reaches this point only.
+    const opened = openAtMount;
+    openAtMount = null;
+    if (opened && differs(found, opened)) {
+      keepOpen(found, opened, mine);
+      return;
+    }
     if (multiple && found && (found.list.length || (found.private && allowPrivate))) {
       kept = found.list.map(function (c) { return /** @type {PickedWorkspace} */ ({ orgId: c.orgId, wsId: c.wsId, recalled: true }); });
       priv = !!found.private && allowPrivate && !found.current;

@@ -54,6 +54,8 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.87.0 — 2026-12-29 — Comments only: form()'s JSDoc says onSubmit is for short work and how a long
+ *     one runs in a dialog (appdev pitfall atelier/long-search-inside-form-submit).
  *   v0.86.3 — 2026-12-28 — A person field's `org` may be a function.
  *   v0.84.0 — 2026-12-26 — The types languages, many, yearmonth, zone and localtime (value-controls.js), and
  *     `group` with `groupLabel`: fields one after another with the same group stand in one box.
@@ -237,6 +239,12 @@ function modelControl(field, id, describedBy) {
  * becomes its control's id (`{ name: 'notice', label: 'Notice', id: 'notice-input' }`), and
  * `submitId` becomes the submit button's. Left out, the kit makes ids of its own that change
  * from one page load to the next.
+ * ONSUBMIT IS FOR SHORT WORK: while its promise runs the submit button shows a busy mark and
+ * nothing else says what is happening. A long one (a search of 30 seconds or more) is started from
+ * onSubmit and not awaited there: replace the dialog's body with a progress view (a line per step,
+ * the time so far, a stop button), give the dialog() an `onClose` that aborts every fetch
+ * (AbortController) and sets a flag each later step checks, so nothing opens after the person
+ * closed it, and show the results in the same dialog.
  * @param {{
  *   target?: string|Element, fields: FormField[],
  *   submitLabel?: string, submitId?: string, submit?: boolean,

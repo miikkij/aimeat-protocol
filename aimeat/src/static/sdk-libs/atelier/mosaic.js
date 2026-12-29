@@ -34,6 +34,11 @@
  *   });
  *   // later, when the app's data changed:  m.refresh('errands.');
  * @version-history
+ *   v0.87.0 — 2026-12-29 — A block's words (title, caption, sub, hint, emptyTitle, emptyHint, intro) may be a
+ *     language map { fi, en }: the components get the page's language, and a language change draws the
+ *     screen again (mosaic-reader.js). A bound figure takes `format` from its record or its block: a
+ *     function, or 'number' for the reader's digit grouping. A plain string and a figure without a format
+ *     are as they were (appdev pitfall atelier/mosaic-two-language-headings).
  *   v0.61.0 — 2026-10-01 — The self-sourced blocks (legalLinks, auditTrail, feedbackForm,
  *     reviewerLine) moved to mosaic-self.js unchanged, under the 800-line cap; members and
  *     joinRequest render there too.
@@ -102,7 +107,8 @@
  *   v0.4.0 — 2026-08-27 — Initial (TARGET-074 phase 2, the client renderer).
  */
 import { el, clear, resolve, enter, setMotionDefaults } from './dom.js';
-import { t } from './i18n.js';
+import { t, i18n } from './i18n.js';
+import { inLanguage, hasWords, figureFormat } from './mosaic-reader.js';
 import { section, tabs } from './shell-parts.js';
 import { hero, statRow, figure, rating } from './hero.js';
 import { emptyState, skeleton } from './state.js';
@@ -253,9 +259,11 @@ export function mosaic(spec) {
           // takes that this line did not forward, so a bound figure showed a bare number while the
           // same figure written by hand showed "22 °C" — and nothing said which of the two doors
           // the record had come through.
+          // The format too: a function, or 'number' for the reader's digit grouping (mosaic-reader.js),
+          // from the record or the block. Without one the figure writes the rounded number, as before.
           return figure({
             target: into, value: d.value, label: d.label || p.title || '', sub: d.sub,
-            delta: d.delta, unit: d.unit, direction: d.direction,
+            delta: d.delta, unit: d.unit, direction: d.direction, format: figureFormat(d.format, p.format),
           });
         });
       case 'rating':
@@ -508,6 +516,8 @@ export function mosaic(spec) {
     // malleable-software rule: the person shapes their tool at the moment of use, the owner's
     // base survives untouched.
     layout = applyViewerOverlay(layout, viewerOverlay);
+    // A block's words written as a language map reach the components in the page's language.
+    layout = inLanguage(layout);
 
     if (layout.look && spec.app && spec.app.set) spec.app.set({ look: layout.look });
     // THE AMBIENT in a stored arrangement. With an app frame the frame's own layer takes it, and
@@ -640,6 +650,11 @@ export function mosaic(spec) {
   // change on the declared keys re-resolves that source and the components repaint with their
   // own motion. Guarded in wireLive — no prefix, no memory subscription.
   const stopLive = wireLive(spec, function (name) { api.refresh(name); });
+  // A language change draws the screen again when a block's words are a language map; a layout of
+  // plain strings is left alone, as it always was.
+  const stopLang = i18n.onChange(function () {
+    if (!destroyed && hasWords(currentLayout)) render(currentLayout);
+  });
 
   const api = {
     el: root,
@@ -742,7 +757,7 @@ export function mosaic(spec) {
      * @param {{ target?: string|Element }} [opts]
      */
     explain(opts) {
-      const layout = currentLayout ? applyViewerOverlay(currentLayout, viewerOverlay) : null;
+      const layout = currentLayout ? inLanguage(applyViewerOverlay(currentLayout, viewerOverlay)) : null;
       const lines = (layout && Array.isArray(layout.blocks) ? layout.blocks : [])
         .filter(function (b) { return !b.hidden; })
         .map(function (b) {
@@ -765,6 +780,7 @@ export function mosaic(spec) {
     destroy() {
       destroyed = true;
       stopLive();
+      stopLang();
       for (const h of alive.handles) { if (h && h.destroy) h.destroy(); }
       for (const fn of alive.cleanup) fn();
       alive = { handles: [], bound: [], cleanup: [], blocks: [] };

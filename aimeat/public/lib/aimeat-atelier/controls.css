@@ -21,6 +21,8 @@
  *   fill · the chart's reading
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.87.0 — 2026-12-29 — .ak-segmented does not shrink in a flex column (flex: none): inside a kit
+ *     dialog's body it was drawn a few pixels high with a scrollbar of its own.
  *   v0.55.0 — 2026-09-28 — Initial (the ten motion parts).
  */
 
@@ -95,9 +97,13 @@
 .ak-switchrow__label { cursor: pointer; }
 
 /* ── The segmented control ─────────────────────────────────────────────────────────────────── */
+/* flex: none: in a flex column that shrinks (a dialog's body, content.css .ak-dialog__body) the row
+   kept flex-shrink 1, and its overflow-x: auto let it shrink to a few pixels with a scrollbar of its
+   own (appdev pitfall atelier/segmented-flat-in-dialog). Outside a flex parent nothing changes. */
 .ak-segmented {
   position: relative;
   isolation: isolate;
+  flex: none;
   display: inline-flex;
   gap: 2px;
   max-width: 100%;

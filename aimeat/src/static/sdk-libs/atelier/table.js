@@ -23,6 +23,8 @@
  * @fork searchBar Two elements and a debounce; copy them if the shape is wrong.
  * @use searchBar search
  * @version-history
+ *   v0.87.0 — 2026-12-29 — Comments only: table()'s JSDoc says when a list with meta is the better block
+ *     (a label and its count on a phone; appdev pitfall mobile/atelier-table-scrolls-sideways-on-phone).
  *   v0.83.0 — 2026-12-25 — `wrap` on a column: a long text breaks into lines.
  *   v0.51.0 — 2026-09-05 — THE CELL AND THE HEADING TAKE WHAT THE APP GIVES THEM: `parts.cell`
  *     (value, row, column) and `parts.head` (column) accept a node where `format` only ever
@@ -59,6 +61,12 @@ const RECORD = new WeakMap();
 
 /**
  * The data table.
+ * FOR DATA WITH SEVERAL COLUMNS that a person compares across rows. The table keeps its natural
+ * width (min-width: max-content) and scrolls sideways on a narrow screen, so on a 390 px phone a
+ * column at the right end is off the screen until the person swipes. A label and its count (answer
+ * options with their counts, one person's answers) is a `list` instead: the label as the item's
+ * title and the count in `meta`, which wraps the label and keeps the count in view at any width.
+ * Look at a table at 390 px before calling it done.
  * @param {{
  *   target?: string|Element, columns: TableColumn[], rows: Array<Record<string, any>>,
  *   caption?: string, onPick?: (row: any) => void, key?: (row: any, index: number) => string,

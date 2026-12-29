@@ -34,6 +34,8 @@
  *   AIMEAT.atelier.segmented({ target: host, label: 'Range', items: [{ id: 'd', label: 'Day' }, { id: 'w', label: 'Week' }], value: 'd', onChange(id) {} });
  *   AIMEAT.atelier.slider({ target: host, label: 'Volume', min: 0, max: 100, value: 40, unit: '%', onInput(v) {} });
  * @version-history
+ *   v0.87.0 — 2026-12-29 — Comments only: segmented()'s JSDoc says its label is for a screen reader
+ *     and that the pill keeps its height in a dialog's body (controls.css).
  *   v0.55.0 — 2026-09-28 — Initial (the ten motion parts).
  */
 import { el, resolve, uid, motionOff } from './dom.js';
@@ -144,6 +146,9 @@ export function toggle(spec) {
 /**
  * Two to five choices in one pill, the chosen one marked by the travelling ink. A radio group to
  * assistive technology: the arrow keys move the choice, Home and End jump to the ends.
+ * `label` names the group for a screen reader (aria-label) and is not drawn: write a visible label
+ * above the control yourself when the screen needs one. The pill keeps its height in a flex column
+ * that shrinks, a kit dialog's body included.
  * @param {{ target?: string|Element, label: string, items: Array<{ id: string, label: string }>,
  *   value?: string, variant?: 'dense', onChange?: (id: string) => void }} spec
  * @returns {{ el: HTMLElement, value: () => string, set: (patch: { value?: string, items?: Array<{ id: string, label: string }> }) => void,
