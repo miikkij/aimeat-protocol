@@ -24,6 +24,8 @@
  * @structure PitfallReportInput · PitfallReportResult · reportLearnedPitfall()
  * @usage import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
  * @version-history
+ *   v1.3.1 — 2026-12-30 — The one-app check reads the names of the apps the reporter may list, and the
+ *     answer to a report under an entry it reads as absent holds no way out of that entry.
  *   v1.3.0 — 2026-12-29 — `way_out { kind, ref }` (fix, kit, check, skill, keep): a wrong shape is refused
  *     400, a missing one is stored as pending with a warning, a fix or a kit without its wish id is
  *     pending, and an entry keeps the way out it had. The similarity check reads the resolution and
@@ -254,9 +256,9 @@ export async function reportLearnedPitfall(
     if (!wayOutIn.ok) return { ok: false, status: 400, code: 'INVALID_INPUT', message: wayOutIn.message };
 
     // An entry that would be public is also read for this node's own names: an account address, or
-    // an app of this node named in plain words (kb-quality.ts namesThisNode).
+    // an app the reporter may list, named in plain words (kb-quality.ts namesThisNode).
     const wouldBePublic = input.share === true || (input.share === undefined && existing?.visibility === 'public');
-    const oneApp = aboutOneApp(input, wouldBePublic ? await nodeNamesFor(storage, config) : undefined);
+    const oneApp = aboutOneApp(input, wouldBePublic ? await nodeNamesFor(storage, config, opts.reader, opts.curator) : undefined);
     if (oneApp && input.share === true) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
     }
@@ -359,7 +361,11 @@ export async function reportLearnedPitfall(
     const wayOut: PitfallWayOut | undefined = wayOutIn.value
         ?? prior?.way_out
         ?? (status === 'active' ? { ...(input.kind === 'platform-defect' ? { kind: 'fix' as const } : {}), pending: true as const } : undefined);
-    if (status === 'active' && !wayOutIn.value && !prior?.way_out) warnings.push(WAY_OUT_ASK);
+    // Of an entry the reporter reads as absent, the answer says what the call sent and asks for a way out
+    // when it sent none, whether or not the entry has one.
+    const wayOutKnown = hidden ? undefined : prior?.way_out;
+    const wayOutSaid = hidden ? wayOutIn.value : wayOut;
+    if (status === 'active' && !wayOutIn.value && !wayOutKnown) warnings.push(WAY_OUT_ASK);
     else if (wayOutIn.value?.pending) {
         warnings.push(`The way out is a ${wayOutIn.value.kind} with no wish yet, so it is stored pending. When the wish is written, put its id on the entry: report again with way_out { kind: "${wayOutIn.value.kind}", ref: "<wish id>" }, or PATCH /v1/appdev/pitfalls/learned/{category}/{slug} { "way_out": ... }.`);
     }
@@ -458,6 +464,6 @@ export async function reportLearnedPitfall(
         ...(supersededRef ? { supersedes: supersededRef } : {}),
         ...(reactivated ? { reactivated: true } : {}),
         ...(platformDefect ? { platform_defect: platformDefect } : {}),
-        ...(wayOut ? { way_out: wayOut } : {}),
+        ...(wayOutSaid ? { way_out: wayOutSaid } : {}),
     };
 }

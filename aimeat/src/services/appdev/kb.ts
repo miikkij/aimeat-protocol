@@ -14,6 +14,8 @@
  *   upsertPitfallManifest · pitfallEntryKey · PITFALL_* constants
  * @usage import { listLearnedPitfalls, setPitfallFlags } from './kb.js';
  * @version-history
+ *   2026-12-30 -- nodeNamesFor reads the apps the caller may list and their own account's, so the one-app
+ *     check confirms no app the catalogue does not show them.
  *   2026-12-29 -- filterPitfalls leaves out what a check enforces or a served text says
  *     (internal/pitfall-covers.ts) and names it under held_back; `enforced: true`, or an entry named by
  *     its id or key, lists it. pitfallIndex answers them as `enforced` and `covered`, as the overview
@@ -89,7 +91,9 @@
 
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { isGEAI, localAccountOf } from '../../utils/gaii.js';
+import { isGEAI, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { listingAudienceOf } from '../app/catalogue-page.js';
+import { appDisplayName } from '../app-record/app-ref.js';
 import { emitRecordChangePriorUnknown } from '../event-bus.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories, presentMemory, classificationWarningOf } from '../classification/present-memory.js';
@@ -748,16 +752,28 @@ function withFlags(stored: LearnedPitfallValue, flags: PitfallFlags, now: string
 const NODE_NAMES_APP_LIMIT = 5000;
 
 /**
- * This node's id and the names of the apps published on it, for aboutOneApp's plain-word check
- * (internal/kb-quality.ts namesThisNode). Read when an entry would become public: a report with share
- * true, or the share flag. A failure to list reads as no apps, so the check falls back to file names.
+ * This node's id and the names of the apps `reader` may list, for aboutOneApp's plain-word check
+ * (internal/kb-quality.ts namesThisNode): the apps the catalogue lists to them (app/catalogue-page.ts,
+ * the owner-only ones too for an operator) and every app of their own account. A text that names
+ * another app is stored as any other, because a refusal would tell a guesser that the app is there. The
+ * account address is judged by its shape alone. Read when an entry would become public: a report with
+ * share true, or the share flag. A failure to list reads as no apps, so the check falls back to file names.
  */
-export async function nodeNamesFor(storage: Storage, config: AimeatConfig): Promise<NodeNames> {
+export async function nodeNamesFor(storage: Storage, config: AimeatConfig, reader: ContentReader, operator = false): Promise<NodeNames> {
     try {
-        const { apps } = await storage.listApps({ adminView: true, includeOwnerOnly: true, limit: NODE_NAMES_APP_LIMIT });
+        const ownerGhii = ownerGhiiOf(reader.identity);
+        const audience = await listingAudienceOf(storage, reader.auth, ownerGhii);
+        const [listed, own] = await Promise.all([
+            storage.listApps({
+                viewerGhii: ownerGhii, includeCommunity: audience.signedIn, limit: NODE_NAMES_APP_LIMIT,
+                ...(operator ? { includeOwnerOnly: true } : { audience }),
+            }),
+            storage.listApps({ ownerGaii: ownerGhii, viewerGhii: ownerGhii, limit: NODE_NAMES_APP_LIMIT }),
+        ]);
+        const apps = [...listed.apps, ...own.apps];
         return {
             nodeId: config.nodeId,
-            appFiles: apps.map(a => a.filename.replace(/\.html$/i, '').toLowerCase()),
+            appFiles: apps.map(a => appDisplayName(a.filename).toLowerCase()),
             appNames: apps.map(a => a.manifest?.name).filter((n): n is string => typeof n === 'string' && n.trim() !== ''),
         };
     } catch (err) {
@@ -778,13 +794,15 @@ export async function nodeNamesFor(storage: Storage, config: AimeatConfig): Prom
 export async function setPitfallFlags(
     storage: Storage, config: AimeatConfig, reader: ContentReader, view: OwnerScopeViewer,
     category: string, slug: string, flags: PitfallFlags,
+    /** The caller is a node operator, whose app list holds the owner-only apps too (nodeNamesFor). */
+    operator = false,
 ): Promise<PitfallFlagsResult> {
     const key = pitfallEntryKey(category, slug);
     const absent = { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such learned pitfall in your scope' } as const;
     const found = await findEntryToChange(storage, config, reader.identity, key, view);
     if (!found) return absent;
     // Sharing reads this node's own names too: an account address or an app named in plain words.
-    const names = flags.share === true ? await nodeNamesFor(storage, config) : undefined;
+    const names = flags.share === true ? await nodeNamesFor(storage, config, reader, operator) : undefined;
     const refused: { by?: PitfallFlagsResult } = {};
     const written = await updateMemoryRecord(storage, found.ownerGaii, key, (rec) => {
         delete refused.by;

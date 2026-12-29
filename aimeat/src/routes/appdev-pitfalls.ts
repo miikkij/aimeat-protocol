@@ -233,7 +233,8 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       ? { value: severityValue, curator: severityValue === 'critical' && await caller.operator() ? caller.principal : null }
       : undefined;
     const r = await setPitfallFlags(storage, config, readerFor({ storage, config }, req.auth), ownerScopeViewOf(req),
-      req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity, way_out: wayOut.value });
+      req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity, way_out: wayOut.value },
+      share === true && await caller.operator());
     if (!r.ok) {
       // The refusal is the service's: a permission the owner grants is asked for by its name.
       if (r.scopeNeeded === READ_AS_OWNER_SCOPE) denyScope403(req, res, [READ_AS_OWNER_SCOPE], r.message);
