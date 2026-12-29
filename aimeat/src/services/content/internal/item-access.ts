@@ -19,9 +19,10 @@
  *
  *   The marked items a person decides (messages, posts, rows, comments) have reads of their own; they
  *   are asked in marked-item-access.ts, which asks this file for the files and memory records.
- * @structure readWord · ownsPlace · readsRecord · itemsSeen · seesItem · seesWholeAccount
+ * @structure readWord · ownsPlace · readsRecord · itemsSeen · seesItem · keptBackWhole · seesWholeAccount
  * @usage if (!(await seesItem(deps, caller, { kind: 'file', owner, key }))) refuse('NOT_FOUND', 404, …);
  * @version-history
+ *   v1.1.0 — 2026-12-29 — keptBackWhole: point 4 alone, for an inspection's answer (service.ts).
  *   v1.0.1 — 2026-12-24 — Items seen as the owner are noted for the person's feed line (security review, item 49.5).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41, F-833d3bb048, F-311bc316f7, F-c559e30b7b,
  *     F-d52d69b5cf): factsFor, textFor, listFactsFor, correctFor, the proposals and the scan state ask it.
@@ -112,6 +113,18 @@ export async function itemsSeen(deps: Deps, caller: CallerContext, sources: read
 /** May this caller see what is known about this one item now. */
 export async function seesItem(deps: Deps, caller: CallerContext, source: ContentSource): Promise<boolean> {
   return (await itemsSeen(deps, caller, [source]))[0];
+}
+
+/**
+ * Whether the classification reader keeps this item from the caller when it is served as it is: point 4 of
+ * the rule alone. For a caller whose right to the item was decided before (sourceFor, or the workspace read
+ * gate of a workspace document, whose readers do not go through the owner-scope rule).
+ */
+export async function keptBackWhole(deps: Deps, caller: CallerContext, source: ContentSource): Promise<boolean> {
+  const target = source.kind === 'file'
+    ? fileTarget(source.owner, source.key, (await filesOf(deps.storage, [source])).get(`${source.owner}\u0000${source.key}`)?.workspaceRef)
+    : memoryTarget(source.owner, source.key);
+  return (await readerFor(deps, caller.auth).show([target], (t) => t, { whole: true })).length === 0;
 }
 
 /**

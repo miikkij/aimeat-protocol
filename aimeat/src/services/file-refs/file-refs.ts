@@ -27,6 +27,9 @@
  *   const h = await fileHandleFor(storage, config, `${ownerGhii}/${key}`, { gaii: agentGaii });
  *   if (h.access !== 'granted') return refuse(h.reason);
  * @version-history
+ *   v1.7.0 — 2026-12-29 — The classification ask is storedFileShownTo, the function GET /v1/pub asks, so a
+ *     file in a regulated data domain resolves for an AI reader as the direct read answers it;
+ *     `whole: false` for a caller that uses the record alone.
  *   v1.6.2 — 2026-12-28 — A picture of an app that does not open for the caller resolves as refused
  *     (security review portion 87).
  *   v1.6.1 — 2026-12-28 — A closed account's file that an organism shows resolves for its members
@@ -65,9 +68,8 @@ import type { Storage, StorageFileRecord } from '../../storage/interface.js';
 import { authorizeRead } from '../access-guard.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { generateDownloadToken } from '../stored-files/download-token.js';
-import { fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
-import { packageFileHiddenBySourceLabel } from '../datapackage-record/source-labels.js';
+import { storedFileShownTo } from '../datapackage-record/source-labels.js';
 import { ownExtensionFileKey } from '../component-address/address.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import type { MailboxReader } from '../owner/mailbox-reads.js';
@@ -93,7 +95,18 @@ export interface FileRefAccessor {
     mailbox?: MailboxReader | null;
 }
 
-export type FileRefAccess = 'granted' | 'denied' | 'missing';
+/** What a caller of resolveFileRef says about its path. */
+export interface FileRefOptions {
+    /**
+     * Whether the caller passes on the file's bytes or an address to them (the default). A file in a
+     * regulated data domain that an AI reader may only get with its details changed is then answered as
+     * absent, because nothing here changes bytes. `false`: the caller uses the record alone, or asks
+     * reader.leave() before the bytes go anywhere.
+     */
+    whole?: boolean;
+}
+
+export type FileRefAccess ='granted' | 'denied' | 'missing';
 
 export interface ResolvedFileRef {
     access: FileRefAccess;
@@ -160,8 +173,9 @@ export async function resolveFileRef(
     config: AimeatConfig,
     ref: string,
     accessor: FileRefAccessor,
+    opts: FileRefOptions = {},
 ): Promise<ResolvedFileRef> {
-    const resolved = await resolveFileRefExact(storage, config, ref, accessor);
+    const resolved = await resolveFileRefExact(storage, config, ref, accessor, opts);
     const accessorAccount = accessor.owner ?? localAccountName(accessor.gaii);
     if (resolved.access === 'granted' || accessorAccount === localAccountName(resolved.ownerGaii)) return resolved;
     return { access: 'denied', ref: resolved.ref, ownerGaii: resolved.ownerGaii, key: resolved.key, reason: 'not_permitted' };
@@ -172,6 +186,7 @@ async function resolveFileRefExact(
     config: AimeatConfig,
     ref: string,
     accessor: FileRefAccessor,
+    opts: FileRefOptions,
 ): Promise<ResolvedFileRef> {
     const parsed = parseFileRef(ref, accessor.gaii);
     const gaii = parsed.gaii;
@@ -236,11 +251,11 @@ async function resolveFileRefExact(
     if (!decision.allowed) {
         return { access: 'denied', ref: canonical, ownerGaii: gaii, key, reason: decision.reason ?? 'not_permitted' };
     }
-    // The classification reader: a file this caller may not see answers as an absent one.
-    // A data package version's file is also asked about the labels the version keeps, as GET /v1/pub
-    // asks (datapackage-record/source-labels.ts).
-    const [shown] = await accessor.reader.show([file], () => fileTarget(gaii, key, file.workspaceRef));
-    if (!shown || await packageFileHiddenBySourceLabel({ storage, config }, accessor.reader, gaii, key)) {
+    // The classification reader, asked through the one function GET /v1/pub asks: the file's own label, the
+    // labels a data package version keeps, and the regulated domain of content that goes whole
+    // (datapackage-record/source-labels.ts). A file this caller may not see answers as an absent one.
+    const shown = await storedFileShownTo({ storage, config }, accessor.reader, gaii, key, file, { whole: opts.whole ?? true });
+    if (!shown) {
         return { access: 'missing', ref: canonical, ownerGaii: gaii, key, reason: 'not_found' };
     }
 

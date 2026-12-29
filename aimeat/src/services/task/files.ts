@@ -19,6 +19,7 @@
  *   const r = await resolveTaskFileInputs(storage, config, body.resources?.files, creator);
  *   if ('error' in r) return res.status(r.error.status).json(...);
  * @version-history
+ *   v1.0.1 — 2026-12-29 — Attaching asks for the file's record, not its bytes (file-refs.ts `whole`).
  *   v1.0.0 — 2026-07-26 — Initial: attachments on agent tasks, riding the existing resources JSON.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -45,7 +46,9 @@ export async function resolveTaskFileInputs(
 
     const files: AgentTaskFileRef[] = [];
     for (const input of inputs) {
-        const resolved = await resolveFileRef(storage, config, input.ref, creator);
+        // The task keeps the reference, the type and the size, never the bytes: whoever opens it is asked
+        // again (taskWithFileHandles), so an agent can hand on a file it may not read whole itself.
+        const resolved = await resolveFileRef(storage, config, input.ref, creator, { whole: false });
         if (resolved.access === 'missing') {
             return {
                 error: {

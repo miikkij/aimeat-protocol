@@ -37,6 +37,11 @@
  *   fingerprint, and has none made. The writer's own AI, the people who release it, their AIs, and a
  *   person in the browser get the fingerprint.
  *
+ *   A DOCUMENT IN A REGULATED DATA DOMAIN that an AI outside this server gets only with its details changed
+ *   (protect, drop): the fingerprint and the caller's kept facts are made from the original words, so that AI
+ *   gets the facts of its own copy and the reason, and has none made. A person, a model on this server and
+ *   an AI with the person's 'ai-send' exception get them as before.
+ *
  *   OTHERS WRITE MEANWHILE. A run works for a minute. It stores its result only when the document still
  *   has the words it read, and never over a fingerprint or a correction of those words that somebody
  *   stored since; a correction is made on the fingerprint as it is stored at that moment.
@@ -44,6 +49,8 @@
  *   makeSharedProfile · correctSharedProfile · listSharedProfiles
  * @usage const view = await sharedViewFor(deps, caller, 'organism.o.w.ws.shared.notes.doc-1.latest', true);
  * @version-history
+ *   2026-12-29 — No fingerprint and no kept facts to an AI that gets the document only with its details changed
+ *     (f-file-reference-read-regulated-whole).
  *   2026-12-28 — The read of the document asks about the models the fingerprint will really use, and the run is
  *     held to the ones the document allows (stage-models.ts; security review portion 89).
  *   2026-12-27 — listSharedProfiles takes the workspace loader from its caller (folder boundaries).
@@ -124,10 +131,15 @@ interface OpenedDoc {
   reader: ContentReader;
   /** The document's risk field when it is held from this caller, else null. */
   held: ContentRisk | null;
+  /** The caller gets the document only with its details changed (a regulated data domain): `record` is that copy. */
+  changed: boolean;
 }
 
 /** Why a held document has no fingerprint in an AI's answer. */
 const HELD = 'This document is held until its owner or a workspace admin releases it, so its fingerprint is not given to you and none is made for you.';
+
+/** Why a document that is given only with its details changed has no fingerprint in an AI's answer. */
+const CHANGED = 'This document is in a regulated data domain, and an AI model outside this server gets it only with its details protected or removed. Its fingerprint and the facts kept about it are made from the original words, so they are not given to you and none is made for you. A person who reads the document sees them.';
 
 const notFound = (key: string) => new ContentError('NOT_FOUND', 404, `No workspace document you may read is stored as "${key}".`);
 const namespacesOf = (manRec: MemoryRecord | null): string[] =>
@@ -142,13 +154,13 @@ function parseShared(v: unknown): SharedProfile | null {
 /** True for the key of a published workspace document (`organism.<org>.w.<ws>.<namespace>.<id>.latest`). */
 export function isWorkspaceDocKey(key: string): boolean { return !!workspaceDocOfKey(key); }
 
-function opened(at: { organismId: string; ws: string }, inst: { namespace: string; instance: string }, key: string, rec: MemoryRecord, reader: ContentReader, held: ContentRisk | null = null): OpenedDoc {
+function opened(at: { organismId: string; ws: string }, inst: { namespace: string; instance: string }, key: string, rec: MemoryRecord, reader: ContentReader, held: ContentRisk | null = null, changed = false): OpenedDoc {
   const text = memoryValueText(rec.value);
   const t = (rec.value as { title?: unknown } | null)?.title;
   return {
     organismId: at.organismId, ws: at.ws, namespace: inst.namespace, id: inst.instance, key, record: rec, text,
     hash: hashText(text), title: typeof t === 'string' && t.trim() ? t.trim() : inst.instance,
-    sharedKey: sharedProfileKeyOf(at.organismId, at.ws, inst.namespace, inst.instance), reader, held,
+    sharedKey: sharedProfileKeyOf(at.organismId, at.ws, inst.namespace, inst.instance), reader, held, changed,
   };
 }
 
@@ -174,9 +186,18 @@ export async function openWorkspaceDoc(deps: Deps, caller: CallerContext, key: s
   const rec = await findWorkspaceRecord(deps.storage, key);
   if (!rec || rec.archived) throw notFound(key);
   const r = reader ?? readerFor(deps, caller.auth);
-  const [shown] = await r.show([rec], (x) => memoryTarget(x.ownerGaii, x.key));
+  // As it is first, because what is kept about it is made from its own words; else the copy this caller gets.
+  const target = (x: MemoryRecord) => memoryTarget(x.ownerGaii, x.key);
+  const [whole] = await r.show([rec], target, { whole: true });
+  const shown = whole ?? (await r.show([rec], target))[0];
   if (!shown) throw notFound(key);
-  return opened(at, inst, key, shown, r, (await heldFields(deps, caller, [shown]))[0]);
+  return opened(at, inst, key, shown, r, (await heldFields(deps, caller, [shown]))[0], !whole);
+}
+
+/** The facts of a document the caller gets only with its details changed: read from that copy, and why no more. */
+function changedFacts(d: OpenedDoc): ContentFacts {
+  const f = factsOf(d, null, null);
+  return { ...f, technical: { ...f.technical, errors: { read: CHANGED } } };
 }
 
 async function getShared(deps: Deps, key: string): Promise<SharedProfile | null> {
@@ -290,6 +311,7 @@ export interface SharedView {
 export async function sharedViewFor(deps: Deps, caller: CallerContext, key: string, withProfile: boolean): Promise<SharedView> {
   const d = await openWorkspaceDoc(deps, caller, key);
   if (d.held) return { facts: factsOf(d, null, null), content_risk: d.held };
+  if (d.changed) return { facts: changedFacts(d) };
   const own = await ownFactsOf(deps, caller, key);
   const shared = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   const ownNow = shared && own?.profile ? await ownFactsOf(deps, caller, key) : own;
@@ -324,6 +346,7 @@ export async function makeSharedProfile(
   const account = watchAccount(deps.storage, caller.ownerGhii);
   const d = await openWorkspaceDoc(deps, caller, key, automatic ? systemReader(deps, caller.ownerGhii) : undefined);
   if (d.held) return { facts: factsOf(d, null, null), ran: [], skipped: { profile: HELD }, proposals: [], content_risk: d.held };
+  if (d.changed) return { facts: changedFacts(d), ran: [], skipped: { profile: CHANGED }, proposals: [] };
   const own = await ownFactsOf(deps, caller, key);
   const existing = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   const skipped: Partial<Record<StageName, string>> = {};
@@ -404,6 +427,7 @@ export async function makeSharedProfile(
 export async function correctSharedProfile(deps: Deps, caller: CallerContext, key: string, asked: unknown): Promise<SharedView> {
   const d = await openWorkspaceDoc(deps, caller, key);
   if (d.held) throw new ContentError('CONTENT_HELD', 409, HELD);
+  if (d.changed) throw new ContentError('CONTENT_HELD', 409, CHANGED);
   const own = await ownFactsOf(deps, caller, key);
   const shared = (await getShared(deps, d.sharedKey)) ?? (await moveOwn(deps, caller, d, own));
   if (!shared) throw new ContentError('NOT_FOUND', 404, `"${key}" has no fingerprint to correct yet.`);
@@ -522,6 +546,11 @@ export async function listSharedProfiles(
   const page = all.slice(start, start + limit);
   const held = await heldFields(deps, caller, page.map((i) => docs.get(i.key)!.rec));
   // A held document's title is among its words: it is named by its id, as its key is.
-  const items = page.map((i, n): SharedListItem => (held[n] ? { ...i, title: i.id, profile: null, held: true } : i));
+  // A fingerprint is made from the document's own words, so it goes only with a document given as it is; the
+  // title is then the one of the copy this caller gets.
+  const asked = page.filter((i, n) => i.profile && !held[n]);
+  const whole = new Set((await reader.show(asked, (i) => memoryTarget(docs.get(i.key)!.rec.ownerGaii, i.key), { whole: true })).map((i) => i.key));
+  const items = page.map((i, n): SharedListItem => (held[n] ? { ...i, title: i.id, profile: null, held: true }
+    : i.profile && !whole.has(i.key) ? { ...i, profile: null, held: true } : i));
   return { items, total: all.length, ...(start + limit < all.length ? { next: String(start + limit) } : {}) };
 }

@@ -20,6 +20,8 @@
  * @structure readExtensionSource · tableOfFile · tableRefusal · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-29 — A file source whose bare key names an agent's own file that is kept from the agent is
+ *     refused, and no longer reads the owner's file of that name (f-file-reference-read-regulated-whole).
  *   2026-12-29 — A datapackage source of the owner's own says which of its columns the product that built it
  *     knew as personal, for the history's question (security review portion 90, A-5).
  *   2026-12-28 — An extension source reads whom it acts for before it takes a run slot, so a failed read
@@ -217,12 +219,13 @@ export async function readFileSource(call: SourceCall, exporting: boolean): Prom
     const accessor = { gaii: caller.principal, sub: caller.auth.sub, owner: caller.owner, reader };
     const key = spec.key!;
     const named = key.includes('@') && key.indexOf('/') > key.indexOf('@');
-    // A bare key: an agent's own file first, then the owner's.
+    // A bare key: an agent's own file first, then the owner's when the agent stores none under the key. An
+    // own file that is kept from the agent ends the search, so another file never takes its place.
     const refs = named ? [key] : [...(caller.principal !== caller.ownerGhii ? [`${caller.principal}/${key}`] : []), `${caller.ownerGhii}/${key}`];
     let resolved: Awaited<ReturnType<typeof resolveFileRef>> | null = null;
     for (const ref of refs) {
         resolved = await resolveFileRef(deps.storage, deps.config, ref, accessor);
-        if (resolved.access !== 'missing') break;
+        if (resolved.reason !== 'not_found_in_your_namespace') break;
     }
     if (!resolved || resolved.access === 'missing') throw sourceError(spec, 'NOT_FOUND', `there is no file "${key}".`, 404);
     if (resolved.access === 'denied' || !resolved.file) throw sourceError(spec, 'FORBIDDEN', `you may not read the file "${key}".`, 403);

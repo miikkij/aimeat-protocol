@@ -18,6 +18,7 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-29 — What an inspect answers of an item its regulated data domain keeps from an outside model.
  *   2026-12-24 — When a scan ends before its last item.
  *   2026-12-23 — unaccept sends content_hash too.
  *   2026-12-23 — A held item is not written back as it was given (409 CONTENT_HELD), and a list names it
@@ -126,6 +127,13 @@ says so (\`details.token_predates_permission\`) and gives no address: renew your
 
 An item whose sensitivity label keeps it from AI models gets its technical facts only; the inspect
 answers the model steps in \`skipped\` with the reason. Tell the person that, in their words.
+
+An item in a regulated data domain (health, for example) whose setting keeps it from an AI model
+outside this server is still inspected, and its facts are kept for the person. Your answer then holds
+its kind, type and size, and \`technical.errors.read\` says why the rest is left out;
+\`aimeat_content_facts\` answers 404 for it. Tell the person that the facts are on their Data Wallet
+page, and that an exception they make there lets you have the item. A workspace document in such a
+domain answers the facts of the copy you may read, without its fingerprint, and none is made for you.
 
 ## Many items
 

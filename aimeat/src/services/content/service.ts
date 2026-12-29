@@ -19,6 +19,8 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-29 — inspectFor answers the facts only to a caller the facts read answers (inspectedAsSeen);
+ *     the inspection itself is made and kept as before (f-file-reference-read-regulated-whole).
  *   2026-12-27 — listFactsFor takes the workspace loader from its caller (folder boundaries).
  *   2026-12-24 — scanFor takes the app that asks: its scan ends with its permission, and its start of a scan
  *     that calls a model counts one AI call.
@@ -59,7 +61,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './internal/item-access.js';
+import { itemsSeen, keptBackWhole, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './internal/item-access.js';
 import { openRef, riskItemsAsSeen, type RiskItemView } from './internal/marked-item-access.js';
 import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
 import { noteAgentRefusal } from '../agent-record/refusals.js';
@@ -68,6 +70,7 @@ import { inspectSource, stagesToRun, ContentError, type InspectResult } from './
 import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './internal/scan.js';
 import { correctFacts, type KeptCorrections } from './internal/correct.js';
 import { getFacts, keptTextOf, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from '../content-record/facts-store.js';
+import { aiMarksOf } from '../content-record/provenance-read.js';
 import { readSettings, writeSettings } from './internal/settings.js';
 import { fingerprintTag } from './internal/profile.js';
 import {
@@ -243,6 +246,29 @@ export async function textFor(deps: Deps, caller: CallerContext, sourceInput: un
   return { text, from: f.technical.text?.from ?? 'file' };
 }
 
+/**
+ * An inspection's answer as this caller may read it. The inspection is the account's: it runs on this
+ * server, its model stages asked their own permission, and its facts are kept for the person. The answer
+ * goes to whoever asked, so a caller the classification reader keeps the item from (an AI model outside
+ * this server and an item its regulated data domain keeps from it whole) gets what a file list says of the
+ * item, the steps that ran, and why the rest is left out. The right to the item was decided before this.
+ */
+async function inspectedAsSeen(deps: Deps, caller: CallerContext, source: ContentSource, out: InspectResult): Promise<InspectResult> {
+  if (!(await keptBackWhole(deps, caller, source))) return out;
+  const { kind, mimeType, size } = out.facts.technical;
+  return {
+    facts: {
+      source: out.facts.source, sourceId: out.facts.sourceId, readFrom: '', updatedAt: out.facts.updatedAt,
+      stages: Object.fromEntries(Object.entries(out.facts.stages).map(([name, s]) => [name, { at: s.at, ok: s.ok }])),
+      technical: {
+        kind, mimeType, size, contentHash: '', ai: aiMarksOf({ nodeRecord: null }),
+        errors: { read: 'The item was read and its facts are kept for the person who owns it. They are left out of this answer: the setting of its regulated data domain keeps the item from an AI model outside this server. The person reads them on their Data Wallet page, and can let you have the item with an exception there.' },
+      },
+    },
+    ran: out.ran, skipped: out.skipped, proposals: [],
+  };
+}
+
 /** Inspect one item now, as the caller. A stage that calls a model needs ai:use. */
 export async function inspectFor(
   deps: Deps, caller: CallerContext, input: { source?: unknown; stages?: unknown; force?: unknown }, appRef?: string,
@@ -259,7 +285,8 @@ export async function inspectFor(
   }
   const force = input.force === true;
   if (!(source.kind === 'memory' && isWorkspaceDocKey(source.key) && effective.includes('profile'))) {
-    return inspectSource(deps, caller, source, { ...(stages ? { stages } : {}), force, ...(appRef ? { appRef } : {}) });
+    return inspectedAsSeen(deps, caller, source,
+      await inspectSource(deps, caller, source, { ...(stages ? { stages } : {}), force, ...(appRef ? { appRef } : {}) }));
   }
   // A workspace document: the profile step makes its one shared fingerprint, and any other step
   // reads the caller's own copy as before, when they have one.
@@ -268,7 +295,8 @@ export async function inspectFor(
   if (!rest.length) return shared;
   let own: InspectResult;
   try {
-    own = await inspectSource(deps, caller, source, { stages: rest, force, ...(appRef ? { appRef } : {}) });
+    own = await inspectedAsSeen(deps, caller, source,
+      await inspectSource(deps, caller, source, { stages: rest, force, ...(appRef ? { appRef } : {}) }));
   } catch (err) {
     if (err instanceof ContentError && err.code === 'NOT_FOUND') return shared;
     throw err;

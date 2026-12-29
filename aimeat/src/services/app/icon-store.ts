@@ -36,6 +36,7 @@
  *     icon from a picture its owner's extension made (wish-icon-upload-omistajan-agentti-asettaa-ikonin-omistajan-tiedo).
  *   2026-12-16 — The filename test is utils/unsafe-app-filename.ts, shared with the app read routes; a
  *     name that does not decode answers 400 INVALID_FILENAME instead of 500 (security review portion 22).
+ *   2026-12-29 — The file is resolved with `whole: false`: leave() decides on its bytes, as before.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -104,7 +105,8 @@ async function callerStoredBytes(
   const ref = own ? fileRefFor(named.gaii, named.key) : fileRefFor(caller, key);
   const resolved = await resolveFileRef(deps.storage, deps.config, ref, {
     gaii: caller, sub: reader.auth?.sub, owner: reader.auth?.owner, reader,
-  });
+    // leave() below holds the bytes, by the same rule, and its refusal says why.
+  }, { whole: false });
   if (own && named.gaii !== caller && resolved.access === 'denied') {
     return refuse(403, 'ACCESS_DENIED', `You may not read ${resolved.ref} (${resolved.reason}). Its owner makes it readable to their own agents by storing it with visibility 'owner'.`);
   }

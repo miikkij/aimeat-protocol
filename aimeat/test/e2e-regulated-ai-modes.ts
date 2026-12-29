@@ -22,8 +22,14 @@
  *     - the mode holds with classification off too;
  *     - an app's data map read names, per domain its rows name, the mode an outside model gets and
  *       whether a register puts it in force; a map with no domain carries none.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-regulated-ai-modes
+ *     - a file of the Patients workspace read by reference (aimeat_storage_download, a task's file, a data
+ *       product's file source) answers as GET /v1/pub does: notify gives it to far; protect, drop and local
+ *       hold it from far and give it to near and to alice; far still hands it on in a task;
+ *     - an inspection far asks for is made and kept for alice, and far's answer holds none of what was read;
+ *       the facts kept about a workspace document reach alice, and an agent outside the domain, not far.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-regulated-ai-modes
  * @version-history
+ *   v1.3.0 — 2026-12-29 — A file read by reference, and an inspection's answer.
  *   2026-12-24 — Security review, item 50.5a: the operator's agent loosens the setting; the suite
  *     asserted PERSON_REQUIRED.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -223,6 +229,129 @@ await test('DROP: an AI job over the record hands the model the rest of it, neve
     const prompt = lastPrompt();
     assert(prompt.includes('Soita') && prompt.includes('[removed phone]'), `the model got the rest: ${prompt.slice(0, 400)}`);
     for (const detail of ['040 123 4567', '010190-123A', 'maija.meikalainen@example.com', 'Meikäläinen']) assert(!prompt.includes(detail), `${detail} reached the model: ${prompt.slice(0, 400)}`);
+});
+
+// A CSV file bound to a workspace, read by reference (services/file-refs/file-refs.ts) and by GET /v1/pub.
+const CSV = `nimi;puhelin\n${NAME};040 123 4567\n`;
+const FILE_IN = (ws: string) => (ws === patients ? 'reg/patients.csv' : 'reg/plain.csv');
+const upload = (token: string, key: string, ws: string) => call('POST', '/v1/storage', token, {
+    key, data: Buffer.from(CSV).toString('base64'), mime_type: 'text/csv', visibility: 'workspace', workspace_refs: [`${orgId}/${ws}`] });
+const download = async (session: McpSession, key: string, inline: boolean) => callTool(session, 'aimeat_storage_download', { key, owner: alice.ghii, inline });
+const pubStatus = async (token: string, key: string) =>
+    (await fetch(`${BASE}/v1/pub/${encodeURIComponent(alice.ghii)}/${key}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) })).status;
+let nearMcp!: McpSession;
+
+await test('FILE BY REFERENCE, notify: far reads the Patients file over MCP, inline and by its address', async () => {
+    assert((await setModes([])).status === 200, 'set notify');
+    for (const ws of [patients, plain]) {
+        const up = await upload(alice.token, FILE_IN(ws), ws);
+        assert(up.status === 201, `upload to ${ws}: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    }
+    nearMcp = await openSession(BASE, near.token, 'regulated domains, a local model');
+    const text = await download(farMcp, FILE_IN(patients), true);
+    assert(!text.isError && text.text.includes(NAME), `inline: ${text.text.slice(0, 300)}`);
+    const handle = await download(farMcp, FILE_IN(patients), false);
+    const url = String((handle.text.match(/download_url\\*":\\*"([^"\\]+)/) ?? [])[1] ?? '');
+    assert(!!url, `an address: ${handle.text.slice(0, 300)}`);
+    const got = await fetch(url.replace(/^https?:\/\/[^/]+/, BASE), { signal: AbortSignal.timeout(30_000) });
+    assert(got.status === 200 && (await got.text()).includes(NAME), `the address serves it: ${got.status}`);
+});
+
+await test('FILE BY REFERENCE, protect, drop, local: far gets what GET /v1/pub answers it, no words and no address; near reads it; Plain is untouched', async () => {
+    for (const mode of ['protect', 'drop', 'local']) {
+        assert((await setModes([`health=${mode}`])).status === 200, `set ${mode}`);
+        assert((await pubStatus(far.token, FILE_IN(patients))) === 404, `${mode}: GET /v1/pub holds it from far`);
+        for (const inline of [true, false]) {
+            const held = await download(farMcp, FILE_IN(patients), inline);
+            assert(held.isError && !held.text.includes('Meikäläinen') && !held.text.includes('download_url'), `${mode}, inline ${inline}: ${held.text.slice(0, 300)}`);
+        }
+        const local = await download(nearMcp, FILE_IN(patients), true);
+        assert(!local.isError && local.text.includes(NAME), `${mode}: near, a local model, reads it: ${local.text.slice(0, 300)}`);
+        const other = await download(farMcp, FILE_IN(plain), true);
+        assert(!other.isError && other.text.includes(NAME), `${mode}: POSITIVE CONTROL, Plain: ${other.text.slice(0, 300)}`);
+        assert((await pubStatus(alice.token, FILE_IN(patients))) === 200, `${mode}: POSITIVE CONTROL, alice reads it`);
+    }
+});
+
+await test('FILE BY REFERENCE, protect: far hands the file on in a task; near opens it there and far does not', async () => {
+    assert((await setModes(['health=protect'])).status === 200, 'set protect');
+    const ref = `${alice.ghii}/${FILE_IN(patients)}`;
+    const made = await call('POST', `/v1/agents/${near.name}/tasks`, alice.token, { title: 'Read the list', description: 'Count the rows.', status: 'queued', todos: [], resources: { files: [{ ref }] } });
+    assert(made.status === 201, `alice's task: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const fileOf = async (agent: McpAgent, id: string) => {
+        const r = await call('GET', `/v1/agents/${agent.name}/tasks/${id}`, agent.token);
+        assert(r.status === 200, `${agent.name} reads the task: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        return r.body.data.task.resources.files[0] as Body;
+    };
+    const open = await fileOf(near, made.body.data.task.id);
+    assert(open.access === 'granted' && !!open.download_url, `near: ${JSON.stringify(open)}`);
+    const got = await fetch(String(open.download_url).replace(/^https?:\/\/[^/]+/, BASE), { signal: AbortSignal.timeout(30_000) });
+    assert(got.status === 200 && (await got.text()).includes(NAME), `near opens it: ${got.status}`);
+    const own = await call('POST', `/v1/agents/${far.name}/tasks`, far.token, { title: 'Hand the list on', description: 'For the local model.', status: 'queued', todos: [], resources: { files: [{ ref }] } });
+    assert(own.status === 201, `far attaches the reference: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    const held = await fileOf(far, own.body.data.task.id);
+    assert(held.access === 'missing' && !held.download_url, `far: ${JSON.stringify(held)}`);
+    for (const [agent, id] of [[near, made.body.data.task.id], [far, own.body.data.task.id]] as const) await call('DELETE', `/v1/agents/${agent.name}/tasks/${id}`, alice.token);
+});
+
+await test('FILE BY REFERENCE, protect: a data product of the file is built for alice and refused to far; far builds the one of Plain', async () => {
+    const build = async (token: string, name: string, ws: string) => {
+        const d = await call('PUT', `/v1/dataproducts/${name}`, token, { sources: [{ kind: 'file', key: `${alice.ghii}/${FILE_IN(ws)}` }] });
+        const r = await call('POST', `/v1/dataproducts/${name}/run`, token, {});
+        await call('DELETE', `/v1/dataproducts/${name}`, token);
+        return { d, r, said: JSON.stringify([d.body, r.body]) };
+    };
+    const own = await build(alice.token, `regown${stamp}`, patients);
+    assert(own.r.status === 201 && own.r.body.data.rows === 1, `alice: ${own.r.status} ${own.said.slice(0, 400)}`);
+    const held = await build(far.token, `regfar${stamp}`, patients);
+    expectRefusal(held.r, 404, 'NOT_FOUND');
+    assert(!held.said.includes('Meikäläinen'), `far: ${held.said.slice(0, 400)}`);
+    const open = await build(far.token, `regplain${stamp}`, plain);
+    assert(open.r.status === 201, `POSITIVE CONTROL, Plain: ${open.r.status} ${open.said.slice(0, 400)}`);
+});
+
+await test('INSPECT, protect: far\'s inspection of its file is made and kept for alice, and far\'s answer holds none of what was read', async () => {
+    const key = 'reg/inspected.csv';
+    const up = await upload(far.token, key, patients);
+    assert(up.status === 201, `far uploads: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    const viaRest = await call('POST', '/v1/content/inspect', far.token, { source: { key }, stages: ['technical'], force: true });
+    assert(viaRest.status === 200, `REST: ${viaRest.status} ${JSON.stringify(viaRest.body?.error)}`);
+    const viaMcp = await callTool(farMcp, 'aimeat_content_inspect', { key, stages: ['technical'], force: true });
+    assert(!viaMcp.isError, `MCP: ${viaMcp.text.slice(0, 300)}`);
+    for (const facts of [viaRest.body.data.facts as Body, (viaMcp.data as Body).facts as Body]) {
+        assert(facts.technical.size === Buffer.byteLength(CSV) && facts.technical.contentHash === '' && !facts.technical.text && !facts.textKey, `the answer: ${JSON.stringify(facts)}`);
+        assert(/regulated data domain/.test(String(facts.technical.errors?.read)), `it says why: ${JSON.stringify(facts.technical)}`);
+    }
+    const about = `/v1/content/facts?${q({ key, owner: far.gaii })}`;
+    assert((await call('GET', `/v1/content/facts?${q({ key })}`, far.token)).status === 404, 'the facts read refuses far too');
+    const kept = await call('GET', about, alice.token);
+    assert(kept.status === 200 && /^sha256:/.test(kept.body.data.facts.technical.contentHash), `alice reads the facts: ${kept.status} ${JSON.stringify(kept.body).slice(0, 300)}`);
+});
+
+await test('INSPECT, protect: a workspace document\'s kept facts reach alice and not far (REST and MCP); of Plain an ordinary agent gets them', async () => {
+    const ask = (ws: string) => ({ kind: 'memory', key: LATEST(ws, 'r1'), owner: alice.ghii });
+    const inspect = (token: string, ws: string, stages: string[]) => call('POST', '/v1/content/inspect', token, { source: ask(ws), stages });
+    const factsOf = (token: string, ws: string) => call('GET', `/v1/content/facts?${q(ask(ws))}`, token);
+    const hashes = new Map<string, string>();
+    for (const ws of [patients, plain]) {
+        const own = await inspect(alice.token, ws, ['technical']);
+        assert(own.status === 200 && /^sha256:/.test(own.body.data.facts.technical.contentHash), `alice inspects ${ws}: ${own.status} ${JSON.stringify(own.body).slice(0, 300)}`);
+        hashes.set(ws, own.body.data.facts.technical.contentHash);
+        const read = await factsOf(alice.token, ws);
+        assert(read.status === 200 && read.body.data.facts.technical.contentHash === hashes.get(ws), `alice reads them back: ${read.status} ${JSON.stringify(read.body).slice(0, 300)}`);
+    }
+    const viaMcp = await callTool(farMcp, 'aimeat_content_facts', { kind: 'memory', key: LATEST(patients, 'r1') });
+    const answers = [await inspect(far.token, patients, ['technical']), await inspect(far.token, patients, ['profile']), await factsOf(far.token, patients)];
+    for (const r of answers) {
+        assert(r.status === 200 && /regulated data domain/.test(String(r.body.data.facts.technical.errors?.read)), `far is told why: ${r.status} ${JSON.stringify(r.body).slice(0, 400)}`);
+    }
+    for (const said of [viaMcp.text, ...answers.map(r => JSON.stringify(r.body))]) {
+        assert(!said.includes(hashes.get(patients)!) && !said.includes('Meikäläinen'), `far gets nothing made from the original words: ${said.slice(0, 400)}`);
+    }
+    // An agent without memory:read-as-owner: the workspace's own read rule lets it in.
+    const ordinary = await makeAgent(BASE, alice, ['memory:read', 'memory:write', 'storage:read'], `regord${stamp % 100000}`);
+    const open = await inspect(ordinary.token, plain, ['technical']);
+    assert(open.status === 200 && open.body.data.facts.technical.contentHash === hashes.get(plain), `POSITIVE CONTROL, Plain: ${open.status} ${JSON.stringify(open.body).slice(0, 400)}`);
 });
 
 await test('LOCAL: far does not get the record (REST and MCP), near does; Plain is untouched', async () => {

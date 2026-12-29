@@ -101693,7 +101693,9 @@ paths:
         are not on the page. A page for a caller without memory:read has no memory records and says so
         in `left_out`. The fingerprint of a workspace document held from other people's AIs is not given
         to them: the answer has `content_risk` in its place, and the list names the document by its id
-        with `held: true`.
+        with `held: true`. An AI outside this server that gets a workspace document only with its details
+        changed (a regulated data domain) gets the facts of that copy and the reason in
+        `technical.errors.read`, without the fingerprint; the list has `held: true` for it.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
@@ -101834,7 +101836,10 @@ paths:
         it never changes the item, and it needs ai:use only when the rules in force say rules+ai.
         Two files of one account are read at a time; more wait their turn, and past twenty waiting the
         answer is 429. A result is not stored over what a person corrected or another request stored
-        while the item was read.
+        while the item was read. An item that its regulated data domain keeps from an AI model outside
+        this server is inspected and its facts are kept for the person; the answer to that AI then
+        holds the item's kind, type and size, the stages that ran, and the reason in
+        `facts.technical.errors.read`.
       tags: [ContentClasses]
       security:
         - BearerAuth: []
