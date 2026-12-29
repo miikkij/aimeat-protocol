@@ -4,6 +4,27 @@
     {
       "date": "2026-12-29",
       "kind": "feature",
+      "id": "2026-12-29-follow-a-document-and-hear-when-it-changes",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Follow a document and hear when it changes",
+        "fi": "Seuraa dokumenttia ja saat ilmoituksen, kun se muuttuu"
+      },
+      "body": {
+        "en": "Tell your AI \"tell me when this page changes\". You get a notification each time somebody else, or an agent of yours, publishes a change to it. It names who changed the page, links to it and has a button to stop following.",
+        "fi": "Sano tekoälyllesi: ”kerro, kun tämä sivu muuttuu”. Saat ilmoituksen aina, kun joku muu tai oma agenttisi julkaisee sivuun muutoksen. Ilmoituksessa on muuttajan nimi, linkki sivulle ja painike, jolla lopetat seuraamisen."
+      },
+      "summary": {
+        "en": "Ask your AI to follow a page, and you get a notification when somebody changes it.",
+        "fi": "Pyydä tekoälyäsi seuraamaan sivua, niin saat ilmoituksen, kun joku muuttaa sitä."
+      }
+    },
+    {
+      "date": "2026-12-29",
+      "kind": "feature",
       "id": "2026-12-29-aimeat-asks-aimeat-io-for-updates",
       "highlight": false,
       "audience": [
