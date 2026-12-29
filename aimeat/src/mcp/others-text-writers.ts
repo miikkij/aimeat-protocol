@@ -7,9 +7,10 @@
  *   answer stays as it was, and the caller's own text is not marked. The statement is under a symbol, which
  *   JSON leaves out and an object spread keeps.
  * @structure WRITERS · withWriters(result, writers) · writersOf(result) · withOutsideWriter(result, outside) ·
- *   withReceiverRecords(result, records) · wroteAnything(otherServers) · writersByInput(tool, input) · taskWriter(task)
+ *   withReceiverRecords(result, records) · wroteAnything(otherServers) · writersByInput(tool, input, answer) · taskWriter(task)
  * @usage return withWriters({ content: [...] }, tasks.map(taskWriter));
  * @version-history
+ *   v1.3.0 — 2026-12-29 — writersByInput: the errors of all apps hold text of visitors (security review portion 90, D-1).
  *   v1.2.0 — 2026-12-28 — withOutsideWriter: an answer from an incoming webhook or another node states an unknown
  *     writer; writersByInput knows aimeat_memory_read (security review portion 87).
  *   v1.1.0 — 2026-12-26 — writersByInput: only part `book` of the handbook lists what people published. The
@@ -54,12 +55,19 @@ export function wroteAnything(otherServers: unknown): boolean {
 const HANDBOOK_PARTS_OF_OTHERS = new Set(['build-app-atelier/book', 'build-app-atelier-2/book', 'build-app/book']);
 
 /**
- * The writers of an answer that its input decides, or undefined. For a tool whose answer is one text and
- * whose handler runs in two places (the node MCP, and the connector over REST): both read it here.
+ * The writers of an answer that its input decides, or undefined; `answer` is the answer as data, for a tool
+ * that answers with nothing at times. For a tool whose handler runs in two places (the node MCP, and the
+ * connector over REST): both read it here.
  */
-export function writersByInput(tool: string, input: unknown): ReadonlyArray<string | null> | undefined {
+export function writersByInput(tool: string, input: unknown, answer?: unknown): ReadonlyArray<string | null> | undefined {
   // A record of the caller's own memory: the handlers state the writer of one that came from outside.
   if (tool === 'aimeat_memory_read') return ['node'];
+  // The errors of every app: the words are its visitors', and the only account the answer names is the apps' owner.
+  if (tool === 'aimeat_app_manage') {
+    const { action, filename } = (input ?? {}) as { action?: unknown; filename?: unknown };
+    const { apps } = (answer ?? {}) as { apps?: unknown };
+    return action === 'errors' && !filename && Array.isArray(apps) && apps.length ? [null] : undefined;
+  }
   if (tool !== 'aimeat_handbook_get') return undefined;
   const tier = (input as { tier?: unknown } | null | undefined)?.tier;
   return typeof tier === 'string' && HANDBOOK_PARTS_OF_OTHERS.has(tier) ? [null] : ['node'];

@@ -14,6 +14,7 @@
  *   const report = modelReport(previousHtml, nextHtml);
  *   res.json(success(nodeId, { ...modelResponse(staged) }));
  * @version-history
+ *   2026-12-29 — Calls the reading left out are named among the problems (security review portion 90, E-1).
  *   2026-12-28 — An unread model is told of modelApp().
  *   v1.3.0 — 2026-12-26 — A field inside another field is named by its path (`plan.cash.amount`); a kind whose place or
  *     memory key changed is a problem to act on; the tools bound to the app's own extension are listed.
@@ -86,6 +87,14 @@ const UNREAD = 'The page declares a data model and nothing on it reads the model
     + 'AIMEAT.atelier.modelApp({ title }) makes the whole app from it; in a page of your own, read the records through it. When your own extension keeps them: var model = AIMEAT.data.model({ load: () => <the call that answers { <kind>: [records], … }>, save: (kind, rec) => <the call that stores one>, refusals: { <CODE>: { field, message } } }), '
     + 'then records({ from: model.<kind>, … }) and form({ from: model.<kind>, … }). An action that asks something first takes `fields` and `run: (rec, values) => …`.';
 
+/** What the reading left out, so that a field it lists nowhere is not taken for one the page does not use. */
+function notRead(unread: ModelUse['unread']): string[] {
+    return [
+        ...(unread.from === null ? [] : [`This page has more component calls than are counted here: from line ${unread.from} on they are not, so a field may be shown there although nothing here names it.`]),
+        ...(unread.long.length ? [`The component call on line ${unread.long.join(', ')} is too long to read here, so the fields it shows are not counted. Move its long part into a variable or a function before the call.`] : []),
+    ];
+}
+
 /** Whether a finished page leaves its model unread. A page written in parts is not finished before its end tag. */
 function isUnread(html: string, use: ModelUse): boolean {
     return use.components.length === 0 && /<\/html\s*>/i.test(html) && !/\bdata\s*\.\s*model\s*\(/.test(html);
@@ -111,6 +120,7 @@ export function modelReport(before: string | null, after: string): ModelReport |
     const changes = oldModel ? diffModels(oldModel, now.model).map((c) => ({ ...c, reaches: reachOf(c, use) })) : [];
     const problems = use.components.flatMap((c) => c.unknown.map((u) =>
         `${c.component}, line ${c.line}: "${u.place}" asks for "${u.field}", which ${c.kind} does not have.`));
+    problems.push(...notRead(use.unread));
     if (isUnread(after, use)) problems.push(UNREAD);
     for (const c of changes) {
         if (c.change === 'space' || c.change === 'place' || c.change === 'key' || c.change === 'rows' && (c.from === 'null' || c.to === 'null')) {

@@ -28,6 +28,8 @@
  * @structure toolsForPackage(doc) · installPackageAppTools(deps, args)
  * @usage meta.app.tools = toolsForPackage(rec.value); await installPackageAppTools(...)
  * @version-history
+ *   2026-12-29 — Tools added to a list keep the visibility and the group its owner chose; the write made it
+ *     public (security review portion 90, E-3).
  *   2026-12-25 — The tools of a data model stay out of the package, and a list with only those takes the
  *     carried ones (services/app-model-tools/).
  *   2026-12-17 — A carried tool bound to an action its extension leaves to the person (decision: person)
@@ -43,7 +45,7 @@ import { AppToolsDocSchema, appToolsKey } from '../../models/app-tool-schemas.js
 import { logger } from '../../utils/logger.js';
 import { decisionToolRefusal } from '../app-tools-record/decision-binding.js';
 import { isModelTool } from '../app-model-tools/binding.js';
-import { UNCHANGED, updateRecord } from '../record-cas.js';
+import { UNCHANGED, updateMemoryRecord } from '../record-cas.js';
 
 /** The fields of one tool that are part of the solution rather than of its pricing or authorship. */
 const KEPT = ['name', 'description', 'inputSchema', 'outputSchema', 'lockedInput', 'action_id'] as const;
@@ -111,12 +113,14 @@ export async function installPackageAppTools(storage: Storage, args: {
   if (stored) {
     const carried = value.tools;
     const names = new Set(carried.map(t => t.name));
-    await updateRecord<Record<string, unknown>>(storage, args.ownerGhii, key, v => (v ?? {}) as Record<string, unknown>,
-      // Read again at the write: a list the owner published meanwhile stays theirs.
-      cur => (onlyOfModel(cur)
-        ? { ...cur, version: Number(cur.version ?? 0) + 1, updatedAt: args.now, tools: [...carried, ...(cur.tools as typeof carried).filter(t => !names.has(t.name))].slice(0, 200) }
-        : UNCHANGED),
-      { tag: 'app-tools', tags: rec => rec?.tags ?? ['app-tools', 'package-installed'], visibility: 'public' });
+    // Read again at the write: a list the owner published meanwhile stays theirs. Only the value is written,
+    // so the list stays readable by whom its owner chose (visibility and group).
+    await updateMemoryRecord(storage, args.ownerGhii, key, rec => {
+      if (!rec || !onlyOfModel(rec.value)) return UNCHANGED;
+      const cur = rec.value as Record<string, unknown>;
+      const tools = [...carried, ...(cur.tools as typeof carried).filter(t => !names.has(t.name))].slice(0, 200);
+      return { value: { ...cur, version: Number(cur.version ?? 0) + 1, updatedAt: args.now, tools } };
+    });
     return;
   }
   // Created only when the key is still absent: a list the owner published after the check above

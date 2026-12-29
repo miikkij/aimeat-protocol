@@ -15,6 +15,7 @@
  *   modelAppHandsOut(html, model) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.6.1 — 2026-12-29 — The search for a switch behind a comment reads each character once (security review portion 90, E-2).
  *   v1.6.0 — 2026-12-28 — An Atelier 2 app that tells what happened while the person was away keeps the time of their
  *     last visit, and the map has a row for it. The text its page "Start an AI" gives to an AI without a connection
  *     holds records, and the map says so in what leaves.
@@ -90,11 +91,29 @@ export function modelAppInvites(html: string, model: AppModel, scopes: readonly 
     && scopes.some((s) => s === 'organism:invite' || s === 'organism:*');
 }
 
-/** Whether a match stands behind the start of a comment on its line. */
-const inComment = (html: string, at: number): boolean => /\/\/|\/\*|^\s*\*/.test(html.slice(Math.max(html.lastIndexOf('\n', at), html.lastIndexOf('>', at)) + 1, at));
-
-/** Whether the page says it in its code. What only a comment says counts as not said, so that a row is rather too many than missing. */
-const saysIt = (html: string, words: RegExp): boolean => [...html.matchAll(words)].some((m) => !inComment(html, m.index));
+/**
+ * Whether the page says it in its code. What only a comment says counts as not said, so that a row is rather too
+ * many than missing: a match behind `//` or `/*` on its line, or on a line that begins with `*`, where a line also
+ * begins behind a `>`. The page is read once from match to match, so a long line of matches costs its length.
+ */
+function saysIt(html: string, words: RegExp): boolean {
+  let read = 0;
+  let lineStart = 0;
+  let comment = false;
+  let blank = true;
+  for (const m of html.matchAll(words)) {
+    for (; read < m.index; read++) {
+      const ch = html[read]!;
+      if (ch === '\n' || ch === '>') { lineStart = read + 1; comment = false; blank = true; continue; }
+      if (comment) continue;
+      if (ch === '*' && blank) comment = true;
+      else if ((ch === '/' || ch === '*') && read > lineStart && html[read - 1] === '/') comment = true;
+      if (blank && /\S/.test(ch)) blank = false;
+    }
+    if (!comment) return true;
+  }
+  return false;
+}
 
 const WITHOUT_ACTIVITY = /\boverview\s{0,8}:\s{0,8}\{[^{}]{0,400}\bactivity\s{0,8}:\s{0,8}false\b/g;
 const WITHOUT_AI = /\bai\s{0,8}:\s{0,8}false\b/g;

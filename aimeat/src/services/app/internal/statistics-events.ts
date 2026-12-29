@@ -21,6 +21,7 @@
  * @structure STATISTICS_EVENTS_KEY · StatisticsEvent · parseWrittenEvents · appLinks · readStatisticsEvents
  * @usage const events = await readStatisticsEvents(storage, config, { ownerGhii, filenames, from, to, postHolders, readsAs, reader });
  * @version-history
+ *   v1.0.1 — 2026-12-29 — The links of a text are found in one pass over it (security review portion 90, D-2).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -93,10 +94,17 @@ const ownApp = (name: string, filenames: ReadonlySet<string>): string | undefine
 /** The origin the apps are served under, without a port. Empty: this node has none. */
 const appOrigin = (config: AimeatConfig): string => (config.appHost ?? '').split(':')[0].toLowerCase();
 
-/** The addresses in a text. One without a scheme is read as https. */
+/**
+ * The addresses in a text. One without a scheme is read as https. A word that is no address matches the second
+ * part of the pattern and is passed as a whole, so it is not tried again from each of its letters.
+ */
 function linksIn(message: string): URL[] {
-  return (message.match(/(?:https?:\/\/)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?::\d+)?(?:[/?][^\s<>"'()[\]{}]*)?/gi) ?? [])
-    .map((found) => URL.parse(/^https?:/i.test(found) ? found : `https://${found}`)).filter((url) => url !== null);
+  const out: URL[] = [];
+  for (const [, found] of message.matchAll(/((?:https?:\/\/)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?::\d+)?(?:[/?][^\s<>"'()[\]{}]*)?)|[a-z0-9][a-z0-9.-]*/gi)) {
+    const url = found ? URL.parse(/^https?:/i.test(found) ? found : `https://${found}`) : null;
+    if (url) out.push(url);
+  }
+  return out;
 }
 
 /** Which of the owner's apps each app address in these texts serves, by its label. */

@@ -14,11 +14,16 @@
  *   through a computed name is not found, and the report says lines, never "all places".
  *
  *   EVERY COST IS BOUNDED, because the page is bytes a stranger uploaded: the pass is linear, a
- *   pattern has bounded repeats, and the number of calls read and their length have ceilings.
+ *   pattern has bounded repeats, a name is looked up without going through its assignments
+ *   (names-in-blocks.ts), the lines that read a field are found in one pass for all fields, and the
+ *   calls counted, their length and the text read for their sources have ceilings. What a ceiling
+ *   leaves out is in `unread`, and the report says it (data-model-report.ts).
  * @structure scanScript(code) · modelUse(html, model) → ModelUse · lineCounter(html)
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.6.0 — 2026-12-29 — A page of any content is read in time that grows with its length alone, and what a
+ *     ceiling leaves out is named (security review portion 90, E-1).
  *   v1.5.0 — 2026-12-28 — modelApp() shows every kind with all its fields, except a page set to false, and the
  *     `model` it gives to a page's own drawing is the model.
  *   v1.4.0 — 2026-12-26 — A list of fields may name a field inside another ('cash.date'), and the workspace of a
@@ -36,6 +41,7 @@
  */
 import { scriptElements } from '../../../utils/html-blocks.js';
 import type { AppModel, ModelField, ModelKind } from '../../app-model/data-model.js';
+import { NamesInBlocks } from './names-in-blocks.js';
 
 export interface ComponentUse {
     component: string;
@@ -53,10 +59,17 @@ export interface ModelUse {
     components: ComponentUse[];
     /** The lines of the app's own code that read `.field`, outside the component calls above. */
     readsOf: (field: string) => { line: number; code: string }[];
+    /** What the ceilings left out: the line from which no more calls were counted, and the lines of calls too long to read. */
+    unread: { from: number | null; long: number[] };
 }
 
 const MAX_CALLS = 400;
 const MAX_CALL_CHARS = 20_000;
+/** The text read for the sources of all calls together. Calls inside calls share their text, so it can pass the page's length. */
+const MAX_SOURCE_CHARS = 20_000_000;
+/** The scripts in which modelApp() is counted, each for every kind of the model. */
+const MAX_WHOLE = 40;
+const MAX_LONG = 20;
 const MAX_LINES = 200;
 /** The options that carry a kind's records into a component. */
 const SOURCE_OPTIONS = ['from', 'items', 'rows'];
@@ -184,18 +197,9 @@ function blockEnds(bare: string, positions: number[]): Map<number, number> {
 function aliasesOf(bare: string, model: AppModel): (expr: string, at: number) => string | null {
     const kinds = new Set(Object.keys(model.kinds));
     const models = new Set<string>();
-    const given = new Map<string, { kind: string; at: number }[]>();
-    const names = {
-        set(name: string, kind: string, at: number) { given.set(name, [...(given.get(name) ?? []), { kind, at }]); },
-        get(name: string, at: number): string | null {
-            const all = given.get(name);
-            if (!all) return null;
-            const near = all.filter((x) => x.at <= at && (ends.get(x.at) ?? bare.length) >= at).sort((a, b) => a.at - b.at);
-            return (near.at(-1) ?? all.at(-1)!).kind || null;
-        },
-    };
     // Every place a value is given to a name, with the end of its block.
     const ends = blockEnds(bare, [...bare.matchAll(/(?<![\w$.])[\w$]{1,60}\s{0,8}=(?!=)|\{[^{}]{1,600}\}\s{0,8}=(?!=)/g)].map((m) => m.index));
+    const names = new NamesInBlocks((at) => ends.get(at));
     for (const m of bare.matchAll(/(?<![\w$])([\w$]{1,60})\s{0,8}=\s{0,8}(?:await\s{1,8})?[\w$.]{0,60}\.data\.model\(/g)) models.add(m[1]!);
     // `const { loan } = window.model = AIMEAT.data.model()` gives the kinds too.
     for (const m of bare.matchAll(/\{([^{}]{1,600})\}\s{0,8}=\s{0,8}(?:[\w$.]{1,60}\s{0,8}=\s{0,8}(?!=)){0,2}(?:await\s{1,8})?([\w$.]{1,60})/g)) {
@@ -230,7 +234,7 @@ function aliasesOf(bare: string, model: AppModel): (expr: string, at: number) =>
     // counted to another kind whose variable has the same name elsewhere on the page.
     for (const m of bare.matchAll(/(?<![\w$.])(?:const\s{1,8}|,\s{0,8})([\w$]{1,60})\s{0,8}=(?!=)\s{0,8}[\w$]{1,60}(?:\.[\w$]{1,60}){0,3}\[/g)) {
         const at = m.index + m[0].indexOf(m[1]!);
-        if (!(given.get(m[1]!) ?? []).some((x) => x.at === at)) names.set(m[1]!, '', at);
+        if (!names.has(m[1]!, at)) names.set(m[1]!, '', at);
     }
     // So does what filters({ from: model.loan, … }) answers, whose `.view` the other components take.
     for (const m of bare.matchAll(/(?<![\w$.])([\w$]{1,60})\s{0,8}=\s{0,8}[\w$.]{0,60}\.filters\(\s{0,40}\{/g)) {
@@ -271,28 +275,44 @@ export function modelUse(html: string, model: AppModel): ModelUse {
         .map((s) => ({ s, ...scanScript(s.body) }));
     // The scripts of a page share their variables, so the model made in one is the model in them all.
     const kindOf = aliasesOf(scripts.map((x) => x.bare).join('\n'), model);
+    const unread: ModelUse['unread'] = { from: null, long: [] };
+    let sourceChars = MAX_SOURCE_CHARS;
+    let wholes = 0;
     let before = 0;
     for (const { s, bare, closeOf } of scripts) {
         const first = before;
         before += bare.length + 1;
-        const kindIn = (expr: string, at: number) => kindOf(expr, first + at);
         const base = html.indexOf(s.body, s.start + 7 + s.attrs.length);
+        /** No more is counted from this place of the script on. The first line said is the earliest one. */
+        const stopAt = (at: number) => { const line = lineOf(base + at); if (unread.from === null || line < unread.from) unread.from = line; };
+        const kindIn = (expr: string, at: number) => {
+            if (expr.length > sourceChars) { stopAt(at); return null; }
+            sourceChars -= expr.length;
+            return kindOf(expr, first + at);
+        };
+        const page: Script = { code: s.body, bare, closeOf, model, kindIn, line: (i) => lineOf(base + i) };
         const taken: [number, number][] = [];
         for (const m of bare.matchAll(/\.([a-zA-Z][\w$]{0,40})\(\s{0,40}\{/g)) {
-            if (calls >= MAX_CALLS) break;
+            if (calls >= MAX_CALLS || sourceChars <= 0) { stopAt(m.index); break; }
             const open = m.index + m[0].length - 1;
             const close = closeOf.get(open);
-            if (close === undefined || close - open > MAX_CALL_CHARS) continue;
-            const page: Script = { code: s.body, bare, closeOf, model, kindIn, line: (i) => lineOf(base + i) };
+            if (close === undefined) continue;
+            if (close - open > MAX_CALL_CHARS) {
+                if (unread.long.length < MAX_LONG && hasSource(page, open, close, SOURCE_OPTIONS)) unread.long.push(lineOf(base + m.index));
+                continue;
+            }
             const found = usesOf(page, m[1]!, m.index, open, close, 0);
             if (!found.length) continue;
+            if (found.length > MAX_CALLS - calls) { stopAt(m.index); found.length = MAX_CALLS - calls; }
             calls += found.length;
             taken.push([open, close]);
             components.push(...found);
         }
         // The whole app from the model: every kind has its page, its form and its opened record.
         const whole = /\.modelApp\(/.exec(bare);
-        if (whole) {
+        if (whole && wholes >= MAX_WHOLE) stopAt(whole.index);
+        else if (whole) {
+            wholes++;
             const end = closeOf.get(whole.index + whole[0].length - 1) ?? bare.length;
             const said = bare.slice(whole.index, Math.min(end, whole.index + MAX_CALL_CHARS));
             for (const [kind, k] of Object.entries(model.kinds)) {
@@ -302,16 +322,22 @@ export function modelUse(html: string, model: AppModel): ModelUse {
         }
         // What every form of a kind asks: model.loan.form(['item', { name: 'start', to: 'due' }]).
         for (const m of bare.matchAll(/(?<![\w$.])([\w$.]{1,120})\.form\(\s{0,40}\[/g)) {
+            if (calls >= MAX_CALLS || sourceChars <= 0) { stopAt(m.index); break; }
             const open = m.index + m[0].length - 1;
             const close = closeOf.get(open);
-            const kind = calls < MAX_CALLS && close !== undefined && close - open <= MAX_CALL_CHARS ? kindIn(m[1]!, m.index) : null;
+            const kind = close !== undefined ? kindIn(m[1]!, m.index) : null;
             if (!kind) continue;
+            if (close! - open > MAX_CALL_CHARS) {
+                if (unread.long.length < MAX_LONG) unread.long.push(lineOf(base + m.index));
+                continue;
+            }
             calls++;
             components.push({ component: 'form', stated: true, line: lineOf(base + m.index), kind, ...listed(s.body, bare, closeOf, open, close!, model.kinds[kind]!.fields) });
         }
         // The same two called by the app: editRecord(loans, rec), openRecord(loans, rec).
         for (const m of bare.matchAll(/\.(editRecord|openRecord)\(\s{0,40}([\w$.]{1,120})/g)) {
-            const kind = calls < MAX_CALLS ? kindIn(m[2]!, m.index) : null;
+            if (calls >= MAX_CALLS || sourceChars <= 0) { stopAt(m.index); break; }
+            const kind = kindIn(m[2]!, m.index);
             if (!kind) continue;
             calls++;
             components.push(shownWhole(m[1] as OpenedView, model, kind, lineOf(base + m.index)));
@@ -334,7 +360,7 @@ export function modelUse(html: string, model: AppModel): ModelUse {
         if (model.kinds[c.kind]!.place) c.unknown = c.unknown.filter((u) => u.field !== 'workspace');
         delete c.stated;
     }
-    return { components, readsOf: (field) => readsOf(rest, field, lineOf) };
+    return { components, readsOf: readsIn(rest, lineOf), unread };
 }
 
 /** One script while it is read, with what its names stand for. */
@@ -395,8 +421,8 @@ function namedAt(p: Script, component: string, line: number, from: number, to: n
     });
 }
 
-const hasSource = (p: Script, open: number, close: number): boolean => {
-    const from = optionsAt(p.bare, p.closeOf, open, close).find((o) => o.name === 'from');
+const hasSource = (p: Script, open: number, close: number, names: readonly string[] = ['from']): boolean => {
+    const from = optionsAt(p.bare, p.closeOf, open, close).find((o) => names.includes(o.name));
     return !!from && !!p.kindIn(p.bare.slice(from.from, from.to), from.from);
 };
 
@@ -548,21 +574,30 @@ function placesOf(p: Script, component: string, opts: { name: string; from: numb
     return { places, unknown };
 }
 
-function readsOf(rest: { code: string; bare: string; at: number }[], field: string, lineOf: (i: number) => number): { line: number; code: string }[] {
-    const out: { line: number; code: string }[] = [];
-    const seen = new Set<number>();
-    for (const s of rest) {
-        const needle = `.${field}`;
-        for (let i = s.bare.indexOf(needle); i !== -1; i = s.bare.indexOf(needle, i + needle.length)) {
-            if (/[\w$]/.test(s.bare[i + needle.length] ?? '')) continue;
-            const line = lineOf(s.at + i);
-            if (seen.has(line)) continue;
-            seen.add(line);
-            const from = s.code.lastIndexOf('\n', i) + 1;
-            const to = s.code.indexOf('\n', i);
-            out.push({ line, code: s.code.slice(from, to === -1 ? undefined : to).trim().slice(0, 140) });
-            if (out.length >= MAX_LINES) return out;
+/**
+ * The lines that read a field, the first MAX_LINES of each. A changed model asks this for every changed
+ * field, so the code is read once for all names, at the first question, and each line is cut out once.
+ */
+function readsIn(rest: { code: string; bare: string; at: number }[], lineOf: (i: number) => number): ModelUse['readsOf'] {
+    let byName: Map<string, { line: number; code: string }[]> | null = null;
+    const read = (): Map<string, { line: number; code: string }[]> => {
+        const out = new Map<string, { line: number; code: string }[]>();
+        for (const s of rest) {
+            let end = -1;
+            let here = { line: 0, code: '' };
+            for (const m of s.bare.matchAll(/\.([\w$]+)/g)) {
+                if (m.index > end) {
+                    const from = s.code.lastIndexOf('\n', m.index) + 1;
+                    const to = s.code.indexOf('\n', m.index);
+                    end = to === -1 ? s.code.length : to;
+                    here = { line: lineOf(s.at + m.index), code: s.code.slice(from, end).trim().slice(0, 140) };
+                }
+                const lines = out.get(m[1]!);
+                if (!lines) out.set(m[1]!, [here]);
+                else if (lines.at(-1)!.line !== here.line && lines.length < MAX_LINES) lines.push(here);
+            }
         }
-    }
-    return out;
+        return out;
+    };
+    return (field) => (byName ??= read()).get(field) ?? [];
 }

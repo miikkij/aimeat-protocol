@@ -20,6 +20,7 @@
  *   keyframeHideFindings · bodyPositionFindings · sessionFetchFindings
  * @usage warnings.push(...pageCodeFindings(html));
  * @version-history
+ *   v1.0.2 — 2026-12-29 — Each block of keyframes is read once (security review portion 90, E-1).
  *   v1.0.0 — 2026-11-21 — Initial.
  *   v1.0.1 — 2026-11-22 — keyframeHideFindings and sessionFetchFindings build no pattern from the
  *     page's own text: each collects the names it needs (the animation names held forwards, the names
@@ -152,7 +153,11 @@ export function keyframeHideFindings(html: string): AppArtifactFinding[] {
   const kfRe = /@keyframes\s+([\w-]{1,80})\s*\{/g;
   let m: RegExpExecArray | null;
   while ((m = kfRe.exec(css)) !== null) {
-    const frame = lastFrame(blockAt(css, m.index + m[0].length));
+    const body = blockAt(css, m.index + m[0].length);
+    // The next one is looked for behind this block: a browser reads no keyframes inside keyframes, and
+    // a stylesheet of thousands that never end was read to its end from each of them.
+    kfRe.lastIndex = m.index + m[0].length + body.length;
+    const frame = lastFrame(body);
     if (/opacity\s*:\s*0(?:\.0+)?\s*(?:;|$|!)/.test(frame) || /visibility\s*:\s*hidden/.test(frame)) hiding.push(m[1]);
   }
   if (!hiding.length) return [];

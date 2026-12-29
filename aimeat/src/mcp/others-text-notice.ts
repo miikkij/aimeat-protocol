@@ -28,6 +28,7 @@
  * @structure OTHERS_TEXT_URI · OTHERS_TEXT_FIELD · othersTextBlock · withOthersTextNotice(register, deps)
  * @usage const register = withOthersTextNotice(originalRegisterTool, { owner: () => ownerGhiiOf(gaii), alone });
  * @version-history
+ *   v1.1.1 — 2026-12-29 — writersByInput reads the answer too (security review portion 90, D-1).
  *   v1.1.0 — 2026-12-28 — A forwarded answer is marked in every class, and a refusal whose writer is stated too
  *     (security review portion 87).
  *   v1.0.1 — 2026-12-26 — Asks writersByInput when the answer states no writer (part `book` of the handbook).
@@ -107,8 +108,9 @@ export function withOthersTextNotice(register: AnyFn, deps: OthersTextDeps): Any
       const input = handlerArgs[0];
       const owner = deps.owner(name, input);
       const organism = organismNamed(input);
+      const payload = payloadOf(result);
       if (!(await marksAnswer(cls, {
-        payload: payloadOf(result), own: owner, writers: stated ?? writersByInput(name, input), organism, account: accountNamed(input),
+        payload, own: owner, writers: stated ?? writersByInput(name, input, payload), organism, account: accountNamed(input),
         alone: async () => (organism && deps.alone ? deps.alone(organism, owner) : false),
       }))) return result;
       return {
