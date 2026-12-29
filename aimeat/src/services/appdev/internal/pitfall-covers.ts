@@ -17,6 +17,7 @@
  * @structure CHECKED_PITFALLS · allPitfallCovers · coveredBy · checkedBy · shippedFindingIds · heldBack · HeldBack
  * @usage import { heldBack } from './internal/pitfall-covers.js';
  * @version-history
+ *   v1.1.1 — 2026-12-29 — The email-policy entry names emailGrantAfterWrite, which every update path asks.
  *   v1.1.0 — 2026-12-29 — CHECKED_PITFALLS names the eight learned entries whose answers the pitfall registry
  *     round changed (two page-code warnings, the DOMParser line, the morsel-price refusal, the test-mode
  *     re-registration note, the public-action memory warning, the kept-version and publishRecords refusals).
@@ -36,9 +37,11 @@ import type { PitfallWayOut } from './kb-quality.js';
  * listed here when it ships, in the same commit (skill aimeat-dev-notes, "a fold retires").
  */
 export const CHECKED_PITFALLS: Readonly<Record<string, string>> = {
-  // The update answer of an extension that held the permission to email any address files the
-  // operator's question again for the new code and carries approval_request (code-changed).
-  'ext/extension-update-drops-email-policy': 'services/extension/email-policy-ask:askOperatorsForEmailPolicy',
+  // An update (PUT, aimeat_extension_install, the ZIP upload) of an extension that held the permission
+  // to email any address removes it, also when the manifest does not name emailPolicy, and its answer
+  // says so: approval_request, the operators' question about the new code, or for an operator who
+  // updates a line in `warnings` with how to set the permission again.
+  'ext/extension-update-drops-email-policy': 'services/extension/email-policy-ask:emailGrantAfterWrite',
   // Pitfall registry round, 2026-12-29 (G1-G3): the publish, install and refusal answers that now name the trap.
   'ui/webgl-renderer-throws-without-gpu': 'services/app/internal/page-code-lint:webglRendererFindings',
   'ui/own-fixed-overlay-under-the-node-marks': 'services/app/internal/page-code-lint:chromeReserveFindings',

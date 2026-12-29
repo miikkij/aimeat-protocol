@@ -40169,7 +40169,9 @@ paths:
             for the installed bytes), `reinitialized` (an active extension's schedules were registered
             again from the new manifest and its @activate jobs ran), `config_kept` and
             `config_dropped` on an update (the owner's own config values it kept, and the ones whose
-            field the new manifest dropped) and `actions`; `activate` in the
+            field the new manifest dropped), `actions`, and `approval_request`, `approval_warnings` or a
+            line in `warnings` when its manifest asks for the operator's grant to email any address or
+            the update removed it, as PUT /v1/extensions/{name} answers them; `activate` in the
             token switches it on as POST /v1/extensions/{name}/activate does, schedules included; while a
             moderator's decision stands against it, its owner's upload is stored and stays inactive, and
             `warnings` names the decision (`DECIDED_BY_MODERATOR`).
@@ -78895,6 +78897,14 @@ paths:
         value. The answer names them: `config_kept` (fields that kept the owner's value) and
         `config_dropped` (fields the owner had set that the new manifest no longer declares); a
         list with nothing in it is left out.
+        The operator's grant to email any address (emailPolicy "unrestricted") belongs to the code it
+        was given to, so an update removes it. When the manifest asks for the grant, or the extension
+        held it before the update and the manifest names no other emailPolicy, a caller that is not
+        an operator caller gets `approval_request` (awaiting_operator): the operators were asked about
+        the new code, and until one allows it the extension emails only the addresses the normal rules
+        allow. `approval_warnings` says why when they could not be asked. An operator caller whose own
+        update removed the grant is asked nothing; `warnings` says it was removed and how to set it
+        again. POST /v1/extensions, aimeat_extension_install and the ZIP upload answer the same.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -79494,7 +79504,7 @@ paths:
         held back from the new code and the operators are asked to confirm it: the answer includes
         `approval_request` (awaiting_operator), and until an operator allows it the extension emails
         only the addresses the normal rules allow. POST and PUT /v1/extensions answer the same
-        `approval_request` when such a caller's manifest asks for the grant.
+        `approval_request` when such a caller's manifest asks for the grant or their update removed it.
         400 CODE_TOO_LARGE when the script is past the per-script limit, or when the extension's actions
         would store more code together than the install paths allow (128 times that limit); nothing is
         written.

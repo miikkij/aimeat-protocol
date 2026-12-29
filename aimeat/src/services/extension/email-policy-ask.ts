@@ -15,17 +15,25 @@
  *     - a request for 'unrestricted' through the config route, its MCP twin or a manifest the caller
  *       installs or redeploys files a question to the operators; nothing about the policy changes;
  *     - a new script written by such a caller holds the grant back from the new code (the extension
- *       mails under the normal recipient rules meanwhile) and asks the operators to confirm it.
+ *       mails under the normal recipient rules meanwhile) and asks the operators to confirm it;
+ *     - an install or update from a manifest does the same on every path (emailGrantAfterWrite), also
+ *       when the new manifest does not name emailPolicy: the update removes the grant either way, so
+ *       the answer says it. An operator's own update that removes it answers a warning.
  *   A narrowing (any other value) is not a grant and is set at once.
  *
  *   WHAT AN APPROVAL CONFIRMS. That extension, installed by that account, at that version and with
  *   those action scripts (their digest): code written after the question was asked is not what the
  *   operator saw, and the request ends `outdated` (publish-decisions/internal/apply-extension-email-policy.ts).
  * @structure EMAIL_POLICY_KEY · UNRESTRICTED_EMAIL · grantsUnrestrictedEmail · actionCodeDigest ·
- *   manifestAsksUnrestrictedEmail · EmailPolicyAsk · askOperatorsForEmailPolicy
+ *   EmailPolicyAsk · askOperatorsForEmailPolicy · EmailGrantAnswer · emailGrantAfterWrite
  * @usage
  *   const asked = await askOperatorsForEmailPolicy({ storage, config }, ext, requesterOf(ctx, caller), 'asked');
+ *   const grant = await emailGrantAfterWrite(ctx, { written, before, manifestYaml, isOperator, requester });
  * @version-history
+ *   2026-12-29 — emailGrantAfterWrite: PUT, POST, aimeat_extension_install and the ZIP upload ask one
+ *     function, which also asks when the update removed the grant and the manifest does not name it, and
+ *     warns an operator whose update removed it (appdev pitfall ext/extension-update-drops-email-policy).
+ *     manifestAsksUnrestrictedEmail is part of it now.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, leads 294 and 354 reworked; the approval standard).
  */
 import { createHash } from 'node:crypto';
@@ -51,21 +59,21 @@ export function actionCodeDigest(actions: ExtensionRecord['actions'] | undefined
 }
 
 /**
- * Does this manifest ask for the grant? Read from the YAML the caller sent, because the builder
- * strips the key for a caller that is not an operator (extension-manifest.ts stripNodeOwnedConfig).
- * A descriptor (`emailPolicy: { default: unrestricted }`) and a bare value both count.
+ * The emailPolicy this manifest names, or undefined when it names none. Read from the YAML the caller
+ * sent, because the builder strips the key for a caller that is not an operator (manifest.ts
+ * stripNodeOwnedConfig). A descriptor (`emailPolicy: { default: unrestricted }`) and a bare value
+ * both count.
  */
-export function manifestAsksUnrestrictedEmail(manifestYaml: unknown): boolean {
-  if (typeof manifestYaml !== 'string' || !manifestYaml.includes(EMAIL_POLICY_KEY)) return false;
+function manifestEmailPolicy(manifestYaml: unknown): unknown {
+  if (typeof manifestYaml !== 'string' || !manifestYaml.includes(EMAIL_POLICY_KEY)) return undefined;
   try {
     const cfg = (parseYaml(manifestYaml) as { config?: Record<string, unknown> } | null)?.config;
     const raw = cfg?.[EMAIL_POLICY_KEY];
-    const value = raw && typeof raw === 'object' && 'default' in raw ? (raw as { default: unknown }).default : raw;
-    return value === UNRESTRICTED_EMAIL;
+    return (raw && typeof raw === 'object' && 'default' in raw ? (raw as { default: unknown }).default : raw) ?? undefined;
   } catch (err) {
     // The builder refused this manifest already, with the parser's own words.
     logger.warn('emailPolicy ask: the manifest does not parse', { error: String(err) });
-    return false;
+    return undefined;
   }
 }
 
@@ -111,4 +119,47 @@ export async function askOperatorsForEmailPolicy(
     logger.warn('emailPolicy ask: the question could not be filed', { extension: ext.name, error: String(err) });
     return { warnings: [{ code: 'APPROVAL_NOT_ASKED', message: `The operators could not be asked, so ${ext.name} emails only the addresses the normal rules allow. Try again in a moment.` }] };
   }
+}
+
+/** What an install or update answers about the grant: `answer` is spread into the body, `warnings` joins its list. */
+export interface EmailGrantAnswer {
+  answer: {
+    approval_request?: Extract<EmailPolicyAsk, { approval_request: unknown }>['approval_request'];
+    approval_warnings?: Extract<EmailPolicyAsk, { warnings: unknown }>['warnings'];
+  };
+  warnings: string[];
+}
+
+/**
+ * Asked by every path that installs or updates an extension from a manifest, after the write: PUT and
+ * POST /v1/extensions, aimeat_extension_install and the ZIP upload. New code never carries the grant
+ * over (config-write.ts newCode), so when the record written does not hold it and either the manifest
+ * asks for it or the record before the write (`before`) held it:
+ *   - a caller that is not an operator caller: the operators are asked, about the code just stored;
+ *   - an operator caller whose update removed the grant: a warning that says so and how to set it
+ *     again, since an operator needs nobody's approval.
+ * A manifest that names a narrower emailPolicy declines the grant itself, so nothing is asked or said.
+ */
+export async function emailGrantAfterWrite(
+  ctx: PublishStoreCtx,
+  write: { written: ExtensionRecord; before: ExtensionRecord | null; manifestYaml: unknown; isOperator: boolean; requester: PublishRequester },
+): Promise<EmailGrantAnswer> {
+  const { written, before, isOperator } = write;
+  const nothing: EmailGrantAnswer = { answer: {}, warnings: [] };
+  if (grantsUnrestrictedEmail(written.config)) return nothing;
+  const named = manifestEmailPolicy(write.manifestYaml);
+  const asks = named === UNRESTRICTED_EMAIL;
+  const removed = grantsUnrestrictedEmail(before?.config) && (asks || named === undefined);
+  if (isOperator) {
+    if (!removed) return nothing;
+    return {
+      answer: {},
+      warnings: [`emailPolicy: the permission to email any address belonged to the earlier code of ${written.name} and was removed with this update. `
+        + `${written.name} now emails only the addresses the normal rules allow. To give the permission to the new code, call aimeat_extension_config_set `
+        + `with name "${written.name}" and config { "${EMAIL_POLICY_KEY}": "${UNRESTRICTED_EMAIL}" }, or send the same config to PATCH /v1/extensions/${encodeURIComponent(written.name)}/config.`],
+    };
+  }
+  if (!asks && !removed) return nothing;
+  const asked = await askOperatorsForEmailPolicy(ctx, written, write.requester, removed ? 'code-changed' : 'asked');
+  return { answer: 'approval_request' in asked ? { approval_request: asked.approval_request } : { approval_warnings: asked.warnings }, warnings: [] };
 }

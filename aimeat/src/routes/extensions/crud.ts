@@ -6,6 +6,9 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — PUT over an extension that held the operator's email grant asks the operators also when
+ *     the new manifest does not name emailPolicy, and an operator's own PUT that removes the grant
+ *     answers a warning (services/extension/email-policy-ask.ts emailGrantAfterWrite).
  *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
  *   2026-12-27 — A closed account's extension is not listed and answers as a missing one (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-27 — An operator's switch-off or delete of somebody's extension is kept as a decision, and the switch-on asks it (consumer accounts phase 5).
@@ -104,7 +107,7 @@ import type { Storage, ExtensionRecord } from '../../storage/interface.js';
 import { callerOf } from '../../middleware/caller.js';
 import { requesterOf } from '../../services/publish-requests/ask.js';
 import {
-  askOperatorsForEmailPolicy, grantsUnrestrictedEmail, manifestAsksUnrestrictedEmail, EMAIL_POLICY_KEY,
+  askOperatorsForEmailPolicy, emailGrantAfterWrite, grantsUnrestrictedEmail, EMAIL_POLICY_KEY,
 } from '../../services/extension/email-policy-ask.js';
 import { requireAuth, requireScope, requireAnyScope, optionalAuth } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -169,18 +172,9 @@ function warningsOf(notice: string | null | undefined, warnings: string[] | unde
 }
 
 export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig, storage: Storage, scheduler?: Scheduler): void {
-  /**
-   * A manifest that asks for emailPolicy 'unrestricted' from a caller that is not an operator
-   * caller: the builder left the grant out, and the operators are asked (services/extension-email-
-   * policy-ask.ts). Answers what the route adds to its body: the pending question, or nothing.
-   */
-  const manifestGrantAsk = async (req: Request, manifestYaml: unknown, isOperator: boolean, written: ExtensionRecord, before: ExtensionRecord | null) => {
-    if (isOperator || !manifestAsksUnrestrictedEmail(manifestYaml) || grantsUnrestrictedEmail(written.config)) return {};
-    const asked = await askOperatorsForEmailPolicy({ storage, config }, written,
-      requesterOf({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app),
-      grantsUnrestrictedEmail(before?.config) ? 'code-changed' : 'asked');
-    return 'approval_request' in asked ? { approval_request: asked.approval_request } : { approval_warnings: asked.warnings };
-  };
+  /** What POST and PUT answer about the operator's email grant after the write (services/extension/email-policy-ask.ts). */
+  const emailGrantOf = (req: Request, write: { manifestYaml: unknown; isOperator: boolean; written: ExtensionRecord; before: ExtensionRecord | null }) =>
+    emailGrantAfterWrite({ storage, config }, { ...write, requester: requesterOf({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app) });
 
   // ── GET /v1/extensions — List installed extensions ────────────
   router.get('/v1/extensions', optionalAuth(), async (req, res) => {
@@ -325,9 +319,10 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       const created = written.record;
       logger.info(`Extension installed: ${created.name}`, { version: created.version, by: req.auth!.owner });
 
+      const emailGrant = await emailGrantOf(req, { manifestYaml, isOperator, written: created, before: null });
       res.status(201).json(success(config.nodeId, {
-        extension: shownExtension(created), ...warningsOf(written.notice ?? notice, built.warnings),
-        ...await manifestGrantAsk(req, manifestYaml, isOperator, created, null),
+        extension: shownExtension(created), ...warningsOf(written.notice ?? notice, [...(built.warnings ?? []), ...emailGrant.warnings]),
+        ...emailGrant.answer,
       }, [
         { description: 'Activate extension', method: 'POST', url: `/v1/extensions/${addressSegment(created.name)}/activate` },
         { description: 'View extension details', method: 'GET', url: `/v1/extensions/${addressSegment(created.name)}` },
@@ -418,9 +413,10 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
         return;
       }
       name = written.record.name;
+      const emailGrant = await emailGrantOf(req, { manifestYaml, isOperator, written: written.record, before: existing ?? null });
       const warned = {
-        ...warningsOf(written.notice ?? placed?.notice, built.warnings),
-        ...await manifestGrantAsk(req, manifestYaml, isOperator, written.record, existing ?? null),
+        ...warningsOf(written.notice ?? placed?.notice, [...(built.warnings ?? []), ...emailGrant.warnings]),
+        ...emailGrant.answer,
       };
 
       if (written.action === 'installed') {

@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
+ *   2026-12-29 -- Add e2e-extension-email-grant-update.ts: an update that removes the email grant asks or warns on every path.
  *   2026-12-29 -- Add e2e-pitfall-round-answers.ts: the answers the pitfall registry round added (G1 to G3).
  *   2026-12-29 -- Add e2e-intake-form-define.ts: an agent defines a public intake form over MCP and the CLI, and defines it again.
  *   2026-12-29 -- Add e2e-connector-remove.ts: removing a computer ends the keys of its agents (consumer accounts phase 8).
@@ -1418,6 +1419,9 @@ const ALL_SUITES = [
     // The presigned ZIP route writes an extension as every install route does (schedules registered
     // on activate and replaced on an update), and ?full=true answers a manifest that installs again.
     'test/e2e-extension-zip-lifecycle.ts',
+    // An update that removes the operator's grant to email any address asks the operators or warns the
+    // operator who updated, on PUT, MCP and the ZIP route (2026-12-29).
+    'test/e2e-extension-email-grant-update.ts',
     // TARGET-063 slice 1 end to end: a package produced by a run with nobody present, read by a
     // program with no session, and read back by an agent that is never told the columns.
     'test/e2e-datapackage-slice1.ts',

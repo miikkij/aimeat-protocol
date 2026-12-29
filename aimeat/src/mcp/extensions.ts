@@ -11,6 +11,9 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-29 — aimeat_extension_install over an extension that held the operator's email grant asks the
+ *     operators also when the new manifest does not name emailPolicy, and warns an operator caller whose
+ *     update removed it (services/extension/email-policy-ask.ts emailGrantAfterWrite).
  *   2026-12-28 — An install with activate: true leaves an extension a moderator decided against switched
  *     off, and the answer names the decision (security review portion 85, H-1).
  *   2026-12-27 — A manifest's schedules are held to the installing account's own limit (consumer accounts phase 6).
@@ -170,9 +173,7 @@ import type { CallerContext } from '../services/caller-context.js';
 import { setExtensionConfig, mayChooseSecretHost } from '../services/extension/config-set.js';
 import { setSharedVaultSecrets, sharedVaultNames } from '../services/extension/shared-vault-secrets.js';
 import { requesterOf } from '../services/publish-requests/ask.js';
-import {
-    askOperatorsForEmailPolicy, manifestAsksUnrestrictedEmail, grantsUnrestrictedEmail, type EmailPolicyAsk,
-} from '../services/extension/email-policy-ask.js';
+import { emailGrantAfterWrite } from '../services/extension/email-policy-ask.js';
 import { readAuthorityOf, readAuthorityPayload } from '../services/extension/read-authority.js';
 import { toolError } from './tool-error.js';
 import { scriptFilesOf } from '../services/extension/manifest-export.js';
@@ -514,12 +515,12 @@ export function registerExtensionsTools(
                 logger.info(`Extension ${written.action} via MCP: ${result.name}`, {
                     version: result.version, by: record.installedBy, reinitialized: written.reinitialized,
                 });
-                // A manifest asking for emailPolicy 'unrestricted' from a caller that is not an
-                // operator caller: the grant was left out, and the operators are asked (services/extension/email-policy-ask.ts).
-                const emailAsk: EmailPolicyAsk | null = !isOperator && manifestAsksUnrestrictedEmail(manifestYaml) && !grantsUnrestrictedEmail(result.config)
-                    ? await askOperatorsForEmailPolicy({ storage, config }, result, requesterOf({ storage, config }, sessionCaller()),
-                        grantsUnrestrictedEmail(existingExt?.config) ? 'code-changed' : 'asked')
-                    : null;
+                // The operator's email grant the manifest asks for or this update removed: the operators
+                // are asked, or an operator caller is warned (services/extension/email-policy-ask.ts).
+                const emailGrant = await emailGrantAfterWrite({ storage, config }, {
+                    written: result, before: existingExt ?? null, manifestYaml, isOperator,
+                    requester: requesterOf({ storage, config }, sessionCaller()),
+                });
 
                 // Optional immediate activation (skips the separate activate call). The shared
                 // activation registers the manifest's schedules and runs its @activate jobs, which
@@ -536,7 +537,7 @@ export function registerExtensionsTools(
                 // A manifest schedule left out at schedules.max_per_owner is said beside the manifest's warnings.
                 const limited = scheduleLimitWarning(result.name, refusedSchedules, (await limitsFor({ storage, config }, `${result.installedBy}@${config.nodeId}`)).scheduleMaxPerOwner);
                 const stored = written.notice ?? notice;
-                const warnings = [...(held ? [held] : []), ...(stored ? [stored] : []), ...(built.warnings ?? []), ...(limited ? [limited] : [])];
+                const warnings = [...(held ? [held] : []), ...(stored ? [stored] : []), ...(built.warnings ?? []), ...emailGrant.warnings, ...(limited ? [limited] : [])];
                 // Actions may have changed (or just went live) — refresh aggregated capabilities.
                 if (status === 'active') {
                     import('../services/capabilities/aggregator.js')
@@ -560,8 +561,7 @@ export function registerExtensionsTools(
                             // always returned these; an author installing through an agent learned
                             // nothing, so a stripped emailPolicy or a Math.random() went unmentioned.
                             ...(warnings.length ? { warnings } : {}),
-                            ...(emailAsk && 'approval_request' in emailAsk ? { approval_request: emailAsk.approval_request } : {}),
-                            ...(emailAsk && 'warnings' in emailAsk ? { approval_warnings: emailAsk.warnings } : {}),
+                            ...emailGrant.answer,
                         }),
                     }],
                 };

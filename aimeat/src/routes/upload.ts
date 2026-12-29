@@ -24,6 +24,9 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-29 — An extension ZIP asks the operators about the grant to email any address, as PUT and
+ *     aimeat_extension_install do (`approval_request`): its manifest asks for it, or the update removed
+ *     it. An operator's own ZIP that removed it answers a warning (services/extension/email-policy-ask.ts).
  *   2026-12-28 — An extension ZIP with activate: true under a name a moderator decided against is stored and
  *     stays switched off, and the answer names the decision (security review portion 85, H-1).
  *   2026-12-26 — A ZIP redeploy answers with the warnings of the files it dropped (security review U5, decision 13).
@@ -216,7 +219,9 @@ import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
 import { receiveFontUpload } from '../services/themes/fonts.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
-import { publishAskOf, type PublishAsk } from '../services/publish-requests/ask.js';
+import { publishAskOf, requesterOf, type PublishAsk } from '../services/publish-requests/ask.js';
+import { emailGrantAfterWrite } from '../services/extension/email-policy-ask.js';
+import { callerFromAuth } from '../services/caller-context.js';
 import { uploadPrincipalRefusal } from '../services/upload/principal.js';
 import { accountsNow, AccountGoneError, type AccountsNow } from '../services/account/late-write.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
@@ -598,11 +603,18 @@ async function handleExtensionUpload(
     }
     let saved: ExtensionRecord = written.record;
     const stored = written.notice ?? notice;
+    const session = await uploaderSession(storage, sub, byApp);
+    // The operator's email grant the manifest asks for or this update removed, answered as PUT
+    // /v1/extensions/:name answers it (services/extension/email-policy-ask.ts).
+    const emailGrant = await emailGrantAfterWrite(deps, {
+        written: written.record, before: existing ?? null, manifestYaml: result.manifestYaml, isOperator,
+        requester: requesterOf(deps, callerFromAuth({ ...session, scopes: session.scopes ?? [] }, config.nodeId, storage)),
+    });
     // `activate: true` switches it on the way aimeat_extension_activate does: the status, the
     // manifest's schedules and its @activate jobs, and the capability rows its app tools resolve to.
     // What a moderator decided against is stored and stays off (services/moderation/install-hold.ts).
     const held = wantActivate && saved.status !== 'active'
-        ? await switchOnHeld(deps, await uploaderSession(storage, sub, byApp), { type: 'extension', id: saved.name, owner: saved.installedBy }) : null;
+        ? await switchOnHeld(deps, session, { type: 'extension', id: saved.name, owner: saved.installedBy }) : null;
     if (wantActivate && saved.status !== 'active' && !held) {
         saved = (await activateExtension(deps, saved, actor)) ?? saved;
     }
@@ -612,6 +624,7 @@ async function handleExtensionUpload(
             .catch(err => logger.error('Capability aggregation after extension upload failed', { error: String(err) }));
     }
 
+    const warnings = [...(held ? [held] : []), ...(stored ? [stored] : []), ...(result.warnings ?? []), ...emailGrant.warnings];
     logger.info(`Extension ${existing ? 'updated' : 'installed'} via upload: ${saved.name}`, { version: saved.version, by: sub, activated: wantActivate, action: written.action });
     emitResourceListChanged(sub);
 
@@ -631,7 +644,8 @@ async function handleExtensionUpload(
         actions: saved.actions.map(a => ({ id: a.id, method: a.method, path: a.path })),
         // Non-blocking sandbox-capability notes (no crypto.subtle in QuickJS, non-deterministic
         // Date.now/Math.random). Surfaced here so a ZIP upload is not a way to miss them.
-        ...(result.warnings?.length || stored || held ? { warnings: [...(held ? [held] : []), ...(stored ? [stored] : []), ...(result.warnings ?? [])] } : {}),
+        ...(warnings.length ? { warnings } : {}),
+        ...emailGrant.answer,
     });
 }
 

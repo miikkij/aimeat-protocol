@@ -12,6 +12,8 @@
  * @usage
  *   import { parseExtensionZip, parseCortexZip } from './zip.js';
  * @version-history
+ *   2026-12-29 — parseExtensionZip answers `manifestYaml`, so the upload route can ask about an
+ *     emailPolicy the builder stripped (services/extension/email-policy-ask.ts).
  *   2026-12-21 — The symlink check is safe-zip.ts isSymlinkEntry, the one the other archive readers
  *     ask; the answer is unchanged (security review portion 29, coherence remark 6).
  *   v1.6.0 — 2026-12-19 — parseCortexZip keeps a binary lib file (.wasm) as base64 text, and takes
@@ -67,6 +69,8 @@ interface ExtensionZipResult {
     /** Machine-readable reason from the shared manifest builder (INVALID_MANIFEST, MISSING_SCRIPT, …). */
     code?: string;
     record?: ExtensionRecord;
+    /** manifest.yaml as it was sent, for what the builder strips from the record (emailPolicy). */
+    manifestYaml?: string;
     /** Non-blocking sandbox-capability notes (crypto.subtle, Date.now, Math.random, eval). */
     warnings?: string[];
 }
@@ -117,16 +121,17 @@ export async function parseExtensionZip(
     // skipped the `type: secret` config marker, so an extension published as a priced EXCHANGE
     // provider became a free one purely by being installed as a ZIP. Only ZIP-shaped concerns
     // (magic bytes, entry extraction, the scripts/ layout) belong here.
+    const manifestYaml = manifestBuf.toString('utf-8');
     const built = buildExtensionRecordFromManifest(
-        manifestBuf.toString('utf-8'), scripts, config, installedBy, new Date().toISOString(),
+        manifestYaml, scripts, config, installedBy, new Date().toISOString(),
     );
     if (!built.ok) {
         return { ok: false, error: built.message, code: built.code };
     }
 
     return built.warnings?.length
-        ? { ok: true, record: built.record, warnings: built.warnings }
-        : { ok: true, record: built.record };
+        ? { ok: true, record: built.record, manifestYaml, warnings: built.warnings }
+        : { ok: true, record: built.record, manifestYaml };
 }
 
 // ── Cortex ZIP ──
