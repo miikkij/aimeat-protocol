@@ -70,7 +70,7 @@
       "digest": "sha256:0fede3f3c448d5ea15341efe"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/routes/federation-peer/network.ts",
         "aimeat/src/services/federation-admin/internal/roles-organism.ts",
@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:ea028a1a84af0f11e94c2d9d"
+      "digest": "sha256:6f4c94f040fc6babd9617276"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-28",
@@ -227,12 +227,12 @@
       "digest": "sha256:7be4bae1b7f3bc2717c91a40"
     },
     "12-updates-releases.md": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:0c9705d49ec18adebbf02f54"
+      "digest": "sha256:3ff171b4d16327ae725fe2ee"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-28",
@@ -463,7 +463,7 @@
       "aimeat/src/auth/node-keys.ts": "9772669613ce429e"
     },
     "04-identity-access.md": {
-      "aimeat/src/routes/federation-peer/network.ts": "0b1104e160b4ee76",
+      "aimeat/src/routes/federation-peer/network.ts": "71454ab3cc5f9a1b",
       "aimeat/src/services/federation-admin/internal/roles-organism.ts": "dfde60d25c313ad5",
       "aimeat/src/services/federation/network/store.ts": "c766476b4e821c45",
       "aimeat/src/services/federation/home-attestation.ts": "9af796c93aacce28",
@@ -607,7 +607,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "dcde4ab03ea9b629"
+      "docs/operations/upgrading.md": "ab94bc9808b47267"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",

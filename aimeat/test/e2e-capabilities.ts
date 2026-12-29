@@ -154,6 +154,13 @@ await test('POST /v1/capabilities — a PARTIAL source is normalised, not crashe
     assert(back.status === 200 && back.body.data.source.ref === 'manual', `stored source: ${back.status} ${JSON.stringify(back.body.data?.source)}`);
 });
 
+/** How many of the owner's capabilities have this name, private ones included. */
+const namedCapabilities = async (name: string): Promise<number> => {
+    const { status, body } = await json(`/v1/capabilities?per_page=200&search=${encodeURIComponent(name)}`, { headers: { 'Authorization': `Bearer ${ownerToken}` } });
+    assert(status === 200 && Array.isArray(body.data.capabilities), `list ${status}: ${JSON.stringify(body.error ?? Object.keys(body.data ?? {}))}`);
+    return body.data.capabilities.filter((c: { name: string }) => c.name === name).length;
+};
+
 await test('POST /v1/capabilities — a bad source is a 400, not a 500', async () => {
     const cases: [Record<string, unknown>, string][] = [
         [{ type: 'nonsense' }, 'source.type must be one of'],
@@ -169,6 +176,7 @@ await test('POST /v1/capabilities — a bad source is a 400, not a 500', async (
         assert(body.error?.code === 'INVALID_INPUT', `expected INVALID_INPUT, got ${body.error?.code}`);
         assert((body.error?.message ?? '').includes(fragment), `expected message to mention "${fragment}", got ${body.error?.message}`);
     }
+    assert(await namedCapabilities('Bad source') === 0, 'a refused capability must not be stored');
 });
 
 // The pacing amount is cost.toll_morsels; its 3.x name cost.morsels is refused since 5.0.0 (ruling
@@ -187,10 +195,13 @@ await test('POST /v1/capabilities — cost.toll_morsels is taken as it is, with 
 });
 
 await test('POST and PUT /v1/capabilities — cost.morsels is 400 MORSEL_PRICE_REMOVED, alone or beside the new name, and changes nothing', async () => {
+    const before = await namedCapabilities('Toll name');
+    assert(before > 0, 'the private capability of the test above is in the list, so the count below can grow');
     for (const cost of [{ morsels: 4 }, { toll_morsels: 4, morsels: 4 }]) {
         const { status, body } = await createWithCost(cost);
         assert(status === 400 && body.error?.code === 'MORSEL_PRICE_REMOVED' && body.error.message.includes('cost.toll_morsels'), `${status}: ${JSON.stringify(body.error ?? body)}`);
     }
+    assert(await namedCapabilities('Toll name') === before, 'a refused capability must not be stored');
     const created = await createWithCost({ toll_morsels: 4 });
     assert(created.status === 201, `status ${created.status}: ${JSON.stringify(created.body.error ?? created.body)}`);
     const id = created.body.data.id;

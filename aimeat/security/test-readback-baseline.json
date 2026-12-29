@@ -1314,7 +1314,6 @@
     "e2e-knowledge": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/knowledge/import; W-status: POST /v1/consent.",
       "rows": {
-        "refusal-no-read :: POST /v1/knowledge/import": 1,
         "write-no-readback :: POST /v1/consent": 1
       }
     },

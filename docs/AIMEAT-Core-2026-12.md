@@ -4,7 +4,7 @@
 
 > Historical document.
 >
-> **Superseded on 2026-12-28 by [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md)**, which keeps every requirement below under the same id, changes DATA-15 and FED-16, and adds FED-26 to FED-60 and DATA-29. A node of 2027-01 accepts messages from a node of this edition. This text is the one published on 2026-12-03, with its [errata](AIMEAT-Core-2026-12-errata.md) beside it. From 2026-12-13 to 2026-12-28 this file also held the additions that are now in 2027-01.
+> **Superseded on 2026-12-28 by [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md)**, which keeps every requirement below under the same id, changes AUTHZ-18, DATA-15 and FED-16, and adds FED-26 to FED-60 and DATA-29. A node of 2027-01 accepts messages from a node of this edition. This text is the one published on 2026-12-03, with its [errata](AIMEAT-Core-2026-12-errata.md) beside it. From 2026-12-13 to 2026-12-28 this file also held the additions that are now in 2027-01.
 
 | | |
 |---|---|

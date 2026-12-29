@@ -19,7 +19,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core, published on 2026-12-28. It is Core 2026-12 with 36 new requirements and two changed ones, which §0.4 lists. The new requirements are FED-26 to FED-60 (networks of nodes, member accounts, forwarded calls, work between nodes, home moves and home computers) and DATA-29 (whose records a schema lock governs). The changed requirements are DATA-15 and FED-16. Every other requirement of 2026-12 is here with the same id and the same meaning. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This is the current edition of the Core, published on 2026-12-28; AUTHZ-18 got its present text on 2026-12-29, before any released node stated the edition. It is Core 2026-12 with 36 new requirements and three changed ones, which §0.4 lists. The new requirements are FED-26 to FED-60 (networks of nodes, member accounts, forwarded calls, work between nodes, home moves and home computers) and DATA-29 (whose records a schema lock governs). The changed requirements are AUTHZ-18, DATA-15 and FED-16. Every other requirement of 2026-12 is here with the same id and the same meaning. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
 
 ### 0.2 Three version numbers
 
@@ -35,7 +35,7 @@ The rules that connect them:
 
 1. **The protocol is named by the year and month of its publication**, in the form `YYYY-MM`. A new edition gets a new name. When an edition has that month's name already, the new edition takes the name of the next month: this edition was published on 2026-12-28 as `2027-01`, because the name `2026-12` was taken. An edition is never edited in place after publication, except for errata as defined in rule 4.
 2. **A new edition is required** when a change removes a requirement, changes the meaning of a requirement, adds a MUST to an existing profile, or changes a message that one conforming implementation sends to another. Adding a new optional profile, a new optional field or a new SHOULD also produces a new edition, so that every normative text has one name.
-3. **The API path version changes only when a client of the current path generation would break** for a reason other than the removal of a feature that was deprecated with the signals of §11.5. A removal that followed those signals does not change the path version. Edition 2026-11 removed three deprecated features and kept `v1`; edition 2026-12 and this edition remove nothing and keep `v1`.
+3. **The API path version changes only when a client of the current path generation would break** for a reason other than the removal of a feature that was deprecated with the signals of §11.5. A removal that followed those signals does not change the path version. Edition 2026-11 removed three deprecated features and kept `v1`; edition 2026-12 removed nothing, and this edition removes the older names listed in Appendix B; both keep `v1`.
 4. **Errata** correct the text where it contradicts the edition's own intent (a wrong cross-reference, a typo in a field name that the reference implementation never used). Errata do not change what a conforming implementation does. They are published as a numbered list beside the edition.
 5. **The software version belongs to the implementation.** This document places no requirement on it. The reference node uses semantic versioning, and its major releases are the releases that remove deprecated formats.
 6. **One release, one edition.** A node states exactly one protocol version in discovery. A node that also accepts messages from peers on an earlier edition says so in `protocol_versions_accepted` (§11.6).
@@ -65,7 +65,7 @@ A claim of a profile includes a claim of the profiles it depends on.
 
 ### 0.4 What changed from 2026-12
 
-This edition changes two requirements of 2026-12, adds 36 and removes none. Each new requirement with a MUST applies only to a node that does what the requirement describes. So a node that conforms to 2026-12 conforms to this edition when it also meets the changed DATA-15 and FED-16.
+This edition changes three requirements of 2026-12 and adds 36. No requirement id is gone, but the changed AUTHZ-18 no longer asks a node to accept the reach names `private` and `dmz`: a node now refuses them. Each new requirement with a MUST applies only to a node that does what the requirement describes. So a node that conforms to 2026-12 conforms to this edition when it also meets the changed AUTHZ-18, DATA-15 and FED-16.
 
 A node of 2026-11 or 2026-12 and a node of this edition work together in every profile, with one exception. When a home node offers no signed attestation and the other node no longer relays a password (FED-16), its people cannot sign in at that other node.
 
@@ -75,6 +75,7 @@ The requirements below were written into the text of 2026-12 between 2026-12-13 
 
 | Change | Section |
 |---|---|
+| AUTHZ-18: a consent's reach is `local`, `federation` or `auth`, and a node refuses every other value. The older names `private` and `dmz` are removed; a consent stored under one of them is read as `local`. | §5.4, Appendix B |
 | DATA-15: when the person who set a lock on an organism's records no longer manages the organism, the organism's current admins hold the lock in that person's place. | §6.6 |
 | FED-16: a person signs in on their home node, which vouches for them with a signed attestation, and their password no longer reaches the other node. The password relay of 2026-12 is deprecated. | §9.5, Appendix B |
 
@@ -454,7 +455,7 @@ The reach says how far the consent goes:
 - **federation**: as local, and matching records that are also public may be replicated to peers and listed in the directory (§9.6).
 - **auth**: the person lets another node sign them in with the credentials this node holds (§9.5).
 
-- **AUTHZ-18** A consent's reach MUST be `local`, `federation` or `auth`. A consent created without a reach MUST get `local`, so that a consent made without stating a reach never makes a record replicable. A node MUST accept `private` and `dmz` as other names for `local`, MUST store and answer them as `local`, and MUST treat them as deprecated (Appendix B).
+- **AUTHZ-18** A consent's reach MUST be `local`, `federation` or `auth`, and a node MUST refuse any other value. A consent created without a reach MUST get `local`, so that a consent made without stating a reach never makes a record replicable. A consent stored under the older names `private` or `dmz` MUST be read as `local`.
 - **AUTHZ-11** A node MUST refuse the revocation of a consent by anyone but its grantor. An operator MAY revoke one only as an act under AUTHZ-10.
 - **AUTHZ-12** An expired or revoked consent MUST NOT authorize anything.
 - **AUTHZ-13** A node MUST keep an audit of consent grants, revocations and refused reads for at least 90 days, and MUST let the grantor read the part of it that concerns their records.
@@ -1189,7 +1190,7 @@ One line per requirement. The profile column says which profile the line belongs
 | AUTHZ-08 | 5.3 | Base | At least one operator once there is an owner |
 | AUTHZ-09 | 5.3 | Base | Administration admits the operator in person, or a delegate with the exact word |
 | AUTHZ-10 | 5.3 | Base | An operator's act on another owner's data is recorded for that owner and notified |
-| AUTHZ-18 | 5.4 | Base | Reach is `local`, `federation` or `auth`; default `local`; `private` and `dmz` accepted and answered as `local` |
+| AUTHZ-18 | 5.4 | Base | Reach is `local`, `federation` or `auth`, any other value is refused; default `local`; a stored `private` or `dmz` is read as `local` |
 | AUTHZ-11 | 5.4 | Base | Only the grantor revokes a consent |
 | AUTHZ-12 | 5.4 | Base | An expired or revoked consent authorizes nothing |
 | AUTHZ-13 | 5.4 | Base | Audit consent grants, revocations and refusals for at least 90 days |
@@ -1404,7 +1405,7 @@ One line per requirement. The profile column says which profile the line belongs
 | PQ-16 | 13.7 | Post-quantum | SHOULD: a public node's TLS edge offers `X25519MLKEM768` first |
 | PQ-17 | 13.7 | Post-quantum | SHOULD: tell the operator the key exchange, the signing keys and the pinned peers |
 
-Totals: 267 lines. 257 contain at least one MUST or MUST NOT; 10 are SHOULD only (AUTHZ-17, DATA-29, PROV-14, MCP-08, MCP-12, PQ-11, PQ-14, PQ-15, PQ-16, PQ-17). Of the 231 lines of 2026-12, DATA-15 and FED-16 changed; 36 lines are new (FED-26 to FED-60 and DATA-29).
+Totals: 267 lines. 257 contain at least one MUST or MUST NOT; 10 are SHOULD only (AUTHZ-17, DATA-29, PROV-14, MCP-08, MCP-12, PQ-11, PQ-14, PQ-15, PQ-16, PQ-17). Of the 231 lines of 2026-12, AUTHZ-18, DATA-15 and FED-16 changed; 36 lines are new (FED-26 to FED-60 and DATA-29).
 
 ---
 
@@ -1420,12 +1421,12 @@ Totals: 267 lines. 257 contain at least one MUST or MUST NOT; 10 are SHOULD only
 | An optional relay claim on relayed requests | not specified | required by default from node 3.20.0 | node 4.0.0 (the `optional` setting) | per-peer setting, readable by the operator |
 | Morsel price fields on offers, apps, app tools, extension actions and marketplace listings | the pacing amount was called a price | accepted as the pacing amount and mirrored with a `deprecated` note | node 4.0.0 | `MORSEL_PRICE_REMOVED` from 4.0.0 |
 
-**Deprecated in 2026-11**, still accepted.
+**Deprecated in 2026-11 and removed in this edition**, with the reference node release that removes them. From that release a node refuses each of them (HTTP-08). A row stored under an old name is read under the new one.
 
-| What | Status | Default changed in | How the reference node signals it |
+| What | Status in 2026-11 and 2026-12 | Removed in | How the reference node refuses it |
 |---|---|---|---|
-| Consent reach values `private` and `dmz` | accepted as other names for `local` through the 4.x releases of the reference node; a later edition removes them | node 4.0.0: a consent made without a reach is `local`, not `federation` | the node stores and answers `local` (AUTHZ-18) |
-| A knowledge package's `sharing.morsel_price` and a capability's `cost.morsels`, the old names of `toll_morsels` (PACE-11) | accepted through the 4.x releases of the reference node; refused from node 5.0.0 | node 4.0.0: the node stores and answers `toll_morsels` | `Deprecation` and `X-AIMEAT-Removed-In: 5.0.0` headers and a usage counter; 400 `TOLL_MORSELS_MISMATCH` when the two names disagree |
+| Consent reach values `private` and `dmz` (AUTHZ-18) | accepted as other names for `local`, stored and answered as `local`, with the `Deprecation` header | node 5.0.0 | 400 `INVALID_INPUT`, and the message names `local` |
+| A knowledge package's `sharing.morsel_price` and a capability's `cost.morsels`, the old names of `toll_morsels` (PACE-11) | accepted, stored and answered as `toll_morsels`, with the `Deprecation` and `X-AIMEAT-Removed-In: 5.0.0` headers | node 5.0.0 | 400 `MORSEL_PRICE_REMOVED` |
 
 **Closed before edition 2026-12.** The service summary request (`GET /v1/federation/service-summary`) is signed under §9.3 from node 4.0.3, with the purpose `service-summary` among the signed fields. Nodes 4.0.4 to 4.1.x also sent and answered the older form, `x-source-node` alone, for a peer on 4.0.2 or older. From node 4.2.0 (2026-10-26) a node sends only the signed form, to every peer, and answers an unsigned request with 401. The table is history.
 

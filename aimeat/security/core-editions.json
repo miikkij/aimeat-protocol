@@ -1,5 +1,5 @@
 {
-  "note": "The published editions of AIMEAT Core, each with the number of its numbered requirements and one hash over their text. pnpm check:docs (scripts/lib/core-editions.mjs) refuses an edition whose requirements differ. A published edition is not edited in place (Core §0.2 rule 1; Jouni, 2026-12-28): a new or changed requirement goes into the next dated edition, which gets its own row here. A hash changes only for an erratum that the edition applies in its text.",
+  "note": "The published editions of AIMEAT Core, each with the number of its numbered requirements and one hash over their text. pnpm check:docs (scripts/lib/core-editions.mjs) refuses an edition whose requirements differ. A published edition is not edited in place (Core §0.2 rule 1; Jouni, 2026-12-28): a new or changed requirement goes into the next dated edition, which gets its own row here. A hash changes only for an erratum that the edition applies in its text. One exception, on 2026-12-29: AUTHZ-18 of 2027-01 changed one day after the text reached main, before any released node stated the edition (Jouni, 2026-12-29).",
   "editions": {
     "docs/AIMEAT-Core-2026-11.md": {
       "published": "2026-10-13",
@@ -14,7 +14,7 @@
     "docs/AIMEAT-Core-2027-01.md": {
       "published": "2026-12-28",
       "requirements": 267,
-      "sha256": "69d48484376e0cf7e9e781d92857fa4ab1de6fa7ce61ae97bf89ca14171890e5"
+      "sha256": "088759739ee6fcfcdba487843bed457ff8d57da2267317cd210af21a311cb244"
     }
   }
 }
