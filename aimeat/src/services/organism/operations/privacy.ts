@@ -19,6 +19,7 @@
  *   res.json({ organism: redactOrganism(organism, canSee), members_hidden: !canSee });
  *   res.json({ organisms: await organismsSeenBy(storage, organisms, req.auth) });
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   2026-12-26 — organismsSeenBy: the member-list rule for a whole list, moved from GET /v1/organisms, so the
  *     page answers that carry the caller's organisms ask it too (security review portion 73, F-924d222497).
  *   v1.4.0 — 2026-12-15 — accountabilityRows: the rows a hidden roster still shows, one rule for GET
@@ -42,6 +43,7 @@ import { DIRECT_WRITE_SCOPE } from '../../place/fenced-space.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 import { isOperatorCaller, type OperatorAuth } from '../../operator/override.js';
 import { isAnonymousPrincipal } from '../../../auth/anonymous-principal.js';
+import { withoutAnchors } from '../../agent-record/anchor.js';
 
 export type MemberVisibility = NonNullable<OrganismRecord['memberVisibility']>;
 
@@ -100,7 +102,8 @@ export async function canSeeMembers(storage: Storage, organism: OrganismRecord, 
  * active member, or the operator. A hidden roster hides the agents too, the accountability rows'
  * included: until 2026-11-13 the MCP tool named the creator's and the admins' agents to a member the
  * roster is hidden from, which the route never did (structure programme 2026-11, unit 7).
- * WHICH AGENTS. Only those the organism admits (agentAccess): the others cannot act there.
+ * WHICH AGENTS. Only those the organism admits (agentAccess): the others cannot act there. Never the holder
+ * of a computer's connection, which does no work there and whose name would tell what computer a member has.
  */
 export async function rosterAgentsFor(
   storage: Storage, organism: OrganismRecord, caller: RosterCaller, canSeeRoster: boolean, ownerNames: string[],
@@ -113,7 +116,7 @@ export async function rosterAgentsFor(
   }
   const names = [...new Set(ownerNames)];
   const batched = await storage.getAgentsByOwners(names);
-  return new Map(names.map(n => [n, (batched[n] ?? []).filter(a => !agentBarred(organism, a.gaii))]));
+  return new Map(names.map(n => [n, withoutAnchors(batched[n] ?? []).filter(a => !agentBarred(organism, a.gaii))]));
 }
 
 /**

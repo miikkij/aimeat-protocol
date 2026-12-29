@@ -32,6 +32,7 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2026-12-29 — The choice of the computer moved to internal/proposal-computer.ts.
  *   2026-12-29 — A proposal, what its page shows and what its approval gives stay within the most an
  *     agent may hold on this node (config.maxAgentScopes, node-scope-limit.ts), and the warning
  *     SCOPES_ABOVE_SERVER_LIMIT names what is left out (security review portion 92, L-1).
@@ -121,7 +122,7 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { basicAgentsApprovalUrl, residentRunnable } from '../node/connected-daemons.js';
 import { ownerDefaultIsNode } from '../crews/menu.js';
-import { findConnector, listConnectors } from '../connector/registry.js';
+import { chooseComputer } from './internal/proposal-computer.js';
 import { logger } from '../../utils/logger.js';
 import { withKeyLock } from '../signals/signal-service.js';
 import { crewDefWarnings, type CrewDefWarning } from '../crews/def-warnings.js';
@@ -593,45 +594,9 @@ export async function proposeAgent(
   const words = await proposalWords(ctx, owner, asked);
   let scopes = withinNodeLimit(config, words).scopes;
 
-  // WHICH MACHINE, when the proposer says. Resolved now to the install id, so the owner approves a
-  // machine and not a name that could mean another one by then. A name nobody has is refused
-  // before anything is written, and the refusal lists what there is to choose from.
-  let installId: string | null = null;
-  let connectorName: string | null = null;
-  let chosenRunsCrews = false;
-  const askedConnector = typeof input.connector === 'string' ? input.connector.trim() : '';
-  if (askedConnector) {
-    const hit = await findConnector(ctx, owner, askedConnector);
-    if (hit === 'ambiguous') {
-      return fail(400, 'AMBIGUOUS_CONNECTOR',
-        `More than one of this account's connectors is called "${askedConnector}". Name it by its id (GET /v1/agents/v2/connectors).`);
-    }
-    if (!hit) {
-      const known = (await listConnectors(ctx, owner)).map(c => c.name ?? c.id);
-      return fail(400, 'UNKNOWN_CONNECTOR', known.length
-        ? `This account has no connector called "${askedConnector}". It has: ${known.join(', ')}.`
-        : `This account has no connector yet, so none can be named. Leave connector out, and the agent goes to the first one that connects.`);
-    }
-    installId = hit.id;
-    connectorName = hit.name;
-    chosenRunsCrews = hit.runs_crews;
-  }
-  // A definition runs only where crewaimeat runs it: said now, so the owner does not approve an agent
-  // nothing will ever start (seen on a Linux computer with the connector alone, 2026-12-20).
-  const computerWarnings: CrewDefWarning[] = [];
-  if (input.crew_def) {
-    if (installId && !chosenRunsCrews) {
-      computerWarnings.push({
-        code: 'COMPUTER_RUNS_NO_CREWS',
-        message: `The computer ${connectorName ?? installId} has not said that it runs crew definitions, so nothing on it will start this agent. Choose a computer that runs crewaimeat, or install crewaimeat on this one by its README (github.com/miikkij/crewaimeat).`,
-      });
-    } else if (!installId && !(await listConnectors(ctx, owner)).some(c => c.runs_crews)) {
-      computerWarnings.push({
-        code: 'NO_CREW_COMPUTER',
-        message: 'None of your computers has said that it runs crew definitions, so this agent waits until one does. Install crewaimeat on a computer by its README (github.com/miikkij/crewaimeat); it connects the computer itself.',
-      });
-    }
-  }
+  const computer = await chooseComputer(ctx, owner, input);
+  if (!computer.ok) return computer;
+  const { installId, connectorName, warnings: computerWarnings } = computer;
 
   // THE RUNTIME HAS THE SAY ON THE DEFINITION, asked now rather than at the first run: the approval
   // writes it without asking anyone (crewSeedAuthored), so a tool the runtime does not have was

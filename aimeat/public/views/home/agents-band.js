@@ -22,6 +22,7 @@
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-29 — settingUp(computer): an ordered computer that has not connected with its key yet.
  *   2026-12-29 — A proposal's row says when the agent would work and what it may reach, Approve names the
  *     permissions the row showed, and the answer says the schedule that was made or why none was. A
  *     refused approval keeps the row's buttons (js/services/agent-proposal.js; security review portion 90).
@@ -83,6 +84,9 @@ export function machineName(connector) {
   if (customerNode() && /\(crew\)\s*$/i.test(connector?.name || '')) return tr('home.agents.ownServer', 'Your own server');
   return connector?.name || tr('home.agents.unnamedMachine', 'Unnamed computer');
 }
+
+/** Whether this is a computer ordered from the operator that has not connected with its present key yet. */
+export const settingUp = (computer) => !!computer?.hosted && !computer.online && !computer.hosted.key_used;
 
 /** An agent's name as a person reads it: the node's own helper, "concierge", is "Your assistant" to a buyer (v31 K50). */
 export function agentName(worker) {

@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-29 -- Computers the operator runs for the accounts: aimeat_admin_computers (consumer accounts phase 9).
  *   2026-12-28 -- An appeal is not decided by who made the decision (security review portion 85, A-4).
  *   2026-12-28 -- The incident app_grant_words_repaired and its two decisions (security review portion 86).
  *   2026-12-27 -- Moderation: opening and deciding content, and the moderator role (consumer accounts phase 5).
@@ -632,6 +633,11 @@ the person signs in, reads, exports, ends a subscription, takes away an access t
 account, and nothing acting in the account's name writes. The reason you give is what the person reads. on: false lets it write again.
 \`aimeat_admin_account_state\` says whether an account is active, read_only, closed or deleted. To stop
 sign-in too, deactivate the account (below).
+
+**Computers you run for the accounts.** \`aimeat_admin_computers\` lists the computers you gave accounts to run
+their agents on, for example agent computers people bought, and gives, renews the key of and ends one. Read
+\`state\` first: detached means the person removed the computer and the order still runs, so ask the person
+before you give it a new key. Ending an order ends every key on the computer and keeps the agents.
 
 **Sharing groups (owner governance).** \`aimeat_group_list\` · \`aimeat_group_get\` ·
 \`aimeat_group_create\` · \`aimeat_group_add_member\` · \`aimeat_group_remove_member\`. Groups back

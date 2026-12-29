@@ -46,6 +46,7 @@
  * @usage defaultScopes: await applyPlaceDefault(storage, config, gaii, requested)   // a door that approves
  *   await givePlaceDefaultToEveryAgent(storage, config)                             // the boot step
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection keeps its two permissions: the default is not given to it.
  *   2026-12-22 — forgetPlaceDefaults(): an erased person's agents leave the record (security review portion 31, round 10).
  *   2026-12-22 — forgetPlaceDefault(): a removed agent leaves the record, so a new agent of the same name
  *     gets the place's default. undoPlaceDefault() does the same for an approval that made no agent after
@@ -77,6 +78,7 @@ import { nodeContext } from '../node/context.js';
 import { logger } from '../../utils/logger.js';
 import { forgetStandingAgent, withStandingWords } from '../ai-standing/settings.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 /** The setting that makes a node a store place. */
 export const PLACE_PLAN_PATH = 'site.purchase_plan';
@@ -214,7 +216,7 @@ export async function givePlaceDefaultToEveryAgent(storage: Storage, config: Aim
     const place = placeAgentScopes(config);
     if (!place) return result;
     result.ran = true;
-    const agents = (await storage.listAgents()).filter(a => !isSharedAnonymous(a.owner));
+    const agents = withoutAnchors(await storage.listAgents()).filter(a => !isSharedAnonymous(a.owner));
     if (agents.length === 0) return result;
     const system = `system@${config.nodeId}`;
     const at = new Date().toISOString();

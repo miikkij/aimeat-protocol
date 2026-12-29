@@ -9,6 +9,7 @@
  *   portfolioWriteGaii() / portfolioReadGaiis() — which identity a portfolio is stored under
  *   (both in services/portfolio-record/config.ts, re-exported here)
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   2026-12-27 — The data and open routes name the reader, so an owner still opens a page a moderator
  *     decided against (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
@@ -131,6 +132,7 @@ import { portfolioRaiseAsk, filePortfolioAsk } from '../services/portfolio/publi
 import { publishAskedFields, askedStatus } from '../services/app/publish-gate.js';
 import { notePortfolioWriter, portfolioReadHold } from '../services/portfolio/read-hold.js';
 import { writePortfolioHtml } from '../services/portfolio/page-write.js';
+import { withoutAnchors } from '../services/agent-record/anchor.js';
 
 export { resolvePublishedPortfolio, type PortfolioResolution } from '../services/portfolio-record/published.js';
 // The standalone address lives in services/portfolio/standalone-url.ts, so a service builds it
@@ -513,7 +515,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       // Identities whose memory records the viewer's fetch bridge may proxy on
       // behalf of the portfolio iframe (GHII + all agent GAIIs of this owner) —
       // the allowlist that keeps the bridge from reading anyone else's records.
-      owner_gaiis: [resolved.ghii.ghii, ...resolved.agents.map(a => a.gaii)],
+      owner_gaiis: [resolved.ghii.ghii, ...withoutAnchors(resolved.agents).map(a => a.gaii)],
       // Standalone-origin URL (<username>.portfolio.<apex>) when the portfolio
       // origin is enabled and the username is a usable DNS label; null otherwise.
       standalone_url: portfolioStandaloneUrl(config, username),

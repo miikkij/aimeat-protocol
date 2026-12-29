@@ -13,6 +13,7 @@
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
  * @usage registered as the core job team-weekly (services/core-jobs/core-jobs.ts), Fridays at 14:05.
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   v1.4.2 — 2026-12-26 — The teams are found by their stored record, not by the organism's type.
  *   v1.4.1 — 2026-12-26 — A decision that an AI of the lead does not get is counted and not named: the lead's AI
  *     reads their notices (security review portion 80, F-385172974b).
@@ -31,6 +32,7 @@ import { organismOwners } from '../place/owners.js';
 import { readTeamRecord, teamOrganisms, type TeamRecord } from '../team-record/record.js';
 import { FROM_WORK_PREFIX } from '../team-record/proposals-store.js';
 import { isOpenMatter, nameableTo } from './internal/matters-read.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -55,7 +57,7 @@ export async function weekOf(storage: Storage, organism: OrganismRecord, team: T
     const { decided, open, waiting } = await teamWeekRecords(storage, organism.id, team, now);
     const members = (await storage.listMembers(organism.id)).filter(m => m.status === 'active').map(m => m.ghii);
     const agents = members.length ? await storage.getAgentsByOwners(members) : {};
-    const aiConnected = members.filter(m => (agents[m] ?? []).some(a => a.mcpLastSeen)).length;
+    const aiConnected = members.filter(m => withoutAnchors(agents[m] ?? []).some(a => a.mcpLastSeen)).length;
     return { decided, open, waiting, aiConnected, members: members.length };
 }
 

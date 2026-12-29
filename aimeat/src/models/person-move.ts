@@ -8,6 +8,7 @@
  * @structure PersonLogSchema · KeyMoveAgentsSchema
  * @usage validateBody(z.object({ log: PersonLogSchema }), nodeId)
  * @version-history
+ *   2026-12-29 — `on_hosted_computer` on an export's agent (consumer accounts phase 9).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
  */
 import { z } from 'zod';
@@ -24,6 +25,7 @@ export const PersonLogSchema = z.object({
 export const KeyMoveAgentsSchema = z.array(z.object({
   gaii: z.string().max(300),
   public_key: z.string().max(512),
+  on_hosted_computer: z.boolean().optional(),
   default_scopes: z.array(z.string().max(120)).max(200).nullable().optional(),
   display_name: z.string().max(200).nullable().optional(),
   description: z.string().max(2000).nullable().optional(),

@@ -17,6 +17,8 @@
  * @structure useHome({ toast, confirm }) · homeSub(data) · homeDoors(ctx) · homeBlock(ctx)
  * @usage const home = useHome({ toast, confirm }); row('home', x('row.home'), homeSub(home.data), homeDoors(ctx), homeBlock(ctx))
  * @version-history
+ *   2026-12-29 — A move with the move key passes on which agents were on a computer the old home's operator runs
+ *     (consumer accounts phase 9).
  *   v1.3.0 — 2026-12-25 — The connected accounts and scheduled posts that do not move, and the home computers that
  *     lose their permission, before the move and after it at both homes (security review, decisions of portions
  *     53 and 54).
@@ -92,8 +94,8 @@ export function useHome({ toast, confirm }) {
         const j = raw && raw.data && raw.data.person_log ? raw.data : raw;
         const log = j?.person_log?.home ?? j?.person_log?.copy ?? null;
         if (!log) { toast(x('home.exportNoLog'), true); return; }
-        const agents = (Array.isArray(j.agents) ? j.agents : []).filter(a => a && a.gaii && a.public_key).map(a => ({
-          gaii: a.gaii, public_key: a.public_key, default_scopes: a.default_scopes ?? null, display_name: a.display_name ?? null, description: a.description ?? null,
+        const agents = (Array.isArray(j.agents) ? j.agents : []).filter(a => a && a.gaii && (a.public_key || a.on_hosted_computer)).map(a => ({
+          gaii: a.gaii, public_key: a.public_key, ...(a.on_hosted_computer ? { on_hosted_computer: true } : {}), default_scopes: a.default_scopes ?? null, display_name: a.display_name ?? null, description: a.description ?? null,
         }));
         setExportPick({ name: file.name, log, agents });
       } catch (e) { swallowed('access home: export file', e); toast(x('home.exportBad'), true); }

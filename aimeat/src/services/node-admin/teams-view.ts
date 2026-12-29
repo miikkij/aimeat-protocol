@@ -13,6 +13,7 @@
  * @structure AdminTeamRow · nodeTeamsView(storage, opts) → { teams, count, complete, apps }
  * @usage const view = await nodeTeamsView(storage, { now: Date.now(), reader: operatorName });
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   v1.3.0 — 2026-12-24 — `ai_permissions`: how many teams have a permission to use AI written down.
  *   v1.2.0 — 2026-12-24 — `apps`: how many apps the teams use, and how many of them more than one team uses.
  *   v1.1.0 — 2026-11-15 — `ai_onboarding`: how many members went through the team's AI onboarding (T11).
@@ -26,6 +27,7 @@ import { structureKey } from '../structure/snapshot.js';
 import { readTeamLiteracy, literacySummary } from '../team/onboarding.js';
 import { appUse } from '../team-record/tools-store.js';
 import { allAiPermissions } from '../ai-permission-record/record.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 /** How many organisms one read looks through for teams; `complete` says whether it saw them all. */
 export const ADMIN_TEAMS_SCAN = 1000;
@@ -62,7 +64,7 @@ export async function nodeTeamsView(storage: Storage, opts: { now: number; reade
         if (!team) continue;
         const accounts = (await storage.listMembers(organism.id)).filter(m => m.status === 'active').map(m => m.ghii);
         const agentsBy = accounts.length ? await storage.getAgentsByOwners(accounts) : {};
-        const aiConnected = accounts.filter(a => (agentsBy[a] ?? []).some(g => g.mcpLastSeen)).length;
+        const aiConnected = accounts.filter(a => withoutAnchors(agentsBy[a] ?? []).some(g => g.mcpLastSeen)).length;
         const structure = await storage.listAllMemory({ prefix: structureKey(organism.id), limit: 5 });
         const lastChange = structure.items.filter(r => r.key === structureKey(organism.id))
             .map(r => r.updatedAt ?? null).filter((v): v is string => !!v).sort().pop() ?? null;

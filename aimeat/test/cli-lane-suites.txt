@@ -212,6 +212,7 @@ e2e-finance-send-approval
 e2e-finance-voucher-mcp
 e2e-goals
 e2e-home-folders
+e2e-hosted-computers
 e2e-hook-when-missing
 e2e-html-pages
 e2e-iam-parties

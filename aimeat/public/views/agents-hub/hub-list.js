@@ -20,6 +20,7 @@
  * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} view=${v} pc=${id} computers=${pcs}
  *          onOpen=${open} onOverview=${home} onNew=${newAgent} onComputers=${pcsView} />`
  * @version-history
+ *   v3.1.1 — 2026-12-29 — An ordered computer that is being set up says so in its row.
  *   v3.1.0 — 2026-12-26 — `results`: in the new view a row shows the agent's newest result.
  *     `serverWork`: the work this AIMEAT does with no agent has a section of its own there.
  *   v3.0.2 — 2026-12-23 — A basic agent's own description is shown and found in the page's language
@@ -43,7 +44,7 @@ import { SearchLine } from '/components/List.js';
 import { Loud } from '/components/Action.js';
 import { machineName } from '/views/home/agents-band.js';
 import { basicAgentText } from '/js/services/seeded-text.js';
-import { w, whereLine, stateLine, initialsOf } from '/views/agents-hub/hub-words.js';
+import { w, whereLine, stateLine, initialsOf, computerState } from '/views/agents-hub/hub-words.js';
 
 /** When the agent last did something, for the order of the list. */
 const lastOf = (it) => Date.parse(it.last_at || it.last_seen || '') || 0;
@@ -110,7 +111,7 @@ export function HubList({ items, problems, waitingCount, selected, view, pc, com
         open=${pcsOpen} onToggle=${() => setPcsOpen(!pcsOpen)}>
         ${(computers ?? []).map((c) => html`
           <${ConversationRow} key=${c.id} title=${machineName(c)}
-            preview=${c.online ? w('list.pcOn', 'On') : w('list.pcOff', 'Not on')}
+            preview=${c.online ? w('list.pcOn', 'On') : computerState(c)}
             active=${view === 'computers' && pc === c.id} onOpen=${() => onComputers(c.id)} />`)}
         <${ConversationRow} title=${'+ ' + w('list.addPc', 'Add a computer')} active=${view === 'computers' && pc === 'add'}
           onOpen=${() => onComputers('add')} />

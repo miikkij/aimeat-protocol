@@ -18,12 +18,14 @@
  * @structure ownStopPicture(deps, caller) · nodeStopPicture(deps)
  * @usage res.json(success(config.nodeId, await ownStopPicture({ storage, config }, caller)));
  * @version-history
+ *   v1.0.2 — 2026-12-29 — The person's own list and its numbers leave out the holder of a computer's connection.
  *   v1.0.1 — 2026-12-06 — The node's agents are read a page at a time (nodeAgents), an account's through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import { parseGAII } from '../../utils/gaii.js';
 import { requiredServiceOf } from '../operator-services-record/required.js';
 import { entriesNow, isRequired } from '../operator-services-record/entries.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { isStopped, stoppedView, stopStateNow, type ReachStop } from '../agent-record/stop-rules.js';
 import { listStopReports, type StoredStopReport } from './stop-report.js';
 import type { StopAllDeps, StopCaller } from './stop-all.js';
@@ -61,7 +63,7 @@ export async function ownStopPicture(deps: StopAllDeps, caller: Pick<StopCaller,
   const { storage, config } = deps;
   const state = stopStateNow();
   const mine = state.owners[caller.owner] ?? null;
-  const agents = await loadOwnerAgents(storage, caller.owner);
+  const agents = withoutAnchors(await loadOwnerAgents(storage, caller.owner));
   const rows = [];
   for (const a of agents) {
     rows.push({
@@ -86,7 +88,7 @@ export async function ownStopPicture(deps: StopAllDeps, caller: Pick<StopCaller,
     operator_stop_all: config.operatorStopAll === true,
     node: reachView(state.node),
     own: {
-      in_force: mine ? { ...reachView(mine), agents: mine.agents.length } : null,
+      in_force: mine ? { ...reachView(mine), agents: agents.filter(a => mine.agents.includes(a.gaii)).length } : null,
       running: agents.filter(a => !isStopped(a)).length,
       stopped: agents.filter(a => isStopped(a)).length,
       agents: rows,

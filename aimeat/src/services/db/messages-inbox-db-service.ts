@@ -13,6 +13,7 @@
  *   · MessagesInboxService.pendingRequests(ownerGhii) → InboxRequest[] · requestBody(body) · REQUEST_BODY_MAX
  * @usage const inbox = await createMessagesInboxService(storage).overview(ghii, owner);
  * @version-history
+ *   v1.6.1 — 2026-12-29 — `agents` leaves out the holder of a computer's connection, which takes no messages.
  *   v1.6.0 — 2026-11-08 — A request carries `body`, its first message with line breaks (cut at
  *     REQUEST_BODY_MAX), so the person reads all of it before accepting; a phone showed two lines of a
  *     140-character preview and no way to open the rest. pendingRequests is public and also serves
@@ -39,6 +40,7 @@ import { MessagingDbService, type OwnerConversation } from './messaging-db-servi
 import { logger } from '../../utils/logger.js';
 import { agentRecordView, type AgentRecordView } from '../agent/record-view.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 /** The `message-flag.<id>` key prefix marks a message the owner flagged "important" (record-presence =
  *  flagged; un-flag deletes it). Mirrors public/js/services/tracked-responses.js FLAG_PREFIX. */
@@ -100,7 +102,7 @@ export class MessagesInboxService {
         part(() => this.messaging.ownerConversations(ownerGhii, ownerName, { agentThreads: inPerson })),
         part(() => this.storage.listMemory(ownerGhii, { prefix: FLAG_PREFIX })),
         part(async () => inPerson ? listTrackedResponses(this.storage, ownerGhii) : []),
-        part(async () => inPerson ? this.storage.getAgentsByOwner(ownerName).catch(() => [] as AgentRecord[]) : [] as AgentRecord[]),
+        part(async () => inPerson ? this.storage.getAgentsByOwner(ownerName).then(withoutAnchors).catch(() => [] as AgentRecord[]) : [] as AgentRecord[]),
         part(async () => inPerson ? this.storage.listSharingGroups(ownerGhii).catch(err => { logger.warn('overview: continuing after a suppressed failure', { error: String(err) }); return []; }) : []),
         part(async () => inPerson ? this.storage.listSharingGroupsByMember(ownerGhii).catch(err => { logger.warn('overview: continuing after a suppressed failure', { error: String(err) }); return []; }) : []),
       ]);

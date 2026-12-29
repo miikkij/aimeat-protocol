@@ -14,6 +14,7 @@
  *   recordConnectorMove
  * @usage const r = await anchorOwnerConnector({ config, storage }, actor, 'alice', { public_key });
  * @version-history
+ *   2026-12-29 — connectorAccountRefusal() answers the refusal itself, for hosted-computers.ts, which asks it too.
  *   2026-12-26 — The enrolment records the move (recordConnectorMove), from the operator the grant names. It
  *     was recorded from the answer of the press, so a connector that finished later left no line on the
  *     person's history (security review portion 73, F-0137bd5d27).
@@ -38,9 +39,12 @@ export interface ConnectorActor { operatorGhii: string; actorGaii: string }
 /** An answer ready to send: the HTTP status and the response envelope. */
 export interface ConnectorAnswer { status: number; body: unknown }
 
+/** Why the operator may not act on a connector of this account. */
+export interface ConnectorRefusal { ok: false; status: number; code: string; message: string }
+
 /** The switch and the account, asked before anything is written. Null when the act may go on. */
-export async function connectorAccountRefusal({ config, storage }: Deps, name: string): Promise<ConnectorAnswer | null> {
-  const refuse = (status: number, code: string, message: string): ConnectorAnswer => ({ status, body: error(config.nodeId, code, message) });
+export async function connectorAccountRefusal({ config, storage }: Deps, name: string): Promise<ConnectorRefusal | null> {
+  const refuse = (status: number, code: string, message: string): ConnectorRefusal => ({ ok: false, status, code, message });
   if (!config.agentOperatorAnchors) {
     return refuse(403, 'OPERATOR_ANCHORS_OFF',
       'This node does not let its operator act on a person\'s connector (agents.operator_anchors is off). The person does it signed in themselves: aimeat connect anchor, and Move to a key on their Agents page.');
@@ -61,7 +65,7 @@ export async function anchorOwnerConnector(
 ): Promise<ConnectorAnswer> {
   const { config, storage } = deps;
   const refused = await connectorAccountRefusal(deps, owner);
-  if (refused) return refused;
+  if (refused) return { status: refused.status, body: error(config.nodeId, refused.code, refused.message) };
   const made = await createAnchor({ config, storage }, owner, { name: input.name, publicKeyX: input.public_key });
   if (!made.ok) return { status: made.status, body: error(config.nodeId, made.code, made.message) };
   const { agent } = made;
@@ -91,7 +95,7 @@ export async function moveOwnerAgentsToKey(
 ): Promise<ConnectorAnswer> {
   const { config, storage } = deps;
   const refused = await connectorAccountRefusal(deps, owner);
-  if (refused) return refused;
+  if (refused) return { status: refused.status, body: error(config.nodeId, refused.code, refused.message) };
   // The operator's act carries no access token of the person's, so no approval mark ties the new keys
   // to one: null, as for the person's own sign-in.
   return runMigration(config, storage, owner, input.agents, (input.install_id ?? '').trim(), async () => null, actor.actorGaii);

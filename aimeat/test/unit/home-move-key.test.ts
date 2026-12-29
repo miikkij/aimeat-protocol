@@ -10,6 +10,7 @@
  *   node that is not its new home is refused, and changes nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/home-move-key.test.ts
  * @version-history
+ *   2026-12-29 — An agent on a computer the old home's operator ran gets a key nobody holds (consumer accounts phase 9).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -78,10 +79,19 @@ describe('a move with the move key', () => {
   it('moves the person, and the old home follows the notice of the new home only', async () => {
     const log = await storedHomeLog(sh, `alice@${H}`);
     const moved = await moveWithKey({ storage: sn, config: cfg(N), peers: peersOf() }, `alicen@${N}`, {
-      move_key: moveKey, log, agents: [{ gaii: `helper#alice@${H}`, public_key: agentPublic, default_scopes: ['memory:read'] }],
+      move_key: moveKey, log, agents: [
+        { gaii: `helper#alice@${H}`, public_key: agentPublic, default_scopes: ['memory:read'] },
+        // These two were on a computer the old home's operator ran, so their keys are not taken, whatever the file says.
+        { gaii: `hosted#alice@${H}`, public_key: 'the-key-on-that-disk', on_hosted_computer: true, default_scopes: ['memory:read'] },
+        { gaii: `hosted2#alice@${H}`, public_key: '', on_hosted_computer: true, default_scopes: ['memory:read'] },
+        { gaii: `keyless#alice@${H}`, public_key: '', default_scopes: ['memory:read'] },
+      ],
     });
     expect(moved.ok).toBe(true);
     expect((await sn.getAgent(`helper#alicen@${N}`))?.publicKey).toBe(agentPublic);
+    const fresh = await Promise.all(['hosted', 'hosted2'].map(async n => (await sn.getAgent(`${n}#alicen@${N}`))?.publicKey ?? ''));
+    expect([fresh.every(k => k.length > 20 && k !== 'the-key-on-that-disk'), new Set(fresh).size]).toEqual([true, 2]);
+    expect(await sn.getAgent(`keyless#alicen@${N}`)).toBeNull();
     const newLog = await storedHomeLog(sn, `alicen@${N}`);
 
     const stranger = await receivePersonMoved({ storage: sh, config: { nodeId: H } }, { node: 'aimeat-unit-key-stranger', kind: 'person-moved', body: { log: newLog } });

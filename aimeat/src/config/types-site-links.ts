@@ -111,6 +111,12 @@ export interface SiteLinksConfig {
    */
   storeTopup: string;
   /**
+   * Where a person buys an agent computer that the operator runs for their account
+   * (services/operator/hosted-computers.ts). The Your computers page adds the person's language. Empty: the
+   * page offers none.
+   */
+  storeComputer: string;
+  /**
    * The operator's build queue for "build it with you": the owner's one build request waits on the
    * node until the operator's fleet service hands it to this queue, and the node then asks its status
    * at `<buildQueue>/getStatus` (services/builder/with-you.ts). Set by the store's fleet service on a

@@ -11,10 +11,12 @@
  *   if (contentWithheld(record.ownerGaii, 'memory', targetId)) return notFound();
  *   const shown = withoutWithheld(rows, r => r.ownerGaii);
  * @version-history
+ *   2026-12-29 — standingAgents() leaves out the holder of a computer's connection, which is nobody's agent.
  *   v1.0.0 — 2026-12-27 — Moved from services/moderation/withheld.ts unchanged, below the services, so that
  *     every service folder can ask it (consumer accounts phase 5).
  */
 import { localAccountOf } from '../utils/gaii.js';
+import { ANCHOR_TAG } from '../utils/anchor-tag.js';
 import type { ActionRecord, AgentRecord } from './interface.js';
 import { extensionMemoryWithheld, ownerNameClosed, targetWithheld } from './withheld-state.js';
 
@@ -49,9 +51,9 @@ export function withoutWithheld<T>(items: T[], ownerOf: (item: T) => string | nu
   });
 }
 
-/** The agents the node counts and names in public: without a closed account's and those decided against. */
+/** The agents the node counts and names in public: without a closed account's, those decided against and the connectors' anchors. */
 export const standingAgents = (agents: AgentRecord[]): AgentRecord[] =>
-    withoutWithheld(agents, a => a.gaii, a => ({ type: 'agent', id: a.gaii }));
+    withoutWithheld(agents.filter(a => !(a.tags ?? []).includes(ANCHOR_TAG)), a => a.gaii, a => ({ type: 'agent', id: a.gaii }));
 
 /** The actions the node counts, lists and federates: without a closed account's and those decided against. */
 export const standingActions = (actions: ActionRecord[]): ActionRecord[] =>

@@ -8,6 +8,7 @@
  * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
  * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
  * @version-history
+ *   2026-12-29 -- aimeat_admin_computers (consumer accounts phase 9).
  *   2026-12-29 -- aimeat_admin_account_restore (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_state and aimeat_admin_account_read_only (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_limits and aimeat_admin_account_limits_set (consumer accounts phase 6).
@@ -37,6 +38,25 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
         // → PUT /v1/admin/owners/:name/read-only
         name: 'aimeat_admin_account_read_only',
         handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/read-only`, { on: input.on, reason: optionalString(input, 'reason') }),
+    },
+    {
+        // → GET /v1/admin/computers, GET, PUT and DELETE /v1/admin/owners/:name/computers/:ref, PUT …/:ref/key
+        name: 'aimeat_admin_computers',
+        handler: ({ client }, input) => {
+            const action = optionalString(input, 'action') ?? 'list';
+            if (action === 'list') {
+                return client.get(`/v1/admin/computers${query({ name: optionalString(input, 'name'), limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor') })}`);
+            }
+            const name = encodeURIComponent(requiredString(input, 'name'));
+            const ref = encodeURIComponent(requiredString(input, 'ref'));
+            if (action === 'get') return client.get(`/v1/admin/owners/${name}/computers/${ref}`);
+            if (action === 'remove') return client.delete(`/v1/admin/owners/${name}/computers/${ref}`);
+            const public_key = requiredString(input, 'public_key');
+            if (action === 'replace_key') return client.put(`/v1/admin/owners/${name}/computers/${ref}/key`, { public_key });
+            // A word this tool does not have never makes a computer.
+            if (action !== 'add') throw new Error('INVALID_INPUT: action is list, get, add, replace_key or remove. Nothing was changed.');
+            return client.put(`/v1/admin/owners/${name}/computers/${ref}`, { public_key, name: optionalString(input, 'computer_name'), notice: input.notice });
+        },
     },
     {
         // → GET and POST /v1/admin/owners/:name/restore, POST /v1/admin/owners/:name/restore/compare

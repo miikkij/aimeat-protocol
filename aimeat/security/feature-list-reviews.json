@@ -66,7 +66,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:27e81f23c499e3950981f92f"
+      "digest": "sha256:a57a3058bade3261f3f26cc5"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-29",
@@ -107,7 +107,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:a2b341246589357aa4cdaf62"
+      "digest": "sha256:b223b2d374c16f8b35aec130"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-29",
@@ -152,7 +152,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:da832351604fb5421d5f913c"
+      "digest": "sha256:9f9e797c894ad866088e1d12"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-29",
@@ -173,7 +173,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:a26ba90f00c3a29937c8d46c"
+      "digest": "sha256:9da996ee452ccd357ec11e75"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-29",
@@ -258,7 +258,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:eb6d2ac37d385b64b0c700af"
+      "digest": "sha256:be66eb0652e85c7d25943250"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-29",
@@ -332,7 +332,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:3054ebcc3a69a90177be362a"
+      "digest": "sha256:2d06626bcb4557334692947b"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-29",
@@ -384,7 +384,7 @@
         "aimeat/src/services/telemetry/prometheus.ts",
         "aimeat/src/services/config/consul-config.ts"
       ],
-      "digest": "sha256:dff51614f44e74ff7c4e1dbe"
+      "digest": "sha256:01d532231b5a8f3ba3d9d497"
     },
     "20. Security": {
       "reviewedOn": "2026-12-29",
@@ -917,8 +917,8 @@
       "aimeat/src/routes/agents/avatar.ts": "09d923ae18a2742b",
       "aimeat/src/routes/agents/permission-allow.ts": "f288c8d912f2dea3",
       "aimeat/src/services/agent-record/refusals.ts": "0db155c1725e3e0b",
-      "aimeat/src/services/agent/place-agent-scopes.ts": "c00d124faffa472a",
-      "aimeat/src/routes/ecosystem-apps.ts": "e1e0f595856b8725",
+      "aimeat/src/services/agent/place-agent-scopes.ts": "9027febce521a5df",
+      "aimeat/src/routes/ecosystem-apps.ts": "6229f73bd721d5ec",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "fac2d7c30ce45848",
       "aimeat/src/services/ecosystem/automation-notify.ts": "d4a23b6f97204333",
@@ -997,7 +997,7 @@
       "aimeat/src/services/discovery/librarian.ts": "8d6fa4e4af03a8de",
       "aimeat/src/routes/file-store.ts": "82a5937b81b7ad97",
       "aimeat/src/routes/content.ts": "6b3c6caac5589cbe",
-      "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
+      "aimeat/src/services/open-items/open-items.ts": "1cd290a49702fd78"
     },
     "6. Organisms, workspaces and knowledge": {
       "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts": "e4a938d2e9e403f1",
@@ -1048,7 +1048,7 @@
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
       "aimeat/src/services/agent/task-start-write.ts": "2a095f815e78e8a1",
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
-      "aimeat/src/services/agent/proposals.ts": "9d84d1c0fa9822d2",
+      "aimeat/src/services/agent/proposals.ts": "fbd50e0f73b8d630",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "583713fb5857b51d",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
@@ -1104,7 +1104,7 @@
       "aimeat/src/services/schedule/workflow-timer.ts": "e99ea79dc8bacd6f",
       "aimeat/src/services/schedule/write.ts": "801ed671b4dd7869",
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "4d91f79c8fd8b405",
-      "aimeat/src/routes/schedules.ts": "228ca04708072fc8",
+      "aimeat/src/routes/schedules.ts": "b67736b879d99174",
       "aimeat/src/routes/workflows.ts": "6091dfc73b310f97",
       "aimeat/src/routes/cortex.ts": "9efc3a855db27b0c",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "67e5d2ba81d06551",
@@ -1207,7 +1207,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "c518da4aa85cde8d",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bc1dff952065ffd2",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",
@@ -1343,7 +1343,7 @@
       "aimeat/src/routes/sitemaps.ts": "00e42cfdd7ac56cb",
       "aimeat/src/routes/site.ts": "288f73fcd9869350",
       "aimeat/src/routes/site-layout.ts": "8b0e4ba81076e37c",
-      "aimeat/src/routes/portfolio.ts": "078784cb24f13fe3",
+      "aimeat/src/routes/portfolio.ts": "c39c29f486ecb53f",
       "aimeat/src/routes/markdown-mirrors.ts": "16b5e947fb29d3ab",
       "aimeat/src/services/seo/indexnow-site.ts": "9dfa500fa646a3a3",
       "aimeat/src/services/seo/seo-status.ts": "b888bbdb0c4b4152",
@@ -1450,7 +1450,7 @@
       "aimeat/src/services/node-admin/password.ts": "2fb3ed1b240345f6",
       "aimeat/src/services/node-admin/restore.ts": "9631df4d9eb7a72c",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
-      "aimeat/src/services/node-admin/teams-view.ts": "c319ee5ddbb897ca",
+      "aimeat/src/services/node-admin/teams-view.ts": "bbc811d71d0ff000",
       "aimeat/src/routes/admin/security.ts": "0e1f486966e0bcd1",
       "aimeat/src/routes/health.ts": "762792a70f979d8f",
       "aimeat/src/routes/admin/config.ts": "147fb90b82ecb8e3",

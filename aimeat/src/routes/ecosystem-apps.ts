@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-29 — An automation names no holder of a computer's connection: it does no work.
  *   2026-12-26 — POST /:userCode/approve answers 404 for a request that waits for another account, as for
  *     one that does not exist.
  *   2026-12-26 — GET /:app/automation answers its organisms through organismsSeenBy, the member-list rule of
@@ -143,6 +144,7 @@ import { clearRemovalNote, earlierDataChoice, earlierDataOf, EARLIER_DATA_CHOICE
 import { limitCallerKey } from '../middleware/rate-limit.js';
 import { serialByKey } from '../utils/serial-by-key.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
+import { withoutAnchors } from '../services/agent-record/anchor.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
 const ECO_AUTH_EXPIRY_MS = 1_800_000;
@@ -778,7 +780,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     }
 
     // Every named agent must be one of the owner's agents.
-    const ownerAgents = await storage.getAgentsByOwner(owner);
+    const ownerAgents = withoutAnchors(await storage.getAgentsByOwner(owner));
     const knownNames = new Set(ownerAgents.map(a => a.name));
     const unknown = (agents as string[]).filter(a => !knownNames.has(a));
     if (unknown.length > 0) {

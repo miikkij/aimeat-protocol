@@ -28,6 +28,10 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.9.0 — 2026-12-29 — A computer the operator runs for the account (`hosted`) shows from the order on, with
+ *     who keeps it and the operator's text; it has no programs to allow, and the removal question says
+ *     that the order goes on. "Add a computer" offers one first when the node sells them
+ *     (site.store_computer_url).
  *   v1.8.0 — 2026-12-29 — Removing a computer ends the keys of its agents: the question names them, the
  *     page says afterwards which wait and which sign in again, and a connected computer can be removed.
  *     The desktop app's steps follow AIMEAT Agency 2.3: connect the computer first, then the model.
@@ -63,7 +67,7 @@ import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
+import { t, getLocale } from '/js/i18n.js';
 import { api, apiGet, apiPatch, apiDelete } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
 import { getSession, openSignIn } from '/js/services/auth.js';
@@ -89,8 +93,8 @@ import { HelpLabel } from '/components/HelpTip.js';
 import { AgentComputerMatrix } from '/views/home/machines-matrix.js';
 import { ConnectorSteps, NoComputersHere } from '/views/profile/agents/agent-guide.js';
 import { moveAgent } from '/js/services/agent-draft.js';
-import { machineName } from '/views/home/agents-band.js';
-import { storeHref, storeOpensSoon, siteLink } from '/js/site.js';
+import { machineName, settingUp as isSettingUp } from '/views/home/agents-band.js';
+import { storeHref, storeOpensSoon, storeOrdersHref, storeComputerHref, siteLink } from '/js/site.js';
 import { getNodeUrl } from '/js/services/auth.js';
 import { StepList } from '/components/StepList.js';
 import { Code } from '/components/Mark.js';
@@ -120,7 +124,7 @@ function DesktopApp() {
   const url = getNodeUrl();
   return html`
     <${Box} name=${m('app.title', 'AIMEAT Agency, the desktop app')}
-      marks=${html`<${Mark} tone="fine">${m('app.easiest', 'Easiest')}<//>`}>
+      marks=${storeComputerHref(getLocale()) ? null : html`<${Mark} tone="fine">${m('app.easiest', 'Easiest')}<//>`}>
       <${Stack} gap="small">
         <${Note} kind="lead">${m('app.lead', 'For your own Windows computer. The app runs your agents and shows whether they are healthy. You type no commands.')}<//>
         <${StepList} steps=${[
@@ -135,6 +139,19 @@ function DesktopApp() {
           <${Loud} href=${href} newTab>${m('app.download', 'Download AIMEAT Agency')}<//>
           <${Action} copy=${url}>${m('app.copyAddress', 'Copy the address')}<//>
         <//>
+      <//>
+    <//>`;
+}
+
+/** A computer that the operator keeps for the person, and where it is bought. Nothing when none is sold here. */
+function BuyComputer() {
+  const href = storeComputerHref(getLocale());
+  if (!href) return null;
+  return html`
+    <${Box} name=${m('buyTitle', 'An agent computer')} marks=${html`<${Mark} tone="fine">${m('app.easiest', 'Easiest')}<//>`}>
+      <${Stack} gap="small">
+        <${Note} kind="lead">${m('buyLead', 'A computer for your agents that we keep switched on for you. You install nothing, and it comes to this page by itself after you buy it.')}<//>
+        <${Actions}><${Loud} href=${href} newTab>${m('buy', 'See the sizes and prices →')}<//><//>
       <//>
     <//>`;
 }
@@ -169,8 +186,9 @@ function Machine({ c, others, onChanged, onRemoved, confirm, embedded }) {
       ? m('forgetAsk', "Remove {name}? The keys of the agents on it stop working at once: {agents}. The agents and their data stay, and they start on the next computer you connect. Files on the computer's own disk stay there.")
       : m('forgetAskNone', 'Remove {name}? No agent runs on it. An agent that was waiting for it goes to the next computer you connect.');
     const before = c.signed_in_before ?? [];
+    const goesOn = c.hosted ? ` ${m('hostedForget', 'Removing the computer does not cancel your subscription. Cancel the subscription where you bought the computer.')}` : '';
     const all = before.length ? `${ask} ${m('forgetAskBefore', 'These agents worked on it before and work on another computer now. Their sign-in ends, so they must sign in again: {agents}.').replace('{agents}', before.join(', '))}` : ask;
-    return named(c.online ? `${m('forgetAskOn', '{name} is connected right now. Its connection closes when you remove it.')} ${all}` : all);
+    return named((c.online ? `${m('forgetAskOn', '{name} is connected right now. Its connection closes when you remove it.')} ${all}` : all) + goesOn);
   };
   const forget = () => confirm(
     forgetQuestion(),
@@ -209,11 +227,21 @@ function Machine({ c, others, onChanged, onRemoved, confirm, embedded }) {
 
   const tools = (menu?.tools ?? []).map((x) => x?.id).filter((x) => typeof x === 'string' && !x.includes(':') && !x.startsWith('exchange_'));
 
+  const settingUp = isSettingUp(c);
+  const stateWords = () => {
+    if (c.online) return tr('home.agents.connected', 'Connected');
+    if (!settingUp) return m('lastSeen', 'Not connected, last seen {when}').replace('{when}', ago(c.last_seen));
+    return c.hosted.connected_before
+      ? m('hostedAgain', 'Being set up again. It connects by itself.')
+      : m('hostedWaiting', 'Being set up. It connects by itself, and you get a notification when it is ready.');
+  };
+
   /** @type {Array<Record<string, any>>} */
   const rows = [
-    { k: m('state', 'Status'), state: c.online ? 'fine' : 'attention',
-      v: c.online ? tr('home.agents.connected', 'Connected') : m('lastSeen', 'Not connected, last seen {when}').replace('{when}', ago(c.last_seen)) },
-    { k: m('runs', 'How it runs agents'), v: runWords(c.run_modes) },
+    { k: m('state', 'Status'), state: c.online ? 'fine' : 'attention', v: stateWords() },
+    ...(c.hosted ? [{ k: m('hosted', 'Maintenance'), v: m('hostedBy', 'The people who run this server keep this computer for you. You install and update nothing on it.') }] : []),
+    ...(c.hosted?.notice ? [{ k: m('hostedNotice', 'Message about this computer'), v: c.hosted.notice, warn: true }] : []),
+    ...(settingUp && !c.run_modes ? [] : [{ k: m('runs', 'How it runs agents'), v: runWords(c.run_modes) }]),
     { k: m('agents', 'Agents'), v: c.agents.length
       ? html`<${Marks}>${c.agents.map((a) => html`<${Mark} key=${a}><a href=${`${HOME}?agents=1&a=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>`
       : m('noAgents', 'None yet.'), missing: !c.agents.length },
@@ -233,16 +261,16 @@ function Machine({ c, others, onChanged, onRemoved, confirm, embedded }) {
         : m('canNone', 'No tools reported.'),
       sub: models > 0 ? m('models', '{n} AI models are available to it.').replace('{n}', String(models)) : undefined });
   }
-  if (c.reported_name && c.reported_name !== c.name) rows.push({ k: m('reported', 'Host name'), v: c.reported_name, mono: true });
+  if (!c.hosted && c.reported_name && c.reported_name !== c.name) rows.push({ k: m('reported', 'Host name'), v: c.reported_name, mono: true });
 
   return html`
     <${Box} id=${`machine-${c.id}`} name=${machineName(c)}
       marks=${html`<${Mark} kind="status" tone=${c.online ? 'fine' : 'attention'}>
-        ${c.online ? tr('home.agents.connected', 'Connected') : tr('home.agentPage.notConnected', 'Not connected')}
+        ${c.online ? tr('home.agents.connected', 'Connected') : settingUp ? m('hostedSetUp', 'Being set up') : tr('home.agentPage.notConnected', 'Not connected')}
       <//>`}>
       <${Stack} gap="small">
         <${Facts} wide rows=${rows} />
-        <${MachinePrograms} c=${c} onChanged=${onChanged} />
+        ${!c.hosted && html`<${MachinePrograms} c=${c} onChanged=${onChanged} />`}
 
         ${naming && html`
           <${Fields}>
@@ -278,6 +306,7 @@ function Machine({ c, others, onChanged, onRemoved, confirm, embedded }) {
             <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Loading tools…') : m('ask', 'Show capabilities')}<//>`}
           ${everyone.length > 0 && others.length > 0 && !moving && !c.online && html`
             <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move agents to another computer')}<//>`}
+          ${c.hosted && storeOrdersHref(getLocale()) && html`<${Action} small href=${storeOrdersHref(getLocale())} newTab>${m('hostedOrder', 'Manage the subscription →')}<//>`}
           <${Action} small tone="danger" onClick=${forget}>${m('forget', 'Remove computer')}<//>
         <//>
       <//>
@@ -376,7 +405,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
             ${m('matrix.title', 'Agents by computer')}
           <//>
           <${AgentComputerMatrix} machines=${machines} onChanged=${load} />`}
-        ${machines.some((c) => c.programs?.length) && html`
+        ${machines.some((c) => !c.hosted && c.programs?.length) && html`
           <${PromptCard} label=${tr('home.machines.programs.ownAi', 'Prompt for managing the programs')} prompt=${programsPrompt()} />`}
       <//>`;
 
@@ -393,6 +422,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
           <${SubHeading} level=${2} id="machine-add" desc=${m('addLead', 'Your own laptop, computer or server. Agents run on it and can use the models it can access.')}>
             ${m('addTitle', 'Add a computer')}
           <//>
+          <${BuyComputer} />
           <${DesktopApp} />
           <${SubHeading} level=${3} desc=${m('commandsDesc', 'For a server, or a computer the app does not run on. Run these two commands on it, approve the code it shows, and the computer appears on this page, where you give it a name.')}>
             <${HelpLabel} term="computer.commands">${siteLink('desktopApp') ? m('commandsTitle', 'Adding from the command line') : m('commandsOnly', 'Adding from the command line')}<//>

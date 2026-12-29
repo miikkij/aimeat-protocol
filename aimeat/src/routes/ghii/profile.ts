@@ -6,6 +6,7 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — The owner's agent list here leaves out the holder of a computer's connection, as GET /v1/agents does.
  *   2026-12-28 — With visibility.hide_accounts_from_strangers on, GET /v1/ghii/:ghii answers a stranger as for a
  *     name nobody has (services/known/account.ts; security review portion 87).
  *   2026-12-27 — GET /v1/ghii/list and GET /v1/ghii/:ghii leave out a closed account, as for a name
@@ -79,6 +80,7 @@ import { originListRefusal } from '../../utils/origin-list.js';
 import { accountHiddenFrom } from '../../services/known/account.js';
 import { agentAskerOf } from '../../services/known/agent.js';
 import { ownerWithheld } from '../../storage/withheld.js';
+import { withoutAnchors } from '../../services/agent-record/anchor.js';
 
 export function registerProfileRoutes(
     router: Router,
@@ -255,7 +257,7 @@ export function registerProfileRoutes(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII "${ghii}" not found`));
             return;
         }
-        const agents = includeAgents ? await storage.getAgentsByOwner(record.ownerName) : [];
+        const agents = includeAgents ? withoutAnchors(await storage.getAgentsByOwner(record.ownerName)) : [];
         const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/ghii/:ghii');
 
         res.json(success(config.nodeId, {

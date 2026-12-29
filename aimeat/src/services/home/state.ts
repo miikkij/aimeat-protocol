@@ -20,6 +20,8 @@
  *   import { readHomeState } from './state.js';
  *   const state = await readHomeState(storage, config, req.auth!.owner);
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is not the person's agent: a bought computer alone does
+ *     not put an agent on the card or a live agent in the home.
  *   2026-12-13 — `packageStarts`: where each package installed for the person starts, read from its
  *     install record (package-starts.ts; wish-omistajan-kotin-kym-paketin-paikalla-paketin-aloitus-ensin-e).
  *   2026-12-10 — `welcome`: whether the new account's welcome is open, until an AI of the person's own
@@ -70,6 +72,7 @@ import { logger } from '../../utils/logger.js';
 import { computeAgentHealthMany, isLiveState, type AgentHealth } from '../agent/health.js';
 import { nodeContext } from '../node/context.js';
 import { loadOwnerAgents, loadOwnerOnboardings } from '../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { readWelcome, type HomeWelcome } from './welcome.js';
@@ -176,7 +179,7 @@ async function readHomeStateInScope(
     const ghii = `${owner}@${config.nodeId}`;
     const [ghiiRecord, agents, markers] = await Promise.all([
         storage.getGHIIByOwner(owner),
-        loadOwnerAgents(storage, owner),
+        loadOwnerAgents(storage, owner).then(withoutAnchors),
         storage.listMemoryForOwners([ghii], { prefix: 'onboarding.' }),
     ]);
 

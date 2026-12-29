@@ -25,7 +25,7 @@ import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fa
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
 import { onSurface } from './helpers/surface.js';
 import { NODE_MODE_DEFAULTS } from '../src/config/node-mode.js';
-import { ANCHOR_TAG } from '../src/services/agent-record/anchor.js';
+import { ANCHOR_TAG } from '../src/utils/anchor-tag.js';
 
 const PORT = 28754;
 const S = Date.now().toString(36).slice(-5);

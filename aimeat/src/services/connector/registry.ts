@@ -31,11 +31,15 @@
  * @structure CONNECTORS_KEY · StoredConnector · ConnectorView · listConnectors() · connectorListAnswer() · findConnector() ·
  *   syncConnectors() · renameConnector() · forgetConnector() · setWanted() · clearWanted() · forgetPlacement() ·
  *   wantedInstalls() · recordPlacement() · liveConnectorOf() · principalsOnConnector() · mutateConnector() ·
- *   startConnectorRegistry()
+ *   startConnectorRegistry() · expectConnector() · resetConnector()
  * @usage
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-29 — A connector the operator runs for the account (computer-record/hosted.ts) is listed before it first
+ *     connects, and its row says so in `hosted` (consumer accounts phase 9). Only its own anchor's connection counts
+ *     as the computer's. It is listed from the operator's record too, with the agents whose keys are on it, so a
+ *     change to the owner's own record hides neither.
  *   2026-12-29 — A row remembers the older agents that left it for another connector (`left`, `signed_in_before`).
  *   2026-12-29 — A connector that disconnects keeps every agent its connection held on its row.
  *   2026-12-29 — forgetConnector() deletes the row only; whether a connector may be removed, and the end
@@ -82,6 +86,7 @@ import { programViewsOf, type StoredAgentPrograms, type ProgramAsk, type Program
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { runsCrews } from '../crews-record/crew-features.js';
 import { isAnchor } from '../agent-record/anchor.js';
+import { heldOn, liveHostedComputers, noteHeld } from '../computer-record/hosted.js';
 
 /** Where an owner's connectors live, in the owner's own namespace. */
 export const CONNECTORS_KEY = 'agents.connectors.registry';
@@ -118,6 +123,11 @@ export interface StoredConnector {
   programs?: Record<string, StoredAgentPrograms>;
   /** Program hash → the owner's decision on it, and the request that asked (connector-programs.ts). */
   program_asks?: Record<string, ProgramAsk>;
+  /**
+   * The operator runs it for the account and it has not connected with its present key: never before
+   * ('first', expectConnector), or not since its key was replaced ('again', resetConnector).
+   */
+  awaited?: 'first' | 'again';
 }
 
 interface Registry {
@@ -159,7 +169,8 @@ export interface ConnectorView {
   waiting: string[];
   /**
    * Older agents that work on another computer now and whose earlier sign-in may still be on this one.
-   * Removing this computer ends every sign-in of theirs, so they sign in again.
+   * Removing this computer ends every sign-in of theirs, so they sign in again. On a hosted computer also
+   * the agents whose key is on it and that work on another one: a copy of the key connected there.
    */
   signed_in_before: string[];
   /**
@@ -169,6 +180,12 @@ export interface ConnectorView {
   programs: ProgramView[] | null;
   /** When it last reported its programs, so the list shows its age. Null when it never did. */
   programs_reported_at: string | null;
+  /**
+   * Set on a computer the operator runs for the account (services/computer-record/hosted.ts): the text the operator
+   * gave it, whether it has ever connected, and whether it has connected with its present key. Null on the
+   * owner's own computer.
+   */
+  hosted: { notice: string | null; connected_before: boolean; key_used: boolean } | null;
 }
 
 export interface RegistryContext { config: AimeatConfig; storage: Storage }
@@ -251,8 +268,10 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
  * after the connection opened is in no earlier sync, and removing the connector ends the keys of the
  * agents on its row. An agent lives on one machine, so a name seen on one connector leaves the others.
  */
-export function syncConnectors(ctx: RegistryContext, owner: string, closed?: { id: string; agents: readonly string[] }): Promise<void> {
-  return mutate(ctx, owner, (reg) => {
+export async function syncConnectors(ctx: RegistryContext, owner: string, closed?: { id: string; agents: readonly string[] }): Promise<void> {
+  const first = await mutate(ctx, owner, async (reg) => {
+    const orders = reg.connectors.some(c => c.awaited) ? await liveHostedComputers(ctx, owner) : [];
+    const arrived: string[] = [];
     const now = new Date().toISOString();
     const live = liveConnectors(ctx, owner);
     let write = false;
@@ -272,6 +291,12 @@ export function syncConnectors(ctx: RegistryContext, owner: string, closed?: { i
       rec.run_modes = modes;
       rec.features = d.features ?? rec.features ?? null;
       rec.last_seen = now;
+      const order = rec.awaited ? orders.find(o => o.connector_id === d.id) : undefined;
+      // The install id is an unsigned header, so only the order's own key says that this is the computer.
+      if (rec.awaited && (!order || d.agents.includes(order.anchor))) {
+        if (order && rec.awaited === 'first') arrived.push(rec.given_name ?? reported ?? rec.id);
+        delete rec.awaited;
+      }
       write = true;
       for (const other of reg.connectors) {
         if (other.id === d.id) continue;
@@ -289,8 +314,11 @@ export function syncConnectors(ctx: RegistryContext, owner: string, closed?: { i
       }
       if (!live.some(d => d.id === closed.id)) { rec.last_seen = now; write = true; }
     }
-    return { write, result: undefined };
+    return { write, result: arrived };
   });
+  // Not for `closed`: a connection closes when its agent's key is replaced, and the new key is not on that computer.
+  for (const d of liveConnectors(ctx, owner)) await noteHeld(ctx, owner, d.id, d.agents);
+  for (const name of first) await onFirstConnect?.(owner, name);
 }
 
 /**
@@ -306,44 +334,64 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
   const byName = new Map(agents.map(a => [a.name, a]));
   const keyless = new Set(agents.filter(a => !a.enrolledAt && !a.publicKey).map(a => a.name));
   const anchorNames = new Set(agents.filter(a => isAnchor(a)).map(a => a.name));
+  const hosted = new Map((await liveHostedComputers(ctx, owner)).map(c => [c.connector_id, c]));
   const now = new Date().toISOString();
   const liveNames = new Map<string, string>();
   for (const d of live) for (const n of d.agents) liveNames.set(n, d.id);
 
-  const ids = [...new Set([...reg.connectors.map(c => c.id), ...live.map(d => d.id)])];
+  // A computer the operator runs is listed also when the owner's own record lost its row. One the person removed
+  // has no anchor left, and is not, unless a call that ends it still has an agent's key to end.
+  const lost = [...hosted.values()].filter(o => anchorNames.has(o.anchor) || (o.replaced.length > 0 && heldOn(o, agents).length > 0)).map(o => o.connector_id);
+  const ids = [...new Set([...reg.connectors.map(c => c.id), ...live.map(d => d.id), ...lost])];
   const rows: ConnectorView[] = ids.map((id) => {
     const rec = reg.connectors.find(c => c.id === id);
     const d = live.find(x => x.id === id);
     const reported = d?.name ?? rec?.reported_name ?? null;
-    const held = new Set([...(rec?.agents ?? []), ...(d?.agents ?? [])]);
+    const order = hosted.get(id);
+    // The agents whose present key is on the operator's computer. One that is on another row works there.
+    const keyHere = order ? heldOn(order, agents) : [];
+    const onOtherRow = (n: string) => reg.connectors.some(c => c.id !== id && c.agents.includes(n));
+    const held = new Set([...(rec?.agents ?? []), ...(d?.agents ?? []), ...keyHere.filter(n => !onOtherRow(n))]);
     // An agent seen live on another connector has moved there; a deleted agent is no longer anybody's.
     const heldHere = [...held].filter(n => exists.has(n) && (liveNames.get(n) ?? id) === id).sort();
     const here = heldHere.filter(n => !anchorNames.has(n));
     const reports = Object.values(rec?.programs ?? {});
+    const features = d?.features ?? rec?.features ?? null;
+    // The computer itself is connected, and not only something that presents its install id.
+    const itself = !!order && !!d?.agents.includes(order.anchor);
+    const seenElsewhere = (rec?.agents ?? []).filter(n => (liveNames.get(n) ?? id) !== id);
     return {
       id,
-      name: rec?.given_name ?? reported,
+      name: rec?.given_name ?? reported ?? (rec ? null : order?.name ?? null),
       reported_name: reported,
       online: !!d,
-      first_seen: rec?.first_seen ?? now,
-      last_seen: d ? now : (rec?.last_seen ?? now),
+      first_seen: rec?.first_seen ?? order?.created_at ?? now,
+      last_seen: d ? now : (rec?.last_seen ?? order?.updated_at ?? now),
       run_modes: d?.runModes ?? rec?.run_modes ?? null,
-      features: d?.features ?? rec?.features ?? null,
-      runs_crews: runsCrews(d?.features ?? rec?.features ?? null),
+      features,
+      // A hosted computer that has not connected yet runs crew definitions: that is what the operator provides.
+      runs_crews: runsCrews(features) || (!!order && (!rec || !!rec.awaited)),
       agents: here,
-      anchors: heldHere.filter(n => anchorNames.has(n)),
-      signed_in_before: Object.entries({
+      // The order's own anchor is on this row wherever its key connects from.
+      anchors: [...new Set([...heldHere.filter(n => anchorNames.has(n)), ...(order && anchorNames.has(order.anchor) ? [order.anchor] : [])])].sort(),
+      signed_in_before: [...new Set([...keyHere.filter(n => !heldHere.includes(n)), ...Object.entries({
         // Seen live on another connector and not yet taken off this row.
-        ...Object.fromEntries((rec?.agents ?? []).filter(n => (liveNames.get(n) ?? id) !== id).map(n => [n, new Date().toISOString()])),
+        ...Object.fromEntries(seenElsewhere.map(n => [n, new Date().toISOString()])),
         ...rec?.left,
       }).filter(([n, since]) => {
         const a = byName.get(n);
         // A sign-in that ended after the agent left this computer is not on it any more.
-        return !!a && a.identityVersion !== 2 && !heldHere.includes(n) && !(a.credentialsValidAfter && a.credentialsValidAfter > since);
-      }).map(([n]) => n).sort(),
+        if (!a || heldHere.includes(n) || (a.credentialsValidAfter && a.credentialsValidAfter > since)) return false;
+        // An agent with a key gets a new one when it moves, so the key left here is dead.
+        return a.identityVersion !== 2;
+      }).map(([n]) => n)])].sort(),
       waiting: Object.entries(reg.wanted).filter(([n, want]) => want === id && keyless.has(n)).map(([n]) => n).sort(),
       programs: rec?.programs ? programViewsOf(rec.programs, rec.program_asks, here) : null,
       programs_reported_at: reports.length ? reports.map(p => p.reported_at).sort().at(-1) ?? null : null,
+      // With no row, the agents that got a key there say that it has connected.
+      hosted: order ? {
+        notice: order.notice, connected_before: itself || (rec ? rec.awaited !== 'first' : order.held.length > 0), key_used: itself || (rec ? !rec.awaited : keyHere.length > 0),
+      } : null,
     };
   });
   return rows.sort((x, y) => Number(y.online) - Number(x.online) || (x.name ?? x.id).localeCompare(y.name ?? y.id));
@@ -355,13 +403,18 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
  * upgrade is refused, no connector is ever listed, and the page must ask the operator instead of
  * showing the install commands. The running tunnel and the setting (connect_tunnel.enabled) both have
  * to be there: turning the setting off closes the tunnel at once, and turning it on starts one only at
- * the next start.
+ * the next start. `buy_computer_url` is where a person buys a computer that the operator runs for them
+ * (site.store_computer_url), or null where none is sold.
  */
 export async function connectorListAnswer(ctx: RegistryContext, owner: string): Promise<{
-  connectors: ConnectorView[]; online: number; tunnel_enabled: boolean;
+  connectors: ConnectorView[]; online: number; tunnel_enabled: boolean; buy_computer_url: string | null;
 }> {
   const connectors = await listConnectors(ctx, owner);
-  return { connectors, online: connectors.filter(c => c.online).length, tunnel_enabled: nodeContext().tunnel !== null && !featureOff(ctx.config, 'connectTunnel') };
+  const buy = (ctx.config.siteLinks?.storeComputer ?? '').trim();
+  return {
+    connectors, online: connectors.filter(c => c.online).length, tunnel_enabled: nodeContext().tunnel !== null && !featureOff(ctx.config, 'connectTunnel'),
+    buy_computer_url: buy || null,
+  };
 }
 
 /**
@@ -402,9 +455,10 @@ export async function renameConnector(
   await syncConnectors(ctx, owner);
   await mutate(ctx, owner, (reg) => {
     const rec = reg.connectors.find(c => c.id === id);
-    if (!rec) return { write: false, result: undefined };
-    rec.given_name = clean;
-    return { write: true, result: undefined };
+    if (rec) rec.given_name = clean;
+    // Listed from the operator's record alone: the name needs a row to be on.
+    else if (hit.hosted) reg.connectors.push({ id, given_name: clean, reported_name: null, first_seen: hit.first_seen, last_seen: hit.last_seen, run_modes: null, agents: [...hit.agents, ...hit.anchors].sort() });
+    return { write: !!rec || !!hit.hosted, result: undefined };
   });
   const after = (await listConnectors(ctx, owner)).find(c => c.id === id);
   if (!after) return fail(404, 'NOT_FOUND', 'You have no such connector.');
@@ -423,6 +477,46 @@ export function forgetConnector(ctx: RegistryContext, owner: string, id: string,
   return mutate(ctx, owner, (reg) => {
     reg.connectors = reg.connectors.filter(c => c.id !== id);
     if (!opts.keepOrders) for (const [name, want] of Object.entries(reg.wanted)) if (want === id) delete reg.wanted[name];
+    return { write: true, result: undefined };
+  });
+}
+
+/**
+ * List a connector the operator ordered for the account before it first connects, so an agent can be ordered to
+ * it. `anchor` is on its row from the start: removing the connector then ends that key too. A name another
+ * connector has gets a number, because two connectors with one name cannot be told apart.
+ */
+export function expectConnector(ctx: RegistryContext, owner: string, id: string, input: { name: string | null; anchor: string }): Promise<void> {
+  return mutate(ctx, owner, (reg) => {
+    const now = new Date().toISOString();
+    const rec = reg.connectors.find(c => c.id === id);
+    if (rec) {
+      if (rec.agents.includes(input.anchor)) return { write: false, result: undefined };
+      rec.agents = [...rec.agents, input.anchor].sort();
+      return { write: true, result: undefined };
+    }
+    const taken = new Set(reg.connectors.map(c => (c.given_name ?? c.reported_name ?? '').toLowerCase()));
+    let name = input.name;
+    for (let n = 2; name && taken.has(name.toLowerCase()); n++) name = `${input.name!.slice(0, INSTALL_NAME_MAX - 5)} (${n})`;
+    reg.connectors.push({
+      id, given_name: name, reported_name: null, first_seen: now, last_seen: now, run_modes: null, agents: [input.anchor], awaited: 'first',
+    });
+    return { write: true, result: undefined };
+  });
+}
+
+/**
+ * The credentials on this connector ended and it gets a new key: no agent is on its row, and it has not
+ * connected since. The agents ordered to it go on waiting for it. `still` is asked on the version that is written:
+ * false when another process gave it the new key meanwhile, and its row is then that computer's.
+ */
+export function resetConnector(ctx: RegistryContext, owner: string, id: string, still: () => Promise<boolean>): Promise<void> {
+  return mutate(ctx, owner, async (reg) => {
+    const rec = reg.connectors.find(c => c.id === id);
+    if (!rec || !(await still())) return { write: false, result: undefined };
+    rec.agents = [];
+    delete rec.left;
+    rec.awaited = rec.awaited === 'first' ? 'first' : 'again';
     return { write: true, result: undefined };
   });
 }
@@ -478,13 +572,25 @@ export async function agentInstalls(ctx: RegistryContext, owner: string): Promis
   return out;
 }
 
+/**
+ * What of the owner's is on the computers the operator runs for them: the names of the anchors that hold their
+ * connection, and of the agents whose keys are on them. Such a key goes with nobody: the disk is the operator's.
+ */
+export async function onHostedComputers(ctx: RegistryContext, owner: string): Promise<{ anchors: Set<string>; agents: Set<string> }> {
+  const orders = await liveHostedComputers(ctx, owner);
+  const rows = orders.length ? (await listConnectors(ctx, owner)).filter(c => c.hosted) : [];
+  return { anchors: new Set(orders.map(o => o.anchor)), agents: new Set(rows.flatMap(c => [...c.agents, ...c.signed_in_before])) };
+}
+
 /** Agent name → the install id each waiting agent was ordered to. */
 export async function wantedInstalls(ctx: RegistryContext, owner: string): Promise<Record<string, string>> {
   return (await readRegistry(ctx, owner)).wanted;
 }
 
 /** These agents enrolled on this connector: they live there now, and wait for nothing. */
-export function recordPlacement(ctx: RegistryContext, owner: string, agentNames: readonly string[], installId: string | null): Promise<void> {
+export async function recordPlacement(ctx: RegistryContext, owner: string, agentNames: readonly string[], installId: string | null): Promise<void> {
+  // First, so the operator's computer has them on its record even when the owner's list cannot be written.
+  if (installId) await noteHeld(ctx, owner, installId, agentNames);
   return mutate(ctx, owner, (reg) => {
     let write = false;
     for (const name of agentNames) {
@@ -552,6 +658,11 @@ export async function mutateConnector<T>(
 
 const scheduled = new Map<string, ReturnType<typeof setTimeout>>();
 
+/** Told when a computer the operator runs for an account connects for the first time: its owner and its name. */
+type FirstConnect = (owner: string, name: string) => Promise<void>;
+// process-local: nothing breaks: every process sets it at start, and the one the computer connected to calls it.
+let onFirstConnect: FirstConnect | null = null;
+
 function onOpened(ctx: RegistryContext, info: TunnelSocketOpened): void {
   // An ecosystem app's socket is not a connector that holds agent keys, and a connector with no
   // install id cannot be addressed.
@@ -584,10 +695,12 @@ function onClosed(ctx: RegistryContext, info: TunnelSocketClosed): void {
 }
 
 /** Record connectors as they connect and disconnect. Called once at start, after the tunnel manager exists. */
-export function startConnectorRegistry(ctx: RegistryContext): () => void {
+export function startConnectorRegistry(ctx: RegistryContext, opts: { onFirstConnect?: FirstConnect } = {}): () => void {
+  onFirstConnect = opts.onFirstConnect ?? null;
   const offOpen = onTunnelSocketOpened(info => onOpened(ctx, info));
   const offClose = onTunnelSocketClosed(info => onClosed(ctx, info));
   return () => {
+    onFirstConnect = null;
     offOpen();
     offClose();
     for (const t of scheduled.values()) clearTimeout(t);

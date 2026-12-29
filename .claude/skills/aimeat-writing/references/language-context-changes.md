@@ -5,6 +5,7 @@ which day, and why a word was chosen. A writer does not need it to compose a tex
 you want to know why a decided word is what it is. A change to the table adds its line here, the
 newest at the top.
 
+- **2026-12-29**: a computer the operator runs for one person's agents gets its row in `terms-people-and-agents.md`: *agent computer* / *agenttitietokone* / *computadora para agentes*. *Hosted computer* stays in code and in the operator's documents, because a buyer does not host anything. A cold reader read the texts the same day: a key *stops working* (never *ends*), what the buyer pays each month is a *subscription* / *tilaus* / *suscripción* (never *pedido*), and a person's feed names *ylläpitäjä* / *quien administra este servidor*.
 - **2026-12-29**: two states get their rows: work *waiting for your computer* / *odottaa tietokonettasi* / *espera tu computadora* in `terms-people-and-agents.md`, and AI money that is *used up* / *käytetty* / *se ha agotado*, named by what ran out, in `terms-ai-and-pacing.md`. No cold reader has read them yet.
 - **2026-12-29**: *follow* / *seurata* / *seguir* one document or record gets its row in `terms-sharing-and-messages.md`, the word the new-agent page already uses for following a space (2026-10-12). No cold reader has read it yet.
 - **2026-12-29**: one account's restore gets its row in `terms-pages-settings-admin.md`: *Restore from a backup* / *Palauta varmuuskopiosta* / *Restaurar desde una copia*, with *Compare* / *Vertaa* / *Comparar* before it. No cold reader has read them yet.

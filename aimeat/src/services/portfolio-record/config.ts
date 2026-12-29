@@ -17,11 +17,13 @@
  *   A COPY IS NO NEW CHOICE. A settings write stores every setting in force under one identity, so the
  *   record keeps beside each field when it was chosen (CHOSEN_KEY). A field counts from that time, not
  *   from the time of the record: a title saved today does not renew a switch set last week.
- * @structure PORTFOLIO_HTML_KEY · PORTFOLIO_CONFIG_KEY · portfolioWriteGaii · portfolioReadGaiis ·
+ * @structure PORTFOLIO_HTML_KEY · PORTFOLIO_CONFIG_KEY · portfolioHolders · portfolioWriteGaii · portfolioReadGaiis ·
  *   PortfolioConfigRow · choicesInForce · recordWith · configInForce · portfolioConfigInForce · mergePortfolioConfig ·
  *   portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
  * @usage await mergePortfolioConfig(storage, await portfolioWriteGaii(storage, owner, nodeId), { enabled: true });
  * @version-history
+ *   v1.6.0 — 2026-12-29 — No page is stored under the holder of a computer's connection: removing the computer
+ *     deletes that holder, and the page went with it. A page already stored there is read last (portfolioHolders).
  *   v1.5.0 — 2026-12-26 — Each field keeps the time of its choice, so a copied switch never counts as newer
  *     than the owner's own, and a record written after the settings write stays as it is.
  *   v1.4.0 — 2026-12-26 — portfolioConfigInForce: one answer from all the owner's settings records, used
@@ -38,9 +40,10 @@
  *     portfolioReadGaiis, switchPortfolioOnUnlessTurnedOff, and the PUT /v1/portfolio/config write as
  *     mergePortfolioConfig); portfolioSwitchState added for the publish gate (plan doc-mvcn6c7e4e5q, V4).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { AgentRecord, Storage } from '../../storage/interface.js';
 import { updateRecord, casPause, CAS_ATTEMPTS, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { isAnchor, withoutAnchors } from '../agent-record/anchor.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { createHash } from 'node:crypto';
@@ -64,8 +67,16 @@ export const PORTFOLIO_CONFIG_KEY = 'portfolio.config';
 export async function portfolioWriteGaii(
   storage: Storage, ownerName: string, nodeId: string,
 ): Promise<string> {
-  const agents = await storage.getAgentsByOwner(ownerName);
+  const agents = withoutAnchors(await storage.getAgentsByOwner(ownerName));
   return agents.length ? agents[0].gaii : `${ownerName}@${nodeId}`;
+}
+
+/**
+ * The identities to look for a page under, in order: the agents, the person, and last the holders of a
+ * computer's connection, where a page is only from before v1.6.0.
+ */
+export function portfolioHolders(agents: ReadonlyArray<Pick<AgentRecord, 'gaii' | 'tags'>>, ownerGhii: string): string[] {
+  return [...withoutAnchors(agents).map(a => a.gaii), ownerGhii, ...agents.filter(isAnchor).map(a => a.gaii)];
 }
 
 /**
@@ -77,8 +88,7 @@ export async function portfolioReadGaiis(
   storage: Storage, ownerName: string, nodeId: string,
 ): Promise<string[]> {
   // Through the request's read scope: the home state reads the same list for its own use.
-  const agents = await loadOwnerAgents(storage, ownerName);
-  return [...agents.map(a => a.gaii), `${ownerName}@${nodeId}`];
+  return portfolioHolders(await loadOwnerAgents(storage, ownerName), `${ownerName}@${nodeId}`);
 }
 
 type PortfolioConfig = Record<string, unknown>;

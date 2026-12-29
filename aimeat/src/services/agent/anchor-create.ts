@@ -24,7 +24,8 @@ import { serviceNameRefusal } from '../operator-services-record/service-key.js';
 import { removedNameRefusal } from './free-name.js';
 import { accountsNow } from '../account/late-write.js';
 import { agentLimitRefusal, storeNewAgent } from './agent-limit.js';
-import { ANCHOR_SCOPES, ANCHOR_TAG, DEFAULT_ANCHOR_NAME } from '../agent-record/anchor.js';
+import { ANCHOR_SCOPES, DEFAULT_ANCHOR_NAME } from '../agent-record/anchor.js';
+import { ANCHOR_TAG } from '../../utils/anchor-tag.js';
 
 const NAME_SHAPE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
 

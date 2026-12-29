@@ -35,6 +35,7 @@
  * @structure readOverview · trimOverview · OverviewCaller · overviewCallerOf
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is part of its computer, not an agent without one.
  *   2026-12-26 — The answer follows the principal that asks: no organism that does not admit it, and no
  *     write counts of a workspace it may not read; overviewCallerOf for both surfaces (security review,
  *     F-6a098e3305 and F-2a3bcb0c06).
@@ -57,6 +58,7 @@ import { resolveAppUrls } from '../app-address/urls.js';
 import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { agentPageHref } from '../home/agents.js';
 import {
   RANGE_HOURS, QUIET_DAYS,
@@ -124,7 +126,7 @@ async function readOverviewNow(
   const partial: string[] = ['agent-app-use'];
 
   const [agents, connectors, wanted, ties, places, counts, listed] = await Promise.all([
-    loadOwnerAgents(storage, owner),
+    loadOwnerAgents(storage, owner).then(withoutAnchors),
     part('machines', partial, [], () => listConnectors(deps, owner)),
     part('machines', partial, {} as Record<string, string>, () => wantedInstalls(deps, owner)),
     part('agent-ties', partial, { apps: {}, workplaces: {} }, () => readAgentTies(deps, owner)),

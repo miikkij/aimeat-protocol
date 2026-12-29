@@ -37,6 +37,7 @@
  *   const open = await listItems(storage, config, ownerGhii, owner);
  *   const shown = await showItems(storage, config, readerFor({ storage, config }, req.auth), owner);
  * @version-history
+ *   2026-12-29 — first_agent closes on an agent, not on the holder of a computer's connection.
  *   2026-12-26 — What an item carries beside its words is at most MAX_ITEM_EXTRA_BYTES in a new item and in
  *     a change; the closed items are kept to MAX_CLOSED_BYTES, the newest first; one read of the list asks
  *     each condition once. A list stored before is read and changed as it is (security review portion 64,
@@ -66,6 +67,7 @@ import type { Storage } from '../../storage/interface.js';
 import { portfolioReadGaiis, PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
 import { hasHelloMcpProof } from '../node/resident-agent.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { BASIC_AGENTS } from '../../data/basic-agents.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -350,7 +352,7 @@ export async function evaluateCloses(
             return false;
         }
         case 'first_agent':
-            return (await loadOwnerAgents(storage, owner)).length > 0;
+            return withoutAnchors(await loadOwnerAgents(storage, owner)).length > 0;
         case 'basic_agents': {
             // An agent asked for the basic set and the person has since pressed the button, so the
             // request has answered itself and should not still be on their list. Enrolled, not

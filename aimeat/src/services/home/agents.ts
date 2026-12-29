@@ -37,6 +37,9 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.12.1 — 2026-12-29 — The holder of a listed computer's connection is that computer's, so it is not listed as
+ *     a connected agent. One whose computer is not on the list stays, because the owner removes it here.
+ *     A computer carries `hosted`, so the page does not tell a buyer to switch it on.
  *   v1.12.0 — 2026-12-29 — A proposal carries the schedule its approval makes and the permissions it
  *     gives (`schedule`, `holds`, `place_default`, `beyond_place`), so the home's row shows both before
  *     the press (security review portion 90).
@@ -75,7 +78,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
 import { listProposals, approvalPreviews, type ApprovalPreview } from '../agent/proposals.js';
-import { listConnectors, wantedInstalls } from '../connector/registry.js';
+import { listConnectors, wantedInstalls, type ConnectorView } from '../connector/registry.js';
 import { readCrewState } from '../crews/def-store.js';
 import { CHAT_AGENT_NAME } from '../agent-record/chat-agent-name.js';
 import { nodeTimeZone } from '../display-prefs.js';
@@ -210,6 +213,8 @@ export interface HomeAgentsView {
   connectors: Array<{
     id: string; name: string | null; online: boolean; last_seen: string;
     run_modes: string[] | null; features: string[] | null; runs_crews: boolean; agents: number; waiting: number;
+    /** Set on a computer the operator runs for the account (ConnectorView.hosted). */
+    hosted: ConnectorView['hosted'];
   }>;
 }
 
@@ -327,7 +332,8 @@ async function readHomeAgentsNow(
     : [...all].sort((x, y) => Number(waits(y)) - Number(waits(x)) || stamp(y) - stamp(x)).slice(0, limit);
   const avatars = await readAvatarsOrEmpty(storage, shown.map(a => a.gaii), logger.warn.bind(logger), 'readHomeAgents');
 
-  const others = agents.filter(a => a.name !== CHAT_AGENT_NAME && !isWorker(a) && (!only || a.name === only));
+  const holders = new Set(connectors.flatMap(c => c.anchors));
+  const others = agents.filter(a => a.name !== CHAT_AGENT_NAME && !isWorker(a) && !holders.has(a.name) && (!only || a.name === only));
 
   const zone = nodeTimeZone();
   const workers: HomeWorker[] = [];
@@ -419,7 +425,7 @@ async function readHomeAgentsNow(
     server_work: everything ? await readServerWork(storage, ownerGhii, jobs) : [],
     connectors: connectors.map(c => ({
       id: c.id, name: c.name, online: c.online, last_seen: c.last_seen,
-      run_modes: c.run_modes, features: c.features, runs_crews: c.runs_crews, agents: c.agents.length, waiting: c.waiting.length,
+      run_modes: c.run_modes, features: c.features, runs_crews: c.runs_crews, agents: c.agents.length, waiting: c.waiting.length, hosted: c.hosted,
     })),
   };
 }

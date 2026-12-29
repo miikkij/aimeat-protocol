@@ -16,6 +16,7 @@
  * @structure TeamStatus · listTeamsOf · teamContextRecord · teamStatusFor
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   2026-12-28 — `ai_permission` names only the workspaces the reader may read (security review portion 88).
  *   2026-12-28 — The apps a team uses carry content risk marks for an AI reader (security review portion 88, F-4).
  *   2026-12-26 — teamContextRecord: the prompt asks of the same record whether AI may have it (prompt.ts).
@@ -61,6 +62,7 @@ import { teamWeekRecords } from './weekly-report.js';
 import type { UnitView } from './unit-view.js';
 import { startResult } from '../team-record/start-store.js';
 import { permissionLine, type PermissionLine } from '../ai-permission/in-short.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { readTeamLiteracy, readTeamToolAnswers, literacySummary, toolAnswerSummary, teamSkillVersion } from './onboarding.js';
 
 export const MAX_TEAMS_LISTED = 50;
@@ -194,7 +196,7 @@ async function statusOf(storage: Storage, config: AimeatConfig, reader: ContentR
     // Whether a member's AI is connected is the team's; when it was last active is as the member shows it.
     const hidden = await presence.hiddenAgents(reader.principal || null, Object.values(agentsBy).flat().map(a => a.gaii));
     const members: TeamMemberStatus[] = accounts.map(account => {
-        const agents = (agentsBy[account] ?? []).filter(a => a.mcpLastSeen)
+        const agents = withoutAnchors(agentsBy[account] ?? []).filter(a => a.mcpLastSeen)
             .map(a => ({ name: a.displayName || a.name, client: a.mcpClient ?? null, last_seen: hidden.has(a.gaii) ? null : a.mcpLastSeen ?? null }));
         return { account, lead: leads.includes(account), ai: { connected: agents.length > 0, agents } };
     }).sort((a, b) => Number(b.lead) - Number(a.lead) || a.account.localeCompare(b.account));

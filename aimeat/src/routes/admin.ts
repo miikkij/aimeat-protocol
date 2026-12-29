@@ -13,6 +13,8 @@
  *
  * @version-history
  *   2026-12-29 -- Mounts admin/account-restore.ts: one account's content from a backup (consumer accounts phase 7).
+ *   2026-12-29 -- Mounts admin/hosted-computers.ts: the computers the operator runs for the accounts (consumer accounts phase 9);
+ *     an account's agents leave out the holder of a computer's connection.
  *   2026-12-27 -- Mounts admin/account-state.ts; the list has `read_only_at`; a repeated delete answers
  *     `already_deleted` (consumer accounts phase 7).
  *   2026-12-27 -- Mounts admin/account-limits.ts: the limits of one account (consumer accounts phase 6).
@@ -144,6 +146,7 @@ import { adminAgentsRouter } from './admin/agents.js';
 import { adminOwnerConnectorRouter } from './admin/owner-connector.js';
 import { adminAccountLimitsRouter } from './admin/account-limits.js';
 import { adminAccountStateRouter } from './admin/account-state.js';
+import { adminHostedComputersRouter } from './admin/hosted-computers.js';
 import { adminAccountRestoreRouter } from './admin/account-restore.js';
 import { adminMaintenanceRouter } from './admin/maintenance.js';
 import { adminEconomyRouter } from './admin/economy.js';
@@ -160,6 +163,7 @@ import { OWNER_KEY_LOGIN_REMOVED_IN } from '../config/security.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { sumCheckoutSales, sumOperatorFees, type MoneySales } from '../commerce/money-totals.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
+import { withoutAnchors } from '../services/agent-record/anchor.js';
 
 /** The body of POST /v1/admin/owners/:name/disable: none, or the choice about its paid contracts. */
 const OwnerDisableSchema = z.object({ stop_paid_contracts: z.boolean().optional() }).optional();
@@ -551,7 +555,7 @@ export function adminRouter(
             // row and cannot tell "no display name" from "this node does not serve the field".
             display_name: o.displayName ?? null,
             roles: o.roles,
-            agents: (agentsByOwner[o.name] ?? []).map(a => ({ gaii: a.gaii, display_name: a.displayName, avatar: avatars.get(a.gaii) ?? null, trust_score: a.trustScore })),
+            agents: withoutAnchors(agentsByOwner[o.name] ?? []).map(a => ({ gaii: a.gaii, display_name: a.displayName, avatar: avatars.get(a.gaii) ?? null, trust_score: a.trustScore })),
             created_at: o.createdAt,
             disabled_at: o.disabledAt ?? null,
             disabled_by: o.disabledBy ?? null,
@@ -717,6 +721,7 @@ export function adminRouter(
     router.use(adminOwnerConnectorRouter(config, storage));
     router.use(adminAccountLimitsRouter(config, storage));
     router.use(adminAccountStateRouter(config, storage));
+    router.use(adminHostedComputersRouter(config, storage));
     router.use(adminAccountRestoreRouter(config, storage));
     router.use(adminMaintenanceRouter(config, storage, maintenanceCache));
     router.use(adminEconomyRouter(config, storage));

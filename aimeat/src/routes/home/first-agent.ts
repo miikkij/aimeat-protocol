@@ -15,6 +15,7 @@
  * @structure registerFirstAgentRoutes(router, ctx): POST /v1/home/first-agent
  * @usage Registered from src/routes/home.ts.
  * @version-history
+ *   v1.1.2 — 2026-12-29 — The holder of a computer's connection is not a first agent.
  *   v1.1.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-08-07 — Initial (remake phase 4).
  *   v1.1.0 — 2026-08-09 — Records the agent the submitted `user_code` actually names. It ignored
@@ -28,6 +29,7 @@ import { ONBOARDING_KEYS, recordOnboardingEvent } from '../../services/onboardin
 import { readHomeState } from '../../services/home/state.js';
 import type { HomeRouteCtx } from './welcome-mat.js';
 import { requireOwnerSession } from '../shell/require-owner-session.js';
+import { withoutAnchors } from '../../services/agent-record/anchor.js';
 
 export function registerFirstAgentRoutes(router: Router, ctx: HomeRouteCtx): void {
     const { config, storage } = ctx;
@@ -39,7 +41,7 @@ export function registerFirstAgentRoutes(router: Router, ctx: HomeRouteCtx): voi
             // The agent list is the evidence. Marking "first agent connected" for an account with
             // no agents would put a step in the funnel that never happened, and the funnel is the
             // only thing that says whether any of this works.
-            const agents = await storage.getAgentsByOwner(owner);
+            const agents = withoutAnchors(await storage.getAgentsByOwner(owner));
             if (!agents.length) {
                 res.status(409).json(error(config.nodeId, 'NO_AGENT',
                     'No assistant has connected to this account yet. Connect one from Settings & Controls > Agents.'));

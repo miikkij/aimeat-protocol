@@ -254,6 +254,7 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_receiver.target': 'Where a receiver writes: a key, a prefix or a workspace space.',
   'aimeat_admin_usage_watch.target': 'A usage watch timeline search: part of a path, an account or an id the acts named.',
   'aimeat_admin_usage_watch_steps.target': 'What a usage watch step holds: a network, an account, an agent and an act.',
+  'aimeat_admin_computers.ref': 'The operator\'s own order id of an agent computer.',
   'aimeat_cultivar_get.part': 'A Cultivar part by its name.',
   'aimeat_cultivar_take.part': 'A Cultivar part by its name.',
   'aimeat_cultivar_try.part': 'A Cultivar part by its name.',

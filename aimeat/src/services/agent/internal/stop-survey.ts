@@ -19,6 +19,7 @@
  * @structure surveyAgents(deps, agents, opts) · surveyPlace(deps, organism) · nodeAgents(storage) · StopSurvey · SurveyAgent · SurveyPoint
  * @usage const survey = await surveyAgents({ storage, config }, await loadOwnerAgents(storage, owner), { caller: principal });
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   v1.0.1 — 2026-12-06 — nodeAgents reads the node's agents a page at a time; a member's agents come
  *     through loadOwnerAgents.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
@@ -37,6 +38,7 @@ import { goalSettled, workSettled } from '../../goals/goals-types.js';
 import { logger } from '../../../utils/logger.js';
 import { isStopped, STOP_POINTS, type StopPoint } from '../../agent-record/stop-rules.js';
 import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../../agent-record/anchor.js';
 
 export interface SurveyDeps { storage: Storage; config: AimeatConfig }
 
@@ -243,7 +245,7 @@ export async function surveyPlace(deps: SurveyDeps, organism: OrganismRecord): P
     if (a) add(a);
   }
   const memberNames = members.map(m => localAccountName(m.ghii));
-  for (const name of memberNames) for (const a of await loadOwnerAgents(storage, name)) add(a);
+  for (const name of memberNames) for (const a of withoutAnchors(await loadOwnerAgents(storage, name))) add(a);
 
   const triggers = (await readEventTriggers(storage, config.nodeId))
     .filter(t => t.on === 'workspace.rows' && !!t.match.organism && globToRegExp(t.match.organism).test(organism.id));

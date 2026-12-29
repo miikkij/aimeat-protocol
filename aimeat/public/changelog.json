@@ -2,6 +2,28 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-30",
+      "kind": "feature",
+      "id": "2026-12-30-an-agent-computer-you-do-not-have-to-maintain",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "An agent computer you do not have to maintain",
+        "fi": "Agenttitietokone, jota sinun ei tarvitse ylläpitää"
+      },
+      "body": {
+        "en": "The operator can give your account a computer that they run for you. You get a notification when it is ready, and it is on the Your computers page. Choose your agents there, and they start to work. When the computer is taken away, the keys on it stop working. Your agents and their data stay in your account.",
+        "fi": "Palvelimen ylläpitäjä voi antaa tilillesi tietokoneen, jota hän ylläpitää puolestasi. Saat ilmoituksen, kun se on valmis, ja näet sen Tietokoneesi-sivulla. Valitse sille agentit, niin ne alkavat toimia. Kun tietokone otetaan pois, sillä olevat avaimet lakkaavat toimimasta. Agenttisi ja niiden tiedot säilyvät tililläsi."
+      },
+      "summary": {
+        "en": "The operator can give your account a computer where your agents work, with nothing to install.",
+        "fi": "Palvelimen ylläpitäjä voi antaa tilillesi tietokoneen, jolla agenttisi toimivat ilman asennusta."
+      }
+    },
+    {
       "date": "2026-12-29",
       "kind": "feature",
       "id": "2026-12-29-restore-a-deleted-entry",

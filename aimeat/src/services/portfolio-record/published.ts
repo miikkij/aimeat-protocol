@@ -10,6 +10,7 @@
  * @structure PortfolioResolution · resolvePublishedPortfolio()
  * @usage const resolved = await resolvePublishedPortfolio(storage, username); if (resolved.ok && resolved.html) …
  * @version-history
+ *   v1.2.1 — 2026-12-29 — The page is looked for in the order of portfolioHolders.
  *   v1.2.0 — 2026-12-27 — The page of a closed account, or one a moderator decided against, answers as for a
  *     name nobody has (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-26 — The settings come from portfolioConfigInForce, as the settings page reads them:
@@ -17,7 +18,7 @@
  *   v1.0.0 — 2026-11-12 — Extracted from routes/portfolio.ts; agents through loadOwnerAgents.
  */
 import type { Storage, GHIIRecord, AgentRecord } from '../../storage/interface.js';
-import { PORTFOLIO_HTML_KEY, portfolioConfigInForce } from './config.js';
+import { PORTFOLIO_HTML_KEY, portfolioConfigInForce, portfolioHolders } from './config.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { contentWithheld } from '../../storage/withheld.js';
 
@@ -50,7 +51,7 @@ export async function resolvePublishedPortfolio(
   }
 
   const agents = await loadOwnerAgents(storage, username);
-  const candidates = [...agents.map(a => a.gaii), ghii.ghii];
+  const candidates = portfolioHolders(agents, ghii.ghii);
 
   const portfolioConfig = await portfolioConfigInForce(storage, candidates);
   if (!portfolioConfig?.enabled) return { ok: false, reason: 'not_enabled' };

@@ -31,6 +31,7 @@
  *   import { schedulesRouter } from './routes/schedules.js';
  *   app.use(schedulesRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-29 — The agents a schedule may be given leave out the holder of a computer's connection.
  *   2026-12-24 — GET /v1/schedules/:id answers `workflow_timer` for the timer of a workflow, whose time is changed in the workflow.
  *   2026-12-23 — The occurrences are computed in services/schedule/occurrences.ts, up to the window and
  *     with other requests answered between two schedules (security review portion 40, F-86266a8ca0). A
@@ -117,6 +118,7 @@ import { validateBody } from '../models/schemas.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { z } from 'zod';
 import { reportOwnSchedules } from '../services/schedule/self-report.js';
+import { withoutAnchors } from '../services/agent-record/anchor.js';
 
 /** The body PUT /v1/schedules/self-report takes: the MCP tool's input, from its catalog entry. */
 const SelfReportBody = z.object(zodShapeFor('aimeat_schedule_report_internal')).strict();
@@ -207,7 +209,7 @@ export function schedulesRouter(config: AimeatConfig, storage: Storage, schedule
     }
 
     // Each agent's self-reported internal scheduler (display-only mirror).
-    const agents = await storage.getAgentsByOwner(ownerName);
+    const agents = withoutAnchors(await storage.getAgentsByOwner(ownerName));
     const agentInternal = await Promise.all(agents.map(async a => ({
       agentName: a.name,
       gaii: a.gaii,

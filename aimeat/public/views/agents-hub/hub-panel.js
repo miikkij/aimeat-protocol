@@ -19,6 +19,7 @@
  * @structure ResultsPart({ item, tasks, onChanged }) · LinksPart({ item, record }) · SettingsPart({ item, record, connectors, onChanged })
  * @usage html`<${ResultsPart} item=${item} tasks=${work.tasks} onChanged=${reload} />`
  * @version-history
+ *   v3.3.1 — 2026-12-29 — An agent on an ordered computer that is being set up says so.
  *   v3.3.0 — 2026-12-13 — "When it starts work" names the agent's webhook URL when one is on, for an
  *     AI you talk to as well (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v3.2.0 — 2026-12-13 — Settings shows its identities in other systems (hub-identities.js) and how
@@ -52,10 +53,10 @@ import { SubHeading } from '/components/SubHeading.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
 import { moveAgent } from '/js/services/agent-draft.js';
-import { machineName } from '/views/home/agents-band.js';
+import { machineName, settingUp } from '/views/home/agents-band.js';
 import { placeWords, WorkplaceEditor } from '/views/home/agent-ties-parts.js';
 import { HowItWorks } from '/views/agents-hub/hub-howto.js';
-import { w, isTalkAi, signInWords } from '/views/agents-hub/hub-words.js';
+import { w, isTalkAi, signInWords, computerState } from '/views/agents-hub/hub-words.js';
 import { HubIdentities } from '/views/agents-hub/hub-identities.js';
 import { HubWake } from '/views/agents-hub/hub-wake.js';
 import { HubCapability } from '/views/agents-hub/hub-capability.js';
@@ -68,7 +69,8 @@ function ComputerPart({ item, connectors, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
   const pc = item.connector;
-  const seen = (connectors ?? []).find((c) => c.id === pc?.id)?.last_seen;
+  const row = (connectors ?? []).find((c) => c.id === pc?.id);
+  const seen = row?.last_seen;
   const move = async () => {
     if (busy || !target) return;
     setBusy(true); setSaid(null);
@@ -81,7 +83,7 @@ function ComputerPart({ item, connectors, onChanged }) {
       k: w('panel.computer', 'Computer'),
       v: pc ? machineName(pc) : w('panel.noComputer', 'No computer yet'),
       state: pc ? (pc.online ? 'fine' : 'attention') : 'attention',
-      sub: pc ? (pc.online ? w('panel.on', 'On now') : (seen ? w('panel.offSeen', 'Not on · last connected {when}').replace('{when}', ago(seen)) : w('panel.off', 'Not on'))) : undefined,
+      sub: settingUp(row) ? computerState(row) : pc ? (pc.online ? w('panel.on', 'On now') : (seen ? w('panel.offSeen', 'Not on · last connected {when}').replace('{when}', ago(seen)) : w('panel.off', 'Not on'))) : undefined,
       action: !moving && others.length > 0 ? html`<${Action} small onClick=${() => setMoving(true)}>${w('panel.move', 'Change')}<//>` : undefined,
     }, item.run_mode && {
       k: w('panel.runMode', 'Startup'),
@@ -89,7 +91,7 @@ function ComputerPart({ item, connectors, onChanged }) {
     }].filter(Boolean)} />
     ${moving ? html`
       <${Choice} boxed cols=${2} ariaLabel=${w('problem.moveTo', 'Move to computer')} value=${target} onChange=${setTarget}
-        options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
+        options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: computerState(c) }))} />
       <${Actions}>
         <${Loud} control disabled=${busy || !target} onClick=${move}>${w('panel.moveDo', 'Move here')}<//>
         <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>

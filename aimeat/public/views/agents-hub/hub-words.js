@@ -12,6 +12,7 @@
  * @structure tr · w · signInWords · trailLine · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
  * @usage import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
  * @version-history
+ *   v2.4.0 — 2026-12-29 — computerState(c): whether a computer is on, off or being set up, in one place.
  *   v2.3.0 — 2026-12-13 — whereLine names the host of an agent's webhook URL when no computer runs it
  *     and the webhook is on, before "An app uses it"
  *     (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
@@ -27,12 +28,15 @@
  */
 import { t } from '/js/i18n.js';
 import { ago, dateTime } from '/js/format.js';
-import { machineName } from '/views/home/agents-band.js';
+import { machineName, settingUp } from '/views/home/agents-band.js';
 
 /** A locale string, or the English fallback while the key is missing. */
 export const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 /** A string of this page. */
 export const w = (key, fallback) => tr('agentsHub.' + key, fallback);
+
+/** A computer's state in one or two words: a list row's, and a choice's. */
+export const computerState = (c) => settingUp(c) ? w('list.pcSettingUp', 'Being set up') : c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on');
 
 /**
  * The agent's sign-in in words, and what the person does about it, from the agent list's `credential`

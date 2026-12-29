@@ -21,6 +21,7 @@
  *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
  *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7; the posts that
  *     waited on the person's accounts, decisions of portions 53 and 54).
+ *   2026-12-29: operator_acted for a computer the operator runs for the account: added, its key renewed, removed.
  *   2026-12-24: operator_acted for profile content the operator cleared, with the parts and the reason
  *     (security review, item 45.1).
  *   2026-12-24: service_read_entries, the entries the agent of a service the operator set up read as you
@@ -298,6 +299,15 @@ export function line(item) {
       }
       if (d.area === 'account' && d.action === 'contracts-stop') return tr('home.feed.operatorContractsStopped', 'An operator stopped the contracts people had paid for in your EXCHANGE listings.');
       if (d.area === 'account' && d.action === 'contracts-run') return tr('home.feed.operatorContractsRun', 'An operator let the contracts people had paid for in your EXCHANGE listings work again.');
+      // A computer the operator runs for the account (services/operator/hosted-computers.ts).
+      if (d.area === 'computer' && ['add', 'replace-key', 'remove'].includes(d.action)) {
+        const say = d.action === 'add' ? tr('home.feed.operatorComputerAdded', 'The operator of this server added the agent computer {name} to your account.')
+          : d.action === 'remove' ? tr('home.feed.operatorComputerRemoved', 'The operator of this server removed the agent computer {name} from your account.')
+            : tr('home.feed.operatorComputerRenewed', 'The operator of this server renewed the key of your agent computer {name}. The earlier keys on it stopped working, and its agents start on it again when it connects.');
+        const line = say.replace('{name}', () => d.name || tr('home.feed.operatorComputerUnnamed', 'without a name'));
+        if (d.action === 'add' || !d.agents) return line;
+        return `${line} ${tr('home.feed.operatorComputerAgents', 'The keys of these agents stopped working: {agents}. The agents and their data stay, and an agent starts again when you move it to another computer.').replace('{agents}', () => d.agents)}`;
+      }
       if (d.area === 'role' && d.action === 'grant') return tr('home.feed.operatorRoleGranted', 'An operator gave you the operator role of this installation.');
       if (d.area === 'role' && d.action === 'revoke') return tr('home.feed.operatorRoleRevoked', 'An operator took the operator role of this installation away from you.');
       // The operator's stop of every agent, and its real drill (services/agent/stop-all.ts).

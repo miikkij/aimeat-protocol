@@ -1682,7 +1682,8 @@ components:
           items: { type: string }
           description: >-
             Names of older agents that ran on it before and run on another connector now. Removing this
-            connector ends their sign-in too, so they sign in again.
+            connector ends their sign-in too, so they sign in again. On a computer that the operator runs
+            for the account, also an agent whose key is on it and that works on another connector now.
         programs:
           type: array
           nullable: true
@@ -1696,6 +1697,17 @@ components:
           format: date-time
           nullable: true
           description: When it last reported its programs, so a reader can tell how old the list is
+        hosted:
+          type: object
+          nullable: true
+          description: |
+            Set on a computer the operator runs for the account (PUT /v1/admin/owners/{name}/computers/{ref}). It is
+            listed from the order on, before it has connected. The person installs nothing on it and allows no
+            program there. Null on the owner's own computer. Since 2026-12-29.
+          properties:
+            notice: { type: string, nullable: true, description: The operator's text for the person }
+            connected_before: { type: boolean, description: Whether it has ever connected }
+            key_used: { type: boolean, description: Whether it has connected with its present key }
     ConnectorProgram:
       type: object
       description: |
@@ -3861,6 +3873,34 @@ components:
           type: string
           format: date-time
 
+    HostedComputer:
+      type: object
+      description: A computer the operator runs for one account, as the operator reads it.
+      required: [owner, ref, state, connector_id, anchor, name, notice, created_at, removed_at, last_seen, agents, waiting_agents]
+      properties:
+        owner: { type: string, description: The account }
+        ref: { type: string, description: "The operator's reference of the order" }
+        state:
+          type: string
+          enum: [unfinished, waiting, online, offline, detached, removed]
+          description: |
+            unfinished: a call stopped before its work was done, send it again. waiting: not connected with its present key yet.
+            detached: its key works no more, because the person removed the computer, and the order still runs.
+            removed: the order ended.
+        connector_id: { type: string, description: The install id its connector presents }
+        anchor:
+          type: object
+          description: The holder of its connection. The key pair on the computer belongs to it.
+          properties:
+            name: { type: string }
+            gaii: { type: string }
+        name: { type: string, nullable: true, description: The name the operator gave it. The person may call it something else }
+        notice: { type: string, nullable: true, description: The operator's text for the person }
+        created_at: { type: string, format: date-time }
+        removed_at: { type: string, format: date-time, nullable: true }
+        last_seen: { type: string, format: date-time, nullable: true, description: When it last connected or disconnected. Null before the first time }
+        agents: { type: integer, description: How many of the person's agents are on it }
+        waiting_agents: { type: integer, description: How many wait for it }
     AccountLimits:
       type: object
       description: The limits of one account, by name.
@@ -17338,6 +17378,7 @@ paths:
                         properties:
                           online: { type: integer, description: How many are connected right now }
                           tunnel_enabled: { type: boolean, description: 'Whether this node takes connectors at all (connect_tunnel.enabled; off at once, on at the next start)' }
+                          buy_computer_url: { type: string, nullable: true, description: 'Where a person buys a computer that the operator runs for them (site.store_computer_url), or null when none is sold. Since 2026-12-29' }
                           connectors:
                             type: array
                             items:
@@ -24460,6 +24501,14 @@ paths:
                                 runs_crews: { type: boolean, description: Whether its program runs JSON crew definitions (see AgentConnector) }
                                 agents: { type: integer, description: How many agents run on it }
                                 waiting: { type: integer, description: How many agents wait for it }
+                                hosted:
+                                  type: object
+                                  nullable: true
+                                  description: Set on a computer the operator runs for the account (see AgentConnector). Null on the owner's own computer.
+                                  properties:
+                                    notice: { type: string, nullable: true }
+                                    connected_before: { type: boolean }
+                                    key_used: { type: boolean }
         '403': { description: Not the account holder in person }
 
   /v1/home/agents/choices:
@@ -50593,7 +50642,7 @@ paths:
               properties:
                 move_key: { type: string, maxLength: 200 }
                 log: { type: object, description: "The person's log, person_log.home of the account export" }
-                agents: { type: array, maxItems: 500, items: { type: object, properties: { gaii: { type: string }, public_key: { type: string }, default_scopes: { type: array, items: { type: string } } } } }
+                agents: { type: array, maxItems: 500, items: { type: object, properties: { gaii: { type: string }, public_key: { type: string }, on_hosted_computer: { type: boolean, description: "The agent worked on a computer the old home's operator ran, so its key stays there and it signs in again here" }, default_scopes: { type: array, items: { type: string } } } } }
       responses:
         '200':
           description: '`move`: the move, state `done`, `by_key` true.'
@@ -68598,6 +68647,286 @@ paths:
         '409': { description: 'ACCOUNT_DISABLED, NOTHING_TO_MIGRATE (none of those agents needs moving) or NO_DAEMON (no connector of the person is connected).' }
         '429': { description: 'RATE_LIMITED: too many wrong admin passwords from this address, as above.' }
         '502': { description: 'ENROL_REFUSED: the connector refused and nothing changed. ENROL_FAILED: it has not finished the move, and may still finish while the grant is open.' }
+
+  /v1/admin/computers:
+    get:
+      operationId: adminHostedComputers
+      summary: The computers the operator runs for the accounts (operator)
+      description: |
+        Every computer an operator gave an account with PUT /v1/admin/owners/{name}/computers/{ref}, by
+        account and reference, the ended ones included. An operator JWT, or the operator's agent holding
+        `operator:admin` (`aimeat_admin_computers`). Since 2026-12-29.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: name, in: query, required: false, description: Only this account, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: cursor, in: query, required: false, description: The next_cursor of the page before, schema: { type: string } }
+      responses:
+        '200':
+          description: One page of computers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          computers: { type: array, items: { $ref: '#/components/schemas/HostedComputer' } }
+                          total: { type: integer }
+                          next_cursor: { type: string, nullable: true }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin.' }
+
+  /v1/admin/owners/{name}/computers/{ref}:
+    get:
+      operationId: adminHostedComputer
+      summary: One computer the operator runs for an account (operator)
+      description: |
+        Its state and how many agents are on it. The person's agents are counted, never named. Since 2026-12-29.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The account
+          schema: { type: string }
+        - name: ref
+          in: path
+          required: true
+          description: "The operator's own reference of the order: 1 to 80 letters, digits, dots, hyphens and underscores"
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: The computer
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/HostedComputer'
+                          - type: object
+                            properties:
+                              changed: { type: boolean, description: False when the call found everything as it asks }
+                              ended:
+                                type: object
+                                description: How many credentials ended and how many agents wait for a computer. On a new key and on the end of the order.
+                                properties:
+                                  keys: { type: integer }
+                                  waiting: { type: integer }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin. OPERATOR_ANCHORS_OFF: agents.operator_anchors is off (the two PUT calls only).' }
+        '404': { description: 'NOT_FOUND: no such account, or it has no computer with that reference.' }
+    put:
+      operationId: adminHostedComputerAdd
+      summary: Give an account a computer that the operator runs (operator)
+      description: |
+        For a program that sells computers for agents. The computer makes its own Ed25519 key pair, and this
+        call carries the public half. The node makes the account the anchor that holds the computer's
+        connection (as POST /v1/admin/owners/{name}/connector-anchor does) and lists the computer for the
+        person before it has connected. The operator writes `connector_id` into the file `install-id` of the
+        connector's home and the key into its `keys` folder, with `anchor: true` in the agent's config.yaml.
+        Agents the person approves then start on it with no act of the operator.
+
+        The same call again changes nothing and answers 200 with `changed: false`; another `name` or `notice`
+        is written. A call that stopped halfway (`state: unfinished`) is finished by sending it again. Only
+        with `agents.operator_anchors` on. Each change is a line in the person's account history
+        (`operator_acted`, area `computer`), the operator's usage stream and the SIEM export. An operator
+        JWT, or the operator's agent holding `operator:admin` (`aimeat_admin_computers`). Since 2026-12-29.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The account
+          schema: { type: string }
+        - name: ref
+          in: path
+          required: true
+          description: "The operator's own reference of the order: 1 to 80 letters, digits, dots, hyphens and underscores"
+          schema: { type: string, maxLength: 80 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key]
+              additionalProperties: false
+              properties:
+                public_key: { type: string, description: "The computer's Ed25519 public key, 32 bytes as base64url (the x of its JWK)" }
+                name: { type: string, maxLength: 60, nullable: true, description: 'The name the person sees first. They can rename the computer. Left out, it stays as it is; null takes it away' }
+                notice: { type: string, maxLength: 300, nullable: true, description: 'One text the person reads on the computer, for example why it is stopped. Left out, it stays as it is; null takes it away' }
+      responses:
+        '200':
+          description: The computer was there. changed says whether a text was written
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/HostedComputer'
+                          - type: object
+                            properties:
+                              changed: { type: boolean, description: False when the call found everything as it asks }
+                              ended:
+                                type: object
+                                description: How many credentials ended and how many agents wait for a computer. On a new key and on the end of the order.
+                                properties:
+                                  keys: { type: integer }
+                                  waiting: { type: integer }
+        '201':
+          description: The computer was made
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/HostedComputer'
+                          - type: object
+                            properties:
+                              changed: { type: boolean, description: False when the call found everything as it asks }
+                              ended:
+                                type: object
+                                description: How many credentials ended and how many agents wait for a computer. On a new key and on the end of the order.
+                                properties:
+                                  keys: { type: integer }
+                                  waiting: { type: integer }
+        '400': { description: 'INVALID_INPUT: the key is not an Ed25519 public key, or the reference is not one.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin. OPERATOR_ANCHORS_OFF: agents.operator_anchors is off (the two PUT calls only).' }
+        '404': { description: 'NOT_FOUND: no such account, or it has no computer with that reference.' }
+        '503': { description: 'RETRY: another call changed the computer meanwhile; send the call again.' }
+        '409': { description: 'KEY_DIFFERS: the order has another key; replace it with its own call. KEY_ENDED: that key was ended on this node. KEY_IN_USE: another computer has that key. COMPUTER_REMOVED: the order ended, so a new computer needs a new reference. ACCOUNT_READ_ONLY or ACCOUNT_DISABLED: the account gets no new computer.' }
+    delete:
+      operationId: adminHostedComputerRemove
+      summary: End the order of a computer (operator)
+      description: |
+        Every credential on the computer ends: its own, and those of the agents on it. The agents and their data
+        stay, and the agents wait for the person's next computer. The answer to a repeated call is 200 with
+        `changed: false`, and the reference stays used. Works on a closed and on a read-only account, and
+        with `agents.operator_anchors` off. Since 2026-12-29.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The account
+          schema: { type: string }
+        - name: ref
+          in: path
+          required: true
+          description: "The operator's own reference of the order: 1 to 80 letters, digits, dots, hyphens and underscores"
+          schema: { type: string, maxLength: 80 }
+      responses:
+        '200':
+          description: The order has ended
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/HostedComputer'
+                          - type: object
+                            properties:
+                              changed: { type: boolean, description: False when the call found everything as it asks }
+                              ended:
+                                type: object
+                                description: How many credentials ended and how many agents wait for a computer. On a new key and on the end of the order.
+                                properties:
+                                  keys: { type: integer }
+                                  waiting: { type: integer }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin. OPERATOR_ANCHORS_OFF: agents.operator_anchors is off (the two PUT calls only).' }
+        '404': { description: 'NOT_FOUND: no such account, or it has no computer with that reference.' }
+
+  /v1/admin/owners/{name}/computers/{ref}/key:
+    put:
+      operationId: adminHostedComputerKey
+      summary: Give a computer a new key (operator)
+      description: |
+        For a computer that was made again, and for one the person removed (`state: detached`). Every credential
+        that was on the computer ends at once. `connector_id` stays, `anchor` changes, and the agents that were
+        on it get new keys when it connects. The key of the present computer changes nothing. A key that was
+        ended is never taken again. Since 2026-12-29.
+      tags: [Admin]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: The account
+          schema: { type: string }
+        - name: ref
+          in: path
+          required: true
+          description: "The operator's own reference of the order: 1 to 80 letters, digits, dots, hyphens and underscores"
+          schema: { type: string, maxLength: 80 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key]
+              additionalProperties: false
+              properties:
+                public_key: { type: string, description: "The computer's new Ed25519 public key, 32 bytes as base64url" }
+      responses:
+        '200':
+          description: The computer with its new key
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/HostedComputer'
+                          - type: object
+                            properties:
+                              changed: { type: boolean, description: False when the call found everything as it asks }
+                              ended:
+                                type: object
+                                description: How many credentials ended and how many agents wait for a computer. On a new key and on the end of the order.
+                                properties:
+                                  keys: { type: integer }
+                                  waiting: { type: integer }
+        '400': { description: 'INVALID_INPUT: the key is not an Ed25519 public key.' }
+        '401': { description: 'AUTH_REQUIRED: no sign-in.' }
+        '403': { description: 'ACCESS_DENIED: not the operator. SCOPE_DENIED: an operator agent without operator:admin. OPERATOR_ANCHORS_OFF: agents.operator_anchors is off (the two PUT calls only).' }
+        '404': { description: 'NOT_FOUND: no such account, or it has no computer with that reference.' }
+        '409': { description: 'KEY_ENDED: that key was ended on this node; make a new key pair. KEY_IN_USE: another computer has that key. COMPUTER_REMOVED: the order ended. ACCOUNT_DISABLED: the account is closed.' }
+        '503': { description: 'RETRY: another call changed the computer meanwhile; send the call again.' }
 
   /v1/admin/owners/{name}/limits:
     get:

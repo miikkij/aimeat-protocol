@@ -12,6 +12,7 @@
  * @structure ERASURE_STAYS · organismsAtErasure · erasurePreviewFor
  * @usage const out = await erasurePreviewFor({ storage, config }, caller, name, sessionId);
  * @version-history
+ *   2026-12-29 — The agents that go are the ones the person has: the holder of a computer's connection is not counted.
  *   2026-12-28 — The rows in shared places are read once for both counts (security review portion 88).
  *   2026-12-27 — A privacy proof and the name in it are among what stays (security review portion 72, item 7).
  *   2026-12-26 — On a node that protects account names, the reserved name is among what stays.
@@ -29,6 +30,8 @@ import { isOperatorAccount } from '../../utils/operator-account.js';
 import { readExportJob } from '../export-files/job-store.js';
 import { exportPrincipals, measureExport } from '../owner-export/parts.js';
 import { countPlaceContent, countRowsThatStay, departingIdentities, placeRowsOf } from '../workspace/place-held.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import { confirmationFor, RECENT_SIGN_IN_MINUTES } from './erasure-confirmation.js';
 import { nextPersonOf } from './internal/erasure-organisms.js';
 
@@ -113,7 +116,7 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
       goes: {
         memory_records: Math.max(0, records - await countRowsThatStay(deps, inPlaces)),
         files: (sizes?.files.count ?? 0) + (sizes?.files_own_store.count ?? 0),
-        agents: principals?.agents.length ?? (await storage.getAgentsByOwner(name)).length,
+        agents: withoutAnchors(await loadOwnerAgents(storage, name)).length,
         organism_memberships: organisms.member_of,
         what: 'The account and its sign-in, every agent, their records and files, consents, memberships, schedules, connections, keys and secrets. There is no bin and no waiting time: nobody can bring them back.',
       },

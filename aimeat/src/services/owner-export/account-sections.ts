@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   2026-12-29 — An agent on a computer the operator runs for the person has `on_hosted_computer` and no key, and that
+ *     computer's own anchor is not among the agents (consumer accounts phase 9).
  *   2026-12-29 — The service records of an account on a node whose id is one word are in the file too
  *     (security review portion 90).
  *   2026-12-28 — A memory record says how long it lives (`ttl_hours`), so an import can keep its end (security
@@ -63,6 +65,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord, MemoryRecord, OwnerRecord } from '../../storage/interface.js';
 import { calculateTrustScore } from '../trust/trust.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { onHostedComputers } from '../connector/registry.js';
 import { storedAndPendingConsentAudit } from '../consent-audit/audit-buffer.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -239,7 +242,9 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
 
   // ── Agents ── Owner-invariant reads hoisted OUT of the per-agent loop (an O(agents×boards) fix):
   // boards with their posts load once, flags load once.
-  const agents = await loadOwnerAgents(storage, name);
+  // The anchor of a computer the operator runs is the operator's: its order is in the service records.
+  const hosted = await onHostedComputers({ storage, config: deps.config }, name);
+  const agents = (await loadOwnerAgents(storage, name)).filter(a => !hosted.anchors.has(a.name));
   const agentGaiis = agents.map(a => a.gaii);
   const allBoards = await storage.listBoards();
   const postsByBoard = new Map<string, Awaited<ReturnType<typeof storage.listPosts>>>();
@@ -271,7 +276,9 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
     return {
       gaii: agent.gaii, display_name: agent.displayName, description: agent.description,
       // The agent's public key: a move with the person's move key makes the agent again with it (federation phase 4).
-      public_key: agent.publicKey,
+      // The key of one on a computer the operator runs is on the operator's disk, so it does not go along.
+      public_key: hosted.agents.has(agent.name) ? '' : agent.publicKey,
+      ...(hosted.agents.has(agent.name) ? { on_hosted_computer: true } : {}),
       capabilities: agent.capabilities, default_scopes: agent.defaultScopes, trust,
       // The morsel balance lives on the owner GHII (agent balances are always 0 in the morsel economy).
       morsel_balance: ghiiRecord?.morselBalance ?? 0,

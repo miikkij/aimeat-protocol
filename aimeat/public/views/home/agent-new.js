@@ -23,6 +23,7 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.19.1 — 2026-12-29 — An ordered computer that is being set up says so, and that the agent starts when it is ready.
  *   v1.19.0 — 2026-12-26 — In the new view a draft is first one card with "Change" and "Start"
  *     (agent-draft-card.js), and "Change" opens this form; `say` draws the page under the field that
  *     asked (views/agents-hub/hub-start.js). The current view opens on the form, as before.
@@ -155,7 +156,7 @@ import { takePressed } from '/js/services/pressed-sentence.js';
 import { activateEngagement, attachAgent, getOrganism } from '/js/services/organisms.js';
 import { WorkplaceChoice } from '/views/home/agent-ties-parts.js';
 import { WatchChoice, WatchedFacts } from '/views/home/agent-watch-parts.js';
-import { machineName } from '/views/home/agents-band.js';
+import { machineName, settingUp } from '/views/home/agents-band.js';
 import { Card, CardGrid } from '/components/Card.js';
 import { useHomeIdeas, STRIP_IDEAS } from './ideas-data.js';
 import { IdeasDialog } from './ideas-dialog.js';
@@ -169,6 +170,7 @@ const n = (key, fallback) => tr('home.agentNew.' + key, fallback);
  */
 function machineHint(c) {
   if (c.runs_crews === false) return n('machineNoCrews', 'This computer has reported no crew runtime, so the agent does not start on it. Choose a computer that runs crewaimeat.');
+  if (settingUp(c)) return n('machineSettingUp', 'Being set up. The agent is made now and starts when this computer is ready.');
   return c.online ? n('machineOn', 'Connected.') : n('machineOff', 'Not connected. The agent is made now and starts when this computer connects again.');
 }
 

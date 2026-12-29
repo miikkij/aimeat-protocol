@@ -31,7 +31,7 @@
 import type { SiteContact, SiteLinksConfig } from '../config-types.js';
 import { logger } from '../utils/logger.js';
 
-/** The AIMEAT Agency desktop app's latest public release: Windows installers (.exe and .msi). */
+/** The AIMEAT Agency desktop app's latest public release: the Windows installer (.exe). */
 export const DESKTOP_APP_RELEASES = 'https://github.com/miikkij/crewaimeat/releases/latest';
 import { isEurPerUsd } from '../utils/eur-per-usd.js';
 import { BUILD_CODE } from '../utils/build-code.js';
@@ -115,6 +115,7 @@ export function siteLinksFromEnv(): SiteLinksConfig {
     storeNoteEs: (process.env.AIMEAT_SITE_STORE_NOTE_ES ?? '').trim(),
     storeSoonCode: (process.env.AIMEAT_SITE_STORE_SOON_CODE ?? '').trim(),
     storeTopup: (process.env.AIMEAT_SITE_STORE_TOPUP_URL ?? '').trim(),
+    storeComputer: (process.env.AIMEAT_SITE_STORE_COMPUTER_URL ?? '').trim(),
     buildQueue: (process.env.AIMEAT_SITE_BUILD_QUEUE_URL ?? '').trim(),
     // A rate that does not read as a positive decimal is no rate: the pages count a dollar as a euro.
     aiCreditEurPerUsd: isEurPerUsd((process.env.AIMEAT_SITE_AI_CREDIT_EUR_PER_USD ?? '').trim())

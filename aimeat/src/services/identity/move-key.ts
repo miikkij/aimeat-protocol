@@ -26,6 +26,8 @@
  * @structure moveWithKey(deps, ghii, input) · announceKeyMoves(deps)
  * @usage const out = await moveWithKey(deps, caller.ownerGhii, { move_key, log, agents });
  * @version-history
+ *   2026-12-29 — An agent the export marks as working on a computer the old home's operator ran is made with a key
+ *     nobody holds (consumer accounts phase 9).
  *   2026-12-27 — A move with more agents than the account may have is refused before anything is written
  *     (agent/agent-limit.ts; consumer accounts phase 6).
  *   2026-12-25 — The person's record names what the old home answers that it keeps (security review, decisions of
@@ -37,7 +39,7 @@
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
  */
 import { randomBytes } from 'node:crypto';
-import { sign, verify } from '../../auth/keypair.js';
+import { generateKeyPair, sign, verify } from '../../auth/keypair.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
@@ -63,7 +65,7 @@ export interface KeyMoveInput {
   /** The person's log: the export's `person_log.home`. Optional for a member account, whose copy is here. */
   log?: unknown;
   /** The export's agents: their identifier at the old home, public key and scopes. */
-  agents?: Array<{ gaii?: unknown; public_key?: unknown; default_scopes?: unknown; display_name?: unknown; description?: unknown }>;
+  agents?: Array<{ gaii?: unknown; public_key?: unknown; on_hosted_computer?: unknown; default_scopes?: unknown; display_name?: unknown; description?: unknown }>;
 }
 
 /**
@@ -108,9 +110,11 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
   const agentList = (Array.isArray(input.agents) ? input.agents : []).slice(0, 500).flatMap(a => {
     const from = str(a.gaii);
     const hash = from.indexOf('#');
-    if (hash < 1 || from.slice(hash + 1) !== s.ghii || !str(a.public_key)) return [];
+    // The key was on a disk of the old home's operator, so it is not taken here: the agent signs in again.
+    const signsInAgain = a.on_hosted_computer === true;
+    if (hash < 1 || from.slice(hash + 1) !== s.ghii || (!signsInAgain && !str(a.public_key))) return [];
     const name = from.slice(0, hash);
-    return [{ from, to: `${name}#${ownerName}@${nodeId}`, name, public_key: str(a.public_key), scopes: a.default_scopes, display_name: a.display_name, description: a.description }];
+    return [{ from, to: `${name}#${ownerName}@${nodeId}`, name, public_key: signsInAgain ? '' : str(a.public_key), scopes: a.default_scopes, display_name: a.display_name, description: a.description }];
   });
   const entry: PersonLogEntry = {
     kind: PERSON_LOG_KIND, op: 'move', seq: s.seq + 1, prev: s.head, at: new Date().toISOString(),
@@ -149,7 +153,7 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
     // A person who comes back to an account they moved away from: the record of that move ends with it.
     await dropMoveOut(deps.storage, ghii);
   }
-  const agents = await makeAgents(deps, ownerName, agentList.map(a => ({ name: a.name, public_key: a.public_key, scopes: a.scopes, display_name: a.display_name, description: a.description })),
+  const agents = await makeAgents(deps, ownerName, await Promise.all(agentList.map(async a => ({ name: a.name, public_key: a.public_key || (await generateKeyPair()).publicKey, scopes: a.scopes, display_name: a.display_name, description: a.description }))),
     agent => storeNewAgent(agentDeps, account, agent));
 
   const at = new Date().toISOString();

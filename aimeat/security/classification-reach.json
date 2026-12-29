@@ -5628,6 +5628,12 @@
         "listStorageFilesForOwners": 1
       },
       "why": "Written 2026-12-27, the node's own read: moved from services/quota/quota.ts; the sizes of the files an account keeps, for its quota."
+    },
+    "src/services/computer-record/hosted.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-29 (consumer accounts phase 9), the node's own read: the operator's orders for the computers it runs for accounts (hosted-computers.*, in the accounts' service namespaces), read to list them for the operator and to refuse a key that another order has or had. It holds an order reference, public keys and the operator's own text, and no content of a person."
     }
   }
 }

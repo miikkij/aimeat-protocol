@@ -13,6 +13,7 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-29 — The agent a listed person is shown with is never the holder of a computer's connection.
  *   2026-12-28 — isActiveFederationConsent is exported: services/known/account.ts asks whether a person is in the
  *     directory (security review portion 87).
  *   2026-12-28 — An organism's row holds its owners: it is out of the answers when all of them are closed
@@ -46,6 +47,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { GHIIRecord, MemoryRecord, OrganismRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { ownerWithheld } from '../../storage/withheld.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { organismAsSeenBy, organismWithheld } from '../place/withheld.js';
 
 export interface DirectoryEntry {
@@ -414,7 +416,7 @@ export class DirectoryService {
     for (const ghii of ghiis) {
       try {
         // Check that this GHII has an owner with an agent that has federation consent
-        const agents = agentsByOwner[ghii.ownerName] ?? [];
+        const agents = withoutAnchors(agentsByOwner[ghii.ownerName] ?? []);
         if (agents.length === 0) continue;
 
         // Check for federation consent by the person, then on any of the owner's agents

@@ -25,6 +25,7 @@
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
  *   2026-12-29 — registerAccountRestoreTool: one account's content from a backup (mcp/account-restore.ts; consumer accounts phase 7).
+ *   2026-12-29 — registerHostedComputerTools: the computers the operator runs for the accounts (mcp/hosted-computers.ts; consumer accounts phase 9).
  *   2026-12-27 — registerAccountStateTools: the state of one account (mcp/account-state.ts; consumer accounts phase 7).
  *   2026-12-27 — registerAccountLimitTools: the limits of one account (mcp/account-limits.ts; consumer accounts phase 6).
  *   2026-12-26 — registerPackageInstallRequestTools takes the peers (coherence review of portion 73, C2).
@@ -195,6 +196,7 @@ import { registerChatInstancesTools } from './chat-instances.js';
 import { registerFlagsTools, registerModerationReviewTools } from './flags.js';
 import { registerAccountLimitTools } from './account-limits.js';
 import { registerAccountStateTools } from './account-state.js';
+import { registerHostedComputerTools } from './hosted-computers.js';
 import { registerAccountRestoreTool } from './account-restore.js';
 import { registerPromptsTools } from './prompts.js';
 import { registerCapabilitiesTools } from './capabilities.js';
@@ -408,6 +410,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerModerationReviewTools(mcp, storage, config, caller);
     registerAccountLimitTools(mcp, storage, config, caller);
     registerAccountStateTools(mcp, storage, config, caller);
+    registerHostedComputerTools(mcp, storage, config, caller);
     registerAccountRestoreTool(mcp, storage, config, caller);
     registerSiteTemplateTools(mcp, storage, config, caller);
     registerLivingTools(mcp, storage, config, caller);

@@ -13,6 +13,7 @@
  * @structure SecurityTabService.overview(owner, currentSessionId) → { ghii, agents, sessions, two_factor }
  * @usage const ov = await createSecurityTabService(storage, config).overview(owner, req.auth.sessionId);
  * @version-history
+ *   2026-12-29 — The agents leave out the holder of a computer's connection, which no browser calls as.
  *   v1.3.1 — 2026-09-05 — Sessions past their expiry are left out as well (merge of the access-page
  *     branch): a row past its expiry opens nothing, and on aimeat.io 2 848 of the 3 290 rows served
  *     here were of that kind. The Access page took over the sign-in state; two_factor stays here
@@ -32,6 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { isExternalPrincipal } from '../../utils/gaii.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 export interface SecurityOverview {
   ghii: { ghii: string; allowed_origins: string[] | null; effective: string[]; inherited: boolean } | null;
@@ -93,7 +95,7 @@ export class SecurityTabService {
           }
         : null;
 
-      const agentsCors = agents.map(a => {
+      const agentsCors = withoutAnchors(agents).map(a => {
         let effective = nodeDefault;
         let inherited_from = 'node';
         if (a.allowedOrigins?.length) { effective = a.allowedOrigins; inherited_from = 'none'; }

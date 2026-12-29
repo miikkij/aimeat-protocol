@@ -1028,6 +1028,14 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/connector/registry.ts :: let :: onFirstConnect": {
+      "count": 1,
+      "reason": "The function that tells a person their computer is ready, set at start in every process; the process the computer connected to calls it, and the record keeps that it was told (2026-12-29)."
+    },
+    "src/services/operator/hosted-computers.ts :: map :: running": {
+      "count": 1,
+      "reason": "Orders two calls of one order in this process. With a second process each write is made only while the record is still the order and the key the call started with, and a call that lost takes its anchor back, so nothing breaks (2026-12-29)."
+    },
     "src/services/connector/registry.ts :: map :: chains": {
       "count": 1,
       "reason": "DEBT"

@@ -17,6 +17,7 @@
  *   - USAGE_CACHE_TTL_MS — cache lifetime (60s; staleness up to a minute is acceptable here)
  * @usage import { getOwnerUsageSummary } from './summary.js';
  * @version-history
+ *   2026-12-29 — counts.agents leaves out the holder of a computer's connection.
  *   2026-12-27 — The limits are the account's own where the operator gave it them; `limits` has the agents,
  *     the schedules and the cortexes, and `ai` the month's amount (consumer accounts phase 6).
  *   2026-12-27 — With quota.per_account the memory and file figures are the ones the account's one quota
@@ -47,6 +48,7 @@ import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../owner-scope/owner-identity.js';
 import { accountUsage, fileBytesOf } from '../quota-record/account-scope.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 /** How long a computed summary stays fresh. A minute of staleness is fine for a dashboard and keeps
  *  the full-scan byte computations off the request hot path on repeated visits. */
@@ -188,7 +190,7 @@ async function computeOwnerUsageSummary(
     memory: { used_keys: usedKeys, max_keys: limits.memoryMaxKeysPerAgent, used_bytes: memBytes, max_bytes: memMax, percent: pct(memBytes, memMax) },
     storage: { used_files: storageFiles, used_bytes: storageBytes, max_bytes: storageMax, percent: pct(storageBytes, storageMax) },
     counts: {
-      agents: agents.length,
+      agents: withoutAnchors(agents).length,
       organisms,
       apps: { used: apps, max: limits.maxAppsPerAgent },
       ecosystem_apps: ecoApps.length,

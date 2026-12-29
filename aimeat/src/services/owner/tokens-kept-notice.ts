@@ -21,6 +21,7 @@
  * @structure OWNER_TOKENS_KEPT_TYPE · KeptOthers · ownerTokensKeptNotice · tellOwnerTokensKept
  * @usage void tellOwnerTokensKept(storage, config, ownerName);
  * @version-history
+ *   2026-12-29 — The count of agents leaves out the holder of a computer's connection.
  *   2026-12-15 — The notice also counts the limited access tokens, the apps, the outside apps and the
  *     agents that keep working, with the page for each, and is sent when only those are left; the
  *     line naming the Full tokens reads as before (F-408185c39a). The agents are read through
@@ -32,6 +33,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { PatRecord } from '../../storage/repositories/pat.repository.js';
 import { notify, type NotifyInput } from '../notify.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 import { logger } from '../../utils/logger.js';
 
 export const OWNER_TOKENS_KEPT_TYPE = 'owner_tokens_kept';
@@ -122,7 +124,7 @@ async function keptOthers(storage: Storage, ownerName: string): Promise<KeptOthe
     storage.getEcosystemAppsByOwner(ownerName),
   ]);
   return {
-    agents: agents.length,
+    agents: withoutAnchors(agents).length,
     apps: grants.filter(g => !g.revoked).length,
     outside: outside.filter(e => e.status === 'approved' || e.status === 'active').length,
   };

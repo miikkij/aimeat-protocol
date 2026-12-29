@@ -29,6 +29,8 @@
  *   moveRound()
  * @usage const out = await confirmMoveOut(deps, caller.ownerGhii, { request_id });
  * @version-history
+ *   2026-12-29 — A computer the operator runs for the person stays here: its anchor does not move, and an agent
+ *     whose key is on it moves with a key nobody holds, so it signs in again (consumer accounts phase 9).
  *   2026-12-25 — The confirmation and the done message answer what the move leaves here: connected accounts,
  *     scheduled posts, and the home computers whose permission it ended (security review, decisions of portions
  *     53 and 54).
@@ -41,12 +43,13 @@
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
 import { isHomePeer } from '../federation-record/tiers.js';
-import { sign, verify } from '../../auth/keypair.js';
+import { generateKeyPair, sign, verify } from '../../auth/keypair.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
 import { revokeOwnerCredentials } from '../owner/lifecycle.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
+import { onHostedComputers } from '../connector/registry.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../member-account/lookup.js';
 import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from '../identity-record/person-log.js';
@@ -144,7 +147,8 @@ export async function confirmMoveOut(
   // named an address of that node, receiveMoveRequest). localAccountName keeps another node's address
   // whole, which is right everywhere else.
   const newOwner = held.to.ghii.slice(0, -(held.to.node_id.length + 1));
-  const agents = await loadOwnerAgents(deps.storage, ownerName);
+  const hosted = await onHostedComputers(deps, ownerName);
+  const agents = (await loadOwnerAgents(deps.storage, ownerName)).filter(a => !hosted.anchors.has(a.name));
   const agentMoves = agents.map(a => ({ from: a.gaii, to: `${a.name}#${newOwner}@${held.to.node_id}` }));
   const entry: PersonLogEntry = {
     kind: PERSON_LOG_KIND, op: 'move', seq: read.state.seq + 1, prev: read.state.head, at: new Date().toISOString(),
@@ -199,10 +203,12 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
   const peer = deps.peers.get(move.to.node_id);
   if (!peer) return false;
   const ownerName = localAccountName(move.ghii);
-  const agents = (await loadOwnerAgents(deps.storage, ownerName)).map(a => ({
-    name: a.name, public_key: a.publicKey, display_name: a.displayName ?? null, description: a.description ?? null,
+  const hosted = await onHostedComputers(deps, ownerName);
+  const noOnesKey = async () => (await generateKeyPair()).publicKey;
+  const agents = await Promise.all((await loadOwnerAgents(deps.storage, ownerName)).filter(a => !hosted.anchors.has(a.name)).map(async a => ({
+    name: a.name, public_key: hosted.agents.has(a.name) ? await noOnesKey() : a.publicKey, display_name: a.displayName ?? null, description: a.description ?? null,
     capabilities: a.capabilities ?? [], scopes: a.defaultScopes ?? [],
-  }));
+  })));
   const morsels = Math.max(0, Math.floor((await deps.storage.getGHII(move.ghii))?.morselBalance ?? 0));
   // The person's leave for other servers (to sign them in, to act for them) goes with them; a leave
   // for the new home itself is no longer needed there.

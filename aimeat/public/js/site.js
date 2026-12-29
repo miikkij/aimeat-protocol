@@ -152,14 +152,29 @@ export function devLinksShown() {
  * @returns {string}
  */
 export function storeOrdersHref(locale) {
-  const raw = siteLink('storeOrders');
+  return storePageHref('storeOrders', locale);
+}
+
+/**
+ * Where a person buys an agent computer that the operator runs for their account
+ * (site.store_computer_url) in the page's language, or '' when none is offered.
+ * @param {string} locale
+ * @returns {string}
+ */
+export function storeComputerHref(locale) {
+  return storePageHref('storeComputer', locale);
+}
+
+/** The store's page under `name` with the page's language added, or '' when there is none. */
+function storePageHref(name, locale) {
+  const raw = siteLink(name);
   if (!raw) return '';
   try {
     const url = new URL(raw);
     url.searchParams.set('lang', String(locale || 'en').slice(0, 2));
     return url.toString();
   } catch (err) {
-    console.warn('[site] the orders address is not a URL:', err.message);
+    console.warn(`[site] the address of ${name} is not a URL:`, err.message);
     return '';
   }
 }

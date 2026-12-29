@@ -7,6 +7,7 @@
  *   person has a member account. Beside each: what stays, as it was.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/home-move-account.test.ts
  * @version-history
+ *   2026-12-29 — A computer the old home's operator runs stays there (consumer accounts phase 9).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -35,6 +36,8 @@ import { receivePersonMoved } from '../../src/services/federation-accounts/moved
 import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity-record/person-store.js';
 import { vouchedPerson } from '../../src/services/identity-record/person-vouch.js';
 import { recordSections } from '../../src/services/owner-export/internal/erased-store-records.js';
+import { addHostedComputer } from '../../src/services/operator/hosted-computers.js';
+import { recordPlacement } from '../../src/services/connector/registry.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
@@ -113,6 +116,22 @@ describe('an approved backup computer', () => {
     await reactivateOwner(w.h, 'carol');
     expect((await ask()).ok).toBe(true);
   });
+});
+
+it('a computer the old home\'s operator runs stays there: its key and the keys on it do not move', async () => {
+  const hilma = await w.person('hilma');
+  const deps = { storage: w.h, config: { ...w.depsH().config, agentOperatorAnchors: true } };
+  const order = await addHostedComputer(deps, { operatorGhii: `keeper@${w.H}`, actorGaii: `shop#keeper@${w.H}` }, 'hilma', 'order-1', { public_key: randomBytes(32).toString('base64url') });
+  if (!order.ok) throw new Error(order.code);
+  await w.agent(w.h, 'hilma', w.H, 'hosted', ['memory:read']);
+  await w.agent(w.h, 'hilma', w.H, 'mine', ['memory:read']);
+  await recordPlacement(deps, 'hilma', ['hosted'], order.view.connector_id);
+  await recordPlacement(deps, 'hilma', ['mine'], 'home-pc');
+  await w.move(hilma);
+  const there = Object.fromEntries((await w.n.getAgentsByOwner(hilma.nName)).map(a => [a.name, a.publicKey]));
+  expect(Object.keys(there).sort()).toEqual(['hosted', 'mine']);
+  expect(there.mine).toBe('pk-mine');
+  expect(there.hosted!.length > 20 && there.hosted !== 'pk-hosted').toBe(true);
 });
 
 describe('the sign-in policy', () => {

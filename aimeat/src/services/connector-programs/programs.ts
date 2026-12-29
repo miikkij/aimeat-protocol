@@ -26,6 +26,8 @@
  *   const out = await reportAgentPrograms(ctx, caller, req.body);            // PUT /v1/agents/:name/programs
  *   const out = await setProgramDecision(ctx, { caller }, id, hash, 'allow'); // PUT /v1/agents/v2/connectors/:id/programs/:hash
  * @version-history
+ *   2026-12-29 — On a computer the operator runs, a stored "allowed" is answered with a refusal too (security
+ *     reading of consumer accounts phase 9).
  *   2026-12-26 — A report that says what the stored one says writes nothing and announces nothing, and
  *     its time is renewed once an hour (REPORT_TIME_KEPT_MS).
  *   v1.2.0 — 2026-12-17 — The question about a program records the agent whose report filed it
@@ -39,6 +41,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
+import { isHostedComputer } from '../computer-record/hosted.js';
 import { findConnector, listConnectors, liveConnectorOf, mutateConnector } from '../connector/registry.js';
 import { boundProgramAsks, programStatusOf, type ProgramAsk, type ProgramSource, type StoredAgentPrograms, type ProgramView } from '../connector/programs-view.js';
 import { recordProgramDecision } from '../connector/program-decision.js';
@@ -178,6 +181,12 @@ async function answerReport(
   ctx: Ctx, caller: CallerContext, installId: string, agent: string, p: StoredAgentPrograms, known: ProgramAsk | undefined,
 ): Promise<{ ok: true; answer: Record<string, unknown> }> {
   let ask = known;
+  if (p.status === 'waiting' && ask?.decision !== 'declined' && await isHostedComputer(ctx, caller.owner, installId)) {
+    // A program that is not part of a hosted computer never runs there, so the owner is not asked. A stored
+    // "allowed" changes nothing: the connector list is the account's own record, and the account can write it.
+    ask = { decision: 'declined', decided_at: new Date().toISOString(), request_id: null, agent };
+    await recordProgramDecision(ctx, caller.owner, installId, p.hash, 'declined');
+  }
   if (p.status === 'waiting' && !ask?.decision) {
     const open = ask?.request_id ? await readPublishRequest(ctx.storage, caller.ownerGhii, ask.request_id) : null;
     if (!open || effectiveState(open) !== 'awaiting_owner') {
@@ -219,6 +228,7 @@ export async function setProgramDecision(
   const hit = await findConnector(ctx, caller.owner, connector);
   if (hit === 'ambiguous') return fail(409, 'AMBIGUOUS_CONNECTOR', 'More than one of your computers has that name. Name it by its id.');
   if (!hit) return fail(404, 'NOT_FOUND', 'You have no such computer.');
+  if (hit.hosted && decision === 'allow') return fail(403, 'HOSTED_COMPUTER', 'The people who run this server keep that computer for you and decide which programs it has. Your agents use the tools it offers.');
   const rows = (hit.programs ?? []).filter(p => p.hash === hash);
   if (!rows.length) return fail(404, 'NOT_FOUND', 'That computer reports no program under that hash. aimeat_connector_list shows the programs and their hashes.');
 

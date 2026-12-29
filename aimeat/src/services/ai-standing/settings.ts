@@ -34,6 +34,7 @@
  *   const r = await setStandingWords({ storage, config }, 'alice@node', ['publish:public'], 'alice@node');
  *   const scopes = await withStandingWords(storage, config, gaii, held);   // at a door that approves an agent
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection gets no "Allow always" permission, and one it got is taken off.
  *   2026-12-23 — withStandingWords() passes over a word that has reached the agent before: a re-approval gave
  *     back one the owner took off, and kept one from coming back with its class (portion 38, round 2).
  *   2026-12-23 — changeAgentScopesByHand(): a word taken off an agent's own page did not stay off when the
@@ -59,6 +60,7 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { mayStand, standingRefusal } from './words.js';
 import { isOperatorServiceAgent } from '../operator-services-record/agent-check.js';
+import { isAnchor } from '../agent-record/anchor.js';
 
 export const STANDING_PREFIX = 'ai-standing.';
 export const STANDING_KEY = `${STANDING_PREFIX}settings`;
@@ -226,9 +228,11 @@ interface AgentPlan { add: string[]; drop: string[]; pause: string[]; forget: st
  * on it, so the operator's switch gives no agent a word it did not have.
  */
 function planFor(config: AimeatConfig, rec: StandingRecord, agent: AgentRecord, after: 'setting' | 'node'): AgentPlan {
-  const stand = standingWordsFor(config, rec);
+  // An anchor holds exactly its two words (agent-record/anchor.ts), so to it the setting names none.
+  const anchor = isAnchor(agent);
+  const stand = anchor ? [] : standingWordsFor(config, rec);
   const [given, had, paused] = [rec.given, rec.had, rec.paused].map(m => m[agent.gaii] ?? []);
-  const named = (w: string): boolean => !!rec.words[w];
+  const named = (w: string): boolean => !anchor && !!rec.words[w];
   const held = agent.defaultScopes ?? [];
   return {
     add: (after === 'setting' ? stand : stand.filter(w => paused.includes(w))).filter(w => !given.includes(w) && !had.includes(w)),

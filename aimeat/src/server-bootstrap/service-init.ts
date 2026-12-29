@@ -190,6 +190,7 @@ import { TunnelManager } from '../services/personal-node/personal-tunnel.js';
 import { ConnectTunnelManager } from '../services/connect-tunnel/manager.js';
 import { startPendingEnrolment } from '../services/agent/pending-enrolment.js';
 import { startConnectorRegistry } from '../services/connector/registry.js';
+import { tellComputerReady } from '../services/computer-record/ready-notice.js';
 import { seedProfileSchemas } from '../services/schema-lock/profile-schemas.js';
 import { seedCsmTemplates } from '../services/csm/seed.js';
 import { seedManifestSchema } from '../services/csm/manifest-schema.js';
@@ -864,7 +865,7 @@ export async function initializeServices(
     // An agent approved while the owner's connector was down gets its key when the connector connects.
     startPendingEnrolment({ config, storage });
     // Each connector is recorded for its owner as it connects and disconnects (services/connector/registry.ts).
-    startConnectorRegistry({ config, storage });
+    startConnectorRegistry({ config, storage }, { onFirstConnect: (owner, name) => tellComputerReady(storage, config, owner, name) });
     logger.info('Connector forward tunnel enabled');
   }
 

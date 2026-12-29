@@ -18,6 +18,7 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   2026-12-27 — The message waits while its account is read only, as while it is deactivated (account/paused.ts)
  *     (consumer accounts phase 7).
  *   v1.2.1 — 2026-12-26 — The weekly sending finds the teams by their stored record, not by the organism's type.
@@ -55,6 +56,7 @@ import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, teamOrganis
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from '../team-record/start-store.js';
 import { startMail, startMessageText, type StartExample, type StartExampleKind, type StartFacts } from './internal/start-text.js';
 import { TOOLS_QUESTION_PAGE } from './tools-question.js';
+import { withoutAnchors } from '../agent-record/anchor.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -137,7 +139,7 @@ async function prepare(s: Sending, account: string): Promise<Prepared | null> {
   const ghii = `${account}@${config.nodeId}`;
   const lang: TeamLang = teamLang(person.locale) ?? team.language;
   const example = await exampleForAiOf(s.deps, account, readableToBoth(await mattersOf(s.deps, account, organism.id, team), s.senderReads));
-  const connected = ((await storage.getAgentsByOwners([account]))[account] ?? []).some(a => a.mcpLastSeen);
+  const connected = withoutAnchors((await storage.getAgentsByOwners([account]))[account] ?? []).some(a => a.mcpLastSeen);
   const base = config.baseUrl.replace(/\/$/, '');
   const mails = !!nodeContext().email?.enabled && !!provenOwnerAddress(person)
     && (await readNotificationSettings(storage, ghii)).email.teamStart !== false;

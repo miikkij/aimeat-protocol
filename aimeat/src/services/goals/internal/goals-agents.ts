@@ -9,6 +9,7 @@
  * @structure ownerAgents() · mayTake() · isFree() · agentSpendToday() · agentSpendOn() · agentSpendSince() · agentGaiiOf()
  * @usage const candidates = (await ownerAgents(deps, ownerName)).filter(a => mayTake(goal, work, a));
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection takes no work, so a goal does not offer it any.
  *   2026-12-26 — agentSpendSince(): a work's cost counts every UTC day from its take to its end
  *     (security review portion 71, F-5d9615c533).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
@@ -17,6 +18,7 @@ import type { AgentRecord } from '../../../storage/interface.js';
 import { buildGAII, parseGAII } from '../../../utils/gaii.js';
 import { getTodayUsage, parseUsageRecord, todayKey } from '../../ai/usage-record.js';
 import { loadOwnerAgents } from '../../owner-scope/owner-identity.js';
+import { withoutAnchors } from '../../agent-record/anchor.js';
 import { LIVE_TASK_STATUSES } from '../../../storage/types/agents-messaging.js';
 import { logger } from '../../../utils/logger.js';
 import { isStopped } from '../../agent-record/stop-rules.js';
@@ -31,7 +33,7 @@ export function agentGaiiOf(deps: GoalDeps, name: string, ownerName: string): st
 
 /** Every agent of one owner, as the goal reads it. */
 export async function ownerAgents(deps: GoalDeps, ownerName: string): Promise<GoalAgent[]> {
-  const own = await loadOwnerAgents(deps.storage, ownerName);
+  const own = withoutAnchors(await loadOwnerAgents(deps.storage, ownerName));
   return own
     .map((a: AgentRecord) => ({
       name: parseGAII(a.gaii)?.agent ?? a.gaii,

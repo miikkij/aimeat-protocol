@@ -24,6 +24,7 @@
  * @structure LOW_SHARE · MainAiState · PowerState · powerOf() · mainAiOf()
  * @usage const power = await powerOf(storage, config, payer, textState, budget);
  * @version-history
+ *   2026-12-29 — The holder of a computer's connection is not an AI of the person: it is not counted or named.
  *   2026-12-29 — `spent` names the pocket of the node's key that is empty, also while the free model answers, with the
  *     person's sentence in `fix`; `monthlyUsd` is the account's monthly amount.
  *   2026-12-27 — The limit shown is the month's amount and what is left of the grant, when the account has a monthly amount (consumer accounts phase 6).
@@ -35,6 +36,7 @@ import { localAccountOf } from '../../../utils/gaii.js';
 import { allowanceLimitOf, nodeKeyStanding, readAllowance } from '../allowance.js';
 import { personFixFor, type CapabilityReason, type SpentPocket } from '../ai-fix-words.js';
 import { createT, type Locale } from '../../../i18n.js';
+import { withoutAnchors } from '../../agent-record/anchor.js';
 
 /** Below this share of the budget left, `power.low` is true (the popup says it; the bolt stays yellow). */
 export const LOW_SHARE = 0.1;
@@ -170,7 +172,7 @@ export async function mainAiOf(
   storage: Storage, payer: string, chatRuns: boolean, forApp: boolean,
 ): Promise<MainAiState> {
   const owner = localAccountOf(payer);
-  const agents = owner ? await storage.getAgentsByOwner(owner) : [];
+  const agents = owner ? withoutAnchors(await storage.getAgentsByOwner(owner)) : [];
   const connected = agents.length > 0 || chatRuns;
   if (forApp) return { connected };
   const latest = agents.reduce<(typeof agents)[number] | null>((a, b) => (!a || (b.lastSeen ?? '') > (a.lastSeen ?? '') ? b : a), null);

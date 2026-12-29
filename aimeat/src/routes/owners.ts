@@ -11,6 +11,7 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-29 — GET /v1/owners/:name and the trust figures leave out the holder of a computer's connection.
  *   2026-12-28 — DELETE /v1/owners/:name refuses a choice for a file name that is no app of the account
  *     (APP_NOT_FOUND), and takes a receiver written with this server's id (security review portion 88).
  *   2026-12-28 — With visibility.hide_accounts_from_strangers on, the public profile and the trust route answer a
@@ -119,6 +120,7 @@ import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { accountHiddenFrom } from '../services/known/account.js';
 import { agentAskerOf, agentHiddenFrom } from '../services/known/agent.js';
 import { ownerWithheld } from '../storage/withheld.js';
+import { withoutAnchors } from '../services/agent-record/anchor.js';
 
 export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -299,7 +301,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Owner not found: ${req.params.name}`));
       return;
     }
-    const agents = privileged ? await storage.getAgentsByOwner(owner.name) : [];
+    const agents = privileged ? withoutAnchors(await storage.getAgentsByOwner(owner.name)) : [];
     const avatars = await readAvatarsOrEmpty(storage, agents.map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/owners/:name');
 
     res.json(success(config.nodeId, {
@@ -334,7 +336,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // The figures count the agents this caller may know of: with visibility.hide_unlisted_agents on, an
     // unlisted one is in neither the number nor the score (services/known/agent.ts).
     const agents: AgentRecord[] = [];
-    for (const agent of await storage.getAgentsByOwner(ownerName)) {
+    for (const agent of withoutAnchors(await storage.getAgentsByOwner(ownerName))) {
       if (!(await agentHiddenFrom(storage, config, agent, asker))) agents.push(agent);
     }
     let totalDeliveries = 0, successfulDeliveries = 0, totalTrust = 0;

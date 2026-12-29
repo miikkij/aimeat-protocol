@@ -20,16 +20,16 @@
  *   (routes/agents-v2/token.ts) and has no bearer to expire. It takes no tasks and no messages, and
  *   the owner's agent list leaves it out; the computer's row shows it, and the owner deletes it like
  *   any agent. Made by the owner in person (routes/agents-v2/anchor.ts).
- * @structure ANCHOR_TAG · ANCHOR_SCOPES · isAnchor() · anchorRefusal() · the refusals for its tags and scopes
+ * @structure ANCHOR_SCOPES · isAnchor() · withoutAnchors() · anchorRefusal() · the refusals for its tags and scopes
  * @usage if (isAnchor(agent)) refuse(anchorRefusal(agent));
  * @version-history
+ *   2026-12-29 — ANCHOR_TAG moved to utils/anchor-tag.ts, which the storage layer reads too.
+ *   2026-12-29 — withoutAnchors(): what a person has as agents, for a count, a list or a first agent.
  *   2026-12-22 — createAnchor() moved to anchor-create.ts (security review portion 31, round 11).
  *   2026-12-21 — Initial (crewfive recommendation 09).
  */
 import type { AgentRecord } from '../../storage/types/identity.js';
-
-/** The tag that makes an agent record a connector's anchor. */
-export const ANCHOR_TAG = 'connector.anchor';
+import { ANCHOR_TAG } from '../../utils/anchor-tag.js';
 
 /** Everything an anchor may do: forward an approved enrolment, and read the owner's agent list. */
 export const ANCHOR_SCOPES: readonly string[] = ['agent:enrol', 'agent:read'];
@@ -40,6 +40,15 @@ export const DEFAULT_ANCHOR_NAME = 'connector-anchor';
 /** Whether this agent record is a connector's anchor. */
 export function isAnchor(agent: Pick<AgentRecord, 'tags'> | null | undefined): boolean {
   return !!agent && Array.isArray(agent.tags) && agent.tags.includes(ANCHOR_TAG);
+}
+
+/**
+ * These agents without the anchors: what the person has as agents. A reader that counts a person's agents,
+ * lists them for the person, or takes the first one as the person's own asks this; one that ends, stops,
+ * exports or measures an account reads them all.
+ */
+export function withoutAnchors<T extends Pick<AgentRecord, 'tags'>>(agents: readonly T[]): T[] {
+  return agents.filter(a => !isAnchor(a));
 }
 
 /** The refusal for work sent to an anchor, which does none. */

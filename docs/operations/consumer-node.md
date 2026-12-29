@@ -278,6 +278,7 @@ changes nothing.
 | Holds an account | `PUT /v1/admin/owners/{name}/read-only` with `{"on":true,"reason":"…"}` | `changed: false` |
 | Lets it write again | the same address with `{"on":false}` | `changed: false` |
 | Starts an export for the customer | `POST /v1/owners/{name}/exports` | 409 `EXPORT_RUNNING` with the export that runs in `details.export`. The customer downloads the file; the shop gets no download link |
+| Gives, renews or ends an agent computer | `PUT` and `DELETE /v1/admin/owners/{name}/computers/{ref}` ([Agent computers](#agent-computers)) | `changed: false` |
 | Closes and opens an account | `POST /v1/admin/owners/{name}/disable` and `/enable` | stays closed, or open |
 | Deletes a closed account | `DELETE /v1/admin/owners/{name}` | `already_deleted: true` |
 | Brings back what a customer lost | `POST /v1/admin/owners/{name}/restore` with `{"backup":"…"}`, then `GET` of the same address ([One account from a backup](backup-and-restore.md#one-account-from-a-backup)) | brings nothing twice |
@@ -289,6 +290,71 @@ changes nothing.
 - **An operator's own account** cannot be read only. The answer is 409 `CONFLICT`.
 - **After a restore of the whole node from a backup**, let the shop read the state of every account and send
   its calls again. The backup does not know what was made, limited or paid after it was taken.
+
+## Agent computers
+
+An account's agents need a computer to run on. A customer can connect their own, and you can sell one that you
+run: one container or virtual machine for one account. The node does not start or stop it. The node gives it
+its identity, shows it to the customer and ends its keys.
+
+Set these on the node, then restart it:
+
+| Setting | Value | Why |
+|---|---|---|
+| `AIMEAT_AGENT_OPERATOR_ANCHORS` | `true` | Without it the node refuses to give an account a computer |
+| `AIMEAT_SITE_STORE_COMPUTER_URL` | the page of your shop | The customer's page "Your computers" and their AI offer it. Empty: none is offered |
+
+**From an order to a working computer**
+
+1. Start the container with an empty disk. It makes an Ed25519 key pair and gives your program the public
+   key only. The private key never leaves the container.
+2. Send `PUT /v1/admin/owners/{name}/computers/{ref}` with `{"public_key":"…","name":"…"}`. `ref` is your own
+   order number. The answer has `connector_id` and `anchor` (its `name` and `gaii`).
+3. Write three files into the connector's home (`AIMEAT_HOME`):
+   - `install-id`: the `connector_id`.
+   - `keys/<anchor name>@<account>.key`: `{"privateKey":"…","publicKey":"…","kid":"…","gaii":"…","nodeId":"…"}`, readable
+     by its own user only. `kid` is the RFC 7638 thumbprint of the public key.
+   - `agents/<account>/<anchor name>/config.yaml`: `node_url: <the node's address>` and `anchor: true`.
+4. Start `aimeat connect serve --http` and the crew runtime. The customer gets a notification that the computer
+   is ready, and presses one button on the Agents page to get their first agents.
+
+**While it runs**
+
+| What happens | What your program does |
+|---|---|
+| You want to know how it is | `GET` of the same address: `waiting`, `online`, `offline`, `detached` or `removed`, and how many agents are on it |
+| A bill is open | Send the `PUT` again with a `notice` in the customer's language, and stop the container. The agents' work waits. Start it again when the bill is paid, and take the text away with `"notice":null` |
+| The disk is lost, or you make the container again | Make a new key pair and send `PUT …/{ref}/key`. The keys that were on the old disk end, and the agents start on the new one by themselves. Write the three files again: the anchor has another name |
+| The customer removed the computer from their list | The state is `detached`, the keys on it have ended, and the order still runs. Ask the customer, then end the order or send a new key |
+| The order ends | `DELETE` of the same address, then destroy the container and its disk. The customer's agents and their data stay on the node |
+
+- **Every container makes its own key pair.** An image or a copied disk must not carry one: the node refuses a key
+  that another computer has (`KEY_IN_USE`) and a key that has ended (`KEY_ENDED`).
+- **A `503 RETRY` means that another call changed the same computer at the same time.** Send the call again.
+- **Do not back up the disk of a container.** Everything a customer owns is on the node, and a copy of the disk
+  is a copy of their agents' keys. A lost disk is made again with a new key.
+- **Keep the containers away from everything else.** A customer decides what their agents do, so the code in the
+  container is not yours. Put the containers on a host of their own, and let a container reach only the node
+  and the public internet: not your own network, not the host, not another customer's container.
+- **Limit each container**: memory, processor, disk and processes. One customer's agents must not take what the
+  others paid for.
+- **Let nobody but you decide what the container runs.** Set these in the environment of the crew runtime's
+  process (crewaimeat), not in a file on the disk that an agent could change:
+
+  | Setting | Value | Why |
+  |---|---|---|
+  | `CREW_DEFINITIONS_ONLY` | `true` | An agent runs only a definition the node holds, never a program file, and its browser opens no address of your own network |
+  | `CREW_TOOLS_DENY` | the ids of tools, with commas between them | Tools this size does not offer, for example the browser |
+  | `SPAWN_MAX_WORKERS` | how many agents may work at the same time | The usual value of 8 is too much for a small container |
+  | `SPAWN_RUN_TIMEOUT_S` | the longest run in seconds | One task cannot hold the computer |
+  | `SPAWN_FAIL_ENDED_TASKS` | `true` | A run that was ended (too long, no memory, full disk) closes its task with the reason, and the customer sees it |
+  | `SPAWN_STATS_RETENTION_DAYS`, `SPAWN_MEDIA_RETENTION_DAYS`, `SERVE_LOG_MAX_MB` | fitted to the disk | Without them old statistics and pictures stay, and the disk fills |
+- **Stop the crew runtime first, then the connector.** Send `SIGTERM` to the crew runtime's own process and wait
+  `SPAWN_STOP_GRACE_S` and 20 seconds more: the runs that are going on end in order. The container's first
+  process must collect ended child processes (`tini`, without `-g`).
+- **Ask the container how it is** with `python -m crewaimeat.health --not-sold`.
+- **An account's own limits still hold.** The number of agents is a limit of the account (step 6), and the
+  AI calls of the agents are paid like the customer's other AI calls.
 
 ## What the node does not do yet
 

@@ -24,7 +24,7 @@
       "digest": "sha256:778ddb1ec02ad798e458cbd7"
     },
     "node:aimeat-ai-onboarding": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/ai-literacy/personal.ts",
         "aimeat/src/services/team/onboarding.ts",
@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:7c78efcc0d94ca623bf8f6a6"
+      "digest": "sha256:4780835a3a88d0dfa0e63288"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-29",
@@ -145,11 +145,11 @@
       "digest": "sha256:63db8f7ac61c9b710d315c03"
     },
     "node:aimeat-open-items": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:b3d5229d32d93a20a49ef644"
+      "digest": "sha256:6d33760a39bc1dc867bfbcfd"
     },
     "node:aimeat-recurring-work": {
       "reviewedOn": "2026-12-27",
@@ -200,16 +200,16 @@
         "aimeat/src/services/team/start-message.ts",
         "aimeat/src/services/team-record/start-store.ts"
       ],
-      "digest": "sha256:e6210b45af6d1c6ef3d51717",
+      "digest": "sha256:ce483ee02a6e39126e1e3940",
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-29",
       "watches": [
         "aimeat/public/views/profile/past-chats/material.js",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:fa855ab4af30f74783b8f828",
+      "digest": "sha256:d6f6e26d29283a2bb1ac7c24",
       "note": "Where the chosen conversations are kept and for how long, the shape of an answer pasted back, and the fields and limits of the open item a finding becomes are decided in these two files."
     },
     "node:aimeat-ask-someone-who-knows": {
@@ -454,7 +454,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:e598438add2c7069b63c0d24"
+      "digest": "sha256:54d7ac8715ffd6f5e1dc8776"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -841,7 +841,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:501622054604b8936f8b3b39",
+      "digest": "sha256:55087d6ddc0541217d949564",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -869,7 +869,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:63b56864fa76ffaef891538b",
+      "digest": "sha256:21e447beb72d1d58dedfaee1",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -909,7 +909,7 @@
   },
   "fileDigests": {
     "node:aimeat-open-items": {
-      "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
+      "aimeat/src/services/open-items/open-items.ts": "1cd290a49702fd78"
     },
     "node:aimeat-first-conversation": {
       "aimeat/src/services/ai/model-recommendation.ts": "6fcabd4bfc91255b"
@@ -1013,7 +1013,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "756ded4df5ba554a",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "c518da4aa85cde8d"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bc1dff952065ffd2"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
@@ -1286,7 +1286,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "d26ae857d4d5fb7e"
+      "aimeat/test/run-e2e-ci.ts": "1e62396dbe64911f"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "0866193fc84c39a2",
@@ -1295,7 +1295,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "d26ae857d4d5fb7e"
+      "aimeat/test/run-e2e-ci.ts": "1e62396dbe64911f"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1359,7 +1359,7 @@
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
       "aimeat/src/services/team/onboarding.ts": "f50203414dfa7f04",
-      "aimeat/src/services/team/status.ts": "4ef2ab7c2d2c7032",
+      "aimeat/src/services/team/status.ts": "407f2337fa83868e",
       "aimeat/src/tool-catalog/definitions/teams.ts": "8ab13bdfd7749aaa",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d"
     },
@@ -1421,12 +1421,12 @@
     },
     "node:aimeat-past-conversations": {
       "aimeat/public/views/profile/past-chats/material.js": "b3ee4d47394a27de",
-      "aimeat/src/services/open-items/open-items.ts": "a21babaf212ca071"
+      "aimeat/src/services/open-items/open-items.ts": "1cd290a49702fd78"
     },
     "node:aimeat-team-work": {
       "aimeat/src/services/team/proposals.ts": "42a48b6a16cdb3c8",
       "aimeat/src/services/team-record/proposals-store.ts": "60a6575f3158bc11",
-      "aimeat/src/services/team/start-message.ts": "a84eec2eeef9df32",
+      "aimeat/src/services/team/start-message.ts": "2b4231ea35fb2cc8",
       "aimeat/src/services/team-record/start-store.ts": "952b3242528f6ae8"
     },
     "node:aimeat-app-builder-atelier-2": {
