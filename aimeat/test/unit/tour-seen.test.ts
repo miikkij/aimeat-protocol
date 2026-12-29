@@ -28,6 +28,7 @@ vi.mock('/js/swallowed.js', () => ({ swallowed: () => {} }));
 
 async function freshSeen() {
   vi.resetModules();
+  // @ts-expect-error a page module, JSDoc-typed, with no declaration file
   return import('../../public/js/tours/seen.js');
 }
 

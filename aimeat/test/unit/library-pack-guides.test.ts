@@ -11,6 +11,7 @@
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
  *   2026-12-22 - aimeat-exchange's buyers() and endContract().
+ *   2026-12-29 - aimeat-tour's calls.
  *   2026-12-20 - aimeat-picture's calls and aimeat-markdown's wikiLinks.
  *   2026-12-20 - aimeat-datafile's calls.
  *   v1.3.0 - 2026-12-19 - Every library a builder is offered has an example, and a call is resolved
@@ -82,6 +83,7 @@ const MAIN_CALLS: Record<string, string[]> = {
   'aimeat-validate': ['compile', 'check', 'hint', 'addFormat', 'lang'],
   'aimeat-datafile': ['saveJson', 'saveCsv', 'toJson', 'toCsv', 'pick', 'read', 'parse', 'preview'],
   'aimeat-picture': ['pick', 'shrink', 'store', 'take', 'preview', 'revoke'],
+  'aimeat-tour': ['tour', 'readTourBlock', 'start', 'point', 'setLang'],
   'aimeat-parties': ['signUp', 'signIn', 'fetch', 'get', 'set', 'remove'],
   'aimeat-app-space': ['get', 'set', 'remove', 'list', 'fileUrl', 'upload', 'files', 'removeFile', 'onChange', 'rows'],
   'aimeat-rows': ['append', 'read', 'stats'],
