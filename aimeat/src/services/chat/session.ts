@@ -33,6 +33,9 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   v1.23.0 -- 2026-12-29 -- A file that only a model of this server (or a named one) may read reaches a chat that
+ *     has such a model: the person's process is held to it from then on (./model-holds.ts). A file no model of
+ *     the chat may read is named to the agent, and the turn goes on without it.
  *   2026-12-26 -- A deleted conversation, or an erased account, that the shared-key process ran ends that
  *     process after its turns in flight, so goose's copy of the text goes with the process's folder;
  *     the next turn starts a new process (retireSharedChatProcess; security review U5 decision 6, F-33a6bbc058).
@@ -138,7 +141,8 @@ import { AiCompletionError } from '../ai-record/errors.js';
 import type { BalanceChoice } from '../ai/ai-fix-words.js';
 import { appendTurn, readThread, setGooseSession, type ChatTurn } from './threads.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
-import { readAttachments, MAX_ATTACHMENTS_PER_TURN } from './internal/attachments.js';
+import { readAttachments, MAX_ATTACHMENTS_PER_TURN, type ReadAttachments } from './internal/attachments.js';
+import { endHold, heldModels, heldTo, readForChat } from './model-holds.js';
 import { pdfReadLimits } from '../file-text/pdf-bounded.js';
 import { systemReader } from '../classification/reader.js';
 import { displayPrefsFor } from '../display-prefs.js';
@@ -269,18 +273,46 @@ async function startPersonalAgent(
     await revokeEarlierRunTokens(storage, identity.gaii);
     const { token, sessionId, expiresAt } = await mintChatAgentToken(storage, config, identity, 'rest');
     const revoke = () => {
-        storage.revokeSession(sessionId).catch((e: Error) => {
+        // The list of models goes only after the token it holds: a token that is still good keeps its list.
+        storage.revokeSession(sessionId).then(() => endHold(storage, config.nodeId, sessionId)).catch((e: Error) => {
             logger.warn(`[chat] could not revoke the model-call token of ${identity.gaii}: ${e.message}`);
         });
     };
     try {
         const client = await startProcess(config, { token });
+        llmSessions.set(client, sessionId);
         // The process takes its model-call token and its sessions' MCP tokens with it.
         return { client, expiresAt: Date.parse(expiresAt), onClose: () => { revoke(); endClientTokens(storage, client); } };
     } catch (err) {
         revoke();
         throw err;
     }
+}
+
+/** The session id of each person's process's /v1/llm token, which the models of its calls are kept on (./model-holds.ts). */
+// process-local: the goose process is a child of this process; the list of models itself is a record every process reads.
+const llmSessions = new WeakMap<GooseAcpClient, string>();
+
+/**
+ * The process to run the turn in, when an earlier file held this one to models that cannot answer now
+ * although others could (the local model is off, or the owner chose another): a new process, which has not
+ * seen the file. Otherwise the same process.
+ */
+async function freshWhenHeldOut(
+    deps: ChatDeps, ownerName: string, gaii: string, locale: Locale, lease: AgentLease<GooseAcpClient>,
+): Promise<AgentLease<GooseAcpClient>> {
+    const llmSession = llmSessions.get(lease.client);
+    try {
+        const held = llmSession ? await heldModels(deps.storage, deps.config.nodeId, llmSession) : null;
+        if (!held || !await callRefusal(deps, gaii, locale, held)) return lease;
+    } catch (err) {
+        lease.release();
+        throw err;
+    }
+    logger.info(`[chat] ${gaii}: none of the models an attached file left to this process can answer; starting a new process`);
+    pool.retire(ownerName);
+    lease.release();
+    return agentFor(deps, ownerName);
 }
 
 /** Stop every agent process. Called from the node's shutdown hook. */
@@ -402,13 +434,9 @@ function unstamp(stamped: string | undefined, generation: number): string | null
  * something to fix in settings ends the turn here; anything else is left for the turn to meet.
  */
 export async function chatRefusal(deps: ChatDeps, gaii: string, locale: Locale): Promise<ChatRefusedUpdate | null> {
-    const { storage, config } = deps;
-    if (chatUsesSharedKey(config)) return null;
-    try {
-        await prepareAiCall(storage, config, gaii, { appId: 'llm-proxy', agent: CHAT_AGENT_NAME, caller: 'chat', lang: { chosen: locale } });
-        return null;
-    } catch (err) {
-        if (!(err instanceof AiCompletionError)) throw err;
+    if (chatUsesSharedKey(deps.config)) return null;
+    const err = await callRefusal(deps, gaii, locale);
+    if (err) {
         const details = (err.details ?? {}) as { fix?: unknown; settingsUrl?: unknown; choices?: unknown };
         if (typeof details.fix !== 'string' || !details.fix) return null;
         return {
@@ -416,6 +444,20 @@ export async function chatRefusal(deps: ChatDeps, gaii: string, locale: Locale):
             ...(typeof details.settingsUrl === 'string' ? { settingsUrl: details.settingsUrl } : {}),
             ...(Array.isArray(details.choices) ? { choices: details.choices as BalanceChoice[] } : {}),
         };
+    }
+    return null;
+}
+
+/** The gate's refusal of this person's chat call, held to `held` when an attached file left only those models; null when it would run. */
+async function callRefusal(deps: ChatDeps, gaii: string, locale: Locale, held?: string[]): Promise<AiCompletionError | null> {
+    try {
+        await prepareAiCall(deps.storage, deps.config, gaii, {
+            appId: 'llm-proxy', agent: CHAT_AGENT_NAME, caller: 'chat', lang: { chosen: locale }, ...(held ? { models: heldTo(held) } : {}),
+        });
+        return null;
+    } catch (err) {
+        if (err instanceof AiCompletionError) return err;
+        throw err;
     }
 }
 
@@ -543,7 +585,30 @@ export async function* runChatTurn(
     // The attached files go to the chat's model: the classification reader's useForAi decides (TARGET-082).
     // Read only now, when nothing refuses the turn, so a turn that runs no model loads no file
     // (security review portion 42, F-959638f7da).
-    const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, { pdfLimits: pdfReadLimits(config), account: gaii });
+    // Read for the process that will be given them, because the models their rules let in are kept on that
+    // process's own token (./model-holds.ts). The shared key has no such token: there a file whose rule
+    // depends on the model is refused, and the agent says so.
+    let lease: AgentLease<GooseAcpClient>;
+    try {
+        lease = await agentFor(deps, ownerName);
+        noteChatAgentUp(config);
+        lease = await freshWhenHeldOut(deps, ownerName, gaii, locale, lease);
+    } catch (err) {
+        logger.warn(`[chat] could not start an agent for ${ownerName}: ${(err as Error).message}`);
+        yield startRefusal(config, err, locale);
+        return;
+    }
+    let attached: ReadAttachments;
+    try {
+        const llmSession = llmSessions.get(lease.client);
+        attached = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, {
+            pdfLimits: pdfReadLimits(config), account: gaii, ...(llmSession ? { hold: readForChat(deps, gaii, llmSession) } : {}),
+        });
+    } catch (err) {
+        lease.release();
+        throw err;
+    }
+    const { images, quoted, notes, skipped } = attached;
 
     const prompt = [
         text,
@@ -554,18 +619,9 @@ export async function* runChatTurn(
         ...(skipped.length ? [`These files were attached but could not be read as text or as a picture, so you have not seen them: ${skipped.join(', ')}. Say so plainly if they matter.`] : []),
         ...(quoted.length || images.length ? [FILES_NOTE] : []),
     ].join('\n\n');
-    if (signal?.aborted) { yield CANCELLED; return; }
+    if (signal?.aborted) { lease.release(); yield CANCELLED; return; }
 
-    let lease: AgentLease<GooseAcpClient>;
     let sessionId: string;
-    try {
-        lease = await agentFor(deps, ownerName);
-        noteChatAgentUp(config);
-    } catch (err) {
-        logger.warn(`[chat] could not start an agent for ${ownerName}: ${(err as Error).message}`);
-        yield startRefusal(config, err, locale);
-        return;
-    }
     try {
         sessionId = await sessionFor(deps, lease, ownerName, gaii, threadId);
     } catch (err) {

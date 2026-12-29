@@ -18,6 +18,8 @@
  * @structure ReadAttachments; readAttachments()
  * @usage const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, reader, gaii, keys, { pdfLimits });
  * @version-history
+ *   v1.5.0 -- 2026-12-29 -- A file is read for the models of the chat's own calls (opts.hold, ../model-holds.ts), and
+ *     one that its rules keep from them is named to the agent; until now it ended the turn.
  *   v1.4.0 -- 2026-12-23 -- Security review portion 42. A file's words stand between tags as data and never
  *     begin as a note of the node (F-72c0139285); its size is asked before its bytes, and the files of
  *     a turn that are loaded whole are together at most what an image call takes (F-959638f7da).
@@ -29,7 +31,10 @@
  */
 import { aiFileDeps, readAiFile, type AiFileSource } from '../../ai-inputs/inputs.js';
 import { IMAGE_INPUT_LIMITS } from '../../ai-inputs/call-files.js';
+import type { ModelsOfCall } from '../../ai-record/models-of-call.js';
+import { ClassificationError } from '../../classification/label-core.js';
 import type { ContentReader } from '../../classification/reader.js';
+import type { ReadForChat } from '../model-holds.js';
 import type { PromptImage } from '../../goose/acp.js';
 import { extractFileText, extractableKind, isLegacyOfficeFile, NAME, type ExtractOptions } from '../../file-text/index.js';
 import { logger } from '../../../utils/logger.js';
@@ -101,7 +106,7 @@ export function readableAsText(mimeType: string, key: string): boolean {
  * so the person hears it, and the rest of the turn goes on.
  */
 export async function readAttachments(
-    source: AiFileSource, reader: ContentReader, gaii: string, keys: string[], opts: ExtractOptions = {},
+    source: AiFileSource, reader: ContentReader, gaii: string, keys: string[], opts: ExtractOptions & { hold?: ReadForChat } = {},
 ): Promise<ReadAttachments> {
     const out: ReadAttachments = { images: [], quoted: [], notes: [], skipped: [] };
     const { storage } = aiFileDeps(source);
@@ -118,9 +123,18 @@ export async function readAttachments(
             continue;
         }
         // The one loader of what a model reads (services/ai-inputs/inputs.ts): classification first.
-        const file = await readAiFile(source, reader, gaii, key, {
-            capability: 'text', ...(whole ? {} : { firstBytes: readableAsText(meta.mimeType, key) ? MAX_TEXT_BYTES : 1 }),
+        const load = (models?: ModelsOfCall) => readAiFile(source, reader, gaii, key, {
+            capability: 'text', ...(models ? { models } : {}), ...(whole ? {} : { firstBytes: readableAsText(meta.mimeType, key) ? MAX_TEXT_BYTES : 1 }),
         });
+        let file: Awaited<ReturnType<typeof load>>;
+        try {
+            file = await (opts.hold ? opts.hold(load) : load());
+        } catch (err) {
+            if (!(err instanceof ClassificationError)) throw err;
+            // Its classification or the permission of its owner keeps it from the chat's model. The rest of the turn goes on.
+            out.notes.push(`An attached file (${name}) was not given to you, because the rules on the file do not let this chat's AI read it: ${shownName(err.message)} Tell the person that, in their own language.`);
+            continue;
+        }
         if (!file) {
             logger.warn(`[chat] attachment not found for ${gaii}: ${key}`);
             continue;

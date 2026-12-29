@@ -27,6 +27,8 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   v1.16.0 -- 2026-12-29 -- A call of the built-in chat's process is held to the models its attached files left it
+ *     (services/chat/model-holds.ts).
  *   v1.15.1 -- 2026-12-22 -- A call that is planned again checks its provider tools again (security review
  *     portion 31, round 14).
  *   v1.15.0 -- 2026-12-22 -- The provider's answer is read under a ceiling, whole and streamed, and a slow
@@ -109,6 +111,7 @@ import { chatCompletionRaw, listModels } from '../services/ai/openrouter.js';
 import { openAiChat, speaksOpenAiChat, type OpenAiChatBody } from '../services/ai/gateway.js';
 import { outputCapOf } from '../services/ai/node-key-hold.js';
 import { chatCallInputTokens, sentTextTokens } from '../services/ai/call-size.js';
+import { heldModels, heldTo } from '../services/chat/model-holds.js';
 import { callCost, filledTokens } from '../services/ai-catalog/price.js';
 import type { CostSource } from '../services/ai-record/types.js';
 import { logger } from '../utils/logger.js';
@@ -233,8 +236,12 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
             // everything it sends as input, the tools and the response format with the messages
             // (inputTokens, ai/call-size.ts; secaudit2026oct26), and the answer's length when the
             // caller named one. The owner's own price ceiling reads the messages, as before.
+            // The chat's process was given a file that only some models may read: every call of its token goes to
+            // one of those (services/chat/model-holds.ts).
+            const held = await heldModels(storage, config.nodeId, req.auth?.sessionId);
             plan = await prepareAiCall(storage, config, gaii, {
                 appId: 'llm-proxy', ...(agent ? { agent } : {}), ...aiCallerOf(req, config.nodeId), ...(role ? { role } : {}),
+                ...(held ? { models: heldTo(held) } : {}),
                 // A call that sends tools needs a model endpoint with tool calling in its region
                 // (ai/openrouter-region.ts; on crew36 gpt-oss-120b is on the EU list without it).
                 ...(Array.isArray(body.tools) && body.tools.length ? { requires: { tools: true } } : {}),
