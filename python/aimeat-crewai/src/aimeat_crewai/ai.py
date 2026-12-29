@@ -386,7 +386,9 @@ def capabilities(
       ``NO_KEY``                no key is set for a provider that could.
       ``KEY_HELD``              a key is saved but not sent, because the provider's address changed.
       ``POLICY_EMPTY``          the owner's model policy allows no model for it.
-      ``BUDGET_EXHAUSTED``      today's budget is used up.
+      ``BUDGET_EXHAUSTED``      the money for AI is used up: today's budget, the month's amount, an
+                                allowance or the node's own key. ``fix`` says which.
+      ``BALANCE_SPENT``         the AI allowance the owner bought is used up.
       ``RETIRED_MODEL``         the chosen model is retired.
       ``UNTESTED``              the provider was never tested.
       ``APP_NOT_ALLOWED``       the app named by ``app_id`` may not use it.

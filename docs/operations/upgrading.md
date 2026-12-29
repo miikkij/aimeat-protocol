@@ -183,6 +183,30 @@ when the node was down at that time.
 **A package composed in 4.x can still name private data packages** in the data map of its apps. The
 catalogue does not show those names. Compose the package again to remove them from the package too.
 
+**Removing a computer ends the keys of the agents on it.** In 4.x the computer left the list and the keys on
+its disk stayed valid. From 5.0.0 they stop working at once
+(`aimeat/src/services/agents/remove-computer.ts`). The agents and their data stay. When the person removes
+the computer, its agents get new keys from the next computer that connects. When an AI removes it, the
+person moves each agent to another one. An older agent that cannot be given a key signs in again. A computer
+that was removed in 4.x is no longer in the list, so this does not reach its keys: if it was sold or lost,
+move the agents that ran on it to another computer, which ends their old keys, or delete them.
+
+**One workspace holds at most 500 active spaces.** Archived spaces are not counted. A workspace that has more
+keeps them all, and only a new space is refused with `QUOTA_EXCEEDED`. The operator changes the number with
+`AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX`.
+
+**Deleted data is kept up to a limit.** A deleted record can still be restored for the days that the node
+keeps it. When a write takes the live and the deleted records of one account together past twice the memory
+quota, the oldest deleted ones go for good (`aimeat/src/services/quota/bin-room.ts`). The deleted keys of an
+app's own space are held to that space's limits, and those of all apps of one owner or one organism together
+to `AIMEAT_APP_SPACE_OWNER_QUOTA_MB` or `AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB`.
+
+**An app with 500 open feedback items refuses a new one** with 409 `FEEDBACK_FULL`. In 4.x the list grew
+past its limit.
+
+**Some built-in skills are no longer in the skill list of an MCP client**, because a client shows a limited
+number of them. The handbook and the search still find them, and `aimeat_skill_get` still reads them.
+
 ## From 3.x to 4.0.0
 
 This section is for a node that still runs 3.x. A node already on 4.x has made these changes.

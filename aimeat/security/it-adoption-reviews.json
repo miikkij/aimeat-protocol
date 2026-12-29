@@ -232,7 +232,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:07a9709d73a4f517eac213d6"
+      "digest": "sha256:ad6f0db6376cb92c9813b047"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-29",
@@ -607,7 +607,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "05728d13f559e966"
+      "docs/operations/upgrading.md": "e389d832971471fa"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
