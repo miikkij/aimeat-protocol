@@ -24,6 +24,7 @@
  * @structure setup · before the step · the step · kept · refused · told
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-ext-caller-scopes-keep
  * @version-history
+ *   v1.2.1 — 2026-12-29 — In the CLI surface lane the tool's call is recorded with its action, so its agent may not publish.
  *   v1.2.0 — 2026-12-28 — The programs use both actions before the update, and one that only read may not publish.
  *   v1.1.0 — 2026-12-25 — AI functions whose body is such an action, in the owner's name and as the caller.
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -38,6 +39,7 @@ import { callTool, makeAgent, openSession, type McpAgent } from './helpers/mcp-s
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownerToken, registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { ON_CLI } from './helpers/surface.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 
 const PORT = process.env.E2E_EXT_CALLER_KEEP_PORT ?? '28995';
@@ -342,7 +344,10 @@ await test('The ecosystem app and the access token do both', async () => {
 });
 await test('An agent that called its owner\'s own extension, on REST or over MCP, publishes through it', async () => {
   await publishes(agent.own.token, 'own agent', OWN);
-  await publishes(agent.talker.token, 'talking agent', OWN);
+  // It only read, through the tool. The node MCP's usage row does not name the extension, so the call is
+  // read as the whole extension; the CLI handler calls over REST, whose row names the action it used.
+  if (ON_CLI) await refused(agent.talker.token, 'release', 'storage:write', 'talking agent', OWN);
+  else await publishes(agent.talker.token, 'talking agent', OWN);
   // Its own extension never asked it for the read word, so it was not given one for anybody else's.
   await refused(agent.own.token, 'fetchfile', 'storage:read', 'own agent elsewhere');
 });
