@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description AIMEAT Memory Service — key-value memory CRUD, search, file management.
  * @version-history
+ *   2026-12-29 — listDeleted, readDeleted, restoreMemory and undoLine: the deleted entries, what one holds,
+ *                putting it back, and what a delete's confirmation says about it (Jouni, 2026-12-29).
  *   2026-12-22 — The three updates and deleteMemory take agentGaii: that agent's entry, never the owner's.
  *   2026-12-22 — createMemory takes expectedVersion (0 = the key must be free).
  *   2026-12-22 — An upload refused for full storage is said in the reader's language (refusal-words.js).
@@ -23,7 +25,7 @@
 import { api, apiGet, apiPost, apiDelete } from '/js/api.js';
 import { uploadRefusalText } from '/js/refusal-words.js';
 import { swallowed } from '/js/swallowed.js';
-import { t } from '/js/i18n.js';
+import { t, tn } from '/js/i18n.js';
 import { authHeaders } from '/js/services/auth.js';
 
 /** List all memory entries. Returns array. Optional agentGaii to view another agent's memory. */
@@ -240,6 +242,38 @@ export async function updateFileTags(key, tags) {
 /** Delete a memory entry. `agentGaii`: see entryUrl. */
 export async function deleteMemory(key, agentGaii) {
   return apiDelete(entryUrl(key, agentGaii));
+}
+
+/**
+ * One page of the owner's deleted entries, their own and their agents', newest first:
+ * `{ items: [{ key, owner_gaii, deleted_at, deleted_by, restorable_until }], total, grace_days }`.
+ * `q` keeps the keys that contain it; `exclude` is a list of key spaces that are left out.
+ * @param {{ q?: string, exclude?: string[], limit?: number, offset?: number }} [opts]
+ */
+export async function listDeleted({ q, exclude, limit = 50, offset = 0 } = {}) {
+  let url = `/v1/memory/deleted?owner_scope=true&limit=${limit}&offset=${offset}`;
+  if (q) url += `&q=${encodeURIComponent(q)}`;
+  if (exclude?.length) url += `&exclude_prefix=${encodeURIComponent(exclude.map(s => s + '.').join(','))}`;
+  const data = (await apiGet(url))?.data;
+  return { items: data?.items || [], total: data?.total || 0, graceDays: data?.grace_days ?? 0 };
+}
+
+/** What a deleted entry holds: `{ value, visibility, version, … }`. `holderGaii` as listDeleted names it. */
+export async function readDeleted(key, holderGaii) {
+  return (await apiGet(entryUrl(key, holderGaii).replace('/v1/memory/', '/v1/memory/deleted/')))?.data;
+}
+
+/** Put a deleted entry back. `holderGaii` is whose entry it is, as listDeleted names it. */
+export async function restoreMemory(key, holderGaii) {
+  return apiPost(entryUrl(key, holderGaii).replace(/(\?|$)/, '/restore$1'), {});
+}
+
+/** What the confirmation of a delete says about getting it back: for how many days, or that it is final. */
+export async function undoLine() {
+  try {
+    const { graceDays } = await listDeleted({ limit: 1 });
+    return graceDays > 0 ? tn('profile.memory.undoDays', graceDays) : t('profile.memory.undoNone');
+  } catch (err) { swallowed('memory: undoLine', err); return ''; }
 }
 
 /** List files. Returns array. */

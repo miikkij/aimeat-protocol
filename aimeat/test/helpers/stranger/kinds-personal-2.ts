@@ -334,7 +334,7 @@ export const ownKinds: Kind[] = [
             await w.post(`/v1/memory/${key}`, w.alice.token, undefined, 'DELETE');
             return { real: key, made: `nogone.${w.S}` };
         },
-        under: (p) => p === '/v1/memory/{key}/restore', params: (_w, id) => ({ key: id }),
+        under: (p) => ['/v1/memory/{key}/restore', '/v1/memory/deleted/{key}'].includes(p), params: (_w, id) => ({ key: id }),
         args: onlyTools(/^aimeat_memory_restore$/, ['key'], () => ({ owner_scope: true })),
         read: () => '/v1/memory/deleted',
     },

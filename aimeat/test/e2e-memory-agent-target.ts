@@ -13,8 +13,9 @@
  *   scope, an app with it, and a sibling agent are refused with 403, and both records read as before;
  *   a key the agent does not hold is 404 and touches no other record.
  * @structure setup · the acts · without `agent` · what is not there · the refusals
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-memory-agent-target
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-memory-agent-target
  * @version-history
+ *   2026-12-29 — 3b: the Deleted page's list (`owner_scope=true`), what each row holds, and a restore from it.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 30).
  */
 import { createServer } from 'node:http';
@@ -22,7 +23,7 @@ import { AddressInfo } from 'node:net';
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
-import { makeAgent } from './helpers/mcp-session.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { homeSignIn } from './helpers/home-sign-in.js';
 import { sameJson } from './helpers/same-json.js';
 import { NODE_ID, BASE, appGrantToken, assert, auth, harness, json } from './helpers/purpose-kit.js';
@@ -38,6 +39,7 @@ const call = (method: string, path: string, token: string, body?: unknown): Prom
 const err = (r: Answer) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body)}`.slice(0, 260);
 const at = (key: string, agent?: string) => `/v1/memory/${encodeURIComponent(key)}${agent === undefined ? '' : `?agent=${encodeURIComponent(agent)}`}`;
 const restoreAt = (key: string, agent?: string) => at(key, agent).replace(/(\?|$)/, '/restore$1');
+const deletedAt = (key: string, agent?: string) => at(key, agent).replace('/v1/memory/', '/v1/memory/deleted/');
 
 const operator = await registerOwner(BASE, `matop${stamp}`);
 const alice = await registerOwner(BASE, `matalice${stamp}`);
@@ -111,6 +113,75 @@ await h.test('3. a delete takes the agent\'s record into the agent\'s bin, and a
     same(await copyOf(bot.token, key), agent, 'the agent\'s record after the restore');
     const ownBin = await call('GET', '/v1/memory/deleted', alice.token);
     assert((ownBin.body.data?.items ?? []).some((i: { key: string }) => i.key === key), 'the owner\'s record stays in the bin');
+});
+
+interface Binned { key: string; owner_gaii: string; deleted_by: string; restorable_until: string }
+const deletedPage = async (query: string, token = alice.token): Promise<{ status: number; items: Binned[]; total: number; grace: number; r: Answer }> => {
+    const r = await call('GET', `/v1/memory/deleted?owner_scope=true${query}`, token);
+    return { status: r.status, items: r.body.data?.items ?? [], total: r.body.data?.total, grace: r.body.data?.grace_days, r };
+};
+
+await h.test('3b. the Deleted page lists the owner\'s and the agents\' deleted records, and each comes back to its holder', async () => {
+    const { key, owner, agent } = await twoCopies('page');
+    const other = await twoCopies('page-other');
+    const ghii = `${alice.name}@${NODE_ID}`;
+    assert((await call('DELETE', at(key), alice.token)).status === 200, 'the owner deletes their own');
+    assert((await call('DELETE', at(key), bot.token)).status === 200, 'the agent deletes its own');
+    assert((await call('DELETE', at(other.key), alice.token)).status === 200, 'the owner deletes another');
+    const all = await deletedPage(`&q=${encodeURIComponent(`MAT.PAGE.${stamp}`)}`);
+    same(all.items.map(i => [i.key, i.owner_gaii, i.deleted_by]).sort(), [[key, ghii, ghii], [key, bot.gaii, bot.gaii]].sort(), 'both copies, each with its holder');
+    assert(all.total === 2 && all.grace > 0 && all.items.every(i => Date.parse(i.restorable_until) > Date.now()), `the window ${err(all.r)}`);
+    const first = await deletedPage(`&q=mat.page&limit=1`), second = await deletedPage(`&q=mat.page&limit=2&offset=1`);
+    same([first.items.length, first.total, second.items.length], [1, 3, 2], 'a page at a time');
+    same(first.items[0].key, other.key, 'the newest delete first');
+    same((await deletedPage(`&q=${stamp}&exclude_prefix=mat.page.,notif.`)).items.some(i => i.key === key), false, 'a left-out prefix');
+
+    // What each row holds, read as the page does it, before anything is restored.
+    const app = await appGrantToken(alice, `mat-page-${stamp}.html`, WORDS.join(' '), '<!doctype html><title>x</title>');
+    for (const [holder, copy] of [[ghii, owner], [bot.gaii, agent]] as const) {
+        const seen = await call('GET', deletedAt(key, holder), alice.token);
+        assert(seen.status === 200, `the content of ${holder} ${err(seen)}`);
+        const d = seen.body.data;
+        same([d.owner_gaii, d.value, d.visibility, d.tags, d.version], [holder, copy.value, copy.visibility, copy.tags, copy.version], 'the deleted copy');
+    }
+    same((await call('GET', deletedAt(key), bot.token)).body.data?.value, agent.value, 'the agent reads its own');
+    for (const [who, token, path, status] of [
+        ['another owner', bob.token, deletedAt(key), 404], ['another owner naming the agent', bob.token, deletedAt(key, bot.gaii), 403],
+        ['the agent naming the owner', bot.token, deletedAt(key, ghii), 403], ['an app', app, deletedAt(key), 403],
+        ['a sibling without owner_scope', sibling.token, deletedAt(key), 404], ['a live key', alice.token, deletedAt(`${key}.never`), 404],
+    ] as const) {
+        const r = await call('GET', path, token);
+        assert(r.status === status && !JSON.stringify(r.body).includes('wrote this'), `${who}: ${err(r)}, wanted ${status}`);
+    }
+    const looked = await call('GET', `/v1/memory/deleted/${encodeURIComponent(key)}?owner_scope=true`, app);
+    assert(looked.status === 403, `an app reads no deleted content, with owner_scope either: ${err(looked)}`);
+    // An agent's preview over MCP restores nothing; a record private to another holder reads as absent.
+    const mcp = await openSession(BASE, bot.token);
+    const shown = await callTool(mcp, 'aimeat_memory_restore', { key, preview: true });
+    assert(!shown.isError && shown.text.includes('the agent wrote this') && shown.text.includes('"restored":false'), `preview ${shown.text.slice(0, 200)}`);
+    const secret = `mat.secret.${stamp}`;
+    assert((await call('POST', '/v1/memory', alice.token, { key: secret, value: 'only the owner wrote this', visibility: 'private' })).status === 201, 'a private record');
+    assert((await call('DELETE', at(secret), alice.token)).status === 200, 'its delete');
+    const hidden = await call('GET', `${deletedAt(secret)}?owner_scope=true`, bot.token);
+    assert(hidden.status === 404 && !JSON.stringify(hidden.body).includes('wrote this'), `a private record ${err(hidden)}`);
+    const hiddenTool = await callTool(mcp, 'aimeat_memory_restore', { key: secret, preview: true, owner_scope: true });
+    assert(hiddenTool.isError && hiddenTool.text.includes('NOT_RESTORABLE') && !hiddenTool.text.includes('wrote this'), `the same over MCP ${hiddenTool.text.slice(0, 200)}`);
+    same((await deletedPage(`&q=${encodeURIComponent(key)}`)).total, 2, 'a look restores nothing');
+
+    // Each row restored as the page does it: with the holder the list names.
+    for (const item of all.items) {
+        const back = await call('POST', restoreAt(item.key, item.owner_gaii), alice.token, {});
+        assert(back.status === 200, `restore ${item.owner_gaii} ${err(back)}`);
+    }
+    same(await both(key), { owner, agent }, 'both records after the restores');
+    assert((await call('GET', deletedAt(key, bot.gaii), alice.token)).status === 404, 'a restored record is not read as a deleted one');
+    same((await deletedPage(`&q=${encodeURIComponent(key)}`)).total, 0, 'nothing of that key is left to restore');
+
+    // Nobody but the owner in person: another owner sees none of these, an agent and an app are refused.
+    same((await deletedPage(`&q=mat.page`, bob.token)).total, 0, 'another owner\'s page');
+    assert((await deletedPage('', bot.token)).status === 403, 'an agent is refused');
+    assert((await deletedPage('', app)).status === 403, 'an app is refused');
+    assert((await call('GET', '/v1/memory/deleted?owner_scope=true&limit=x', alice.token)).status === 400, 'a limit that is no number');
 });
 
 await h.test('4. the bulk acts of the view change the agent\'s records alone', async () => {
@@ -203,6 +274,7 @@ async function refusedForAll(name: string, token: string): Promise<void> {
         ['visibility', await call('PUT', at(key, bot.gaii), token, { visibility: 'public', version: agent.version })],
         ['delete', await call('DELETE', at(key, bot.gaii), token)],
         ['restore', await call('POST', restoreAt(binned.key, bot.gaii), token, {})],
+        ['the deleted content', await call('GET', deletedAt(binned.key, bot.gaii), token)],
         ['the bin', await call('GET', `/v1/memory/deleted?agent=${encodeURIComponent(bot.gaii)}`, token)],
     ];
     const wrong = acts.filter(([, r]) => r.status !== 403).map(([act, r]) => `${act} ${err(r)}`);

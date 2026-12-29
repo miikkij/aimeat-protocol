@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-29 -- aimeat_memory_restore takes `preview`: GET /v1/memory/deleted/:key, answered as the node MCP tool does.
  *   2026-12-28 -- aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
  *     wrote, for the connector MCP's others' text notice (security review portion 87).
  *   2026-12-26 -- aimeat_memory_write forwards ttl_hours null, which keeps the entry with no end (U8, C4).
@@ -186,10 +187,16 @@ export const coreTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_memory_restore',
-        handler: ({ client }, input) => client.post(
-            `/v1/memory/${encodeURIComponent(requiredString(input, 'key'))}/restore`
-            + query({ owner_scope: optionalBoolean(input, 'owner_scope') ? 'true' : undefined }), {},
-        ),
+        handler: async ({ client }, input) => {
+            const key = encodeURIComponent(requiredString(input, 'key'));
+            const scope = query({ owner_scope: optionalBoolean(input, 'owner_scope') ? 'true' : undefined });
+            if (!optionalBoolean(input, 'preview')) return client.post(`/v1/memory/${key}/restore${scope}`, {});
+            const resp = await client.get(`/v1/memory/deleted/${key}${scope}`);
+            // The node MCP tool's answer: it says that nothing was put back, and the entry is under `preview`.
+            const shown = resp?.ok ? { ...resp, data: { restored: false, preview: resp.data } } : resp;
+            // An outside program can have sent the record, as in aimeat_memory_read above.
+            return withReceiverRecords(shown, [{ tags: (resp?.data as { tags?: unknown } | undefined)?.tags }]);
+        },
     },
     {
         name: 'aimeat_memory_write',

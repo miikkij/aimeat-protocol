@@ -18,11 +18,12 @@
  *   between is refused and the run builds again on that one (../datapackage/store.ts expectCurrent).
  *
  *   PERSONAL DATA. The history also keeps what the source later deletes, so a product with a personal
- *   column collects it only when the owner confirmed it (`confirm_personal`); an app does not confirm its
- *   own. A lowest, highest, summed or average value of a personal column is one too; a count is not. A
- *   definition stored before a column was asked about stops at its next run until the owner confirms. The confirmation is for the source column and the keeping time it was asked about: another
- *   source column under the same name, or a longer time, asks again. A column taken out of the product
- *   leaves the earlier days too.
+ *   column is defined only when the owner confirms it (`confirm_personal`); an app does not confirm its
+ *   own. A lowest, highest, summed or average value of a personal column is one too; a count is not. The
+ *   confirmation is for the source column and the keeping time it was asked about: another source column
+ *   under the same name, or a longer time, asks again. A run never stops for it: one that meets a column
+ *   nobody confirmed publishes, warns and tells the owner (./unconfirmed-personal.ts; Jouni, 2026-12-29). A
+ *   column taken out of the product leaves the earlier days too.
  *
  *   AN EARLIER DAY KEEPS THE AUDIENCE IT WAS READ UNDER. A source opened later says nothing of the rows
  *   it gave before: an extension's action may read another item, and an app's private record may be
@@ -38,12 +39,14 @@
  *
  *   EARLIER VERSIONS. Every version has the whole history, so the versions since the collecting began
  *   are kept to the newest HISTORY_VERSIONS; the ones from before it, and one a share pins, stay.
- * @structure HISTORY_VERSIONS · columnTaken · personalRefusal · dayIn · markDay · historyBase ·
+ * @structure HISTORY_VERSIONS · columnTaken · unconfirmedPersonal · personalRefusal · dayIn · markDay · historyBase ·
  *   cutoffDay · mergeHistory · historyTooLarge · nextState · pruneHistory · oneAtATime
  * @usage
  *   const base = await historyBase(deps, ownerGhii, def);
  *   const merged = mergeHistory(base, markDay(resources, column, day), def.history, day);
  * @version-history
+ *   2026-12-29 — unconfirmedPersonal: a run warns about a personal column nobody confirmed and does not stop
+ *     (Jouni, 2026-12-29).
  *   2026-12-29 — A product that turns from rows to figures starts its history again (historyBase `daysIn`; security
  *     review portion 90, A-1; Jouni, 2026-12-29).
  *   2026-12-29 — A sum and an average of a personal column are asked about (security review portion 90, A-4;
@@ -133,13 +136,19 @@ export function confirmationOf(spec: HistorySpec, by: string, at: string, column
     return { by, at, keep_months: spec.keep_months, columns: namesOf(columns), origins: columns };
 }
 
+/** The names of the personal columns the history keeps and the owner has not confirmed. */
+export function unconfirmedPersonal(spec: HistorySpec, columns: PersonalColumn[]): string[] {
+    const given = spec.confirm_personal ? spec.confirmed : undefined;
+    return namesOf(given && spec.keep_months <= given.keep_months ? columns.filter(c => !given.origins.some(o => samePersonal(o, c))) : columns);
+}
+
 /**
- * The refusal when the history would keep personal data the owner has not confirmed. `mayConfirm`: this
+ * The refusal of a definition whose history would keep personal data the owner has not confirmed. Asked when a
+ * definition is made or a draft previewed, never by a run (./unconfirmed-personal.ts). `mayConfirm`: this
  * definition is being made by the owner or an agent of theirs, so its own `confirm_personal` is the word.
  */
 export function personalRefusal(spec: HistorySpec, columns: PersonalColumn[], mayConfirm: boolean): DataProductError | undefined {
-    const given = spec.confirm_personal ? spec.confirmed : undefined;
-    const open = namesOf(given && spec.keep_months <= given.keep_months ? columns.filter(c => !given.origins.some(o => samePersonal(o, c))) : columns);
+    const open = unconfirmedPersonal(spec, columns);
     if (!open.length || (spec.confirm_personal && mayConfirm)) return undefined;
     return new DataProductError('HISTORY_PERSONAL_DATA',
         `Personal data: ${open.join(', ')}. A history keeps also what is deleted from the source later, so the owner confirms it first. `

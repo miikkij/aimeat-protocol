@@ -8,6 +8,7 @@
  *   passes as before, so a product with no history, and one that leaves the column out, change nothing.
  * @usage cd aimeat && pnpm exec vitest run test/unit/dataproduct-personal-through-sources.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-29 — A run that meets such a column later warns in place of stopping (Jouni, 2026-12-29).
  *   v1.0.0 — 2026-12-29 — Initial (security review portion 90, A-5).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,9 +106,10 @@ describe('through another data product', () => {
         must(await defineProduct(owner(), 'second', over('first', { history: {} })));
         must(await runStored(owner(), 'second'));
         expect(must(await runStored(owner(), 'first')).data.unchanged).toBe(true);
-        expect(await runStored(owner(), 'second')).toMatchObject(ASKED(['town', 'mail']));
+        // The run goes on and warns: until 2026-12-29 it was refused (Jouni, 2026-12-29).
+        expect(must(await runStored(owner(), 'second')).data.warnings).toMatchObject([{ code: 'HISTORY_PERSONAL_UNCONFIRMED', columns: ['town', 'mail'] }]);
         must(await defineProduct(owner(), 'second', over('first', { history: { confirm_personal: true } })));
-        must(await runStored(owner(), 'second'));
+        expect(must(await runStored(owner(), 'second')).data.warnings).toBeUndefined();
     });
 
     it('a lowest or highest value of it asks, a count does not', async () => {

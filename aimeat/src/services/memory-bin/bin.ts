@@ -277,7 +277,7 @@ function ownerIdentityBehind(deps: MemoryBinDeps, req: MemoryBinRequest): string
  * is removed without the second word: deleting the record is how it leaves the public list
  * (services/exposure/internal/sources-market.ts), and no contract is made from one that is gone.
  */
-function mayActUnderOwner(req: MemoryBinRequest, act: 'delete' | 'restore'): boolean {
+export function mayActUnderOwner(req: { key: string; scopes?: readonly string[] }, act: 'delete' | 'restore'): boolean {
   const scopes = req.scopes ?? [];
   if (!scopeIsCovered(scopes, WRITE_AS_OWNER_SCOPE)) return false;
   if (act === 'delete' && isMarketKey(req.key)) return true;

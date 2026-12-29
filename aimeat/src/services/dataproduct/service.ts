@@ -39,6 +39,8 @@
  *   (`runAs`, the fields a schedule record keeps of its maker) and tells ./on-change.ts, which runs it
  *   after a change as that maker, asked again at each run (services/schedule/actor.ts).
  * @version-history
+ *   2026-12-29 — A run records the personal columns of its history nobody confirmed, and does not stop for them
+ *     (./internal/unconfirmed-personal.ts; Jouni, 2026-12-29).
  *   2026-12-26 — runFactsOf and putRunFactsBack: a caller that takes a run back writes the definition's earlier
  *     lastRun and column snapshot back, on the record's version (security review U5, decision 7).
  *   2026-12-24 — DataProductCtx.fetched: a define and the run after it read a web address once.
@@ -233,7 +235,7 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
     let stored: DataProductDefinition;
     try {
         const mayConfirm = confirmsHistory(ctx);
-        const prepared = await prepareBuild({ ...buildCtx(ctx), acceptShapeChange: true, mayConfirm }, { ...draft, ...keptByRuns(previous) });
+        const prepared = await prepareBuild({ ...buildCtx(ctx), acceptShapeChange: true, defining: true, mayConfirm }, { ...draft, ...keptByRuns(previous) });
         if (prepared.refusal) throw prepared.refusal;
         const personal = prepared.history?.state.personal ?? [];
         const confirmedNow = !!draft.history?.confirm_personal && mayConfirm;
@@ -262,10 +264,15 @@ export async function defineProduct(ctx: DataProductCtx, name: string, body: Rec
         ...(changes.length ? { shape_changes: changes, consumers } : {}) } };
 }
 
-/** What runs wrote on a definition, which a new definition of the same name keeps. */
+/**
+ * What runs wrote on a definition, which a new definition of the same name keeps. Not the unconfirmed personal
+ * columns: a definition with one is refused, so the new one has none.
+ */
 function keptByRuns(def: DataProductDefinition | null | undefined): Pick<DataProductDefinition, 'lastRun' | 'sourceShapes'> {
+    const { personal_unconfirmed, ...lastRun } = def?.lastRun ?? {} as LastRun;
+    void personal_unconfirmed;
     return {
-        ...(def?.lastRun ? { lastRun: def.lastRun } : {}), ...(def?.sourceShapes ? { sourceShapes: def.sourceShapes } : {}),
+        ...(def?.lastRun ? { lastRun } : {}), ...(def?.sourceShapes ? { sourceShapes: def.sourceShapes } : {}),
     };
 }
 
@@ -381,7 +388,7 @@ export async function previewProductAnswer(ctx: DataProductCtx, name: string, dr
         if (!def) return notFound(name);
     }
     try {
-        return { ok: true, data: await previewProduct({ ...buildCtx(ctx), ...(draft && confirmsHistory(ctx) ? { mayConfirm: true } : {}) }, def) };
+        return { ok: true, data: await previewProduct({ ...buildCtx(ctx), ...(draft ? { defining: true, mayConfirm: confirmsHistory(ctx) } : {}) }, def) };
     } catch (e) { return refusal(e); }
 }
 
@@ -390,7 +397,9 @@ async function recordRun(deps: SourceDeps, ownerGhii: string, name: string, run:
     await updateRecord(deps.storage, ownerGhii, dataProductKey(name), v => asDefinition(v),
         cur => {
             if (!cur) return UNCHANGED;
-            return { ...cur, lastRun: run, ...(remember ?? {}) };
+            // A failed run saw nothing of the history, so what the run before it said of the personal columns stands.
+            const open = run.ok ? undefined : cur.lastRun?.personal_unconfirmed;
+            return { ...cur, lastRun: open ? { ...run, personal_unconfirmed: open } : run, ...(remember ?? {}) };
         }, { tag: 'dataproduct' });
 }
 
@@ -476,10 +485,11 @@ async function runDefinition(ctx: DataProductCtx, def: DataProductDefinition): P
     const { name } = def;
     const at = new Date().toISOString();
     try {
-        const { outcome: out, remember } = await runProduct(buildCtx(ctx), def);
+        const { outcome: out, remember, unconfirmed } = await runProduct(buildCtx(ctx), def);
         const run: LastRun = { at, ok: true, version: out.content_hash, unchanged: out.unchanged, rows: out.rows, sources: out.sources,
             ...(out.shape_changes ? { shape_changes: out.shape_changes } : {}),
-            ...(out.publish_request ? { publish_request: out.publish_request } : {}) };
+            ...(out.publish_request ? { publish_request: out.publish_request } : {}),
+            ...(unconfirmed.length ? { personal_unconfirmed: unconfirmed } : {}) };
         await recordRun(ctx.deps, ctx.caller.ownerGhii, name, run, remember);
         return { ok: true, data: { ...out, last_run: run } };
     } catch (e) {

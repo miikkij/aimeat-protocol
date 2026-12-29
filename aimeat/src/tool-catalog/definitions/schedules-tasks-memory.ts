@@ -5,6 +5,7 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-29 — aimeat_memory_delete and aimeat_memory_restore moved to memory-bin.ts (max-file-lines).
  *   2026-12-28 — aimeat_memory_read's othersText is `named`: a record can be what an incoming webhook received.
  *   2026-12-27 — aimeat_memory_write's tags state their limit.
  *   2026-12-26 — aimeat_schedule_create takes input_sources; `deliver` is for an ai schedule too.
@@ -145,6 +146,7 @@ import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
 import { NODE_SOURCE_IDS } from '../../data/schedule-node-sources.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
+import { memoryBinTools } from './memory-bin.js';
 import { workflowRunLogTools } from './workflow-run-log.js';
 import { workflowSubflowTools } from './workflow-subflow.js';
 
@@ -839,39 +841,7 @@ export const schedulesTasksMemoryTools = [
             expected_version: { type: 'number', description: 'Optimistic lock: the version you read. Refused with VERSION_CONFLICT if the record changed since. Pass 0 to assert the key does not exist yet. Omit for last-write-wins.', zod: z.number().int().nonnegative() },
         },
     },
-    {
-        name: 'aimeat_memory_delete',
-        description: 'Delete one of your memory entries. It is NOT gone at once: it leaves every read immediately (by key, in lists, in searches) and stays takeable back for a grace window the node sets, after which it is removed for good. The answer tells you the moment that window closes. Deleted entries take no room in the quota, but when they fill one more quota the oldest go earlier, as your owner writes or an agent with memory:purge does. Use aimeat_memory_restore to change your mind. This node deliberately had no delete for a long time - a value could be emptied but never removed - and the window is how that caution survives.',
-        caller: 'agent', othersText: 'none',
-        visibility: agentEverywhere,
-        // destructiveHint TRUE even though a delete is takeable back for the grace window: the client
-        // showing this hint is asking whether to warn a person, and "it can be undone for a few days"
-        // is not the same promise as "nothing is lost". Restore is the opposite — it only ever puts
-        // something back — and repeating it changes nothing, so it is idempotent.
-        annotations: { title: 'Delete Memory Entry', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-        // `memory:delete` finally reaches a tool. It was a scope an owner could grant that no tool
-        // anywhere asked for, so granting it did nothing for an agent using tools.
-        scope: 'memory:delete',
-        input: {
-            key: { type: 'string', required: true, description: 'Exact memory entry key to delete.' },
-            owner_scope: { type: 'boolean', description: "Also reach your sibling agents' namespaces, and the OWNER's own when you hold the memory:write-as-owner scope, not only your own.", zod: flexibleBoolean },
-        },
-    },
-    {
-        name: 'aimeat_memory_restore',
-        description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed and it was not removed earlier to make room. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it. Also refused, saying what to do, when putting it back is your owner\'s decision (a crew definition with a browser site list, the welcome page open to anyone).',
-        caller: 'agent', othersText: 'none',
-        visibility: agentEverywhere,
-        annotations: { title: 'Restore Deleted Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-        // RESTORE IS A WRITE, not a delete. Putting a record back into the working set is making it
-        // exist again, and an agent trusted to remove things is not automatically trusted to make
-        // them reappear under a name someone else may now be using.
-        scope: 'memory:write',
-        input: {
-            key: { type: 'string', required: true, description: 'Exact memory entry key to put back.' },
-            owner_scope: { type: 'boolean', description: "Also reach your sibling agents' namespaces, and the OWNER's own when you hold the memory:write-as-owner scope.", zod: flexibleBoolean },
-        },
-    },
+    ...memoryBinTools,
     {
         name: 'aimeat_memory_history',
         description: "The earlier versions of one memory entry, newest first, each with what that write changed (path, added, removed or changed). With `version`, that one version's whole value. A person's contexts (`context.`) and ontology modules (`vocab.ctx.`) keep their newest 50 versions; most other keys keep none. To restore, write the old value back with aimeat_memory_write and expected_version set to the current version: the version it replaces is kept too, so a restore can be undone. Read by the entry's owner, or with owner_scope by an agent holding memory:read-as-owner.",

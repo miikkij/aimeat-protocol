@@ -148,9 +148,9 @@ way: one data product per app (with \`aggregate\` when the overview needs counts
 app that reads those products (its data map names them in \`reads\`), never an app that reads another
 app's storage. When the person wants to see how something changes and the source holds only its latest
 state, offer \`history: { keep_months: 12 }\` in \`define\`: the node saves one state a day and readers
-get a time series. With personal data, a sum or an average of it included, the node refuses until the
+get a time series. With personal data, a sum or an average of it included, the node refuses \`define\` until the
 person agrees (\`HISTORY_PERSONAL_DATA\`, then \`confirm_personal: true\`), because the history also keeps what is later
-deleted from the source. "What was it in November?" is \`aimeat_datapackage_export\` with \`from\` and
+deleted from the source. A run never stops for it: it warns (\`HISTORY_PERSONAL_UNCONFIRMED\`), and you ask the person. "What was it in November?" is \`aimeat_datapackage_export\` with \`from\` and
 \`to\`. The follow-ups work the same way:
 "What data do I offer?" and "Is any of my data out of date?" are \`aimeat_dataproduct\` action
 \`list\` (each product with its freshness: up to date, late, out of date or no schedule; who may use

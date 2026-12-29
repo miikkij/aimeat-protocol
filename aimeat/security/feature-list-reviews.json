@@ -99,6 +99,7 @@
         "aimeat/src/routes/memory-hands.ts",
         "aimeat/src/routes/storage-files.ts",
         "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts",
+        "aimeat/src/tool-catalog/definitions/memory-bin.ts",
         "aimeat/src/services/memory-bin/sweep.ts",
         "aimeat/src/services/schema-lock/rule.ts",
         "aimeat/src/services/discovery/librarian.ts",
@@ -106,7 +107,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:ed543a07cd9441629b500230"
+      "digest": "sha256:a2b341246589357aa4cdaf62"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-29",
@@ -151,7 +152,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:d75b38f3c057ec9a36d5b819"
+      "digest": "sha256:da832351604fb5421d5f913c"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-29",
@@ -202,7 +203,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:323403dccc78b3afa6fe17b3"
+      "digest": "sha256:11505ea395766a0549c9c563"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-28",
@@ -315,7 +316,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:6cd4c7eb05a7a0fcf9092b95"
+      "digest": "sha256:1ce683f33dcb732a3b9b456d"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-29",
@@ -989,7 +990,8 @@
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/storage-files.ts": "19d4c70d78533cd7",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f038542ca86f2878",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "583713fb5857b51d",
+      "aimeat/src/tool-catalog/definitions/memory-bin.ts": "f720f3a9e9adde4b",
       "aimeat/src/services/memory-bin/sweep.ts": "0949177c5cdc0b23",
       "aimeat/src/services/schema-lock/rule.ts": "f92b7438571b0b47",
       "aimeat/src/services/discovery/librarian.ts": "8d6fa4e4af03a8de",
@@ -1048,7 +1050,7 @@
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
       "aimeat/src/services/agent/proposals.ts": "9d84d1c0fa9822d2",
       "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f038542ca86f2878",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "583713fb5857b51d",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agent-tasks/completion.ts": "1a3fe8afed0b090e",
@@ -1131,7 +1133,7 @@
       "aimeat/src/services/ai/transcription.ts": "c8c9d498d261c015",
       "aimeat/src/services/ai/voice.ts": "9822d52b5b0b2c3f",
       "aimeat/src/routes/ai.ts": "3b5697dda2df88ea",
-      "aimeat/src/routes/llm-proxy.ts": "a668f82c2f34d47f",
+      "aimeat/src/routes/llm-proxy.ts": "66de523e7852459b",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/routes/ai-decide.ts": "65a176e0929e779f",
       "aimeat/src/routes/ai-decide-rules.ts": "c7290bb1590eb2f6",
@@ -1298,7 +1300,7 @@
       "aimeat/src/routes/dataproducts.ts": "f00d451fee18afa8",
       "aimeat/src/routes/catalogue-dcat.ts": "e6de7a07950a60a4",
       "aimeat/src/routes/odata.ts": "231e93070334c983",
-      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "ac46aae75f6b22a7",
+      "aimeat/src/tool-catalog/definitions/dataproduct.ts": "de1998d36f908aa2",
       "aimeat/src/services/finance/accountant-access.ts": "faff44bd7f3ee0e9",
       "aimeat/src/services/finance/accountant-grant-ask.ts": "4c64ae32ba9283e8",
       "aimeat/src/services/finance/book-rows.ts": "de8b9284104c3d05",

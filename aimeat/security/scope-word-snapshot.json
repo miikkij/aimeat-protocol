@@ -2494,6 +2494,7 @@
     "src/routes/memory/key.ts:GET:/v1/memory/:key": ["memory:read"],
     "src/routes/memory/key.ts:GET:/v1/memory/cors/:key": ["memory:read"],
     "src/routes/memory/key.ts:GET:/v1/memory/deleted": ["memory:read"],
+    "src/routes/memory/key.ts:GET:/v1/memory/deleted/:key": ["memory:read"],
     "src/routes/memory/key.ts:POST:/v1/memory/:key/restore": ["memory:write"],
     "src/routes/memory/key.ts:PUT:/v1/memory/:key": ["memory:write"],
     "src/routes/memory/key.ts:PUT:/v1/memory/cors/:key": ["memory:write"],

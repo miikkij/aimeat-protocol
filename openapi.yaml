@@ -28047,14 +28047,79 @@ paths:
         throw away" are different questions, and a flag would put the bin one
         typo away from every AI-facing material assembly. With `agent`, the
         owner in person sees the bin of that agent of theirs instead of their own.
+        With `owner_scope=true`, the owner in person sees one page of what they and
+        all their agents deleted and can still restore: each item also has
+        `owner_gaii`, whose record it is, which is the `agent` its restore takes,
+        and the answer has `total`, `limit` and `offset`. The parameters `q`,
+        `exclude_prefix`, `limit` and `offset` belong to that form.
       tags: [Memory]
       security:
         - BearerAuth: []
       parameters:
         - $ref: '#/components/parameters/NamedMemoryAgent'
+        - name: owner_scope
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+          description: What the owner and all their agents deleted. For the owner in person; `agent` goes before it.
+        - name: q
+          in: query
+          required: false
+          schema: { type: string, maxLength: 200 }
+          description: Only keys that contain this text, in any case.
+        - name: exclude_prefix
+          in: query
+          required: false
+          schema: { type: string }
+          description: Key prefixes to leave out, separated by commas, at most 50.
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '403':
+          description: FORBIDDEN. An agent, an app or a visitor from another node asks with `owner_scope=true`, or names an agent that is not theirs.
+  /v1/memory/deleted/{key}:
+    get:
+      operationId: getDeletedMemory
+      summary: What a deleted record holds
+      description: >
+        One deleted record with its value, before it is restored: `key`,
+        `owner_gaii` (whose record it is), `value`, `visibility`, `tags`, `version`,
+        `deleted_at`, `deleted_by` and `restorable_until`. The holder reads
+        its own, and the owner in person reads their agents' too; `agent`
+        names one of them. With `owner_scope=true` an agent reads another
+        holder's record only when it could read the record before the delete.
+        The value passes the caller's classification reader and the content
+        risk read, as on GET /v1/memory/{key}: a value held from an AI is null,
+        with `content_risk`. Nothing is restored.
+      tags: [Memory]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/NamedMemoryAgent'
+        - name: owner_scope
+          in: query
+          required: false
+          schema: { type: string, enum: ['true', 'false'] }
+          description: Look under the owner and the owner's agents too, in the order a restore looks.
+      responses:
+        '200':
+          $ref: '#/components/responses/AimeatSuccess'
+        '403':
+          description: FORBIDDEN. An app, an ecosystem app or a visitor from another node asks, or the named agent is not the caller's.
+        '404':
+          description: NOT_RESTORABLE. Nothing of that name can be restored, or the caller may not read it.
   /v1/memory/history/{key}:
     get:
       operationId: getMemoryHistory
@@ -41332,8 +41397,8 @@ paths:
         marks personal, needs `confirm_personal: true` from the owner or the owner's agent, not from an app; it holds for the
         source column and the `keep_months` it was given for (409 HISTORY_PERSONAL_DATA). With `aggregate`, a
         group, `min`, `max`, `sum` or `avg` of a personal column is a personal column too; `count` and
-        `count_distinct` are not. A definition stored before a column was asked about stops at its next run
-        with the same code until the owner confirms. A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
+        `count_distinct` are not. A run is never refused for it: when a column became personal after the
+        definition was stored, the run publishes and warns (HISTORY_PERSONAL_UNCONFIRMED). A run over the size of one stored file is 422 HISTORY_TOO_LARGE, and
         nothing is written.
 
         `visibility` (private by default, members, organism:<id>, public) may not be wider than the
@@ -41492,6 +41557,12 @@ paths:
         removes them when the next new version is published. With a `history`, both also say that the
         history starts again and that the days collected before are in those versions. When the product's
         `retention` removed those versions in the same run, the code is HISTORY_STARTS_AGAIN.
+
+        A `history` that keeps a personal column the owner has not confirmed does not stop the run. It
+        publishes, and `warnings` has HISTORY_PERSONAL_UNCONFIRMED with the `columns`, as has the preview of
+        the stored definition. The definition's `lastRun.personal_unconfirmed` names them until the product
+        is defined with `history.confirm_personal: true`, and the owner gets one notification (type
+        `dataproduct_personal_unconfirmed`).
       tags: [Data Packages]
       security: [{ BearerAuth: [] }]
       parameters:

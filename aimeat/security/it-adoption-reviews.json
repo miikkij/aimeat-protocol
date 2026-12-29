@@ -145,7 +145,7 @@
         "aimeat/src/services/datapackage/retention.ts",
         "aimeat/src/services/agent-messages/outbound-secrets.ts"
       ],
-      "digest": "sha256:1d058797392b4a9ad5bc9859"
+      "digest": "sha256:beb7ee252b74c75ca8ba9934"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-29",
@@ -189,7 +189,7 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/services/connect-tunnel/recheck.ts"
       ],
-      "digest": "sha256:13e4877b9c770701c5dbd6b8"
+      "digest": "sha256:5826387c0aaa04e8707f149f"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-29",
@@ -530,7 +530,7 @@
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "a8736f386c69ddb9",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
-      "aimeat/src/services/dataproduct/internal/history.ts": "929a9cee9da43ceb",
+      "aimeat/src/services/dataproduct/internal/history.ts": "6840aa6403157240",
       "aimeat/src/services/datapackage/retention.ts": "8632f3bc88ba50b7",
       "aimeat/src/services/agent-messages/outbound-secrets.ts": "78ce5591828971c7"
     },
@@ -565,7 +565,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "85abfd79450fb060",
       "aimeat/src/services/content/internal/risk-core.ts": "ef673355376fc4f1",
-      "aimeat/src/services/content/risk-read.ts": "c398105a938bf36c",
+      "aimeat/src/services/content/risk-read.ts": "e286ea0d663d7cd7",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/services/page/html-page.ts": "c7c6ca9da6f507c0",
       "aimeat/src/services/visibility/analytics-tags.ts": "31c86353fe546cc2",

@@ -4,6 +4,28 @@
     {
       "date": "2026-12-29",
       "kind": "feature",
+      "id": "2026-12-29-restore-a-deleted-entry",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Restore a deleted entry",
+        "fi": "Palauta poistettu merkintä"
+      },
+      "body": {
+        "en": "The Deleted list on the Memory page shows what you can still restore. Open an entry to see what it holds, and bring it back with one button. Your AI can do the same when you ask.",
+        "fi": "Muisti-sivun Poistetut-lista näyttää, mitä voit vielä palauttaa. Avaa merkintä, niin näet sen sisällön, ja palauta se yhdellä painikkeella. Myös tekoälysi tekee saman, kun pyydät."
+      },
+      "summary": {
+        "en": "The Memory page shows what you deleted and what it holds, and one button brings it back.",
+        "fi": "Muisti-sivu näyttää poistamasi merkinnät sisältöineen, ja palautat ne yhdellä painikkeella."
+      }
+    },
+    {
+      "date": "2026-12-29",
+      "kind": "feature",
       "id": "2026-12-29-your-own-agent-computer-works-without-help",
       "highlight": false,
       "audience": [

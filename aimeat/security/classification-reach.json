@@ -1662,6 +1662,12 @@
       },
       "why": "Reviewed 2026-12-23 (security review portions 31 to 42), the node's own read: the size and the type of a file the person attached, read to decide whether it is loaded. The bytes come through readAiFile (services/ai-inputs/inputs.ts), which asks the classification reader."
     },
+    "src/services/chat/model-holds.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-29, the node's own read: the names of the models one chat process may use. No content of a person."
+    },
     "src/services/chat/threads.ts": {
       "reads": {
         "getMemory": 1,

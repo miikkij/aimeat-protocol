@@ -13,6 +13,8 @@
  * @structure meta · AppDataSection({ d })
  * @usage loaded by the detail view: import('./sections/appdata.js')
  * @version-history
+ *   v1.3.0 — 2026-12-29 — One line says how much deleted data of the shown side the server still keeps, and
+ *     when each key goes for good (Jouni, 2026-12-29).
  *   v1.2.0 — 2026-12-22 — A full limit is marked on its own figure, and the sentence of what that means
  *     stands under both.
  *   v1.1.0 — 2026-12-09 — For the owner, one line says how much of the app is still in personal storage
@@ -99,6 +101,7 @@ export default function AppDataSection({ d }) {
   // A limit that is full says so on its own figure; what that means stands under both.
   const appFull = v.usage.bytes >= v.limits.app_bytes;
   const sharedFull = v.owner_usage.bytes >= v.limits.owner_bytes;
+  const gone = v.deleted?.[side];   // what was deleted from this side and the server still keeps
   const keys = tn('appcat.appdata.figKeys', v.usage.keys, { n: num(v.usage.keys), max: num(v.limits.app_keys) });
   const figures = [
     { key: 'app', n: fmtBytes(v.usage.bytes), of: ' / ' + fmtBytes(v.limits.app_bytes), label: x('appdata.figApp'),
@@ -134,6 +137,8 @@ export default function AppDataSection({ d }) {
     ${appFull || sharedFull
       ? html`<${Note} kind="state" tone="attention" role="status">${x('appdata.figFull', { who: d.app.owner })}<//>`
       : html`<${Note} kind="hint">${x('appdata.figFull', { who: d.app.owner })}<//>`}
+    ${gone?.keys > 0 ? html`<${Note} kind="hint">${x('appdata.deletedKept', {
+      keys: tn('appspace.nKeys', gone.keys, { n: num(gone.keys) }), bytes: fmtBytes(gone.bytes), days: v.deleted.kept_days })}<//>` : null}
     ${list('keys', v.keys)}
     ${list('files', v.files)}
     ${list('rows', v.rows)}

@@ -262,6 +262,7 @@ e2e-mcp-warn-only-scopes
 e2e-mcp-workspace-content-tools
 e2e-mcp-workspace-server
 e2e-mcp-workspace-twins
+e2e-memory-agent-target
 e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
 e2e-moderation-mcp

@@ -985,6 +985,11 @@ describe('the redeploy, source and board-rules parameters reach the route that r
         expect(sent.map(s => `${s.method} ${s.path}`)).toEqual(['POST /v1/memory/notes.one/restore']);
         const viaCli = await record(cli('aimeat_memory_restore'), { key: 'notes.one', owner_scope: true } as never);
         expect(viaCli.sent.map(s => `${s.method} ${s.path}`)).toEqual(['POST /v1/memory/notes.one/restore?owner_scope=true']);
+        // `preview` reads the deleted record and sends no restore, on both.
+        sent.length = 0;
+        await restore.handler({ key: 'notes.one', preview: true, owner_scope: true });
+        const look = await record(cli('aimeat_memory_restore'), { key: 'notes.one', preview: true, owner_scope: true } as never);
+        for (const calls of [sent, look.sent]) expect(calls.map(s => `${s.method} ${s.path}`)).toEqual(['GET /v1/memory/deleted/notes.one?owner_scope=true']);
     });
 
     // aimeat_classification refuses a field its action does not read, so the generic probe above

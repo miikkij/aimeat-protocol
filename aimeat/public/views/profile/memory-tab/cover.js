@@ -17,6 +17,7 @@
  *   renderRecord · renderOther · renderPage · crumb · pageDoors · spaceTable · placeOfFile · fileRows
  * @usage import { renderMemoryView } from './memory-tab/cover.js';
  * @version-history
+ *   v1.38.0 -- 2026-12-29 -- The rail has the Deleted page: what can still be restored (memory-tab/deleted.js).
  *   v1.37.4 -- 2026-12-22 -- The new-entry form can open the entry that has the typed name (onOpen).
  *   v1.37.3 -- 2026-12-22 -- Edit opens on the record as it is now (ctx.openEdit), not on the shown value.
  *   v1.37.2 -- 2026-12-13 -- Label fallbacks are common nouns: Activity, Other readers, Owner.
@@ -135,6 +136,7 @@ import { fileCategory, fileBytesUrl } from './file-helpers.js';
 import { MemoryForm, FileUploadForm, CartTray } from './components.js';
 import { renderEntries } from './entries-view.js';
 import { renderBrowsePanel } from './browse-view.js';
+import { DeletedPage } from './deleted.js';
 import { LoadFailed } from '/js/load-state.js';
 import { agentLabel } from '/js/services/agents.js';
 import { storeShort } from '../storage/store-words.js';
@@ -270,7 +272,7 @@ function crumb(ctx, parts) {
 
 const PAGES = [
   ['all', 'allKeys', 'All as keys'], ['discover', 'discover', 'Public'], ['remote', 'remote', 'Remote nodes'],
-  ['archived', 'archived', 'Archived'], ['cart', 'cart', 'Collection'], ['tools', 'tools', 'Export and import'],
+  ['archived', 'archived', 'Archived'], ['deleted', 'deleted', 'Deleted'], ['cart', 'cart', 'Collection'], ['tools', 'tools', 'Export and import'],
 ];
 function pageDoors(ctx, current) {
   return PAGES.map(([id, key, fb]) => ({
@@ -714,6 +716,8 @@ function renderOther(ctx, id) {
     body = renderEntries(ctx);
   } else if (id === 'discover' || id === 'remote') {
     body = renderBrowsePanel(ctx);
+  } else if (id === 'deleted') {
+    body = html`<${DeletedPage} agents=${ctx.agents} systemSpaces=${[...SYSTEM_SPACES]} onRestore=${ctx.restoreDeleted} />`;
   } else if (id === 'cart') {
     body = cart.length ? html`<${CartTray} cart=${cart} nodeUrl=${NODE_URL} orgs=${cartOrgs} onRemove=${removeCartItem} onClear=${clearCart} showToast=${showToast} />` : html`<${Note} kind="hint">${c('cartEmpty', 'The collection is empty. Add records and files to it from their pages, then export them as a list, a ZIP or a workspace source.')}<//>`;
   } else if (id === 'tools') {

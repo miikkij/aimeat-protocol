@@ -13,6 +13,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — listBinnedMemoryForOwners and getBinnedMemory: the bins of a person and their agents, and one
+ *     record in the bin with its value.
  *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
@@ -37,7 +39,7 @@ import { skillVersionKeySql } from '../../../memory-totals.js';
 import { searchValueText } from '../../../search-text.js';
 
 /** What these methods use of SqliteStorage. */
-interface HolderHost { db: Database.Database }
+interface HolderHost { db: Database.Database; deserializeMemory(row: Record<string, unknown>): MemoryRecord }
 
 /** Whether a row is a kept skill version (memory-totals.ts SKILL_VERSION_KEYS). */
 const VERSION_KEY = skillVersionKeySql('key', 'GLOB');
@@ -70,6 +72,19 @@ export const memoryHolderMethods = {
       `SELECT key, CASE WHEN archived = 0 AND NOT ${VERSION_KEY} THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt, deletedBy FROM memory
        WHERE ownerGaii = ? AND deletedAt IS NOT NULL${opts.prefix ? ' AND key GLOB ?' : ''} ORDER BY deletedAt, key LIMIT ? OFFSET ?`,
     ).all(ownerGaii, ...(opts.prefix ? [globPrefix(opts.prefix)] : []), Math.max(1, Math.floor(opts.limit)), Math.max(0, Math.floor(opts.skip ?? 0))) as BinnedMemoryRow[];
+  },
+
+  async getBinnedMemory(this: HolderHost, ownerGaii: string, key: string): Promise<MemoryRecord | null> {
+    const row = this.db.prepare('SELECT * FROM memory WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL').get(ownerGaii, key) as Record<string, unknown> | undefined;
+    return row ? this.deserializeMemory(row) : null;
+  },
+
+  async listBinnedMemoryForOwners(this: HolderHost, ownerGaiis: string[], opts: { limit: number }): Promise<Array<BinnedMemoryRow & { ownerGaii: string }>> {
+    if (ownerGaiis.length === 0) return [];
+    return this.db.prepare(
+      `SELECT ownerGaii, key, CASE WHEN archived = 0 AND NOT ${VERSION_KEY} THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt, deletedBy FROM memory
+       WHERE ownerGaii IN (${ownerGaiis.map(() => '?').join(',')}) AND deletedAt IS NOT NULL ORDER BY deletedAt DESC, ownerGaii, key LIMIT ?`,
+    ).all(...ownerGaiis, Math.max(1, Math.floor(opts.limit))) as Array<BinnedMemoryRow & { ownerGaii: string }>;
   },
 
   async sumBinnedMemory(this: HolderHost, ownerGaii: string, prefix: string): Promise<{ keys: number; bytes: number }> {

@@ -12,15 +12,18 @@
  *   first zone to the second has two days. More days, and runs at once, are in
  *   test/unit/dataproduct-history.test.ts.
  * @structure H1 two days · H2 search over REST · H3 refused searches · H4 readers · H5 MCP and CLI ·
- *   H6 events · H7 a direct publish · H8 the daily run · H9 personal data · H10 an app · H11 turned off
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-dataproduct-history
+ *   H6 events · H7 a direct publish · H8 the daily run · H9 personal data · H10 an app · H11 turned off ·
+ *   H12 a column marked personal later
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-dataproduct-history
  * @version-history
+ *   v1.1.0 — 2026-12-29 — H12: a run warns about personal data nobody confirmed and never stops for it.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { assert, BASE, finish, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { appConsent } from './helpers/purpose-kit.js';
+import { sameJson } from './helpers/same-json.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 
@@ -218,16 +221,20 @@ await test('H8. A history with no clock of its own gets a daily run, and it goes
 const APP = `dphapp${stamp}.html`;
 const APP_ID = APP.replace(/\.html$/, '');
 const PEOPLE = { sources: [{ kind: 'app', app: APP, key_prefix: `${APP_ID}.people` }], columns: [{ source: 'A', from: 'name', include: true }, { source: 'A', from: 'open' }] };
-await test('H9. Personal data is collected only when the owner said so, and the definition says who and when', async () => {
-    const app = await call('POST', '/v1/apps', A.token, { filename: APP, name: 'Dph', description: 'dph e2e', content: Buffer.from('<!doctype html><title>d</title><meta name="aimeat-scopes" content="storage:read storage:write memory:read memory:write"><p>d', 'utf8').toString('base64') });
-    assert(app.status === 201, `app: ${show(app)}`);
+/** The app's data map, saying whether its people are personal data. */
+async function mapSays(personalData: 'yes' | 'no'): Promise<void> {
     const held = { holds: 'x', kind: 'register', usedFor: 'shown-as-a-list', where: 'owner-memory-private', owner: 'person', readers: 'owner-only',
         writers: ['the-app-for-the-person'], shape: 'one-per-thing', keptFor: 'until-deleted', lossRisk: 'only-copy', why: 'test' };
     const m = await call('PUT', `/v1/datamap/apps/${A.name}/${APP}`, A.token, {
         spec: 'aimeat.datamap/2', what: 'A test app.', usedFor: 'Testing.', form: 'one-person', arrangement: 'Memory.', machinery: [], leaves: [], elsewhere: [],
-        held: [{ ...held, what: `${APP_ID}.people.*`, personalData: 'yes', domains: [], publishable: true }],
+        held: [{ ...held, what: `${APP_ID}.people.*`, personalData, domains: [], publishable: true }],
     });
     assert(m.status === 200, `map: ${show(m)}`);
+}
+await test('H9. Personal data is collected only when the owner said so, and the definition says who and when', async () => {
+    const app = await call('POST', '/v1/apps', A.token, { filename: APP, name: 'Dph', description: 'dph e2e', content: Buffer.from('<!doctype html><title>d</title><meta name="aimeat-scopes" content="storage:read storage:write memory:read memory:write"><p>d', 'utf8').toString('base64') });
+    assert(app.status === 201, `app: ${show(app)}`);
+    await mapSays('yes');
     await call('POST', '/v1/memory', A.token, { key: `${APP_ID}.people.1`, value: { name: 'alice', open: 2 }, visibility: 'private' });
     const no = await define(N('people'), { ...PEOPLE, history: {} });
     assert(no.status === 409 && no.body.error?.code === 'HISTORY_PERSONAL_DATA' && /name/.test(String(no.body.error.message)), `refused: ${show(no)}`);
@@ -250,6 +257,42 @@ await test('H10. An app does not confirm its own history, and keeps no confirmat
     const forged = await define(N('byapp'), { ...PEOPLE, history: { confirm_personal: true, confirmed: { by: A.name, at: new Date().toISOString(), columns: ['name'] } } }, got.token);
     assert(forged.body.error?.code === 'HISTORY_PERSONAL_DATA', `a forged confirmation: ${show(forged)}`);
     assert((await call('GET', `/v1/dataproducts/${N('byapp')}`, A.token)).status === 404, 'nothing was stored');
+});
+
+await test('H12. A column marked personal after the product was made does not stop it: it warns until the owner confirms', async () => {
+    const name = N('later');
+    await mapSays('no');
+    const made = await define(name, { ...PEOPLE, title: 'Later', history: {}, retention: { keep: 5, unit: 'versions' } });
+    assert(made.status === 201, `define: ${show(made)}`);
+    assert((await run(name)).body.data?.warnings === undefined, 'no warning before the column is personal');
+    await mapSays('yes');
+    await call('POST', '/v1/memory', A.token, { key: `${APP_ID}.people.1`, value: { name: 'bob', open: 5 }, visibility: 'private' });
+
+    const agent = await makeAgent(BASE, A, ['storage:read', 'storage:write', 'memory:read', 'memory:write', 'memory:read-as-owner']);
+    const s = await openSession(BASE, agent.token);
+    const byAgent = await callTool(s, 'aimeat_dataproduct', { action: 'run', name });
+    assert(!byAgent.isError && byAgent.text.includes('HISTORY_PERSONAL_UNCONFIRMED'), `an agent's run goes on and warns: ${byAgent.text.slice(0, 600)}`);
+    const read = await rowsOf(name);
+    // `open` is personal now too and nobody chose to include it, so only the name is published.
+    assert(read.body.data?.rows?.[0]?.name === 'bob', `the readers have the new state: ${show(read)}`);
+    const again = await run(name);
+    assert(again.body.ok === true && again.body.data.warnings?.[0]?.columns?.join() === 'name', `the next run warns too: ${show(again)}`);
+    const said = async () => ((await call('GET', '/v1/notifications', A.token)).text.match(/"type":"dataproduct_personal_unconfirmed"/g) ?? []).length;
+    assert(await said() === 1, `the owner is told once, got ${await said()}`);
+
+    // What the product's page does with its Confirm button (js/services/dataproducts.js confirmHistoryPersonal):
+    // the definition it was given, without what the node itself writes on it, and the owner's word.
+    const got = (await call('GET', `/v1/dataproducts/${name}`, A.token)).body.data.definition as Body;
+    assert(got.lastRun?.ok === true && got.lastRun.personal_unconfirmed?.join() === 'name', `the definition names the column: ${JSON.stringify(got.lastRun)}`);
+    const own = ['spec', 'name', 'definedBy', 'createdAt', 'updatedAt', 'lastRun'];
+    const yes = await define(name, { ...Object.fromEntries(Object.entries(got).filter(([f]) => !own.includes(f))), history: { ...got.history, confirm_personal: true } });
+    assert(yes.status === 200, `confirmed: ${show(yes)}`);
+    // Read again and not taken from the PUT's answer: PostgreSQL gives a stored object's fields in its own order.
+    const now = (await call('GET', `/v1/dataproducts/${name}`, A.token)).body.data.definition as Body;
+    for (const f of ['title', 'sources', 'columns', 'retention', 'visibility'] as const) assert(sameJson(now[f], got[f]), `${f} is as it was`);
+    assert(now.history.confirmed?.columns?.join() === 'name' && !now.lastRun.personal_unconfirmed, `the note is gone: ${JSON.stringify(now)}`);
+    const quiet = await run(name);
+    assert(quiet.body.ok === true && quiet.body.data.warnings === undefined, `no warning after: ${show(quiet)}`);
 });
 
 await test('H11. Turning the history off takes the earlier days from the readers only when the owner accepts it', async () => {

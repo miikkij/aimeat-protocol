@@ -30,6 +30,7 @@
  *   const out = normaliseDefinition(name, body);
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-29 — LastRun.personal_unconfirmed.
  *   2026-12-24 — A file or url source takes a `filter`: a part of a table past the row limit.
  *   2026-12-24 — The source kind `url`: a CSV, XLSX or JSON file on the open web (source-url.ts).
  *   2026-12-23 — `content` (what the rows are, their time column) and `history` (one state per day, kept
@@ -189,6 +190,8 @@ export interface LastRun {
     /** What the run would have changed for its readers (refused), or changed (accepted). */
     shape_changes?: ShapeChange[];
     publish_request?: unknown;
+    /** The personal columns the history keeps and the owner has not confirmed. A failed run keeps the ones of the run before it. */
+    personal_unconfirmed?: string[];
 }
 
 /**

@@ -13,6 +13,8 @@
  * @structure ProductPage · SharesTab · OwnReaders · VersionsTab · ColumnsTab · OriginTab
  * @usage html`<${ProductPage} ctx=${ctx} name=${name} />`
  * @version-history
+ *   v1.6.0 — 2026-12-29 — A history that keeps personal data nobody confirmed is said, with a button that
+ *     confirms it. The updates go on meanwhile (Jouni, 2026-12-29).
  *   v1.5.0 — 2026-12-23 — The page opens on the Data tab (./data-search.js): what the rows are, the period
  *     they cover, and a search of them.
  *   v1.4.0 — 2026-12-22 — The Origin tab names the owner's own apps and data products the data comes from.
@@ -214,6 +216,13 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
     }
     setBusy(false);
   };
+  // The definition as it is, with the owner's word that its history may keep the personal columns.
+  const confirmPersonal = async () => {
+    setBusy(true);
+    try { await dp.confirmHistoryPersonal(name, def); ctx.showToast(d('product.personalConfirmed')); await load(); }
+    catch (err) { ctx.showToast(errText(err, 'product.personalConfirmFailed')); }
+    setBusy(false);
+  };
   const withdraw = () => ctx.confirm(d('product.withdrawConfirm', { title, n: shares.length }), async () => {
     setBusy(true);
     try { await dp.withdrawPackage(owner, name); ctx.showToast(d('product.withdrawn', { title })); await load(); ctx.data.reload(); }
@@ -276,6 +285,9 @@ export function ProductPage({ ctx, name, tab: initialTab, share: openShare }) {
         <${Note} kind="aside" size="small">${d('product.shapeStopped', { when: ago(def.lastRun.at), changes: changesWords(def.lastRun.shape_changes) })}<//>
         <${Actions}><${Action} small disabled=${busy} onClick=${() => run()}>${d('product.shapePublish')}<//><//>`
         : def.lastRun?.ok === false ? html`<${Note} kind="aside" size="small">${d('product.lastRunFailed', { when: ago(def.lastRun.at), error: def.lastRun.error || '' })}<//>` : null}
+      ${def.lastRun?.personal_unconfirmed?.length ? html`
+        <${Note} kind="aside" size="small">${d('product.personalUnconfirmed', { cols: def.lastRun.personal_unconfirmed.join(', ') })}<//>
+        <${Actions}><${Action} small disabled=${busy} onClick=${confirmPersonal}>${d('product.personalConfirm')}<//><//>` : null}
       ${def.lastRun?.ok !== false && fresh && ['late', 'stale'].includes(fresh.state) ? html`<${Note} kind="aside" size="small">${d('fresh.why.' + fresh.state)}<//>` : null}
       <${Tabs} kind="view" label=${d('product.tabsLabel')} value=${tab} onSelect=${setTab}
         items=${TABS.map((tb) => ({ value: tb, label: d('product.tab.' + tb), count: tb === 'shares' ? shares.length : tb === 'versions' ? versions.length : undefined }))} />

@@ -5,6 +5,8 @@
  * @description Profile tab for memory entries and file management — CRUD, search,
  *   visibility cycling, tag editing, sharing rules, and file upload with drag-and-drop.
  * @version-history
+ *   v3.8.8 -- 2026-12-29 -- A deleted entry is put back on the Deleted page (memory-tab/deleted.js), and a
+ *     delete's confirmation says for how many days that is possible; it said the delete cannot be undone.
  *   v3.8.7 -- 2026-12-26 -- The collection is kept under the person's own key and leaves at Log out
  *     (memory-tab/cart-store.js; security review portion 82).
  *   v3.8.6 -- 2026-12-23 -- An answer that arrives late is dropped: a search's (moved to
@@ -521,14 +523,14 @@ export default function MemoryTab({ session, showToast, onStats }) {
   const backup = useMemoryBackup({ selectedAgent, showToast, confirm, loadMemories });
 
   // Delete a whole namespace/group at once (server-side bulk-delete by prefix).
-  function deleteGroup(g, count) {
+  async function deleteGroup(g, count) {
     const prefix = g.kind === 'organism' ? 'organism.' + g.uuid + '.'
       : g.kind === 'plain' ? g.id + '.'
         : null;
     if (!prefix) { showToast(t('profile.memory.deleteGroupUnsupported') || 'This group cannot be bulk-deleted', true); return; }
+    const undo = await memoryService.undoLine();
     confirm(
-      (t('profile.memory.deleteGroupConfirm') || 'Delete all {n} entries under "{g}"? This cannot be undone.')
-        .replace('{n}', String(count)).replace('{g}', groupLabel(g)),
+      `${t('profile.memory.deleteGroupConfirm', { n: count, g: groupLabel(g) })} ${undo}`,
       async () => {
         try {
           const resp = await memoryService.bulkDeleteMemory({ prefix, agentGaii: selectedAgent || undefined });
@@ -603,12 +605,21 @@ export default function MemoryTab({ session, showToast, onStats }) {
   }
 
   async function handleDeleteMemory(key) {
-    confirm(t('profile.memory.deleteConfirm') + ': ' + key + '?', async () => {
+    const undo = await memoryService.undoLine();
+    confirm(`${t('profile.memory.deleteConfirm')}: ${key}? ${undo}`, async () => {
       if (!await took(() => memoryService.deleteMemory(key, shownAgent))) return;
       showToast(t('profile.memory.deleted'));
       setExpandedMem(null);
       loadMemories();
     }, { danger: true });
+  }
+
+  /** Put one entry of the Deleted page back (memory-tab/deleted.js). True when the server did it. */
+  async function restoreDeleted(row) {
+    if (!await took(() => memoryService.restoreMemory(row.key, row.owner_gaii))) return false;
+    showToast(t('profile.memory.bin.restored', { key: row.key }));
+    loadMemories();
+    return true;
   }
 
   /** Save the edit dialog. Answers the refusal, which the dialog shows and stays open with; '' when saved. */
@@ -724,9 +735,9 @@ export default function MemoryTab({ session, showToast, onStats }) {
     loadMemories();
   }
 
-  function bulkDelete() {
-    const n = selectedKeys.size;
-    confirm((t('profile.memory.bulkDeleteConfirm') || 'Delete {n} memory entries? This cannot be undone.').replace('{n}', String(n)), async () => {
+  async function bulkDelete() {
+    const undo = await memoryService.undoLine();
+    confirm(`${t('profile.memory.bulkDeleteConfirm', { n: selectedKeys.size })} ${undo}`, async () => {
       let ok = 0;
       for (const key of selectedKeys) {
         try { const r = await memoryService.deleteMemory(key, shownAgent); if (r.ok !== false) ok++; } catch (err) { swallowed('memory-tab: bulkDelete', err); }
@@ -830,7 +841,7 @@ export default function MemoryTab({ session, showToast, onStats }) {
     addCartItems, applyVis, groups, handleQuickVis, fullLoaded, loadingValueKeys, editingMemTags, setEditingMemTags,
     ...sharing,
     keyRulesPopover, setKeyRulesPopover, handleUpdateMemoryTags, openEdit, togglingFed, handleStopSharing,
-    handleShareToFederation, doPull, doPush, handleDeleteMemory, memQuota, loadFullContents,
+    handleShareToFederation, doPull, doPush, handleDeleteMemory, restoreDeleted, memQuota, loadFullContents,
     ...backup, ...search,
     memArchived, setMemArchived, showMemForm, setShowMemForm, handleCreateMemory, bulkVis, setBulkVis, applyBulkVis,
     bulkDelete, collapsedGroups, toggleGroupCollapsed, groupLabel, orgNames, deleteGroup,

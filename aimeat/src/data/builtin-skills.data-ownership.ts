@@ -376,8 +376,10 @@ node saves one state a day (a later run of the day replaces it), keeps it for th
 readers get a time series with the day in \`history.column\`. A history starts on the day it is turned
 on; earlier days cannot be added. It also keeps what is later deleted from the source, so with a
 personal column the node answers \`HISTORY_PERSONAL_DATA\` until the person agrees and you send
-\`confirm_personal: true\`; an app cannot agree for itself. Its sum, average, lowest or highest value is asked about too, a count is not, and a product defined before that stops at its next run and says so. The agreement is for that column of that source
-and that many months: another one, or a longer time, is asked again. The history opens to no wider
+\`confirm_personal: true\`; an app cannot agree for itself. Its sum, average, lowest or highest value is asked about too, a count is not. The agreement is for that column of that source
+and that many months: another one, or a longer time, is asked again. A run never stops for this: when a
+column became personal after the product was made, the run publishes and answers the warning
+\`HISTORY_PERSONAL_UNCONFIRMED\`. Ask the person then, and define it again with \`confirm_personal: true\` when they agree. The history opens to no wider
 audience than its days were read under, also when the source is opened later. While a history is
 collected at most ten versions are kept, because each version holds the whole history. When the product turns from rows to figures (\`aggregate\`), its history starts again, and the days collected before stay in the earlier versions; the preview says so in \`warnings\`, so tell the person before the run.
 
@@ -492,7 +494,10 @@ What an export leaves out, and why:
   \`memory:purge\`, and are refused there without it. A workspace document's comments stay while any copy of it can come back, return
   with a restore, and go when its last copy leaves the bin. A restored document also returns to its
   place in its section. When an agent deletes what a classification or an AI rule hides from it, the owner
-  gets a notice with the address and the last day of a restore: put it back when they ask.
+  gets a notice with the address and the last day of a restore: put it back when they ask. The person
+  sees all of it on the Memory page, under Deleted: a row opens to what it holds and restores there too.
+- \`aimeat_memory_restore\` with \`preview: true\` restores nothing and answers what the deleted record holds:
+  use it when the person wants to know what it is before they decide. It needs \`memory:read\` too.
 - \`aimeat_memory_restore\` with the same \`key\` puts it back, while the window is open. It needs
   \`memory:write\`. \`NOT_RESTORABLE\` means it was never deleted, is not theirs, or the window closed.
   \`MORSEL_PRICE_REMOVED\` means the record is an app tool manifest or an offers document that still holds the

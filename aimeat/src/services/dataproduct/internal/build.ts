@@ -21,6 +21,8 @@
  * @structure BuildContext · prepareBuild · previewProduct · runProduct
  * @usage const { outcome } = await runProduct({ deps, caller }, definition);
  * @version-history
+ *   2026-12-29 — A run whose history keeps a personal column nobody confirmed publishes and warns; only making
+ *     the definition is refused for it (./unconfirmed-personal.ts; Jouni, 2026-12-29).
  *   2026-12-29 — A run that puts figures in place of rows tells the owner that the earlier versions with the
  *     rows are still stored, and a history starts again in it, which a preview says too (./earlier-rows.ts;
  *     Jouni, 2026-12-29).
@@ -77,9 +79,10 @@ import { settleSource, settleTables, shapeRefusal, usesColumn, type ShapeChange 
 import { affectedBy, consumersOf } from '../data-links.js';
 import {
     audienceRefusal, columnTaken, dayIn, historyBase, historyTooLarge, markDay, mergeHistory, nextState, passedAsKnown, personalNames, personalOutputs, personalRefusal,
-    pruneHistory,
+    pruneHistory, unconfirmedPersonal,
 } from './history.js';
 import { historyStartsAgain, rowsBefore, tellEarlierRows } from './earlier-rows.js';
+import { tellUnconfirmed, unconfirmedWarning } from './unconfirmed-personal.js';
 import { zoneOf } from '../../dataproduct-record/history-clock.js';
 import { type ResolvedSource, type SourceCall, type SourceDeps, audienceFits, narrowest } from './source-common.js';
 import { readRecordsSource, readAppSource, readMemorySource } from './sources-memory.js';
@@ -95,7 +98,12 @@ export interface BuildContext {
     schedule?: string;
     /** The caller accepts, for this build, that the shape its readers rely on changes (./shape.ts). */
     acceptShapeChange?: boolean;
-    /** The definition is being made now by the owner or an agent of theirs: its history.confirm_personal counts. */
+    /**
+     * The definition is being made now, or a draft of one is previewed: a personal column of its history that
+     * nobody confirmed refuses it. A run and a preview of a stored definition warn (./unconfirmed-personal.ts).
+     */
+    defining?: boolean;
+    /** With `defining`: by the owner or an agent of theirs, so its history.confirm_personal counts. */
     mayConfirm?: boolean;
     /** Files this request has fetched from the web already (./source-url.ts). */
     fetched?: Map<string, FetchedFile>;
@@ -134,6 +142,8 @@ export interface Prepared {
     history?: BuiltHistory;
     /** The version with rows this build puts figures in place of (./earlier-rows.ts). */
     rowsBefore?: string;
+    /** The personal columns the history keeps and nobody confirmed (./unconfirmed-personal.ts). */
+    unconfirmed: string[];
 }
 
 interface BuiltHistory {
@@ -219,7 +229,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
     }
     if (def.history && history) {
         refusal ??= audienceRefusal(def.visibility, history.state)
-            ?? personalRefusal(def.history, history.state.personal, !!ctx.mayConfirm)
+            ?? (ctx.defining ? personalRefusal(def.history, history.state.personal, !!ctx.mayConfirm) : undefined)
             ?? historyTooLarge(ctx.deps, combined.resources, def.history);
     }
     const rows = combined.resources.reduce((n, r) => n + r.rows.length, 0);
@@ -252,6 +262,7 @@ export async function prepareBuild(ctx: BuildContext, def: DataProductDefinition
     };
     const withRows = earlier?.daysIn ?? rowsBefore(def, current);
     return {
+        unconfirmed: def.history && history && !ctx.defining ? unconfirmedPersonal(def.history, history.state.personal) : [],
         sources, combined, today: compared.resources, personal, input, allowed, changes, shapes, ...(history ? { history } : {}),
         ...(withRows ? { rowsBefore: withRows } : {}), ...(refusal ? { refusal } : {}),
     };
@@ -278,6 +289,10 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
         schemas[r.name] = schema;
         issues.push(...validateRows(r.name, r.rows, schema));
     }
+    const warnings = [
+        ...(prepared.history?.startsAgain ? [historyStartsAgain(def)] : []),
+        ...(prepared.unconfirmed.length ? [unconfirmedWarning(prepared.unconfirmed)] : []),
+    ];
     const base = {
         name: def.name, audience: def.visibility, allowed_audience: prepared.allowed,
         sources: sources.map(s => ({ id: s.id, kind: s.provenance.kind, address: s.provenance.address, rows: s.rows.length, audience: s.audience,
@@ -288,7 +303,7 @@ export async function previewProduct(ctx: BuildContext, def: DataProductDefiniti
         transformations: combined.transformations,
         validation: { ok: issues.length === 0, issues },
         ...(prepared.changes.length ? { shape_changes: prepared.changes } : {}),
-        ...(prepared.history?.startsAgain ? { warnings: [historyStartsAgain(def)] } : {}),
+        ...(warnings.length ? { warnings } : {}),
         published: false,
     };
     if (prepared.refusal) return { ...base, publish_check: { ok: false, code: prepared.refusal.code, message: prepared.refusal.message } };
@@ -325,14 +340,17 @@ export interface RunOutcome {
 /** What a run that published leaves for the definition to remember (./service.ts recordRun). */
 export interface RunMemory { sourceShapes: Record<string, SourceShape> }
 
+interface BuiltRun { outcome: RunOutcome; remember: RunMemory; unconfirmed: string[] }
+
 /** How many times a history is built again when another process published in between. */
 const HISTORY_TRIES = 3;
 
 /**
  * Build and publish one version. Throws DataProductError; nothing is stored when it throws. `remember` is
- * what the run saw of each source and what the history is made of.
+ * what the run saw of each source and what the history is made of; `unconfirmed` the personal columns of the
+ * history nobody confirmed, which the definition's lastRun names.
  */
-export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; remember: RunMemory }> {
+export async function runProduct(ctx: BuildContext, def: DataProductDefinition): Promise<BuiltRun> {
     for (let left = HISTORY_TRIES; ; left--) {
         try { return await buildAndPublish(ctx, def); } catch (e) {
             // The days that version added are read in the next try.
@@ -341,7 +359,7 @@ export async function runProduct(ctx: BuildContext, def: DataProductDefinition):
     }
 }
 
-async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): Promise<{ outcome: RunOutcome; remember: RunMemory }> {
+async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): Promise<BuiltRun> {
     const prepared = await prepareBuild(ctx, def);
     if (prepared.refusal) throw prepared.refusal;
     if (prepared.changes.length && !ctx.acceptShapeChange) throw await refusalOfShape(ctx, def, prepared.changes);
@@ -380,7 +398,9 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
     // Asked after the retention, which may have removed them. A version that waits for the owner's word and is stored already told it.
     const earlier = prepared.rowsBefore && !(out.unchanged && out.personalAsk?.storedOnly)
         ? await tellEarlierRows(ctx.deps, ownerGhii, def, prepared.rowsBefore, !!prepared.history?.startsAgain) : undefined;
-    const warnings = [...(asked.warnings ?? []), ...(earlier ? [earlier] : [])];
+    const { unconfirmed } = prepared;
+    if (unconfirmed.length) await tellUnconfirmed(ctx.deps, ownerGhii, def, unconfirmed);
+    const warnings = [...(asked.warnings ?? []), ...(earlier ? [earlier] : []), ...(unconfirmed.length ? [unconfirmedWarning(unconfirmed)] : [])];
     const outcome: RunOutcome = {
         package_id: out.descriptor.aimeat.packageId, content_hash: out.contentHash, descriptor_url: out.descriptorUrl,
         odps_url: odpsAddress(ctx.deps.config.baseUrl, ctx.caller.owner, def.name, out.contentHash),
@@ -390,5 +410,5 @@ async function buildAndPublish(ctx: BuildContext, def: DataProductDefinition): P
         ...(asked.publish_request ? { publish_request: asked.publish_request } : {}),
         ...(warnings.length ? { warnings } : {}),
     };
-    return { outcome, remember: { sourceShapes: prepared.shapes } };
+    return { outcome, remember: { sourceShapes: prepared.shapes }, unconfirmed };
 }

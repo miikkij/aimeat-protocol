@@ -5,9 +5,10 @@
  * @description A history of figures: the sum and the average of a personal column are asked about like its
  *   lowest and highest value (services/dataproduct/internal/history.ts), because of one row they are that
  *   row's own value. A count and a count of different values are not asked. A definition stored before the
- *   rule stops at its next run, says why and what to do, and goes on from its earlier days once the owner confirmed.
+ *   rule goes on publishing and collecting: its runs warn until the owner confirms, and one notice tells them.
  * @usage cd aimeat && pnpm exec vitest run test/unit/dataproduct-history-sums.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-29 — A run without the confirmation warns in place of stopping (Jouni, 2026-12-29).
  *   v1.0.0 — 2026-12-29 — Initial (security review portion 90, A-4).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
-import { defineProduct, getProduct, runStored, type DataProductCtx } from '../../src/services/dataproduct/service.js';
+import { defineProduct, getProduct, previewProductAnswer, runStored, type DataProductCtx } from '../../src/services/dataproduct/service.js';
 import { dataProductKey } from '../../src/services/dataproduct-record/definition.js';
 import { readRows } from '../../src/services/datapackage/search.js';
 import { appDataMapKey, DATA_MAP_SPEC } from '../../src/services/data-map-record/data-map-types.js';
@@ -98,23 +99,66 @@ describe('a new history of figures of a personal column', () => {
     });
 });
 
+/** The definition as a rule before this one let it be stored: over the personal records, with no confirmation. */
+async function storedBeforeTheRule(): Promise<void> {
+    must(await define(owner(), figure('avg', {}, 'pay.posts')));
+    must(await run());
+    const key = dataProductKey('pay');
+    const stored = (await storage.getMemory(ALICE, key))!.value as { sources: Row[] };
+    await write(key, { ...stored, sources: stored.sources.map(s => ({ ...s, key_prefix: 'pay.people' })) });
+}
+const lastRun = async () => (must(await getProduct(owner(), 'pay')).data.definition as unknown as { lastRun: Row }).lastRun;
+const told = async () => (await storage.listMemory(ALICE, { prefix: 'notif.' })).map(r => r.value as Row).filter(v => v.type === 'dataproduct_personal_unconfirmed');
+const UNCONFIRMED = { code: 'HISTORY_PERSONAL_UNCONFIRMED', columns: ['shown'] };
+
 describe('a definition stored before the rule', () => {
-    it('stops at its next run, says why and what to do, and goes on with its days when the owner confirms', async () => {
-        must(await define(owner(), figure('avg', {}, 'pay.posts')));
-        must(await run());
-        // The same definition over the personal records, as the earlier rule let it be stored.
-        const key = dataProductKey('pay');
-        const stored = (await storage.getMemory(ALICE, key))!.value as { sources: Row[] };
-        await write(key, { ...stored, sources: stored.sources.map(s => ({ ...s, key_prefix: 'pay.people' })) });
+    // Until 2026-12-29 its run was refused. A run warns and never stops for the confirmation (Jouni, 2026-12-29).
+    it('publishes and keeps its days without the confirmation, warns on every run and tells the owner once', async () => {
+        await storedBeforeTheRule();
+        for (const n of [2, 3]) {
+            day(n);
+            const out = must(await run()).data;
+            expect(out.warnings).toEqual([expect.objectContaining(UNCONFIRMED)]);
+            const said = String((out.warnings as Row[])[0]!.message);
+            for (const words of [/shown/, /a sum or an average/, /goes on/, /history\.confirm_personal: true/, /count/]) expect(said).toMatch(words);
+            expect(await lastRun()).toMatchObject({ ok: true, personal_unconfirmed: ['shown'] });
+        }
+        expect((await rows()).map(r => r.snapshot_date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
+        const notices = await told();
+        expect(notices, 'told once, not by every run').toHaveLength(1);
+        expect(notices[0]!.body).toMatch(/shown/);
+    });
+
+    it('a run that fails in between does not make the next one tell the owner again', async () => {
+        await storedBeforeTheRule();
         day(2);
-        const stopped = await run();
-        expect(stopped).toMatchObject({ ok: false, status: 409, code: 'HISTORY_PERSONAL_DATA', details: { columns: ['shown'] } });
-        const product = must(await getProduct(owner(), 'pay')).data.definition as unknown as { lastRun: { ok: boolean; error: string; code: string } };
-        expect(product.lastRun).toMatchObject({ ok: false, code: 'HISTORY_PERSONAL_DATA' });
-        for (const said of [/shown/, /a sum or an average/, /keep the last version/, /history\.confirm_personal: true/, /count/]) expect(product.lastRun.error).toMatch(said);
-        expect(await rows(), 'the readers keep the last version').toHaveLength(1);
-        must(await define(owner(), figure('avg', { confirm_personal: true })));
         must(await run());
-        expect((await rows()).map(r => r.snapshot_date)).toEqual(['2026-12-01', '2026-12-02']);
+        const map = (await storage.getMemory(ALICE, 'pay.people.1'))!.value;
+        await storage.deleteMemory(ALICE, 'pay.people.1', ALICE);
+        day(3);
+        const failed = await run();
+        await write('pay.people.1', map);
+        day(4);
+        must(await run());
+        expect(failed.ok, 'the run in between failed').toBe(false);
+        expect(await told()).toHaveLength(1);
+    });
+
+    it('its preview warns and says a run would publish', async () => {
+        await storedBeforeTheRule();
+        const seen = must(await previewProductAnswer(owner(), 'pay')).data;
+        expect(seen).toMatchObject({ publish_check: { ok: true }, warnings: [UNCONFIRMED] });
+    });
+
+    it('says nothing more once the owner confirms, and a draft with no confirmation is still asked', async () => {
+        await storedBeforeTheRule();
+        day(2);
+        must(await run());
+        expect(must(await previewProductAnswer(owner(), 'pay', figure('avg', {}))).data).toMatchObject({ publish_check: { ok: false, code: 'HISTORY_PERSONAL_DATA' } });
+        must(await define(owner(), figure('avg', { confirm_personal: true })));
+        day(3);
+        expect(must(await run()).data.warnings).toBeUndefined();
+        expect(await lastRun()).not.toHaveProperty('personal_unconfirmed');
+        expect((await rows()).map(r => r.snapshot_date)).toEqual(['2026-12-01', '2026-12-02', '2026-12-03']);
     });
 });

@@ -12,6 +12,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   2026-12-29 — listBinnedMemoryForOwners and getBinnedMemory: the bins of a person and their agents, and one
+ *     record in the bin with its value.
  *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
  *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
@@ -31,7 +33,7 @@
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { buildSearchBlob, byteSize, jsonb } from '../helpers.js';
+import { buildSearchBlob, byteSize, jsonb, rowToRecord } from '../helpers.js';
 import type { MemoryRecord } from '../../../types/commerce.js';
 import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 import { likePrefix } from '../../../key-prefix.js';
@@ -85,6 +87,21 @@ export const memoryHolderMethods = {
     const rows = await q.orderBy('deletedAt').orderBy(sql`"key" COLLATE "C"`).limit(Math.max(1, Math.floor(opts.limit))).offset(Math.max(0, Math.floor(opts.skip ?? 0))).execute();
     // An archived row and a kept skill version count no bytes in the kept total here (binnedMemoryBytes above).
     return rows.map(r => ({ key: r.key, byteSize: r.archived || isSkillVersionKey(r.key) ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!), deletedBy: r.deletedBy }));
+  },
+
+  async getBinnedMemory(this: HolderHost, ownerGaii: string, key: string): Promise<MemoryRecord | null> {
+    const row = await this.db.selectFrom('Memory').selectAll()
+      .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('deletedAt', 'is not', null).limit(1).executeTakeFirst();
+    return row ? rowToRecord(row) : null;
+  },
+
+  async listBinnedMemoryForOwners(this: HolderHost, ownerGaiis: string[], opts: { limit: number }): Promise<Array<BinnedMemoryRow & { ownerGaii: string }>> {
+    if (ownerGaiis.length === 0) return [];
+    const rows = await this.db.selectFrom('Memory').select(['ownerGaii', 'key', 'byteSize', 'archived', 'createdAt', 'deletedAt', 'deletedBy'])
+      .where('ownerGaii', 'in', ownerGaiis).where('deletedAt', 'is not', null)
+      .orderBy('deletedAt', 'desc').orderBy(sql`"ownerGaii" COLLATE "C"`).orderBy(sql`"key" COLLATE "C"`)
+      .limit(Math.max(1, Math.floor(opts.limit))).execute();
+    return rows.map(r => ({ ownerGaii: r.ownerGaii, key: r.key, byteSize: r.archived || isSkillVersionKey(r.key) ? 0 : r.byteSize, createdAt: iso(r.createdAt), deletedAt: iso(r.deletedAt!), deletedBy: r.deletedBy }));
   },
 
   async sumBinnedMemory(this: HolderHost, ownerGaii: string, prefix: string): Promise<{ keys: number; bytes: number }> {

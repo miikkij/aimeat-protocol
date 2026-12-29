@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-29 — GET /v1/memory/deleted with `owner_scope=true`: what the person and all their agents deleted,
+ *     a page at a time, each with whose record it is; GET /v1/memory/deleted/:key: what one of them holds
+ *     (Jouni, 2026-12-29).
  *   2026-12-28 — An operator's DELETE with `?owner=` is the admin route's delete: on
  *     moderation.binding_decisions it takes a reason and is kept as a decision (operatorDeleteRecord;
  *     security review portion 85, H-4).
@@ -117,10 +120,12 @@ import { noteServiceRead } from '../../services/operator-services/read-log.js';
 import type { Request, Response, Router } from 'express';
 import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinOutcome } from '../../services/memory-bin/bin.js';
 import { operatorDeleteRecord } from '../../services/memory-bin/operator-delete.js';
+import { ownerBin } from '../../services/memory-bin/owner-bin.js';
+import { readBinnedRecord } from '../../services/memory-bin/binned-read.js';
 import type { Refusal } from '../../services/moderation/review.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
-import { singleQuery } from '../../middleware/single-query.js';
+import { singleQuery, numberQuery, wholeQuery } from '../../middleware/single-query.js';
 import { MemoryUpdateBodySchema, validateBody } from '../../models/schemas.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
@@ -186,11 +191,32 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // listing is "what do I have", this is "what did I throw away". A flag would have put the bin one
   // typo away from every AI-facing material assembly, which is the mistake the whole exclusion
   // machinery exists to prevent.
-  router.get('/v1/memory/deleted', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
+  router.get('/v1/memory/deleted', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), singleQuery(config.nodeId, 'owner_scope', 'q', 'exclude_prefix', 'limit', 'offset'), numberQuery(config.nodeId, 'limit', 'offset'), async (req, res) => {
     const named = await namedAgent(req, res);
     if (!named) return;
     const gaii = named.gaii ?? resolve(req);
     const graceMs = config.memoryDeleteGraceDays * 86_400_000;
+    // The person's own bin and their agents', a page at a time (services/memory-bin/owner-bin.ts).
+    if (req.query.owner_scope === 'true' && !named.gaii) {
+      if (!isOwnerInPerson(req.auth)) {
+        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the owner in person lists what all their agents deleted. An agent can list its own deleted records.', 403, { leave_out: 'owner_scope' }));
+        return;
+      }
+      const limit = Math.min(500, Math.max(1, wholeQuery(req.query.limit, 50)));
+      const offset = Math.max(0, wholeQuery(req.query.offset, 0));
+      const page = await ownerBin({ storage, config }, req.auth, { ghii: gaii, ownerName: req.auth!.owner as string }, {
+        q: String(req.query.q ?? '').slice(0, 200), limit, offset,
+        exclude: String(req.query.exclude_prefix ?? '').split(',').map(p => p.trim()).filter(Boolean).slice(0, 50),
+      });
+      res.json(success(config.nodeId, {
+        items: page.items.map(r => ({
+          key: r.key, owner_gaii: r.ownerGaii, deleted_at: r.deletedAt, deleted_by: r.deletedBy,
+          restorable_until: new Date(Date.parse(r.deletedAt) + graceMs).toISOString(),
+        })),
+        total: page.total, limit, offset, grace_days: config.memoryDeleteGraceDays,
+      }));
+      return;
+    }
     // What is in the bin is still content: a key this reader may not see is not listed (TARGET-082).
     const rows = await readerFor({ storage, config }, req.auth)
       .show(await storage.listDeletedMemory(gaii), r => memoryTarget(r.ownerGaii, r.key));
@@ -206,6 +232,22 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       })),
       grace_days: config.memoryDeleteGraceDays,
     }));
+  });
+
+  // GET /v1/memory/deleted/:key — what a deleted record holds, before it is put back. Registered before
+  // the public GET /v1/memory/:gaii/:key, which would take `deleted` for an identity.
+  router.get('/v1/memory/deleted/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), singleQuery(config.nodeId, 'agent', 'owner_scope'), async (req, res) => {
+    const named = await namedAgent(req, res);
+    if (!named) return;
+    const out = await readBinnedRecord({ storage, config }, callerOf(req, config.nodeId, storage), readerFor({ storage, config }, req.auth), {
+      key: decodeURIComponent(req.params.key as string), ...(named.gaii ? { holder: named.gaii } : {}),
+      ownerScope: req.query.owner_scope === 'true',
+    });
+    if (!out.ok) {
+      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      return;
+    }
+    res.json(success(config.nodeId, out.data));
   });
 
   router.get('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), workspaceAccess, singleQuery(config.nodeId, 'agent'), async (req, res) => {
@@ -492,7 +534,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     emitResourceUpdated(holder, `aimeat://memory/${encodeURIComponent(key)}`);
     emitResourceListChanged(holder);
     // The change event is restoreMemoryRecord's, scoped as the delete's is.
-    res.json(success(config.nodeId, { restored: true, key }, [
+    res.json(success(config.nodeId, { restored: true, key, owner_gaii: out.ownerGaii }, [
       { description: 'Read it', method: 'GET', url: `/v1/memory/${encodeURIComponent(key)}` },
     ]));
   });

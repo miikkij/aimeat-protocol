@@ -39,6 +39,7 @@
  *   agentMessageRiskItems · boardRiskItems · heldFromReader · heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-29 — riskForRead takes `keep: false` for the read of a deleted record (memory-bin/binned-read.ts).
  *   2026-12-23 — New words that a read or a request marked, and nobody released, are marked again at the
  *     point they came by, so their hold is kept (security review portion 41).
  *   2026-12-23 — An item's ref names who holds the record, and a version copy finds its entry by its words
@@ -189,8 +190,10 @@ const heldField = (since: string): NonNullable<ContentRisk['held']> =>
 /**
  * The content_risk field for every item of one answer, read as `reader`. Never throws for a single
  * item: a home whose settings cannot be read gives its items no field, which a log line says.
+ * `keep: false` is a read of a deleted record: what it finds is not kept, because the entry at that key
+ * can be about another record that was written there after the delete.
  */
-export async function riskForRead(deps: Deps, reader: RiskReader, items: readonly ReadItem[]): Promise<ReadRisk> {
+export async function riskForRead(deps: Deps, reader: RiskReader, items: readonly ReadItem[], { keep = true }: { keep?: boolean } = {}): Promise<ReadRisk> {
   const none: ReadRisk = { items: items.map(() => null), warning: null };
   if (deps.config.contentRiskMode === 'off' || reader.inPerson || !items.length) return none;
   const readerOwner = reader.ownerGhii;
@@ -216,7 +219,7 @@ export async function riskForRead(deps: Deps, reader: RiskReader, items: readonl
     const hold = await holds.decide({ place, stored: prev, text: it.text, hash, resolved: r, from });
     if (!live) {
       // on_read turns off the marks and the warning, never another person's decision to hold.
-      if (hold.arrived) keepFound(deps, place, it, hash, r, hold);
+      if (keep && hold.arrived) keepFound(deps, place, it, hash, r, hold);
       out.push(hold.since === null ? null : {
         v: 1, marked: true, use: 'prepare-only', kinds: [], marks: [], content_hash: hash, detect: prev?.detect ?? 'rules',
         checked_at: prev?.at ?? now, point: prev?.point ?? hold.arrived?.point ?? 'read', held: heldField(hold.since),
@@ -259,7 +262,7 @@ export async function riskForRead(deps: Deps, reader: RiskReader, items: readonl
     };
     // Marks found on this read with no entry for these words: kept off the request path, so the ref works.
     // An entry that no rule decided yet is marked at the point its words came by, so its hold is kept.
-    if (hold.arrived || (!s && (found.length || part))) keepFound(deps, place, it, hash, r, hold);
+    if (keep && (hold.arrived || (!s && (found.length || part)))) keepFound(deps, place, it, hash, r, hold);
     if (r.on_read === 'mark+warn' && (open.size || part)) {
       cr.warning = open.size ? contentRiskWarning(kinds, open.size, ref) : `Content risk: ${UNCHECKED.part}`;
       if (open.size) markedWarned += 1; else partWarned += 1;

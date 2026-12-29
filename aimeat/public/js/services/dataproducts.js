@@ -10,12 +10,13 @@
  *
  *   sendShareLink is the one call site of the e-mailed share link: it asks the node to mail the share's
  *   one-time link, and says when the node sends no mail, so no link is ever claimed as sent.
- * @structure listProducts · getProduct · defineProduct · previewDraft · describeDraft · runProduct · deleteProduct ·
+ * @structure listProducts · getProduct · defineProduct · confirmHistoryPersonal · previewDraft · describeDraft · runProduct · deleteProduct ·
  *   getPackage · rowsAddress · searchRows · listVersions · listPackages · sharedData · withdrawPackage · sellPackage · listParties · getParty ·
  *   shareWithParty · revokeShare · createPartyKey · deletePartyKey · stopParty · resumeParty ·
  *   deleteParty · partyReads · createParty · sendShareLink · listSourceChoices
  * @usage import * as dp from '/js/services/dataproducts.js';
  * @version-history
+ *   v1.6.0 — 2026-12-29 — confirmHistoryPersonal: the definition as it was read, with the owner's confirmation.
  *   v1.5.0 — 2026-12-23 — rowsAddress and searchRows: a table's rows by period, conditions and order.
  *   v1.4.0 — 2026-12-22 — runProduct takes `acceptShapeChange`.
  *   v1.3.0 — 2026-11-02 — sharedData: the owner's "Data you share" (WP11).
@@ -40,6 +41,13 @@ export async function listProducts() { return data(await apiGet('/v1/dataproduct
 export async function getProduct(name) { return data(await apiGet(`/v1/dataproducts/${enc(name)}`)); }
 /** Store a definition (PUT replaces one of the same name). */
 export async function defineProduct(name, body) { return data(await apiPut(`/v1/dataproducts/${enc(name)}`, body)); }
+/** The fields of a definition that PUT takes back (DataProductBodySchema); the rest of the answer is the node's own. */
+const DEFINED = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'content', 'history', 'visibility'];
+/** Store the definition as it was read, with the owner's word that its history may keep the personal columns. */
+export async function confirmHistoryPersonal(name, def) {
+  const body = Object.fromEntries(DEFINED.filter((f) => def[f] !== undefined).map((f) => [f, def[f]]));
+  return defineProduct(name, { ...body, ...(def.confirmPersonalPublic ? { confirm_personal_public: true } : {}), history: { ...def.history, confirm_personal: true } });
+}
 /** Build a draft that is not stored: rows, schema, validation and the ODPS sheet. */
 export async function previewDraft(name, body) { return data(await apiPost(`/v1/dataproducts/${enc(name)}/preview`, body)); }
 /** A description draft by the owner's own AI: `{ description, lang, provenance }`; a refusal names `details.reason`. */

@@ -5,6 +5,7 @@
  * @description Data Access tab: shared tags, memory areas, knowledge packages,
  *   and effective scope summary.
  * @version-history
+ *   v1.37.4 -- 2026-12-29 -- The confirmation of a key's delete says for how many days it can be restored.
  *   v1.37.3 -- 2026-12-22 -- A stored key's save and delete name this agent. With the same key at the owner
  *     they changed the owner's record, and the agent's stayed as it was.
  *   v1.37.2 -- 2026-12-22 -- A new key whose name is taken does not replace the stored value without a word:
@@ -84,7 +85,7 @@ import { t } from '/js/i18n.js';
 import { apiGet, apiPatch } from '/js/api.js';
 import { timeAgo } from '/js/utils.js';
 import { getDirectives, getDataAccessOverview, upsertDirectives } from '/js/services/agent-directives.js';
-import { getMemory, updateMemoryFull, deleteMemory } from '/js/services/memory.js';
+import { getMemory, updateMemoryFull, deleteMemory, undoLine } from '/js/services/memory.js';
 import { createEntry, EntryExists } from '../memory-tab/entry-exists.js';
 import { refusalMessage } from '/js/refusal-words.js';
 import { editDraft } from '../memory-tab/record-values.js';
@@ -456,8 +457,9 @@ export default function TabDataAccess({ agent, agentName, showToast, allAgents }
     }
   }
 
-  function handleDeleteKey(mk) {
-    confirm(t('profile.agents.detail.data_access.confirmDeleteKey', { key: mk.key }), async () => {
+  async function handleDeleteKey(mk) {
+    const undo = await undoLine();
+    confirm(`${t('profile.agents.detail.data_access.confirmDeleteKey', { key: mk.key })} ${undo}`, async () => {
       try {
         await deleteMemory(mk.key, agent?.gaii || agentName);
         showToast(t('profile.agents.detail.data_access.keyDeleted'));

@@ -14,6 +14,7 @@
  * @structure registerMemoryBinTools(mcp, deps, caller)
  * @usage registerMemoryBinTools(mcp, { storage, config }, caller);
  * @version-history
+ *   2026-12-29 — aimeat_memory_restore takes `preview`: what the deleted entry holds, with nothing put back.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-12 — Both tools hand the service the session's scopes, which decide whether owner_scope
@@ -32,6 +33,10 @@ import type { Storage } from '../storage/interface.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { annotationsFor } from './annotations.js';
 import { deleteMemoryRecord, restoreMemoryRecord } from '../services/memory-bin/bin.js';
+import { readBinnedRecord } from '../services/memory-bin/binned-read.js';
+import { readerForAgent } from '../services/classification/reader.js';
+import { toolError } from './tool-error.js';
+import { withReceiverRecords, withWriters } from './others-text-writers.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 
@@ -82,7 +87,17 @@ mcp.registerTool(
         inputSchema: zodShapeFor('aimeat_memory_restore'),
         annotations: annotationsFor('aimeat_memory_restore'),
     },
-    async ({ key, owner_scope }) => {
+    async ({ key, owner_scope, preview }) => {
+        if (preview === true) {
+            // GET /v1/memory/deleted/:key, which asks memory:read; the tool itself asks memory:write.
+            const session = caller();
+            if (!session.has('memory:read')) return { ...toolError('SCOPE_DENIED', 'Reading what a deleted entry holds needs the memory:read permission.') };
+            const seen = await readBinnedRecord({ storage, config }, session, readerForAgent({ storage, config }, session.principal, session.scopes), {
+                key, ownerScope: owner_scope === true,
+            });
+            if (!seen.ok) return { ...toolError(seen.code, seen.message) };
+            return withReceiverRecords({ content: [{ type: 'text' as const, text: JSON.stringify({ restored: false, preview: seen.data }) }] }, [{ tags: seen.data.tags }]);
+        }
         const out = await restoreMemoryRecord({ storage, config }, {
             // As the delete above: an agent session, so the organism namespace check and the
             // append-only guard inside the service both apply to putting a record back too.
@@ -92,7 +107,7 @@ mcp.registerTool(
         if (!out.ok) {
             return { content: [{ type: 'text' as const, text: JSON.stringify({ error: out.code, message: out.message }) }], isError: true };
         }
-        return { content: [{ type: 'text' as const, text: JSON.stringify({ restored: true, key: out.key }) }] };
+        return withWriters({ content: [{ type: 'text' as const, text: JSON.stringify({ restored: true, key: out.key }) }] }, [caller().principal]);
     },
 );
 }

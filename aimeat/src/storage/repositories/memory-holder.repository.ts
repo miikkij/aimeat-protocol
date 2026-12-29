@@ -17,6 +17,8 @@
  * @structure MemoryHolderRepository · TaggedKeysPage · BinnedMemoryRow
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   2026-12-29 — listBinnedMemoryForOwners: the bins of a person and their agents in one read; and
+ *     getBinnedMemory: one record in the bin with its value.
  *   2026-12-29 — sumBinnedMemory: the count and bytes of the bin under a prefix, without reading its rows
  *     (security review portion 92).
  *   2026-12-28 — A row of listBinnedMemory names who deleted it (security review portion 86).
@@ -87,6 +89,16 @@ export interface MemoryHolderRepository {
    * counts in {@link MemoryRepository.getMemoryTotals}.
    */
   listBinnedMemory(ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]>;
+
+  /**
+   * What lies in the bins of several holders, the newest delete first and by holder and key within one
+   * moment, without a value. For the person's own view of what they and their agents deleted
+   * (services/memory-bin/owner-bin.ts), in one statement whatever the number of agents.
+   */
+  listBinnedMemoryForOwners(ownerGaiis: string[], opts: { limit: number }): Promise<Array<BinnedMemoryRow & { ownerGaii: string }>>;
+
+  /** One record that lies in the bin, with its value; null when the key is not in this holder's bin. */
+  getBinnedMemory(ownerGaii: string, key: string): Promise<MemoryRecord | null>;
 
   /**
    * How many records of one holder lie in the bin under `prefix`, and their bytes, counted as
