@@ -10,6 +10,8 @@
  * @structure buildCortexPrompt(config, opts) → { full, body }
  * @usage const { full } = buildCortexPrompt(config, { owner, lang, idea });
  * @version-history
+ *   v1.1.2 — 2026-12-29 — A fix is a new patch version, and other code under a kept version is refused 409
+ *     VERSION_EXISTS (the text had told builders to keep the version, which the node refuses).
  *   v1.1.1 — 2026-12-25 — A name another account holds is installed as `<account>/<name>`, which page the bare
  *     address serves it in, and the full extension name in a library.
  *   v1.1.0 — 2026-12-19 — ADDITIVE: how an operator adds a third-party library to the node's own
@@ -166,8 +168,10 @@ function versionsSection(url: string): string {
     '`/v1/cortex/{name}/libs/{file}` serves the latest and is never cached;',
     '`/v1/cortex/{name}@{version}/libs/{file}` serves that kept version and is cacheable for good. An app',
     'built against one version keeps loading it after the cortex changes. The rule, the same as for',
-    'apps: a fix that changes no API keeps the version; a change that would break an app is a NEW',
-    'version, and each app decides when to move. When you write a script tag, pin the version you',
+    'extensions: a kept version never changes its code. A fix is a new patch version (1.2.0 becomes',
+    '1.2.1); other code uploaded under a version already kept is refused with 409 VERSION_EXISTS. A',
+    'change that would break an app is a NEW minor or major version, and each app decides when to',
+    'move. When you write a script tag, pin the version you',
     `tested against. \`GET ${url}/v1/cortex/{name}/versions\` lists the kept ones.`,
     '',
     `Before building, read \`GET ${url}/v1/dependencies\`: every cortex and extension on this node and`,

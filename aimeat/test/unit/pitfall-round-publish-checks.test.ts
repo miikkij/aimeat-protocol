@@ -34,6 +34,7 @@ import { actionCallPathRefusal } from '../../src/routes/extensions/action-call-p
 import { buildExtensionRecordFromManifest } from '../../src/services/extension/manifest.js';
 import { publicActionMemoryWarnings } from '../../src/services/extension/public-memory-warning.js';
 import { buildExtensionPrompt } from '../../src/services/builder/extension-prompt.js';
+import { buildCortexPrompt } from '../../src/services/builder/cortex-prompt.js';
 
 const page = (head: string, body = '') => `<!DOCTYPE html><html><head>${head}</head><body>${body}</body></html>`;
 
@@ -204,5 +205,11 @@ describe('G2: the HTML warning and the extension spec', () => {
     expect(body).toContain('409 VERSION_EXISTS');
     expect(body).not.toContain('a fix that changes no input or output keeps the version');
     expect(body).toMatch(/index: \{ <space>: \[/);
+  });
+  it('the cortex spec gives the same version rule', () => {
+    const { body } = buildCortexPrompt({ baseUrl: 'http://localhost:40050', nodeId: 'test-node' } as unknown as AimeatConfig, { lang: 'en' });
+    expect(body).toContain('A fix is a new patch version');
+    expect(body).toContain('409 VERSION_EXISTS');
+    expect(body).not.toContain('a fix that changes no API keeps the version');
   });
 });
