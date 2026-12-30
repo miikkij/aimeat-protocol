@@ -20,6 +20,7 @@
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.0.3 — 2026-12-30 — IntakeGate is declared here, not taken from workspace/operations (check:deps).
  *   v1.0.2 — 2026-12-29 — The CONFLICT of a taken form id says who defines that form again.
  *   v1.0.1 — 2026-12-29 — A form id is checked as a slug and a length; the same ids pass (check:single-entry).
  *   v1.0.0 — 2026-12-29 — Initial: moved out of routes/organisms/intake.ts for the MCP tool.
@@ -28,7 +29,6 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import type { OrganismGate } from '../workspace/operations/gate.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace } from '../place/undeclared-space.js';
@@ -55,8 +55,12 @@ export interface IntakeFormConfig {
 }
 
 type Deps = { storage: Storage; config: AimeatConfig };
-/** The two registry helpers of the organism gate this file asks (services/workspace/operations/gate.ts). */
-export type IntakeGate = Pick<OrganismGate, 'findWsEntry' | 'bareOwner'>;
+/** The two registry helpers this file asks. The route and the MCP tool pass the organism gate, which has
+ *  both (services/workspace/operations/gate.ts); that folder is for the surfaces, so its type is not imported. */
+export interface IntakeGate {
+  findWsEntry(id: string, ws: string): Promise<{ createdBy?: string; ownerGaii: string } | null>;
+  bareOwner(gaii: string): string;
+}
 /** A refusal in the shape every route answers with `error(nodeId, code, message, status, details)`. */
 export interface IntakeRefusal { ok: false; status: number; code: string; message: string; details?: unknown }
 
