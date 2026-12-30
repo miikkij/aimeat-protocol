@@ -14,6 +14,17 @@ Told by Jouni Miikki, who started AIMEAT, on 2026-11-07. A Finnish version follo
 AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can
 work together in a controlled, safe and reliable way.
 
+## What AIMEAT is
+
+AIMEAT is an emergent digital environment where people and artificial intelligence work together to
+achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from
+actual needs, adapting to the capabilities of each participant while contributing to a shared and
+continuously evolving environment.
+
+This definition (Jouni, 2026-12-30) is also in the README, the feature list, the IT adoption
+package, the API description and the package descriptions, in the same words. The MCP registry
+allows 100 characters, so `server.json` holds a shortened first sentence.
+
 ## Where it started
 
 AIMEAT began at the end of February 2026 (the first commit is dated 2026-02-25) as the **AI Memory

@@ -3,7 +3,7 @@
   "url": "https://context7.com/miikkij/aimeat-protocol",
   "public_key": "pk_3NQYAMkNG4423mPQKpu0K",
   "projectTitle": "AIMEAT",
-  "description": "AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way. It keeps a person's data and apps on a node they own, and lets them work with it from the AI they already use. Humans, agents and apps read and write the same state through the same access guard, over MCP and REST. MIT licensed: what you build on it is yours.",
+  "description": "AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment. It keeps a person's data and apps on a node they own, and lets them work with it from the AI they already use. MIT licensed: what you build on it is yours.",
   "folders": [
     "docs"
   ],

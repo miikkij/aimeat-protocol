@@ -2,7 +2,7 @@
   "name": "aimeat-protocol",
   "version": "5.0.0",
   "private": true,
-  "description": "AIMEAT — the Linux of AI: an open, federated, self-hosted AI operating system. Humans, AI agents, and local LLMs share apps, knowledge, and capabilities on nodes you own.",
+  "description": "AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment. The Linux of AI: open, federated and self-hosted.",
   "type": "module",
   "packageManager": "pnpm@10.30.3+sha512.c961d1e0a2d8e354ecaa5166b822516668b7f44cb5bd95122d590dd81922f606f5473b6d23ec4a5be05e7fcd18e8488d47d978bbe981872f1145d06e9a740017",
   "engines": {

@@ -6,6 +6,8 @@ This page tells an evaluating IT or security team what AIMEAT is, what it is not
 
 ## What AIMEAT is
 
+AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment.
+
 AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way ([the AIMEAT story](../AIMEAT-Story.md)). Technically, it is a self-hosted server ("node") that keeps the knowledge, apps and agents of people and groups, and lets each person reach it from the AI they already use. AI chat over MCP (Model Context Protocol) is the primary interface; the web UI shows status and holds the settings ([Feature list](../AIMEAT-Feature-List.md)).
 
 | Part | Description | Source |

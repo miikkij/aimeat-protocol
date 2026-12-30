@@ -10,6 +10,8 @@
 
 **Your AI, your rules.** Teams, AI agents and apps in one shared place. Governed and secure.
 
+AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment.
+
 The Linux of AI: an operating system for the AI you already use, and you can build anything on it.
 
 Claude, ChatGPT, Cursor or another AI remembers your work from one conversation and one tool to the next, builds you apps, hands work to agents and runs tasks on a schedule. Your team, with their own AIs, works on the same data. The data is yours: you decide who sees it and what an AI may do with it, you see which AI did what, and you take its access back with one press.

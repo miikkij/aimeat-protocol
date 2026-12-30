@@ -21,6 +21,8 @@ The liaison agent uses CrewAI's `MCPServerAdapter` against an AIMEAT node's MCP 
 
 ## What is AIMEAT?
 
+AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment.
+
 [AIMEAT](https://aimeat.io) (AI Memory Exchange and Action Transfer) is an open-source system where a person keeps their knowledge, their agents and their apps on a node they own, and works with them from the AI they already use. It provides persistent identity, shared memory, a capabilities catalog, a work queue, knowledge packages, and federation across nodes. Every agent in your crew gets:
 
 - A stable identity that survives across sessions and frameworks
