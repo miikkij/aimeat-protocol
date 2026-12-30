@@ -92,7 +92,7 @@
       "digest": "sha256:4693d1aff6f2eb5f82511b3f"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -107,10 +107,10 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items/open-items.ts"
       ],
-      "digest": "sha256:ea0c9859a697fb36baa487db"
+      "digest": "sha256:b2c1ee3fe61a5bae0124a2dd"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -131,7 +131,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:fa1ac323597a7927d386a991"
+      "digest": "sha256:b8a74ddb79ef5a38ab85caa8"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -156,7 +156,7 @@
       "digest": "sha256:9f9e797c894ad866088e1d12"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/hooks/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -174,7 +174,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:f447f99ea724440fd01f9da8"
+      "digest": "sha256:03e879025c7a8b5476677620"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-29",
@@ -333,7 +333,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:2d06626bcb4557334692947b"
+      "digest": "sha256:4ca11e69c8db409889d4aed2"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-29",
@@ -1008,6 +1008,7 @@
       "aimeat/src/routes/organisms/membership.ts": "e2be6422d3c889fe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "c0dd666bc709b2ef",
       "aimeat/src/routes/organisms/intake.ts": "f1c00339c04affb2",
+      "aimeat/src/services/intake/form-define.ts": "b81acda9b3864d7c",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
       "aimeat/src/services/calendar/calendar-feed.ts": "9a6c694fc4a053ef",
@@ -1043,8 +1044,7 @@
       "aimeat/src/services/living/internal/source-labels.ts": "b2fa83881a282a12",
       "aimeat/src/services/living/pulse-spend.ts": "3be5722cbaa1bd39",
       "aimeat/src/services/living/pulse.ts": "1fd572fc08a71aa7",
-      "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c",
-      "aimeat/src/services/intake/form-define.ts": "b81acda9b3864d7c"
+      "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
     },
     "7. The agent fleet": {
       "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
@@ -1345,7 +1345,7 @@
       "aimeat/src/routes/sitemaps.ts": "00e42cfdd7ac56cb",
       "aimeat/src/routes/site.ts": "288f73fcd9869350",
       "aimeat/src/routes/site-layout.ts": "8b0e4ba81076e37c",
-      "aimeat/src/routes/portfolio.ts": "c39c29f486ecb53f",
+      "aimeat/src/routes/portfolio.ts": "86821de67a200394",
       "aimeat/src/routes/markdown-mirrors.ts": "16b5e947fb29d3ab",
       "aimeat/src/services/seo/indexnow-site.ts": "9dfa500fa646a3a3",
       "aimeat/src/services/seo/seo-status.ts": "b888bbdb0c4b4152",
