@@ -209,6 +209,12 @@ move the agents that ran on it to another computer, which ends their old keys, o
 keeps them all, and only a new space is refused with `QUOTA_EXCEEDED`. The operator changes the number with
 `AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX`.
 
+**The node keeps the newest 50 versions of each app and deletes the older ones for good.** 4.x kept every
+version. The first removal comes with the next publish of the app or with the daily job at 04:23, whichever is
+first, and a removed version cannot be restored. The live version, the first one, the one kept for the Design
+Book and every version somebody bought with a single licence always stay. To keep every version, set
+`AIMEAT_APP_VERSION_KEEP=0` before the first start of 5.0.0; any other number is how many are kept.
+
 **Deleted data is kept up to a limit.** A deleted record can still be restored for the days that the node
 keeps it. When a write takes the live and the deleted records of one account together past twice the memory
 quota, the oldest deleted ones go for good (`aimeat/src/services/quota/bin-room.ts`). The deleted keys of an
