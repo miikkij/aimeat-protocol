@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2026-12-30 — The server (server.ts, index-start.ts) is imported by the commands that run one, not at the top, so `aimeat connect serve` does not hold it in memory (test/unit/connect-loads-no-server.test.ts).
  * @version-history 2026-12-26 — A value the node's mode gave is marked as such in the settings' provenance (consumer accounts phase 4).
  * @version-history 2026-12-23 — The start hands on the config files it could not read, for the Security page (security review portion 50, F-a16d8ed388).
  * @version-history 2026-12-22 — `aimeat join [url] [--tier contact|visiting|member]` joins through the same service as the Federation page (services/federation/join.ts); --tier skips the question.
@@ -36,13 +37,11 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { recordEnvFileAtStart } from './config/env-file-at-start.js';
-import { createServer } from './server.js';
 import { loadConfig } from './config.js';
 import { ConfigStartError } from './config/start-check.js';
 import { logger } from './utils/logger.js';
 import { HELP_TEXT, CONNECT_HELP_TEXT } from './index-help.js';
 import { runConnectCli } from './index-connect.js';
-import { runStart } from './index-start.js';
 import { envWarnings } from './config/unknown-env.js';
 
 process.on('unhandledRejection', (reason) => {
@@ -354,6 +353,7 @@ if (subcommand === 'config') {
   }
   // Refused before a node is started when there is no token: the run would only end in a 401.
   if (urlFlag || !token) process.exit(await runRestore({ baseUrl: urlFlag ?? 'http://localhost', token, inFile: file }));
+  const { createServer } = await import('./server.js');
   const { app } = await createServer(config);
   const server = app.listen(0, () => {
     const addr = server.address();
@@ -423,6 +423,7 @@ if (subcommand === 'config') {
 } else if (subcommand === 'start' || subcommand === 'serve') {
   // An AIMEAT_* variable that does nothing is named before the node starts (config/unknown-env.ts).
   for (const warning of envWarnings(process.env, config)) logger.warn(warning, { event: 'env.unread' });
+  const { runStart } = await import('./index-start.js');
   await runStart(config, { envKeys, fileKeys, cliKeys, fileName, unreadFiles, settingFallbacks }, __pkgRoot);
 } else if (subcommand) {
   console.error(`Unknown command: ${subcommand}\n`);
