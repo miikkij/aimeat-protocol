@@ -7,9 +7,12 @@
  *   node's MCP endpoint (src/mcp/intake-forms.ts, over services/intake/form-define.ts), the connector
  *   MCP and the CLI dispatch (src/tool-dispatch/tool-call-defs-intake.ts), the last two over
  *   POST /v1/intake/forms. The route and the service decide who may define a form.
+ *   aimeat_intake_form_list: which forms a workspace has, on the same surfaces, over
+ *   services/intake/form-list.ts and GET /v1/intake/forms.
  * @structure intakeFormTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — aimeat_intake_form_list, and the define tool names it.
  *   v1.0.0 — 2026-12-29 — Initial (pitfall review 2026-12-29: intake-forms-not-definable-via-mcp,
  *     intake-form-drops-fields-its-list-lacks).
  */
@@ -27,8 +30,21 @@ const FIELD = z.object({
 
 export const intakeFormTools = [
     {
+        name: 'aimeat_intake_form_list',
+        description: 'List the public intake forms of a workspace: the addresses where anyone, signed in or not, leaves one record in it. Call it before aimeat_intake_form_define, so you define an existing form again and do not make a second one beside it. Each form answers `form_id`, `namespace` (the space its records go to), `mode`, `enabled`, `discoverable`, `title`, `allowed_fields`, `submit_url`, `thread` (true for a form that takes a conversation) and `may_define_again`: true when you defined this form, so aimeat_intake_form_define with its `form_id` replaces it; false when another identity defined it (your owner in the page, or another agent), and then a change is made there, or you use another `form_id`. A workspace without forms answers an empty list. Only the workspace creator or an organism admin reads the list. Same as GET /v1/intake/forms.',
+        caller: 'agent', othersText: 'shared',
+        visibility: agentEverywhere,
+        annotations: { title: 'List Public Intake Forms', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        scope: 'organism:read',
+        surfaces: ['agent', 'appdev'],
+        input: {
+            organism_id: { type: 'string', required: true, description: 'The organism that holds the workspace.' },
+            ws: { type: 'string', required: true, description: 'The workspace id, e.g. "ws-abc123".' },
+        },
+    },
+    {
         name: 'aimeat_intake_form_define',
-        description: 'Define a public intake form in a workspace, or define it again: the address where anyone, signed in or not, leaves ONE record in the workspace space `namespace`, for example a contact form, a wish form, a survey or an RSVP on a page. The node writes the record as you (the definer), from the fields in `allowed_fields` only, and drops every other field a visitor sends (the submit answer names them in `ignored_fields`). So when the page gains a question, call this again with the same `form_id` and the new field in `allowed_fields` (and in `fields`): the whole form is replaced, the address stays. Only the workspace creator or an organism admin defines a form. Refused before anything is stored: a space the workspace manifest does not declare (UNDECLARED_SPACE), a field or default the space\'s locked schema does not list (INTAKE_SCHEMA_MISMATCH, with `missing_properties` and how to add them), a `form_id` that another identity defined (CONFLICT), your owner in the page or another of their agents included: whoever defined a form defines it again. Answers `form_id`, `submit_url` (the page POSTs a JSON object of the fields there, with no credentials; GET on it answers the form\'s title and fields for a renderer), `discoverable`, `enabled` and `mode`. A page on a node that shows its content to signed-in accounts only names the form in <meta name="aimeat-intake" content="org/ws/formId">, and opens with aimeat_app_internet_open. Same as POST /v1/intake/forms.',
+        description: 'Define a public intake form in a workspace, or define it again: the address where anyone, signed in or not, leaves ONE record in the workspace space `namespace`, for example a contact form, a wish form, a survey or an RSVP on a page. Read aimeat_intake_form_list first when you do not know which forms the workspace has. The node writes the record as you (the definer), from the fields in `allowed_fields` only, and drops every other field a visitor sends (the submit answer names them in `ignored_fields`). So when the page gains a question, call this again with the same `form_id` and the new field in `allowed_fields` (and in `fields`): the whole form is replaced, the address stays. Only the workspace creator or an organism admin defines a form. Refused before anything is stored: a space the workspace manifest does not declare (UNDECLARED_SPACE), a field or default the space\'s locked schema does not list (INTAKE_SCHEMA_MISMATCH, with `missing_properties` and how to add them), a `form_id` that another identity defined (CONFLICT), your owner in the page or another of their agents included: whoever defined a form defines it again. Answers `form_id`, `submit_url` (the page POSTs a JSON object of the fields there, with no credentials; GET on it answers the form\'s title and fields for a renderer), `discoverable`, `enabled` and `mode`. A page on a node that shows its content to signed-in accounts only names the form in <meta name="aimeat-intake" content="org/ws/formId">, and opens with aimeat_app_internet_open. Same as POST /v1/intake/forms.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Define Public Intake Form', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },

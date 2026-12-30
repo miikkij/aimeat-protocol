@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-30 — A form anyone may fill in: aimeat_intake_form_list reads which forms a workspace has.
  *   2026-12-30 — Storage: a file replaced with owner_scope keeps who may read it.
  *   2026-12-29 — A form anyone may fill in: aimeat_intake_form_define, and defining it again when the page gains a field.
  *   2026-12-29 — Storage: owner_scope on aimeat_storage_upload replaces the person's own file (storage:write-as-owner).
@@ -349,7 +350,8 @@ whether it is open now or waits, and until when.
 **A form anyone may fill in.** \`aimeat_intake_form_define\` defines a public intake form in a workspace
 your owner manages: people who are not signed in leave one record each in its space, from the fields in
 \`allowed_fields\` only. When the page gains a question, call it again with the same \`form_id\` and the new
-field, or the field is dropped on every submission.
+field, or the field is dropped on every submission. \`aimeat_intake_form_list\` lists the forms a workspace
+has: read it before you define one, and \`may_define_again\` says which of them you may define again.
 
 **An app on its own domain.** When your owner wants their app at a domain they hold (calendar.example.com),
 \`aimeat_app_domain_add\` adds it and answers the DNS records they add where they bought the domain:

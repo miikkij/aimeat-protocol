@@ -438,6 +438,7 @@
     "aimeat_instance_list": [],
     "aimeat_instance_status": ["wallet:read"],
     "aimeat_intake_form_define": ["organism:write"],
+    "aimeat_intake_form_list": ["organism:read"],
     "aimeat_invoke": [],
     "aimeat_knowledge_contribute": ["memory:write"],
     "aimeat_knowledge_create": ["memory:write"],

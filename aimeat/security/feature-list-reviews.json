@@ -119,6 +119,7 @@
         "aimeat/src/routes/organisms/workspace-rows.ts",
         "aimeat/src/routes/organisms/intake.ts",
         "aimeat/src/services/intake/form-define.ts",
+        "aimeat/src/services/intake/form-list.ts",
         "aimeat/src/routes/organisms/workspace-transfer.ts",
         "aimeat/src/routes/organisms/teams.ts",
         "aimeat/src/services/calendar/calendar-feed.ts",
@@ -131,7 +132,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:8072d8eef7d66003f69885f1"
+      "digest": "sha256:90cc83b43c741c6fe8c2255f"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-29",
@@ -231,7 +232,7 @@
       "digest": "sha256:64239d6f84952f40093cbb4a"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -240,7 +241,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:db9c697fe6dffee1be25823f"
+      "digest": "sha256:e287319a656feca228594d44"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-29",
@@ -1007,8 +1008,9 @@
       "aimeat/src/services/organism-join-requests/requests.ts": "7f0f19cd3eccc4da",
       "aimeat/src/routes/organisms/membership.ts": "e2be6422d3c889fe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "c0dd666bc709b2ef",
-      "aimeat/src/routes/organisms/intake.ts": "f1c00339c04affb2",
+      "aimeat/src/routes/organisms/intake.ts": "fd2628e99dfe0601",
       "aimeat/src/services/intake/form-define.ts": "2872bea034170c60",
+      "aimeat/src/services/intake/form-list.ts": "812a53b723bedb5d",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "4772d0a25c4a8cab",
       "aimeat/src/routes/organisms/teams.ts": "9e4688e7bb80b43d",
       "aimeat/src/services/calendar/calendar-feed.ts": "9a6c694fc4a053ef",
@@ -1179,7 +1181,7 @@
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "a47affaac291d02b",
       "aimeat/src/data/library-packs/sdk-embed.ts": "e74e2fce62a3583f",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "b28aff5d6c973082",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "75b708929231c247",
       "aimeat/src/data/library-packs/sdk-labels.ts": "77c786c91fe550c6",
       "aimeat/src/data/library-packs/sdk-living.ts": "35a066dbfd756058",
       "aimeat/src/data/library-packs/sdk-offline.ts": "0844288d69dc40d1",

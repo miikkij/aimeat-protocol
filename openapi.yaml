@@ -72262,14 +72262,48 @@ paths:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: listIntakeForms
       summary: List a workspace's intake forms (owner)
+      description: >-
+        One entry per form, for the workspace creator or an org admin. `may_define_again` answers for the
+        caller of this request; the answer names no identity. The same function as the MCP tool
+        `aimeat_intake_form_list`; the CLI and connector tool call this route.
       tags: [Public Intake]
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: organism_id, in: query, required: true, schema: { type: string } }
         - { name: ws, in: query, required: true, schema: { type: string } }
       responses:
-        '200': { description: The owner's forms in the workspace }
+        '200':
+          description: The owner's forms in the workspace; an empty list when it has none.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [forms]
+                        properties:
+                          forms:
+                            type: array
+                            items:
+                              type: object
+                              required: [form_id, namespace, mode, enabled, discoverable, title, allowed_fields, submit_url, thread, may_define_again]
+                              properties:
+                                form_id: { type: string }
+                                namespace: { type: string, description: The space the submissions are written to }
+                                mode: { type: string, enum: [publish, draft] }
+                                enabled: { type: boolean }
+                                discoverable: { type: boolean, description: 'false for an unguessable `frm_` id' }
+                                title: { type: string }
+                                allowed_fields: { type: array, items: { type: string } }
+                                submit_url: { type: string }
+                                thread: { type: boolean, description: true for a form that takes a conversation }
+                                may_define_again: { type: boolean, description: 'true when this caller defined the form, so POST /v1/intake/forms with its `form_id` replaces it; false when another identity did, and that call answers 409 CONFLICT.' }
+        '400': { description: organism_id or ws is missing }
         '403': { description: "Not the workspace creator / org admin, or an agent the organism does not admit (AGENT_NOT_ADMITTED)" }
+        '404': { description: Organism or workspace not found }
     delete:
       operationId: deleteIntakeForm
       summary: Delete an intake form — its public link stops working (owner)

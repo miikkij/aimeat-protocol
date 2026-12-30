@@ -13,8 +13,13 @@
  *   there, a field list the space's schema refuses and an empty one store nothing, and an agent without
  *   organism:write defines nothing. Run with AIMEAT_E2E_TOOL_SURFACE=cli for the CLI dispatch.
  *   Its own suite, because the public submit allows 20 per 15 minutes per address.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=intake-form-define
+ *   aimeat_intake_form_list: the agent reads which forms the workspace has, the ones it defined and the
+ *   ones its owner or another agent defined, and `may_define_again` on each agrees with what a define
+ *   call answers. Another owner's agent gets the define tool's refusal, an agent without organism:read
+ *   reads nothing, and a workspace without forms answers an empty list.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=intake-form-define
  * @version-history
+ *   v1.1.0 -- 2026-12-30 -- aimeat_intake_form_list, and may_define_again on GET /v1/intake/forms.
  *   v1.0.1 -- 2026-12-30 -- Each call names the tool itself, so check:mcp-test-calls reads the result it proves.
  *   v1.0.0 -- 2026-12-29 -- Initial.
  */
@@ -51,6 +56,11 @@ async function main() {
     let bobAgent: McpSession | null = null;
     let narrowAgent: McpSession | null = null;
     let submitUrl = '';
+    // The agents of the list tests hold organism:read beside organism:write.
+    let reader: McpSession | null = null;
+    let otherReader: McpSession | null = null;
+    let bobReader: McpSession | null = null;
+    let emptyWs = '';
 
     await test('setup: alice with a Wishes workspace, an agent of hers with organism:write, and one of bob\'s', async () => {
         const a = await registerOwner(BASE, alice);
@@ -65,6 +75,12 @@ async function main() {
         agent = await openSession(BASE, (await makeAgent(BASE, a, ['organism:write'])).token);
         bobAgent = await openSession(BASE, (await makeAgent(BASE, b, ['organism:write'])).token);
         narrowAgent = await openSession(BASE, (await makeAgent(BASE, a, ['memory:read'])).token);
+        reader = await openSession(BASE, (await makeAgent(BASE, a, ['organism:read', 'organism:write'])).token);
+        otherReader = await openSession(BASE, (await makeAgent(BASE, a, ['organism:read', 'organism:write'])).token);
+        bobReader = await openSession(BASE, (await makeAgent(BASE, b, ['organism:read', 'organism:write'])).token);
+        const e = await json(`/v1/organisms/${org}/workspaces`, { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ name: 'No forms', manifest: WISH_MANIFEST, schemas: WISH_SCHEMAS }) });
+        assert(e.status === 201, `create the workspace without forms: ${e.status} ${JSON.stringify(e.body.error)}`);
+        emptyWs = (e.body.data as { ws: string }).ws;
     });
 
     await test('usage: the agent defines a public form and anyone submits to it without signing in', async () => {
@@ -146,6 +162,60 @@ async function main() {
         const listed = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(aliceToken) });
         const ids = (listed.body.data as { forms: Array<{ form_id: string }> }).forms.map(f => f.form_id);
         assert(ids.length === 1 && ids[0] === FORM, `alice's forms after the refusal: ${JSON.stringify(ids)}`);
+    });
+
+    type Listed = { form_id: string; may_define_again: boolean; submit_url: string; allowed_fields: string[]; title: string };
+    const flags = (forms: Listed[]) => Object.fromEntries(forms.map(f => [f.form_id, f.may_define_again]));
+
+    await test('list: the agent reads the forms it, its owner and another agent defined, and may_define_again says what a define call answers', async () => {
+        const own = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reader-form', allowed_fields: ['nimi'], title: 'By the agent' });
+        assert(!own.isError, `the agent's own form: ${own.text}`);
+        const page = await json('/v1/intake/forms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ organism_id: org, ws, namespace: 'pub.wishes', form_id: 'owner-form', allowed_fields: ['nimi', 'toive'], title: 'By alice' }) });
+        assert(page.status === 200, `alice's form: ${page.status} ${JSON.stringify(page.body.error)}`);
+
+        const r = await callTool(reader!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        assert(!r.isError, `list: ${r.text}`);
+        const forms = r.data.forms as Listed[];
+        const byReader = flags(forms);
+        assert(forms.length === 3 && byReader['reader-form'] === true && byReader['owner-form'] === false && byReader[FORM] === false, `the agent's list: ${JSON.stringify(byReader)}`);
+        const ownerForm = forms.find(f => f.form_id === 'owner-form')!;
+        assert(ownerForm.title === 'By alice' && ownerForm.allowed_fields.join() === 'nimi,toive' && ownerForm.submit_url === `/v1/intake/${org}/${ws}/owner-form`, `alice's form in the list: ${JSON.stringify(ownerForm)}`);
+        assert(!r.text.includes(`${alice}@`) && !/owner_?ghii/i.test(r.text), `the list names who defined a form: ${r.text}`);
+
+        const again = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reader-form', allowed_fields: ['nimi', 'toive'], title: 'By the agent' });
+        assert(!again.isError, `a form with may_define_again true was refused: ${again.text}`);
+        const taken = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'owner-form', allowed_fields: ['nimi'] });
+        assert(taken.isError && /^CONFLICT\b/.test(taken.text), `a form with may_define_again false was taken: ${taken.text}`);
+        const after = await callTool(reader!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        const fieldsOf = (id: string) => (after.data.forms as Listed[]).find(f => f.form_id === id)?.allowed_fields.join();
+        assert(fieldsOf('reader-form') === 'nimi,toive' && fieldsOf('owner-form') === 'nimi,toive', `the forms after both calls: ${after.text}`);
+    });
+
+    await test('list: alice\'s page and her other agent read the same three forms, each with its own may_define_again', async () => {
+        const page = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(aliceToken) });
+        const byAlice = flags((page.body.data as { forms: Listed[] }).forms);
+        assert(Object.keys(byAlice).length === 3 && byAlice['owner-form'] === true && byAlice['reader-form'] === false && byAlice[FORM] === false, `alice's list: ${JSON.stringify(byAlice)}`);
+        const other = await callTool(otherReader!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        assert(!other.isError, `the other agent's list: ${other.text}`);
+        const byOther = Object.values(flags(other.data.forms as Listed[]));
+        assert(byOther.length === 3 && byOther.every(v => v === false), `the other agent's list: ${other.text}`);
+    });
+
+    await test('edge: a workspace without forms answers an empty list', async () => {
+        const r = await callTool(reader!, 'aimeat_intake_form_list', { organism_id: org, ws: emptyWs });
+        assert(!r.isError && Array.isArray(r.data.forms) && (r.data.forms as Listed[]).length === 0, `the empty workspace: ${r.text}`);
+    });
+
+    await test('refused: bob\'s agent gets the define tool\'s refusal from the list, and an agent without organism:read reads no form', async () => {
+        const listed = await callTool(bobReader!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        const defined = await callTool(bobReader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'bobs-form', allowed_fields: ['nimi'] });
+        const code = (t: string) => /^[A-Z_]+/.exec(t)?.[0];
+        assert(listed.isError && code(listed.text) === 'NOT_FOUND' && code(defined.text) === 'NOT_FOUND', `bob's agent: list ${listed.text} | define ${defined.text}`);
+        assert(!listed.text.includes('owner-form'), `the refusal names a form: ${listed.text}`);
+        const narrow = await callTool(narrowAgent!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        assert(narrow.isError && !narrow.text.includes('owner-form'), `an agent without organism:read read the list: ${narrow.text}`);
+        const rest = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(narrowAgent!.token) });
+        assert(rest.status === 403, `the route for an agent without organism:read: ${rest.status}`);
     });
 
     finish();

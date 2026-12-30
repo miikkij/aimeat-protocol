@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-30 — The list handler moved to services/intake/form-list.ts, which the MCP tool
+ *     aimeat_intake_form_list calls too; each form says whether the caller may define it again.
  *   2026-12-29 — The define handler, the form config and the manager check moved unchanged to
  *     services/intake/form-define.ts, which the MCP tool aimeat_intake_form_define calls too (pitfall
  *     review 2026-12-29, intake-forms-not-definable-via-mcp).
@@ -102,7 +104,6 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { readPublishSpace, undeclaredSpaceRefusal } from '../../services/place/undeclared-space.js';
-import { workspaceMetaReader } from '../../services/place/meta-read.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/place/fenced-space.js';
 import { callerOf } from '../../middleware/caller.js';
 import { takeDailySlot, releaseDailySlot, forgetDailyCount, INTAKE_DEFAULTS } from '../../services/intake/daily-count.js';
@@ -117,6 +118,7 @@ import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import {
   defineIntakeForm, intakeFormKey, intakeFormManager, readIntakeForm, readIntakeFormRecord, type IntakeFormConfig,
 } from '../../services/intake/form-define.js';
+import { listIntakeForms } from '../../services/intake/form-list.js';
 
 /** Take the C0 control characters out of a submitted value, keeping tab, newline and return.
  *  A NUL in particular cannot be stored by Postgres at all, so without this it becomes a 500. */
@@ -148,7 +150,6 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
   const deps = { storage, config };
 
   const cfgKey = intakeFormKey;
-  const cfgPrefix = (org: string, ws: string) => `organism.${org}.w.${ws}.meta.intake.`;
   const readFormRecord = (org: string, ws: string, formId: string) => readIntakeFormRecord(deps, org, ws, formId);
   const readForm = (org: string, ws: string, formId: string) => readIntakeForm(deps, org, ws, formId);
 
@@ -170,23 +171,13 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     res.json(success(config.nodeId, r.data, r.data.discoverable ? [{ description: 'This form id is a guessable slug — for a public form, keep the per-IP rate limit and consider a per-form daily cap / captcha.', method: 'POST', url: r.data.submit_url }] : undefined));
   });
 
-  /* ── GET /v1/intake/forms?ws= — list the owner's forms in a workspace. ── */
+  /* ── GET /v1/intake/forms?ws= — list the owner's forms in a workspace. The work is
+   *    services/intake/form-list.ts, which the MCP tool aimeat_intake_form_list calls too. ── */
   router.get('/v1/intake/forms', requireAuth(), requireRestScope('organism:read'), async (req, res) => {
-    const org = typeof req.query.organism_id === 'string' ? req.query.organism_id : (typeof req.query.org === 'string' ? req.query.org : '');
-    const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
-    if (!org || !ws) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'organism_id and ws are required')); return; }
-    const ownerGhii = await requireWsOwner(req, res, org, ws);
-    if (!ownerGhii) return;
-    const prefix = cfgPrefix(org, ws);
-    const { items } = await storage.listAllMemory({ prefix, limit: 500 });
-    // One entry per form, the copy that counts, as the public door reads it.
-    const metaReader = workspaceMetaReader(storage, org, config.nodeId);
-    const formIds = [...new Set(items.map(r => r.key.slice(prefix.length)).filter(rest => rest && !rest.includes('.')))];
-    const counted = await Promise.all(formIds.map(fid => metaReader.pick(ws, `meta.intake.${fid}`, items)));
-    const forms = counted
-      .map(r => r?.value as IntakeFormConfig | undefined).filter((f): f is IntakeFormConfig => !!f)
-      .map(f => ({ form_id: f.formId, namespace: f.namespace, mode: f.mode, enabled: f.enabled, discoverable: f.discoverable, title: f.title, allowed_fields: f.allowedFields, submit_url: `/v1/intake/${org}/${ws}/${f.formId}`, thread: !!f.thread }));
-    res.json(success(config.nodeId, { forms }));
+    const { organism_id, org, ws } = req.query;
+    const r = await listIntakeForms(deps, H, callerOf(req, config.nodeId, storage), { organism_id, org, ws });
+    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    res.json(success(config.nodeId, r.data));
   });
 
   /* ── DELETE /v1/intake/forms?ws=&form_id= — remove a form (the public link stops working). ── */
