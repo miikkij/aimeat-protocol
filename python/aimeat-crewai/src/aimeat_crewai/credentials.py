@@ -61,9 +61,8 @@ class ExpiredToken:
         return f"{self.path} expired on {self.expired_at.strftime('%Y-%m-%d %H:%M UTC')}"
 
 
-def jwt_expiry(token: str) -> datetime | None:
-    """The ``exp`` of a JWT as a UTC datetime, or None for a token that is not a JWT or has no ``exp``.
-    The signature is not checked."""
+def _jwt_claims(token: str) -> dict[str, object] | None:
+    """What a JWT says, its signature not checked. None for a token that is not a JWT."""
     parts = token.split(".")
     if len(parts) != 3:
         return None
@@ -71,7 +70,13 @@ def jwt_expiry(token: str) -> datetime | None:
         payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
     except (ValueError, TypeError):
         return None
-    exp = payload.get("exp") if isinstance(payload, dict) else None
+    return payload if isinstance(payload, dict) else None
+
+
+def jwt_expiry(token: str) -> datetime | None:
+    """The ``exp`` of a JWT as a UTC datetime, or None for a token that is not a JWT or has no ``exp``.
+    The signature is not checked."""
+    exp = (_jwt_claims(token) or {}).get("exp")
     if not isinstance(exp, (int, float)) or isinstance(exp, bool):
         return None
     try:
@@ -119,30 +124,47 @@ def shared_name_message(agent_name: str | None) -> str | None:
 def _candidates(agent_name: str) -> list[Path]:
     """The token files for ``agent_name``, in the order they are read.
 
+    A bare name:
+
     1. ``<AIMEAT_HOME>/agents/<name>/.token`` (the documented location; see mcp_client.http_params).
     2. ``<AIMEAT_HOME>/tokens/<agent>@<owner>.token``, where the Node connector keeps a v1 bearer and
-       where the hosted fleet writes the concierge's (aimeat-commercial provision.ts). ``agent_name``
-       may be the full identity ``agent#owner@node``; a bare name is used when exactly one owner
-       holds a token or a key of that name in the home, because two owners' agents of one name on one
-       machine cannot be told apart by the name alone (owners_holding).
+       where the hosted fleet writes the concierge's (aimeat-commercial provision.ts), when exactly one
+       owner holds a token or a key of that name in the home, because two owners' agents of one name on
+       one machine cannot be told apart by the name alone (owners_holding).
+
+    A full identity ``agent#owner@node`` reads the same two the other way round: its own owner's file
+    first, because the other one names no owner. That one is left out when its token names somebody
+    else (since 2026-12-30).
     """
     home = aimeat_home()
     agent, owner = agent_name, None
     if "#" in agent_name:
         agent, _, rest = agent_name.partition("#")
         owner = rest.split("@", 1)[0] or None
-    candidates = [home / "agents" / agent / ".token"]
+    ownerless = home / "agents" / agent / ".token"
     tokens_dir = home / "tokens"
     if owner:
-        candidates.append(tokens_dir / f"{agent}@{owner}.token")
-    else:
-        try:
-            matches = sorted(tokens_dir.glob(f"{agent}@*.token"))
-        except OSError:
-            matches = []
-        if len(matches) == 1 and len(owners_holding(agent)) == 1:
-            candidates.append(matches[0])
+        own = tokens_dir / f"{agent}@{owner}.token"
+        return [own] if _names_another_owner(ownerless, owner) else [own, ownerless]
+    candidates = [ownerless]
+    try:
+        matches = sorted(tokens_dir.glob(f"{agent}@*.token"))
+    except OSError:
+        matches = []
+    if len(matches) == 1 and len(owners_holding(agent)) == 1:
+        candidates.append(matches[0])
     return candidates
+
+
+def _names_another_owner(token_file: Path, owner: str) -> bool:
+    """Whether the stored token is a JWT whose ``owner`` is somebody else. A token that says nothing
+    about its owner is not: the file is then used, as it is in a home with one owner."""
+    try:
+        claims = _jwt_claims(token_file.read_text(encoding="utf-8").strip())
+    except OSError:
+        return False
+    named = claims.get("owner") if claims else None
+    return isinstance(named, str) and bool(named) and named != owner
 
 
 def stored_agent_token(agent_name: str) -> tuple[str | None, list[ExpiredToken]]:

@@ -215,9 +215,10 @@ def resolve_agent_token(agent_name: str) -> str | None:
          mcp_client.http_params).
       2. ``<AIMEAT_HOME>/tokens/<agent>@<owner>.token``, where the Node connector keeps a v1
          bearer and where the hosted fleet writes the concierge's (aimeat-commercial
-         provision.ts). ``agent_name`` may be the full identity ``agent#owner@node``; a bare
-         name is used when exactly one owner's file matches it, because two owners' agents of
-         one name on one machine cannot be told apart by the name alone.
+         provision.ts). ``agent_name`` may be the full identity ``agent#owner@node``, which
+         reads this file first; a bare name is used when exactly one owner's file matches it,
+         because two owners' agents of one name on one machine cannot be told apart by the name
+         alone.
 
     A JWT whose ``exp`` is in the past counts as no token (0.32.1): the node reads it as
     anonymous. ``credentials.stored_agent_token`` also returns the expired files it passed over.
