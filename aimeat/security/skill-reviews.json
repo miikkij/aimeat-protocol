@@ -725,7 +725,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:e2a2c1ec12e82daca743fc4c",
+      "digest": "sha256:c1a1cc673905f8a4bbe2aa4d",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -751,7 +751,7 @@
         "aimeat/src/services/builder/app-prompt.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:0af2f73e2beb41ee251c34f2",
+      "digest": "sha256:4243d74fd72482199eeffc7b",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -1057,7 +1057,7 @@
       "aimeat/src/services/builder/internal/app-layers.ts": "9226b61729421e66",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "3e6182e46bd7fc38",
-      "aimeat/src/services/builder/app-prompt.ts": "2d12e3cc17367260",
+      "aimeat/src/services/builder/app-prompt.ts": "5e4dda64e0ffaa59",
       "aimeat/src/services/app/publish.ts": "46a025f67204c826",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
@@ -1077,7 +1077,7 @@
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84",
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
-      "aimeat/src/services/builder/app-prompt.ts": "2d12e3cc17367260",
+      "aimeat/src/services/builder/app-prompt.ts": "5e4dda64e0ffaa59",
       "aimeat/scripts/a11y-sweep.ts": "db73967f5176ec00"
     },
     "project:aimeat-imagery": {

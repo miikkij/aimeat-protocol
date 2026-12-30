@@ -15,6 +15,7 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-30 — A schedule edit or delete takes workflow:write or memory:write, as its route does.
  *   2026-12-29 — ADDITIVE: the group section says to leave an open object in each record for a later
  *     field (the locked schema), to write a draft others should see at organism:<id>, and that the owner
  *     decides approvals and a notification reaches only the caller's own owner.
@@ -302,7 +303,7 @@ function composeAppPrompt(
   for (const p of APP_GRANTABLE_PATTERNS) {
     body += '- `' + p.pattern + '` — ' + p.description + '. An app that shows data packages (an overview, a report) names one per package, for example `' + p.example + '`, and leaves `storage:read` out, because that one opens every file the person keeps. It reads rows with `AIMEAT.datapackage.rows`, and hears a new version on the live domain `datapackage:<name>`\n';
   }
-  body += 'Notes: deleting memory keys needs `memory:delete` (NOT in the defaults). File DELETION is covered by `storage:write` — there is NO storage:delete scope. AI features need `ai:use`. From node 4.0 these calls need a scope of their own, and the publish answer names a missing one (undeclared-scope-words): an extension action (`/v1/ext/...`, `AIMEAT.webhook`, `AIMEAT.iam.init({ ext })`, a cortex lib that calls one) needs `ext:invoke`; the agent list (`AIMEAT.agents.list`) `agent:read`; a task or a new schedule (`AIMEAT.agents.createTask`, `AIMEAT.refinery.schedule`) `task:write`; a schedule edit `workflow:write`; an organism\'s workspaces or intake forms `organism:read`; workspace access `organism:invite`.\n\n';
+  body += 'Notes: deleting memory keys needs `memory:delete` (NOT in the defaults). File DELETION is covered by `storage:write` — there is NO storage:delete scope. AI features need `ai:use`. From node 4.0 these calls need a scope of their own, and the publish answer names a missing one (undeclared-scope-words): an extension action (`/v1/ext/...`, `AIMEAT.webhook`, `AIMEAT.iam.init({ ext })`, a cortex lib that calls one) needs `ext:invoke`; the agent list (`AIMEAT.agents.list`) `agent:read`; a task or a new schedule (`AIMEAT.agents.createTask`, `AIMEAT.refinery.schedule`) `task:write`; a schedule edit or delete `workflow:write` or `memory:write` (the default set is enough); an organism\'s workspaces or intake forms `organism:read`; workspace access `organism:invite`.\n\n';
 
   // Data storage
   body += '### Data Storage\n';

@@ -8,6 +8,9 @@
  *   that 4.0.0 does not gate, an app that never signs in).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-scope-needs.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A schedule edit or delete is met by workflow:write or memory:write, as its route is.
+ *     The two rows that expected workflow:write from an app holding the default set asserted the needless
+ *     warning; they moved to their own block and now say when the word is named.
  *   v1.2.0 — 2026-12-28 — modelApp() with a kind in a workspace needs the three organism words.
  *   v1.1.2 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not
  *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
@@ -61,8 +64,6 @@ describe('a call shape the 4.0.0 gates check', () => {
         ['a schedule made by method POST', "api('/v1/schedules', { method: 'POST', body })", ['task:write']],
         ['a schedule triggered', "post('/v1/schedules/' + id + '/trigger', {})", ['task:write']],
         ['a schedule made by the refinery', 'var R = AIMEAT.refinery; R.schedule(PREFIX, { cron: c });', ['task:write']],
-        ['a schedule edited by PATCH wrapper', "patchReq('/v1/schedules/' + id, { enabled: false })", ['workflow:write']],
-        ['a schedule edited by method PATCH', 'api("/v1/schedules/" + o.scheduleId, { method: "PATCH", body })', ['workflow:write']],
         ['an organism\'s workspaces by route', "sf('/v1/organisms/' + id + '/workspaces')", ['organism:read']],
         ['an organism\'s workspaces by SDK', 'AIMEAT.organism.workspaces(org.id)', ['organism:read']],
         ['intake forms by SDK', 'AIMEAT.intake.listForms(orgId, wsId)', ['organism:read']],
@@ -75,6 +76,29 @@ describe('a call shape the 4.0.0 gates check', () => {
             expect(words(code)).toEqual(expected);
         });
     }
+
+    describe('a schedule edited or deleted: the route takes workflow:write or memory:write', () => {
+        const edits: Array<[string, string, string]> = [
+            ['edited by PATCH wrapper', "patchReq('/v1/schedules/' + id, { enabled: false })", 'workflow:write'],
+            ['edited by method PATCH', 'api("/v1/schedules/" + o.scheduleId, { method: "PATCH", body })', 'workflow:write'],
+            ['deleted by method DELETE', "api('/v1/schedules/' + id, { method: 'DELETE' })", 'memory:write'],
+        ];
+        for (const [name, code, word] of edits) {
+            it(`${name}: the default set and either word are enough, neither word names ${word}`, () => {
+                expect(words(code)).toEqual([]);
+                expect(words(code, 'memory:read memory:write')).toEqual([]);
+                expect(words(code, 'memory:read workflow:write')).toEqual([]);
+                expect(words(code, 'memory:read')).toEqual([word]);
+            });
+        }
+        it('the publish answer is silent for an edit under the default set, and still names task:write for a new schedule', async () => {
+            const edit = "patchReq('/v1/schedules/' + id, { enabled: false });";
+            expect(await undeclaredScopeFindings(page(edit), async () => null)).toEqual([]);
+            const [f] = await undeclaredScopeFindings(page(edit + " post('/v1/schedules', { cron });"), async () => null);
+            expect(f.message).toContain('`task:write`');
+            expect(f.message).not.toContain('workflow:write');
+        });
+    });
 
     describe('a marketplace call', () => {
         const market: Array<[string, string, string[]]> = [

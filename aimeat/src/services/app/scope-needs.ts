@@ -31,6 +31,8 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-30 — A schedule edit or delete is met by workflow:write or memory:write, as its route is, so an
+ *     app holding the default set is not told to ask for a word it does not need.
  *   2026-12-28 — modelApp() needs memory:delete too: Delete and rejecting a proposal ask for it.
  *   2026-12-28 — modelApp() with a kind in a workspace needs the three organism words (modelAppNeeds).
  *   2026-12-25 — undeclaredScopeNeeds takes `found`, needs a caller read outside the app's text, with the rules
@@ -266,11 +268,13 @@ function scheduleNeeds(text: string, source: string): ScopeNeed[] {
     const method = /method\s*:\s*['"\x60](POST|PATCH|DELETE|PUT)['"\x60]/i.exec(after)?.[1]?.toUpperCase()
       ?? /\b(post|patch|del|delete)\w*\s*\(\s*['"\x60]?$/i.exec(before)?.[1]?.toUpperCase();
     let word: string | null = null;
+    let alternatives: string[] | undefined;
     if (/^[^;\n]{0,80}\/trigger\b/.test(after)) word = 'task:write';
     else if (method === 'POST') word = 'task:write';
-    else if (method === 'PATCH') word = 'workflow:write';
-    else if (method === 'DEL' || method === 'DELETE') word = 'memory:write';
-    if (word) out.push({ word, evidence: excerpt(text, at, 40), source });
+    // The PATCH and DELETE routes admit either word (requireRestScope's orScope).
+    else if (method === 'PATCH') { word = 'workflow:write'; alternatives = ['memory:write']; }
+    else if (method === 'DEL' || method === 'DELETE') { word = 'memory:write'; alternatives = ['workflow:write']; }
+    if (word) out.push({ word, ...(alternatives ? { alternatives } : {}), evidence: excerpt(text, at, 40), source });
   }
   // AIMEAT.refinery.schedule(), also through a variable that holds the library. The name is bounded
   // as the createRoom rule's is (secaudit2026nov26).
