@@ -25987,6 +25987,7 @@
       "removedAgain": "Estos agentes tienen que iniciar sesión de nuevo: {agents}.",
       "removedMove": "Pasa tú estos agentes a otra computadora en la página Agentes: {agents}.",
       "removedKept": "Las claves de estos agentes son de un servicio de este servidor, así que siguen igual: {agents}.",
+      "removedMade": "Los agentes de la computadora eliminada habían creado los agentes de abajo. Sus claves siguen funcionando, y una clave puede estar en la computadora eliminada. Abre cada agente y elimínalo si no lo necesitas.",
       "addTitle": "Agregar una computadora",
       "addLead": "Tu propia laptop, computadora o servidor. Los agentes funcionan en ella y pueden usar los modelos a los que tiene acceso.",
       "commandsTitle": "Agregar desde la línea de comandos",

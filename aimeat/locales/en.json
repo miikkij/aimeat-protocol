@@ -25039,6 +25039,7 @@
       "removedAgain": "These agents must sign in again: {agents}.",
       "removedMove": "Move these agents to another computer yourself on the Agents page: {agents}.",
       "removedKept": "The keys of these agents belong to a service of this server, so they stay as they are: {agents}.",
+      "removedMade": "The agents on the removed computer had made the agents below. Their keys still work, and a key may be on the removed computer. Open each agent and delete it if you do not need it.",
       "addTitle": "Add a computer",
       "addLead": "Your own laptop, computer or server. Agents run on it and can use the models it can access.",
       "commandsTitle": "Adding from the command line",

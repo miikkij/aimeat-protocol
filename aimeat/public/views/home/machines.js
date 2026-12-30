@@ -28,6 +28,8 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.10.0 — 2026-12-30 — After a removal the page names the agents that the removed computer's agents had
+ *     made (`made_there`), each a link to its settings, because their keys still work.
  *   v1.9.0 — 2026-12-29 — A computer the operator runs for the account (`hosted`) shows from the order on, with
  *     who keeps it and the operator's text; it has no programs to allow, and the removal question says
  *     that the order goes on. "Add a computer" offers one first when the node sells them
@@ -331,6 +333,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
   const [accepting, setAccepting] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [removed, setRemoved] = useState('');
+  const [madeThere, setMadeThere] = useState([]);
   const { confirm, ConfirmUI } = useConfirm();
 
   const load = useCallback(async () => {
@@ -353,7 +356,16 @@ export default function MachinesView({ navigate, embedded, focus }) {
       move.length ? m('removedMove', 'Move these agents to another computer yourself on the Agents page: {agents}.').replace('{agents}', move.join(', ')) : '',
       kept.length ? m('removedKept', 'The keys of these agents belong to a service of this server, so they stay as they are: {agents}.').replace('{agents}', kept.join(', ')) : '',
     ].filter(Boolean).join(' '));
+    setMadeThere(data?.made_there ?? []);
   };
+  // Each name opens the agent's settings, where the person can delete it.
+  const madeNote = () => html`
+    <${Note} kind="aside">
+      <${Stack} gap="small">
+        <span>${m('removedMade', 'The agents on the removed computer had made the agents below. Their keys still work, and a key may be on the removed computer. Open each agent and delete it if you do not need it.')}</span>
+        <${Marks}>${madeThere.map((a) => html`<${Mark} key=${a} tone="need"><a href=${`/v1/profile?tab=agents&agent=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>
+      <//>
+    <//>`;
 
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -415,7 +427,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
       <${PageIntro} title=${m('title', 'Your computers')} help="concept.computer"
         sub=${m('sub', 'A computer is where your agents run: your laptop, a server, a computer in the cloud, or an AIMEAT instance from the store. An agent can use only what its computer can do and what you allowed it.')} />
 
-      ${removed && html`<${Note} kind="message">${removed}<//>`}
+      ${removed && html`<${Stack} gap="small"><${Note} kind="message">${removed}<//>${madeThere.length > 0 && madeNote()}<//>`}
       ${accepting
         ? html`
           ${have}

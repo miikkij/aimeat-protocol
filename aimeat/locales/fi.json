@@ -25987,6 +25987,7 @@
       "removedAgain": "Näiden agenttien täytyy kirjautua uudelleen: {agents}.",
       "removedMove": "Siirrä nämä agentit itse toiselle tietokoneelle Agentit-sivulla: {agents}.",
       "removedKept": "Näiden agenttien avaimet kuuluvat tämän palvelimen palvelulle, joten ne pysyvät ennallaan: {agents}.",
+      "removedMade": "Poistetun tietokoneen agentit olivat tehneet alla olevat agentit. Niiden avaimet toimivat yhä, ja avain voi olla poistetulla tietokoneella. Avaa kukin agentti ja poista se, jos et tarvitse sitä.",
       "addTitle": "Lisää tietokone",
       "addLead": "Oma kannettavasi, tietokoneesi tai palvelimesi. Agentit toimivat sillä ja voivat käyttää malleja, joihin sillä on pääsy.",
       "commandsTitle": "Lisääminen komentoriviltä",
