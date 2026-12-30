@@ -20,6 +20,12 @@
  *   main thread, which stays free while the worker reads), terminate, ref and unref. Messages cross
  *   the process boundary with structured-clone serialization, so ArrayBuffers are copied, never
  *   transferred.
+ *
+ *   A WRITE THAT FAILS. A child that is ending can close its end of the channel before this process has
+ *   read its last messages. send() then returns, and the write fails afterwards: Node gives the error to
+ *   the callback, or emits it as the child's 'error' when there is none. So every send here has a
+ *   callback. A heap question that fails rejects that question; a post that fails is logged, and 'exit'
+ *   tells the end; a first message that fails is an 'error', because the worker never started.
  * @structure HOST_SOURCE · ContainedWorkerOptions · ContainedWorker (on, postMessage, getHeapStatistics,
  *   terminate, ref, unref) · abortedOnMemory(code, signal)
  * @usage
@@ -27,6 +33,8 @@
  *   worker.on('message', (m) => ...); worker.postMessage(job);
  *   const { used_heap_size, external_memory } = await worker.getHeapStatistics();
  * @version-history
+ *   v1.0.2 — 2026-12-30 — A write that fails after send() returned is no 'error' of the worker: a PDF that
+ *     was read whole was refused with "write EPIPE". A child that cannot start gives 'exit' after 'error'.
  *   v1.0.1 — 2026-12-24 — 'exit' comes after the last message. In a busy process it came first, and the
  *     bounded readers answered that a file they had read could not be read.
  *   v1.0.0 — 2026-11-14 — Initial: media-read-bounded.ts and pdf-bounded.ts read through it.
@@ -68,6 +76,9 @@ process.once('message', (init) => {
   process.on('disconnect', () => process.exit(0));
 });
 `;
+
+/** How long a child that a post did not reach may take to end by itself. */
+const LOST_POST_GRACE_MS = 1000;
 
 export interface ContainedWorkerOptions {
   /** Handed to the worker as `workerData`; structured-clone serializable. */
@@ -122,7 +133,13 @@ export class ContainedWorker extends EventEmitter {
           else ask.reject(new Error(x.failed ?? 'the heap statistics did not read'));
         }
       });
-      this.child.on('error', (err) => this.emit('error', err));
+      this.child.on('error', (err) => {
+        // Without a pid the child never started, and Node emits no 'exit' for it.
+        const neverStarted = this.child.pid === undefined && !this.exited;
+        if (neverStarted) this.exited = true;
+        this.emit('error', err);
+        if (neverStarted) finish(null, null);
+      });
       const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
         for (const ask of this.heapAsks.values()) ask.reject(new Error('the worker has ended'));
         this.heapAsks.clear();
@@ -143,16 +160,29 @@ export class ContainedWorker extends EventEmitter {
         else finish(code, signal);
       });
     });
-    this.child.send({ source, workerData: options.workerData, memoryMb });
+    // A child that Node could not give a channel (too many open files) has no send(); its 'error' follows.
+    if (typeof this.child.send !== 'function') return;
+    this.child.send({ source, workerData: options.workerData, memoryMb }, (err) => {
+      // After the end, 'error' and 'exit' have told it already.
+      if (err && !this.exited) this.emit('error', err);
+    });
   }
 
   /** Posts to the worker. A transfer list is accepted and ignored: the message is copied. */
   postMessage(message: unknown, _transfer?: readonly unknown[]): void {
     if (this.exited || !this.child.connected) return;
-    try { this.child.send({ t: 'post', m: message }); } catch (err) {
-      // The child is ending; its 'exit' event tells the caller.
-      logger.debug(`[contained-worker] a message to an ending worker was dropped: ${(err as Error)?.message ?? String(err)}`);
-    }
+    try {
+      this.child.send({ t: 'post', m: message }, (err) => { if (err) this.postLost(err); });
+    } catch (err) { this.postLost(err as Error); }
+  }
+
+  /**
+   * A post did not reach the worker. The child is then ending, and its 'exit' tells the caller. A child
+   * that stays up is ended, because the caller waits for an answer to a message the worker never got.
+   */
+  private postLost(err: Error): void {
+    logger.debug(`[contained-worker] a message to an ending worker was dropped: ${err?.message ?? String(err)}`);
+    setTimeout(() => { if (!this.exited) this.child.kill('SIGKILL'); }, LOST_POST_GRACE_MS).unref();
   }
 
   /** The worker's heap statistics. Rejects once the worker has ended. */
@@ -161,10 +191,8 @@ export class ContainedWorker extends EventEmitter {
     const id = this.nextAsk++;
     return new Promise<ContainedHeapStatistics>((resolve, reject) => {
       this.heapAsks.set(id, { resolve, reject });
-      try { this.child.send({ t: 'heap', id }); } catch (err) {
-        this.heapAsks.delete(id);
-        reject(err as Error);
-      }
+      const failed = (err: Error): void => { this.heapAsks.delete(id); reject(err); };
+      try { this.child.send({ t: 'heap', id }, (err) => { if (err) failed(err); }); } catch (err) { failed(err as Error); }
     });
   }
 

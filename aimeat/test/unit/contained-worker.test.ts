@@ -9,14 +9,39 @@
  *   this aborted the whole process on Node 24.22 (FATAL ERROR: Reached heap limit), with and without a
  *   terminate, which is how CI lost a unit run on 2026-11-14. Run three times here, so one lucky run
  *   through Node's own out-of-memory path does not pass the test.
- * @structure attack · use kept
+ * @structure attack · a message that does not reach the child · a child that cannot start · use kept
  * @usage pnpm exec vitest run test/unit/contained-worker.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-30 — A write that fails after send() returned is no error of the worker, and the
+ *     answer already sent arrives; a child that cannot start reports its error and exits.
  *   v1.1.0 — 2026-12-24 — The last messages of a worker arrive before its exit, in a busy process too.
  *   v1.0.0 — 2026-11-14 — Initial.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import type * as ChildProcessModule from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { failSends } from '../helpers/failing-ipc.js';
 import { ContainedWorker, abortedOnMemory } from '../../src/services/isolation/contained-worker.js';
+
+/** The real spawn, with the child kept for the test; `onSpawn` and `instead` hold for one test. */
+const children = vi.hoisted(() => ({
+  last: undefined as ChildProcess | undefined,
+  onSpawn: undefined as ((child: ChildProcess) => void) | undefined,
+  instead: undefined as ChildProcess | undefined,
+}));
+vi.mock('node:child_process', async (importOriginal) => {
+  const original = await importOriginal<typeof ChildProcessModule>();
+  const spawn = (command: string, args: string[], options: ChildProcessModule.SpawnOptions): ChildProcess => {
+    const child = children.instead ?? original.spawn(command, args, options);
+    children.last = child;
+    children.onSpawn?.(child);
+    return child;
+  };
+  return { ...original, spawn };
+});
+afterEach(() => { children.onSpawn = undefined; children.instead = undefined; });
 
 const FILL_HEAP = `
 const { parentPort } = require('node:worker_threads');
@@ -58,6 +83,96 @@ describe('a worker that fills its heap ends its own process, not this one', () =
     expect(abortedOnMemory(null, 'SIGKILL')).toBe(false);
     expect(abortedOnMemory(0, null)).toBe(false);
   });
+});
+
+describe('a message that does not reach the child', () => {
+  /** Holds this thread until the child has ended, so its end and its last messages are not read yet. */
+  function blockUntilEnded(pid: number): void {
+    const until = Date.now() + 15_000;
+    const ended = (): boolean => {
+      try { process.kill(pid, 0); } catch { return true; }
+      // On Linux an ended child stays as a zombie until this process has read its end.
+      try { return / Z /.test(readFileSync(`/proc/${pid}/stat`, 'latin1')); } catch { return false; }
+    };
+    while (!ended() && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+
+  it('is no error of the worker, and the answer the child sent before it ended still arrives', async () => {
+    const worker = new ContainedWorker("require('node:worker_threads').parentPort.postMessage('the answer');");
+    const heard: unknown[] = [];
+    worker.on('message', (m) => heard.push(m));
+    const ended = runToEnd(worker);
+    blockUntilEnded(children.last!.pid!);
+    // The child has ended and this process has not read that: both writes go to a closed pipe.
+    const asked = worker.getHeapStatistics().then(() => 'answered', (err: Error) => err.message);
+    worker.postMessage('too late');
+    expect(await ended).toEqual({ errors: [], exit: 0 });
+    expect(heard).toEqual(['the answer']);
+    expect(await asked).toMatch(/EPIPE|ended/);
+  }, 30_000);
+
+  it('a heap question that fails rejects that question only', async () => {
+    const worker = new ContainedWorker(ECHO, { workerData: { prefix: 'p' } });
+    const errors: string[] = [];
+    worker.on('error', (err: Error) => errors.push(err.message));
+    try {
+      let fail = true;
+      failSends(children.last!, (m) => m.t === 'heap' && fail);
+      const lost = worker.getHeapStatistics().then(() => 'answered', (err: Error) => err.message);
+      fail = false;
+      const next = await worker.getHeapStatistics();
+      expect(next.used_heap_size).toBeGreaterThan(0);
+      expect(errors).toEqual([]);
+      expect(await lost).toBe('write EPIPE');
+      const reply = new Promise((resolve) => worker.on('message', resolve));
+      worker.postMessage({ hello: 'world' });
+      expect(await reply).toMatchObject({ echo: { hello: 'world' } });
+    } finally {
+      await worker.terminate();
+    }
+  }, 30_000);
+
+  it('a post that fails is no error, and the worker still ends when its child stays up', async () => {
+    const worker = new ContainedWorker(ECHO, { workerData: { prefix: 'p' } });
+    const ended = runToEnd(worker);
+    await worker.getHeapStatistics();
+    failSends(children.last!, (m) => m.t === 'post');
+    worker.postMessage({ hello: 'world' });
+    try {
+      expect((await ended).errors).toEqual([]);
+    } finally {
+      await worker.terminate();
+    }
+  }, 10_000);
+
+  it('a first message that fails is reported, because the worker never started', async () => {
+    children.onSpawn = (child) => { failSends(child, (m) => m.t === undefined); };
+    const worker = new ContainedWorker(ECHO, { workerData: { prefix: 'p' } });
+    expect(await new Promise<string>((resolve) => worker.on('error', (err: Error) => resolve(err.message)))).toBe('write EPIPE');
+    await worker.terminate();
+  }, 10_000);
+});
+
+describe('a child that cannot start', () => {
+  it('reports its error once, then exits, and leaves nobody waiting', async () => {
+    const execPath = process.execPath;
+    process.execPath = `${execPath}-that-does-not-exist`;
+    let worker: ContainedWorker;
+    try { worker = new ContainedWorker(ECHO, { workerData: { prefix: 'p' } }); } finally { process.execPath = execPath; }
+    const asked = worker.getHeapStatistics().then(() => 'answered', () => 'refused');
+    expect(await runToEnd(worker)).toEqual({ errors: ['ENOENT'], exit: 1 });
+    expect(await asked).toBe('refused');
+    expect(await worker.terminate()).toBe(1);
+  }, 10_000);
+
+  it('reports its error when Node gave the child no channel (too many open files)', async () => {
+    // Node returns such a child without send() and emits its 'error' on the next tick.
+    const child = new EventEmitter() as ChildProcess;
+    children.instead = child;
+    const worker = new ContainedWorker(ECHO);
+    process.nextTick(() => child.emit('error', Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' })));
+    expect(await runToEnd(worker)).toEqual({ errors: ['EMFILE'], exit: 1 });
+  }, 10_000);
 });
 
 describe('the Worker interface the bounded readers use', () => {
