@@ -18,7 +18,7 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
- *   v1.5.2 — 2026-12-30 — PUT .../space/files/* asks the sign-in again when the file's bytes have arrived.
+ *   v1.5.2 — 2026-12-30 — PUT and DELETE .../space/files/* ask the sign-in again when the body has arrived.
  *   v1.5.1 — 2026-12-22 — A file is sent as cacheable by anyone only when locateSpaceFile says every
  *     reader gets it: never one of an app the operator hid (security review portion 30).
  *   v1.5.0 — 2026-12-15 — GET .../space/files/* with `?details=true` answers the file's details as JSON,
@@ -227,7 +227,8 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.status(201).json(success(config.nodeId, without(out)));
   });
 
-  router.delete('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, async (req, res) => {
+  // A delete reads a body too, so it asks again as the upload does.
+  router.delete('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, askSignInAgain(), accountReadOnlyGuard(config.nodeId, () => storage), async (req, res) => {
     const out = await deleteSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, { ...without(out), deleted: true }));
