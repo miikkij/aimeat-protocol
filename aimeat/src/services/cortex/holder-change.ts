@@ -64,6 +64,10 @@
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
  *   if (await heldForRequest({ storage, config }, found.name, headers, askedName)) return 404;
  * @version-history
+ *   2026-12-30 — The wait an app owner is asked about has an id of its own (`AppOwnerAsk.ask`), written before
+ *     the question is filed and named in it. An approval that arrives before the request id is on the record is
+ *     accepted: it was refused, and the owner was not asked again for a day. A question no longer covers another
+ *     app that came to the owner later under the same file name.
  *   2026-12-28 — The question also comes when the account that answers a freed plain name installed its
  *     library before the erasure, for `<account>/<name>` when the account name was registered again, and
  *     when the account that answered a plain name uninstalls (security review portions 85 and 86, F-3 and F-4).
@@ -82,6 +86,7 @@
  *     a Don't allow is released by approving the same request later (coordinator, round 8c).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, memory-b-08).
  */
+import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, MemoryRecord } from '../../storage/interface.js';
 import { isFreedRelease } from '../../storage/types/component-versions.js';
@@ -108,6 +113,11 @@ export const RETRY_FULL_QUEUE_AFTER_MS = 60 * 1000;
 /** One app owner's answer: waiting (or not allowed), or allowed. */
 interface AppOwnerAsk {
     apps: string[];
+    /**
+     * The id of this wait, named in every question filed for it. A move of an app to the owner and a new
+     * holder start a new wait with none, so a question filed before that does not answer it.
+     */
+    ask?: string;
     request_id: string | null;
     allowed: boolean;
     /** When a question was last filed, and when a filing was last tried and refused. */
@@ -270,7 +280,7 @@ async function fileOwnerAsk(deps: Deps, change: CortexHolderChange, owner: strin
     try {
         const filed = await fileAsk({ storage, config }, owner, { principal, kind: askerKind(principal), sub: principal }, {
             kind: 'cortex-holder',
-            target: { cortex: change.name, holder: change.holder, since: change.since, apps: apps.join(',') },
+            target: { cortex: change.name, holder: change.holder, since: change.since, apps: apps.join(','), ask: ask.ask ?? '' },
             title: `the library ${change.name} from its new holder ${change.holder}`,
             name: change.name,
             change: { field: 'holder', from: 'an earlier account', to: change.holder },
@@ -389,11 +399,15 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
             const live = await findCortex(storage, name);
             if (!live || live.installedBy !== change.holder) return;
             change.since = live.installedAt;
+            // On the record before the question is filed: the owner can answer it at once (allowHolderChange).
+            ask.ask ??= randomUUID();
+            const id = ask.ask;
+            const same = (cur: CortexHolderChange, now: AppOwnerAsk) => cur.holder === change.holder && !now.allowed && now.apps.join(',') === ask.apps.join(',');
+            if (!await writeAsk(deps, name, owner, (cur, now) => (same(cur, now) && (now.ask ?? id) === id ? { ask: { ...now, ask: id } } : null))) return;
             await fileOwnerAsk(deps, change, owner, ask);
             // An app that moved while the question was filed changed the list it names: the next load asks again.
             // An owner who allowed it meanwhile has answered: that answer stays.
-            await writeAsk(deps, name, owner, (cur, now) =>
-                (cur.holder === change.holder && !now.allowed && now.apps.join(',') === ask.apps.join(',') ? { ask, since: change.since } : null));
+            await writeAsk(deps, name, owner, (cur, now) => (same(cur, now) && now.ask === id ? { ask, since: change.since } : null));
         });
     } catch (err) {
         logger.warn('cortex holder change: the question could not be asked again', { cortex: name, owner, error: String(err) });
@@ -405,12 +419,18 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
  * It runs inside the owner's publish queue, and a question is filed into that queue from inside this
  * module's: waiting for this module's queue here would leave both waiting for each other for good. The
  * write is a conditional one, so it needs no queue.
+ *
+ * The owner can answer a question before askAgainIfDue has written its request id here, so the question is
+ * also known by `request.ask`, the id of the wait it was filed for. Names are not compared: another app can
+ * come to the owner under the same file name, and another person can register the holder's name.
  */
-export async function allowHolderChange(deps: Deps, name: string, holder: string, owner: string, requestId: string): Promise<boolean> {
+export async function allowHolderChange(
+    deps: Deps, name: string, holder: string, owner: string, request: { id: string; ask: string },
+): Promise<boolean> {
     const allowed = await writeAsk(deps, name, owner, (cur, ask) => {
         if (cur.holder !== holder) return null;
-        if (ask.request_id !== requestId && !(ask.earlier ?? []).includes(requestId)) return null;
-        return { ask: { ...ask, allowed: true } };
+        const known = ask.request_id === request.id || (ask.earlier ?? []).includes(request.id) || (!!request.ask && request.ask === ask.ask);
+        return known ? { ask: { ...ask, request_id: ask.request_id ?? request.id, allowed: true } } : null;
     });
     if (allowed) emitChange('cortex');
     return allowed;

@@ -107,7 +107,7 @@ describe('a library request from the bare app host', () => {
         await settle();
         const owner = apps.carol.split('/')[0];
         const ask = (await readChange(name)).owners[owner];
-        expect(await allowHolderChange({ storage, config }, name, (await readChange(name)).holder, owner, ask.request_id!)).toBe(true);
+        expect(await allowHolderChange({ storage, config }, name, (await readChange(name)).holder, owner, { id: ask.request_id!, ask: ask.ask! })).toBe(true);
         expect((await readChange(name)).owners[owner].allowed).toBe(true);
         expect(await heldForRequest({ storage, config }, name, { referer: 'http://apps.node.test/' })).toBe(false);
         expect(await heldForRequest({ storage, config }, name, { referer: `http://apps.node.test/${apps.carol}` })).toBe(false);

@@ -13,6 +13,7 @@
  *   library · the channel and the notification choice · a move without the grants · the same step run twice
  * @usage npx vitest run test/unit/app-move-keeps-its-permissions.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A question does not cover another app that comes under the same file name.
  *   v1.2.0 — 2026-12-27 — The answers about a company's page and public facts.
  *   v1.1.0 — 2026-12-26 — File writes, a channel permission that names the app in full, a held library.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
@@ -38,7 +39,7 @@ import type { ConnectionRecord } from '../../src/models/connection-schemas.js';
 import { bindDelegationApp, delegationView, noteDeclined, readDelegationApp } from '../../src/services/connections/delegation-binding.js';
 import { delegationCallerDecision, publisherRefusal } from '../../src/services/connections/delegation-caller.js';
 import { appFilesWriteAsk, keepExtensionFilesWriteOnce } from '../../src/services/extension/files-write-keep.js';
-import { heldForRequest, HOLDER_CHANGE_KEY, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
+import { heldForRequest, HOLDER_CHANGE_KEY, moveAppInHolderChanges, type CortexHolderChange } from '../../src/services/cortex/holder-change.js';
 import { applyCortexHolder } from '../../src/services/publish-decisions/internal/apply-cortex-holder.js';
 import { readNotificationSettings, updateNotificationSettings } from '../../src/services/notifications/settings.js';
 import { moveApp } from '../../src/services/app/transfer/service.js';
@@ -303,6 +304,30 @@ describe('an app held from the new holder of a library it loads', () => {
     expect(await applyCortexHolder({ storage, config }, ghii('bob'), first)).toMatchObject({ ok: false });
     await held(NEW);
     await vi.waitFor(async () => expect((await listPublishRequests(storage, ghii('bob'))).map(r => r.target.apps)).toContain(`${MINE},${NEW}`));
+  });
+
+  it.each(['waits', 'was declined', 'waits, and the app was loaded'])('a question that %s does not cover another app that comes under the same file name', async state => {
+    await seed({ alice: waiting(OLD), carol: waiting(`carol/${FILE}`) });
+    await held(OLD);
+    const first = await question('alice');
+    await vi.waitFor(async () => expect((await owners()).alice.request_id).toBe(first.id));
+    const answer = (id: string, word: 'approve' | 'decline') => decidePublishRequest({ storage, config },
+      { caller: callerFromAuth({ sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] } as never, NODE, storage) }, id, word);
+    if (state === 'was declined') expect(await answer(first.id, 'decline')).toMatchObject({ ok: true });
+    // Alice's helper.html goes to bob, and carol's own helper.html comes to alice.
+    await moveAppInHolderChanges(storage, config, OLD, NEW);
+    await moveAppInHolderChanges(storage, config, `carol/${FILE}`, OLD);
+    if (state.endsWith('loaded')) {
+      await held(OLD);
+      await vi.waitFor(async () => expect((await owners()).alice.request_id).toBeTruthy());
+    }
+    expect(await answer(first.id, 'approve')).toMatchObject({ ok: false, status: 409 });
+    expect(await held(OLD)).toBe(true);
+    // KEPT: the question about the app that came is asked, and its approval holds.
+    const next = await question('alice');
+    expect(next.id).not.toBe(first.id);
+    expect(await answer(next.id, 'approve')).toMatchObject({ ok: true });
+    expect(await held(OLD)).toBe(false);
   });
 
   it('USE KEPT: an app whose owner had allowed the library loads it after the move', async () => {

@@ -18,6 +18,7 @@
  *   one), except the one of the moved app, which was green.
  * @usage cd aimeat && pnpm exec vitest run test/unit/cortex-holder-freed-address.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-30 — An approval that arrives before the question's id is on the holder record.
  *   v1.2.0 — 2026-12-28 — The return of an account in every order of events, and the erased name in the records.
  *   v1.1.0 — 2026-12-28 — The uninstall of the account that answered the plain address.
  *   v1.0.0 — 2026-12-28 — Initial (security review portions 85 and 86, F-3 and F-4).
@@ -28,7 +29,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
-import { twoProviders, until, NODE, type TestStorage } from './erasure-test-kit.js';
+import { holdFirst, twoProviders, until, NODE, type Held, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { cortexRouter } from '../../src/routes/cortex.js';
@@ -443,6 +444,68 @@ describe.each(names)('an account that comes back to a plain library address: %s'
     expect(await load(lib)).toBe(frank);
     expect(await load(lib, uses)).toBe('404');
     await until(async () => (await holdersAsked()).includes(frank), 'the question about frank');
+  }, 60_000);
+
+  /** Hold the write that puts the id of carol's question on the holder record: the question is filed and can be answered. */
+  const holdTheId = (): Held => holdFirst(storage, 'setMemoryIfVersion', 'before', ([record]) => {
+    const { key, value } = record as { key: string; value: { owners?: Record<string, { request_id: string | null }> } };
+    return key === `cortex.holder-change.${lib}` && !!value.owners?.[carol]?.request_id;
+  });
+  const approve = async (id: string): Promise<{ ok: boolean }> => decidePublishRequest(
+    { storage, config }, { caller: callerFromAuth({ sub: carol, owner: carol, roles: ['owner'], scopes: [] } as never, NODE, storage) }, id, 'approve');
+
+  it('takes an approval that arrives before the id of the question is on the holder record', async () => {
+    const held = holdTheId();
+    try {
+      await uninstall(dave);
+      expect(await load(lib, uses)).toBe('404');
+      await held.began;
+      const [ask] = await questions(carol);
+      const answered = await approve(ask!.id);
+      held.release();
+      expect(answered).toMatchObject({ ok: true });
+      expect((await questions(carol)).map(r => r.state)).toEqual(['approved']);
+      expect(await load(lib, uses)).toBe(erin);
+    } finally { held.release(); held.restore(); }
+  }, 60_000);
+
+  it('KEPT: such an approval does not cover an app that came to the owner after the question was filed', async () => {
+    const franks = await app(frank, lib, ago(30));
+    const held = holdTheId();
+    try {
+      await uninstall(dave);
+      expect(await load(lib, uses)).toBe('404');
+      await held.began;
+      const [ask] = await questions(carol);
+      const moved = franks.replace(frank, carol);
+      await moveAppInHolderChanges(storage, config, franks, moved);
+      const answered = await approve(ask!.id);
+      held.release();
+      expect(answered).toMatchObject({ ok: false, status: 409 });
+      expect(await load(lib, moved)).toBe('404');
+    } finally { held.release(); held.restore(); }
+  }, 60_000);
+
+  it('an approval does not cover the next person who registers the holder\'s name while it is applied', async () => {
+    await uninstall(dave);
+    expect(await load(lib, uses)).toBe('404');
+    const idWritten = async (): Promise<boolean> => {
+      const row = await storage.getMemory(`system@${NODE}`, `cortex.holder-change.${lib}`);
+      return !!(row!.value as { owners: Record<string, { request_id: string | null }> }).owners[carol]?.request_id;
+    };
+    await until(idWritten, 'the id of the question');
+    const [ask] = await questions(carol);
+    const held = holdFirst(storage, 'getMemory', 'before', a => a[1] === `cortex.holder-change.${lib}`);
+    try {
+      const deciding = approve(ask!.id);
+      await held.began;
+      await eraseOwner(storage, NODE, erin, config);
+      await register(erin, new Date().toISOString());
+      await put(erin);
+      held.release();
+      expect(await deciding).toMatchObject({ ok: false, status: 409 });
+      expect(await load(lib, uses)).toBe('404');
+    } finally { held.release(); held.restore(); }
   }, 60_000);
 
   it('KEPT: the erasure of an account whose library an app had loaded keeps the wait of the other apps', async () => {
