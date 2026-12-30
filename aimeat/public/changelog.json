@@ -3,6 +3,28 @@
   "entries": [
     {
       "date": "2026-12-30",
+      "kind": "feature",
+      "id": "2026-12-30-stop-all-your-agents-at-once",
+      "highlight": true,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Stop all your agents at once",
+        "fi": "Pysäytä kaikki agenttisi kerralla"
+      },
+      "body": {
+        "en": "When something goes wrong, you stop all your agents with one press on the Agent status page, or you tell your AI: stop all my agents. A preview shows first what would stop. With a test stop you can practise: the agents stop for the time you choose, 10 minutes by default, and start again by themselves. Work that is already running is finished. Tasks and messages that come during the stop wait. The lead of a shared place can stop the agents' work in that place only. The operator can stop every agent on the server when the setting for it is on. It is off by default, and you see on the Agent status page whether it is on. Every stop leaves a report of who stopped and who started.",
+        "fi": "Jos jokin menee vikaan, pysäytät kaikki agenttisi yhdellä painalluksella Agenttien tilanne -sivulla tai sanot tekoälyllesi: pysäytä kaikki agenttini. Esikatselu näyttää ensin, mitä pysähtyisi. Testipysäytyksellä voit harjoitella: agentit pysähtyvät valitsemaksesi ajaksi, oletuksena 10 minuutiksi, ja käynnistyvät sitten itsestään. Käynnissä oleva työ tehdään loppuun. Pysäytyksen aikana tulevat tehtävät ja viestit odottavat. Yhteisen paikan vetäjä voi pysäyttää agenttien työn vain siinä paikassa. Ylläpitäjä voi pysäyttää palvelimen kaikki agentit, kun sen salliva asetus on päällä. Se on oletuksena pois päältä, ja näet Agenttien tilanne -sivulta, onko se päällä. Jokaisesta pysäytyksestä jää raportti, joka kertoo, kuka pysäytti ja kuka käynnisti."
+      },
+      "summary": {
+        "en": "One press or one sentence to your AI stops all your agents, and you can practise it.",
+        "fi": "Yksi painallus tai lause tekoälyllesi pysäyttää kaikki agenttisi, ja sitä voi harjoitella."
+      }
+    },
+    {
+      "date": "2026-12-30",
       "kind": "security",
       "id": "2026-12-30-saml-sign-in-checks-which-identity-provider-sent-the-answer",
       "highlight": false,
