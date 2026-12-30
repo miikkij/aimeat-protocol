@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 -- aimeat-paying-for-the-ai: a provider of the person's with no key saved does not keep the node's key from answering (security review portion 31).
  *   2026-12-22 -- aimeat-paying-for-the-ai: calls still running count against the daily budget, a call cancelled after it was sent is counted at an estimate, and an unpriced model's estimate never refuses by itself (security review portion 31).
@@ -752,8 +753,8 @@ between a useful answer and forty thousand messages:
 
 **Narrow it before you widen it.** Start with a query you expect to return a handful, look at what
 came back, and say to the person what you found before reading hundreds of messages on their
-allowance. A search that returns nothing is a fact worth reporting, not a reason to re-run it wider
-without asking.
+allowance. A search that returns nothing is a fact worth reporting, and a wider search is worth it
+only when the request or your task needs it.
 
 The list gives ids and nothing else. \`aimeat_mail_read\` with \`connection_id\` and
 \`message_id\` opens one.

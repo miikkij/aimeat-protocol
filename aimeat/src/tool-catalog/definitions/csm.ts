@@ -15,6 +15,7 @@
  *   const checked = checkCsmInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — aimeat_csm is `always`: list, get and versions answer other accounts' public definitions.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — The lock actions say that a lock holds the owner's own records, and lock_get and
@@ -35,7 +36,7 @@ export const CSM_FIELDS: Record<string, ToolInputField> = {
     name: { type: 'string', description: 'The CSM\'s name, e.g. "alice.ruuvi-nakyma". For from_sample: what the data is, e.g. "ruuvi-nakyma"; the node puts your account name and a dot in front.', zod: z.string().max(200) },
     yaml: { type: 'string', description: 'For create and update: the whole CSM as YAML text (action "templates" shows complete examples). Send yaml or definition.', zod: z.string().max(200_000) },
     definition: { type: 'object', description: 'For create and update: the whole CSM as an object, in the YAML\'s shape (csm, service, data_schema, …) or as from_sample answered it. Send yaml or definition.' },
-    visibility: { type: 'string', description: 'For create (default: the node\'s setting, normally public) and set_visibility: who may read it. "public": anyone, without signing in, so the program\'s author can read what to send. "members": everyone signed in to this node. "private": only your account and its agents and apps. "organism:<organism id>": the members of that organism (you must be one). Ask the person before narrowing it: a program that cannot read it cannot know the shape.', zod: z.string().max(80) },
+    visibility: { type: 'string', description: 'For create (default: the node\'s setting, normally public) and set_visibility: who may read it. "public": anyone, without signing in, so the program\'s author can read what to send. "members": everyone signed in to this node. "private": only your account and its agents and apps. "organism:<organism id>": the members of that organism (you must be one). Narrow it when the person\'s request or your task covers it, otherwise ask first: a program that cannot read it cannot know the shape.', zod: z.string().max(80) },
     federate: { type: 'boolean', description: 'For create: share the CSM with this node\'s federation peers.' },
     expected_version: { type: 'number', description: 'For update: the version you read with get. A CSM that changed since answers VERSION_CONFLICT; read it again and send your change on its new version.', zod: z.number().int().min(1) },
     version: { type: 'number', description: 'For versions: one version to read in full. Omit it for the list.', zod: z.number().int().min(1) },

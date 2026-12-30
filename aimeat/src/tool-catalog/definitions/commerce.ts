@@ -11,6 +11,7 @@
  *   never a price; the two never mix.
  * @usage import { commerceTools } from './definitions/commerce.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — aimeat_app_tools_publish says an ODPS address is http or https.
  *   2026-12-26 — idempotency_key on aimeat_checkout_open and aimeat_checkout_complete (security review portion U4).
  *   2026-12-25 — The 3.x morsel names say what the node does with them: the price names are refused, and
@@ -286,7 +287,7 @@ export const commerceTools = [
     },
     {
         name: 'aimeat_commerce_invoice_set',
-        description: 'Set whether YOUR OWNER takes invoice payment for items delivered as soon as a checkout completes (a callable tool, a package, a pacing pack). Off by default: an invoice captures no money, and such an item cannot be taken back, so turning it on means your owner gives credit and bills afterwards. A task your owner can still decline takes invoice payment either way. Confirm the choice with your owner before you turn it on. aimeat_commerce_psp_status reports the current value as invoice_accept_immediate.',
+        description: 'Set whether YOUR OWNER takes invoice payment for items delivered as soon as a checkout completes (a callable tool, a package, a pacing pack). Off by default: an invoice captures no money, and such an item cannot be taken back, so turning it on means your owner gives credit and bills afterwards. A task your owner can still decline takes invoice payment either way. Turn it on when your owner\'s request or your task covers it; otherwise ask them first. aimeat_commerce_psp_status reports the current value as invoice_accept_immediate.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Invoice Credit for Instant Items', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

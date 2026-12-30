@@ -12,6 +12,7 @@
  * @structure MSC_APPLICATIONS_SKILL_ENTRY
  * @usage import { MSC_APPLICATIONS_SKILL_ENTRY } from './builtin-skills.msc-applications.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   v1.3.0 — 2026-12-27 — Environments: copies of an application and its backend beside prod, offered
  *     once people use it, as the Central's guide (topic environments) has them at aimeat-microservices
  *     0d56757 (wish-msc-environments-dev-test-staging-and-prod-release-plan-rele).
@@ -77,9 +78,10 @@ another name, and reuse a service that already does the work.
 The Central's own \`msc_guide\` is the source for everything on its side: the package, \`app.yaml\`,
 the limits, the upload and the approval. Follow it where it differs from this skill.
 
-## 1. Check the fit, and wait for the person's yes
+## 1. Check the fit
 
-Tell the person what you found and what you recommend, before you move or publish anything:
+Move and publish what the person's request or your task covers, and tell them what you found. When the
+fit differs from what they asked for, say so with what you recommend, and ask first:
 
 - **Static files or a backend.** The Central runs none of the application's code on the server: no
   npm install, no server rendering. Work that needs a server goes into a service named as \`backend\`.
@@ -179,7 +181,7 @@ why, what waits for an admin, and what you did not test.
 - **The person's view.** Their Data wallet page lists every application they allowed, what each
   keeps, and takes a permission back. From a chat: \`aimeat_memory_list\` with the prefix \`embed.\` and
   \`owner_scope: true\` lists the records; to take a permission back, write the record again on its
-  version with \`granted: []\` (the items stay); to forget the application, delete the record. Ask first.
+  version with \`granted: []\` (the items stay); to forget the application, delete the record. Do either when their request or your task covers it, otherwise ask first.
 - **Retiring.** When the app here is deleted or stops showing the application, ask the person
   whether the application should stay public on the Central (\`msc_app_unpublish\` takes it off,
   \`msc_app_delete\` removes it), and whether its record \`embed.<application host>\` goes too. The

@@ -16,6 +16,7 @@
  * @structure GUIDED_JOURNEY_SKILL_ENTRY
  * @usage import { GUIDED_JOURNEY_SKILL_ENTRY } from './builtin-skills.guided-journey.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v2.3.0 — 2026-12-23 — After the profile, the offer to finish something left unfinished in earlier
  *     AI conversations (skill aimeat-past-conversations).
@@ -171,7 +172,7 @@ and \`want\` from 3, \`challenges\` from 4, \`repetitive\` from 5, \`unclear\` f
 
 Show it, change it until they approve, then publish it with \`aimeat_portfolio_publish { html,
 enable: true }\` (more in the skill \`aimeat-welcome-pages\`); \`enable\` makes it public, so send it
-only on their yes. Give them the address the tool returns, on its own line, and ask them to open it.
+when their request covers that, otherwise ask first. Give them the address the tool returns, on its own line, and ask them to open it.
 If the answer says \`served: false\`, they switched their page off earlier, and they switch it on
 themselves on the Portfolio page.
 

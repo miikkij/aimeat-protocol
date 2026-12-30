@@ -13,6 +13,7 @@
  * @structure moderationTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-28 — aimeat_admin_content says which reports open private content to a moderator, and aimeat_appeal_review
  *     names ANOTHER_DECIDES and `ownDecision` (security review portion 85, A-9 and A-4).
  *   2026-12-28 — The answers and refusals of security review portion 85: SEVERAL_HOLDERS, `still_held_by`,
@@ -135,7 +136,7 @@ export const moderationTools = [
     },
     {
         name: 'aimeat_appeal_review',
-        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again, unless the answer has `stillHeldBy`: the other flags that still hide it, which you decide one by one). `note` says why, for the person who appealed. Ask your owner before you decide unless they told you how. Refusals: VALIDATION_ERROR, NOT_FOUND (no such appeal, or your owner does not decide it), FORBIDDEN (the operator decided against this content, so only the operator changes it; or the content is your owner\'s own and somebody else decided the report, so another moderator or the operator decides the appeal), ANOTHER_DECIDES (your owner\'s account made the decision that is appealed, so somebody else decides the appeal: the message names who can), ALREADY_REVIEWED. An operator decides the appeal of their own decision only when nobody else on the node may, and the answer then says so in `ownDecision`: tell your owner. Same as POST /v1/appeals/:id/review.',
+        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again, unless the answer has `stillHeldBy`: the other flags that still hide it, which you decide one by one). `note` says why, for the person who appealed. Decide when your owner\'s request or your task covers it; otherwise ask them first. Refusals: VALIDATION_ERROR, NOT_FOUND (no such appeal, or your owner does not decide it), FORBIDDEN (the operator decided against this content, so only the operator changes it; or the content is your owner\'s own and somebody else decided the report, so another moderator or the operator decides the appeal), ANOTHER_DECIDES (your owner\'s account made the decision that is appealed, so somebody else decides the appeal: the message names who can), ALREADY_REVIEWED. An operator decides the appeal of their own decision only when nobody else on the node may, and the answer then says so in `ownDecision`: tell your owner. Same as POST /v1/appeals/:id/review.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decide an Appeal', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

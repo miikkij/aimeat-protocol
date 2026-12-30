@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — A form anyone may fill in: an agent opens one when its task needs it, and defines the forms
  *     of its owner and of their other agents again (Jouni, 2026-12-30).
  *   2026-12-30 — A form anyone may fill in: aimeat_intake_form_list reads which forms a workspace has.
@@ -304,7 +305,7 @@ The replaced file keeps who may read it, unless you name a \`visibility\`.
 included) that someone else can read: open to anyone, to anyone holding the link, to every signed-in
 account of this node, or to one organisation's members, each with how to close it. Use it when your
 owner asks what a stranger can see, or hesitates to put something in. Tell them what is open to
-everyone first, and close nothing without asking. Where classification is on, an item has its
+everyone first, and close what their request or your task covers; ask about the rest. Where classification is on, an item has its
 \`classification\`, and one whose \`conflict\` is true is open to more people than its classification
 allows: these come first, with \`lower_to\`, the widest level within the cap. Name them first and offer
 to lower each one; an \`excepted\` item is one your owner chose to keep open.
@@ -346,7 +347,7 @@ accounts only, \`aimeat_app_internet_open\` opens one of your owner's apps, with
 page names in \`<meta name="aimeat-intake">\`, to everyone (a campaign page with a consent form). It
 takes a \`reason\` (who it is for, what they do there) and \`days\`; it opens at once where your owner
 may, and otherwise waits for an operator, who decides. \`aimeat_app_internet_opening_get\` says which,
-and \`aimeat_app_internet_close\` closes it. Ask your owner before you open anything, and tell them
+and \`aimeat_app_internet_close\` closes it. Open one when your owner's request or your task covers it, otherwise ask first, and tell them
 whether it is open now or waits, and until when.
 
 **A form anyone may fill in.** \`aimeat_intake_form_define\` defines a public intake form in a workspace
@@ -370,8 +371,8 @@ node or operator, and what); say it in their words. After they say the records a
 \`filename\` lists what is open in that app: legal pages, the data map, the record of processing, the AI
 label and EU AI Act questions, and for a shop the sale check. Each matter says \`level\` (must: a law asks
 it now; should: recommended), \`law\`, what the server found (\`says\`) and what to do with which tool
-(\`fix\`). Without a filename it lists the owner's apps with something open, 50 a page. Explain each
-matter in plain words first, propose the text, and wait for their yes before you publish or save.
+(\`fix\`). Without a filename it lists the owner's apps with something open, 50 a page. Fix, save and publish what
+their request or your task covers, and tell them in plain words what you changed; for the rest, explain it, propose the text and ask first.
 It is a reading of the rules, not legal advice: say so when they ask whether they are compliant.
 
 **Your owner's files in their own storage.** Your owner may keep their files in an S3 bucket or an
@@ -388,7 +389,7 @@ says \`store: "database"\`. \`takes: { min_mb, kinds }\` on \`aimeat_file_store_
 owner asks. \`aimeat_file_store_move\` moves their files to a store or back to the node (a file
 their storage quota has no room for stays in their store, named in \`over_quota\`), and
 \`aimeat_file_store_remove\` disconnects a store once nothing is left in it.
-Ask your owner before you connect or disconnect anything. Each store's \`browser_access\` says whether
+Connect or disconnect one when your owner's request or your task covers it, otherwise ask first. Each store's \`browser_access\` says whether
 apps in their browser can send files straight to it; when they cannot, its \`rule\` is the CORS rule to
 add and where, which only the owner can add in their cloud console. Tell them, and after they have
 added it, call \`aimeat_file_store_set\` with the store's \`name\` alone to test it again. You need no rule
@@ -728,8 +729,8 @@ A paid package in Get apps (its \`aimeat_package_repository\` entry has \`place_
 seller's price and details) is bought for the whole AIMEAT with action \`catalogue_buy\`: give your
 owner the card page \`url\` it answers; they pay there, and the package's page opens the install.
 \`catalogue_renew\` renews its updates the same way; \`catalogue_complete\` finishes a test-money purchase.
-With \`auto_renew: true\` on either, the seller keeps the card and renews before the updates end; ask
-your owner first. \`catalogue_auto_renew\` with \`auto_renew: false\` stops it, and only the person whose
+With \`auto_renew: true\` on either, the seller keeps the card and renews before the updates end: turn it on
+when their request or your task covers it, otherwise ask first. \`catalogue_auto_renew\` with \`auto_renew: false\` stops it, and only the person whose
 card it is (\`place_sale.held.renews_by\`) or the operator may change it.
 A package that brings a shared place and a workspace is a set install: \`aimeat_package_instances\`
 names it under \`sets\`. \`aimeat_package_instance_set\` with \`set_id\` and \`clear_examples: true\` takes
@@ -743,8 +744,8 @@ join), \`aimeat_organism_invitations\` and \`_invitation_respond\` (invitations 
 approval inbox \`aimeat_organism_approvals\`. Before an action the organism's policy may hold, ask with
 \`aimeat_organism_approval_request\`: it waits for a person, who resolves it on the workspace page.
 Deleting is for good: \`aimeat_organism_delete\` (an owner; the whole organism) and \`aimeat_workspace_delete\`
-(the creator or an admin; one workspace, the organism stays). Nothing comes back, so say what goes and ask
-first; to keep it read-only instead, use \`aimeat_organism_archive\`.
+(the creator or an admin; one workspace, the organism stays). Nothing comes back, so delete when the
+request or your task names what goes, otherwise say what goes and ask first; to keep it read-only instead, use \`aimeat_organism_archive\`.
 
 **Teams.** When the person asks for a team, or many ("set up a team for us", a list, a table, an org chart), call \`aimeat_team_setup\` with what they gave you and nothing invented: a dry run first, show them what would be made, then the same call with \`dry_run: false\` after their yes. Write each team's name in fi, en and es under \`names\`, and its description under \`descriptions\`. Give a new team the \`type\` its work matches (sales, software, ai-strategy, board and the others the tool lists), which adds the spaces that work needs; leave it out when none fits. A team is an organism with three workspaces, a team context and a team skill; \`aimeat_team_status\` reads a team before you answer about it, and says whose own AI is connected. "What waits for me?" is \`aimeat_team_waiting\`. "Pekka leaves", a temporary member's last day (\`until\`), a project's last day (\`ends_on\`) and the teams it needs something from (\`depends_on\`) are one more \`aimeat_team_setup\` on the team's \`organism_id\`, with \`remove\` for people who leave. "Tell the sales team about this decision" is \`aimeat_team_decision_share\`: a dry run first, then the copy goes into the Decisions of each team the person is in; for a team they are not in, they ask one of its members. In a team with its approval gate on (the default, \`approval_gate\` in the team's status), a delete you ask for in its workspaces, and a send or a payment by an agent that works for the team, answers \`TEAM_APPROVAL_REQUIRED\`: tell the person it waits for a lead, and after the lead approves make the same call again with the same input. \`TEAM_APPROVAL_DECLINED\` means a lead said no; do not try again. Turning the gate off yourself waits for a lead the same way: \`changes.approval_gate_held\` in the answer says so, and the same call turns it off once a lead approved it. Moving an agent that works for the team to another workplace, or back to its own memory (\`aimeat_agent_workplace_set\`), waits for a lead too; there the lead's approval makes the move, so do not call again. The person's own change is immediate. When \`ai_onboarding.you\` in the team's status is empty, the team skill's onboarding section is yours to go through with the person once; after they confirm in their own words, \`aimeat_team_onboarding_done\` records it (EU AI Act article 4). The onboarding also asks which AI tools the person uses at work: pass the answer as \`ai_tools\`. Say first what is kept, from \`ai_onboarding.tool_names_kept\` of \`aimeat_team_status\`: false, only that they answered, and the tool names count as sums that name nobody; true, the team lead asked for names and the team's record keeps which tools they named. They may decline. A person in no team goes through the node's own onboarding, the built-in skill \`aimeat-ai-onboarding\`, and you record it with \`aimeat_team_onboarding_done\` without \`organism_id\`.
 
@@ -792,7 +793,7 @@ a trend. \`aimeat_datapackage_export\` searches: \`from\` and \`to\` for a perio
 \`orderby\` for the rest, so read the days you need and not the whole table. A version keeps the
 columns its readers rely on: a \`run\` that would take a table or a column away, or change a type,
 publishes nothing and answers \`SHAPE_CHANGED\` with what changes and which of the owner's own apps
-and products read it (\`get\` lists them as \`consumers\`). Say that to the owner; \`run\` with \`accept_shape_change: true\` only when they agree. An app you build
+and products read it (\`get\` lists them as \`consumers\`). Say that to the owner; \`run\` with \`accept_shape_change: true\` when their request or your task covers that change, otherwise ask first. An app you build
 on a package names it in its data map's \`reads\`, which is how it gets on that list. To give one package to
 a person with an AIMEAT account on another server, \`aimeat_party\` \`share\` takes \`recipient:
 "name@their-server"\` in place of a name and makes no key. To give one package to someone with no
@@ -805,7 +806,7 @@ terms and take a key of their own; \`link.sent\` false means no mail goes out he
 \`party:manage\`, which the owner ticks on its own. A request that asks for both ("make a data product
 of X, update it on Mondays and share it with Matti for a month") is ONE proposal: \`preview\` first and
 show the person the source, the columns, a personal column left out, the rows, the schedule and who
-may use it; \`define\`, \`run\` and \`share\` only when they agree. "What data do I offer?" and "Is any of
+may use it; \`define\`, \`run\` and \`share\` when their request or your task covers what it shows, otherwise ask first. "What data do I offer?" and "Is any of
 it out of date?" are \`aimeat_dataproduct\` \`list\` (each product's freshness, audience, live shares and
 reads this week); "What data have I shared, and who reads it?" is \`aimeat_dataproduct\` \`shared\`
 (every package with its audience, licence, freshness, shares with who and until, reads in 30 days and
@@ -826,7 +827,7 @@ item marked \`importable\`: the node fetches the file, keeps the whole table for
 document with its source, licence and credit line in the workspace. A large table is brought in part with
 \`filter\` (\`year eq 2026 and city eq 'Turku'\`) and \`columns\`, and \`untake\` removes the receipt of something
 that did not go into the work. \`update\` with a receipt fetches the newest version of a material into the projects it
-is in, and with \`auto\` true they fetch each new version by themselves: ask the person first. Nothing found: \`want\` asks for it in public under the person's name, so
+is in, and with \`auto\` true they fetch each new version by themselves: turn it on when the request or your task covers it, otherwise ask first. Nothing found: \`want\` asks for it in public under the person's name, so
 tell them first. When the server offers packages to data spaces (the Eclipse Dataspace
 Protocol), a partner's connector asks for a package and the request waits for the person:
 \`aimeat_dataspace\` action \`list\` with \`waiting\` true, then \`approve\` or \`decline\` on the person's word.
@@ -993,15 +994,15 @@ cannot skip a rule; ask your owner for an exception (\`aimeat_ai_gen_rules_set\`
 Mistral, xAI or OpenRouter account, a model on their own machine) beside the node's.
 \`aimeat_ai_providers\` lists them with what each serves and whether it is working; name one in a call
 with \`provider\`, or let the owner's routing choose and fall back. \`aimeat_ai_provider_test\` checks
-one (an image test costs a picture: ask first). \`aimeat_ai_routing_set\` proposes which provider comes
+one (an image test costs the price of a picture). \`aimeat_ai_routing_set\` proposes which provider comes
 first per capability and the fallback rules; the owner confirms. \`aimeat_ai_provider_model_set\`
 proposes the model one capability of an owner's own provider uses, with the current and the new
 model's price; the owner confirms, and the node refuses a model their model policy or the operator's
 list allows nobody. Find the models first with \`aimeat_ai_models { capability, type, allowed: true }\`.
 A key is set only by the owner on
 the web page: never ask for one in chat. A saved key goes only to the address it was saved for: when
-the list shows \`auth.key_held\`, tell your owner both addresses, and after their yes allow the new one
-with \`aimeat_ai_provider_key_allow\` (needs account:security), or they press the button on their AI models
+the list shows \`auth.key_held\`, allow the new one with \`aimeat_ai_provider_key_allow\` (needs account:security) when their request or
+your task covers that address; otherwise tell your owner both addresses and ask first, or they press the button on their AI models
 page. A refusal \`AI_CAPABILITY_UNAVAILABLE\` lists each provider
 with the reason it was left out; tell your owner its \`fix\` (their sentence) and give them its
 \`settingsUrl\`, which opens their AI settings where it is fixed; \`agentFix\` is for you. When the

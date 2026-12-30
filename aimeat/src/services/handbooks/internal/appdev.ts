@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — The withdrawal line: only an operator puts back a version an operator withdrew (security
  *     review portion 63, U4-3).
  *   2026-12-25 — The research paragraph names the search for ready parts (needs with sections parts).
@@ -273,7 +274,7 @@ click grid): views by screen size, scroll depth, dead clicks (a click on a butto
 changed) and rage clicks by element, and \`findings\`, one line each, to say to the owner. Read it before
 you change an app that people use. \`aimeat_visibility_behaviour_fix\` asks the owner's own AI for a
 corrected app from those findings and writes it as the DRAFT; it never publishes, and it leaves the
-owner's own draft alone. It spends the owner's AI allowance, so ask first. \`aimeat_visibility_behaviour_set\`
+owner's own draft alone. It spends the owner's AI allowance: run it when their request or your task covers that, otherwise ask first. \`aimeat_visibility_behaviour_set\`
 switches the script off per app, or the weekly fixing agent on.
 
 **What a visitor's AI can use on the app.** When the app has public app tools (\`aimeat_app_tools_publish\`)

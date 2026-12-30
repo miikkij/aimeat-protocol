@@ -1,14 +1,14 @@
 # AGENTS.md
 
 For coding agents that do not read `CLAUDE.md`: Codex, Cursor, Copilot, Gemini CLI and the rest.
-This file stands on its own: the hard limits, the exact commands, when to stop, and where to read
-more for a given task. Do not read `CLAUDE.md` in full; read the section the table at the end
+This file stands on its own. Do not read `CLAUDE.md` in full; read the section the table at the end
 names. Where this file and `CLAUDE.md` differ, `CLAUDE.md` wins.
 
 The repository holds the AIMEAT protocol (`openapi.yaml` is the API contract), its reference node
 in `aimeat/` (Node 24, TypeScript, Express 5, pnpm) and the CrewAI package in
 `python/aimeat-crewai/` (uv). AI chat over MCP is the primary interface, and the web pages are the
 admin pages; before a design decision, read "What this is for" at the top of `CLAUDE.md`.
+**AI first:** an agent with the permission acts and asks nothing; no text or fix adds a question.
 
 ## Hard limits
 

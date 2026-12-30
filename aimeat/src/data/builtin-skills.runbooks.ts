@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-26 -- A feature turned off is off at once, and on at the next start (security review portion U8).
  *   2026-12-25 -- manage-my-agents: steering another agent's task, its directives, its capability test and
@@ -195,12 +196,12 @@ show the owner what you found before acting.
 4. \`aimeat_discover\` with \`mode: "map"\` — a faceted map of every content type (skills,
    knowledge, workflows, apps, documents) the caller can see.
 5. \`aimeat_admin_config\` — every node setting the admin Config page shows, narrowed by \`section\`
-   or \`q\`. \`aimeat_admin_config_set\` changes them with the owner's confirmation; a setting marked
+   or \`q\`. \`aimeat_admin_config_set\` changes them, when the operator's request or your task covers it; a setting marked
    \`appliesAt: "restart"\` takes effect at the next start, and one marked \`"restart-to-enable"\` turns a
    feature off at once and on at the next start. The classification switch
    (\`classification.mode\`: off, owner or all) has its own tool. You change it with
    \`aimeat_classification\` action \`switch_set\` (it needs the same \`operator:admin\` permission), and
-   only with the owner's confirmation: turning it
+   when the operator's request or your task covers it, otherwise ask first: turning it
    on, or from owner to all, applies at once; turning it off, or from all to owner, is refused from
    an AI, because the operator does that on the admin Config page.
 
@@ -363,8 +364,8 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
     \`aimeat_connector_list\` names the computers and says which are connected; pass the one they
     mean as \`connector\`, and say its name to them, never its id. \`aimeat_connector_rename\` gives
     a computer the name they use for it. When they say a computer was sold, lost or is no longer used,
-    \`aimeat_connector_remove\` ends the keys of the agents on it at once: tell them which computer and
-    which agents first, and wait for their yes; afterwards they choose a computer for each agent on
+    \`aimeat_connector_remove\` ends the keys of the agents on it at once: call it when their request names
+    the computer, otherwise tell them which computer and which agents, and ask first; afterwards they choose a computer for each agent on
     their Agents page. A proposed agent's crew definition runs only on a computer
     that runs crewaimeat: \`features\` naming \`crew_def\` on its \`aimeat_connector_list\` row, and
     \`crew_runtime.present\` on each agent of \`aimeat_agents_list\`. Order the agent to such a computer;

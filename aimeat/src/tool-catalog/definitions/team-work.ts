@@ -13,6 +13,7 @@
  * @structure TEAM_PROPOSAL_ACTION_SCOPES · teamWorkTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -54,7 +55,7 @@ export const teamWorkTools = [
     {
         name: 'aimeat_team_start_message',
         description: 'For a lead: ask the members to start working together, with something real in their hands. Each member gets one message in the lead\'s name, and an email when their address is confirmed: one matter from the team\'s own records that waits for them or that nobody has taken, and a ready prompt for their own AI that takes it forward, or finds their first matter by looking at their work or by interviewing them. Use it when the lead says that nothing happens in the team, or that people have not started. '
-            + 'ALWAYS call first with dry_run true (the default): it answers the exact text for each person and sends nothing. Show the lead who gets one and one of the texts, and call again with dry_run false after they say yes. One person gets at most one in seven days for one team; `result` says "recently" for one who had it. '
+            + 'ALWAYS call first with dry_run true (the default): it answers the exact text for each person and sends nothing. Call again with dry_run false when the lead\'s request or your task covers sending them; otherwise show who gets one and one of the texts, and ask first. One person gets at most one in seven days for one team; `result` says "recently" for one who had it. '
             + '`weekly` true sends it every Monday to the members who brought nothing to the team that week, and stops for a person after three with no result; false ends it. aimeat_team_status tells a lead under `start` how many were written to and how many of them brought something, as counts without names. '
             + 'Sending in the lead\'s name needs the permission messages:send-as-owner, and the team\'s approval gate holds a send by an agent that works for the team.',
         caller: 'agent', othersText: 'none',

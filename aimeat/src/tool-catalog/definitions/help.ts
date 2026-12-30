@@ -15,6 +15,7 @@
  *   _profile_set · _report_data · _report_write
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.1.0 — 2026-12-24 — help:decide in aimeat_help_respond and aimeat_help_profile_set (security review,
  *     item 50.5f).
@@ -56,7 +57,7 @@ export const helpTools = [
     },
     {
         name: 'aimeat_help_ask',
-        description: 'Ask a member of this node a question in your owner\'s name. Show your owner the question exactly as it will be sent, and send it only on their yes. The node sends it to the best matching helper (or `helpers: 2` for two at once, or the members named in `people`), as an ordinary message thread in their inbox; they answer themselves or through their AI. '
+        description: 'Ask a member of this node a question in your owner\'s name. Send it when your owner\'s request or your task covers asking somebody; otherwise show them the question exactly as it will be sent and ask first. The node sends it to the best matching helper (or `helpers: 2` for two at once, or the members named in `people`), as an ordinary message thread in their inbox; they answer themselves or through their AI. '
             + 'Write `question` so a colleague understands it without the conversation: what the person is doing, what they want, and in `tried` what they already tried. Attach files in the direct-message attachment shape (storage_key, mime, size, kind) only when your owner agreed. '
             + 'When nobody matches, the answer says `nobody_found: true` and nothing was sent: offer to put it on the shared list (`to_board: true`), where any helper can take it, or to name someone. '
             + 'Refusals say what to do: ASKING_OFF (your owner switched asking off), AI_MAY_NOT_ASK (your owner has not let their AI send; show them the question so they send it themselves), NOT_A_HELPER (a named person cannot take it now), ASK_LIMIT (your owner asked as many questions in 24 hours as the node allows; it says when to ask again). '
@@ -112,7 +113,7 @@ export const helpTools = [
     },
     {
         name: 'aimeat_help_close',
-        description: 'Close a question your owner asked. action "solved" (the default): with `thanks` in their words, and `helper` when two answered (default: the first who answered). The helper is told and, when the operator has it on, gets morsels: a pacer, not a payment. `keep: true` keeps the answer for the next person, when the helper allowed it. "cancel": withdraw it. "extend": give it `days` more (1 to 30). Ask your owner before you close: it is their judgement whether it was solved. '
+        description: 'Close a question your owner asked. action "solved" (the default): with `thanks` in their words, and `helper` when two answered (default: the first who answered). The helper is told and, when the operator has it on, gets morsels: a pacer, not a payment. `keep: true` keeps the answer for the next person, when the helper allowed it. "cancel": withdraw it. "extend": give it `days` more (1 to 30). Whether it was solved is your owner\'s judgement: close it when they or your task said how to judge that, otherwise ask first. '
             + ASK_NOTE,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
@@ -130,7 +131,7 @@ export const helpTools = [
     },
     {
         name: 'aimeat_help_profile_set',
-        description: 'Change your owner\'s choices in Ask someone who knows; only the fields given change, and the answer is the whole set. `helper`: others may ask them. `topics`: what they may be asked about, in their words; suggest them from their business card (the card\'s knowsAbout and skills), never from their private interview answers, and set them only on their yes. `audience`: "node" (every member) or "organisms" (only members of their shared places). `cap_per_week`: at most this many questions in seven days (1 to 50). `status`: available, busy or away, with `status_until`. `asker`: they may ask. You may lower what you are allowed (a lower AI level, fewer auto topics) with help:answer; a higher `ai_mode`, more `auto_topics`, `ai_may_send` or `agents_may_ask` needs help:decide, and without it the answer says where your owner allows it, or they change it on the page Ask someone who knows. The answer\'s `participant` names the same choices in camelCase (aiMode, autoTopics, capPerWeek, statusUntil, aiMaySend, agentsMayAsk). '
+        description: 'Change your owner\'s choices in Ask someone who knows; only the fields given change, and the answer is the whole set. `helper`: others may ask them. `topics`: what they may be asked about, in their words; suggest them from their business card (the card\'s knowsAbout and skills), never from their private interview answers, and set them when their request or your task covers it, otherwise ask first. `audience`: "node" (every member) or "organisms" (only members of their shared places). `cap_per_week`: at most this many questions in seven days (1 to 50). `status`: available, busy or away, with `status_until`. `asker`: they may ask. You may lower what you are allowed (a lower AI level, fewer auto topics) with help:answer; a higher `ai_mode`, more `auto_topics`, `ai_may_send` or `agents_may_ask` needs help:decide, and without it the answer says where your owner allows it, or they change it on the page Ask someone who knows. The answer\'s `participant` names the same choices in camelCase (aiMode, autoTopics, capPerWeek, statusUntil, aiMaySend, agentsMayAsk). '
             + ANSWER_NOTE,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,

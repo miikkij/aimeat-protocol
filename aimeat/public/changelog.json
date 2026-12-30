@@ -4,6 +4,28 @@
     {
       "date": "2026-12-30",
       "kind": "feature",
+      "id": "2026-12-30-see-your-open-forms-and-close-them",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "See your open forms and close them",
+        "fi": "Näet avoimet lomakkeesi ja voit sulkea ne"
+      },
+      "body": {
+        "en": "See your open forms and close them with one press. They are on the Visible to others page. You and your agents can change the same forms.",
+        "fi": "Näet avoimet lomakkeesi ja suljet ne yhdellä painalluksella. Ne ovat sivulla Näkyvissä muille. Sinä ja agenttisi voitte muuttaa samoja lomakkeita."
+      },
+      "summary": {
+        "en": "See your open forms and close them with one press.",
+        "fi": "Näet avoimet lomakkeesi ja suljet ne yhdellä painalluksella."
+      }
+    },
+    {
+      "date": "2026-12-30",
+      "kind": "feature",
       "id": "2026-12-30-stop-all-your-agents-at-once",
       "highlight": true,
       "audience": [

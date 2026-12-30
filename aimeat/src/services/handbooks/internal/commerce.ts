@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — Opening and completing a checkout take an idempotency_key (security review portion U4).
  *   2026-12-25 — The 3.x morsel price fields are named as refused.
  *   2026-12-25 — A checkout line states the price the owner agreed to (security review portion 56).
@@ -59,7 +60,7 @@ payment credentials; the secret is stored server-side and NEVER returned (status
 hint). The owner enters the secret themselves on the Wallet page (/v1/profile?tab=wallet), never
 through a chat: \`aimeat_commerce_psp_set\` refuses and gives that link. \`aimeat_commerce_invoice_set\`
 — whether the owner takes invoice payment for items delivered at once (off by default; turning it on
-means giving credit, so confirm with your owner first). \`aimeat_app_tools_publish\` / \`aimeat_app_tools_get\` — declare
+means giving credit, so do it when their request or your task covers it, otherwise ask first). \`aimeat_app_tools_publish\` / \`aimeat_app_tools_get\` — declare
 agent-callable tools on the owner's published apps (priceMoney / pricesMoney micro-units and
 tollMorsels per use; action_id = instant capability call, agent = order becomes that agent's task).
 \`aimeat_offer_price_set\` — set an offer's money price (money_amount_micros + money_currency), its
@@ -110,10 +111,10 @@ moved. It cannot show what a person asked the AI; say so. Its \`agents\` section
 stop: their checkouts by stage with the error code of each failure, other people's agents' calls to
 the owner's tools by outcome, and one line per finding in \`agents.findings\`, which you can say to the
 owner in their language. \`aimeat_visibility_settings_set\` switches
-the counting off or on (scope signals:write); ask the owner first. It also switches the monthly answer
+the counting off or on (scope signals:write), when the owner's request or your task covers it; otherwise ask first. It also switches the monthly answer
 test on (\`answer_test: true\`, off by default): once a month the place asks AI answer services about the
 company (\`answer_test_company\`) and compares what they say with the company's public facts;
-\`answer_test_run: true\` runs it now. Every run spends the owner's AI balance, so ask first. The report's
+\`answer_test_run: true\` runs it now. Every run spends the owner's AI balance: run it when their request or your task covers that, otherwise ask first. The report's
 \`answer_test\` holds the latest result.
 
 **Quotes, invoices and reminders (scopes finance:read, finance:write).** \`aimeat_finance_invoice\` keeps the owner's sales

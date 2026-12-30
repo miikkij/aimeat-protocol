@@ -7,6 +7,7 @@
  * @structure adminFederationTools
  * @usage import { adminFederationTools } from './definitions/admin-federation.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.0 — 2026-12-24 — aimeat_admin_federation names `erased_names` (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-24 — Carries what the security review of 2026-12-23 changed in discovery-work-boards.ts
@@ -76,7 +77,7 @@ export const adminFederationTools = [
             emergency: { type: 'boolean', description: 'true: remove it now and free the node id. Omitted or false: start its de-peering grace.' },
             reason: { type: 'string', description: 'Why, in a few words: kept with the removal and sent with an emergency notice. Defaults to emergency_depeer or operator_decision.', zod: z.string().max(500) },
             withdraw_networks: { type: 'array', description: 'Optional: ids of networks this node runs to withdraw the server from in the same step. Left out, no membership is withdrawn.', zod: z.array(z.string().min(2).max(48)).max(100) },
-            close_member_accounts: { type: 'boolean', description: 'Optional: true also closes the open member accounts of the peer\'s people on this node. Ask the operator first. Left out or false, they stay open.' },
+            close_member_accounts: { type: 'boolean', description: 'Optional: true also closes the open member accounts of the peer\'s people on this node. Send true when the operator\'s request or your task covers it, otherwise ask first. Left out or false, they stay open.' },
         },
     },
     {

@@ -5,6 +5,7 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — aimeat_workspace_update's add_spaces names the limit of active spaces.
  *   2026-12-29 — aimeat_workspace_share names `imported_items` (security review portion 92, B-3).
  *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows (./workspace-follow.ts).
@@ -374,7 +375,7 @@ export const organismsWorkspacesAppsTools = [
     {
         // An owner or admin inviting people not yet on the node by email.
         name: 'aimeat_organism_invite_email',
-        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. The email goes to a real person outside this node. When your owner already told you to invite this address and as what, send it in one call. Otherwise call first with dry_run true, which answers `preview` (to whom, the organism role, each workspace by name with its role, the expiry, the email\'s language, subject and text) and writes and sends nothing; show it to your owner and send on their yes. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
+        description: 'Invite a person who is NOT yet on this node into an organism by EMAIL. Creator/admin only. Sends a single-use, expiring link that lets the recipient register a new account and join in one step — granting the chosen organism role plus optional per-workspace roles. Distinct from aimeat_organism_invite (which targets an already-registered owner by name). Returns the accept URL so you can share it manually when email is not configured. The email goes to a real person outside this node. When your owner already told you to invite this address and as what, send it in one call. Otherwise call first with dry_run true, which answers `preview` (to whom, the organism role, each workspace by name with its role, the expiry, the email\'s language, subject and text) and writes and sends nothing; send when your task covers this invitation, otherwise show it to your owner and ask first. Cancel a pending one with aimeat_organism_invitation_email_cancel.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Invite to Organism by Email', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -573,7 +574,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_workspace_publish',
-        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the organism\'s publish gate is on, nothing is published: the node files an approval for a person and answers with its id and where it is decided (PUBLISH_APPROVAL_REQUIRED, or `gated: true` with the approval). Tell your person and do not publish it again: approving it publishes the draft. When the place\'s AI rules make a publish wait for a person (AGENT_APPROVAL_REQUIRED), pass `note`: the approver reads it with the title and what changed. Do not publish without the owner\'s go-ahead unless told to run autonomously. Member-only.',
+        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the organism\'s publish gate is on, nothing is published: the node files an approval for a person and answers with its id and where it is decided (PUBLISH_APPROVAL_REQUIRED, or `gated: true` with the approval). Tell your person and do not publish it again: approving it publishes the draft. When the place\'s AI rules make a publish wait for a person (AGENT_APPROVAL_REQUIRED), pass `note`: the approver reads it with the title and what changed. Publish when your owner\'s request or your task covers it; otherwise ask first. Member-only.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Workspace Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

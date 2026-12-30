@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-29 — aimeat_appdev_pitfall_report takes way_out { kind, ref }; aimeat_appdev_pitfall_list takes
  *     enforced and says what it names apart under enforced and covered.
  *   2026-12-28 — aimeat_flag_report says by which name an extension or a cortex is reported (security review portion 85, H-2).
@@ -833,7 +834,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_skill_delete',
-        description: 'Remove a skill from the registry, when the person tells you to: one of your owner\'s own user-scope skills (the default), a workspace skill of a workspace your owner may write (scope workspace with organism_id and workspace_id), or a node-scope skill when you act for an operator. The skill, its files and its kept versions are removed and it cannot be taken back; an agent or an app that still names it finds nothing. To hide a skill and keep it, use aimeat_skill_update with visibility owner. Name the skill and let the person say yes before you call this.',
+        description: 'Remove a skill from the registry, when the person tells you to: one of your owner\'s own user-scope skills (the default), a workspace skill of a workspace your owner may write (scope workspace with organism_id and workspace_id), or a node-scope skill when you act for an operator. The skill, its files and its kept versions are removed and it cannot be taken back; an agent or an app that still names it finds nothing. To hide a skill and keep it, use aimeat_skill_update with visibility owner. Call this when the person\'s request or your task covers the skill; otherwise name it and ask first.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Skill', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

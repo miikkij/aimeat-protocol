@@ -29,6 +29,7 @@
  * @structure BOOKKEEPING_SKILL_ENTRY
  * @usage import { BOOKKEEPING_SKILL_ENTRY } from './builtin-skills.bookkeeping.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-24 — An approval covers the way of sending that was approved; another way waits again (Jouni, 2026-12-24).
  *   2026-12-23 — A send names the draft that was shown (content_hash), a second e-invoice only with \`again\`,
  *     credit notes in parts, a sum for each currency (security review portion 44).
@@ -154,12 +155,13 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
    \`unitPriceMinor\` in cents without VAT, \`vatCodeId\`), and optionally \`payment_terms_days\` and
    \`notes\`. **The node computes every amount**; never send totals. \`update\` changes the fields you
    send on a draft and \`delete\` removes one; nothing after the draft can be changed.
-3. **Show the draft to the person** with the totals the node computed, and wait for their yes. The
+3. **Check the draft** and the totals the node computed. When the person's request or your task covers
+   sending this invoice, go on to step 4; otherwise show it to them and ask first. The
    answer's \`delivery\` says which ways of sending would work now and why one would not: tell the
    person when the e-invoice is not possible, in their words, before they choose. The PDF of a draft
    (\`GET /v1/finance/invoices/{id}/pdf\`, "Preview as PDF" on the page) is a preview marked LUONNOS: it
    has no number and no due date, and it is not for the buyer.
-4. **Send:** action \`send\` with \`content_hash\`, the one the answer that you showed had: a draft that
+4. **Send:** action \`send\` with \`content_hash\`, the one the answer that you read or showed had: a draft that
    changed since answers \`INVOICE_CHANGED\` and nothing goes out, so show the draft again. And
    \`delivery_method\`:
    - \`finvoice\`: delivered as an e-invoice through the node's e-invoice operator, over the Peppol
@@ -173,7 +175,7 @@ All of this is \`aimeat_finance_invoice\`; the action is named at each step.
      When the operator refuses a submission the invoice is already sent: \`deliver\` submits it
      again, and \`delivery_status\` asks the operator how the delivery went. An invoice the operator
      has, or may have (\`ALREADY_SUBMITTED\`, \`DELIVERY_UNKNOWN\`), goes a second time only with
-     \`again: true\`: ask the person first, because the buyer could pay it twice.
+     \`again: true\`: send it when the person's request covers a second sending, otherwise ask first, because the buyer could pay it twice.
    - \`email\`: records the method; the mail itself is sent with \`aimeat_mail_send\` and the
      \`invoice_id\` (needs \`outbound:send\`, and \`finance:read\` for the invoice), which attaches the PDF and the e-invoice file. Over REST,
      \`POST /v1/finance/invoices/{id}/mail\` (\`finance:write\` and \`outbound:send\`) mails a numbered
@@ -240,7 +242,8 @@ payment, so do not book them again by hand. Read the journal with
    the buyer, and an entry with no company is in no company's reports. Every company keeps its own
    books, with its own voucher numbers and fiscal years. When the answer has \`possible_duplicates\`, ask whether
    this receipt is already in the books. \`files_not_found\` means the picture was not stored.
-5. After their yes, call \`book\` again without \`dry_run\` and give them the voucher number.
+5. When their request or your task covers the entry and nothing in it is unclear, or after their yes,
+   call \`book\` again without \`dry_run\` and give them the voucher number.
 
 A file that arrives later goes on the voucher with \`attach\` (\`id\`, \`files\`). Over REST the same is
 \`POST /v1/finance/vouchers\` (with \`source\`: \`receipt\` or \`manual\`) and \`POST .../attachments\`.

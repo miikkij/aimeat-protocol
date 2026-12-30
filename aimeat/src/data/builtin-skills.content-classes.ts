@@ -18,6 +18,7 @@
  * @structure CONTENT_CLASSES_SKILL_ENTRY
  * @usage import { CONTENT_CLASSES_SKILL_ENTRY } from './builtin-skills.content-classes.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-29 — What an inspect answers of an item its regulated data domain keeps from an outside model.
  *   2026-12-24 — When a scan ends before its last item.
@@ -112,11 +113,11 @@ No facts yet (404 "Nothing has been read")? \`aimeat_content_inspect { kind, key
 the owner's settings. The facts change when the file changes: an inspect of a changed file reads it
 afresh.
 
-## Model steps: ask first
+## Model steps: they spend the person's AI allowance
 
-The owner's settings decide what runs (\`aimeat_content_settings\` with no patch reads them). **Never
-turn a model step on, and never pass \`stages\` naming one, without the person saying yes in this
-conversation**: it spends their AI allowance on every item that arrives. When they say yes for one
+The owner's settings decide what runs (\`aimeat_content_settings\` with no patch reads them). **Turn a
+model step on, or pass \`stages\` naming one, when the person's request or your task covers that cost;
+otherwise ask first**: a setting spends their AI allowance on every item that arrives. When it is for one
 file, pass \`stages\` on that inspect only; when they want it for everything from now on, change the
 setting (\`aimeat_content_settings { patch: { stages: { describe: true } } }\`, which needs
 memory:write-reserved). Without a permission a call needs, the refusal (SCOPE_DENIED) gives the
@@ -140,7 +141,7 @@ domain answers the facts of the copy you may read, without its fingerprint, and 
 ## Many items
 
 \`aimeat_content_scan {}\` reads every file of the person (and their agents') that has no facts yet;
-\`kinds\`, \`keys\` and \`memory_prefix\` narrow it, \`stages\` adds model steps (ask first), \`prune: true\`
+\`kinds\`, \`keys\` and \`memory_prefix\` narrow it, \`stages\` adds model steps (they cost, see above), \`prune: true\`
 also removes the facts of items that are gone. It answers at once; follow it with
 \`aimeat_content_scan { scan_id }\`. One scan per account at a time. It ends before the next item when the
 agent or the app that started it is removed or loses a permission it needs; \`error\` says why, and the
@@ -239,7 +240,7 @@ extracted value is wrong, call \`aimeat_content_correct\`:
   sees it was corrected.
 - \`fields\`: per class, the values to set, \`{ "invoice": { "due_date": "2026-11-30" } }\`; \`null\`
   removes one. Use the property names \`aimeat_content_classes { action: "list" }\` gives.
-- \`extract: true\` extracts the classes again (an AI step, ask first). A value the person corrected
+- \`extract: true\` extracts the classes again (an AI step, which costs). A value the person corrected
   stays as they set it.
 
 What the person corrected themselves in the browser stays when you correct the item: the answer's

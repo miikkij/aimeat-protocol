@@ -20,6 +20,7 @@
  * @structure QUOTE_TO_PAYMENT_SKILL_ENTRY
  * @usage import { QUOTE_TO_PAYMENT_SKILL_ENTRY } from './builtin-skills.quote-to-payment.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — A reminder's text written without outbound:send waits for the person (security review portion 73).
  *   2026-12-24 — A reminder written before a credit note is approved again with the new sum (Jouni, 2026-12-24).
  *   2026-12-23 — A quote's send names the draft that was shown (content_hash), and the customer's link works
@@ -52,8 +53,9 @@ metadata:
 
 **What the person gets.** They say one sentence, and the sale moves on its own as far as it can: the
 customer gets the quote by email and accepts it with one press, the invoice is ready the moment they
-accept, and an unpaid invoice comes back with a reminder already written. The person says yes three
-times: before the quote goes out, before the invoice goes out, and before a reminder goes out.
+accept, and an unpaid invoice comes back with a reminder already written. Three things go
+to the customer: the quote, the invoice and a reminder. Send each when the person's request or your task
+covers it; otherwise show it and ask first.
 
 Everything here is one tool, \`aimeat_finance_invoice\`. Invoices themselves (the buyer lookup, the
 ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\`: load it for step 4.
@@ -71,7 +73,7 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    and invoices with \`vatCodeId: "fi-exempt"\`, and its documents show no VAT; when the record does
    not say, ask, and write the answer with \`aimeat_company_update\`.
    Ask the person for what you do not know (hours, prices, materials); never invent a price.
-2. **STOP: show the quote and wait for the person's yes.** Give the lines, the total (with VAT, when there is any) and
+2. **Check the quote.** When their request or your task does not cover sending it, show it and wait for the person's yes. Give the lines, the total (with VAT, when there is any) and
    how long it is valid. \`update\` (kind "quote") changes a draft; a sent quote never changes.
 3. **Send:** action \`send\` with \`kind: "quote"\` and \`content_hash\`, the one the draft you showed had:
    a draft that changed since answers \`QUOTE_CHANGED\` and nothing goes out, so show it again. The quote gets its number (T-0001, its own series),
@@ -89,8 +91,8 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    node then makes the **invoice draft by itself** and tells the person. \`list\` with kind "quote"
    shows where each quote stands: \`sent\`, \`accepted\` (with \`invoice\`), \`expired\`. \`to_invoice\`
    with the quote's id answers the invoice draft of an accepted quote, and makes it when it is
-   missing. From here it is an ordinary invoice draft: **show it and wait for the person's yes**,
-   then \`send\` it as the skill \`aimeat-bookkeeping\` says (e-invoice, email or by hand).
+   missing. From here it is an ordinary invoice draft: when their request or your task covers sending it, or
+   after they saw it and said yes, \`send\` it as the skill \`aimeat-bookkeeping\` says (e-invoice, email or by hand).
 5. **Paid or not.** \`list\` shows each invoice's status; an unpaid one past its due date reads
    \`overdue\`. \`mark_paid\` books a payment the person tells you about.
 6. **The reminder.** \`reminders\` lists the overdue invoices with how many days late each is and its
@@ -98,8 +100,8 @@ ways of sending, credit notes, the books) are in the skill \`aimeat-bookkeeping\
    sets the days; 7 by default). Write it properly with \`remind\` (the invoice's id, \`message\`,
    optional \`subject\`): the person's own tone and the customer's language, polite, the invoice
    number, the sum, the due date, how to pay, and that the message can be ignored if the payment is
-   already on its way. No threats and no fees the person did not ask for. **Show the text and wait
-   for the person's yes.** They send it on the Profit & loss page under Payment reminders
+   already on its way. No threats and no fees the person did not ask for. **Show the text when
+   their request or your task does not cover sending it, and wait for the person's yes.** They send it on the Profit & loss page under Payment reminders
    (\`/v1/profile?tab=pnl#pnl-reminders\`); \`send_reminder\` sends it for you only when they allowed
    reminders to go out without approval, and otherwise answers \`waiting_for_owner\`. Send it with
    \`text_hash\`, the \`textHash\` of the reminder you showed: a text that changed since answers

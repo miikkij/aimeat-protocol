@@ -18,6 +18,7 @@
  * @structure CULTIVAR_SKILL_ENTRY
  * @usage import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.5.2 — 2026-12-26 — The operator's offer to the whole node is bound to the version approved, an account
  *     holds at most 50 parts, and an agent an organism does not list meets its parts as missing (security
@@ -86,9 +87,10 @@ Never while an app is being built. A reading is done when one of these is true:
 and third case.
 \`aimeat_cultivar_search { view: "queue" }\` lists the person's apps whose sign is on.
 
-### Ask first
+### When the reading starts
 
-The reading starts on the owner's yes. Say what it is and what it means for their app:
+It starts when the owner's request or your task covers it. Otherwise ask first, and say what it is and
+what it means for their app:
 
 > Other apps could use pieces of this one. I can read the app and lift those pieces out as
 > copies, with tests. Nothing in your app changes.

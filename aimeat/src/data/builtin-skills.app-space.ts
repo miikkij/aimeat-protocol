@@ -13,6 +13,7 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   v1.3.4 — 2026-12-29 — coversPitfalls names the learned pitfalls the skill says. The text is unchanged.
  *   v1.3.3 — 2026-12-29 — What is kept of deleted keys, and when the oldest go (security review portion 92).
  *   v1.3.2 — 2026-12-26 — What a refusal says about an unlisted app behind a code.
@@ -169,7 +170,7 @@ moves that content, in this order, and every step after the plan waits for the p
    \`builders\`), the page addresses that would change, \`not_taken\` (another person's storage, which
    never moves, and the owner's own files you may not read, with the reason) and \`missing\` (an address that names no file).
 2. **Show the plan to the person** in their words: how many files, how much, where they go, who
-   will read them. Copy only on their yes. \`sources\` with the plan's \`from.prefix\` values takes
+   will read them. Copy when their request or your task covers that, otherwise ask first. \`sources\` with the plan's \`from.prefix\` values takes
    only some of them.
 3. **\`copy\`** copies the files into the LIVE side (a file already there with the same content is
    skipped), declares each folder in the data map's \`space.parts\`, copies the manifest to the space

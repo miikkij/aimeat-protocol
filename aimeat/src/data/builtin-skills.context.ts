@@ -18,6 +18,7 @@
  * @usage
  *   import { CONTEXT_SKILL_ENTRY } from './builtin-skills.context.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   v1.4.0 — 2026-11-09 — Tags: one to five on a new context, reused from the person's other
  *     contexts, kept by a write that leaves them out; finding contexts by tag; the key never changes
  *     when a context is renamed (the developer's request, same day: "lähinnä tagit että voidaan
@@ -202,8 +203,8 @@ statement names its source: the record key, the date and a quote of 20 words or 
   keep work about the app that is not in the spec (marketing, research, sales) in contexts of
   their own that name the same app, and compose them.
 - **Splitting or merging** two contexts happens on its own only when both have the same
-  readers. When their readers differ, ask the person first: a merge can show one person's
-  material to someone who was not given it.
+  readers, or when the person's request or your task covers it. Otherwise ask first: a merge can show
+  one person's material to someone who was not given it.
 
 ## Views for people
 

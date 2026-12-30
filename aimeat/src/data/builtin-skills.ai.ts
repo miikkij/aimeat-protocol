@@ -9,6 +9,7 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 -- configure-routing: the node's provider also answers an owner whose providers have no key
  *     saved (security review portion 31).
@@ -237,7 +238,7 @@ Three separate "routing" layers — identify which one the owner means:
    what each serves with which model, whether each capability is tested and working, and the
    routing. A provider is added and its key set by the owner on the web page, never through a tool:
    guide, don't do. What you do: test a provider (\`aimeat_ai_provider_test\`; an image test costs
-   one picture, so ask first, and each test counts as one call against the account's limit of AI
+   the price of one picture, and each test counts as one call against the account's limit of AI
    calls a minute) and propose the routing (\`aimeat_ai_routing_set\`, propose-then-
    confirm): the ordered providers per capability, and the rules (fallback on or off, at most how
    many attempts, only tested providers, never away from this machine when the first was local, and
@@ -252,9 +253,9 @@ Three separate "routing" layers — identify which one the owner means:
    changes, the read shows \`auth.key_held\` with \`given_for\` and \`sends_to\`, and the calls that
    needed the key are refused or go to the next provider. A key an agent has for one of the node's
    providers is held the same way when the operator changes its address, and that agent's calls run on
-   the node's key until then. Tell the owner both addresses; when they say yes, call
-   \`aimeat_ai_provider_key_allow { provider, hosts }\` with the \`sends_to\` you showed them (needs
-   account:security), or they press the button on the AI models page. When they do not know why the
+   the node's key until then. When the owner's request or your task covers the new address, call
+   \`aimeat_ai_provider_key_allow { provider, hosts }\` with the \`sends_to\` you read (needs
+   account:security); otherwise tell them both addresses and ask first, or they press the button on the AI models page. When they do not know why the
    address changed, allow nothing: find out who changed it first.
    **A provider's own model** (the model every call on one of the owner's providers gets when it
    names none, per capability) is \`aimeat_ai_provider_model_set { provider, capability, model }\`

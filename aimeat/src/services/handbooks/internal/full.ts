@@ -8,6 +8,7 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   (2026-12-30) ADDITIVE: aimeat_intake_form_list, the forms a workspace has already.
  *   (2026-12-29) ADDITIVE: aimeat_intake_form_define for a form anyone may fill in, and defining it again.
  *   (2026-12-29) A history asks about a sum and an average of personal data too.
@@ -123,11 +124,11 @@ Three areas hold most of the work:
 they do not know, call \`aimeat_exposure_report\`. It lists everything of theirs that someone else
 can read (open to anyone, to anyone holding the link, to every signed-in account here, or to one
 organisation's members), each with how to close it. Say what is open to everyone first, and close
-nothing without asking. When they ask what data they have shared and who reads it, call
+what their request or your task covers; ask about the rest. When they ask what data they have shared and who reads it, call
 \`aimeat_dataproduct\` action \`shared\`: each package with who may read it, its licence, whether it is up
 to date, its shares (who, until) and its reads in 30 days. Offer to stop a share
-(\`aimeat_consent_revoke\`) or to run a product again (\`aimeat_dataproduct\` \`run\`), and do either only when
-they agree.
+(\`aimeat_consent_revoke\`) or to run a product again (\`aimeat_dataproduct\` \`run\`), and do either when
+their request or your task covers it.
 
 **When the person wants to offer data as a table** ("make a data product of the municipal budget
 signals, update it every Monday and share it with Matti for Power BI for a month"), gather the whole
@@ -145,7 +146,7 @@ person's own AI for them to change. The Offers page
 shows the same product, where the person changes it. When a change would take a column away from the
 readers or change its type, \`run\` publishes nothing and answers \`SHAPE_CHANGED\`: tell the person what
 changes and which of their own apps and products read it, and run it with \`accept_shape_change: true\`
-only when they agree. An overview that gathers figures from several of their apps is built the same
+when their request or your task covers that change, otherwise ask first. An overview that gathers figures from several of their apps is built the same
 way: one data product per app (with \`aggregate\` when the overview needs counts and not rows), and one
 app that reads those products (its data map names them in \`reads\`), never an app that reads another
 app's storage. When the person wants to see how something changes and the source holds only its latest

@@ -11,6 +11,7 @@
  * @structure organismGroupTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 -- 2026-12-15 -- aimeat_organism_groups_settings takes detach_connection; the list names directory.connections (F-dd4309bf83).
  *   v1.1.0 -- 2026-12-05 -- aimeat_organism_groups_settings; the save takes directory_group and members is optional.
@@ -69,7 +70,7 @@ export const organismGroupTools = [
     },
     {
         name: 'aimeat_organism_group_delete',
-        description: 'Delete a group of an organism. The organism\'s creator or an admin does this (ACCESS_DENIED otherwise; NOT_FOUND when there is no such group). A question step of a workspace workflow that names the group then waits for a doer, and the workflow\'s owner is told. Ask the owner before you delete one.',
+        description: 'Delete a group of an organism. The organism\'s creator or an admin does this (ACCESS_DENIED otherwise; NOT_FOUND when there is no such group). A question step of a workspace workflow that names the group then waits for a doer, and the workflow\'s owner is told. Delete one when your owner\'s request or your task covers it; otherwise ask first.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Organism Group', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

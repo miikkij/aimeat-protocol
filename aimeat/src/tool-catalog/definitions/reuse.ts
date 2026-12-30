@@ -9,6 +9,7 @@
  * @structure REUSE_ACTIONS · reuseTools
  * @usage imported by tool-catalog/definitions.ts, and by tool-catalog/action-scopes.ts for the words
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.1 — 2026-12-25 — import: the document's address in the answer, and `columns` takes every column of a wide table.
  *   v1.3.0 — 2026-12-24 — The action `update`.
@@ -36,7 +37,7 @@ export const REUSE_ACTIONS: Record<string, { required: string[]; optional: strin
     uses: { required: [], optional: ['work', 'limit'], scope: 'memory:read',
         summary: 'the person\'s receipts, and `credits`: the source list of a finished work when you name `work`. `now` says when a material is gone or has another licence, `newer` when it has a newer version, and `projects` where it was imported' },
     update: { required: ['receipt'], optional: ['auto', 'accept_licence'], scope: 'memory:write',
-        summary: 'fetch the newest version of a material in use, into every project it was imported to, on the same receipt. With `auto` true, nothing is fetched now: from then on its projects get each new version by themselves, once a day, with your permissions of that day; false ends that. The person is told once when something they use has a newer version, so ask them before you turn `auto` on. A changed licence is refused with what it was and is: show it to the person, and send `accept_licence` when they accept it' },
+        summary: 'fetch the newest version of a material in use, into every project it was imported to, on the same receipt. With `auto` true, nothing is fetched now: from then on its projects get each new version by themselves, once a day, with your permissions of that day; false ends that. The person is told once when something they use has a newer version; turn `auto` on when their request or your task covers it, otherwise ask first. A changed licence is refused with what it was and is: show it to the person, and send `accept_licence` when they accept it' },
     untake: { required: ['receipt'], optional: [], scope: 'memory:write',
         summary: 'remove the receipt of a free material that did not go into the work after all, so that `credits` names only what was used. A table that was imported stays in the workspace with its document' },
     users: { required: [], optional: ['material', 'limit'], scope: 'storage:read',

@@ -7,6 +7,7 @@
  * @structure dataspaceTools · DATASPACE_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — What a decline leaves owed (`paid_contracts`) and the state of a priced agreement's sale
  *     (`sale`; Jouni, 2026-12-24).
@@ -29,7 +30,7 @@ export const dataspaceTools = [
             + 'When the person asks "who wants my data" or "is anyone waiting", call action "list" with waiting true and tell them, for each, who asks (the participant) and for which package, in plain words. '
             + 'A request for a priced package is agreed at the price that was signed, `price`. When `price_changed` is true, tell the person both that price and `listing_price`, the price of the listing now (null: no longer listed), before they answer, and that they may decline; when `gives_up` is there, tell them what the participant loses of an earlier paid month or block. '
             + 'When `party_stopped` is true, the access of that participant is stopped and approve is refused (PARTY_STOPPED): tell the person, who resumes the outside party first or declines. '
-            + 'Approve only when the person says so: action "approve" { provider_pid }. Then tell them the sentence in `say`. Decline with action "decline" { provider_pid, reason? }; on an agreement that is already in force, decline ends it, and the next read is refused, though copies already taken stay with the participant. '
+            + 'Approve with action "approve" { provider_pid } when the person\'s request or your task covers this request; otherwise ask first. Then tell them the sentence in `say`. Decline with action "decline" { provider_pid, reason? }; on an agreement that is already in force, decline ends it, and the next read is refused, though copies already taken stay with the participant. '
             + 'When a decline ends an agreement the participant had paid for and not used up, the answer has it in `paid_contracts`: tell the person how much, and that they return it themselves, because this server moves no money. '
             + 'On a priced agreement, `sale` says whether the sale is booked, cancelled (the participant ended before it was final and had read nothing, so the sale and the operator\'s fee are out of the books) or returned (its payment went back in full, which ends the agreement). `sale.payment_reference` is what the person writes as aimeat_reference into the metadata of the payment in their own Stripe, so that a refund finds the agreement. '
             + 'A package can agree on its own to offers within the published policy: action "settings" { package, auto_agree: true } (false or null puts it back to waiting, the default). A priced offer always waits, because the price is paid by invoice outside this server. '

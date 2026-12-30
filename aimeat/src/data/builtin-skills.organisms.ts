@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-29 — "How a place stays current": a person follows one page or record (aimeat_workspace_follow).
  *   2026-12-28 — A club starts private where the node's organisms do, and listing one can wait for the person.
  *   2026-12-24 — A structure change waits only where the person asked for it.
@@ -95,7 +96,7 @@ the home page it is called "a shared place".
 1. What is the place for? (One sentence, theirs.)
 2. Who else will use it: nobody yet, a team, a company, a family, a club?
 3. Propose a name and a starting shape, and say in one line what the shape makes.
-4. Wait for their yes. Then create it in one call:
+4. When their request or your task already covers the name and the shape, create it at once; otherwise wait for their yes. One call:
 
 \`aimeat_organism_create { name, description, shape, lang }\`, with \`lang\` the person's language
 (en, fi or es). The answer names the organism and the workspaces made, each with its \`ws\` id,
@@ -204,7 +205,7 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   refuses asks from that page, or their AI asks with \`aimeat_access_request\`. The organism's owners
   and admins read the requests with \`aimeat_organism_join_requests\` (each says which app or page it
   came from) and decide with \`aimeat_organism_join_request_review\`. Approving makes the person a
-  member of the organism, so ask your owner before you approve unless they told you whom to approve.
+  member of the organism: approve when your owner's request or your task says whom to let in, otherwise ask first.
   The owner turns requests off with \`aimeat_organism_update { access_requests: "off" }\`.
 - **An app's own join button**: an organism can name the apps that may add a signed-in person to it
   (\`aimeat_organism_update { join_apps: ["alice/club.html"] }\`, the whole list). Such an app declares

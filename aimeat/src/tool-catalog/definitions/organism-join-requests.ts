@@ -11,6 +11,7 @@
  * @structure organismJoinRequestTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.1 — 2026-11-20 — An app `ref` is "owner/name" without `.html` (services/app-record/app-ref.ts).
  *   v1.0.0 — 2026-11-12 — Initial: a join request could be decided on the page and over REST only,
@@ -49,7 +50,7 @@ export const organismJoinRequestTools = [
     },
     {
         name: 'aimeat_organism_join_request_review',
-        description: 'Approve or reject one join request of an organism your owner owns or administers. Approving makes the person an active member of the organism; rejecting tells them it was declined, and they can ask again after 30 days. The person is told the answer either way. Ask your owner before you decide unless they told you whom to let in. Refusals: ALREADY_REVIEWED (someone decided it first), BANNED (the person is blocked: lift the block first), CAPACITY_FULL.',
+        description: 'Approve or reject one join request of an organism your owner owns or administers. Approving makes the person an active member of the organism; rejecting tells them it was declined, and they can ask again after 30 days. The person is told the answer either way. Decide when your owner\'s request or your task says whom to let in; otherwise ask them first. Refusals: ALREADY_REVIEWED (someone decided it first), BANNED (the person is blocked: lift the block first), CAPACITY_FULL.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decide a Join Request', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

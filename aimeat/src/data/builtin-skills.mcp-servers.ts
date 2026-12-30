@@ -23,6 +23,7 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — Section 3: what a call cap must hold (security review portion 66).
  *   2026-12-24 — Section 4: the operator's agent adds a server to the node's own list also while the node
  *     takes only that list (security review, item 50.5b).
@@ -217,7 +218,7 @@ The person in their own session, on their own server, needs no grant.
 
 | What came back | What it means | What to do |
 |---|---|---|
-| \`NOT_GRANTED\` (403) | the permission, the tool list, read-only, the cap or the expiry stopped it | read \`aimeat_mcp_grant_list\`; ask the person before changing a grant |
+| \`NOT_GRANTED\` (403) | the permission, the tool list, read-only, the cap or the expiry stopped it | read \`aimeat_mcp_grant_list\`; change the grant when the person's request or your task covers it, otherwise ask first |
 | 403, server switched off | the person or the operator switched it off | ask whether to switch it on (\`aimeat_mcp_update\` \`enabled: true\`) |
 | \`PRICE_UNSUPPORTED\` (402) | an operator's server with a price | tell the person; the operator decides |
 | needs a new sign-in | the OAuth sign-in expired or was withdrawn | \`aimeat_mcp_authorize\`, give the address to the person |

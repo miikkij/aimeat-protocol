@@ -17,6 +17,7 @@
  * @structure ASK_SOMEONE_SKILL_ENTRY
  * @usage import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   v1.0.2 — 2026-12-24 — help:decide: an AI holding it approves, passes, refers and raises the owner's
  *     choices itself (security review, item 50.5f).
@@ -71,8 +72,8 @@ owner feel otherwise.
 2. **Write the question** so a colleague understands it without this conversation: what your owner is
    doing, what they want, and in \`tried\` what they already tried. Pick two or three topics. Leave out
    anything private that the helper does not need. Attach a file only when your owner agrees.
-3. **Show it.** Show your owner the question exactly as it will be sent, and the helper it will go
-   to, if find named one. Send only on their yes: \`aimeat_help_ask\`.
+3. **Send it** with \`aimeat_help_ask\` when your owner's request or your task covers asking somebody.
+   Otherwise show them the question exactly as it will be sent, and the helper it will go to, and ask first.
 4. **Nobody found** (\`nobody_found: true\`): nothing was sent. Offer the shared list (\`to_board: true\`)
    where any helper can take it, or ask whom they know.
 5. **Follow up.** \`aimeat_help_inbox\` shows the answers under \`mine\`. When an answer arrives, read it
@@ -120,7 +121,7 @@ When your owner looks at their questions, or you see questions waiting (\`aimeat
 
 \`aimeat_help_profile_set\` changes them; the answer is the whole set. Suggest topics from their
 business card (its knowsAbout and skills), never from their private interview answers, and set them
-only on their yes. You may lower what you are allowed; a higher AI level, more auto topics, or letting
+when their request or your task covers it, otherwise ask first. You may lower what you are allowed; a higher AI level, more auto topics, or letting
 an AI send questions needs \`help:decide\`, or the person changes it on the page Ask someone who knows
 (/v1/profile?tab=help).
 

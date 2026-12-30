@@ -7,6 +7,7 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — aimeat_ai_transcribe is `always`: the recording can be one another person sent.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — aimeat_ai_models says that a DeepSeek row has no ref (security review portion 38, C5).
@@ -132,7 +133,7 @@ export const aiModelTools = [
       + 'node may pick it by capability alone (pool), whether it is tested and working (health), where the data goes, and '
       + 'whether a key is set (never the key). auth.key_held says a saved key is not sent, because the provider\'s '
       + 'address changed after the key was saved: the owner sets it again or allows the new address on the AI models page, '
-      + 'or an agent with account:security allows it with aimeat_ai_provider_key_allow after their yes. Also the owner\'s routing: the ordered providers per capability and the '
+      + 'or an agent with account:security allows it with aimeat_ai_provider_key_allow. Also the owner\'s routing: the ordered providers per capability and the '
       + 'rules, and openrouter_region: where OpenRouter calls are processed (EU, US or any country), what the operator '
       + 'allows and what applies to the owner now. Read this before naming a provider or model in a call, and to explain a refusal. A key is set only by the '
       + 'owner on the AI models page, never through a tool.',
@@ -149,8 +150,8 @@ export const aiModelTools = [
     description: 'Let the keys already saved for an AI provider go to the address it has now. A key goes only to the '
       + 'address it was saved for, so after a change of address it is held: aimeat_ai_providers shows auth.key_held with '
       + 'given_for (where the key was allowed), sends_to (where it would go now), and whether the owner\'s own key or '
-      + 'their agents\' keys are held. Tell the owner both addresses and call this only after their yes. hosts is '
-      + 'auth.key_held.sends_to exactly as you showed it: when the provider sends to other hosts by now, the answer is '
+      + 'their agents\' keys are held. Call this when the owner\'s request or your task covers the new address; otherwise tell them both addresses and ask first. hosts is '
+      + 'auth.key_held.sends_to exactly as you read it: when the provider sends to other hosts by now, the answer is '
       + 'KEY_HOSTS_CHANGED and nothing is allowed. Works for the owner\'s own providers and, for the keys of the '
       + 'owner\'s agents, for the node\'s providers. It never sees or sets a key. Answers { confirmed }: false when no '
       + 'key was held. Needs account:security, which your owner gives you on its own.',

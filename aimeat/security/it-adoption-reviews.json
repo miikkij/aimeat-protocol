@@ -265,14 +265,14 @@
       "digest": "sha256:757ca57828219c2c41ae657d"
     },
     "14-compliance-mapping.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/compliance/derived.ts",
         "aimeat/src/tool-catalog/definitions/compliance.ts",
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:4be3ed320fb1e04538a2b442"
+      "digest": "sha256:be08616684be291b1e286ff2"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-29",
@@ -639,7 +639,7 @@
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "1000649a8e45a21a",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "ca96c7ba6d5d6afa",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "d6228a84c37bf4bb",
       "aimeat/src/services/compliance/ai-act-status.ts": "56520e74b6719a12",
       "aimeat/src/services/config/admin-view.ts": "b01d5bf56db9262b"
     },

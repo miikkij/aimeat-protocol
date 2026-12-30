@@ -7,6 +7,7 @@
  *   Served via GET /v1/agents/me/handbook/surface/:role and the MCP aimeat_handbook_get(surface=...).
  * @structure SURFACE_HANDBOOKS (role -> markdown) + handbookForRole()
  * @version-history
+ *   v1.4.0 -- 2026-12-30 -- Every handbook opens with when an agent acts and when it asks (internal/ai-first.ts).
  *   v1.3.0 -- 2026-10-02 -- The chat surface's handbook (handbooks/internal/chat.ts)
  *   v1.2.0 -- 2026-07-28 -- The enterprise handbook becomes the commerce handbook (edition seam removed)
  *   v1.1.0 -- 2026-07-14 -- Add the enterprise surface handbook (company commerce)
@@ -21,6 +22,7 @@ import { COMMERCE_HANDBOOK } from './internal/commerce.js';
 import { PRIMITIVES_HANDBOOK } from './internal/primitives.js';
 import { FULL_HANDBOOK } from './internal/full.js';
 import { CHAT_HANDBOOK } from './internal/chat.js';
+import { withAiFirst } from './internal/ai-first.js';
 
 export const SURFACE_HANDBOOKS: Record<SurfaceRole, string> = {
     agent: AGENT_HANDBOOK,
@@ -33,7 +35,7 @@ export const SURFACE_HANDBOOKS: Record<SurfaceRole, string> = {
     full: FULL_HANDBOOK,
 };
 
-/** The operating handbook markdown for a v2 surface role. */
+/** The operating handbook markdown for a v2 surface role, with the AI-first rule under its heading. */
 export function handbookForRole(role: SurfaceRole): string {
-    return SURFACE_HANDBOOKS[role];
+    return withAiFirst(SURFACE_HANDBOOKS[role]);
 }

@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — Section 4: what PUBLISH_NOT_ALLOWED on a restore names, a public form and an open share too.
  *   2026-12-29 — Section 4: the owner's notice when an agent deletes what it may not read
  *     (services/classification/unread-delete.ts).
@@ -786,8 +787,8 @@ let knowledge age, and you should offer them, not wait to be asked:
 
 ## The rule underneath
 
-Before anything that removes or exposes data: say what will happen, whether it can be undone and
-until when, and wait for the person's yes. After it: say what was done and how to undo it.
+Remove or expose data when the person's request or your task covers it; otherwise say what will happen,
+whether it can be undone and until when, and ask first. After it: say what was done and how to undo it.
 
 Making something public can wait for the person even after their yes in the chat: when this node
 asks the owner first, a change of yours that makes a record, a file, an organism, a board, a skill,

@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-29 — BuiltinSkill.coversPitfalls: the learned appdev pitfalls a skill says, by section, which
  *     the research lists leave out (services/appdev/internal/pitfall-covers.ts). aimeat-game-apps: a 2D
@@ -612,7 +613,8 @@ through what they contribute, and what their agents write and call draws on it
 
 ## Principles
 
-- Read before you write; propose before you change the owner's data.
+- Read before you write. AI first: when you hold the permission and the person's request or your task
+  covers a change, make it and say what you did; ask first only when neither covers it.
 - Use the documented calls above instead of guessing endpoints — every list here is served
   fresh by the node itself.
 `,

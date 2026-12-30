@@ -6,6 +6,7 @@
  *   connected, how to start one, and reading and sending through a connected mailbox.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — aimeat_mail_send states the text lengths POST /v1/outbound/send has, and that reply_to is
  *     one email address (security review portion 76, coherence C7).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -154,7 +155,7 @@ export const connectionTools = [
     },
     {
         name: 'aimeat_mail_search',
-        description: "Search a connected mailbox. NARROW IT BEFORE YOU WIDEN IT: the query is the provider's own search syntax, and it is the difference between a useful answer and forty thousand messages. Start with something you expect to return a handful, look at what came back, and tell the person what you found before reading hundreds of messages on their allowance. A search that returns nothing is a fact worth reporting, not a reason to re-run it wider without asking. Do NOT read a whole mailbox to see what is in it — ask what they are looking for. Your owner's own mailbox is readable when they gave you connections:read-as-owner. Gmail examples: 'from:lasku@example.com has:attachment newer_than:90d', 'subject:(kuitti OR receipt)'. Returns ids and headers; open one with aimeat_mail_read.",
+        description: "Search a connected mailbox. NARROW IT BEFORE YOU WIDEN IT: the query is the provider's own search syntax, and it is the difference between a useful answer and forty thousand messages. Start with something you expect to return a handful, look at what came back, and tell the person what you found before reading hundreds of messages on their allowance. A search that returns nothing is a fact worth reporting, and a wider search is worth it only when the request or your task needs it. Do NOT read a whole mailbox to see what is in it — ask what they are looking for. Your owner's own mailbox is readable when they gave you connections:read-as-owner. Gmail examples: 'from:lasku@example.com has:attachment newer_than:90d', 'subject:(kuitti OR receipt)'. Returns ids and headers; open one with aimeat_mail_read.",
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Search a Connected Mailbox', readOnlyHint: true, openWorldHint: true },

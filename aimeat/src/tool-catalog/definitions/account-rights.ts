@@ -11,6 +11,7 @@
  * @structure accountRightsTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-28 — aimeat_subscription_list says that a renewal waits for an app only its owner opens
  *     (security review portion 87).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -50,7 +51,7 @@ export const accountRightsTools = [
     },
     {
         name: 'aimeat_subscription_cancel',
-        description: 'Stop one of your owner\'s subscriptions from renewing. The period already paid runs to its end and nothing is refunded. Ask your owner first.',
+        description: 'Stop one of your owner\'s subscriptions from renewing. The period already paid runs to its end and nothing is refunded. Call it when your owner\'s request or your task covers it; otherwise ask first.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Subscription', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-29 -- Computers the operator runs for the accounts: aimeat_admin_computers (consumer accounts phase 9).
  *   2026-12-28 -- An appeal is not decided by who made the decision (security review portion 85, A-4).
  *   2026-12-28 -- The incident app_grant_words_repaired and its two decisions (security review portion 86).
@@ -329,7 +330,7 @@ stands (\`member_status\`: version, health, the rules it holds, its last sync) a
 or \`none\`) ties an AIMEAT group to the network: its live members are then the group's members by
 themselves, and a package or an install bundle its author distributes to that group reaches every member, whose operator applies an install set with \`aimeat_admin_install_set\`.
 
-**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old. To merge two networks, the hub of the network that ends uses \`hand_over\` on the active agreement: its members join the partner network by themselves at their next round, in the mapped roles, and \`status\` of \`aimeat_federation_network\` shows how many have moved; then \`retire\` withdraws the memberships that moved. Confirm with the person before \`hand_over\`: it cannot be taken back, and a role the agreement gives nothing does not move. A network that wants to decide first says so with \`ask_handover: true\` on \`propose\` or \`approve\`, or later with \`handover_choice\`; a handover that waits is in \`list\` as \`handover_waits\` with the number of nodes per role, and \`handover_accept\` or \`handover_refuse\` answers it. Accept only on the person's word: a yes is final, a no can still become a yes.
+**Network agreements.** \`aimeat_network_agreement\` — two networks trust each other with one agreement both hubs sign, instead of a code for every node. On a hub: \`propose\` to another hub (its address, its network, and the map of their role to our role), \`approve\` a proposal that waits with our own map, \`refuse\` it, \`end\` an active one; \`list\` shows them, the waiting ones first. The operator decides, or an owner of the network's organism, or their AI. Before approving, have the person check the other hub's key with its operator. A member then connects across it with \`aimeat_federation_network\` \`connect\` and \`agreement\`; links across it wait when the other network's withdrawals are more than a day old. To merge two networks, the hub of the network that ends uses \`hand_over\` on the active agreement: its members join the partner network by themselves at their next round, in the mapped roles, and \`status\` of \`aimeat_federation_network\` shows how many have moved; then \`retire\` withdraws the memberships that moved. Call \`hand_over\` when the person's request or your task covers it, otherwise ask first: it cannot be taken back, and a role the agreement gives nothing does not move. A network that wants to decide first says so with \`ask_handover: true\` on \`propose\` or \`approve\`, or later with \`handover_choice\`; a handover that waits is in \`list\` as \`handover_waits\` with the number of nodes per role, and \`handover_accept\` or \`handover_refuse\` answers it. Accept only on the person's word: a yes is final, a no can still become a yes.
 
 **Classification (operator).** Content on this node can have a classification (public, internal,
 confidential, highly confidential, or a level an owner or an organism adds), which decides which
@@ -523,7 +524,7 @@ AI model outside this server gets of regulated data, one \`domain=mode\` entry p
 (the default) sends it and marks each send, \`protect\` replaces identifying details with stand-ins
 first, \`drop\` removes them first, \`local\` lets only a model on this server read it, \`block\` lets no model read it. A
 register's \`aiMode\` can only tighten it, and an exception never opens \`block\`. Making it more open
-lets regulated data out to an outside model, so ask the operator before you do. The report's \`regulated_ai\` section shows the
+lets regulated data out to an outside model, so do it when the operator's request or your task covers it, otherwise ask first. The report's \`regulated_ai\` section shows the
 modes, the domains where \`local\` is suggested, and the marks of the period.
 
 **Data intermediation (operator).** The setting AIMEAT_DATA_INTERMEDIATION (Config, consent) says
@@ -636,8 +637,8 @@ sign-in too, deactivate the account (below).
 
 **Computers you run for the accounts.** \`aimeat_admin_computers\` lists the computers you gave accounts to run
 their agents on, for example agent computers people bought, and gives, renews the key of and ends one. Read
-\`state\` first: detached means the person removed the computer and the order still runs, so ask the person
-before you give it a new key. Ending an order ends every key on the computer and keeps the agents.
+\`state\` first: detached means the person removed the computer and the order still runs, so give it a
+new key when their request covers it, otherwise ask them first. Ending an order ends every key on the computer and keeps the agents.
 
 **Sharing groups (owner governance).** \`aimeat_group_list\` · \`aimeat_group_get\` ·
 \`aimeat_group_create\` · \`aimeat_group_add_member\` · \`aimeat_group_remove_member\`. Groups back
@@ -705,7 +706,7 @@ account is deactivated, its schedules, workflow triggers and unattended extensio
 with a log line that names the deactivation; nothing is deleted, and they run again after enable. It
 sells nothing new, and what its buyers have already paid for under a contract works to its end. For an
 account closed for abuse, \`stop_paid_contracts: true\` stops those contracts too and tells each buyer
-once. Ask the operator first: these buyers have paid. On an account that is closed already, true or
+once. Send it when the operator's request or your task covers it, otherwise ask first: these buyers have paid. On an account that is closed already, true or
 false changes only this, and enable ends it.
 When only what a profile shows is the problem (an offensive name, text or picture), leave the account
 open: \`action: "profile"\` reads what the profile shows, and \`action: "clear_profile"\` with \`parts\`
