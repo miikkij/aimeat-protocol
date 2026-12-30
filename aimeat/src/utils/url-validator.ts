@@ -10,6 +10,7 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-30 — stripTrailingSlashes moved to utils/trailing-slashes.ts, which the configuration imports.
  *   2026-12-29 — `unsigned`: a request that names no node is not signed with this node's key.
  *   2026-12-26 — A 307/308 that would resend a body from https to http is refused, also on the same host
  *     (security review portion 76).
@@ -69,6 +70,8 @@ import { blockedIpReason, isLoopbackIp, isLoopbackLiteral, loopbackEgressAllowed
 import { guardedDispatcher, connectRefusal } from './outbound-connect-guard.js';
 import { homeFetch, homeIdOf } from './home-route.js';
 import { reachedPublic } from './public-origin.js';
+
+export { stripTrailingSlashes } from './trailing-slashes.js';
 
 /**
  * Whether an address is link-local (169.254/16, fe80::/10). The cloud metadata service lives there,
@@ -152,19 +155,6 @@ export async function validateOutboundUrl(
   }
 
   return { valid: true };
-}
-
-/**
- * A base URL with its trailing slashes off, ready to have a path appended.
- *
- * A scan rather than `replace(/\/+$/, '')`: that pattern makes the engine retry from every slash in
- * a run before it can fail, so an address someone else supplied ending in thousands of slashes
- * costs quadratic time. Same answer, one pass, whatever arrives.
- */
-export function stripTrailingSlashes(url: string): string {
-  let end = url.length;
-  while (end > 0 && url.charCodeAt(end - 1) === 47 /* '/' */) end -= 1;
-  return url.slice(0, end);
 }
 
 export interface SafeFetchInit extends RequestInit {

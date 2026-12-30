@@ -22,7 +22,7 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { textList } from './list-text.js';
-import { stripTrailingSlashes } from '../utils/url-validator.js';
+import { stripTrailingSlashes } from '../utils/trailing-slashes.js';
 
 export type FileStoreKind = 'database' | 's3' | 'azure';
 
