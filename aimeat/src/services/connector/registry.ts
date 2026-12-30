@@ -36,6 +36,9 @@
  *   const rows = await listConnectors({ config, storage }, owner);
  *   const hit = await findConnector({ config, storage }, owner, 'Kotikone');
  * @version-history
+ *   2026-12-30 — A row notes the public key each agent had on it, so an agent that connected from another connector
+ *     with the same key is in `signed_in_before`; an agent attached to an open connection is written on the row soon
+ *     after (security reading of the customer's own computer).
  *   2026-12-29 — A connector the operator runs for the account (computer-record/hosted.ts) is listed before it first
  *     connects, and its row says so in `hosted` (consumer accounts phase 9). Only its own anchor's connection counts
  *     as the computer's. It is listed from the operator's record too, with the agents whose keys are on it, so a
@@ -76,7 +79,7 @@ import type { Storage } from '../../storage/interface.js';
 import { connectedDaemons } from '../node/connected-daemons.js';
 import { nodeContext } from '../node/context.js';
 import { featureOff } from '../feature-switch/switch.js';
-import { onTunnelSocketOpened, onTunnelSocketClosed, type TunnelSocketOpened, type TunnelSocketClosed } from '../tunnel-hooks/hooks.js';
+import { onTunnelSocketOpened, onTunnelIdentityAttached, onTunnelSocketClosed, type TunnelSocketOpened, type TunnelSocketClosed } from '../tunnel-hooks/hooks.js';
 import { INSTALL_NAME_MAX } from '../connect-tunnel/roster.js';
 import { emitChange } from '../event-bus.js';
 import { parseGAII, runAsNode } from '../../utils/gaii.js';
@@ -119,6 +122,13 @@ export interface StoredConnector {
    * this connector ends those sign-ins too (services/agents/remove-computer.ts).
    */
   left?: Record<string, string>;
+  /** Agent name → the public key it had while it was connected here (identityVersion 2). */
+  public_keys?: Record<string, string>;
+  /**
+   * The same for an agent that connected from another connector without getting a new key: the key that is on
+   * this one too. An agent that was moved got a new key there (recordPlacement), so nothing is kept for it.
+   */
+  left_public_keys?: Record<string, string>;
   /** Agent name → the programs its connector last reported for it (connector-programs.ts). */
   programs?: Record<string, StoredAgentPrograms>;
   /** Program hash → the owner's decision on it, and the request that asked (connector-programs.ts). */
@@ -168,9 +178,10 @@ export interface ConnectorView {
   /** Agents ordered to it that have no key yet. */
   waiting: string[];
   /**
-   * Older agents that work on another computer now and whose earlier sign-in may still be on this one.
-   * Removing this computer ends every sign-in of theirs, so they sign in again. On a hosted computer also
-   * the agents whose key is on it and that work on another one: a copy of the key connected there.
+   * Agents that work on another computer now and can still act from this one: an older agent whose earlier
+   * sign-in may be here, and an agent whose present key is here too, because it connected from the other
+   * computer with the same key. Removing this computer ends every sign-in of theirs, so they sign in again
+   * or get a new key.
    */
   signed_in_before: string[];
   /**
@@ -250,13 +261,32 @@ function liveConnectors(ctx: RegistryContext, owner: string) {
     .map(d => ({ id: d.installId as string, name: d.name, runModes: d.runModes, features: d.features, agents: agentNamesOf(ctx, owner, d.principals) }));
 }
 
-/** The names in `names` leave the row `rec` because another connector holds them. */
-function leaveRow(rec: StoredConnector, names: readonly string[], now: string): boolean {
+/**
+ * The names in `names` leave the row `rec` because another connector holds them. `keyOf` gives an agent's
+ * present public key when it connected there with the key it has: that key may be on this connector too.
+ * Left out, the agents got a new key on the other one.
+ */
+function leaveRow(rec: StoredConnector, names: readonly string[], now: string, keyOf?: (name: string) => string | undefined): boolean {
   const gone = rec.agents.filter(n => names.includes(n));
   if (!gone.length) return false;
   rec.agents = rec.agents.filter(n => !names.includes(n));
   rec.left = { ...rec.left, ...Object.fromEntries(gone.map(n => [n, now])) };
+  for (const n of gone) {
+    // A row from before the keys were noted: the present key is the only answer there is.
+    const key = keyOf?.(n) && (rec.public_keys?.[n] ?? keyOf(n));
+    dropKeys(rec, n);
+    if (key) rec.left_public_keys = { ...rec.left_public_keys, [n]: key };
+  }
   return true;
+}
+
+/** Forget which public keys of this agent the row notes. */
+function dropKeys(rec: StoredConnector, name: string): boolean {
+  let had = false;
+  for (const map of [rec.public_keys, rec.left_public_keys]) {
+    if (map && Object.hasOwn(map, name)) { delete map[name]; had = true; }
+  }
+  return had;
 }
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -274,6 +304,8 @@ export async function syncConnectors(ctx: RegistryContext, owner: string, closed
     const arrived: string[] = [];
     const now = new Date().toISOString();
     const live = liveConnectors(ctx, owner);
+    const keys = new Map((await loadOwnerAgents(ctx.storage, owner)).filter(a => a.identityVersion === 2 && a.publicKey).map(a => [a.name, a.publicKey]));
+    const keyOf = (n: string) => keys.get(n);
     let write = false;
     for (const d of live) {
       let rec = reg.connectors.find(c => c.id === d.id);
@@ -286,7 +318,12 @@ export async function syncConnectors(ctx: RegistryContext, owner: string, closed
       const modes = d.runModes ?? rec.run_modes;
       // A connected connector is always written: its last-seen time is this moment.
       rec.agents = agents;
-      for (const n of d.agents) if (rec.left && Object.hasOwn(rec.left, n)) delete rec.left[n];
+      for (const n of d.agents) {
+        if (rec.left && Object.hasOwn(rec.left, n)) delete rec.left[n];
+        dropKeys(rec, n);
+        const key = keyOf(n);
+        if (key) rec.public_keys = { ...rec.public_keys, [n]: key };
+      }
       rec.reported_name = reported;
       rec.run_modes = modes;
       rec.features = d.features ?? rec.features ?? null;
@@ -300,7 +337,7 @@ export async function syncConnectors(ctx: RegistryContext, owner: string, closed
       write = true;
       for (const other of reg.connectors) {
         if (other.id === d.id) continue;
-        if (leaveRow(other, d.agents, now)) write = true;
+        if (leaveRow(other, d.agents, now, keyOf)) write = true;
       }
     }
     const rec = closed && reg.connectors.find(c => c.id === closed.id);
@@ -309,7 +346,7 @@ export async function syncConnectors(ctx: RegistryContext, owner: string, closed
       const held = closed.agents.filter(n => !liveElsewhere.has(n) && !rec.agents.includes(n));
       if (held.length) {
         rec.agents = [...rec.agents, ...held].sort();
-        for (const other of reg.connectors) if (other !== rec) leaveRow(other, held, now);
+        for (const other of reg.connectors) if (other !== rec) leaveRow(other, held, now, keyOf);
         write = true;
       }
       if (!live.some(d => d.id === closed.id)) { rec.last_seen = now; write = true; }
@@ -380,10 +417,11 @@ export async function listConnectors(ctx: RegistryContext, owner: string): Promi
         ...rec?.left,
       }).filter(([n, since]) => {
         const a = byName.get(n);
+        if (!a || heldHere.includes(n)) return false;
+        // An agent with a key gets a new one when it moves, so the key left here is dead, unless it is still the agent's.
+        if (a.identityVersion === 2) return !!a.publicKey && (rec?.left_public_keys?.[n] ?? rec?.public_keys?.[n]) === a.publicKey;
         // A sign-in that ended after the agent left this computer is not on it any more.
-        if (!a || heldHere.includes(n) || (a.credentialsValidAfter && a.credentialsValidAfter > since)) return false;
-        // An agent with a key gets a new one when it moves, so the key left here is dead.
-        return a.identityVersion !== 2;
+        return !(a.credentialsValidAfter && a.credentialsValidAfter > since);
       }).map(([n]) => n)])].sort(),
       waiting: Object.entries(reg.wanted).filter(([n, want]) => want === id && keyless.has(n)).map(([n]) => n).sort(),
       programs: rec?.programs ? programViewsOf(rec.programs, rec.program_asks, here) : null,
@@ -516,7 +554,9 @@ export function resetConnector(ctx: RegistryContext, owner: string, id: string, 
     if (!rec || !(await still())) return { write: false, result: undefined };
     rec.agents = [];
     delete rec.left;
-    rec.awaited = rec.awaited === 'first' ? 'first' : 'again';
+    delete rec.public_keys;
+    delete rec.left_public_keys;
+    rec.awaited =rec.awaited === 'first' ? 'first' : 'again';
     return { write: true, result: undefined };
   });
 }
@@ -552,6 +592,7 @@ export function forgetPlacement(ctx: RegistryContext, owner: string, agentName: 
     for (const rec of reg.connectors) {
       if (rec.agents.includes(agentName)) { rec.agents = rec.agents.filter(n => n !== agentName); write = true; }
       if (rec.left && Object.hasOwn(rec.left, agentName)) { delete rec.left[agentName]; write = true; }
+      if (dropKeys(rec, agentName)) write = true;
       if (rec.programs && Object.hasOwn(rec.programs, agentName)) { delete rec.programs[agentName]; write = true; }
     }
     return { write, result: undefined };
@@ -605,6 +646,8 @@ export async function recordPlacement(ctx: RegistryContext, owner: string, agent
         write = true;
       }
       for (const other of reg.connectors) {
+        // The agent's key is new: what any row notes of its keys is over. The next sync notes the new one.
+        for (const n of agentNames) if (dropKeys(other, n)) write = true;
         if (other.id !== installId) { if (leaveRow(other, agentNames, now)) write = true; continue; }
         const kept = [...new Set([...other.agents, ...agentNames])].sort();
         if (!sameList(kept, other.agents)) { other.agents = kept; write = true; }
@@ -698,10 +741,14 @@ function onClosed(ctx: RegistryContext, info: TunnelSocketClosed): void {
 export function startConnectorRegistry(ctx: RegistryContext, opts: { onFirstConnect?: FirstConnect } = {}): () => void {
   onFirstConnect = opts.onFirstConnect ?? null;
   const offOpen = onTunnelSocketOpened(info => onOpened(ctx, info));
+  // An agent that a connected connector takes on is written on its row soon after, as at a connect. Until the
+  // connection closed, the row did not name it, and a connection the node loses without a close names nobody.
+  const offAttach = onTunnelIdentityAttached(info => onOpened(ctx, info));
   const offClose = onTunnelSocketClosed(info => onClosed(ctx, info));
   return () => {
     onFirstConnect = null;
     offOpen();
+    offAttach();
     offClose();
     for (const t of scheduled.values()) clearTimeout(t);
     scheduled.clear();

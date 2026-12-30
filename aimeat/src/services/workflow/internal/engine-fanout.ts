@@ -30,6 +30,7 @@
  *   decideBranches · branchAnswered · waitsForTasks · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   2026-12-30 — A join that decides while the agent's computer is away names the tasks of the branches it let go (tasksToEnd).
  *   2026-12-29 — A decided step has no wait for a computer left on it.
  *   2026-12-29 — A branch's time does not run while its agent's computer is away (computer-wait.ts).
  *   v1.7.0 -- 2026-12-25 -- sweepBranches also times out a branch that goes on after its step is green.
@@ -284,10 +285,16 @@ export async function dispatchWaitingBranches(
  * or null (it waits for more branches).
  */
 export function decideBranches(step: WorkflowStep, rs: WorkflowRunStep, now: string): 'green' | 'red' | 'retry' | null {
+  const open = (rs.branches ?? []).filter(b => OPEN.has(b.state));
   const said = decided(step, rs, now);
-  // The sweep brings the wait for the agent's computer up to now only while the step is dispatched, so a mark
-  // left on a decided step would hold its open branches for good.
-  if (said) delete rs.waitingComputer;
+  if (said && rs.waitingComputer) {
+    // The branches the join let go have tasks the computer has not started: the run's save ends them (computer-wait.ts endClosedTasks).
+    const letGo = open.filter(b => b.state === 'skipped').flatMap(b => b.taskIds ?? []);
+    if (letGo.length) rs.tasksToEnd = [...(rs.tasksToEnd ?? []), ...letGo];
+    // The sweep brings the wait for the agent's computer up to now only while the step is dispatched, so a mark
+    // left on a decided step would hold its open branches for good.
+    delete rs.waitingComputer;
+  }
   return said;
 }
 

@@ -13,9 +13,12 @@
  *   WHICH AGENTS. The ones the connector record and the live tunnel place on this connector
  *   (services/connector/registry.ts listConnectors): an agent seen on another connector is on that one's
  *   row. An older agent that signed in on another computer later kept the token of this one, so every
- *   sign-in of it ends too and it signs in again (`signed_in_before`). An agent an operator service made
+ *   sign-in of it ends too and it signs in again (`signed_in_before`); so does an agent whose present key is
+ *   on this computer too. An agent an operator service made
  *   holds the service's key, which no person's computer holds, so it is left alone and named in
- *   `not_ended`. An agent that got another key while this ran has moved away and is left alone.
+ *   `not_ended`. An agent that got another key while this ran has moved away and is left alone, unless this
+ *   computer's row still names it: then the call answers RETRY with the row in place.
+ *   The agents that the agents here made are named in `made_there` when nothing says where their keys are.
  *
  *   WHERE THE AGENTS GO, BY WHO REMOVES THE CONNECTOR.
  *   - The owner in person: a key-and-card agent (identityVersion 2) is put back to waiting (no key, no
@@ -34,9 +37,11 @@
  *
  *   ORDER. The anchors end first, because an anchor takes on agents. Then every other credential on the
  *   connector ends, each key replaced by one nobody holds, and the row is read again until it names nobody
- *   new, so an agent that arrived meanwhile ends too. Only then are the agents put back to waiting: a waiting agent is offered to a connector as it connects, and a
- *   connected one that still held one good credential would connect again and receive the others. The row
- *   is deleted last, so a failure midway leaves the connector in the list and the removal can be run again.
+ *   new, so an agent that arrived meanwhile ends too. The agents of `signed_in_before` come after the ones on the
+ *   row: the row finds them by a key that ends here, so a call sent again could not. Only then are the agents
+ *   put back to waiting: a waiting agent is offered to a connector as it connects, and a connected one that
+ *   still held one good credential would connect again and receive the others. The row is deleted last, so a
+ *   failure midway leaves the connector in the list and the removal can be run again.
  *
  *   A CONNECTED CONNECTOR is refused (409 CONNECTOR_ONLINE) unless the caller passes `connected`. A lost
  *   computer that is still on has to be removable, and its tunnel closes with its agents' credentials.
@@ -47,9 +52,11 @@
  *   agents wait for the same connector. Another process may finish that replacement at the same time, and the new
  *   computer then takes the agents on: `still` is asked after the agents are read and before each key ends, so a
  *   key given to the new computer is never ended (each cut is made only on the key that was read).
- * @structure ComputerRemoveOptions · ComputerRemoved · removeComputer() · endComputer() · endOn()
+ * @structure ComputerRemoveOptions · ComputerRemoved · putToWait() · removeComputer() · endComputer() · madeThere() · endOn()
  * @usage const out = await removeComputer({ config, storage }, caller, id, { connected, inPerson, approvedByPat });
  * @version-history
+ *   2026-12-30 — A key that changed on this computer during the removal stops it (RETRY); the other computer of an
+ *     agent that worked here before keeps its files, and such an agent ends last; `made_there` (security reading of the customer's own computer).
  *   2026-12-29 — endComputer(): the operator ends a computer it runs for the account, or replaces its key
  *     (consumer accounts phase 9), and stops when `still` says no. An agent put back to waiting there keeps the access token its approval stands on.
  *   2026-12-29 — The row is read again until it names nobody new; the sign-in an older agent left on the computer
@@ -69,7 +76,7 @@ import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { removeAgent } from './remove-agent.js';
-import { parseGAII } from '../../utils/gaii.js';
+import { buildGAII, parseGAII } from '../../utils/gaii.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 
 export interface ComputerRemoveOptions {
@@ -110,6 +117,11 @@ export interface ComputerRemoved {
     sign_in_again: string[];
     /** Agents on it whose key an operator service holds: this removal did not end it. */
     not_ended: string[];
+    /**
+     * Agents that the agents on it made, that no other computer has, and whose keys go on working: their key
+     * may be on this computer. The owner decides on them (a new key or a delete on the Agents page).
+     */
+    made_there: string[];
 }
 
 export type ComputerRemoveResult =
@@ -121,9 +133,11 @@ const MAX_ROUNDS = 5;
 
 /**
  * End every credential of one agent as it was read. Answers the key it has now, which nobody holds, or
- * null when the agent is gone or got another key since: then it is not on this connector any more.
+ * null when the agent is gone or got another key since. `tunnel` is what its connection is told: 'moved'
+ * makes the connector on this computer forget the agent, 'rekeyed' leaves its files and settings on the
+ * other computer it works on now.
  */
-async function cutAgent(storage: Storage, agent: AgentRecord): Promise<string | null> {
+async function cutAgent(storage: Storage, agent: AgentRecord, tunnel: 'moved' | 'rekeyed'): Promise<string | null> {
     const key = (await generateKeyPair()).publicKey;
     const cut = await endAgentCredentials(storage, agent.gaii, {
         key,
@@ -131,14 +145,13 @@ async function cutAgent(storage: Storage, agent: AgentRecord): Promise<string | 
         // Nobody holds the agent now, so every delivery target of it ends, as at a move: a target posts the
         // agent's turns to an address the removed computer may have chosen.
         holderChanged: true,
-        // The connector forgets the agent, as when it moves to another one.
-        tunnel: 'moved',
+        tunnel,
     });
     return cut.ended ? key : null;
 }
 
 /** Put an agent whose key ended back to waiting. False when it got another key meanwhile (the owner moved it). */
-async function putToWait(storage: Storage, gaii: string, cutKey: string, approvedByPat: string | null | undefined): Promise<boolean> {
+export async function putToWait(storage: Storage, gaii: string, cutKey: string, approvedByPat?: string | null): Promise<boolean> {
     // The approval the next key stands on is this removal's, as at a move (routes/agents-v2/move.ts).
     return !!(await storage.updateAgent(gaii, { ...newAgentKey(''), enrolledAt: null, cardJws: null, cardIssuedAt: null, ...(approvedByPat === undefined ? {} : { approvedByPat }) }, { publicKey: cutKey }));
 }
@@ -181,17 +194,33 @@ export async function endComputer(
     deps: { config: AimeatConfig; storage: Storage }, caller: Ender, row: ConnectorView, opts: EndOptions,
 ): Promise<ComputerRemoveResult> {
     const { storage } = deps;
-    const data: ComputerRemoved = { forgotten: true, keys_ended: [], waiting_for_computer: [], owner_moves: [], sign_in_again: [], not_ended: [] };
+    const data: ComputerRemoved = { forgotten: true, keys_ended: [], waiting_for_computer: [], owner_moves: [], sign_in_again: [], not_ended: [], made_there: [] };
     const toWait: Array<{ gaii: string; key: string }> = [];
     const seen = new Set<string>();
+    // The names whose key was another one by the time it was to end.
+    const uncut = new Set<string>();
+    // Whether an agent of `signed_in_before` has been asked to end: the row names it by its key, so a repeated call would not find it.
+    let beforeBegun = false;
 
     for (let round = 0, now: ConnectorView | null = row; now; round++) {
-        const names = { anchors: now.anchors.filter(n => !seen.has(n)), agents: [...now.agents, ...now.signed_in_before].filter(n => !seen.has(n)) };
-        if (!names.anchors.length && !names.agents.length) break;
+        const fresh = (n: string) => !seen.has(n);
+        const names = { anchors: now.anchors.filter(fresh), agents: now.agents.filter(fresh), before: [] as string[] };
+        if (!names.anchors.length && !names.agents.length) {
+            // Still on this computer, so the other key is on it too: it has to end before the row goes. The owner sends
+            // the call again, or, when that call would miss an agent that already ended, the other key ends now.
+            const stuck = [...now.anchors, ...now.agents, ...now.signed_in_before].filter(n => uncut.has(n));
+            if (stuck.length && !beforeBegun) return overtaken;
+            for (const n of stuck) { seen.delete(n); uncut.delete(n); }
+            names.anchors = now.anchors.filter(fresh);
+            names.agents = now.agents.filter(fresh);
+            names.before = now.signed_in_before.filter(fresh);
+            if (!names.anchors.length && !names.agents.length && !names.before.length) break;
+            beforeBegun = true;
+        }
         // Something keeps signing in on it. The row stays, so the owner sees the computer and can try again.
         if (round === MAX_ROUNDS) return { ok: false, status: 409, code: 'CONNECTOR_BUSY', message: 'Agents went on arriving on that computer while it was removed. Their keys ended until now. Try again, or stop your agents first.' };
-        for (const n of [...names.anchors, ...names.agents]) seen.add(n);
-        const refused = await endOn(deps, caller, names, opts, data, toWait);
+        for (const n of [...names.anchors, ...names.agents, ...names.before]) seen.add(n);
+        const refused = await endOn(deps, caller, names, opts, { data, toWait, uncut });
         if (refused) return refused;
         now = (await listConnectors(deps, caller.owner)).find(c => c.id === row.id) ?? null;
     }
@@ -204,6 +233,7 @@ export async function endComputer(
         if (opts.keepConnector && moved) await clearWanted(deps, caller.owner, moved);
         data.waiting_for_computer = data.waiting_for_computer.filter(n => n !== moved);
     }
+    data.made_there = await madeThere(deps, caller.owner, row.id, seen, [...data.keys_ended, ...data.not_ended]);
     // Agents that waited for this connector: the owner's removal sends them to the next one, an agent's does not.
     if (!opts.inPerson) data.owner_moves.push(...row.waiting);
     if (opts.keepConnector) await resetConnector(deps, caller.owner, row.id, opts.still ?? (async () => true));
@@ -215,10 +245,32 @@ export async function endComputer(
     return { ok: true, data };
 }
 
+/**
+ * The agents that the agents of this computer made, and the ones those made, whose keys this removal did not
+ * end. The answer to a new agent's sign-in goes to whoever asked for it, so such a key may be on this computer
+ * although no connection ever showed it here. An agent on another computer's row is not among them.
+ */
+async function madeThere(
+    deps: { config: AimeatConfig; storage: Storage }, owner: string, id: string, makers: ReadonlySet<string>, told: readonly string[],
+): Promise<string[]> {
+    const elsewhere = new Set((await listConnectors(deps, owner)).filter(c => c.id !== id).flatMap(c => [...c.agents, ...c.anchors]));
+    const left = (await loadOwnerAgents(deps.storage, owner)).filter(a => a.publicKey && !elsewhere.has(a.name) && !told.includes(a.name));
+    const from = new Set([...makers].map(n => buildGAII(n, owner, deps.config.nodeId)));
+    const out = new Set<string>();
+    for (let before = -1; before !== out.size;) {
+        before = out.size;
+        for (const a of left) if (a.registeredBy && from.has(a.registeredBy)) { out.add(a.name); from.add(a.gaii); }
+    }
+    return [...out].filter(n => !makers.has(n)).sort();
+}
+
+/** What the removal gathers as it goes. */
+interface Ended { data: ComputerRemoved; toWait: Array<{ gaii: string; key: string }>; uncut: Set<string> }
+
 /** End the credentials of these anchors and agents, and note in `data` what each does next. Answers a refusal that stops the removal. */
 async function endOn(
-    deps: { config: AimeatConfig; storage: Storage }, caller: Ender, names: { anchors: string[]; agents: string[] },
-    opts: EndOptions, data: ComputerRemoved, toWait: Array<{ gaii: string; key: string }>,
+    deps: { config: AimeatConfig; storage: Storage }, caller: Ender, names: { anchors: string[]; agents: string[]; before: string[] },
+    opts: EndOptions, { data, toWait, uncut }: Ended,
 ): Promise<Extract<ComputerRemoveResult, { ok: false }> | null> {
     const { config, storage } = deps;
     const byName = new Map((await loadOwnerAgents(storage, caller.owner)).map(a => [a.name, a]));
@@ -234,19 +286,19 @@ async function endOn(
             // Already gone is what this wanted; any other refusal stops the removal with the row in place.
             if (!out.ok && out.status !== 404) return out;
         } else {
-            await cutAgent(storage, anchor);
+            if (await cutAgent(storage, anchor, 'moved') === null) { uncut.add(name); continue; }
         }
         data.keys_ended.push(name);
     }
-    for (const name of names.agents) {
+    for (const name of [...names.agents, ...names.before]) {
         const agent = byName.get(name);
         if (!agent) continue;
         if (await serviceKeyRefusal(storage, config, agent.gaii, 'ending it')) { data.not_ended.push(name); continue; }
         const card = agent.identityVersion === 2;
         const approved = !agent.approvedByPat || await patStillLive(storage, agent.approvedByPat);
         if (!(await still())) return overtaken;
-        const key = await cutAgent(storage, agent);
-        if (key === null) continue;
+        const key = await cutAgent(storage, agent, names.before.includes(name) ? 'rekeyed' : 'moved');
+        if (key === null) { uncut.add(name); continue; }
         const waits = card && opts.inPerson && approved;
         if (waits) toWait.push({ gaii: agent.gaii, key });
         data.keys_ended.push(name);

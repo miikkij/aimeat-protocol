@@ -449,13 +449,16 @@ export async function countOnNodeDay(storage: Storage, config: Pick<AimeatConfig
  * Best-effort by design: the call has happened and the money is spent, so a failure to record must
  * not turn a served answer into an error. It is logged loudly, because an operator seeing this knows
  * spend is happening that the balance will not show.
+ *
+ * `provider` is the id of the provider whose key the operator paid with; left out, it is the node's
+ * OpenRouter key.
  */
 export async function debitAllowance(
-  storage: Storage, config: AimeatConfig, gaii: string, costUsd: number,
+  storage: Storage, config: AimeatConfig, gaii: string, costUsd: number, provider?: string,
 ): Promise<AllowanceView | null> {
   if (!(costUsd > 0)) return null;
   // The key's own balance moved too: the next page that shows it reads it again.
-  markNodeKeyUsed();
+  markNodeKeyUsed(provider);
   try {
     const today = utcDay();
     const monthly_usd = await monthlyUsdOf(storage, config, gaii);

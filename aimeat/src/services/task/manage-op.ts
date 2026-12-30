@@ -16,6 +16,7 @@
  *   const out = await pauseTask({ storage, config, webhook }, callerOf(req, config.nodeId, storage), id);
  *   if (!out.ok) return refuse(res, out);
  * @version-history
+ *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   v1.0.1 — 2026-12-26 — Request changes writes only on the version of the task it read, so a plan the
  *     agent proposed meanwhile answers 409 instead of being marked outdated unseen (security review
@@ -28,7 +29,8 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo, AgentMessageRecord } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { AgentTaskRequestChangesSchema } from '../../models/agent-task-schemas.js';
-import { autoStartEvent, decideTaskStart, mayMoveFrom, resolveAutoActivation, taskWakeId } from '../agent/task-rules.js';
+import { autoStartEvent, decideTaskStart, mayMoveFrom, resolveAutoActivation } from '../agent/task-rules.js';
+import { taskWakeId } from '../agent-record/task-wake.js';
 import { recordAgentAct, type AgentActName } from '../agent-record/act-feed.js';
 import { pushAgentMessage } from '../agent/message-push.js';
 import { recordTaskStarted } from '../activity/activity-recorder.js';

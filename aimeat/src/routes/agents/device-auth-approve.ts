@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-30 — An approval during which the agent's credentials ended hands out none (401); an agent that approves
+ *     its own return writes its new key only over the one it came with (security reading of the customer's own computer).
  *   2026-12-27 — A new agent past the account's number of agents is refused, 409 AGENT_LIMIT (consumer accounts phase 6).
  *   2026-12-26 — The private key and the token that wait for the poll are sealed with the node's data key
  *     (services/agent-messages/outbound-secrets.ts sealDeviceCredentials; security review, decision U3-6).
@@ -84,6 +86,7 @@ import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance, clearanceBoundByApprover } from '../../services/agent/clearance.js';
 import { logger } from '../../utils/logger.js';
 import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
+import { CUT_WHILE_MINTED } from '../../services/mcp/oauth-grant-cut.js';
 import { sealDeviceCredentials } from '../../services/agent-messages/outbound-secrets.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { standingWorkOf, noticeStandingWork } from '../../services/agent/standing-work.js';
@@ -159,6 +162,12 @@ export async function approveDeviceAuth(
      * agent keeps what it had.
      */
     approvedByPat?: string | null;
+    /**
+     * Set when the agent approves its own return: does the credential it sent still stand? Asked after its
+     * record is read, and the new key is then written only over the key that was read, so a removal of its
+     * computer meanwhile (services/agents/remove-computer.ts) is not undone by a new key and token.
+     */
+    ownCredentialStands?: () => Promise<boolean>;
   } = {},
 ): Promise<{ ok: true; gaii: string; existing: boolean; otherSessionsEnded: boolean } | { ok: false; status: number; code: string; message: string }> {
   const account = await accountsNow(storage, `${request.ownerName}@${config.nodeId}`);
@@ -185,6 +194,8 @@ export async function approveDeviceAuth(
   // Check if agent already exists — if so, issue new JWT for existing agent
   const gaii = buildGAII(request.agentName, request.ownerName, config.nodeId);
   const existing = await storage.getAgent(gaii);
+  const cutMeanwhile = { ok: false as const, status: 401, code: 'UNAUTHORIZED', message: CUT_WHILE_MINTED };
+  if (opts.ownCredentialStands && !await opts.ownCredentialStands()) return cutMeanwhile;
   const nameHeld = existing ? null : await removedNameRefusal({ storage, config }, gaii);
   if (nameHeld) return nameHeld;
   const full = existing ? null : await agentLimitRefusal({ storage, config }, { owner: request.ownerName, name: request.agentName });
@@ -296,7 +307,9 @@ export async function approveDeviceAuth(
       // the ML-DSA-65 pin of the old one (Core 2026-12 PQ-10; services/agent/credential-cut.ts
       // newAgentKey): a pin left in place held the new holder to a post-quantum key it never had, so its
       // key exchange was refused PQ_SIGNATURE_REQUIRED (security review portion 18, coherence C2).
-      await storage.updateAgent(gaii, { ...newAgentKey(keyPair.publicKey), ...fields });
+      const written = await storage.updateAgent(gaii, { ...newAgentKey(keyPair.publicKey), ...fields },
+        opts.ownCredentialStands ? { publicKey: existing.publicKey } : undefined);
+      if (opts.ownCredentialStands && !written) return cutMeanwhile;
     }
     // Re-approval is the other door that changes what an agent may do, and an agent being
     // re-approved is exactly the one likely to have a session open — an open MCP session AND an
@@ -368,6 +381,13 @@ export async function approveDeviceAuth(
     issuedAt: now,
     expiresAt,
   });
+  // The agent's credentials ended after its new key was written and before this token was made: the token is
+  // younger than the cut, so nothing else would refuse it.
+  const after = await storage.getAgent(gaii);
+  if (after && after.publicKey !== keyPair.publicKey && (after.credentialsValidAfter ?? '') >= now) {
+    await storage.revokeSession(sessionId);
+    return cutMeanwhile;
+  }
 
   // Store credentials + JWT for agent to poll, the key and the token sealed with the node's data key
   await storage.updateDeviceAuth(request.deviceCode, {

@@ -54,7 +54,7 @@ export async function recordFailedAttempts(
   for (const f of failed) {
     // The debit first: the usage record is in the account's own memory, and nothing the account wrote
     // there comes before what the node's key paid (security review portion 31).
-    if (f.candidate.keyScope === 'node' && f.costUsd > 0) await debitAllowance(storage, config, gaii, f.costUsd);
+    if (f.candidate.keyScope === 'node' && f.costUsd > 0) await debitAllowance(storage, config, gaii, f.costUsd, f.candidate.provider.id);
     await recordAiUsage(storage, gaii, plan.usage, {
       costUsd: f.costUsd, tokens: 0, appId: plan.appId ?? call.appId, model: f.candidate.model, provider: f.candidate.provider.id,
       source: `${call.source}:failed-${f.error}${f.estimated ? '-estimated' : ''}`, apiKeyScope: f.candidate.keyScope, ...(plan.agent ? { agent: plan.agent } : {}), ...(plan.appId ? { verifiedApp: plan.appId } : {}),
@@ -96,7 +96,7 @@ export async function settleAiCall(
   // Only the node's key draws down an allowance. An own key is the person's own account. Before the
   // usage record, for the reason in recordFailedAttempts.
   const allowanceAfter = plan.keyScope === 'node'
-    ? await debitAllowance(storage, config, gaii, outcome.costUsd)
+    ? await debitAllowance(storage, config, gaii, outcome.costUsd, plan.provider)
     : null;
   const updated = await recordAiUsage(storage, gaii, plan.usage, {
     costUsd: outcome.costUsd, tokens: outcome.totalTokens, appId: outcome.appId,

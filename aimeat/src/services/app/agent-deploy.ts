@@ -22,6 +22,7 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-27 — appAgentInstances leaves out an instance kept from the public (consumer accounts phase 5).
  *   2026-12-26 — appAgentInstances leaves out an agent of the same cut name that another app's proposal
  *     made, and finds the name a proposal gives instead (security review U8).
@@ -91,7 +92,8 @@ import { setAgentStopped } from '../agent/stop.js';
 import { crewPublish, type CrewCaller } from '../crews/ops.js';
 import { withDefaultOffer } from '../agent/default-offer.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { decideTaskStart, resolveAutoActivation, autoStartEvent, taskWakeId, type TaskStartDecision } from '../agent/task-rules.js';
+import { decideTaskStart, resolveAutoActivation, autoStartEvent, type TaskStartDecision } from '../agent/task-rules.js';
+import { taskWakeId } from '../agent-record/task-wake.js';
 import { notifyTaskWaiting, waitReason } from '../task/start-notice.js';
 import { signInGateOf, accountAppReader } from '../app-access/read-gate.js';
 import type { AudienceAuth } from '../audience.js';

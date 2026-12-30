@@ -11,6 +11,7 @@
  * @structure TaskWake · runAgentTaskJob(storage, wake, job, trigger) · materialiseAgentTask(storage, wake, args)
  * @usage import { runAgentTaskJob, materialiseAgentTask } from './agent-task.js';
  * @version-history
+ *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   v1.5.1 — 2026-12-23 — A row an earlier edit stored with the names of the create call reads as its editor
  *     wrote it (stored-names.ts; security review portion 40, C1).
  *   v1.5.0 — 2026-11-12 — runAgentTaskJob fails with its reason when the agent it gives work to no
@@ -36,7 +37,8 @@ import type { Storage, ScheduledJobRecord, AgentTaskRecord, AgentTaskScope } fro
 import { isTerminalTaskStatus } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { emitChange, emitDelivery } from '../event-bus.js';
-import { decideTaskStart, taskWakeId, AUTO_START_MARK } from '../agent/task-rules.js';
+import { decideTaskStart, AUTO_START_MARK } from '../agent/task-rules.js';
+import { taskWakeId } from '../agent-record/task-wake.js';
 import { isStopped } from '../agent-record/stop-rules.js';
 import { scheduleFireRefusal } from './fire-refusal.js';
 import { inStoredSpelling } from './stored-names.js';

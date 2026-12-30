@@ -11,7 +11,8 @@
  *
  *   ONE EVENT PER SOCKET, NOT PER IDENTITY. It fires when an upgrade opens a socket, which is a
  *   connector connecting or reconnecting. An identity attached to a socket that is already open is
- *   the connector taking on one more agent, not the connector arriving, and it does not fire.
+ *   the connector taking on one more agent, not the connector arriving: that is the event of its own
+ *   (onTunnelIdentityAttached), so a listener that acts on an arriving connector does not act again.
  *
  *   A LISTENER NEVER BREAKS THE CONNECT. Each one is called in its own try/catch, and anything
  *   asynchronous is the listener's own to schedule and to catch.
@@ -19,10 +20,11 @@
  *   THE CLOSE IS PER SOCKET TOO. It fires once when a socket closes, after every identity on it has
  *   been dropped, so a listener that reads the live roster sees the connector as gone.
  * @structure TunnelSocketOpened · onTunnelSocketOpened(fn) · emitTunnelSocketOpened(info) ·
- *   onTunnelSocketClosed(fn) · emitTunnelSocketClosed(info)
+ *   onTunnelIdentityAttached(fn) · emitTunnelIdentityAttached(info) · onTunnelSocketClosed(fn) · emitTunnelSocketClosed(info)
  * @usage
  *   onTunnelSocketOpened(info => schedulePendingEnrolment(deps, info));
  * @version-history
+ *   2026-12-30 — An identity attached to an open socket is an event too (the connector registry writes it down).
  *   2026-12-29 — A closing socket names the identities it held (TunnelSocketClosed).
  *   v1.1.0 — 2026-10-10 — A socket closing is an event too (the connector registry records when a
  *     connector was last seen).
@@ -62,6 +64,24 @@ export function emitTunnelSocketOpened(info: TunnelSocketOpened): void {
   for (const fn of listeners) {
     try { fn(info); } catch (err) {
       logger.warn('A tunnel connect listener threw', { event: 'connect_tunnel.listener_failed', principal: info.principal, error: String(err) });
+    }
+  }
+}
+
+// process-local: functions registered at start; the process that holds the socket calls its own, and they write to storage.
+const attachListeners = new Set<Listener>();
+
+/** Register a listener for an identity attached to a socket that was already open. Returns the function that removes it. */
+export function onTunnelIdentityAttached(fn: Listener): () => void {
+  attachListeners.add(fn);
+  return () => { attachListeners.delete(fn); };
+}
+
+/** Called by the tunnel manager once per identity a socket takes on, not when one renews its credential. */
+export function emitTunnelIdentityAttached(info: TunnelSocketOpened): void {
+  for (const fn of attachListeners) {
+    try { fn(info); } catch (err) {
+      logger.warn('A tunnel attach listener threw', { event: 'connect_tunnel.listener_failed', principal: info.principal, error: String(err) });
     }
   }
 }

@@ -47,12 +47,12 @@
  *   - autoStartEvent() / startedOnItsOwn() — the marked 'started' event of a task the node started
  *   - canProposeTodos() — may a plan be proposed on this task right now
  *   - statusAfterProposal() — what accepting a plan does to the status
- *   - taskWakeId() — the delivery id of one "this task is runnable" push
  *   - TASK_MOVES_FROM / mayMoveFrom() — from which statuses each move of a classic task may start
  * @usage
  *   const d = decideTaskStart(agent, { policy: task.startPolicy, todos });
  *   if (!canProposeTodos(task)) return refuse(TODO_PROPOSE_REFUSAL(task.status));
  * @version-history
+ *   2026-12-30 — taskWakeId() moved unchanged to services/agent-record/task-wake.ts, which a workflow may import too.
  *   2026-12-25 — Comments only: who names the accepted floor permissions, and who starts a paused or a
  *     held task (security review, items E1.4, E1.5 and E1.8).
  *   2026-12-16 — mayManageSiblingTasks(): the target is an AGENT (isValidGAII). The account holder's
@@ -328,19 +328,6 @@ export const AUTO_START_MARK = 'start-setting';
 /** Did the node start this task on its own? Read from the task's own 'started' events. */
 export function startedOnItsOwn(events: ReadonlyArray<{ type: string; details?: Record<string, unknown> }>): boolean {
     return events.some(e => e.type === 'started' && e.details?.started_by === AUTO_START_MARK);
-}
-
-/**
- * The delivery id of one "this task is runnable now" push.
- *
- * NOT THE TASK ID. The connector tunnel remembers every delivery id the agent acknowledged and skips
- * a later delivery with the same id (services/connect-tunnel/manager.ts, onDelivery). The create push used
- * the task id, so the Start push that followed it carried an id the agent had already acknowledged
- * and was dropped: the agent woke on its runtime's own re-list about 90 s later. The connector reads
- * the task id from the payload, never from the frame id, so a per-transition id changes nothing else.
- */
-export function taskWakeId(taskId: string, status: string, at: string): string {
-    return `${taskId}:${status}:${at}`;
 }
 
 /**

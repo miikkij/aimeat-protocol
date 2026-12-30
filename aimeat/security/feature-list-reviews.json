@@ -45,7 +45,7 @@
       "digest": "sha256:52bbf3ff5e25bfa2f2c878b2"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -66,7 +66,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:e17c22a9375be33c89bb5add"
+      "digest": "sha256:276d0df9c6a799546b88d688"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-29",
@@ -135,7 +135,7 @@
       "digest": "sha256:90cc83b43c741c6fe8c2255f"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -154,7 +154,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:9f9e797c894ad866088e1d12"
+      "digest": "sha256:bfd116b63ac8578cc4eda14e"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-30",
@@ -175,10 +175,10 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:03e879025c7a8b5476677620"
+      "digest": "sha256:b18aa0816ef29569bfbfba23"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -205,7 +205,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:11505ea395766a0549c9c563"
+      "digest": "sha256:0fc280f1f9cae292c738911f"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-28",
@@ -244,7 +244,7 @@
       "digest": "sha256:68caaed50ed214e6b35b1579"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -260,7 +260,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:da08f9d38fb2100be2340b54"
+      "digest": "sha256:fce99767aca8af5956393767"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-29",
@@ -914,7 +914,7 @@
       "aimeat/src/services/credentials/vc-issuer.ts": "4fe67afa2e6d4e6d"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
+      "aimeat/src/routes/agents/device-auth.ts": "8cdae2b96bc29c9f",
       "aimeat/src/routes/agents/rekey.ts": "0bec9b9c830685d1",
       "aimeat/src/routes/agents/avatar.ts": "09d923ae18a2742b",
       "aimeat/src/routes/agents/permission-allow.ts": "f288c8d912f2dea3",
@@ -1049,11 +1049,11 @@
       "aimeat/src/services/organism/operations/app-join.ts": "8d316787b654054c"
     },
     "7. The agent fleet": {
-      "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8",
+      "aimeat/src/services/agent/task-rules.ts": "c5adde0871c0822f",
       "aimeat/src/services/agent/task-start-write.ts": "2a095f815e78e8a1",
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
       "aimeat/src/services/agent/proposals.ts": "fbd50e0f73b8d630",
-      "aimeat/src/services/task/start-op.ts": "82f14bd9c529065c",
+      "aimeat/src/services/task/start-op.ts": "c3b920c90ef535f8",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "583713fb5857b51d",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
@@ -1074,7 +1074,7 @@
       "aimeat/src/services/hooks/hooks.ts": "0444eecd9313e7f5",
       "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
       "aimeat/src/services/schedule/actor.ts": "bb58d3acaeb512c4",
-      "aimeat/src/services/schedule/agent-task.ts": "c06e3aae8c0b39e2",
+      "aimeat/src/services/schedule/agent-task.ts": "338c1376d6ae3346",
       "aimeat/src/services/schedule/ai-job.ts": "a899360cf8a5ffa5",
       "aimeat/src/services/schedule/ai-read.ts": "20defd913e2f9ec9",
       "aimeat/src/services/schedule/catch-up.ts": "f8910699e212161c",
@@ -1131,7 +1131,7 @@
       "aimeat/src/services/ai/gen-rules-store.ts": "1f22aaf79290c3b7",
       "aimeat/src/services/ai-provenance/arrival-rules.ts": "f2f4725a44a5ef6c",
       "aimeat/src/services/operator-record/confirm.ts": "477857f8fcf8f49e",
-      "aimeat/src/services/ai/allowance.ts": "fccc1738b3c9150e",
+      "aimeat/src/services/ai/allowance.ts": "2bf73a0500c61b4a",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "c8c9d498d261c015",
@@ -1211,7 +1211,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3ea4b2c4d9299e4a",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3485e6a6681e0376",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
       "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",

@@ -8,6 +8,7 @@
  *   no computer in the list names it. The tunnel is a stub that holds one principal until it is closed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/computer-removal-enrolment.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The agent of such an enrolment waits again.
  *   v1.0.0 — 2026-12-29 — Initial (found by a change-prover run).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -27,7 +28,7 @@ import { setActiveConnectTunnelManager, type ConnectTunnelManager } from '../../
 import { registerAgentV2EnrolRoute } from '../../src/routes/agents-v2/enrolment.js';
 import { registerAgentV2TokenRoute } from '../../src/routes/agents-v2/token.js';
 import { cardUri, jwksUri } from '../../src/services/agent/card.js';
-import { listConnectors, syncConnectors } from '../../src/services/connector/registry.js';
+import { listConnectors, recordPlacement, syncConnectors, wantedInstalls } from '../../src/services/connector/registry.js';
 import { removeComputer } from '../../src/services/agents/remove-computer.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 import { cardFor, makeKey, mintWith, signWith, type TestKey } from '../helpers/enrol-daemon.js';
@@ -123,5 +124,16 @@ describe('a computer removed while its connector enrols an agent', () => {
         const named = (await listConnectors({ config, storage: real }, 'alice')).flatMap(c => c.agents);
         // Either the key does not work, or the list still names the computer that holds it.
         expect({ enrol: out.status, keyWorks: mint === 200, listNames: named }).toEqual({ enrol: out.status, keyWorks: false, listNames: [] });
+    });
+
+    it('the agent waits again, so the owner can attach it, and the next computer to connect is not offered it', async () => {
+        removeInside = true;
+        expect((await enrol(await makeKey())).status).toBe(401);
+        const waits = await real.getAgent(WORKER);
+        expect([waits?.publicKey, waits?.enrolledAt ?? null, waits?.cardJws ?? null]).toEqual(['', null, null]);
+        expect((await wantedInstalls({ config, storage: real }, 'alice')).worker).toBe('lost-pc');
+        // Attached to another computer it gets its first key there, and the order is over.
+        await recordPlacement({ config, storage: real }, 'alice', ['worker'], 'new-pc');
+        expect(await wantedInstalls({ config, storage: real }, 'alice')).toEqual({});
     });
 });

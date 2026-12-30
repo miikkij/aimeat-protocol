@@ -1014,6 +1014,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/tunnel-hooks/hooks.ts :: set :: attachListeners": {
+      "count": 1,
+      "reason": "Functions registered at start, not state: the process that holds the socket calls its own listeners, and they write the connector registry to storage, which every process reads."
+    },
     "src/services/tunnel-hooks/hooks.ts :: set :: closeListeners": {
       "count": 1,
       "reason": "DEBT"

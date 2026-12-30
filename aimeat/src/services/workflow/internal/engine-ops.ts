@@ -12,6 +12,8 @@
  *   cancelRunTree · cancelRunsOf · forgetAskedAccount
  * @usage return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
  * @version-history
+ *   v1.3.1 -- 2026-12-30 -- The tasks of a step that waits for its agent's computer end at the save (engine-persist.ts),
+ *     for a cancel as for every other end.
  *   v1.3.0 -- 2026-12-25 -- cancelOneRun also ends the branches that go on after their run has ended (`rest: continue`).
  *     A cancel by hand and a delete with the runs end what goes on at any level below, also under a run that has ended
  *     (cancelRunTree, cancelRunsOf); a cancel the engine makes itself goes down the same way (cancelChildRun).
@@ -34,7 +36,6 @@ import { closeOpenSteps, LIVE_RUN_STATES, branchesGoOn, cameToItsEnd } from './j
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from '../../workflow-authority/step-authority.js';
 import { runPrincipalAtStart } from './dispatch-authority.js';
 import { aiCallerForStart } from './ai-caller.js';
-import { endWaitingTasks } from './computer-wait.js';
 import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
 
 /** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
@@ -110,7 +111,7 @@ export async function rerunRunStep(d: RunOpsDeps, ownerGhii: string, workflowId:
 /**
  * Cancel an in-flight run: mark its still-open steps skipped, set the run `cancelled`, and drop it
  * from the active-run index so the watchdog stops touching it. Already-dispatched agent tasks are
- * left alone, except those of a step that waits for its agent's computer (computer-wait.ts) — if one later finishes, onTaskTerminal finds the step no longer `dispatched` and
+ * left alone, except those of a step that waits for its agent's computer, which the save ends (computer-wait.ts endClosedTasks) — if one later finishes, onTaskTerminal finds the step no longer `dispatched` and
  * no-ops (no resurrection). A run that has ended while branches of it go on keeps its status, and those
  * branches are skipped. Returns false if the run is unknown, or has ended and nothing of it goes on.
  */
@@ -121,7 +122,6 @@ export async function cancelOneRun(d: RunOpsDeps, ownerGhii: string, workflowId:
     const over = branchesGoOn(run);
     if (!LIVE_RUN_STATES.has(run.status) && !over) return false;
     const now = new Date().toISOString();
-    await endWaitingTasks(d.storage, run, now);
     closeOpenSteps(run, now);
     if (!over) { run.status = 'cancelled'; run.endedAt = now; }
     await d.persist(ownerGhii, run);

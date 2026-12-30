@@ -26,6 +26,7 @@
  *   const out = await startWaitingTask({ storage, config, webhook }, caller, req.auth!.owner, id);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-25 — `by`: an agent of the owner that may steer the task starts a paused or stalled one
  *     again, and the owner's feed names it (security review, item E1.4). One that holds the
@@ -50,8 +51,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/interface.js';
 import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import {
-    decideTaskStart, mayStartWaitingTask, appStartWaits, taskWakeId, mayMoveFrom, TASK_START_FLOOR, type StartCaller, type TaskStartDecision,
+    decideTaskStart, mayStartWaitingTask, appStartWaits, mayMoveFrom, TASK_START_FLOOR, type StartCaller, type TaskStartDecision,
 } from '../agent/task-rules.js';
+import { taskWakeId } from '../agent-record/task-wake.js';
 import { knownTask } from '../known/task.js';
 import { moveTask } from '../agent-tasks/move.js';
 import { waitReason } from './start-notice.js';

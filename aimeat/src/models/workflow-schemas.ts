@@ -16,6 +16,7 @@
  *     (Zod validation for the descriptor is added in Phase 3 with the CRUD routes)
  * @usage import { SignalSchema, type Signal } from '../models/workflow-schemas.js';
  * @version-history
+ *   2026-12-30 -- WorkflowRunStep.tasksToEnd (the tasks of a step closed while its agent's computer was away).
  *   2026-12-29 -- WorkflowRunStep.waitingComputer and computerBackAt (a step that waits for its agent's computer).
  *   2026-12-25 — The costCapMorsels comments say what a save does now: it refuses the field.
  *   2026-12-24 -- WorkflowRunStep.heldInputs: the inputs left out because they are held for their content risk marks.
@@ -648,6 +649,8 @@ export interface WorkflowRunStep {
   computerBackAt?: string;
   /** From when the hours of the wait count: the start of the attempt that first waited, kept across retries until the agent is reachable. */
   computerWaitFrom?: string;
+  /** The tasks of a step that was closed while it waited for its agent's computer: the run's next save ends them and takes this away (computer-wait.ts endClosedTasks). */
+  tasksToEnd?: string[];
   /** The step's starts are counted on its member's daily limit and it is not dispatched yet (team-daily-limit.ts). */
   startCounted?: boolean;
   /**

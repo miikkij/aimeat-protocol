@@ -11,10 +11,11 @@
  *   and engine-loops.ts. Also the one list of the states a step is open or failed in, the states a run is live in, and
  *   the one function that skips what is still open when a run ends (closeOpenSteps), which every writer of an end by
  *   cancel, cap, refusal, full log or answer calls.
- * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · RUN_OVER_STATES · cameToItsEnd · branchesGoOn · closeStep · closeOpenSteps · endedWell ·
- *   predecessorJoin · joinTally · joinMet · joinUnreachable
+ * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · RUN_OVER_STATES · cameToItsEnd · branchesGoOn · stepTaskIds · closeStep · closeOpenSteps ·
+ *   endedWell · predecessorJoin · joinTally · joinMet · joinUnreachable
  * @usage if (predecessorJoin(step)) return joinMet(joinTally(step, run.steps));
  * @version-history
+ *   v1.3.0 -- 2026-12-30 -- closeStep names the tasks of a step that waited for its agent's computer (tasksToEnd).
  *   v1.2.0 -- 2026-12-25 -- RUN_OVER_STATES and branchesGoOn: a run that has ended while branches of it go on.
  *   v1.1.1 -- 2026-12-23 -- closeOpenSteps also skips the open branches of a fan-out step whose join already held (change
  *     prover, portion 39 round 2).
@@ -43,11 +44,17 @@ export function branchesGoOn(run: Pick<WorkflowRun, 'status' | 'steps'>): boolea
 }
 const OPEN_BRANCH_STATES = new Set<WorkflowRunBranch['state']>(['pending', 'dispatched']);
 
+/** The tasks a step sent out, those of its branches among them. */
+export const stepTaskIds = (rs: Pick<WorkflowRunStep, 'taskIds' | 'branches'>): string[] =>
+  [...new Set([...(rs.taskIds ?? []), ...(rs.branches ?? []).flatMap(b => b.taskIds ?? [])])];
+
 /**
  * Skip one open step, and the branches of a fan-out that are open with it. A step that waited for its doer waits for
- * nobody now, so the reason goes. `reason` is why, when the skip has one of its own (a join's cancel).
+ * nobody now, so the reason goes. One that waited for its agent's computer names its tasks in `tasksToEnd`, which the
+ * run's save ends (computer-wait.ts endClosedTasks). `reason` is why, when the skip has one of its own (a join's cancel).
  */
 export function closeStep(rs: WorkflowRunStep, now: string, reason?: string): void {
+  if (rs.waitingComputer) rs.tasksToEnd = stepTaskIds(rs);
   rs.state = 'skipped'; rs.endedAt = now;
   if (reason) rs.skipReason = reason;
   delete rs.waitingDoer; delete rs.waitingComputer; delete rs.notBefore;

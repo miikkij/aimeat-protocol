@@ -43,6 +43,7 @@
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-26 — A proposed plan has at most 200 steps, as a task's plan has on create and update.
  *   2026-12-23 — recordTaskEvent asks whether the named record is held from the agent, and then gives
  *     its key without its title (security review portion 41).
@@ -94,9 +95,10 @@ import type { createWebhookDispatcher } from '../webhook-dispatcher.js';
 import { AgentTaskCreateSchema, AgentTaskEventSchema, AgentTaskTodoUpdateSchema, TASK_LIST_MAX } from '../../models/agent-task-schemas.js';
 import {
     resolveAutoActivation, canProposeTodos, todoProposeRefusal, statusAfterProposal,
-    decideTaskStart, taskWakeId, autoStartEvent, startedOnItsOwn, TASK_EFFECTS, type TaskStartDecision, type TaskEffect,
+    decideTaskStart, autoStartEvent, startedOnItsOwn, TASK_EFFECTS, type TaskStartDecision, type TaskEffect,
     TASK_MOVES_FROM, mayMoveFrom,
 } from '../agent/task-rules.js';
+import { taskWakeId } from '../agent-record/task-wake.js';
 import { notifyTaskWaiting, alreadyWaitingWithPlan } from './start-notice.js';
 import { commissionFingerprint, isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 import { resumeIfStalled } from './resume.js';

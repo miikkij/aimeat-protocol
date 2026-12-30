@@ -14,6 +14,7 @@
  * @structure PersistDeps · persistRun(deps, ownerGhii, run)
  * @usage await persistRun({ storage, config, stepDeps, triggerDeps, childHooks }, ownerGhii, run);
  * @version-history
+ *   v1.3.0 — 2026-12-30 — The tasks of a step closed while it waited for its agent's computer end at the save.
  *   v1.2.0 — 2026-12-23 — The end of a run in any mode starts the event that waited for it (change prover of portion 42).
  *   v1.1.0 — 2026-12-23 — persistRun answers whether the run was saved: the pass starts its steps' work on this node only
  *     then (engine-pass.ts; security review portion 39, F-8c13c8c0ef).
@@ -31,6 +32,7 @@ import { reconcileActiveRun } from '../lifecycle.js';
 import { startWaiting, type TriggerDeps } from './engine-triggers.js';
 import { onRunFinished, type StepDeps } from './engine-steps.js';
 import { appendRunLog } from './run-log.js';
+import { endClosedTasks } from './computer-wait.js';
 import { afterPersist, orphanChildren } from './engine-child.js';
 import { foldRuns } from '../run-retention.js';
 
@@ -59,6 +61,8 @@ export async function persistRun(deps: PersistDeps, ownerGhii: string, run: Work
   const orphans = orphanChildren(run); // child runs nothing waits for any more: marked now, cancelled after the save (engine-child.ts)
   // Every run's log: what changed since the last save becomes hash-chained events (run-log.ts); never throws.
   await appendRunLog({ storage, config }, ownerGhii, run);
+  // After the log, which closes the steps of a run whose log is full.
+  await endClosedTasks(storage, run, new Date().toISOString());
   // Where the run is: its row in the run table, or the memory key of a run not moved yet (run-store.ts).
   if (await saveRun(storage, ownerGhii, run) === null) { gone(run); return false; }
   await reconcileActiveRun(storage, config.nodeId, ownerGhii, run);

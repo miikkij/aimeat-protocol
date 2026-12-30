@@ -25,6 +25,7 @@
  *   if (keyScope === 'node' && isNoCreditFailure(err)) await noteNodeKeyRefused(config, said);
  *   if (await nodeKeySpent(config)) { … refuse with the balance notice … }
  * @version-history
+ *   v1.3.2 — 2026-12-30 — A call another provider's key paid for does not raise the alert again.
  *   v1.3.1 — 2026-12-29 — A key with no limit of its own raises one alert, not one a minute.
  *   v1.3.0 — 2026-12-29 — onNodeKeySpent(): the operators are told when the key runs out.
  *   v1.2.0 — 2026-12-22 — noteNodeKeyRefused(): a refusal for money marks the key spent only when
@@ -104,9 +105,11 @@ export async function noteNodeKeyRefused(config: AimeatConfig, said: string): Pr
  * is read again on its next request instead of from the five-minute cache. Without this the chat's
  * status line kept the balance from before the turn while a page opened later showed the new one:
  * 0.30 USD beside 0,03 $ on the same node (v28 finding 9, 2026-10-31).
+ * `provider` is whose key paid. A call another provider's key of the operator answered says nothing
+ * about this key's money, so it does not let the operators be told again that this one ran out.
  */
-export function markNodeKeyUsed(): void {
-  toldSpent = false;
+export function markNodeKeyUsed(provider: string = 'openrouter'): void {
+  if (provider === 'openrouter') toldSpent = false;
   cached = null;
 }
 

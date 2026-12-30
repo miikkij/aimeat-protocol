@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-30 — An agent whose sign-in ended while it approved another agent, or its own return, approves nothing
+ *     (401; security reading of the customer's own computer).
  *   2026-12-29 — A new agent is not approved into a read-only account (consumer accounts phase 7).
  *   2026-12-26 — GET /verify/info says no existing agent when that agent is unlisted and hidden from the
  *     caller (visibility.hide_unlisted_agents; consumer accounts phase 3).
@@ -199,6 +201,8 @@ import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
 import { agentHiddenFrom } from '../../services/known/agent.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
+import { grantCutRefusal } from '../../services/mcp/oauth-grant-cut.js';
+import { tokenIssuedAt } from '../../auth/credential-age.js';
 
 /**
  * Same-owner auto-approval eligibility: the request must be authenticated (never anonymous)
@@ -535,12 +539,16 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
           res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
           return;
         }
+        // The approving agent's computer can be removed while this approval is written
+        // (services/agents/remove-computer.ts): its credential then ended, and it approves nothing.
+        const approverStands = async () => principal.kind !== 'agent' || (await grantCutRefusal(storage, approvedByGaii, tokenIssuedAt(req.auth!))).ok;
+        const itself = principal.kind === 'agent' && req.auth!.sub === targetGaii;
         const result = await approveDeviceAuth(
           config, storage, authRequest, approvedByGaii, autoScopes,
           req.headers['user-agent'] as string | undefined,
           !!requestedScopes,
           principal.kind === 'agent' ? principal.scopes : undefined,
-          { approvedByPat: viaPat },
+          { approvedByPat: viaPat, ...(itself ? { ownCredentialStands: approverStands } : {}) },
         );
         if (!result.ok) {
           await storage.updateDeviceAuth(deviceCode, { status: 'denied' });
@@ -551,6 +559,12 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
         if (viaPat && !await patStillLive(storage, viaPat)) {
           await endAgentApproval(storage, result.gaii, patApprovalHooks);
           res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+          return;
+        }
+        if (!itself && !await approverStands()) {
+          await endAgentApproval(storage, result.gaii, patApprovalHooks);
+          await storage.updateDeviceAuth(deviceCode, { status: 'denied' });
+          res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The sign-in of the agent that approved this ended meanwhile, so the approval ended too. Ask again from an agent that is signed in.'));
           return;
         }
         autoApproved = true;

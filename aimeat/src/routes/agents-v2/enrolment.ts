@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-30 — An agent whose first enrolment ended that way waits again, ordered to that computer, so the owner
+ *     can attach it to another one.
  *   2026-12-29 — An enrolment whose computer is removed meanwhile ends the keys it pinned and hands out none.
  *   2026-12-29 — The agents are recorded on the connector that sent their cards, however the offer was answered.
  *   2026-12-26 — Another account's grant reads as missing, 404 (consumer accounts phase 3).
@@ -100,7 +102,8 @@ import { patStillLive, endAgentApproval } from '../../services/owner/pat-approva
 import { recordConnectorMove } from '../../services/operator/owner-connector.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
-import { liveConnectorOf, recordPlacement } from '../../services/connector/registry.js';
+import { liveConnectorOf, recordPlacement, setWanted } from '../../services/connector/registry.js';
+import { putToWait } from '../../services/agents/remove-computer.js';
 import { grantCutRefusal } from '../../services/mcp/oauth-grant-cut.js';
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { generateKeyPair } from '../../auth/keypair.js';
@@ -148,6 +151,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         'Enrolment happens over the connection the daemon already holds, and this caller is not holding one.'));
       return;
     }
+    // The computer that sends the cards, read while its connection is there.
+    const sentFrom = auth.owner ? liveConnectorOf(auth.owner, auth.sub) : null;
 
     const { grant_id, cards } = (req.body ?? {}) as { grant_id?: unknown; cards?: unknown };
     if (typeof grant_id !== 'string' || grant_id === '') {
@@ -307,9 +312,16 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
     const senderCut = async (): Promise<boolean> => !(await grantCutRefusal(storage, sender, tokenIssuedAt(auth))).ok;
     const refuseForCut = async (): Promise<void> => {
       for (const { record, publicKeyBase64 } of accepted) {
-        await endAgentCredentials(storage, record.gaii, {
-          key: (await generateKeyPair()).publicKey, onlyIfKey: publicKeyBase64, holderChanged: true, tunnel: 'moved',
+        const key = (await generateKeyPair()).publicKey;
+        const cut = await endAgentCredentials(storage, record.gaii, {
+          key, onlyIfKey: publicKeyBase64, holderChanged: true, tunnel: 'moved',
         });
+        // An agent that got its first key here goes back to waiting, so the owner can attach it to another
+        // computer. It is ordered to the one that sent the cards: with no order it would go to whichever connects
+        // next, which is the owner's to choose (services/agents/remove-computer.ts, WHERE THE AGENTS GO).
+        if (!cut.ended || record.enrolledAt || !sentFrom) continue;
+        await setWanted({ config, storage }, grant.owner, record.name, sentFrom);
+        await putToWait(storage, record.gaii, key);
       }
       logger.warn('Agent v2 enrolment ended: the computer that sent it was removed meanwhile', { event: 'agent_v2.enrol_sender_cut', principal: sender, owner: grant.owner });
       emitChange('agents');

@@ -24,6 +24,7 @@
  * @structure registerAgentV2TokenRoute(router, config, storage)
  * @usage registerAgentV2TokenRoute(router, config, storage);
  * @version-history
+ *   2026-12-30 — The post-quantum key is pinned only while the agent has the key of this request.
  *   2026-12-29 — A token made while the agent's credentials were cut is ended and refused.
  *   2026-12-25 — An agent that moved with its person gets no token here (403 AGENT_MOVED), as at
  *     POST /v1/auth/token; asked with the post-quantum pin in agentKeySignIn
@@ -186,7 +187,8 @@ export function registerAgentV2TokenRoute(router: Router, config: AimeatConfig, 
       res.status(401).json(error(config.nodeId, 'ASSERTION_REPLAYED', spend.message));
       return;
     }
-    if (pq.pin) await storage.updateAgent(agent.gaii, { pqPublicKey: pq.pin, pqPinnedAt: new Date().toISOString() });
+    // Only beside the key it was proven with: a new key pins its own post-quantum key.
+    if (pq.pin) await storage.updateAgent(agent.gaii, { pqPublicKey: pq.pin, pqPinnedAt: new Date().toISOString() }, { publicKey: agent.publicKey });
 
     const sessionId = generateSessionId();
     const ttl = config.agentV2TokenTtlSeconds;

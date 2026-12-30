@@ -58,7 +58,7 @@
       "digest": "sha256:a60d4fc20dd90b9e1c889a66"
     },
     "node:aimeat-app-agents": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/models/crew-def-schemas.ts",
         "aimeat/src/services/app/bundled-crews.ts",
@@ -67,7 +67,7 @@
         "aimeat/src/services/app-agents/app-agent-link.ts",
         "aimeat/src/data/crew-runtime-scopes.ts"
       ],
-      "digest": "sha256:ffa5e3a497585ff7e3bb809a"
+      "digest": "sha256:5a982c5e1fe2a9d6e987abed"
     },
     "node:agent-avatar": {
       "reviewedOn": "2026-12-27",
@@ -431,7 +431,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/node-docs/first-steps.ts"
       ],
-      "digest": "sha256:2360819243b582c443ed96e9"
+      "digest": "sha256:9651e2b4ee2591b89df59875"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-27",
@@ -449,12 +449,12 @@
       "digest": "sha256:226b385f340c8c38cf59443e"
     },
     "node:manage-my-agents": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:edc4b66a4420381f01aae751"
+      "digest": "sha256:a46a027ef6e6c02218146d8e"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -464,7 +464,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -472,15 +472,15 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:af1cece440d680f2f3ab76bd"
+      "digest": "sha256:79da0839ed349c20d5b80541"
     },
     "node:set-up-content-pipeline": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:6c7519f574eb6b7f9214e2c5"
+      "digest": "sha256:a4c3706a806b4a7c4f3c5521"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-12-29",
@@ -564,7 +564,7 @@
       "digest": "sha256:9ed6d0013b16d403689d2983"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -573,7 +573,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:387b291843af4c852ad91cd3"
+      "digest": "sha256:d8d2c3a2f9c275686d6dd77b"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-29",
@@ -642,7 +642,7 @@
       "digest": "sha256:3093fd61a3dac6bb1b2e1617"
     },
     "node:aimeat-workflow-decisions": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/engine-human.ts",
@@ -652,7 +652,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/internal/engine-readiness.ts"
       ],
-      "digest": "sha256:232fb8a2251845306b94207a"
+      "digest": "sha256:d2c2b6a159adb06e1b031a79"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-27",
@@ -692,7 +692,7 @@
       "digest": "sha256:9bda9aa2368963975b22a814"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -702,7 +702,7 @@
         "aimeat/src/services/workflow/internal/team-run.ts",
         "aimeat/src/services/workflow/internal/engine-rerun.ts"
       ],
-      "digest": "sha256:5b4c7c8e782849a9e1898b14"
+      "digest": "sha256:c73979d14aa72a5f15c225ff"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-30",
@@ -725,7 +725,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:fc39e2ffe484bc86152d466a",
+      "digest": "sha256:e2a2c1ec12e82daca743fc4c",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -1000,7 +1000,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
+      "aimeat/src/routes/agents/device-auth.ts": "8cdae2b96bc29c9f",
       "aimeat/src/routes/ghii/register-login.ts": "69efc3db892db137",
       "aimeat/src/services/node-docs/first-steps.ts": "ce4fcd4576f51d22"
     },
@@ -1013,20 +1013,20 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "756ded4df5ba554a",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3ea4b2c4d9299e4a"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3485e6a6681e0376"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "bb23ede2023e0106",
+      "aimeat/src/routes/agents/device-auth.ts": "8cdae2b96bc29c9f",
       "aimeat/src/tool-catalog/scopes.ts": "d6b5855fcefa6c04",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "239b4a4d4fde62a1",
       "aimeat/src/data/basic-agents.ts": "0c5ed29ce5017213"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "914cb78aa5c9efb1",
+      "aimeat/src/models/workflow-schemas.ts": "d46fe0580ff89ca7",
       "aimeat/src/services/workflow/lifecycle.ts": "91eaebef9d04a2af"
     },
     "node:configure-routing": {
@@ -1041,7 +1041,7 @@
       "aimeat/src/cli/skill-install.ts": "f015d05023f879c3"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "914cb78aa5c9efb1",
+      "aimeat/src/models/workflow-schemas.ts": "d46fe0580ff89ca7",
       "aimeat/src/mcp/agent-schedules.ts": "8e6e6695cf3dda0e",
       "aimeat/src/services/scheduler.ts": "d038ed420c975b85",
       "aimeat/src/services/ai/internal/route-plan.ts": "5211a0e7ff86d077",
@@ -1061,7 +1061,7 @@
       "aimeat/src/services/app/publish.ts": "46a025f67204c826",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
+      "aimeat/src/services/app/agent-deploy.ts": "88decf2981d8fe8f",
       "aimeat/src/services/builder/internal/data-map-step.ts": "c4027c536bee9c64"
     },
     "project:aimeat-design-language": {
@@ -1155,7 +1155,7 @@
       "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80",
       "aimeat/src/routes/organisms/workspace-access.ts": "9f48ee81516af9c9",
       "aimeat/src/services/agent/profile-write.ts": "84e2d03a8113c22a",
-      "aimeat/src/services/agent/task-rules.ts": "de2ea2b9e8b302d8"
+      "aimeat/src/services/agent/task-rules.ts": "c5adde0871c0822f"
     },
     "node:aimeat-extension-builder": {
       "aimeat/src/services/builder/extension-prompt.ts": "2c2b564169cb6540",
@@ -1189,7 +1189,7 @@
       "aimeat/src/mcp/mcp-proxy.ts": "fc273cacf4386193"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "914cb78aa5c9efb1",
+      "aimeat/src/models/workflow-schemas.ts": "d46fe0580ff89ca7",
       "aimeat/src/services/workflow/engine-human.ts": "c44386973926beec",
       "aimeat/src/services/workflow/lifecycle.ts": "91eaebef9d04a2af",
       "aimeat/src/mcp/workflows.ts": "59bdfb6d8a8f5ebe",
@@ -1260,7 +1260,7 @@
       "aimeat/src/models/crew-def-schemas.ts": "2b16b7aed5fe83a1",
       "aimeat/src/services/app/bundled-crews.ts": "adc34eac142c21bb",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
-      "aimeat/src/services/app/agent-deploy.ts": "9c49248db9fe8741",
+      "aimeat/src/services/app/agent-deploy.ts": "88decf2981d8fe8f",
       "aimeat/src/services/app-agents/app-agent-link.ts": "8fea85abd5a3b57d",
       "aimeat/src/data/crew-runtime-scopes.ts": "45981e0dd9b37409"
     },

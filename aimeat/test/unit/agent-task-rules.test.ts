@@ -13,8 +13,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     decideTaskStart, agentStartDefault, floorScopesOf, mayLoosenStart, mayStartWaitingTask,
-    statusAfterProposal, taskWakeId, autoStartEvent, startedOnItsOwn, type StartCaller,
+    statusAfterProposal, autoStartEvent, startedOnItsOwn, type StartCaller,
 } from '../../src/services/agent/task-rules.js';
+import { taskWakeId } from '../../src/services/agent-record/task-wake.js';
 import { BASIC_AGENTS } from '../../src/data/basic-agents.js';
 
 const A = 'worker#alice@n';

@@ -1682,9 +1682,10 @@ components:
           type: array
           items: { type: string }
           description: >-
-            Names of older agents that ran on it before and run on another connector now. Removing this
-            connector ends their sign-in too, so they sign in again. On a computer that the operator runs
-            for the account, also an agent whose key is on it and that works on another connector now.
+            Names of agents that ran on it before and run on another connector now, and can still act from
+            this one: older agents, whose earlier sign-in may be on it, and agents whose present key is on
+            it too. Removing this connector ends their credentials too, so they sign in again or get a new
+            key.
         programs:
           type: array
           nullable: true
@@ -17495,10 +17496,12 @@ paths:
                           owner_moves: { type: array, items: { type: string }, description: 'The ones the account holder moves to another connector: those an agent''s removal leaves with no key or with no computer to wait for, and those whose approval was given with an access token that has ended' }
                           sign_in_again: { type: array, items: { type: string }, description: The older agents that sign in again }
                           not_ended: { type: array, items: { type: string }, description: 'Agents of an operator service: that service holds their keys, and this call did not end them' }
+                          made_there: { type: array, items: { type: string }, description: 'Agents that the agents on it made, that no other connector holds. Their keys may be on this computer and still work: the account holder gives such an agent a new key or deletes it' }
         '401': { description: 'The access token this session stands on was withdrawn' }
         '403': { description: 'Not the account holder, and no agent:write; or an app or ecosystem principal' }
         '404': { description: No such connector on this account }
         '409': { description: 'The connector is connected right now (CONNECTOR_ONLINE), the name fits more than one or is the id of one and the name of another (AMBIGUOUS_CONNECTOR), or agents went on arriving on it (CONNECTOR_BUSY)' }
+        '503': { description: 'An agent on it got another key while it was removed (RETRY). The connector stays in the list; send the same call again' }
 
   /v1/agents/v2/connectors/{id}/programs/{hash}:
     put:

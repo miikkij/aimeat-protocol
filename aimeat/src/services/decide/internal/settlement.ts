@@ -63,7 +63,8 @@ export async function settleDecideCall(
   if (scope === 'none') return;
   if (scope === 'node') {
     if (noAllowance) await countOnNodeDay(storage, config, call.costUsd);
-    else await debitAllowance(storage, config, gaii, call.costUsd);
+    // The decision key is another vendor's than OpenRouter's (assertNodeMayPay).
+    else await debitAllowance(storage, config, gaii, call.costUsd, call.provider ?? 'decide');
   }
   try {
     await recordAiUsage(storage, gaii, usageToday, { ...call, apiKeyScope: scope }, config);

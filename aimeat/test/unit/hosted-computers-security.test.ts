@@ -7,6 +7,7 @@
  *   beside each the designed use that still works. The live connections are a stub: `live` holds them.
  * @usage cd aimeat && pnpm exec vitest run test/unit/hosted-computers-security.test.ts
  * @version-history
+ *   2026-12-30 — The same key on two of the person's own computers ends with either one's removal (it asserted the opposite).
  *   2026-12-30 — An anchor widened earlier is narrowed at the next start; the survey of a shared place leaves it out.
  *   2026-12-29 — The operator's record of the agents on a computer; the lists and defaults that leave its anchor out.
  *   v1.0.0 — 2026-12-29 — Initial (security reading of consumer accounts phase 9).
@@ -149,13 +150,14 @@ describe('a key', () => {
     expect(await keyOf('worker')).toBe('key-new');
   });
 
-  it('on the person\'s own computer keeps the rule it had: the row that saw it last holds it', async () => {
+  // Until 2026-12-30 this asserted that the key stayed: the removal of a lost computer then left a working key on it.
+  it('on the person\'s own computer ends with it too when the other one connected with the same key, and the agent waits for a new one', async () => {
     await addAgent('worker', 'home-pc');
     await connected(['laptop', ['worker']]);
     await connected();
-    expect((await rowOf('home-pc'))?.signed_in_before).toEqual([]);
-    expect((await removeComputer(deps, alice, 'home-pc', { inPerson: true })).ok).toBe(true);
-    expect(await keyOf('worker')).toBe('key-worker');
+    expect((await rowOf('home-pc'))?.signed_in_before).toEqual(['worker']);
+    expect(await removeComputer(deps, alice, 'home-pc', { inPerson: true })).toMatchObject({ ok: true, data: { waiting_for_computer: ['worker'] } });
+    expect(await keyOf('worker')).toBe('');
   });
 });
 

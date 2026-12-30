@@ -15,9 +15,17 @@
  *
  *   THE STEP'S OWN TIME LIMIT does not run while it waits: it counts from `computerBackAt`, the moment
  *   the agent was reachable again. The step stays `dispatched`; `waitingComputer` says that it waits.
- * @structure trackComputerWait() · endWaitingTasks() · waitHours()
+ *
+ *   WHAT THE COMPUTER GETS WHEN IT IS BACK. Its connection brings the agent's newest open tasks only, and the
+ *   check of quiet tasks (services/task/stall-detector.ts) marks a task stalled while the computer is away. So
+ *   the end of the wait makes the step's stalled tasks active again and delivers each of its tasks once more;
+ *   the connector takes a task it already has as the same one.
+ * @structure trackComputerWait() · endClosedTasks() · waitHours()
  * @usage const wait = await trackComputerWait(deps, run, ownerName, step, rs, now); if (wait.waiting) continue;
  * @version-history
+ *   2026-12-30 — The step's tasks start when the computer is back, also the stalled ones and those past the
+ *     backlog's page; a stalled or paused task ends too, and every end of a waiting step ends its tasks, not only a
+ *     cancel (endClosedTasks; security reading of the customer's own computer).
  *   2026-12-29 — The hours count over every attempt; no wait for a member who left or withdrew; the tasks of a
  *     wait that ended without the computer, or of a cancelled run, end (security reading of the wait).
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts, phase 8).
@@ -28,8 +36,11 @@ import type { Storage } from '../../../storage/interface.js';
 import type { WorkflowRun, WorkflowStep, WorkflowRunStep } from '../../../models/workflow-schemas.js';
 import { buildGAII } from '../../../utils/gaii.js';
 import { isStopped } from '../../agent-record/stop-rules.js';
+import { taskWakeId } from '../../agent-record/task-wake.js';
+import { emitDelivery } from '../../event-bus.js';
 import { anyAgentReachable, isAgentStep } from './engine-reachability.js';
 import { doerOwnerOf, doerStanding, teamScopeOf } from './team-doer.js';
+import { stepTaskIds } from './join-rule.js';
 
 /** How many hours a step waits for its agent's computer; 0 when it does not. */
 export function waitHours(config: AimeatConfig): number {
@@ -58,18 +69,41 @@ async function doerStands(deps: { storage: Storage; config: AimeatConfig }, run:
  * The step no longer waits for its agent's computer: its tasks end too, so the computer does not do work
  * nobody waits for when it comes back. A task that ended meanwhile stays as it ended.
  */
-async function endTasksOf(storage: Storage, rs: WorkflowRunStep, now: string, why: string): Promise<void> {
-  const ids = new Set([...(rs.taskIds ?? []), ...(rs.branches ?? []).flatMap(b => b.taskIds ?? [])]);
+async function endTasks(storage: Storage, ids: Iterable<string>, now: string, why: string): Promise<void> {
   for (const id of ids) {
-    const moved = await storage.updateAgentTaskIf(id, { status: ['active', 'queued'] }, { status: 'failed', updatedAt: now, lastEventAt: now });
+    const moved = await storage.updateAgentTaskIf(id, { status: ['active', 'queued', 'stalled', 'paused'] }, { status: 'failed', updatedAt: now, lastEventAt: now });
     if (moved) await storage.appendTaskEvent({ id: randomUUID(), taskId: id, type: 'failed', message: why, timestamp: now });
   }
 }
 
-/** The run was cancelled: the tasks of the steps that wait for a computer end. A task an agent has in hand is left alone. */
-export async function endWaitingTasks(storage: Storage, run: WorkflowRun, now: string): Promise<void> {
-  for (const rs of Object.values(run.steps)) {
-    if (rs.waitingComputer) await endTasksOf(storage, rs, now, 'The workflow run was cancelled before the agent\'s computer came back.');
+/**
+ * The computer is back: a task that was marked stalled while it was away is active again, and every active task
+ * of the step is delivered to its agent. A task that ended, or that the owner paused, is left as it is.
+ */
+async function wakeTasks(storage: Storage, rs: WorkflowRunStep, now: string): Promise<void> {
+  for (const id of stepTaskIds(rs)) {
+    let task = await storage.getAgentTask(id);
+    if (task?.status === 'stalled') {
+      const moved = await storage.updateAgentTaskIf(id, { status: ['stalled'] }, { status: 'active', updatedAt: now, lastEventAt: now });
+      if (!moved) continue;
+      await storage.appendTaskEvent({ id: randomUUID(), taskId: id, type: 'started', message: 'The agent\'s computer is back, so the task goes on.', timestamp: now });
+      task = moved;
+    }
+    if (task?.status !== 'active') continue;
+    emitDelivery({ target: task.agentGaii, kind: 'task_assigned', id: taskWakeId(task.id, task.status, now), payload: task });
+  }
+}
+
+/**
+ * The tasks of the steps that were closed while they waited for a computer end (join-rule.ts closeStep names
+ * them): by a cancel, a cost cap, a full log, an answer or a join. A task an agent has in hand is left alone.
+ * Asked at the run's save, so every writer of such an end comes here.
+ */
+export async function endClosedTasks(storage: Storage, run: Pick<WorkflowRun, 'steps'>, now: string): Promise<void> {
+  for (const rs of Object.values(run.steps ?? {})) {
+    if (!rs?.tasksToEnd) continue;
+    await endTasks(storage, rs.tasksToEnd, now, 'The workflow stopped waiting for this step before the agent\'s computer came back.');
+    delete rs.tasksToEnd;
   }
 }
 
@@ -108,7 +142,8 @@ export async function trackComputerWait(
   }
   if (!rs.waitingComputer) return { waiting: false, changed: false };
   delete rs.waitingComputer;
-  if (reachable) { rs.computerBackAt = new Date(nowMs).toISOString(); delete rs.computerWaitFrom; }
-  else await endTasksOf(deps.storage, rs, new Date(nowMs).toISOString(), 'The workflow step stopped waiting before the agent\'s computer came back.');
+  const now = new Date(nowMs).toISOString();
+  if (reachable) { rs.computerBackAt = now; delete rs.computerWaitFrom; await wakeTasks(deps.storage, rs, now); }
+  else await endTasks(deps.storage, stepTaskIds(rs), now, 'The workflow step stopped waiting before the agent\'s computer came back.');
   return { waiting: false, changed: true };
 }

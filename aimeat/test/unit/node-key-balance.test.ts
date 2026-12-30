@@ -95,6 +95,24 @@ describe('the operators are told once that the key ran out', () => {
       expect(told).toBe(2);
     } finally { stop(); }
   });
+
+  // A decision or a call on another provider's key of the operator is no sign that this key has money.
+  it('is not reported again because another provider\'s key paid for a call', async () => {
+    let told = 0;
+    const stop = onNodeKeySpent(() => { told++; });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { storage, gaii } = await owner();
+      markNodeKeySpent();
+      for (const [provider, after] of [['typesafe', 1], ['openrouter', 2]] as const) {
+        await debitAllowance(storage, base, gaii, 0.01, provider);
+        vi.setSystemTime(Date.now() + 61_000);
+        expect(await nodeKeySpent(base)).toBe(false);
+        markNodeKeySpent();
+        expect(told).toBe(after);
+      }
+    } finally { stop(); }
+  });
 });
 
 describe('OpenRouter\'s answer for a key at its limit', () => {

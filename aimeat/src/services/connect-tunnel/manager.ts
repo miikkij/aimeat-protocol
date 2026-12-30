@@ -25,6 +25,7 @@
  *   mgr.startHeartbeatMonitor();
  *   mgr.handleConnection(ws, verifiedToken, rawToken);
  * @version-history
+ *   2026-12-30 -- An identity attached to an open socket tells its listeners (the connector registry).
  *   2026-12-29 -- An attached identity gets the socket's install id also after the identity that opened it left.
  *   2026-12-29 -- A closing socket tells its listeners which identities it held.
  *   2026-12-26 -- A frame that parses to something other than an object, or that a handler cannot read, is
@@ -176,7 +177,7 @@ import { tellOtherProcesses, listenToOtherProcesses, type TunnelControlTarget } 
 import { recheckHeldIdentities, HELD_IDENTITY_RECHECK_MS } from './recheck.js';
 // One identity's entry in the connection map: a pure extraction (max-file-lines, 2026-10-02).
 import { tunnelHolderRefusal, type ConnectConnection } from './connection.js';
-import { emitTunnelSocketOpened, emitTunnelSocketClosed } from '../tunnel-hooks/hooks.js';
+import { emitTunnelSocketOpened, emitTunnelIdentityAttached, emitTunnelSocketClosed } from '../tunnel-hooks/hooks.js';
 import { nodeContext, provideNodeService } from '../node/context.js';
 
 
@@ -492,6 +493,7 @@ export class ConnectTunnelManager implements TunnelControlTarget {
       });
       this.send(ws, { type: 'attached', id: frame.id, agent: payload.sub, timestamp: new Date().toISOString() });
       void this.sendBacklog(conn);
+      if (!renewal) emitTunnelIdentityAttached({ nodeId: this.config.nodeId, principal: payload.sub, owner: payload.owner, installId: conn.installId });
     } catch (err) {
       logger.warn('Connect tunnel attach failed', { event: 'connect_tunnel.error', agent, error: String(err) });
       refuse('ATTACH_FAILED', 'That identity could not be attached.');
