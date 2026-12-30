@@ -453,6 +453,11 @@ must end with `?aadOptscim062020`: without it Entra's SCIM client departs from R
 tolerates its capitalised op verbs and string booleans either way). Okta: a SAML 2.0 app
 integration, same two values, metadata address from the Sign On tab.
 
+The node reads the identity provider's entity ID from the metadata and accepts a sign-in answer only
+from that issuer. An answer from another one is refused with `SAML_WRONG_ISSUER`, and the admin
+Security page names the identifier received and the one stored. When the organisation changes its
+identity provider or its entity ID, import the metadata again.
+
 ### The read-only agent list for a security tool
 
 Off by default. With `AIMEAT_SSO_SCIM_AGENT_LIST=true` (`sso.scim_agent_list`) and `sso.enabled` on,

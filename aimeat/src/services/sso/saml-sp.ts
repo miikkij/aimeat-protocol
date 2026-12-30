@@ -16,12 +16,17 @@
  *     are in the node's short-lived store, so a sign-in begun on one process ends on another.
  *   - Replay: every accepted assertion's id is spent in the node's storage until the assertion
  *     expires (rejectReplayedAssertions), so one assertion signs in once, on every process.
+ *   - Issuer: an answer must name the identity provider stored on the connection (idpIssuer). What a
+ *     refusal leaves for the operator is issuer-refusal.ts.
  *   - IdP metadata parsing (entityID, HTTP-Redirect SSO URL, signing certificates) lives here too,
  *     because it is the one other place XML is read; @xmldom/xmldom with namespace-aware lookups,
  *     never regex.
  * @structure samlForConnection() / spEntityId() / spAcsUrl() / spMetadataXml() / parseIdpMetadata()
- * @usage const saml = samlForConnection(config, conn, storage); const url = await saml.getAuthorizeUrlAsync(state, undefined, {});
+ * @usage const saml = samlForConnection(config, conn, storage); const url = await saml.getAuthorizeUrlAsync(state, {});
  * @version-history
+ *   v1.3.0 — 2026-12-30 — The issuer of an answer is compared with the connection's stored identifier;
+ *     until now it was not compared. The identifier is read from the entity that holds the identity
+ *     provider, not from the first entity of the metadata document.
  *   v1.2.0 — 2026-12-20 — The SP-initiated request ids are kept in the node's short-lived store
  *     (services/ephemeral-claims.ts, kind `saml-request`) instead of the instance's memory, so a
  *     sign-in begun on one process ends on another and survives a restart between authorize and ACS.
@@ -135,6 +140,10 @@ function buildSaml(config: AimeatConfig, conn: SsoConnectionRecord, cacheProvide
     entryPoint: saml.ssoUrl,
     issuer: spEntityId(config, conn.id),
     audience: spEntityId(config, conn.id),
+    // The answer must name the identity provider stored on the connection: one that signs for several
+    // organisations with one key passes the signature check for all of them. A record without an
+    // identifier compares against '', which no issuer equals, so it refuses instead of not checking.
+    idpIssuer: saml.idpEntityId ?? '',
     idpCert: saml.idpCerts.length === 1 ? saml.idpCerts[0] : saml.idpCerts,
     identifierFormat: saml.nameIdFormat || null,
     // The ASSERTION signature is the requirement. Requiring the outer Response to be signed as
@@ -164,6 +173,7 @@ export function spMetadataXml(config: AimeatConfig, conn: SsoConnectionRecord): 
     callbackUrl: spAcsUrl(config, conn.id),
     issuer: spEntityId(config, conn.id),
     entryPoint: conn.saml?.ssoUrl || 'https://idp.invalid/sso',
+    idpIssuer: false,   // this instance reads no answer; buildSaml() is the one that does
     idpCert: conn.saml?.idpCerts?.length ? conn.saml.idpCerts : 'placeholder',
     identifierFormat: conn.saml?.nameIdFormat || null,
   });
@@ -191,10 +201,13 @@ export function parseIdpMetadata(xml: string): Pick<SsoConnectionSaml, 'idpEntit
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: not XML
     return null;
   }
-  const entity = doc.getElementsByTagNameNS(MD_NS, 'EntityDescriptor').item(0);
   const idp = doc.getElementsByTagNameNS(MD_NS, 'IDPSSODescriptor').item(0);
-  const idpEntityId = entity?.getAttribute('entityID')?.trim();
-  if (!entity || !idp || !idpEntityId) return null;
+  // The entity that holds this identity provider: a document with several entities (EntitiesDescriptor)
+  // can name another one first, and every answer is compared with the identifier read here.
+  const entity = idp?.parentNode as XmlElement | null | undefined;
+  if (!idp || entity?.namespaceURI !== MD_NS || entity.localName !== 'EntityDescriptor') return null;
+  const idpEntityId = entity.getAttribute('entityID')?.trim();
+  if (!idpEntityId) return null;
 
   // The HTTP-Redirect SSO endpoint — the binding this SP's authorize step uses.
   let ssoUrl: string | null = null;

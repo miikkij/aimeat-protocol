@@ -10,8 +10,10 @@
  *   everything back to 503 when the flag drops.
  *   The cryptographic refusals (bad signature, wrong audience, expiry, unsolicited response) are
  *   asserted per-case in test/unit/saml-assertion.test.ts against the same router.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=saml-login
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=saml-login
  * @version-history
+ *   2026-12-30 — An answer from another identity provider than the connection's is refused, and the
+ *     operator corrects the connection from the Security page's incident.
  *   2026-12-15 — Rule 2b: after the finalize refused under invite mode, the asked username has no account.
  *   2026-10-24 — A first sign-in onto an account with TOTP armed asks for the code before it links
  *     (secaudit2026oct22, external-login-skips-second-factor).
@@ -23,7 +25,7 @@
  *     `connections_locked` used to turn into eleven assertion failures none of which named it.
  *   v1.0.0 — 2026-08-24 — Initial, with the feature (BR-04 phase 2).
  */
-import { buildSamlResponse, buildIdpMetadataXml, requestIdFromAuthorizeUrl } from './helpers/fake-saml-idp.js';
+import { FAKE_IDP, buildSamlResponse, buildIdpMetadataXml, requestIdFromAuthorizeUrl } from './helpers/fake-saml-idp.js';
 import { requireCleanSsoState } from './helpers/sso-state.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { TOTP, Secret } from 'otpauth';
@@ -260,6 +262,52 @@ async function run() {
         const acs = await postAcs(CONN, { SAMLResponse: resp, RelayState: relayState });
         assert(acs.status === 302 && acs.location.endsWith('/?auth_error=SAML_INVALID_RESPONSE'), `expected 302 auth_error=SAML_INVALID_RESPONSE, got ${acs.status} ${acs.location}`);
         assert(!cookieFrom(acs.setCookie, 'aimeat_rt'), 'no session cookie on a refused response');
+    });
+
+    // An identity provider that signs for several organisations with one key: the signature holds, and
+    // only the issuer says whose answer it is. The operator corrects a connection whose stored
+    // identifier is wrong from what the Security page names, and the same person then signs in.
+    await test('an answer from another identity provider is refused, the operator reads both identifiers, and new metadata opens the sign-in', async () => {
+        const newIdp = 'https://fake-idp-one.example/moved';
+        const signIn = async (issuer?: string) => {
+            const authz = await rawGet(`/v1/ghii/login/saml/${CONN}`);
+            const resp = buildSamlResponse({
+                acsUrl: acsUrl(CONN), audience: audience(CONN), inResponseTo: requestIdFromAuthorizeUrl(authz.location), nameId: 'objectid-ville', issuer,
+            });
+            return postAcs(CONN, { SAMLResponse: resp, RelayState: new URL(authz.location).searchParams.get('RelayState')! });
+        };
+        const mine = async () => {
+            const r = await json('/v1/admin/security/incidents', { headers: bearer(op.ownerToken) });
+            assert(r.status === 200, `incidents ${r.status}`);
+            return (r.body.data.incidents as any[]).filter(i => i.type === 'sso_wrong_issuer' && i.params?.connection === CONN);
+        };
+        const setMetadata = async (entityId: string) => {
+            const r = await json(`/v1/admin/sso/connections/${CONN}/idp-metadata`, {
+                method: 'POST', headers: bearer(op.ownerToken), body: JSON.stringify({ xml: buildIdpMetadataXml({ ...FAKE_IDP, entityId }) }),
+            });
+            assert(r.status === 200, `idp-metadata ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        };
+
+        for (let n = 0; n < 2; n++) {
+            const refused = await signIn(newIdp);
+            assert(refused.status === 302 && refused.location.endsWith('/?auth_error=SAML_WRONG_ISSUER'), `expected SAML_WRONG_ISSUER, got ${refused.status} ${refused.location}`);
+            assert(!liveCookie(refused.setCookie, 'aimeat_rt'), 'no session cookie on a refused answer');
+        }
+        const [incident, ...more] = await mine();
+        assert(!!incident && more.length === 0, `one incident for the connection: ${1 + more.length}`);
+        assert(incident.status === 'open' && incident.params.received === newIdp && incident.params.expected === FAKE_IDP.entityId, `both identifiers: ${JSON.stringify(incident.params)}`);
+
+        await setMetadata(newIdp);
+        const opened = await signIn(newIdp);
+        assert(opened.status === 302 && !!liveCookie(opened.setCookie, 'aimeat_rt'), `the corrected connection signs in: ${opened.status} ${opened.location}`);
+        const old = await signIn();
+        assert(old.location.endsWith('/?auth_error=SAML_WRONG_ISSUER'), `the former identifier is refused now: ${old.location}`);
+
+        await setMetadata(FAKE_IDP.entityId);
+        const back = await signIn();
+        assert(!!liveCookie(back.setCookie, 'aimeat_rt'), `signs in with the first identifier again: ${back.location}`);
+        const del = await json(`/v1/admin/security/incidents/${incident.id}`, { method: 'DELETE', headers: bearer(op.ownerToken) });
+        assert(del.status === 200, `the incident is removed: ${del.status}`);
     });
 
     await test('invite-mode: a brand-new SAML user is refused at finalize, an existing one still signs in', async () => {

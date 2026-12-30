@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description SAML 2.0 organisation sign-in (BR-04): per-connection authorize → ACS → finalize,
  *   the same three-door shape as the OIDC providers and the same shared account-mapping tree
- *   (services/sso/external-login.ts). Signature, Audience, InResponseTo and validity-window checks are
+ *   (services/sso/external-login.ts). Signature, issuer, Audience, InResponseTo and validity-window checks are
  *   node-saml's (services/sso/saml-sp.ts) — validation happens BEFORE any account is read or written.
  *
  *   THE MAPPING ORDER is R11: (1) `saml:<id>` = NameID, (2) `scim:<id>` = NameID — a
@@ -20,6 +20,8 @@
  *   POST /v1/ghii/login/saml/:id/acs, POST /v1/ghii/login/saml/:id/finalize.
  * @usage app.use(samlLoginRouter(config, storage));
  * @version-history
+ *   2026-12-30 — An answer from another identity provider than the connection's own is refused with
+ *     ?auth_error=SAML_WRONG_ISSUER, and the Security page names both identifiers (services/sso/issuer-refusal.ts).
  *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-15 — One assertion signs in once (services/sso/saml-sp.ts keeps the spent ids in storage), and
  *     the instance is passed the storage for that (F-17c87c5ca8). The ACS and finalize answer
@@ -63,6 +65,7 @@ import { signInRefusalOf } from '../services/owner/session.js';
 import { samlKey, scimExternalKey } from '../services/sso/identity-keys.js';
 import { inflateRawSync } from 'node:zlib';
 import { samlForConnection, spAcsUrl } from '../services/sso/saml-sp.js';
+import { WRONG_ISSUER_CODE, reportWrongIssuer, wrongIssuerOf } from '../services/sso/issuer-refusal.js';
 import { bindLoginRound, endLoginRound, loginRoundHeldBy, loginRoundsBound } from '../middleware/login-round-binding.js';
 import { ensureSsoMembership } from '../services/sso/membership.js';
 import { emailInConnectionDomains } from '../services/sso/connections.js';
@@ -161,7 +164,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
     try {
       const saml = samlForConnection(config, conn, storage);
       const relayState = randomUUID();
-      const url = await saml.getAuthorizeUrlAsync(relayState, undefined, {});
+      const url = await saml.getAuthorizeUrlAsync(relayState, {});
       // The nonce row carries the post-login redirect across the IdP round-trip; InResponseTo
       // correlation is node-saml's own request-id cache. The row also names the request it answers
       // (`nonce`) and the hash of this browser's round cookie (`payload`), which the ACS asks for
@@ -207,6 +210,14 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
           if (!loggedOut && profile) profileRaw = profile as unknown as Record<string, unknown>;
         } catch (err) {
           logger.warn('SAML response refused', { connection: conn.id, error: String(err) });
+          // The answer holds but for who sent it: only the operator can tell a connection with a wrong
+          // stored identifier from another organisation's answer, so the Security page names both.
+          const wrongIssuer = wrongIssuerOf(err, conn.saml?.idpEntityId ?? '');
+          if (wrongIssuer) {
+            await reportWrongIssuer(storage, config, conn.id, wrongIssuer);
+            fail(WRONG_ISSUER_CODE);
+            return;
+          }
           // A browser posts this form, so the answer is a redirect the SPA reads (auth_error), as
           // the OIDC callback does, not a JSON body the person would see as raw text.
           fail('SAML_INVALID_RESPONSE');

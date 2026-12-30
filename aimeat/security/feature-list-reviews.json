@@ -18,7 +18,7 @@
       "digest": "sha256:ca2e58805ea1ff3bec35427b"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/sign-in/sign-in-policy.ts",
         "aimeat/src/services/sso/external-login.ts",
@@ -42,7 +42,7 @@
         "aimeat/src/services/account-facts/adult-assurance.ts",
         "aimeat/src/services/credentials/vc-issuer.ts"
       ],
-      "digest": "sha256:52bbf3ff5e25bfa2f2c878b2"
+      "digest": "sha256:de18e80cacc3d564ef7f67ca"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-30",
@@ -447,6 +447,11 @@
     }
   },
   "promises": [
+    {
+      "quote": "only an answer from the connection's own identity provider is accepted",
+      "holder": "aimeat/test/unit/saml-issuer.test.ts",
+      "holds": "a wrong issuer is refused on a sign-in the identity provider started"
+    },
     {
       "quote": "A history with personal data starts only when you say so separately",
       "holder": "aimeat/test/e2e-dataproduct-history.ts",
@@ -888,7 +893,7 @@
       "aimeat/src/services/account-facts/two-step.ts": "25609416772cff70",
       "aimeat/src/services/sign-in-mail/login-link.ts": "44f5a4d7fd7721f6",
       "aimeat/src/services/sign-in/totp.ts": "fc129ffbc0b800bf",
-      "aimeat/src/services/sso/saml-sp.ts": "4adc4e48fcdc74d5",
+      "aimeat/src/services/sso/saml-sp.ts": "3cf68bc3f7615b8d",
       "aimeat/src/services/sso/scim-users.ts": "2c2f5674fec5b4ee",
       "aimeat/src/services/sso/adoption-notice.ts": "54b1e6eb8415c1c4",
       "aimeat/src/services/sso/connections.ts": "3ce3a70fa7b778bb",
@@ -899,6 +904,7 @@
       "aimeat/src/services/sso/internal/agents-visible.ts": "bae786de8bae76ce",
       "aimeat/src/services/sso/internal/organism-binding.ts": "33083ed77301d1f5",
       "aimeat/src/services/sso/internal/scim-groups.ts": "c3a43ab94e62fe93",
+      "aimeat/src/services/sso/issuer-refusal.ts": "dab5a4908df202ab",
       "aimeat/src/services/sso/membership.ts": "34b33affcbf562ec",
       "aimeat/src/services/sso/overview.ts": "3132e9abb9b9f821",
       "aimeat/src/services/sso/scim-agents.ts": "dfa079b2b6c54e32",

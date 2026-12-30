@@ -1796,6 +1796,10 @@
       "count": 1,
       "reason": "This process's own Express app and listening server per port: a request the node makes to itself goes to the process that makes it, which a second process changes nothing in."
     },
+    "src/services/sso/issuer-refusal.ts :: map :: reporting": {
+      "count": 1,
+      "reason": "Joins the reports of one connection that arrive at the same moment, so they open one Security page incident. Before it writes, each report asks storage for an open one, so a second process adds at most one more incident, and only when both write at the same moment (2026-12-30)."
+    },
     "src/services/sso/saml-sp.ts :: map :: instanceCache": {
       "count": 1,
       "reason": "DEBT"

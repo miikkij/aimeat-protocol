@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 5.0.0 (commit 7898b3cbd) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 203210269) on 2026-12-30. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -71,7 +71,8 @@ This page answers how people, AI agents and apps sign in to a node, who may get 
 |---|---|---|
 | Library | `@node-saml/node-saml`; the node does no XML signature work of its own | `aimeat/src/services/sso/saml-sp.ts` |
 | Signature | A signed assertion is required; the outer Response need not be signed | `aimeat/src/services/sso/saml-sp.ts` |
-| Checks before any account is read | Signature, Audience, InResponseTo, validity window | `aimeat/src/routes/saml-login.ts` |
+| Checks before any account is read | Signature, issuer, Audience, InResponseTo, validity window | `aimeat/src/routes/saml-login.ts` |
+| Issuer | The answer must name the identity provider whose entity ID is stored for the connection (read from its metadata). Another issuer, or a connection with no stored entity ID, is refused with `SAML_WRONG_ISSUER`, also when the signature is valid. The admin Security page then has one open entry for the connection, with the identifier received and the one stored | `aimeat/src/services/sso/saml-sp.ts`, `aimeat/src/services/sso/issuer-refusal.ts` |
 | Browser binding | An SP-initiated round finishes only in the browser that started it | `aimeat/src/routes/saml-login.ts` |
 | IdP-initiated sign-in | Refused unless the connection allows it (`allow_idp_initiated`) | `aimeat/src/services/sso/connections.ts` |
 | Replay | An assertion signs in once: its ID is recorded in the database until the assertion expires, so a second post of the same Response is refused on every node process, also after a restart. An IdP-initiated sign-in sends a new assertion each time | `aimeat/src/services/sso/saml-sp.ts`, `aimeat/src/services/request/assertion-spend.ts` |

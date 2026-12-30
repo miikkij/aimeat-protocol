@@ -3,6 +3,31 @@
   "entries": [
     {
       "date": "2026-12-30",
+      "kind": "notice",
+      "id": "2026-12-30-check-the-sender-address-of-your-mail-before-you-update",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "Check the sender address of your mail before you update",
+        "fi": "Tarkista sähköpostin lähettäjäosoite ennen päivitystä"
+      },
+      "body": {
+        "en": "The sender address of your server's mail must be a valid email address. Check AIMEAT_SMTP_FROM before you update to 5.0.0. The right form is AIMEAT <noreply@example.org>. If the setting has only a name and no address, your server's mail is not sent after the update, and the Email page in the admin pages shows the error.",
+        "fi": "Palvelimesi sähköpostin lähettäjäosoitteen pitää olla kelvollinen sähköpostiosoite. Tarkista AIMEAT_SMTP_FROM ennen kuin päivität versioon 5.0.0. Oikea muoto on AIMEAT <noreply@example.org>. Jos asetuksessa on pelkkä nimi ilman osoitetta, palvelimesi sähköpostit eivät lähde päivityksen jälkeen, ja ylläpidon Sähköposti-sivu näyttää virheen."
+      },
+      "summary": {
+        "en": "The sender address of your mail must be valid: check AIMEAT_SMTP_FROM before you update.",
+        "fi": "Sähköpostin lähettäjäosoitteen pitää olla kelvollinen: tarkista AIMEAT_SMTP_FROM ennen päivitystä."
+      },
+      "impact": {
+        "en": "Only a server whose AIMEAT_SMTP_FROM has no valid address must be changed.",
+        "fi": "Muutos koskee vain palvelinta, jonka AIMEAT_SMTP_FROM ei sisällä kelvollista osoitetta."
+      }
+    },
+    {
+      "date": "2026-12-30",
       "kind": "feature",
       "id": "2026-12-30-your-computers-connection-uses-less-memory",
       "highlight": false,

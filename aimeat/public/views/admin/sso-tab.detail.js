@@ -26,6 +26,7 @@
  *   - ConnectionDetail — the six steps, the walkthroughs, troubleshooting, the danger zone
  * @usage Imported by views/admin/sso-tab.js.
  * @version-history
+ *   v2.2.2 — 2026-12-30 — The troubleshooting table names SAML_WRONG_ISSUER.
  *   v2.2.1 — 2026-12-05 — The times in a connection's sentences use the shared date formatter, not a UTC stamp.
  *   v2.2.0 — 2026-12-05 — The section "The identity provider decides MCP access" under the six steps (sso-tab.mcp.js).
  *   v2.1.0 — 2026-10-02 — The question mark that explains a sign-in that starts at the company's end: sso.idp_initiated (components/HelpTip.js).
@@ -68,6 +69,7 @@ const S = (key, params) => t('admin.sso.' + key, params);
 const TROUBLE = [
   ['FEATURE_DISABLED', 'featureDisabled'],
   ['SAML_INVALID_RESPONSE', 'invalidResponse'],
+  ['SAML_WRONG_ISSUER', 'wrongIssuer'],
   ['SAML_START_FAILED', 'startFailed'],
   ['ACCOUNT_DISABLED', 'accountDisabled'],
   ['REGISTRATION_CLOSED', 'registrationClosed'],

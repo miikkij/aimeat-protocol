@@ -206,6 +206,15 @@ example only `AIMEAT`, every mail now fails with `EENVELOPE: Invalid sender`, an
 it. A 4.x node sent such mail without a sender. The form is `AIMEAT <noreply@example.org>`. An extension that
 sends mail to a malformed address, such as `alice@example.com Alice`, is refused with `INVALID_INPUT`.
 
+**SAML sign-in checks which identity provider sent the answer.** The issuer in the answer must be the same as
+the identity provider identifier (entity ID) stored for the connection. A 4.x node did not compare them, so a
+connection with a wrong identifier worked, and in 5.0.0 its people are refused with `SAML_WRONG_ISSUER`. This
+can happen when the metadata document held several entities, because 4.x stored the identifier of the first one.
+The admin Security page then has an entry with the identifier received and the one stored. If the one received
+is the organisation's own, import its metadata again: Organisation sign-in page, the connection, step 2. Before
+the update you can compare the identifier on that page with the one in the identity provider's console. OIDC
+sign-in (Entra ID, Google) is not affected.
+
 **An app with 500 open feedback items refuses a new one** with 409 `FEEDBACK_FULL`. In 4.x the list grew
 past its limit.
 
