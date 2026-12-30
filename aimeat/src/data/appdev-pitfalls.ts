@@ -12,6 +12,9 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-30 — Watch round against 5.0.0: every active entry is stamped CHECKED_5_0. track-drift,
+ *     app-declared-unused and atelier-kit-not-loaded name Atelier 2 for an app that keeps records, as the
+ *     publish answers and the skills do; undeclared-scope-words says a schedule edit takes memory:write too.
  *   2026-12-29 — Eleven more entries marked outdated with retiredBy (and two in appdev-pitfalls-late.ts), each
  *     naming the skill, the build section, the library guide or the answer that already says it:
  *     login-is-silent-only, apps-localhost-cross-site, three-namespaces, no-max-tokens, long-ai-calls-timeout,
@@ -166,7 +169,7 @@
  *     (app-builder-relevant sections only) + recurring app-build lessons.
  */
 
-import type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
+import { CHECKED_5_0, type AppdevPitfallScope, type AppdevPitfallEntry } from './appdev-pitfall-types.js';
 import { PAGE_CHECK_PITFALLS } from './appdev-pitfalls-page-checks.js';
 import { LATE_PITFALLS } from './appdev-pitfalls-late.js';
 export type { AppdevPitfallScope, AppdevPitfallEntry } from './appdev-pitfall-types.js';
@@ -197,7 +200,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'inline-js-does-not-parse',
@@ -209,20 +212,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'atelier-kit-not-loaded',
     enforcedBy: 'artifact-lint:lintAppArtifact',
     title: 'Calling AIMEAT.atelier without loading the kit stops the whole script',
-    symptom: 'The page renders its static HTML and then nothing works: the buttons do nothing and no sign-in pill appears. The console says "Cannot read properties of undefined (reading \'i18n\')" or the same for app, copy or section. Only /v1/libs/aimeat-atelier.js defines AIMEAT.atelier, so the first call throws. Publishing REFUSES such a page (APP_ARTIFACT_BROKEN).',
-    fix: 'Load the kit in the head, after aimeat-auth.js and aimeat-data.js: `<link rel="stylesheet" href="/lib/aimeat-atelier.css">` and `<script src="/v1/libs/aimeat-atelier.js"></script>`.',
+    symptom: 'The page renders its static HTML and then nothing works: the buttons do nothing and no sign-in pill appears. The console says "Cannot read properties of undefined (reading \'i18n\')" or the same for app, copy or section. Only the kit, /v1/libs/aimeat-atelier.js or /v1/libs/aimeat-atelier-2.js, defines AIMEAT.atelier, so the first call throws. Publishing REFUSES such a page (APP_ARTIFACT_BROKEN).',
+    fix: 'Load the kit in the head, after aimeat-auth.js and aimeat-data.js: `<link rel="stylesheet" href="/lib/aimeat-atelier.css">` and `<script src="/v1/libs/aimeat-atelier.js"></script>`. A page made from its data model (`AIMEAT.atelier.modelApp()`) loads `/lib/aimeat-atelier-2.css` and `/v1/libs/aimeat-atelier-2.js` in their place, never both kits.',
     appliesTo: ['app', 'publish'],
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-10-31',
-    verifiedAt: '2026-10-31',
-    verifiedVersion: '4.2.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'app-meta-declarations',
@@ -234,7 +236,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'intake-form-undeclared',
@@ -246,20 +248,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-10-25',
-    verifiedAt: '2026-10-25',
-    verifiedVersion: '4.1.2',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'app-declared-unused',
     enforcedBy: 'artifact-lint:checkDeclaredButUnused',
     title: 'Loaded, declared, and never used',
     symptom: 'The published app opens with no sign-in and no way to change language or theme, or it downloads daisyUI and renders unstyled. Every stylesheet is linked and none of it shows. The publish answer warns about all three shapes; the person finds it in five seconds by opening the app.',
-    fix: 'Start from what the node gives you, never from an empty page. A new app forks a genre (`aimeat_app_template_get { id: "genre-<id>" }`) and adds the sign-in bar the way the Atelier specification\'s fork section shows; a prototype or an ordinary page starts from `shell-atelier`, whose frame has the sign-in. An app built on the retired Classic track is moved with the specification\'s section `from-classic`. If you keep a stylesheet or `aimeat-auth.js` in the head, use what it provides: mount the bar with `AIMEAT.auth.mountLoginButton(sel, { onSession })`, which restores a returning session and handles a fresh sign-in (see handle-both-auth-paths).',
+    fix: 'Start from what the node gives you, never from an empty page. A new app that keeps records starts from the template `shell-records` (`aimeat_handbook_get { tier: "build-app-atelier-2" }`). Any other new app forks a genre (`aimeat_app_template_get { id: "genre-<id>" }`) and adds the sign-in bar the way the Atelier specification\'s fork section shows; a prototype or an ordinary page starts from `shell-atelier`, whose frame has the sign-in. An app built on the retired Classic track is moved with the specification\'s section `from-classic`. If you keep a stylesheet or `aimeat-auth.js` in the head, use what it provides: mount the bar with `AIMEAT.auth.mountLoginButton(sel, { onSession })`, which restores a returning session and handles a fresh sign-in (see handle-both-auth-paths).',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-10-17',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'track-mixing',
@@ -271,7 +272,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-08-27',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'below-level',
@@ -283,7 +284,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-19',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'hand-rolled',
@@ -295,7 +296,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-12-20',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'data-model-missing',
@@ -307,8 +308,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-12-28',
-    verifiedAt: '2026-12-28',
-    verifiedVersion: '4.9.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'genre-not-forked',
@@ -320,7 +320,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-19',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'game-in-a-page',
@@ -332,7 +332,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-28',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'game-without-phaser-base',
@@ -344,8 +344,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-12-08',
-    verifiedAt: '2026-12-08',
-    verifiedVersion: '4.5.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'inline-assets-and-data',
@@ -357,8 +356,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-12-16',
-    verifiedAt: '2026-12-08',
-    verifiedVersion: '4.5.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'one-language',
@@ -370,19 +368,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-19',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'track-drift',
     enforcedBy: 'track-drift:trackDriftFindings',
     title: 'A new app that is not an Atelier app',
     symptom: 'A new app is published with no Atelier kit in it and no track declared. It works and it looks like every hand-built page: a header written by hand, a sign-in bar that breaks at phone width, states nobody designed. Publishing warns (`app_hints`, pitfall `track-drift`). It happens because a blank page can be started from at once and the Atelier specification asks for a level and a genre or shell first.',
-    fix: 'Every app is built with the Atelier specification: load `node:aimeat-app-builder-atelier`, read it (`aimeat_handbook_get { tier: "build-app-atelier" }`, in parts; over HTTP `GET /v1/prompts/build-app-atelier`), and fork a genre (`aimeat_designbook_search { kind: "genre" }`, then `aimeat_app_template_get { id: "genre-<id>" }`) or start from `shell-atelier`. A page with a look or an engine of its own goes inside the Atelier shell and names its register as `custom:<name>`. The Classic track was retired on 2026-11-19; an update of an app built on it stays quiet, and it is moved with the specification\'s section `from-classic`.',
+    fix: 'A new app that keeps records is made with Atelier 2: load `node:aimeat-app-builder-atelier-2`, read it (`aimeat_handbook_get { tier: "build-app-atelier-2" }`) and start from the template `shell-records`. Any other app (a game, a page that keeps nothing) is built with the Atelier specification: load `node:aimeat-app-builder-atelier`, read it (`aimeat_handbook_get { tier: "build-app-atelier" }`, in parts; over HTTP `GET /v1/prompts/build-app-atelier`), and fork a genre (`aimeat_designbook_search { kind: "genre" }`, then `aimeat_app_template_get { id: "genre-<id>" }`) or start from `shell-atelier`. A page with a look or an engine of its own goes inside the Atelier shell and names its register as `custom:<name>`. The Classic track was retired on 2026-11-19; an update of an app built on it stays quiet, and it is moved with the specification\'s section `from-classic`.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-19',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'atelier-register',
@@ -394,7 +392,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-10-17',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'namespace-rule',
@@ -406,7 +404,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'cdn-libs-blocked',
@@ -418,7 +416,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'provenance-without-model',
@@ -430,7 +428,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-26',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'hardcoded-theme-colors',
@@ -442,7 +440,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'body-background-seam',
@@ -469,7 +467,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-11-21',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
 
   // ---- auth from an app origin -----------------------------------------
@@ -494,7 +492,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'apps-localhost-cross-site',
@@ -533,7 +531,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-10-18',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'session-fetch-parsed',
@@ -545,7 +543,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-10-17',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'ext-manifest-strict',
@@ -557,7 +555,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-09-13',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'cortex-register-reactivate',
@@ -569,7 +567,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'info',
     source: 'curated',
     updatedAt: '2026-12-20',
-    ...RECHECKED,
+    ...CHECKED_5_0,
   }),
 
   // ---- AI calls from apps ----------------------------------------------
@@ -622,8 +620,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'app-name-is-its-address',
@@ -635,8 +632,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-12-03',
-    verifiedAt: '2026-12-03',
-    verifiedVersion: '4.4.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'syntax-check-that-checked-nothing',
@@ -686,7 +682,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-12-16',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
   E({
     id: 'auth-pill-overflow',
@@ -770,13 +766,13 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     id: 'undeclared-scope-words',
     enforcedBy: 'scope-needs:undeclaredScopeFindings',
     title: 'From 4.0 a route the app calls refuses a scope its aimeat-scopes does not name',
-    symptom: 'On a 4.0 node a signed-in app gets 403 SCOPE_DENIED from routes that answered on 3.x: an extension action (/v1/ext/..., AIMEAT.iam, AIMEAT.webhook, a cortex lib that calls one), the agent list (AIMEAT.agents.list, /v1/agents), organism workspaces (AIMEAT.organism.workspaces, AIMEAT.intake.listForms), schedules (POST /v1/schedules, AIMEAT.refinery.schedule), a schedule edit (PATCH /v1/schedules/:id), or an image or file that is not public read from /v1/pub with the visitor\'s token (a workspace document\'s images stay empty). The publish answer warns with the word and the line that needs it.',
-    fix: 'Name every scope the code needs in `<meta name="aimeat-scopes">`, beside the four the app already uses: ext:invoke for an extension action, agent:read for the agent list, task:write for a task or a new schedule, workflow:write for a schedule edit, organism:read for an organism\'s workspaces, organism:invite for workspace access, social:write for a new realtime room, storage:read for a file from /v1/pub that is not public. Declaring replaces the default set, so keep memory:read memory:write storage:read storage:write in it. An app published before the node moved to 4.0 kept these scopes by itself (aimeat_app_manage scope_allowance names them); declaring them is still the fix, and a new app gets nothing kept. Three more scopes are refused on every node and no app ever kept them, so the publish answer names them too: memory:delete for AIMEAT.data.delete, ai:use for an AI call (AIMEAT.ai.complete, stream, job.start, a /v1/ai/... route), and contract:spend for a checkout (openCheckout, buyOffer, payByCard). An app that sells its OWN subscription with AIMEAT.commerce.subscribe(ext, plan) needs no spend word when the extension `ext` names the app in its manifest (`"config": { "app": { "default": "<owner>/<app file>" } }`); without that line, or for another app\'s plan, the open answers 403 NOT_THIS_APPS_PRODUCT.',
+    symptom: 'On a 4.0 node a signed-in app gets 403 SCOPE_DENIED from routes that answered on 3.x: an extension action (/v1/ext/..., AIMEAT.iam, AIMEAT.webhook, a cortex lib that calls one), the agent list (AIMEAT.agents.list, /v1/agents), organism workspaces (AIMEAT.organism.workspaces, AIMEAT.intake.listForms), schedules (POST /v1/schedules, AIMEAT.refinery.schedule), or an image or file that is not public read from /v1/pub with the visitor\'s token (a workspace document\'s images stay empty). The publish answer warns with the word and the line that needs it.',
+    fix: 'Name every scope the code needs in `<meta name="aimeat-scopes">`, beside the four the app already uses: ext:invoke for an extension action, agent:read for the agent list, task:write for a task or a new schedule (a schedule edit takes memory:write or workflow:write, so the default set is enough for it), organism:read for an organism\'s workspaces, organism:invite for workspace access, social:write for a new realtime room, storage:read for a file from /v1/pub that is not public. Declaring replaces the default set, so keep memory:read memory:write storage:read storage:write in it. An app published before the node moved to 4.0 kept these scopes by itself (aimeat_app_manage scope_allowance names them); declaring them is still the fix, and a new app gets nothing kept. Three more scopes are refused on every node and no app ever kept them, so the publish answer names them too: memory:delete for AIMEAT.data.delete, ai:use for an AI call (AIMEAT.ai.complete, stream, job.start, a /v1/ai/... route), and contract:spend for a checkout (openCheckout, buyOffer, payByCard). An app that sells its OWN subscription with AIMEAT.commerce.subscribe(ext, plan) needs no spend word when the extension `ext` names the app in its manifest (`"config": { "app": { "default": "<owner>/<app file>" } }`); without that line, or for another app\'s plan, the open answers 403 NOT_THIS_APPS_PRODUCT.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-25',
-    ...CHECKED,
+    ...CHECKED_5_0,
   }),
 
   // ---- an agent the app brings with it ---------------------------------------
@@ -790,8 +786,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-11',
-    verifiedAt: '2026-11-11',
-    verifiedVersion: '4.3.0',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'bundled-agent-permissions',
@@ -803,8 +798,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-11',
-    verifiedAt: '2026-11-11',
-    verifiedVersion: '4.3.0',
+    ...CHECKED_5_0,
   }),
 
   // ---- page code read at publish (services/app/internal/page-code-lint.ts) ----------
@@ -819,8 +813,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'offline-parts-other-origin',
@@ -832,8 +825,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'leaflet-l-shadowed',
@@ -845,8 +837,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'keyframe-hides-under-less-motion',
@@ -858,8 +849,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'body-first-child-is-node-block',
@@ -871,8 +861,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'info',
     source: 'curated',
     updatedAt: '2026-11-21',
-    verifiedAt: '2026-11-21',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   // ---- faults of generated code (wish-publish-lint-checks-for-the-faults-of-generated-code) ----
   ...LATE_PITFALLS,

@@ -7,13 +7,14 @@
  * @structure LATE_PITFALLS — the entries.
  * @usage import { LATE_PITFALLS } from './appdev-pitfalls-late.js';
  * @version-history
+ *   v1.1.1 — 2026-12-30 — The three active entries were read against 5.0.0 (CHECKED_5_0); text unchanged.
  *   v1.1.0 — 2026-12-29 — live-check-accepts-test-path and test-card-proves-no-live-payment marked outdated with
  *     retiredBy: skill aimeat-app-payments says both, and the research list has no floor of twenty curated
  *     entries (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura). Each still opens by its id.
  *   v1.0.0 — 2026-12-29 — Initial: five entries moved from appdev-pitfalls.ts, text unchanged.
  */
 
-import type { AppdevPitfallEntry } from './appdev-pitfall-types.js';
+import { CHECKED_5_0, type AppdevPitfallEntry } from './appdev-pitfall-types.js';
 
 const E = (e: AppdevPitfallEntry): AppdevPitfallEntry => e;
 
@@ -28,8 +29,7 @@ export const LATE_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-11-26',
-    verifiedAt: '2026-11-26',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'html-built-from-values',
@@ -41,8 +41,7 @@ export const LATE_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'warn',
     source: 'curated',
     updatedAt: '2026-11-26',
-    verifiedAt: '2026-11-26',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   // ---- taking money (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja) ----
   E({
@@ -55,8 +54,7 @@ export const LATE_PITFALLS: AppdevPitfallEntry[] = [
     severity: 'critical',
     source: 'curated',
     updatedAt: '2026-12-01',
-    verifiedAt: '2026-12-01',
-    verifiedVersion: '4.3.1',
+    ...CHECKED_5_0,
   }),
   E({
     id: 'live-check-accepts-test-path',

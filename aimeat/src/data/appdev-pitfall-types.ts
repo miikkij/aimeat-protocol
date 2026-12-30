@@ -6,9 +6,10 @@
  *   moved verbatim from appdev-pitfalls.ts on 2026-10-17 to keep that registry under 800 lines when
  *   team-data-in-personal-memory joined it. appdev-pitfalls.ts re-exports both, so every importer
  *   keeps its import.
- * @structure AppdevPitfallScope · AppdevPitfallEntry · PitfallCover
+ * @structure CHECKED_5_0 · AppdevPitfallScope · AppdevPitfallEntry · PitfallCover
  * @usage import type { AppdevPitfallEntry } from './appdev-pitfall-types.js';
  * @version-history
+ *   v1.3.0 — 2026-12-30 — CHECKED_5_0, the stamp of the watch round of 2026-12-30.
  *   v1.2.0 — 2026-12-29 — retiredBy: what retired an outdated curated entry, as a learned entry's
  *     retired_by says. PitfallCover: served text that says what a learned entry says, so the research
  *     lists leave the entry out and name the text (services/appdev/internal/pitfall-covers.ts).
@@ -16,6 +17,12 @@
  *     of the research overview.
  *   v1.0.0 — 2026-10-17 — Moved verbatim from appdev-pitfalls.ts.
  */
+
+/**
+ * The watch round of 2026-12-30: every active curated entry was read against the code of 5.0.0. Each
+ * tool, address, template and call it names was looked up, and the check that enforces it was run.
+ */
+export const CHECKED_5_0 = { verifiedAt: '2026-12-30', verifiedVersion: '5.0.0' } as const;
 
 /** Facet a pitfall applies to. Kept small and app-build-shaped on purpose. */
 export type AppdevPitfallScope =

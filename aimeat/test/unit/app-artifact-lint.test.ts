@@ -19,6 +19,7 @@
  *   is about a destination and nothing short of a listening socket proves it.
  * @usage cd aimeat && pnpm test -- app-artifact-lint
  * @version-history
+ *   2026-12-30 — The atelier-kit-not-loaded message names the kit of Atelier 2, and a page that loads it passes.
  *   2026-12-21 — A page that loads the Atelier kit and draws in --ak-* tokens is not warned
  *     hardcoded-theme-colors for its hex fallbacks; without the kit it still is.
  *   2026-12-20 — cdn-libs-blocked is quiet for a CDN package or a Google font the node serves, and
@@ -593,6 +594,15 @@ describe('lintAppArtifact — the Atelier kit called and never loaded', () => {
     expect(f?.severity).toBe('critical');
     expect(f?.message).toContain('/v1/libs/aimeat-atelier.js');
     expect(f?.url).toBe('/v1/appdev/pitfalls/atelier-kit-not-loaded');
+  });
+
+  it('names the kit of Atelier 2 for a page made from its data model, and that kit passes', async () => {
+    const page = calling("AIMEAT.atelier.modelApp({ title: 'Shed' });");
+    const f = (await findings(page)).blocking.find(x => x.pitfall === 'atelier-kit-not-loaded');
+    expect(f?.message).toContain('/v1/libs/aimeat-atelier-2.js');
+    expect(f?.message).toContain('/lib/aimeat-atelier-2.css');
+    const loaded = page.replace('</head>', '<script src="/v1/libs/aimeat-atelier-2.js"></script></head>');
+    expect((await findings(loaded)).ids).not.toContain('atelier-kit-not-loaded');
   });
 
   it('stays quiet when the kit is loaded, or the page tests for it first', async () => {

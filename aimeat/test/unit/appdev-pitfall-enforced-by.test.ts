@@ -12,6 +12,9 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   2026-12-30 — The entries send an app that keeps records to Atelier 2 and name the words a schedule edit
+ *     takes. The recheck test sets the node's version itself, so a round that stamps every entry keeps it;
+ *     its assertions are unchanged, and a second test holds the unmarked half.
  *   2026-12-29 — No floor of twenty visible curated entries (decision-the-appdev-pitfall-research-list-has-no-
  *     floor-of-twenty-cura): the overview test holds every curated entry reachable instead, and an entry of
  *     STAY_VISIBLE may leave the list when a check or a skill names it. ENFORCED names namespace-rule.
@@ -30,7 +33,7 @@
  *   v1.1.0 — 2026-11-26 — ENFORCED names all 28 enforced entries (six were missing), with
  *     key-in-page-source and html-built-from-values, and a fixture for each new one.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AimeatConfig } from '../../src/config.js';
@@ -41,6 +44,19 @@ import { gridTrackFindings, lintAppHtmlForMobile } from '../../src/utils/app-mob
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { buildAppdevOverview } from '../../src/services/appdev/overview.js';
 import { getSoftwareVersion } from '../../src/utils/version.js';
+
+/** The node version the overview measures the stamps against; empty is the version of this checkout. */
+const nodeVersion = vi.hoisted(() => ({ value: '' }));
+vi.mock('../../src/utils/version.js', async (original) => {
+  const real = await original<typeof import('../../src/utils/version.js')>();
+  return { ...real, getSoftwareVersion: () => nodeVersion.value || real.getSoftwareVersion() };
+});
+afterEach(() => { nodeVersion.value = ''; });
+
+/** The newest [major, minor] a curated entry was checked against. */
+const newestStamp = (entries: ReadonlyArray<{ verifiedVersion?: string }>): [number, number] => entries
+  .map(e => (e.verifiedVersion ?? '0.0.0').split('.').map(Number) as [number, number])
+  .reduce((a, b) => (b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? [b[0], b[1]] : a), [0, 0]);
 
 /** The curated entries a publish check enforces, and the check: `<module>:<function>`. */
 const ENFORCED: Record<string, string> = {
@@ -122,6 +138,20 @@ describe('a curated pitfall a publish check enforces names the check', () => {
       expect(byId.get(id), id).toBeDefined();
       expect(byId.get(id)?.enforcedBy, id).toBe(rule);
     }
+  });
+
+  it('sends an app that keeps records to Atelier 2, as the publish answer does', () => {
+    for (const id of ['track-drift', 'app-declared-unused']) {
+      expect(byId.get(id)?.fix, id).toContain('build-app-atelier-2');
+      expect(byId.get(id)?.fix, id).toContain('shell-records');
+    }
+    expect(byId.get('atelier-kit-not-loaded')?.fix).toContain('/v1/libs/aimeat-atelier-2.js');
+  });
+
+  it('says a schedule edit takes the default memory:write, as the route does', () => {
+    const route = readFileSync(join(ROOT, 'src/routes/schedules.ts'), 'utf8');
+    expect(route).toMatch(/router\.patch\('\/v1\/schedules\/:id', requireAuth\(\), requireRestScope\('workflow:write', \{ orScope: 'memory:write' \}\)/);
+    expect(byId.get('undeclared-scope-words')?.fix).toContain('a schedule edit takes memory:write or workflow:write');
   });
 
   it('names a check that exists and emits that entry\'s id', () => {
@@ -248,7 +278,21 @@ describe('the research overview lists an enforced entry apart', () => {
     }
   });
 
+  it('marks no entry on a node of the version the entries were checked against', async () => {
+    const newest = newestStamp(getAppdevPitfalls());
+    nodeVersion.value = `${newest[0]}.${newest[1]}.0`;
+    const out = await buildAppdevOverview(new SqliteStorage(':memory:') as never, config, reader, { sections: ['pitfalls_curated'] });
+    const cur = out.pitfalls_curated as { items: Array<{ id: string; verifiedVersion: string | null; needs_recheck?: true }> };
+    const same = cur.items.filter(i => i.verifiedVersion?.startsWith(`${newest[0]}.${newest[1]}.`));
+    expect(same.length).toBeGreaterThan(0);
+    for (const i of same) expect(i.needs_recheck, i.id).toBeUndefined();
+  });
+
   it('marks a curated entry verified more than two minor versions back, and counts them', async () => {
+    // A node three minor versions past the newest stamp: a round that checks every entry leaves no old
+    // stamp in the registry itself, and the marking is still held here.
+    const newest = newestStamp(getAppdevPitfalls());
+    nodeVersion.value = `${newest[0]}.${newest[1] + 3}.0`;
     const storage = new SqliteStorage(':memory:');
     const out = await buildAppdevOverview(storage as never, config, reader, { sections: ['pitfalls_curated'] });
     const cur = out.pitfalls_curated as { items: Array<{ id: string; verifiedVersion: string | null; needs_recheck?: true }>; needs_recheck?: number };
