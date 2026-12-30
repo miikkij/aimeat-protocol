@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-30 — aimeat_app_delete says that deleting the last version deletes the app.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_app_publish says that an unlisted app still opens to anyone who knows its address
  *     (consumer accounts phase 1, row 12).
@@ -175,7 +176,7 @@ export const appPublishTools = [
         surfaces: ['appdev'],
         input: {
             filename: { type: 'string', required: true, description: "App filename to delete (your own owner's)." },
-            version: { type: 'number', description: 'A specific version number. Omit to delete all versions.' },
+            version: { type: 'number', description: 'A specific version number. Omit to delete all versions. The last version, when the app has no draft, takes the whole app with it.' },
             owner: { type: 'string', description: 'The node operator only: the account whose app to delete, when it is not your own. The whole app is deleted; version is refused with it.' },
             reason: { type: 'string', description: 'With `owner`: why, in words the app\'s owner reads with the notice that it was deleted. Needed on a node that asks for a reason (moderation.binding_decisions).' },
         },

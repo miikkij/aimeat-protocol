@@ -15,6 +15,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/stored-files-landing-during-body.test.ts
  *   With DATABASE_URL set it runs on PostgreSQL as well.
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A file the owner opens while an agent's next version is on its way: with the
+ *     publish gate on, the new bytes wait for the owner.
  *   v1.0.0 — 2026-12-30 — Initial.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -108,8 +110,8 @@ describe.each(names)('a file upload whose bytes are on the way: %s', which => {
     installRequestMemo(storage);
   });
 
-  const token = async (sub: string, roles: string[], scopes: string[]): Promise<string> => {
-    const sid = `s-${owner}-${roles[0]}`;
+  const token = async (sub: string, roles: string[], scopes: string[], again = ''): Promise<string> => {
+    const sid = `s-${owner}-${roles[0]}${again}`;
     await storage.createSession({ sessionId: sid, gaii: sub, owner, issuedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
     return issueJWT({ sub, owner, node: NODE, roles, scopes } as never, 3600, sid);
   };
@@ -358,6 +360,58 @@ describe.each(names)('a file upload whose bytes are on the way: %s', which => {
       const out = await call(bot, 'POST', '/v1/storage', { key: KEY, data: Buffer.from(SMALL).toString('base64'), mime_type: 'text/plain', owner_scope: true, visibility: 'public' });
       expect(out.status, JSON.stringify(out.body)).toBe(202);
       expect([(await meta())!.visibility, await bytes()]).toEqual(['private', SMALL]);
+    });
+
+    // The owner opens the file while the agent's next version is on its way: they approved the bytes they saw.
+    const open = () => storage.updateFileVisibility(ALICE, KEY, 'public');
+    const version = (text: string, over: Body = {}) => call(bot, 'POST', '/v1/storage', { key: KEY, data: Buffer.from(text).toString('base64'), mime_type: 'text/plain', owner_scope: true, ...over });
+    const stillTheApproved = async (out: Answer): Promise<void> => {
+      expect(out.status, JSON.stringify(out.body)).toBe(202);
+      expect((out.body.data ?? out.body).publish_request).toBeTruthy();
+      expect([(await meta())!.visibility, await bytes()]).toEqual(['public', 'original']);
+    };
+
+    it.each([['a level of public', { visibility: 'public' }], ['no level', {}]] as Array<[string, Body]>)('opened right before the write, by an upload that names %s: the new bytes wait for the owner', async (_n, over) => {
+      config.publishGate = 'agents';
+      await plant('private');
+      beforeRow = open;
+      await stillTheApproved(await version(SMALL, over));
+      expect(beforeRow).toBeNull();
+    });
+
+    it.each([['a level of public', { visibility: 'public' }], ['no level', {}]] as Array<[string, Body]>)('opened while the object store takes the bytes, by an upload that names %s: the new bytes wait for the owner', async (_n, over) => {
+      config.publishGate = 'agents';
+      await plant('private');
+      atStore = { verb: 'PUT', run: open };
+      await stillTheApproved(await version(LARGE, over));
+      expect(atStore).toBeNull();
+    });
+
+    it.each([['presigned PUT', atRow(presigned)], ['raw body', atRow(rawBody)], ['direct upload', atRow(direct)]] as Array<[string, Send]>)('%s: opened right before the write, the new bytes wait for the owner', async (_n, send) => {
+      config.publishGate = 'agents';
+      await plant('private');
+      await stillTheApproved(await send(LARGE, open));
+      expect(beforeRow).toBeNull();
+    });
+
+    it.each([['the gate is off', 'off', SCOPES], ['the agent may publish', 'agents', [...SCOPES, 'publish:public']]] as Array<[string, 'off' | 'agents', string[]]>)('opened right before the write and %s: the new bytes are stored, with no question', async (_n, gate, scopes) => {
+      config.publishGate = gate;
+      await storage.updateAgent(BOT, { defaultScopes: scopes });
+      bot = await token(BOT, ['agent'], scopes, '-again');
+      await plant('private');
+      beforeRow = open;
+      const out = await version(SMALL);
+      expect(out.status, JSON.stringify(out.body)).toBe(201);
+      expect([(await meta())!.visibility, await bytes()]).toEqual(['public', SMALL]);
+    });
+
+    it('the owner in person replaces a file that was opened in between', async () => {
+      config.publishGate = 'agents';
+      await plant('private');
+      beforeRow = open;
+      const out = await call(alice, 'POST', '/v1/storage', { key: KEY, data: Buffer.from(SMALL).toString('base64'), mime_type: 'text/plain', visibility: 'public' });
+      expect(out.status, JSON.stringify(out.body)).toBe(201);
+      expect([(await meta())!.visibility, await bytes()]).toEqual(['public', SMALL]);
     });
 
     it('a named level is written, whatever happened in between', async () => {

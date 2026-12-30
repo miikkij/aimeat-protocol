@@ -32,6 +32,7 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-30 — A ticket cookie that is no percent-encoding reads as none (utils/cookies.ts), where it answered 500.
  *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-25 — A code is counted against the ticket in one conditional write before it is compared, the
  *     ticket is never written again, and it ends when the account's credentials change: codes sent at the
@@ -67,7 +68,7 @@ import { keepErrorMessage } from '../../middleware/internal-error-text.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { logger } from '../../utils/logger.js';
-import { cookieSecure } from '../../utils/cookies.js';
+import { cookieSecure, cookieValue } from '../../utils/cookies.js';
 
 /** The httpOnly cookie that carries the raw ticket between the open route and this one. */
 export const LINK_SECOND_FACTOR_COOKIE = 'aimeat_link_2fa';
@@ -101,17 +102,8 @@ function parseLink(raw: unknown): TicketLink | undefined {
 const ticketKey = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
 function readTicketCookie(req: Request): string | null {
-    const header = req.headers.cookie;
-    if (!header) return null;
-    for (const part of header.split(';')) {
-        const eq = part.indexOf('=');
-        if (eq === -1) continue;
-        if (part.slice(0, eq).trim() === LINK_SECOND_FACTOR_COOKIE) {
-            const value = decodeURIComponent(part.slice(eq + 1).trim());
-            return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
-        }
-    }
-    return null;
+    const value = cookieValue(req.headers.cookie, LINK_SECOND_FACTOR_COOKIE);
+    return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
 function clearTicketCookie(req: Request, res: Response): void {

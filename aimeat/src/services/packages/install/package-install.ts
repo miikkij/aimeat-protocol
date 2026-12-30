@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-30 — A memory part with an entry that does not fit is 400 INVALID_MEMORY_ENTRY before anything
+ *     registers, on a dry run too (security review portion 98, V4-4).
  *   2026-12-28 — A cortex part is registered when no other change of that cortex runs (partInTurn; portion 87, C-4).
  *   2026-12-28 — A part a moderator decided against stays switched off: its schedules and @activate jobs do
  *     not run, and the answer's warnings name the decision (security review portion 85, H-1).
@@ -143,7 +145,7 @@ import {
     computeHash,
 } from '../../component/registrar.js';
 import { partInTurn } from '../../component/replace-part.js';
-import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../component-memory/package-memory-component.js';
+import { memoryComponentProblem, unfitComponentRefusal, reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../operator-services/write-fence.js';
 import { componentCollision } from '../../component-memory/package-component-collisions.js';
 import { packageCapabilities, type PackageCapabilities } from './package-capabilities.js';
@@ -518,6 +520,8 @@ export async function installPackage(
                 message: `${reservedComponentMessage(comp.id, reserved)} Nothing was installed.`,
             };
         }
+        const unfit = memoryComponentProblem(comp.type, comp.content, planned.registeredAs, config.memoryMaxValueSizeKb);
+        if (unfit) return { ok: false, ...unfitComponentRefusal(comp.id, unfit) };
         // Nor a record the owner already has, nor another person's structure lock
         // (package-component-collisions.ts). Same moment, same answer on a dry run.
         const taken = await componentCollision(storage, {

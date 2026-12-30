@@ -16,6 +16,7 @@
  * @usage
  *   await markPageOpened(storage, config, orgId, ws, 'docs', docId);   // best-effort, never throws
  * @version-history
+ *   2026-12-30 — A mark that is no text counts as no mark (security review portion 98).
  *   v1.0.1 — 2026-12-13 — The marks are written on the version read and made again when another write
  *     came first: two pages opened at the same moment lost one mark (coherence review 2026-12-13, C5).
  *   v1.0.0 — 2026-10-16 — Initial.
@@ -26,6 +27,7 @@ import { readWorkspaceMetaRecord, findWorkspaceRegistration } from '../../place/
 import { PAGE_STALE_DAYS } from '../../page/html-page.js';
 import { logger } from '../../../utils/logger.js';
 import { CAS_ATTEMPTS } from '../../record-cas.js';
+import { dateValue } from '../../../utils/stored-value.js';
 
 /** Pages one record remembers; past it the days longest ago are dropped. */
 const OPENED_MAX = 5000;
@@ -86,9 +88,12 @@ export async function markPagesOpened(
     }
 }
 
-/** Neither opened nor changed for PAGE_STALE_DAYS. A page with no recorded open counts from its last change. */
+/**
+ * Neither opened nor changed for PAGE_STALE_DAYS. A page with no recorded open counts from its last change,
+ * and so does one whose mark is no text: the mark is a stored value of a record others can write.
+ */
 export function isPageStale(lastOpenedDay: string | undefined, updatedAt: string | undefined, nowMs: number = Date.now()): boolean {
-    const opened = lastOpenedDay ? Date.parse(`${lastOpenedDay}T00:00:00Z`) : NaN;
+    const opened = dateValue(lastOpenedDay) ? Date.parse(`${lastOpenedDay}T00:00:00Z`) : NaN;
     const changed = updatedAt ? Date.parse(updatedAt) : NaN;
     const latest = Math.max(Number.isFinite(opened) ? opened : 0, Number.isFinite(changed) ? changed : 0);
     if (latest === 0) return false;

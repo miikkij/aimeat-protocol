@@ -16,6 +16,7 @@
  *   newPickupCode · newDepositToken · secretHmac · hmacEquals · hmacMatches · normalizeTerms · normalizeContent ·
  *   ShareRefusal · refuse
  * @version-history
+ *   2026-12-30 — The comment on newPickupCode says what an end-to-end share's code is now; no code change.
  *   v1.0.3 — 2026-12-14 — A new pickup code has four words and four digits, about 37 bits; a three-word
  *     code given out before still opens its share (security review M10, F-0235b393a2).
  *   v1.0.2 — 2026-12-14 — The pickup code's size is stated as it is, about 31 bits, not 46; the code
@@ -73,8 +74,9 @@ export function newEventId(): string { return `sev_${base32(randomBytes(20), 20)
 
 /**
  * Four words and four digits, e.g. KARHU-7215-SUMU-VALO-KIVI: a word, the digits, then three words,
- * said over the phone without spelling. The browser makes an end-to-end share's code in the same
- * shape (public/js/vault-crypto.js newPickupCode).
+ * said over the phone without spelling. The browser makes an end-to-end share's code of two such
+ * codes, eight words and two numbers, because the key of the content comes from that code
+ * (public/js/vault-crypto.js newE2ePickupCode).
  * About 37 bits with this word list: 64 words in each of four places and 10 000 numbers, 168 billion
  * codes, 64 times more than the three-word code made before 2026-12-14
  * (test/unit/secret-shares-guards.test.ts measures it from this generator). A three-word code given

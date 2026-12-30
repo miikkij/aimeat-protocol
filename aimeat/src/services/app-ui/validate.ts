@@ -68,6 +68,7 @@ import { AMBIENT_IDS, AMBIENT_NONE, AMBIENT_BOUNDS, ambientById, isAmbientValue 
 import {
   EFFECTS, EFFECT_IDS, EFFECT_HOSTS, POST_IDS, POST_MAX, effectById, isTextBearing, type AtelierEffect,
 } from '../../data/atelier-effects.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 /** More blocks than this is a page nobody reads — and a payload nobody meant. */
 const MAX_BLOCKS = 40;
@@ -155,8 +156,8 @@ function distance(a: string, b: string): number {
 /** The nearest known name, when it is near enough to be a typo. */
 /** The slug an id was meant to be: historyIntro → history-intro, "Front page" → front-page. */
 export function slugFor(id: string): string {
-  return id.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);
+  return trimOf(id.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 48);
 }
 
 export function nearest(given: string, known: Iterable<string>): string | null {

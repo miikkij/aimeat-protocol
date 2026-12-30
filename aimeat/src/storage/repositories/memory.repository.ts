@@ -14,6 +14,8 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-30 — MemoryKeysLeftOut: searchText, listAllMemoryMeta and listAllDeletedMemory leave out one
+ *     owner's records under a key prefix (the operator's memory browser, services/kyc/staff-view.ts).
  *   2026-12-27 — MemoryListOpts: a listing without a page has an order too, by key and then owner.
  *   2026-12-27 — The flag count of a deleted record follows its key while it is in the bin (security review portion 72/73, 72-3).
  *   2026-12-27 — searchText and listAllMemory take leaveOutWithheld (consumer accounts phase 5).
@@ -149,6 +151,16 @@ export interface MemoryTextHit {
   score: number;
 }
 
+/**
+ * Records a cross-owner read leaves out in the database: those of one owner under a key prefix, but not
+ * the ones under a prefix in `except`. The limit, the total and the page then count only what is shown.
+ */
+export interface MemoryKeysLeftOut {
+  ownerGaii: string;
+  prefix: string;
+  except?: readonly string[];
+}
+
 /** Options for {@link MemoryRepository.searchText} — the Tier-1 librarian retrieval primitive. */
 export interface MemoryTextSearchOpts {
   /** Restrict to memory owned by any of these GAIIs/GHIIs (OR). Omit to search every owner. */
@@ -166,6 +178,7 @@ export interface MemoryTextSearchOpts {
   archived?: ArchiveFilter;
   /** Leave out the records of closed accounts (storage/withheld-state.ts), so a public search's `limit` counts only what it shows. */
   leaveOutWithheld?: boolean;
+  leaveOutKeys?: MemoryKeysLeftOut;
 }
 
 /** A place in the (key, owner) order of the cross-owner listings: the last row of the page before. */
@@ -435,7 +448,7 @@ export interface MemoryRepository {
    *
    * Gate it on the operator role at the door. A bin holds other people's records.
    */
-  listAllDeletedMemory(opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition }): Promise<{ items: MemoryRecord[]; total: number }>;
+  listAllDeletedMemory(opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition; leaveOutKeys?: MemoryKeysLeftOut }): Promise<{ items: MemoryRecord[]; total: number }>;
   /** The sweeper's hand — everything deleted before `cutoffIso` goes for good. The one call in the
    *  memory path that destroys anything, and what makes "delete" mean delete. The archived versions
    *  of each purged key (memory_history) go in the same call, so a deleted record leaves no copy. */
@@ -495,7 +508,7 @@ export interface MemoryRepository {
    * full `organism.*` values per tick when all it needed was keys, updatedAt, and a handful of
    * config records it then fetches with getMemory.
    */
-  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }>;
+  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean; leaveOutKeys?: MemoryKeysLeftOut }): Promise<{ items: MemoryMetaRow[]; total: number }>;
   /**
    * List archived prior versions of a TRACKABLE memory key, newest version first. Only keys marked
    * `trackable` accumulate history (the latest value always lives in `getMemory`). Empty for keys that

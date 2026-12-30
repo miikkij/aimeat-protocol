@@ -24,7 +24,17 @@
  *   reads the owner's whole identity set; any other holder reads its own records plus the owner-,
  *   members- and public-visibility ones (services/owner-scope/scope-read.ts ownerScopeView). The same rule
  *   decides which agent deliverable an agent section folds in.
+ *
+ *   WHAT THE MODEL GETS. The rules of the place a copy came from hold for the copy too, a regulated data
+ *   domain's mode among them (./internal/sources-for-model.ts).
  * @version-history
+ *   2026-12-30 — The derive step moved to ./internal/derive-section.ts, which the page's "Pulse now" uses too
+ *     (./derive-now.ts). No behaviour changed.
+ *   2026-12-30 — A config is read by one reader that takes each field in its own type, and a run goes round the
+ *     accounts, so no document keeps another account's from its pulse; the due rules moved to
+ *     ./internal/living-config.ts (security review portion 98).
+ *   2026-12-30 — The records the copies were taken from are asked about before the model is, and a regulated
+ *     domain's mode changes the text or holds the call to a local model (security review portion 98).
  *   2026-12-29 — A due document of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-29 — A document stopped by the holder's limits does not pay the model again before there is room,
  *     and retires on its end date; one value that is too large fails its own section and not the document
@@ -126,13 +136,18 @@ import { readsAsOwner, ownerScopeView } from '../owner-scope/scope-read.js';
 import { callerFromAuth, agentSessionCaller, type CallerContext } from '../caller-context.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { completeForOwner, AiCompletionError } from '../ai/completion.js';
-import { modelsOfAiCall } from '../ai/call-models.js';
 import { modelsOfCall, type ModelsOfCall } from '../ai-record/models-of-call.js';
 import { librarianSearch } from '../discovery/librarian.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { keepDecisionOverNodeWrite } from '../content/risk-node-write.js';
 import { inheritSourceLabels, type SourceCopy } from './internal/source-labels.js';
+import { deriveSection } from './internal/derive-section.js';
+import type { LivingSource } from './internal/sources-for-model.js';
+import {
+  countsActivity, isDue, isLivingConfig, livingCharter, livingScope, livingSections, livingStops, livingTitle, numberOf, readDueConfig, takeTurns,
+  type WsItem,
+} from './internal/living-config.js';
 import type { PushService } from '../notifications/push.js';
 import { provenOwnerAddress } from '../email/owner-mail-address.js';
 import { sendMail } from '../mail-gate.js';
@@ -155,10 +170,10 @@ export interface LivingNotify { push?: PushService; email?: EmailService }
 // linear where two lazy `.+?` around `.w.` backtracked polynomially (code scanning 1784).
 const CONFIG_RE = /^organism\.([^.]+)\.w\.([^.]+)\.living\.([^.]+)\.latest$/;
 const MAX_PER_SCAN = 25;           // safety cap per scheduler tick
+/** How often the core job core:living-pulse runs; it numbers the runs for takeTurns. */
+const SCAN_EVERY_MS = 5 * 60_000;
 /** What chooses the model of the pulse's calls: the owner's own AI, with nobody else asking. */
 const LIVING_CALL = { appId: 'living', caller: OWNER_CALLER.caller };
-const DERIVE_SYSTEM =
-  'You maintain ONE section of a living document. Rewrite the section so it is current, concise and well-organized, using ONLY the sources provided. Keep strictly to the section scope. Output clean markdown only — no preamble. Cite sources inline as 〔origin〕 where useful. Do not invent facts beyond the sources.';
 
 /** How long a dispatch claim on an agent section stands before a later pulse may take it over. */
 const DISPATCH_CLAIM_MS = 10 * 60 * 1000;
@@ -222,65 +237,6 @@ async function notifyStop(services: LivingNotify | undefined, storage: Storage, 
       if (provenOwnerAddress(account)) await sendMail(services.email, { kind: 'owner', account }, { form: 'notification', subject: words.subject, body: words.body });
     }
   } catch (err) { logger.warn('to: email best-effort', { error: String(err) }); }
-}
-
-function cadenceMs(charter: Record<string, unknown> | undefined): number {
-  const mins = Number((charter as { cadence_minutes?: unknown })?.cadence_minutes);
-  if (Number.isFinite(mins) && mins > 0) return mins * 60_000;
-  const named = String((charter as { cadence?: unknown })?.cadence || 'daily');
-  return ({ hourly: 60, daily: 1440, weekly: 10080 }[named] ?? 1440) * 60_000;
-}
-
-/** The slice of a memory row the due-evaluation reads — satisfied by full records AND meta rows,
- *  so the scheduler scan can run on the value-free projection. */
-type WsItem = Pick<MemoryRecord, 'key' | 'updatedAt'>;
-
-/** Count workspace activity (user content changed) since `lastMs`, ignoring living-doc machinery. */
-function workspaceActivity(wsItems: WsItem[], lastMs: number): { changedSince: number; lastActivityMs: number } {
-  let changedSince = 0, lastActivityMs = 0;
-  for (const r of wsItems) {
-    if (/\.living(-src|-slot|-ledger)?\./.test(r.key) || /\.meta\./.test(r.key)) continue;
-    const u = r.updatedAt ? new Date(r.updatedAt).getTime() : 0;
-    if (u > lastActivityMs) lastActivityMs = u;
-    if (u > lastMs) changedSince++;
-  }
-  return { changedSince, lastActivityMs };
-}
-
-/**
- * Is this instance due for an unattended pulse right now? Honours the charter's triggers + guards:
- *   triggers: { kind:'schedule'|'cadence' } | { kind:'activity', changed_gte, since_last_pulse_h_gte? }
- *   guards:   { cadence_floor_h } | { no_workspace_activity_for_h }
- * With no `triggers` declared it falls back to the cadence. `wsItems` = the instance's workspace memory.
- */
-function evaluateDue(cfg: Record<string, unknown>, wsItems: WsItem[], now = Date.now()): boolean {
-  const status = (cfg.status as Record<string, unknown>) || {};
-  if (status.paused === true || status.health === 'retired') return false;
-  const charter = (cfg.charter as Record<string, unknown>) || {};
-  const lastMs = status.last_pulse ? new Date(status.last_pulse as string).getTime() : 0;
-  const hoursSince = lastMs ? (now - lastMs) / 3.6e6 : Infinity;
-  const { changedSince, lastActivityMs } = workspaceActivity(wsItems, lastMs);
-  const hoursSinceActivity = lastActivityMs ? (now - lastActivityMs) / 3.6e6 : Infinity;
-
-  // Guards suppress even when a trigger matches.
-  const guards = Array.isArray(charter.guards) ? charter.guards as Array<Record<string, unknown>> : [];
-  for (const g of guards) {
-    if (typeof g.cadence_floor_h === 'number' && hoursSince < g.cadence_floor_h) return false;
-    if (typeof g.no_workspace_activity_for_h === 'number' && hoursSinceActivity > g.no_workspace_activity_for_h) return false;
-  }
-
-  const triggers = Array.isArray(charter.triggers) ? charter.triggers as Array<Record<string, unknown>> : null;
-  if (!triggers || !triggers.length) return (now - lastMs) >= cadenceMs(charter);   // cadence fallback
-  for (const tr of triggers) {
-    if (tr.kind === 'schedule' || tr.kind === 'cadence') {
-      if ((now - lastMs) >= cadenceMs(charter)) return true;
-    } else if (tr.kind === 'activity') {
-      const n = Number(tr.changed_gte) || 1;
-      const ageH = Number(tr.since_last_pulse_h_gte) || 0;
-      if (changedSince >= n && hoursSince >= ageH) return true;
-    }
-  }
-  return false;
 }
 
 /**
@@ -431,7 +387,7 @@ async function handleAgentSection(
       try {
         const content = await readDeliverable(storage, task, m => ownerScopeView([m], reader, readsAll).length > 0);
         if (content) {
-          const key = await addSrc(deps, ownerGaii, loc, slot, { text: content.text, origin: task.deliverableKey || `task:${task.id}`, producer: task.agentGaii });
+          const key = await addSrc(deps, ownerGaii, loc, slot, { text: content.text, origin: task.deliverableKey || `task:${task.id}`, producer: task.agentGaii, sourceKey: content.key });
           await inheritSourceLabels({ storage, config }, ownerGaii, [{ key, sources: [memoryTarget(task.agentGaii, content.key)] }]);
         }
         await addLedger(deps, ownerGaii, loc, { event: 'agent-folded', slot });
@@ -453,7 +409,7 @@ async function handleAgentSection(
 
   // The dispatch is claimed before the task is made. A claim younger than DISPATCH_CLAIM_MS is
   // another pulse dispatching; an older one is left from a dispatch that stopped, and is taken over.
-  if (state?.claimedAt && Date.now() - Date.parse(state.claimedAt) < DISPATCH_CLAIM_MS) return 'waiting';
+  if (typeof state?.claimedAt === 'string' && Date.now() - Date.parse(state.claimedAt) < DISPATCH_CLAIM_MS) return 'waiting';
   if (!await swapTaskState(deps, ownerGaii, stateKey, stateRec, { taskId: null, claimedAt: new Date().toISOString() })) return 'waiting';
   const query = `${sec.section}. ${sec.desc || ''} Context: ${charter.scope || ''}`.trim();
   let newId: string;
@@ -528,13 +484,13 @@ export async function pulseInstanceServer(
     if (!(e instanceof PulseQuotaStop)) throw e;
     await account.mustBeThere();
     const { refusal } = e;
-    const sections = Array.isArray(cfg.template) ? cfg.template as Array<Record<string, unknown>> : [];
-    const ended = endDateReached((cfg.charter as Record<string, unknown>) || {});
+    const sections = livingSections(cfg);
+    const ended = endDateReached(livingCharter(cfg));
     await writeStatus(deps, ownerGaii, loc, cfg, status => ({
       ...status,
-      version: (Number(status.version) || 1) + 1,
+      version: (numberOf(status.version) || 1) + 1,
       last_pulse: new Date().toISOString(),
-      cost: Number(((Number(status.cost) || 0) + progress.costUsd).toFixed(4)),
+      cost: Number(((numberOf(status.cost) || 0) + progress.costUsd).toFixed(4)),
       // Refused before the first section: the write an earlier pulse had no room for stays named.
       quota_exceeded: progress.slot === undefined
         ? { ...refusedBefore(status, sections), code: refusal.code, message: refusal.message, at: new Date().toISOString() }
@@ -543,7 +499,7 @@ export async function pulseInstanceServer(
     }));
     await addRefusalNote(storage, ownerGaii, loc, refusal);
     await trimLedger(storage, ownerGaii, loc);
-    if (ended) await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), ended);
+    if (ended) await notifyStop(services, storage, ownerGaii, livingTitle(cfg), ended);
     return { derived: progress.derived, costUsd: progress.costUsd, retired: !!ended };
   }
 }
@@ -560,9 +516,10 @@ async function pulseSections(
 ): Promise<{ derived: number; costUsd: number; retired: boolean }> {
   const { storage, config } = deps;
   const ownerName = localAccountName(ownerGaii);
-  const charter = (cfg.charter as { scope?: string; trust?: { derive?: string } }) || {};
-  const gated = charter.trust?.derive === 'gated';
-  const sections = Array.isArray(cfg.template) ? cfg.template as Array<Record<string, unknown>> : [];
+  const wholeCharter = livingCharter(cfg);
+  const charter = { scope: livingScope(wholeCharter) };
+  const gated = (wholeCharter.trust as { derive?: unknown } | null | undefined)?.derive === 'gated';
+  const sections = livingSections(cfg);
   const rendered: string[] = [];
   // The stop question sends the sections written now, so it may use only the models that wrote each of them.
   const stopModels = modelsOfCall();
@@ -590,7 +547,7 @@ async function pulseSections(
   // the gather would copy the owner's material into the shared workspace for that member's sections.
   const latestSpender = await pulseSpender({ storage, config }, ownerGaii, configKey(loc));
   const foreignWriter = !!latestSpender && spenderOfOtherAccount({ storage, config }, ownerGaii, latestSpender);
-  if (foreignWriter) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), String(cfg.title || 'Living document'), cfg);
+  if (foreignWriter) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), livingTitle(cfg), cfg);
 
   for (const sec of sections) {
     await account.mustBeThere();
@@ -647,13 +604,11 @@ async function pulseSections(
 
     // 2. Re-derive from active sources.
     const items = await sourcesOf(storage, ownerGaii, loc);
-    type Src = { slot?: string; text?: string; origin?: string; active?: boolean; id?: string };
-    const activeRecs = items.filter(i => (i.value as Src)?.slot === slot && (i.value as Src).active !== false);
-    const active = activeRecs.map(i => i.value as Src);
-    if (!active.length) continue;
+    const activeRecs = items.filter(i => (i.value as LivingSource)?.slot === slot && (i.value as LivingSource).active !== false);
+    if (!activeRecs.length) continue;
     // The owner's AI is called for the owner's own config or a writer that may use it (ai:use);
     // otherwise the owner is asked once and the section waits (living-pulse-spend.ts).
-    if (spendHold === undefined) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), String(cfg.title || 'Living document'), cfg);
+    if (spendHold === undefined) spendHold = await livingSpendHold({ storage, config }, ownerGaii, configKey(loc), livingTitle(cfg), cfg);
     if (spendHold) {
       await addLedger(deps, ownerGaii, loc, { event: 'derive-waiting', slot, request_id: spendHold.requestId, declined: spendHold.declined });
       continue;
@@ -665,14 +620,10 @@ async function pulseSections(
       continue;
     }
     try {
-      // The sources go to a model: the classification component decides first (TARGET-082). A
-      // refusal fails this derive the way any other failure does, into the ledger.
-      const models = modelsOfAiCall(storage, config, ownerGaii, LIVING_CALL);
-      await systemReader({ storage, config }, ownerGaii).useForAi(activeRecs.map(i => memoryTarget(i.ownerGaii, i.key)), { capability: 'text', models });
-      const srcList = active.map(s => `- ${s.text}${s.origin ? ` 〔${s.origin}〕` : ''}`).join('\n');
-      const prompt = `Section: ${sec.section}\nScope: ${sec.desc || ''}\nDocument scope: ${charter.scope || ''}\n\nSources:\n${srcList}\n\nWrite the section.`;
-      // The node's pulse writes the owner's living document with nobody else asking.
-      const r = await completeForOwner(storage, config, ownerGaii, { prompt, systemPrompt: DERIVE_SYSTEM, ...LIVING_CALL, models, besideRunning: true });
+      // A source that may not go to a model fails this derive the way any other failure does, into the
+      // ledger. The node's pulse writes the owner's living document with nobody else asking.
+      const { answer: r, given: active, leftOut, models } = await deriveSection(deps, { holder: ownerGaii, reader, readsAll },
+        { section: sec.section, desc: sec.desc, documentScope: charter.scope }, activeRecs, { ...LIVING_CALL, besideRunning: true });
       stopModels.hold(models.allows);
       await account.mustBeThere();
       progress.costUsd += r.usage.costUsd || 0;
@@ -684,7 +635,7 @@ async function pulseSections(
       // humanInvolvement 'none' until somebody actually reviews it.
       await upsert(deps, ownerGaii, target, der, r.provenance?.id);
       if (!gated) await appendHistory(deps, ownerGaii, loc, slot, { markdown: md, producedAt: der.producedAt, producedBy: 'pulse', derivedFrom: der.derivedFrom });
-      await addLedger(deps, ownerGaii, loc, { event: gated ? 'pending' : 'slot-derived', slot, sources: active.length });
+      await addLedger(deps, ownerGaii, loc, { event: gated ? 'pending' : 'slot-derived', slot, sources: active.length, ...(leftOut ? { left_out: leftOut } : {}) });
       rendered.push(`## ${sec.section}\n\n${md}`);
       progress.derived++;
     } catch (e) {
@@ -703,17 +654,17 @@ async function pulseSections(
   for (const line of notWritten) await addLedger(deps, ownerGaii, loc, line);
 
   // 3. Update status (+ evaluate stop conditions → retire).
-  const pulses = (Number(((cfg.status as Record<string, unknown>) || {}).pulses) || 0) + 1;
-  const stopReason = await evaluateStop(storage, config, ownerGaii, charter as Record<string, unknown>, rendered.join('\n\n'), pulses, stopModels);
+  const pulses = (numberOf((cfg.status as Record<string, unknown> | null | undefined)?.pulses) || 0) + 1;
+  const stopReason = await evaluateStop(storage, config, ownerGaii, wholeCharter, rendered.join('\n\n'), pulses, stopModels);
   await account.mustBeThere();
   const nextStatusOf = (status: Record<string, unknown>): Record<string, unknown> => {
     const next: Record<string, unknown> = {
       ...status,
-      version: (Number(status.version) || 1) + 1,
-      pulses: (Number(status.pulses) || 0) + 1,
+      version: (numberOf(status.version) || 1) + 1,
+      pulses: (numberOf(status.pulses) || 0) + 1,
       last_pulse: new Date().toISOString(),
       health: stopReason || status.health === 'retired' ? 'retired' : 'green',
-      cost: Number(((Number(status.cost) || 0) + progress.costUsd).toFixed(4)),
+      cost: Number(((numberOf(status.cost) || 0) + progress.costUsd).toFixed(4)),
     };
     if (stopReason) next.retired_reason = stopReason;
     // The question the sections wait on, for the writer and the page to read; gone once the AI may run.
@@ -729,7 +680,7 @@ async function pulseSections(
   await trimLedger(storage, ownerGaii, loc);
   if (stopReason) {
     await addLedger(deps, ownerGaii, loc, { event: 'retired', reason: stopReason });
-    await notifyStop(services, storage, ownerGaii, String(cfg.title || 'Living document'), stopReason);
+    await notifyStop(services, storage, ownerGaii, livingTitle(cfg), stopReason);
   }
   return { derived: progress.derived, costUsd: progress.costUsd, retired: !!stopReason };
 }
@@ -740,8 +691,7 @@ const pastEndDate = (s: Record<string, unknown>): string | null =>
 
 /** The end date of the charter that is past, as a reason to retire. Needs no model and no text. */
 function endDateReached(charter: Record<string, unknown>): string | null {
-  const stop = Array.isArray(charter.stop) ? charter.stop as Array<Record<string, unknown>> : [];
-  return stop.map(pastEndDate).find(r => r !== null) ?? null;
+  return livingStops(charter).map(pastEndDate).find(r => r !== null) ?? null;
 }
 
 /** Evaluate the charter's stop conditions after a pulse. Returns a reason string if the document
@@ -751,8 +701,7 @@ async function evaluateStop(
   storage: Storage, config: AimeatConfig, ownerGaii: string,
   charter: Record<string, unknown>, renderedDoc: string, pulses: number, models: ModelsOfCall,
 ): Promise<string | null> {
-  const stop = Array.isArray(charter.stop) ? charter.stop as Array<Record<string, unknown>> : [];
-  for (const s of stop) {
+  for (const s of livingStops(charter)) {
     if (typeof s.max_pulses === 'number' && pulses >= s.max_pulses) return `reached max pulses (${s.max_pulses})`;
     const ended = pastEndDate(s);
     if (ended) return ended;
@@ -779,28 +728,46 @@ function pulseRecord(rec: { key: string }): Loc | null {
 /** Scan ALL owners' living instances and pulse the due ones (scheduler entrypoint).
  *  Memory trace 2026-08-17: this used to load 10,000 full `organism.*` VALUES per tick just to find
  *  a handful of living-configs — +151..230 MB of native churn per run. The meta projection carries
- *  everything the due-evaluation reads (key + updatedAt); only the matched config records are fetched. */
+ *  everything the due-evaluation reads (key + updatedAt); only the matched config records are fetched.
+ *
+ *  The whole node is read first and the places are given out after it, one document of each account in
+ *  turn (takeTurns): given out in key order, one account with 25 due documents had all of them at every run. */
 export async function scanAllDue(storage: Storage, config: AimeatConfig, services?: LivingNotify): Promise<void> {
   // Every organism key, page after page: one window of 10,000 left every document past it unpulsed
   // once the node held more (F-5c5e9d84f6). Each page begins after the last row of the one before.
-  let pulsed = 0;
-  for (let after: { key: string; ownerGaii: string } | undefined; pulsed < MAX_PER_SCAN;) {
+  const found: Array<{ ownerGaii: string; key: string; loc: Loc; lastMs: number }> = [];
+  // The rows of the workspace read last: its documents follow each other in key order.
+  let read = null as { root: string; items: WsItem[] } | null;
+  const activityOf = async (loc: Loc): Promise<WsItem[]> => {
+    if (read?.root !== wsRoot(loc)) read = { root: wsRoot(loc), items: await workspaceItems(storage, loc) };
+    return read.items;
+  };
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
     const { items } = await storage.listAllMemoryMeta({ prefix: 'organism.', limit: SCAN_PAGE, ...(after ? { after } : {}) });
-    for (const meta of items) {
-      if (pulsed >= MAX_PER_SCAN) break;
-      const loc = pulseRecord(meta);
+    for (const { key, ownerGaii } of items) {
+      const loc = pulseRecord({ key });
       if (!loc) continue;
-      const rec = await storage.getMemory(meta.ownerGaii, meta.key);
-      const cfg = rec?.value as Record<string, unknown> | null | undefined;
-      if (!cfg || cfg.type !== 'living-config') continue;
-      const wsItems = countsActivity(cfg) ? await workspaceItems(storage, loc) : [];
-      if (!evaluateDue(cfg, wsItems) || await pausedAccountSkip(storage, meta.ownerGaii)) continue;
-      try { await pulseInstanceServer(storage, config, meta.ownerGaii, loc, cfg, services); pulsed++; }
-      catch (e) { logger.warn(`living pulse failed for ${meta.key}: ${String((e as Error).message || e)}`); }
+      try {
+        const due = readDueConfig((await storage.getMemory(ownerGaii, key))?.value);
+        if (due && isDue(due, countsActivity(due) ? await activityOf(loc) : [])) found.push({ ownerGaii, key, loc, lastMs: due.lastMs });
+      } catch (e) { logger.warn(`living pulse: ${key} could not be read: ${String((e as Error).message || e)}`); }
     }
     const last = items.at(-1);
     if (!last || items.length < SCAN_PAGE) break;
     after = { key: last.key, ownerGaii: last.ownerGaii };
+  }
+  let pulsed = 0;
+  for (const { ownerGaii, key, loc } of takeTurns(found, MAX_PER_SCAN, Math.floor(Date.now() / SCAN_EVERY_MS))) {
+    if (pulsed >= MAX_PER_SCAN) break;
+    try {
+      if (await pausedAccountSkip(storage, ownerGaii)) continue;
+      // As it is stored now: it may have been paused, or pulsed by hand, since the scan read it.
+      const cfg = (await storage.getMemory(ownerGaii, key))?.value;
+      const due = readDueConfig(cfg);
+      if (!isLivingConfig(cfg) || !due || due.stopped) continue;
+      await pulseInstanceServer(storage, config, ownerGaii, loc, cfg, services);
+      pulsed++;
+    } catch (e) { logger.warn(`living pulse failed for ${key}: ${String((e as Error).message || e)}`); }
   }
   if (pulsed > 0) logger.info(`Living-document pulse: refreshed ${pulsed} due instance(s)`);
 }
@@ -809,14 +776,6 @@ export async function scanAllDue(storage: Storage, config: AimeatConfig, service
 const SCAN_PAGE = 5_000;
 /** The most workspace rows one due-evaluation reads for its activity count. */
 const WORKSPACE_ITEMS_MAX = 10_000;
-
-/** Whether the charter's due-evaluation counts workspace activity: an activity trigger, or a quiet-workspace guard. */
-function countsActivity(cfg: Record<string, unknown>): boolean {
-  const charter = (cfg.charter as Record<string, unknown>) || {};
-  const triggers = Array.isArray(charter.triggers) ? charter.triggers as Array<Record<string, unknown>> : [];
-  const guards = Array.isArray(charter.guards) ? charter.guards as Array<Record<string, unknown>> : [];
-  return triggers.some(t => t.kind === 'activity') || guards.some(g => typeof g.no_workspace_activity_for_h === 'number');
-}
 
 /** The workspace's rows of every member (key and time only), as the activity count reads them. */
 async function workspaceItems(storage: Storage, loc: Loc): Promise<WsItem[]> {
@@ -839,10 +798,11 @@ export async function scanOwnerDue(storage: Storage, config: AimeatConfig, owner
     const loc = pulseRecord(meta);
     if (!loc) continue;
     const rec = await storage.getMemory(ownerGaii, meta.key);
-    const cfg = rec?.value as Record<string, unknown> | null | undefined;
-    if (!cfg || cfg.type !== 'living-config') continue;
+    const cfg = rec?.value;
+    const due = readDueConfig(cfg);
+    if (!due || !isLivingConfig(cfg)) continue;
     const wsItems = metas.filter(i => i.key.startsWith(`${wsRoot(loc)}.`));
-    if (!evaluateDue(cfg, wsItems)) continue;
+    if (!isDue(due, wsItems)) continue;
     await pulseInstanceServer(storage, config, ownerGaii, loc, cfg, services);
     pulsed++;
   }

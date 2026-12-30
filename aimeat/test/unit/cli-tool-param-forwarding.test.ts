@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-30 — aimeat_publish_requests is probed with a decision, which its new `revision` rides on.
  *   2026-12-30 — aimeat_admin_computers is probed on 'add'; its list is measured in hosted-computers-dispatch.test.ts.
  *   2026-12-29 — aimeat_admin_account_restore is probed on 'restore'; its other actions are measured in account-restore-dispatch.test.ts.
  *   2026-12-29 — aimeat_workspace_follow's follow chooses the method, measured in e2e-workspace-follow.ts.
@@ -262,8 +263,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_reuse: { always: { action: 'share', name: 'zqxnamezqx' } },
     aimeat_publication_follow: { always: { action: 'feedback', publisher: 'zqxpublisherzqx', publication: 'zqxpublicationzqx' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
-    // the list is always the caller's own account.
-    aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx' } },
+    // the list is always the caller's own account. `revision` rides on the approval of that request.
+    aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx', decision: 'approve' } },
     // app is split on its one slash into owner and filename; a bare word is refused.
     aimeat_datamap_get: { shaped: { app: 'zqxappzqx/zqxappzqx.html' } },
     aimeat_datamap_set: { shaped: { app: 'zqxappzqx/zqxappzqx.html' } },

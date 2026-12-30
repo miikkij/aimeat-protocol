@@ -12,6 +12,7 @@
  *   anyOpenings · INTAKE_ROUTE · isOpenedIntakeRoute
  * @usage if (isAppOpenToInternet(app.ownerName, app.filename)) ...
  * @version-history
+ *   2026-12-30 — refreshOpenings takes the node id alone of the config (opening-store.ts OpeningReads).
  *   v1.0.0 — 2026-10-25 — Initial (wish-corp-moodissa-julkaistu-app-ulosp-in-vahdittuna-ja-listattun).
  *   v1.1.0 — 2026-12-01 — An app served at an address of its own (services/app-domains/) is open to the
  *     internet too: isAppOpenToInternet, isTargetOpenToInternet and anyOpenings say so.
@@ -22,7 +23,7 @@
 import { logger } from '../../utils/logger.js';
 import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { servedDomainsOf, anyServedDomains } from '../app-domains-record/registry.js';
-import { listOpenings, type OpeningCtx } from './opening-store.js';
+import { listOpenings, type OpeningReads } from './opening-store.js';
 import type { InternetOpening, IntakeFormRef } from './opening-types.js';
 
 /** The same key as app-intake-forms.ts intakeFormKey, written here so app-access.ts, which reads this
@@ -37,7 +38,7 @@ function live(o: InternetOpening | undefined, now: string): o is InternetOpening
 }
 
 /** Reload the openings in force from storage. Never throws: a failed read keeps the last list and answers false. */
-export async function refreshOpenings(ctx: OpeningCtx): Promise<boolean> {
+export async function refreshOpenings(ctx: OpeningReads): Promise<boolean> {
   try {
     const now = new Date().toISOString();
     const apps = new Map<string, InternetOpening>();

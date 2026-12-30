@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-30 — getAgentTasksByIds: many tasks in one query (security review portion 98, V3-3).
  *   2026-12-25 — updateAgentTask writes only the fields it is given, as updateAgentTaskIf does
  *     (security review portion 61a, F-a68f42a8de).
  *   2026-12-25 — every write gives the task a later updatedAt than the stored one (LATER_VERSION): two
@@ -123,6 +124,14 @@ export function createAgentTask(db: Database.Database, record: AgentTaskRecord):
 export function getAgentTask(db: Database.Database, id: string): AgentTaskRecord | null {
   const row = db.prepare('SELECT * FROM agent_tasks WHERE id = ?').get(id) as Record<string, unknown> | undefined;
   return row ? deserializeTask(row) : null;
+}
+
+/** The tasks of these ids, in one query. The ids go in as one JSON parameter, so their number has no SQL limit. */
+export function getAgentTasksByIds(db: Database.Database, ids: string[]): AgentTaskRecord[] {
+  if (ids.length === 0) return [];
+  const rows = db.prepare('SELECT * FROM agent_tasks WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(ids)) as Record<string, unknown>[];
+  return rows.map(deserializeTask);
 }
 
 /** The open commission carrying this fingerprint, if the owner already has one running. */

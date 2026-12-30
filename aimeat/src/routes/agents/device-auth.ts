@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-30 — device_code and user_code are read as short text, and the permission words an agent asks for, or
+ *     the owner picks, are at most 500 texts, each once (security review portion 98, V7-E and V8-7).
  *   2026-12-30 — An agent whose sign-in ended while it approved another agent, or its own return, approves nothing
  *     (401; security reading of the customer's own computer).
  *   2026-12-29 — A new agent is not approved into a read-only account (consumer accounts phase 7).
@@ -197,9 +199,10 @@ import { operatorServiceDecision, SERVICE_AGENT_NOTE } from '../../services/oper
 import { isOperatorServiceAgent } from '../../services/operator-services-record/agent-check.js';
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services-record/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
-import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
+import { ASKED_LIST_MAX, ASKED_SCOPES_REFUSAL, askedScopes, isAskedTextList, signInTextRefusal } from '../../services/agent/sign-in-text.js';
 import { agentHiddenFrom } from '../../services/known/agent.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { INPUT_LIMITS, isBoundedText } from '../../models/input-limits.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { grantCutRefusal } from '../../services/mcp/oauth-grant-cut.js';
 import { tokenIssuedAt } from '../../auth/credential-age.js';
@@ -315,9 +318,11 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
 
     // What the agent is ASKING FOR. Undefined when it named nothing, which the approval fallback
     // below reads as "no request", not as "an empty request".
-    const requestedScopes: string[] | undefined = Array.isArray(scopes)
-      ? scopes.filter((s: unknown) => typeof s === 'string')
-      : undefined;
+    const requestedScopes = askedScopes(scopes);
+    if (requestedScopes === null) {
+      res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', ASKED_SCOPES_REFUSAL));
+      return;
+    }
 
     // Refuse an over-broad request BEFORE the record is written. This check used to sit inside the
     // auto-approval branch, after createDeviceAuth, so a rejected registration left a pending row
@@ -608,8 +613,8 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       res.status(400).json({ error: 'unsupported_grant_type', error_description: 'Only device_code grant type is supported.' });
       return;
     }
-    if (!device_code) {
-      res.status(400).json({ error: 'invalid_request', error_description: 'device_code is required.' });
+    if (!isBoundedText(device_code, INPUT_LIMITS.secret)) {
+      res.status(400).json({ error: 'invalid_request', error_description: 'device_code is required, as text.' });
       return;
     }
 
@@ -796,9 +801,9 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
 
   // POST /v1/agents/verify — consent form submission (approve/deny)
   router.post('/v1/agents/verify', async (req, res) => {
-    const { user_code, action, scopes, owner_token } = req.body ?? {};
+    const { user_code, action, scopes: chosenScopes, owner_token } = req.body ?? {};
 
-    if (!user_code || !action || !owner_token) {
+    if (!isBoundedText(user_code, INPUT_LIMITS.secret) || !action || !owner_token) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'user_code, action, and owner_token are required'));
       return;
     }
@@ -872,6 +877,12 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     // For an EXISTING agent this list is only checked against the ceiling and then ignored:
     // approveDeviceAuth reads `scopesRequested` (below, `Array.isArray(scopes)` — the OWNER's
     // silence, not the agent's) and keeps what the agent already holds. Re-approval is unchanged.
+    // What the approver picks is taken whole or not at all: a dropped entry would grant something else.
+    if (chosenScopes !== undefined && chosenScopes !== null && !isAskedTextList(chosenScopes, ASKED_LIST_MAX)) {
+      res.status(400).json(error(config.nodeId, 'INVALID_SCOPES', ASKED_SCOPES_REFUSAL));
+      return;
+    }
+    const scopes = askedScopes(chosenScopes) ?? undefined;
     const finalScopes = scopes ?? request.requestedScopes ?? config.defaultAgentScopes;
     const invalid = scopesExceedNodeMax(config, finalScopes);
     if (invalid.length > 0) {

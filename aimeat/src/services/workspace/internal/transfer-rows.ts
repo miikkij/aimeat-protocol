@@ -23,6 +23,8 @@
  *   const { rows, leftOut, truncated } = await collectRowSpaces(deps, { orgId, ws, manifest, reader });
  *   const plan = await prepareRowRestore(deps, { orgId, ws: newWs, manifest, rows, importerIdentity });
  * @version-history
+ *   2026-12-30 — A manifest entry without a text name or namespace is no row space, and no longer ends the
+ *     export (security review portion 98).
  *   2026-12-23 — leaveHeld takes each item with its words: an item whose check has not run yet, and the
  *     `.version.N` copy of a held document, stay behind too (security review portion 41).
  *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
@@ -46,6 +48,7 @@ import type { ContentReader } from '../../classification/reader.js';
 import { rowTarget } from '../../classification/labels.js';
 import { leftOutOf, type LeftOut } from '../../classification-answer/exits.js';
 import { isRowBackedSpace } from '../../place/meta-read.js';
+import { manifestSpaces } from '../../place/manifest-copies.js';
 import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../../place/row-space.js';
 import { enforceQuota } from '../../workspace-rows/row-service.js';
 import { writeWithinQuota } from '../../workspace-rows/row-quota.js';
@@ -66,8 +69,14 @@ interface Deps { storage: Storage; config: AimeatConfig }
 
 const PAGE = 500;
 
+/** The row spaces a manifest declares by a text name or namespace; another entry of the list is no space. */
 const rowSpacesOf = (manifest: unknown): RowObjectType[] =>
-  (((manifest as { objectTypes?: RowObjectType[] } | null)?.objectTypes) ?? []).filter((t) => isRowBackedSpace(t) && (t.namespace || t.name));
+  manifestSpaces<RowObjectType & { name?: unknown; namespace?: unknown }>(manifest).flatMap((t) => {
+    if (!isRowBackedSpace(t)) return [];
+    const name = typeof t.name === 'string' && t.name.trim() ? t.name : undefined;
+    const namespace = typeof t.namespace === 'string' && t.namespace.trim() ? t.namespace : undefined;
+    return name || namespace ? [{ ...t, name, namespace }] : [];
+  });
 
 /**
  * The items an export may hand this exporter, and the ones held from it for their content risk marks

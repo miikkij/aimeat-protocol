@@ -6,6 +6,7 @@
  * @usage
  *   import { appTools } from './tool-call-defs-apps.js';
  * @version-history
+ *   2026-12-30 -- aimeat_app_delete says that deleting the last version deletes the app.
  *   2026-12-29 -- aimeat_appdev_pitfall_report forwards way_out; aimeat_appdev_pitfall_list sends enforced.
  *   2026-12-26 -- aimeat_app_delete sends an empty `version` on, which the route refuses; it was dropped and
  *     the whole app was deleted (security review, decision U3-9).
@@ -302,7 +303,7 @@ export const appTools: ConnectCliToolDefinition[] = [
         description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. The node operator\'s agent also deletes another account\'s app (a demo copy, a leftover fork) by naming its `owner`: always every version, with everything the app alone used, as DELETE /v1/admin/apps/:owner/:filename does; anyone else naming another owner is refused. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
         input: {
             filename: { type: 'string', required: true, description: 'App filename to delete (your own owner\'s).' },
-            version: { type: 'number', description: 'A specific version number. Omit to delete all versions.' },
+            version: { type: 'number', description: 'A specific version number. Omit to delete all versions. The last version, when the app has no draft, takes the whole app with it.' },
             owner: { type: 'string', description: 'The node operator only: the account whose app to delete, when it is not your own. The whole app is deleted; version is refused with it.' },
             reason: { type: 'string', description: 'With `owner`: why, in words the app\'s owner reads with the notice that it was deleted. Needed on a node that asks for a reason (moderation.binding_decisions).' },
         },

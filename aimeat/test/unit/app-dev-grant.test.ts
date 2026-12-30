@@ -12,6 +12,7 @@
  *   both storage providers and lowercasing one would address a bucket that is not theirs.
  * @usage cd aimeat && pnpm vitest run test/unit/app-dev-grant.test.ts
  * @version-history
+ *   2026-12-30 — The fixture creates the app the rights are given on; no assertion changed.
  *   v1.0.0 — 2026-09-08 — initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -39,7 +40,15 @@ function ghiiRow(ownerName: string): GHIIRecord {
 
 async function store(...owners: string[]): Promise<Storage> {
   const storage = new SqliteStorage(':memory:');
-  for (const o of owners) await storage.createGHII(ghiiRow(o));
+  for (const o of owners) {
+    await storage.createGHII(ghiiRow(o));
+    // The app the rights are given on: a right on one app counts only while the app is there.
+    await storage.createApp({
+      ownerGaii: `${o}@${NODE}`, ownerName: o, filename: 'paja.html', versionNumber: 1,
+      manifest: { name: 'Paja', description: 'x', version: '1', category: 'tool', tags: [], authorDisplay: o, usesCortex: [] },
+      mimeType: 'text/html', size: 4, data: Buffer.from('test'), createdAt: new Date().toISOString(),
+    } as never);
+  }
   return storage;
 }
 

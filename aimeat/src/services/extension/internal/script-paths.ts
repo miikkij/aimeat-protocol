@@ -11,6 +11,8 @@
  * @structure scriptPathKey · normalizeScriptPaths
  * @usage const n = normalizeScriptPaths(scripts, actions); if ('refusal' in n) …; scripts = n.scripts;
  * @version-history
+ *   2026-12-30 — A script named as a property every object has (`constructor`) is no duplicate
+ *     (security review portion 98).
  *   v1.0.0 — 2026-12-21 — Initial (wish-extension-refusals-carry-status, part 3).
  */
 
@@ -30,7 +32,7 @@ export function normalizeScriptPaths(
   const from: Record<string, string> = {};
   for (const [key, content] of Object.entries(scripts)) {
     const k = scriptPathKey(key);
-    if (k in out) {
+    if (Object.hasOwn(out, k)) {
       return { refusal: { status: 400, code: 'INVALID_MANIFEST',
         message: `Scripts "${from[k]}" and "${key}" are the same file "${k}" (a leading ./ or scripts/ is not part of a script's name); send one of them` } };
     }

@@ -199,6 +199,9 @@
     "src/services/ai/catalog/refresh.ts": {
       "listOwners": 1
     },
+    "src/services/app/gone-app-rights-once.ts": {
+      "listAppGrants": 1
+    },
     "src/services/app/isolation.ts": {
       "listOwners": 1
     },

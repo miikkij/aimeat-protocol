@@ -12,6 +12,8 @@
  *   the counts; with `ws`, a member who may read that workspace reads that workspace's report.
  * @structure valueRouter · GET /v1/organisms/:id/value
  * @version-history
+ *   v1.3.1 — 2026-12-30 — `measures` count the rows the caller may read, an agent's own limits included
+ *     (security review portion 98).
  *   v1.3.0 — 2026-11-20 — `per_member` (the creators' setting) and, while it is on, `by_member` for the
  *     organism's creators and admins (services/value/per-member.ts).
  *   v1.2.0 — 2026-11-20 — With `ws`, a member who may read that workspace reads its report.
@@ -28,6 +30,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { memberRoleOf } from '../../services/workspace/ops-caller.js';
 import { readValueReport } from '../../services/value/report.js';
 import { readMeasures } from '../../services/reports/measures.js';
+import { readerFor } from '../../services/classification/reader.js';
 import { perMemberSetting, byMember } from '../../services/value/per-member.js';
 import { canReadWorkspace } from '../../services/access-guard.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
@@ -78,7 +81,7 @@ export function valueRouter(config: AimeatConfig, storage: Storage): Router {
     }
     const report = await readValueReport({ storage, config }, { kind: 'organism', orgId, ...(ws ? { wsId: ws } : {}) }, { from, to });
     // The organism's own measures as this reader keeps them, counted only where the reader may read.
-    const measures = await readMeasures({ storage, config }, caller.ownerGhii, orgId, { from: report.from, to: report.to, ...(ws ? { wsId: ws } : {}) });
+    const measures = await readMeasures({ storage, config }, caller.ownerGhii, orgId, { from: report.from, to: report.to, ...(ws ? { wsId: ws } : {}) }, [readerFor({ storage, config }, req.auth)]);
     // Per member: only for the organism's creators and admins, organism-wide, and only while a creator
     // has turned it on (services/value/per-member.ts); the members are told it is on.
     const perMember = manager && !ws ? await perMemberSetting(storage, orgId) : null;

@@ -32,6 +32,7 @@
  *   publicationHolder · PublicationNotice · publicationNotice ·
  *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-24 — 'shared-folders': the two ends of a home computer's link about its shared folders.
  *   2026-12-24 — 'home-account': a home computer's question about the permission of one of its accounts.
  *   2026-12-23 — 'federation-peer' takes `graceRequired`: a stopped peer's step of work passes only inside
@@ -62,6 +63,7 @@
  *   v1.0.0 — 2026-11-05 — Initial: the checks moved out of the handlers unchanged (codebase analysis
  *     2026-11-03, decision 2 of 2026-11-05).
  */
+import { routeText } from '../utils/uri-decode.js';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -202,7 +204,7 @@ export const packageSeller = ({ config, storage, peers }: PackageDeps) => async 
     const body = req.method === 'PUT' ? req.body : undefined;
     const who = await verifySaleRequest(req.headers, peers, config.nodeId, req.method, req.originalUrl, body);
     if (!who.ok) return send(res, config, who);
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const pkg = (await storage.listVersions(groupId, 1, 0)).versions[0];
     if (!pkg || !(await isSellerFor(storage, pkg.author, who.nodeId))) {
         // One answer for "no such package" and "not your seller", so a node that is nobody's seller

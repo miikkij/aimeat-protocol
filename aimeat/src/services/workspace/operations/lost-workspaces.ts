@@ -34,6 +34,7 @@
  *   reportLostWorkspacesOnce · rebuildLostWorkspace (EntryActor)
  * @usage const lost = await findLostWorkspaces({ storage, config });
  * @version-history
+ *   2026-12-30 — The registry is written through registryRecordOf (security review portion 98, V3-4).
  *   2026-12-30 — A rebuild is not held to the limit of active spaces (place/space-room.ts).
  *   2026-12-26 — The schema locks are listed without their schemas (security review portion 72).
  *   2026-12-26 — An incident that could not be written is an error, so the start step does not finish and the
@@ -51,7 +52,7 @@ import { emitChange } from '../../event-bus.js';
 import { updateRecord } from '../../record-cas.js';
 import { validateMemoryWrite } from '../../schema-validator.js';
 import { organismNamespace } from '../../place/own-namespace.js';
-import { readWorkspaceMetaRecord, findWorkspaceRegistration, type WorkspaceRegistryEntry } from '../../place/meta-read.js';
+import { readWorkspaceMetaRecord, findWorkspaceRegistration, registryRecordOf, type WorkspaceRegistryEntry } from '../../place/meta-read.js';
 import { backfillManifestEnvelope, normalizeObjectTypes } from '../meta.js';
 import { isNodeReservedPart } from '../../place/record-key.js';
 
@@ -225,9 +226,6 @@ export async function reportLostWorkspacesOnce(storage: Storage, config: AimeatC
   }
 }
 
-const registryOf = (v: unknown): { workspaces: WorkspaceRegistryEntry[] } =>
-  ({ workspaces: ((v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces) ?? [] });
-
 /**
  * The offered action of one entry (services/incident/incident-entries.ts EntryActor): write the manifest the
  * records show, under the organism's own namespace, and register the workspace there. The evidence
@@ -269,8 +267,8 @@ export async function rebuildLostWorkspace(storage: Storage, config: AimeatConfi
     key: `${root}.meta.readme`, ownerGaii: holder, visibility: 'private', tags: ['rebuilt'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
     value: `# ${name}\n\nThis workspace was rebuilt on ${now.slice(0, 10)} from its records by the people who run this server. Its original name, description, rules and member roles were lost with the account that made it. The owners and admins of this shared place can rename it and give members their roles again.`,
   });
-  await updateRecord(storage, holder, `organism.${org}.meta.workspaces`, registryOf,
-    (cur) => ({ workspaces: [...cur.workspaces.filter(w => w.id !== ws), { id: ws, name, createdBy: holder, createdAt: now, rebuiltAt: now } as WorkspaceRegistryEntry] }),
+  await updateRecord(storage, holder, `organism.${org}.meta.workspaces`, registryRecordOf,
+    (cur) => ({ ...cur, workspaces: [...cur.workspaces.filter(w => w?.id !== ws), { id: ws, name, createdBy: holder, createdAt: now, rebuiltAt: now } as WorkspaceRegistryEntry] }),
     { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
   emitChange('organisms');
   return `workspace ${ws} was rebuilt with ${objectTypes.length} space(s): ${lost.spaces.map(s => s.namespace).join(', ')}`;

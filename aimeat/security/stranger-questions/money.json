@@ -12,6 +12,10 @@
       "class": "operator",
       "why": "The caller is an operator or a moderator of this node, or the agent of one that holds operator:moderate; everybody else is refused before the target is looked up (services/moderation/staff.ts)."
     },
+    "GET /v1/exchange/work": {
+      "class": "own",
+      "why": "work_id is looked up among the agent work where the caller's own account is a side (workOf); any other id reads as no such work."
+    },
     "POST /v1/reports": {
       "class": "elsewhere",
       "suite": "e2e-content-review.ts",

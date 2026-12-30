@@ -5,6 +5,10 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — The text is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — `limits`, `required_apis` and `federation` of another type are refused by name
+ *     (internal/manifest-fields.ts); a manifest that is no map, a plan that is no map and a script named
+ *     like a property of every object are a 400 and no longer an exception (security review portion 98).
  *   2026-12-29 — Install warns when a public action's script calls ctx.memory.set with no visibility
  *     (public-memory-warning.ts: the key is public); the missing-identity refusal names the curated
  *     appdev pitfall ext-manifest-strict and its address (pitfall registry round, G2 and G3).
@@ -91,7 +95,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionRecord } from '../../storage/interface.js';
-import { parse as parseYaml } from 'yaml';
+import { readYaml } from '../../utils/read-yaml.js';
 import { SECRET_KEYS_FIELD, computeManifestSecretKeys, stripClientEncryptedValues } from '../extension-record/secrets.js';
 import { MONEY_CURRENCIES } from '../../commerce/money.js';
 import { WORKSPACE_DECLARATION_KEY, type WorkspaceDeclaration } from './workspace-declaration.js';
@@ -102,6 +106,8 @@ import { PERSON_DATA_KEY, parsePersonData } from './person-data-declaration.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from '../extension-record/manifest-bounds.js';
 import { normalizeScriptPaths } from './internal/script-paths.js';
+import { describeYamlValue, manifestFields } from './internal/manifest-fields.js';
+import { objectValue } from '../../utils/stored-value.js';
 import { PERSON_DECISION, actionDecisionRefusal } from '../extension-record/decision-mark.js';
 import { EXTENSION_FETCH_MAX_BYTES_CEILING } from '../../utils/read-capped.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
@@ -187,20 +193,6 @@ const fail = (message: string): ExtBuildResult => ({ ok: false, status: 400, cod
 const MANIFEST_PITFALL = 'ext-manifest-strict';
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
-
-/**
- * Describe what a manifest field actually turned out to be, so the error names the mistake instead
- * of the type. A YAML flow map (`input: { type: object, description: a, b }`) is the usual way a
- * field silently becomes the wrong shape: the comma starts a new entry, and what the author read as
- * prose ends up as a key.
- */
-function describeYamlValue(v: unknown): string {
-  if (v === undefined) return 'missing';
-  if (v === null) return 'null';
-  if (Array.isArray(v)) return 'a list';
-  if (typeof v === 'object') return `a map (${Object.keys(v as object).slice(0, 4).join(', ')})`;
-  return `${typeof v} (${JSON.stringify(v)})`;
-}
 
 /**
  * Every manifest field this builder later treats as a string MUST be checked here first.
@@ -449,7 +441,8 @@ export function validateActionPricing(action: Record<string, unknown>, actionId:
     if (!Array.isArray(plans)) return fail(`Action "${actionId}": commercial.plans must be an array`);
     const ids = new Set<string>();
     for (const raw of plans) {
-      const plan = raw as Record<string, unknown>;
+      const plan = objectValue(raw);
+      if (!plan) return fail(`Action "${actionId}": each plan must be a map with id and model, got ${describeYamlValue(raw)}`);
       if (typeof plan.id !== 'string' || !plan.id) return fail(`Action "${actionId}": each plan needs a non-empty id`);
       if (ids.has(plan.id)) return fail(`Action "${actionId}": duplicate plan id "${plan.id}"`);
       ids.add(plan.id);
@@ -557,7 +550,7 @@ export function buildExtensionRecordFromManifest(
 
   let manifest: Record<string, unknown>;
   try {
-    manifest = parseYaml(manifestYaml) as Record<string, unknown>;
+    manifest = readYaml(manifestYaml) as Record<string, unknown>;
   } catch (err) {
     // The parser's own message carries the line and column ("Nested mappings are not allowed in
     // compact mappings at line 4, column 16"), and that position is the whole fix for the common
@@ -566,6 +559,9 @@ export function buildExtensionRecordFromManifest(
     return { ok: false, status: 400, code: 'INVALID_MANIFEST',
       message: `Failed to parse manifest YAML: ${yamlErrorText(err)}` };
   }
+
+  // A text of white space or of comments alone is valid YAML and parses as null.
+  if (!objectValue(manifest)) return fail(`manifest must be a YAML map with metadata and actions, got ${manifest === null ? 'an empty document' : describeYamlValue(manifest)}`);
 
   const metadata = manifest.metadata as Record<string, unknown> | undefined;
   if (!metadata?.name || !metadata?.version || !metadata?.description || !metadata?.author) {
@@ -580,9 +576,9 @@ export function buildExtensionRecordFromManifest(
         + (atTop.length ? `. ${atTop.join(', ')} ${atTop.length > 1 ? 'are' : 'is'} at the top level of the manifest: move ${atTop.length > 1 ? 'them' : 'it'} under metadata:` : '')
         + `. The whole manifest shape: appdev pitfall ${MANIFEST_PITFALL} (GET /v1/appdev/pitfalls/${MANIFEST_PITFALL}) and the build spec (GET /v1/prompts/build-extension).` };
   }
-  if (!EXT_NAME_PATTERN.test(metadata.name as string)) {
+  if (typeof metadata.name === 'object' || !EXT_NAME_PATTERN.test(metadata.name as string)) {
     return { ok: false, status: 400, code: 'INVALID_MANIFEST',
-      message: `metadata.name "${String(metadata.name)}" is not a valid extension name. Use lowercase `
+      message: `metadata.name "${typeof metadata.name === 'object' ? describeYamlValue(metadata.name) : String(metadata.name)}" is not a valid extension name. Use lowercase `
         + 'letters, digits and hyphens, 3 to 128 characters, starting and ending with a letter or digit. '
         + 'The name becomes this extension\'s memory address, so it cannot contain a separator.' };
   }
@@ -595,6 +591,9 @@ export function buildExtensionRecordFromManifest(
   const shapeErr = validateManifestShape(metadata, actions);
   if (shapeErr) return shapeErr;
 
+  const noText = Object.entries(scripts).find(([, content]) => typeof content !== 'string');
+  if (noText) return fail(`Script "${noText[0]}" must be the script's source as a text, got ${describeYamlValue(noText[1])}`);
+
   // One spelling of a script path on both install routes: the ZIP install keys a file by its path
   // under scripts/, the inline install by whatever the caller wrote, so `script: scripts/x.js`
   // installed one way and was refused MISSING_SCRIPT the other way.
@@ -603,7 +602,7 @@ export function buildExtensionRecordFromManifest(
   scripts = normalized.scripts;
 
   for (const action of actions) {
-    if (!scripts[action.script as string]) {
+    if (!Object.hasOwn(scripts, action.script as string) || !scripts[action.script as string]) {
       return { ok: false, status: 400, code: 'MISSING_SCRIPT',
         message: `Script "${action.script as string}" referenced in action "${action.id as string}" not found in scripts object` };
     }
@@ -745,7 +744,9 @@ export function buildExtensionRecordFromManifest(
     return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: `limits.fetch_max_mb must be a positive number of megabytes (at most ${EXTENSION_FETCH_MAX_BYTES_CEILING / (1024 * 1024)}), got ${describeYamlValue(fetchMaxMb)}` };
   }
   const fetchMaxBytes = typeof fetchMaxMb === 'number' ? Math.min(Math.round(fetchMaxMb * 1024 * 1024), EXTENSION_FETCH_MAX_BYTES_CEILING) : undefined;
-  const manifestFederation = manifest.federation as Record<string, unknown> | undefined;
+  const declared = manifestFields(manifest);
+  if ('problem' in declared) return fail(declared.problem);
+  const { fields } = declared;
   const manifestSchedules = manifest.schedules as Array<Record<string, unknown>> | undefined;
 
   const record: ExtensionRecord = {
@@ -755,7 +756,7 @@ export function buildExtensionRecordFromManifest(
     description: metadata.description as string,
     author: metadata.author as string,
     status: 'inactive',
-    requiredApis: (manifest.required_apis as string[]) ?? [],
+    requiredApis: fields.requiredApis,
     actions: actions.map(a => {
       const commercial = a.commercial as {
         payMorsels?: unknown; payMoney?: unknown; plans?: unknown;
@@ -839,14 +840,14 @@ export function buildExtensionRecordFromManifest(
       ...(manifestSecretKeys.length ? { [SECRET_KEYS_FIELD]: manifestSecretKeys } : {}),
     },
     limits: {
-      memoryMb: Math.min((manifestLimits?.memory_mb as number) ?? config.extensionMaxMemoryMb, config.extensionMaxMemoryMb),
-      timeoutMs: Math.min((manifestLimits?.timeout_ms as number) ?? config.extensionTimeoutMs, config.extensionTimeoutMs),
-      maxApiCalls: Math.min((manifestLimits?.max_api_calls as number) ?? config.extensionMaxApiCalls, config.extensionMaxApiCalls),
+      memoryMb: Math.min(fields.memoryMb ?? config.extensionMaxMemoryMb, config.extensionMaxMemoryMb),
+      timeoutMs: Math.min(fields.timeoutMs ?? config.extensionTimeoutMs, config.extensionTimeoutMs),
+      maxApiCalls: Math.min(fields.maxApiCalls ?? config.extensionMaxApiCalls, config.extensionMaxApiCalls),
       ...(fetchMaxBytes !== undefined ? { fetchMaxBytes } : {}),
     },
     federation: {
-      advertise: (manifestFederation?.advertise as boolean) ?? false,
-      capabilities: (manifestFederation?.capabilities as string[]) ?? [],
+      advertise: fields.advertise,
+      capabilities: fields.federationCapabilities,
     },
     ...(manifestInstances?.supported ? {
       instances: {

@@ -10,6 +10,8 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-30 — wholeInputOf, readWholeInput, readableInput: the whole input of an extension action that
+ *     waits for the person, when the notice shows only its start (security review portion 98).
  *   2026-12-29 — The two longer forms of the notice of an unread delete share its explanation (HELP_ALIAS).
  *   2026-12-25 — This browser's push subscription belongs to the person who turned it on; another person's
  *     page drops it and does not register it to them (security review portion 55).
@@ -301,8 +303,38 @@ function readerVars(key, vars) {
 /** A button's words in the reader's language when the button says how (a key under `notiftext.`); else null. */
 export function actionTextOf(a) { return (a?.i18n?.key && said(`notiftext.${a.i18n.key}`, a.i18n.vars || {})) || null; }
 
+/* ── An input the notice shows only the start of ───────────────────────────────────────────── */
+/**
+ * Does this notice show only the start of the input its buttons approve? Then where the whole of it is:
+ * `{ id, chars }`, the approval request and how long the input is ('' on a notice stored before the
+ * notice said it). Null for every other notice (src/services/extension/internal/person-decision.ts).
+ */
+export function wholeInputOf(n) {
+  const key = n?.i18n?.key, vars = n?.i18n?.vars || {};
+  const cut = key === 'approval_extension_decision_long' || (key === 'approval_extension_decision' && String(vars.input ?? '').endsWith('…'));
+  const id = /^publish-request:([0-9a-f-]{36})$/.exec(String(n?.ref ?? ''))?.[1];
+  return cut && id ? { id, chars: String(vars.chars ?? '') } : null;
+}
+/** The whole input of an approval request, as the node will run it: GET /v1/publish-requests/:id. */
+export async function readWholeInput(id) {
+  const r = await apiGet(`/v1/publish-requests/${encodeURIComponent(id)}`);
+  const input = r?.data?.request?.target?.input;
+  if (typeof input !== 'string') throw new Error(r?.error?.message || 'no input');
+  return readableInput(input);
+}
+/** How deep an input may nest and still be written one field to a line: the indent grows with the depth. */
+const INDENT_LEVELS = 8;
+const deeperThan = (v, levels) => !!v && typeof v === 'object' && (levels <= 0 || Object.values(v).some((x) => deeperThan(x, levels - 1)));
+/** A JSON input one field to a line; a deeply nested one, and a text that is no JSON, as it was sent. */
+export function readableInput(text) {
+  try {
+    const v = JSON.parse(text);
+    return deeperThan(v, INDENT_LEVELS) ? text : JSON.stringify(v, null, 2);
+  } catch (err) { swallowed('notifications: input', err); return text; }
+}
+
 /** Notices that share one explanation with another key. */
-const HELP_ALIAS = { agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept', network_handover_ask_open: 'network_handover_ask', unread_delete_held: 'unread_delete', unread_delete_final: 'unread_delete' };
+const HELP_ALIAS = { approval_extension_decision_long: 'approval_extension_decision', agent_mode_set_by_agent: 'agent_mode_self_set', approval_refinery_definition_text: 'approval_refinery_definition', approval_refinery_definition_selection: 'approval_refinery_definition', approval_refinery_definition_selection_text: 'approval_refinery_definition', approval_refinery_definition_all: 'approval_refinery_definition', approval_refinery_definition_all_text: 'approval_refinery_definition', approval_portfolio_memory_read_changed: 'approval_portfolio_memory_read', approval_workflow_step_agent_each: 'approval_workflow_step_agent', approval_workflow_step_ai_each: 'approval_workflow_step_ai', approval_workflow_step_agent_rounds: 'approval_workflow_step_agent', approval_workflow_step_ai_rounds: 'approval_workflow_step_ai', owner_tokens_kept_more: 'owner_tokens_kept', owner_tokens_kept_others: 'owner_tokens_kept', network_handover_ask_open: 'network_handover_ask', unread_delete_held: 'unread_delete', unread_delete_final: 'unread_delete' };
 /**
  * The explanation term of a notice (`explain.notice.<key>.*`, components/ExplainDialog.js), or null
  * when its kind has none. The bell and the Notifications page draw a question mark for it.

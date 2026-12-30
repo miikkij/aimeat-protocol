@@ -17,6 +17,7 @@
  * @structure default export SecretDeposit() — loading · gone · sign in · not waiting · form · saved
  * @usage routed at /v1/secret-deposit by spa.html (and SPA_PAGE_PATHS in src/data/spa-page-paths.ts)
  * @version-history
+ *   2026-12-30 — The link of a maker whose account is deactivated says so (security review portion 98).
  *   v1.0.1 — 2026-11-14 — The token view shows who may pick it up and how long (the deposit card
  *     carries them now); a new token after # reloads the card.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
@@ -36,7 +37,7 @@ import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
 import { Stack } from '/components/Layout.js';
 import {
-  x, api, accountOf, protectionWord, retentionWords, whoWords, errWords, checkFacts,
+  x, api, accountOf, protectionWord, retentionWords, whoWords, errWords, refusalWords, checkFacts,
 } from './profile/vault/frame.js';
 import { emptyContent, contentFields, contentReady, plainBody, e2eBody } from './profile/vault/content.js';
 
@@ -66,7 +67,11 @@ export default function SecretDeposit() {
     if (!id) { setView({ status: 'gone', card: null, mode: '' }); return; }
     if (token) {
       try { setView({ status: 'ready', card: await api.depositCard(id, token), mode: 'token' }); }
-      catch (e) { swallowed('secret-deposit: card', e); setView({ status: 'gone', card: null, mode: '' }); }
+      catch (e) {
+        swallowed('secret-deposit: card', e);
+        // The link is right and does not work now: its own sentence, not "ask for a new link".
+        setView({ status: 'gone', card: null, mode: '', why: e?.code === 'MAKER_ACCOUNT_DISABLED' ? refusalWords(e.code) : '' });
+      }
       return;
     }
     if (!getSession()) { setView({ status: 'signin', card: null, mode: '' }); return; }
@@ -114,8 +119,8 @@ export default function SecretDeposit() {
   const tag = html`<${Label}>${x('deposit.tag')}<//>`;
   if (view.status === 'loading') return html`<${AskPage} message=${x('loading')} />`;
   if (view.status === 'gone') {
-    return html`<${AskPage} tag=${tag} title=${x('deposit.goneTitle')}>
-      <${Note} kind="lead">${token ? x('deposit.goneToken') : x('deposit.gone')}<//>
+    return html`<${AskPage} tag=${tag} title=${view.why ? x('deposit.pausedTitle') : x('deposit.goneTitle')}>
+      <${Note} kind="lead">${view.why || (token ? x('deposit.goneToken') : x('deposit.gone'))}<//>
     <//>`;
   }
   if (view.status === 'signin') {

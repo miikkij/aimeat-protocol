@@ -29,11 +29,13 @@
  *   classification audit does, so two identities of one person cannot meet on a unique key such as
  *   FinanceVoucher (ownerGhii, fiscalYearId, voucherNumber).
  * @structure ErasedAccountRecordRule · ERASED_ACCOUNT_RECORDS · ERASED_ACCOUNT_CLEARED ·
- *   ERASED_COUNTERPARTY_TABLES · threadWithoutAccount(thread, name, ghiis) · erasedIdentities(name, ghiis, actors) ·
+ *   ERASED_COUNTERPARTY_TABLES · shareWithoutRecipient(row, ghii, pseudonym) · threadWithoutAccount(thread, name, ghiis) · erasedIdentities(name, ghiis, actors) ·
  *   RECEIVER_PRINCIPAL_COLUMNS · receiverPrincipalPatterns(name, ghiis)
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   2026-12-30 — Who filled, withdrew or is in the log of another person's secret share (security review
+ *     portion 98).
  *   v1.15.0 — 2026-12-26 — An enrolment grant an operator opened for another person's agents is deleted with
  *     the operator's account (security review portion 73).
  *   v1.15.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a gallery listing's edit that waits for an operator
@@ -189,6 +191,13 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'OrganismMembership', sqlite: 'organism_memberships', column: 'invitedBy', action: 'pseudonymise' },
   { pg: 'Memory', sqlite: 'memory', column: 'archivedBy', action: 'pseudonymise' },
   { pg: 'Memory', sqlite: 'memory', column: 'deletedBy', action: 'pseudonymise' },
+  // Who filled or withdrew another person's secret share, and who is in its log. The share and its log are
+  // the maker's; the person's own shares are deleted before this (deleteSecretSharesByOwner, which also
+  // takes the person out of the recipients another maker named).
+  { pg: 'SecretShare', sqlite: 'secret_shares', column: 'depositedBy', action: 'pseudonymise' },
+  { pg: 'SecretShare', sqlite: 'secret_shares', column: 'revokedBy', action: 'pseudonymise' },
+  { pg: 'SecretShareEvent', sqlite: 'secret_share_events', column: 'actor', action: 'pseudonymise' },
+  { pg: 'SecretShareEvent', sqlite: 'secret_share_events', column: 'onBehalfOf', action: 'pseudonymise' },
 ];
 
 /**
@@ -223,6 +232,23 @@ export const ERASED_COUNTERPARTY_TABLES: ReadonlyArray<{ pg: string; sqlite: str
   { pg: 'UsageCallArchive', sqlite: 'usage_calls_archive', meta: true },
   { pg: 'UsageRollup', sqlite: 'usage_rollup', meta: false },
 ];
+
+/**
+ * Another person's secret share after the erasure of one of its recipients, as the two JSON texts the row
+ * stores: the recipients name the pseudonym, and the content key wrapped for the person's browsers goes,
+ * because the browsers' own keys go with the account. Null when the row does not name the person.
+ */
+export function shareWithoutRecipient(row: { recipients: string; e2eKeys: string | null }, ghii: string, pseudonym: string): { recipients: string; e2eKeys: string | null } | null {
+  const recipients = JSON.parse(row.recipients) as { people?: unknown };
+  const keys = row.e2eKeys === null ? null : JSON.parse(row.e2eKeys) as unknown;
+  const people = Array.isArray(recipients.people) ? recipients.people as unknown[] : [];
+  const isTheirs = (k: unknown): boolean => (k as { ghii?: unknown } | null)?.ghii === ghii;
+  if (!people.includes(ghii) && !(Array.isArray(keys) && keys.some(isTheirs))) return null;
+  return {
+    recipients: JSON.stringify({ ...recipients, people: people.map(p => (p === ghii ? pseudonym : p)) }),
+    e2eKeys: Array.isArray(keys) ? JSON.stringify(keys.filter(k => !isTheirs(k))) : row.e2eKeys,
+  };
+}
 
 /**
  * A group thread's member lists after the erasure, or null when neither names the person. The two

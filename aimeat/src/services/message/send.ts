@@ -11,6 +11,8 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-30 — The thread of a question is open to its asker and its helper without a contact, and a
+ *     message in it accepts nobody (help-record/thread-reply.ts isQuestionThreadBetween).
  *   2026-12-28 — With the limits on, the first message to a person the sender added to an organism directly
  *     waits as a request (contact/acceptance.ts `limited`; security review portion 85, D-1).
  *   2026-12-28 — A send that fails before the message is stored leaves the place of a first message free
@@ -125,7 +127,7 @@ import { emitDmInbound } from '../message-record/dm-inbound.js';
 import { deliverDirectMessage, logDelivery, type DeliveryCtx } from '../message-delivery/delivery.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { duplicateMessageAttachments, storeAttachmentOutcome } from '../message-attachments/duplication.js';
-import { noteThreadReply } from '../help-record/thread-reply.js';
+import { isQuestionThreadBetween, noteThreadReply } from '../help-record/thread-reply.js';
 import { localIdentityExists, missingIdentityReason, nodePartRefusal } from '../account-name/local-identity.js';
 import { agentHiddenFrom } from '../known/agent.js';
 import { checkSendLimit, type SendLimitMark } from '../message-record/send-limit.js';
@@ -411,13 +413,18 @@ async function sendInPlace(ctx: DeliveryCtx, input: SendMessageInput, first: Fir
     })
     : { sender: minted, recipient: minted };
 
+  // The thread of a question in Ask someone who knows is open to the asker and its helper, and to nothing
+  // else of theirs: a message in it is delivered, is no message to a new person and writes no contact.
+  const questionThread = isLocal && !!input.conversationId && recipientThread === input.conversationId
+    && await isQuestionThreadBetween(storage, recipientThread, senderGhii, recipientGhii);
+
   // The limits toward people who have not accepted the sender (account-limits.ts). A notice of the node
   // is not limited. The opening of an app feedback thread is the sender's own words: it counts as a new
   // person, and it does not wait for acceptance, because the app's owner opened that channel and it has
   // a limit of its own (services/app/feedback-ops.ts).
   const limitsOn = await messageLimitsOn({ storage, config }, senderGhii);
   const feedbackOpening = kind === 'app-feedback' && limitsOn;
-  const strangerLimits = limitsOn && !ownAgent && input.newPeople !== 'exempt' && (!input.skipContactGate || feedbackOpening)
+  const strangerLimits = limitsOn && !ownAgent && !questionThread && input.newPeople !== 'exempt' && (!input.skipContactGate || feedbackOpening)
     && !(input.senderInPerson === true && await senderIsOperator(storage, senderGhii));
   const oneUntilAccepted = strangerLimits && config.messagesOneUntilAccepted && !feedbackOpening;
   const awaiting = (): SendMessageResult => ({ ok: false, code: AWAITING_ACCEPTANCE, reason: awaitingAcceptanceWords(recipientGhii) });
@@ -499,7 +506,7 @@ async function sendInPlace(ctx: DeliveryCtx, input: SendMessageInput, first: Fir
   // Sending implies the sender accepts this contact on their OWN side, so the recipient's replies flow
   // back freely (no spurious request gate on the initiator). Never overrides a block. A recipient erased
   // meanwhile is not accepted: the acceptance would be the next holder's of the name.
-  const leaveContacts = !!input.skipContactGate && !!input.leaveContacts;
+  const leaveContacts = questionThread || (!!input.skipContactGate && !!input.leaveContacts);
   if (!leaveContacts) {
     const senderContact = await storage.getContact(senderGhii, recipientGhii);
     if (senderContact?.state !== 'blocked') {
@@ -533,7 +540,9 @@ async function sendInPlace(ctx: DeliveryCtx, input: SendMessageInput, first: Fir
       // would have.
       // The opening of an app feedback thread is read in the inbox too, and with the limits on it does
       // not accept the sender: one feedback would open the way for any number of messages.
-      const unknown = (leaveContacts || feedbackOpening) && !(await storage.getContact(deliveryGhii, senderGhii));
+      // A question's thread is open while an earlier request of the sender still waits, too.
+      const stored = leaveContacts || feedbackOpening ? await storage.getContact(deliveryGhii, senderGhii) : null;
+      const unknown = (leaveContacts || feedbackOpening) && (!stored || (questionThread && stored.state === 'pending'));
       const state = unknown ? 'accepted' : await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
         marks: { mailbox: mailboxMark, sender: senderMark }, limited: strangerLimits,

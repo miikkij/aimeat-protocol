@@ -8,11 +8,13 @@
  *   (federation phase 5, finding M1). The hub relay of phase 5 reads the same limits.
  * @structure inboundMessageTooLarge() · takeInboundMessage() · INBOUND_MESSAGE_LIMITS
  * @version-history
+ *   2026-12-30 — The id, the conversation id and the subject must be text, and the two ids have a length (security review portion 98).
  *   v1.1.0 — 2026-12-22 — A broadcast from a peer reads the same limits; the body must be text, and an
  *     interactive payload has a ceiling. Either could carry the size the body limit refuses.
  *   2026-12-23 — perPartnerNetworkPerMinute, and a count takes its own limit (security review portion 47).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 5.0, M1).
  */
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { rateBuckets, type RateTake } from '../rate-buckets.js';
 
 /** The numbers: the size limits are the local send schema's (models/message-schemas.ts). */
@@ -29,8 +31,14 @@ export const INBOUND_MESSAGE_LIMITS = {
 } as const;
 
 /** What a size check refuses with, or null when the message fits. */
-export function inboundMessageTooLarge(message: { body?: unknown; subject?: unknown; attachments?: unknown; interactive?: unknown }): string | null {
+export function inboundMessageTooLarge(message: { id?: unknown; conversationId?: unknown; body?: unknown; subject?: unknown; attachments?: unknown; interactive?: unknown }): string | null {
     const L = INBOUND_MESSAGE_LIMITS;
+    // Absent and null are what a node that has no value sends; the intake then makes its own.
+    for (const field of ['id', 'conversationId', 'subject'] as const) {
+        const value = message[field];
+        if (value !== undefined && value !== null && typeof value !== 'string') return `The message ${field} is text.`;
+        if (field !== 'subject' && typeof value === 'string' && value.length > INPUT_LIMITS.id) return `The message ${field} is over ${INPUT_LIMITS.id} characters.`;
+    }
     if (message.body !== undefined && message.body !== null && typeof message.body !== 'string') return 'The message body is text.';
     if (typeof message.body === 'string' && message.body.length > L.bodyChars) return `The message body is over ${L.bodyChars} characters.`;
     if (typeof message.subject === 'string' && message.subject.length > L.subjectChars) return `The subject is over ${L.subjectChars} characters.`;

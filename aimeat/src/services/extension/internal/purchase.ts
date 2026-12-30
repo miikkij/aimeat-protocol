@@ -25,6 +25,8 @@
  *   // inside an extension action
  *   const r = await ctx.buy('alice/data.html', 'lookup', { id: '123' });
  * @version-history
+ *   2026-12-30 — An app the operator hid declares no tools to a buyer that holds nothing for them, as on the
+ *     two invoke surfaces (services/app-tools/hidden-app.ts; security review portion 98).
  *   2026-12-26 — An app only its owner opens declares no tools to a buyer.
  *   2026-12-25 — The extension a capability's plain name means is read as the capability invoke reads it
  *     (component-address/name-context.ts writtenInCapability).
@@ -88,6 +90,7 @@ import { takeDesignations } from '../../../commerce/beneficiary-designation.js';
 import { logger } from '../../../utils/logger.js';
 import { membersOnlyRefusalForCapability, MEMBERS_ONLY_MESSAGE } from '../../extension-access/members-only.js';
 import { appToolBindingFor } from '../../app-tools/metered-invoke.js';
+import { appToolClosedByHide } from '../../app-tools/hidden-app.js';
 import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../../app-record/custody-gate.js';
 import { resolveExtensionForCall } from '../../component-address/versions.js';
 import { writtenInCapability } from '../../component-address/name-context.js';
@@ -276,13 +279,18 @@ export async function buyForExtension(args: {
   // The seller's PUBLIC manifest is the authority on what the tool is and what it fixes.
   const manifest = await loadPublicToolManifest(storage, config, sellerOwner, appId, `${extOwner}@${config.nodeId}`);
   if (manifest.state === 'custody') return { ok: false, code: APP_IN_CUSTODY, message: APP_IN_CUSTODY_MESSAGE };
-  if (manifest.state === 'absent') return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
+  // The extension buys as ITSELF, on its owner's account: named in the record, billed to the human.
+  const buyer = buildGEAI(appSlug(extName), extOwner, config.nodeId);
+  // An app the operator hid answers as one with no manifest, whatever tool is named, unless the buyer holds a
+  // contract for the tool or its owner is a member: the rule of the two invoke surfaces.
+  if (manifest.state === 'absent' || await appToolClosedByHide({ storage, config }, {
+    ownerName: sellerOwner, filename: appId, toolName: tool,
+    caller: { identity: `${extOwner}@${config.nodeId}`, meteredAs: buyer, auth: { sub: buyer, owner: extOwner, roles: ['ecosystem'], scopes: [] } },
+  })) return { ok: false, code: 'APP_TOOLS_NOT_FOUND', message: `App "${appRef}" declares no public tool manifest` };
   if (manifest.state === 'malformed') return { ok: false, code: 'INVALID_TOOL_MANIFEST', message: `App "${appRef}" has a malformed tool manifest` };
   const toolDef = manifest.tools.find(t => t.name === tool);
   if (!toolDef) return { ok: false, code: 'TOOL_NOT_FOUND', message: `No tool "${tool}" on app "${appRef}"` };
 
-  // The extension buys as ITSELF, on its owner's account: named in the record, billed to the human.
-  const buyer = buildGEAI(appSlug(extName), extOwner, config.nodeId);
   const coordExt = `apptool:${sellerOwner}/${appId}`;
   const correlation = args.correlationId ?? `chain-${randomUUID().slice(0, 12)}`;
 

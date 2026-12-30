@@ -21,6 +21,8 @@
  *   - rankEntries() — by purpose when there is a query, else the source's score then recency
  * @usage const entries = await runDiscovery(registry, ctx);
  * @version-history
+ *   2026-12-30 — A row that cannot be read is left out and a source that fails gives no rows, both logged;
+ *     one such record had ended the answer for every caller (security review portion 98).
  *   v0.2.0 — 2026-12-23 — With a query the joined set is ordered by purpose-match.ts, things a person
  *     can use ahead of plain records; scope `all`.
  *   v0.1.0 — 2026-06-23 — Phase 1: fan-out + filter + rank (design doc 2026-06-23). Phase-3 gating TODO.
@@ -29,6 +31,7 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoveryType } from './types.js
 import type { DiscoveryRegistry } from './registry.js';
 import { applyFilters } from './facets.js';
 import { purposeQuery, rankByPurpose, type PurposeText } from '../text-match/purpose-match.js';
+import { logger } from '../../utils/logger.js';
 
 /** One discovery call as a surface asks it: a context, or one over every scope the caller has. */
 export type DiscoveryRequest = Omit<DiscoveryContext, 'scope'> & {
@@ -71,16 +74,57 @@ function rankEntries(found: Found[], q: string | undefined): DiscoveryEntry[] {
     .sort((a, b) => b.score - a.score);
 }
 
+/** The entry with its texts as text: the filters, the counts and the answer read them without a check. */
+function asTexts(entry: DiscoveryEntry): DiscoveryEntry {
+  if (typeof entry.id !== 'string' || typeof entry.owner !== 'string') throw new TypeError('the entry has no id or no owner');
+  const isText = (v: unknown): boolean => typeof v === 'string';
+  if (Array.isArray(entry.tags) && entry.tags.every(isText) && isText(entry.title) && isText(entry.description) && isText(entry.updatedAt)
+    && (entry.segment === null || isText(entry.segment))) return entry;
+  return {
+    ...entry,
+    segment: isText(entry.segment) ? entry.segment : null,
+    title: isText(entry.title) ? entry.title : entry.id,
+    description: isText(entry.description) ? entry.description : '',
+    tags: Array.isArray(entry.tags) ? entry.tags.filter(isText) : [],
+    updatedAt: isText(entry.updatedAt) ? entry.updatedAt : '',
+  };
+}
+
+/**
+ * What every source answers for one scope. Each source reads a record through its own reader; this is
+ * the second check: a row that cannot be read is left out, and a source that fails gives no rows, so
+ * the others answer. Both are logged. When no source answers, the first failure is the caller's: an
+ * empty list would say that there is nothing.
+ */
 async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext): Promise<Found[]> {
+  const failures: unknown[] = [];
+  const sources = registry.all();
   const perSource = await Promise.all(
-    registry.all().map(async src => {
-      const raws = await src.enumerate(ctx);
-      return raws.map((raw): Found => {
-        const entry = src.toEntry(raw, ctx);
-        return { entry, text: src.textOf?.(raw, ctx) ?? { name: `${entry.title} ${entry.id}`, tags: entry.tags, lead: entry.description } };
-      });
+    sources.map(async (src): Promise<Found[]> => {
+      const found: Found[] = [];
+      let left = 0;
+      let first: unknown;
+      try {
+        for (const raw of await src.enumerate(ctx)) {
+          try {
+            const entry = asTexts(src.toEntry(raw, ctx));
+            found.push({ entry, text: src.textOf?.(raw, ctx) ?? { name: `${entry.title} ${entry.id}`, tags: entry.tags, lead: entry.description } });
+          } catch (err) {
+            // Counted here and logged once per source below, so a list of such rows writes one line.
+            left++;
+            first ??= err;
+          }
+        }
+      } catch (err) {
+        failures.push(err);
+        logger.error('discovery: a source failed and gives no rows', { source: src.id, scope: ctx.scope, error: String(err) });
+        return [];
+      }
+      if (left) logger.warn('discovery: rows that cannot be read are left out', { source: src.id, scope: ctx.scope, rows: left, error: String(first) });
+      return found;
     }),
   );
+  if (failures.length > 0 && failures.length === sources.length) throw failures[0];
   return perSource.flat();
 }
 

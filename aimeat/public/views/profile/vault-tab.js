@@ -19,6 +19,7 @@
  * @structure VaultTab() — state + handlers → renderVaultView(ctx)
  * @usage registered in profile.js TABS as id 'vault'.
  * @version-history
+ *   2026-12-30 — An end-to-end share gets the longer pickup code (security review portion 98).
  *   v1.1.0 — 2026-11-27 — The browser key section is a fold row (vault/cover.js), so the page keeps
  *     whether it is open (deviceOpen) and hands it to the render with its setter.
  *   v1.0.0 — 2026-11-14 — Initial.
@@ -29,7 +30,7 @@ import { getSession, getNodeId } from '/js/services/auth.js';
 import { getOrganismsTab } from '/js/services/organisms.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
-import { newPickupCode, newDeviceKeyPair, saveDeviceKey, loadDeviceKey, forgetDeviceKey, deviceLabel } from '/js/vault-crypto.js';
+import { newE2ePickupCode, newDeviceKeyPair, saveDeviceKey, loadDeviceKey, forgetDeviceKey, deviceLabel } from '/js/vault-crypto.js';
 import { renderVaultView } from './vault/cover.js';
 import { x, api, errWords, accountOf } from './vault/frame.js';
 import { emptyForm, formErrors, bodyOf } from './vault/dialogs.js';
@@ -149,7 +150,7 @@ export default function VaultTab({ session, showToast }) {
       if (f.kind === 'share') {
         if (f.protection === 'e2e') {
           if (!cryptoReady) { const err = new Error(x('device.noCrypto')); err.code = 'LOCAL'; throw err; }
-          code = terms.recipients.code ? newPickupCode() : null;
+          code = terms.recipients.code ? newE2ePickupCode() : null;
           body = { ...terms, ...(await e2eBody(f.content, await devicesFor(f.people), code)) };
         } else {
           body = { ...terms, ...plainBody(f.content) };

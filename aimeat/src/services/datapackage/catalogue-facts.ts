@@ -31,6 +31,8 @@
  * @usage
  *   const facts = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
  * @version-history
+ *   2026-12-30 — A manifest's words are cut to the limits a publish has, its times and numbers are typed, and a
+ *     table name that is no address segment is left out (security review portion 98, V2-4).
  *   2026-12-27 — A closed account's packages are in no public list of data sets (consumer accounts phase 5).
  *   2026-12-25 — manifestFactsOf pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   2026-12-14 — No listing takes an address from the manifest any more: an older record gets the
@@ -68,6 +70,9 @@ import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { recordedAudiencesOf, type RecordedAudience } from '../datapackage-record/audience-record.js';
 import { catalogueKeyRoot } from '../../utils/package-catalogue-key.js';
 import { packageWithheld } from '../stored-files/withheld-file.js';
+import { PACKAGE_NAME_RE, RESOURCE_NAME_RE } from '../datapackage-record/contract.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText, dateValue, listValue, objectValue, textValue, wholeValue } from '../../utils/stored-value.js';
 
 /** One resource of a dataset, as its catalogue entry states it. */
 export interface DatasetResourceFacts {
@@ -112,34 +117,37 @@ export interface DatasetFacts {
   modified: string;
 }
 
-/** The manifest's data-package block, as ./version-audience.ts writes it. */
-interface DatapackageBlock {
-  packageId?: unknown;
-  contentHash?: unknown;
-  descriptorUrl?: unknown;
-  name?: unknown;
-  title?: unknown;
-  description?: unknown;
-  license?: unknown;
-  i18n?: unknown;
-  schedule?: unknown;
-  producerKind?: unknown;
-  resources?: Array<{ name?: unknown; rowCount?: unknown; fields?: unknown; bytes?: unknown; title?: unknown }>;
-}
-
-const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v : undefined);
-const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+/** Words of the manifest cut at `max`, or undefined when there are none. The limits are the ones a publish
+ *  has (./internal/text-limits.ts): the manifest is a memory record, and a package published before them has longer words. */
+const wordsOf = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? cutText(v, max) : undefined);
+const titleOf = (v: unknown): string | undefined => wordsOf(v, INPUT_LIMITS.title);
+const descriptionOf = (v: unknown): string | undefined => wordsOf(v, INPUT_LIMITS.description);
 
 /** The manifest's per-language title and description, kept to two-letter codes and text values. */
 function i18nOf(v: unknown): Record<string, { title?: string; description?: string }> | undefined {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
   const out: Record<string, { title?: string; description?: string }> = {};
-  for (const [lang, w] of Object.entries(v as Record<string, unknown>)) {
-    if (!/^[a-z]{2}$/.test(lang) || !w || typeof w !== 'object') continue;
-    const t = str((w as Record<string, unknown>).title); const d = str((w as Record<string, unknown>).description);
+  for (const [lang, w] of Object.entries(objectValue(v) ?? {})) {
+    if (!/^[a-z]{2}$/.test(lang)) continue;
+    const t = titleOf(objectValue(w)?.title); const d = descriptionOf(objectValue(w)?.description);
     if (t || d) out[lang] = { ...(t ? { title: t } : {}), ...(d ? { description: d } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** The most characters all keywords of one package have together: a publish's limit, and the package's own name, which is one of them. */
+const KEYWORDS_MAX = INPUT_LIMITS.description + 64;
+
+/** The different keywords of a stored list, from the first one on, while they fit KEYWORDS_MAX together. */
+export function listedKeywords(raw: unknown): string[] {
+  const out = new Set<string>();
+  let left = KEYWORDS_MAX;
+  for (const k of Array.isArray(raw) ? raw as unknown[] : []) {
+    if (typeof k !== 'string' || !k || out.has(k)) continue;
+    left -= k.length;
+    if (left < 0) break;
+    out.add(k);
+  }
+  return [...out];
 }
 
 /** True for the catalogue manifest a data package publish writes (and not for a knowledge package). */
@@ -173,18 +181,22 @@ function writtenByService(rec: Pick<MemoryRecord, 'key' | 'ownerGaii'>, packageI
  */
 export function datasetFactsOf(rec: Pick<MemoryRecord, 'key' | 'ownerGaii' | 'value' | 'tags' | 'createdAt' | 'updatedAt'>): DatasetFacts | null {
   if (!isDataPackageManifest(rec)) return null;
-  const v = rec.value as { name?: unknown; tags?: unknown; created?: unknown; updated?: unknown; x_aimeat_datapackage?: DatapackageBlock } | null;
-  const block = v?.x_aimeat_datapackage;
-  const packageId = str(block?.packageId);
-  const contentHash = str(block?.contentHash);
-  const descriptorUrl = str(block?.descriptorUrl);
+  const v = objectValue(rec.value);
+  const block = objectValue(v?.x_aimeat_datapackage);
+  const packageId = textValue(block?.packageId, INPUT_LIMITS.key);
+  const contentHash = textValue(block?.contentHash, INPUT_LIMITS.id);
+  const descriptorUrl = textValue(block?.descriptorUrl, INPUT_LIMITS.url);
   const m = packageId ? /^pkg:([^/]+)\/(.+)$/.exec(packageId) : null;
-  if (!packageId || !m || !contentHash || !descriptorUrl) return null;
+  if (!v || !block || !packageId || !m || !contentHash || !descriptorUrl) return null;
   const [, owner, name] = m;
-  if (!writtenByService(rec, packageId, owner)) return null;
+  if (!PACKAGE_NAME_RE.test(name) || !writtenByService(rec, packageId, owner)) return null;
   const audience = packageAudienceOf(v);
-  const keywords = (Array.isArray(v?.tags) ? v!.tags as unknown[] : [])
-    .filter((t): t is string => typeof t === 'string' && t !== 'data-package' && t !== 'frictionless');
+  const description = descriptionOf(block.description);
+  const i18n = i18nOf(block.i18n);
+  // No limit was ever set on a licence text; the longest one kept is an address.
+  const license = wordsOf(block.license, INPUT_LIMITS.url);
+  const schedule = textValue(block.schedule, INPUT_LIMITS.id);
+  const producerKind = textValue(block.producerKind, INPUT_LIMITS.id);
   return {
     catalogueId: rec.key.slice('packages/'.length, -'/manifest'.length),
     manifestKey: rec.key,
@@ -193,30 +205,29 @@ export function datasetFactsOf(rec: Pick<MemoryRecord, 'key' | 'ownerGaii' | 'va
     ownerGhii: rec.ownerGaii,
     // The name the package id states, which is the name the service records the audience under.
     name,
-    title: str(block?.title) ?? str(v?.name) ?? name,
-    ...(str(block?.description) ? { description: str(block?.description) } : {}),
-    ...(i18nOf(block?.i18n) ? { i18n: i18nOf(block?.i18n) } : {}),
-    keywords: [...new Set(keywords)],
-    ...(str(block?.license) ? { license: str(block?.license) } : {}),
-    ...(str(block?.schedule) ? { schedule: str(block?.schedule) } : {}),
-    ...(str(block?.producerKind) ? { producerKind: str(block?.producerKind) } : {}),
+    title: titleOf(block.title) ?? titleOf(v.name) ?? name,
+    ...(description ? { description } : {}),
+    ...(i18n ? { i18n } : {}),
+    keywords: listedKeywords(Array.isArray(v.tags) ? v.tags.filter(t => t !== 'data-package' && t !== 'frictionless') : undefined),
+    ...(license ? { license } : {}),
+    ...(schedule ? { schedule } : {}),
+    ...(producerKind ? { producerKind } : {}),
     audience: audience === 'owner' ? 'private' : audience,
     contentHash,
     descriptorUrl,
-    resources: (Array.isArray(block?.resources) ? block!.resources : []).flatMap(r => {
-      const rname = str(r?.name);
-      if (!rname) return [];
-      return [{
-        name: rname,
-        rowCount: num(r.rowCount) ?? 0,
-        fields: num(r.fields) ?? 0,
-        ...(num(r.bytes) !== undefined ? { bytes: num(r.bytes) } : {}),
-        ...(str(r.title) ? { title: str(r.title) } : {}),
+    resources: listValue(block.resources, Infinity, item => {
+      const r = objectValue(item);
+      const rname = textValue(r?.name, INPUT_LIMITS.id);
+      if (!r || !rname || !RESOURCE_NAME_RE.test(rname)) return undefined;
+      const bytes = wholeValue(r.bytes), title = titleOf(r.title);
+      return {
+        name: rname, rowCount: wholeValue(r.rowCount) ?? 0, fields: wholeValue(r.fields) ?? 0,
+        ...(bytes !== undefined ? { bytes } : {}), ...(title ? { title } : {}),
         csvUrl: csvUrlOf(descriptorUrl, rname),
-      }];
-    }),
-    issued: str(v?.created) ?? rec.createdAt,
-    modified: str(v?.updated) ?? rec.updatedAt,
+      };
+    }) ?? [],
+    issued: dateValue(v.created) ?? rec.createdAt,
+    modified: dateValue(v.updated) ?? rec.updatedAt,
   };
 }
 

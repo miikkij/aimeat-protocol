@@ -17,11 +17,13 @@
  *   it did before the move: REST the session's identity (an agent's own GAII), MCP the person's GHII.
  *   Which one is right is the owner's decision (coherence remark 21, asked with F-2c0686b4f4); the
  *   decision reads any row of the account (access-decision.ts), so either is decided.
- * @structure ACCESS_REQUEST_MESSAGE_MAX · requestWorkspaceAccess(deps, input)
+ * @structure requestWorkspaceAccess(deps, input)
  * @usage
  *   const r = await requestWorkspaceAccess({ storage, config }, { orgId, ws, entry, requester, holderGaii, principal, message });
  *   if (r.ok) answer(r.answer);
  * @version-history
+ *   2026-12-30 — The requester's rows are found by their key and holder, however many other accounts hold a row
+ *     at that key (place/access-request-record.ts, where the message's length moved; security review portion 98, V1-11).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — The request is written with `perHolder`: only the writing holder's own row counts as there
  *     already, as before (security review portion 62).
@@ -34,16 +36,14 @@
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
-import { localAccountName } from '../../../utils/gaii.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { organismLink } from '../../notifications/links.js';
 import { organismOwners } from '../../place/owners.js';
 import { ensureConsentGranted } from '../../consent/write.js';
 import { writeWorkspaceRecord } from '../write.js';
-
-/** The longest message a request keeps, as a code key's message (F-1906e6efa9). */
-export const ACCESS_REQUEST_MESSAGE_MAX = 1000;
+import { ACCESS_REQUEST_MESSAGE_MAX, accessRequestPrefix, accessRequestRows } from '../../place/access-request-record.js';
+import { cutText, objectValue } from '../../../utils/stored-value.js';
 
 export interface AccessRequestInput {
     orgId: string;
@@ -79,20 +79,19 @@ export async function requestWorkspaceAccess(
     if (entry.createdBy === requester) return { ok: false, code: 'OWN_WORKSPACE', message: 'You created this workspace' };
     const organism: OrganismRecord | null = await storage.getOrganism(id);
     if (!organism) return { ok: false, code: 'NOT_FOUND', message: 'Organism not found' };
-    const message = typeof input.message === 'string' ? input.message.slice(0, ACCESS_REQUEST_MESSAGE_MAX) : '';
+    const message = cutText(input.message, ACCESS_REQUEST_MESSAGE_MAX) ?? '';
     const now = new Date().toISOString();
     // A request of this person that still waits was already told to the deciders: a repeat refreshes
     // the record and sends no second notice (F-1906e6efa9). A decided one notifies again.
-    const requestKey = `organism.${id}.w.${ws}.access.request.${requester}`;
-    const existing = (await storage.listAllMemory({ prefix: requestKey, limit: 20 })).items;
-    const alreadyPending = existing
-        .some(r => r.key === requestKey && localAccountName(r.ownerGaii) === requester && (r.value as { status?: unknown } | null)?.status === 'pending');
+    const requestKey = `${accessRequestPrefix(id, ws)}${requester}`;
+    const existing = await accessRequestRows(storage, id, ws, requester);
+    const alreadyPending = existing.some(r => objectValue(r.value)?.status === 'pending');
     // The record is written on the version read above (compare-and-swap): of two requests sent at the
     // same moment only one writes and tells the deciders, and the other answers already_pending
     // (change-prover, m16). The version is the writing holder's own row, the one this write replaces:
     // REST files the request under an agent's GAII and MCP under the person's GHII, so the key can be
     // held twice, and another holder's row would put the wrong version on the write.
-    const prev = existing.find(r => r.ownerGaii === holderGaii && r.key === requestKey) ?? null;
+    const prev = existing.find(r => r.ownerGaii === holderGaii) ?? null;
     const wrote = await writeWorkspaceRecord({ storage, config }, {
         key: requestKey, owner: holderGaii, prev, principal: input.principal, ifVersion: prev ? prev.version : null, perHolder: true,
         value: { ws, requester, requester_gaii: holderGaii, message, status: 'pending', createdAt: now },

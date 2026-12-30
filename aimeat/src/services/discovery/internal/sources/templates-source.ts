@@ -12,6 +12,8 @@
  * @structure createTemplatesSource(storage, config) → DiscoverySource
  * @usage registry.register(createTemplatesSource(storage, config));
  * @version-history
+ *   2026-12-30 — A record is read through readTemplateProposal, each field in its own type and size
+ *     (security review portion 98).
  *   2026-12-28 — The public scope leaves out the proposals of a closed account and those decided against
  *     (security review portion 85, C-5).
  *   2026-12-26 — The own scope answers the owner in person and a caller holding memory:read, never an
@@ -26,8 +28,8 @@ import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, MemoryRecord } from '../../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../../types.js';
 import { normalizeVisibility, toFullOwner } from '../../normalize.js';
-import { TEMPLATE_PROPOSAL_KEY_RE } from '../../../app/template-proposals.js';
-import type { TemplateProposalManifest } from '../../../app/template-proposals.js';
+import { TEMPLATE_PROPOSAL_KEY_RE, readTemplateProposal, type TemplateProposalManifest } from '../../../app/template-proposals.js';
+import { cutText } from '../../../../utils/stored-value.js';
 import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { publicLevelsServed } from '../../../closed-node-level.js';
@@ -36,6 +38,8 @@ import { withoutWithheldRecords } from '../../../known/withheld.js';
 export const TEMPLATES_SOURCE_ID = 'templates';
 const PREFIX = 'template.catalog.';
 const MAX_LIMIT = 100;
+
+interface TemplateHit { rec: MemoryRecord; m: TemplateProposalManifest }
 
 export function createTemplatesSource(storage: Storage, config: AimeatConfig): DiscoverySource {
   return {
@@ -66,30 +70,28 @@ export function createTemplatesSource(storage: Storage, config: AimeatConfig): D
         return []; // shared scope: proposals are not workspace records
       }
 
-      const textOf = (r: MemoryRecord) => {
-        const m = (r.value ?? {}) as Partial<TemplateProposalManifest>;
-        return { name: `${m.title ?? ''} ${m.id ?? ''}`, tags: m.tags ?? [], lead: m.description ?? '' };
-      };
-      return pickByPurpose(records.filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key)), ctx.filters.q, textOf, limit)
+      // readTemplateProposal is the one reader of these records; one whose value is no object is left out.
+      const hits = records.filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key))
+        .map(rec => ({ rec, m: readTemplateProposal(rec) }))
+        .filter((h): h is TemplateHit => h.m !== null);
+      return pickByPurpose(hits, ctx.filters.q, ({ m }) => ({ name: `${m.title} ${m.id}`, tags: m.tags, lead: m.description }), limit)
         .map(({ item, score }) => ({ sourceId: TEMPLATES_SOURCE_ID, record: item, score }));
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {
-      const rec = raw.record as MemoryRecord;
-      const m = (rec.value ?? {}) as Partial<TemplateProposalManifest>;
-      const id = m.id ?? rec.key.replace(PREFIX, '').replace(/\.manifest$/, '');
+      const { rec, m } = raw.record as TemplateHit;
       return {
         type: 'template',
         segment: m.tier ?? null,
-        id,
-        title: m.title ?? id,
-        description: m.description ?? m.reuseNotes?.slice(0, 200) ?? '',
-        tags: [...(m.tags ?? []), ...(m.model ? [`model:${m.model}`] : [])],
+        id: m.id,
+        title: m.title || m.id,
+        description: m.description || (cutText(m.reuseNotes, 200) ?? ''),
+        tags: [...m.tags, ...(m.model ? [`model:${m.model}`] : [])],
         visibility: normalizeVisibility(rec.visibility),
         owner: toFullOwner(rec.ownerGaii, ctx.nodeId),
         node: ctx.nodeId,
         score: raw.score ?? 0,
-        updatedAt: m.updatedAt ?? rec.updatedAt,
+        updatedAt: m.updatedAt,
         href: `/v1/memory/${encodeURIComponent(rec.key)}`,
       };
     },

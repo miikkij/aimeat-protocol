@@ -8,13 +8,18 @@
  *   closes it carries `kind: 'help-status'`. Both kinds are set here and nowhere a client reaches.
  *
  *   THE HELPER CHOSE TO RECEIVE QUESTIONS, so the first-contact gate does not hold the question back:
- *   choosing to be a helper is the acceptance. The node's per-account send limit does not count it
+ *   choosing to be a helper is the acceptance. It is the acceptance of questions only: no send here writes
+ *   either side's contact (leaveContacts), the question's own thread is open to both
+ *   (help-record/thread-reply.ts isQuestionThreadBetween), and any other message between them asks as it
+ *   would without the question. The node's per-account send limit does not count it
  *   either; the helper's own weekly limit is the limit here.
  *
  *   EACH HELPER HAS A THREAD OF THEIR OWN. Two helpers asked at once get two threads, not a group: a
  *   pass stays invisible, and nobody waits for a group invitation to be accepted.
- * @structure sendQuestion · sendAnswer · sendStatusLine · questionBody
+ * @structure askerPaused · sendQuestion · sendAnswer · sendStatusLine · questionBody
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A question, its answer and its closing line leave the contacts as they are; nothing is
+ *     sent for an asker whose account is deactivated or read only (409 ASKER_PAUSED).
  *   v1.0.1 — 2026-12-25 — A route is stored only while the asker's and the helper's accounts stand (security
  *     review portion 59, F-64c5dcb262).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -23,10 +28,11 @@ import { randomUUID } from 'node:crypto';
 import type { HelpQuestionRecord, HelpRouteRecord } from '../../../storage/types/help.js';
 import { whileAccountsStand } from '../../account/late-write.js';
 import { accountMark } from '../../account/mark.js';
+import { accountPauseOf } from '../../account/paused.js';
 import { sendDirectMessage, mapMessageAttachments } from '../../message/send.js';
 import { createT, toLocale } from '../../../i18n.js';
 import { localAccountName } from '../../../utils/gaii.js';
-import { newRouteId, type HelpDeps, type HelpResult, refuse } from '../../help-record/rules.js';
+import { newRouteId, type HelpDeps, type HelpRefusal, type HelpResult, refuse } from '../../help-record/rules.js';
 
 /**
  * The recipient's language, for the few words the node adds around the other person's own text. A
@@ -50,6 +56,12 @@ export async function questionBody(deps: HelpDeps, q: HelpQuestionRecord, helper
   return parts.join('\n\n');
 }
 
+/** The refusal when the asker's account is deactivated or read only: nothing more is sent in their name. */
+export async function askerPaused(deps: HelpDeps, q: HelpQuestionRecord): Promise<HelpRefusal | null> {
+  if (!(await accountPauseOf(deps.storage, q.ownerGhii))) return null;
+  return refuse(409, 'ASKER_PAUSED', 'The account that asked this question is not active now, so the question is not sent to anyone. It can be sent when the account is active again.');
+}
+
 /**
  * Send the question to one helper and record the route. The thread is new (a fresh id with the
  * question's subject), and the route names it, so a reply in that thread is known to answer this
@@ -57,13 +69,15 @@ export async function questionBody(deps: HelpDeps, q: HelpQuestionRecord, helper
  */
 export async function sendQuestion(deps: HelpDeps, q: HelpQuestionRecord, helperGhii: string, matched: string[],
   via?: { referredBy?: string }): Promise<HelpResult<HelpRouteRecord>> {
+  const paused = await askerPaused(deps, q);
+  if (paused) return paused;
   const conversationId = randomUUID();
   // The accounts the route is made for, read before anything is sent. The route is stored only while both are still them.
   const parties = await Promise.all([q.ownerGhii, helperGhii].map(async identity => ({ identity, mark: await accountMark(deps.storage, identity) })));
   const body = await questionBody(deps, q, helperGhii, matched);
   const sent = await sendDirectMessage({ storage: deps.storage, config: deps.config, peers: new Map() }, {
     senderGhii: q.ownerGhii, recipientGhii: helperGhii, subject: q.subject, body, conversationId,
-    kind: 'help-question', skipContactGate: true, sendLimit: 'exempt',
+    kind: 'help-question', skipContactGate: true, leaveContacts: true, sendLimit: 'exempt',
     ...(q.attachments.length ? { attachments: mapMessageAttachments(q.attachments.map(a => ({ ...a, inline: false })), q.ownerGhii, deps.config.nodeId) } : {}),
     ...(q.askedBy !== q.ownerGhii ? { actingGaii: q.askedBy } : {}),
   });
@@ -87,7 +101,7 @@ export async function sendAnswer(deps: HelpDeps, q: HelpQuestionRecord, route: H
   byAgent?: { gaii: string; name: string }): Promise<HelpResult<{ messageId: string }>> {
   const sent = await sendDirectMessage({ storage: deps.storage, config: deps.config, peers: new Map() }, {
     senderGhii: route.helperGhii, recipientGhii: q.ownerGhii, body: answer, conversationId: route.conversationId,
-    skipContactGate: true, sendLimit: 'exempt', helpHandled: true,
+    skipContactGate: true, leaveContacts: true, sendLimit: 'exempt', helpHandled: true,
     ...(byAgent ? { sentByAgent: byAgent.gaii, sentByAgentName: byAgent.name } : {}),
   });
   if (!sent.ok) return refuse(409, sent.code, sent.reason ?? 'The answer could not be delivered.');
@@ -102,6 +116,6 @@ export async function sendStatusLine(deps: HelpDeps, q: HelpQuestionRecord, rout
   if (q.thanks && key !== 'help.msg.cancelled' && key !== 'help.msg.expired') lines.push(q.thanks);
   await sendDirectMessage({ storage: deps.storage, config: deps.config, peers: new Map() }, {
     senderGhii: q.ownerGhii, recipientGhii: route.helperGhii, body: lines.join('\n\n'), conversationId: route.conversationId,
-    kind: 'help-status', skipContactGate: true, sendLimit: 'exempt',
+    kind: 'help-status', skipContactGate: true, leaveContacts: true, sendLimit: 'exempt',
   });
 }

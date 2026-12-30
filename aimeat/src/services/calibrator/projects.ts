@@ -15,6 +15,9 @@
  *   getVersion · createBatch · listBatches · getBatch · updateBatch · deleteBatch
  * @usage const out = await createProject(deps, ownerGhii, { name }); if (!out.ok) …
  * @version-history
+ *   v1.2.1 — 2026-12-30 — A stored project, version, batch or dimension of another form is left out or reads
+ *     incomplete instead of failing the list, and the summaries come from the one reader the detail uses
+ *     (services/db/calibrator-detail-db-service.ts; security review portion 98, V3-11).
  *   v1.2.0 — 2026-12-29 — deleteProject and deleteBatch take the caller's reader: the owner is told when an agent
  *     deletes a project or batch it may not read (classification/unread-delete.ts).
  *   v1.1.1 — 2026-12-29 — createVersion takes the caller's reader too: a new version of a project the reader
@@ -31,7 +34,10 @@ import type { Storage } from '../../storage/interface.js';
 // The calibrator writes its records as private over whatever the key held, so it does not know the
 // earlier visibility (services/event-bus.ts emitRecordChangePriorUnknown).
 import { emitRecordChangePriorUnknown } from '../event-bus.js';
-import { createCalibratorDetailService, type CalibratorDetail } from '../db/calibrator-detail-db-service.js';
+import {
+  batchSummaries, byNewest, createCalibratorDetailService, objectsOf, scoreOf, versionSummaries, type CalibratorDetail,
+} from '../db/calibrator-detail-db-service.js';
+import { objectValue, wholeValue } from '../../utils/stored-value.js';
 import type { ContentReader } from '../classification/reader.js';
 import * as present from '../classification/present-memory.js';
 import { recordItem, removedOf, unreadBy, tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
@@ -41,7 +47,7 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import {
   DEFAULT_ANALYSIS_TEMPLATE, DEFAULT_REFLECTION_TEMPLATE, DEFAULT_SELF_REFLECTION_TEMPLATE, DEFAULT_SYNTHESIS_TEMPLATE,
   PROJECT_TAGS, fillTemplates,
-  type CalibratorDimension, type CalibratorBatchModel, type CalibratorCandidateModel,
+  type CalibratorDimension, type CalibratorCandidateModel,
 } from './internal/templates.js';
 
 export interface CalibratorDeps { storage: Storage; config: AimeatConfig }
@@ -97,7 +103,7 @@ async function changeCalMemory<T>(storage: Storage, gaii: string, key: string, t
 /** The lazy template backfill of a project read, written onto the stored project, not the copy read. */
 async function saveFilledTemplates(storage: Storage, gaii: string, id: string): Promise<void> {
   await changeCalMemory<Record<string, unknown>>(storage, gaii, `calibrator.${id}.project`, PROJECT_TAGS,
-    cur => (cur && fillTemplates(cur) ? cur : UNCHANGED));
+    cur => (objectValue(cur) && fillTemplates(cur!) ? cur! : UNCHANGED));
 }
 
 /** GET /v1/calibrator/templates — the four default prompt templates. */
@@ -115,13 +121,14 @@ export async function listProjects(deps: CalibratorDeps, gaii: string, reader: C
   const { storage } = deps;
   const allMemory = await presentMemories(reader, await storage.listMemory(gaii, { prefix: 'calibrator.', tags: ['project'] }));
   const projectRecords = allMemory
-    .filter(m => m.key.endsWith('.project'))
-    .sort((a, b) => new Date((b.value as Body).createdAt as string).getTime() - new Date((a.value as Body).createdAt as string).getTime());
+    .filter(m => m.key.endsWith('.project') && typeof objectValue(m.value)?.name === 'string')
+    .sort((a, b) => byNewest(a.value as Body, b.value as Body));
 
   const projects = [];
   for (const m of projectRecords) {
-    const project = m.value as Body;
-    const projectId = project.projectId as string;
+    // The id is the key's: every other read finds the project by it.
+    const projectId = m.key.slice('calibrator.'.length, -'.project'.length);
+    const project: Body = { ...(m.value as Body), projectId };
 
     // Count batches and compute latestAvgScore
     const batchMemory = await presentMemories(reader, await storage.listMemory(gaii, { prefix: `calibrator.${projectId}.batch.` }));
@@ -131,14 +138,9 @@ export async function listProjects(deps: CalibratorDeps, gaii: string, reader: C
     if (batchCount > 0) {
       // The latest batch THAT HAS A SCORE, newest first: a batch created and never started
       // carries no score and must not hide the last real result behind a null.
-      const batches = batchMemory
-        .map(bm => bm.value as Body)
-        .sort((a, b) => new Date(b.createdAt as string).getTime() - new Date(a.createdAt as string).getTime());
+      const batches = objectsOf(batchMemory.map(bm => bm.value)).sort(byNewest);
       for (const batch of batches) {
-        const models = (batch.models as CalibratorBatchModel[]) || [];
-        const scores = models
-          .map(model => model.step2_analysis?.overallScore)
-          .filter((s): s is number => s != null);
+        const scores = objectsOf(batch.models).map(scoreOf).filter((s): s is number => s !== null);
         if (scores.length > 0) {
           latestAvgScore = scores.reduce((sum, s) => sum + s, 0) / scores.length;
           break;
@@ -147,7 +149,7 @@ export async function listProjects(deps: CalibratorDeps, gaii: string, reader: C
     }
 
     // How many models are under test, so the list can say it without opening the project.
-    const modelCount = ((project.candidateModels as CalibratorCandidateModel[]) || []).filter(cm => cm && (cm as { modelId?: string }).modelId).length;
+    const modelCount = objectsOf(project.candidateModels).filter(cm => cm.modelId).length;
     projects.push({ ...project, batchCount, latestAvgScore, modelCount });
   }
   return { ok: true, data: { projects } };
@@ -180,14 +182,13 @@ export async function createProject(deps: CalibratorDeps, gaii: string, body: Bo
 export async function getProject(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string): Promise<CalResult<{ project: Body; dimensions: unknown }>> {
   const { storage } = deps;
   const stored = await storage.getMemory(gaii, `calibrator.${id}.project`);
-  const record = stored ? await presentMemory(reader, stored) : null;
-  if (!record) return notFound('Calibration project not found.');
+  const project = objectValue(stored ? (await presentMemory(reader, stored))?.value : null);
+  if (!project) return notFound('Calibration project not found.');
   // Backfill missing or outdated template fields
-  const project = record.value as Body;
   if (fillTemplates(project)) await saveFilledTemplates(storage, gaii, id);
   const dimStored = await storage.getMemory(gaii, `calibrator.${id}.dimensions`);
   const dimRecord = dimStored ? await presentMemory(reader, dimStored) : null;
-  return { ok: true, data: { project, dimensions: dimRecord?.value ?? [] } };
+  return { ok: true, data: { project, dimensions: objectsOf(dimRecord?.value) } };
 }
 
 /**
@@ -230,7 +231,7 @@ export async function updateProject(deps: CalibratorDeps, gaii: string, reader: 
   // The fields this request names are set on the stored project, so another request's change
   // to the others stays.
   const project = await changeCalMemory<Body>(deps.storage, gaii, key, PROJECT_TAGS, (cur) => {
-    if (!cur) return UNCHANGED;
+    if (!cur || !objectValue(cur)) return UNCHANGED;
     if (name !== undefined) cur.name = name;
     if (reasoningLlm !== undefined) cur.reasoningLlm = reasoningLlm;
     if (analysisPromptTemplate !== undefined) cur.analysisPromptTemplate = analysisPromptTemplate;
@@ -273,9 +274,9 @@ export async function createVersion(deps: CalibratorDeps, gaii: string, reader: 
   let found = false;
   let newVersion = 0;
   await changeCalMemory<Body>(deps.storage, gaii, `calibrator.${id}.project`, PROJECT_TAGS, (cur) => {
-    found = !!cur;
-    if (!cur || !validPrompt) return UNCHANGED;
-    newVersion = ((cur.currentVersion as number) || 0) + 1;
+    found = !!objectValue(cur);
+    if (!cur || !found || !validPrompt) return UNCHANGED;
+    newVersion = (wholeValue(cur.currentVersion) ?? 0) + 1;
     cur.currentVersion = newVersion;
     return cur;
   });
@@ -296,13 +297,7 @@ export async function createVersion(deps: CalibratorDeps, gaii: string, reader: 
 /** GET /v1/calibrator/:id/versions — the version summaries, oldest first. */
 export async function listVersions(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string): Promise<CalResult<{ versions: Body[] }>> {
   const allMemory = await presentMemories(reader, await deps.storage.listMemory(gaii, { prefix: `calibrator.${id}.version.` }));
-  const versions = allMemory
-    .map(m => {
-      const v = m.value as Body;
-      return { version: v.version, changelog: v.changelog, createdAt: v.createdAt };
-    })
-    .sort((a, b) => (a.version as number) - (b.version as number));
-  return { ok: true, data: { versions } };
+  return { ok: true, data: { versions: versionSummaries(allMemory) } };
 }
 
 /** GET /v1/calibrator/:id/versions/:v — one version whole. */
@@ -330,10 +325,9 @@ export async function createBatch(deps: CalibratorDeps, gaii: string, reader: Co
 
   // Verify project exists and get candidate models
   const projectStored = await storage.getMemory(gaii, `calibrator.${id}.project`);
-  const projectRecord = projectStored ? await presentMemory(reader, projectStored) : null;
-  if (!projectRecord) return notFound('Calibration project not found.');
-  const project = projectRecord.value as Body;
-  const candidateModels = (project.candidateModels as CalibratorCandidateModel[]) || [];
+  const project = objectValue(projectStored ? (await presentMemory(reader, projectStored))?.value : null);
+  if (!project) return notFound('Calibration project not found.');
+  const candidateModels = objectsOf(project.candidateModels) as CalibratorCandidateModel[];
 
   const batchId = `batch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const models = candidateModels.map((m) => ({
@@ -363,25 +357,7 @@ export async function createBatch(deps: CalibratorDeps, gaii: string, reader: Co
 export async function listBatches(deps: CalibratorDeps, gaii: string, reader: ContentReader, id: string, versionFilter?: string): Promise<CalResult<{ batches: Body[] }>> {
   const allMemory = await presentMemories(reader, await deps.storage.listMemory(gaii, { prefix: `calibrator.${id}.batch.` }));
 
-  let batches = allMemory
-    .map(m => {
-      const b = m.value as Body;
-      const models = (b.models as CalibratorBatchModel[]) || [];
-      const scores = models.map((model) => ({
-        modelId: model.modelId,
-        modelLabel: model.modelLabel,
-        overallScore: model.step2_analysis?.overallScore ?? null,
-      }));
-      return {
-        batchId: b.batchId,
-        createdAt: b.createdAt,
-        promptVersion: b.promptVersion,
-        status: b.status,
-        modelCount: models.length,
-        scores,
-      };
-    })
-    .sort((a, b) => new Date(b.createdAt as string).getTime() - new Date(a.createdAt as string).getTime());
+  let batches = batchSummaries(allMemory);
 
   if (versionFilter) {
     batches = batches.filter(b => String(b.promptVersion) === versionFilter);
@@ -405,7 +381,7 @@ export async function updateBatch(deps: CalibratorDeps, gaii: string, reader: Co
   if (!await readable(storage, reader, gaii, key)) return notFound('Batch not found.');
   // Set on the stored batch, so a concurrent update of its other fields stays.
   const batch = await changeCalMemory<Body>(storage, gaii, key, ['calibrator', 'batch'], (cur) => {
-    if (!cur) return UNCHANGED;
+    if (!cur || !objectValue(cur)) return UNCHANGED;
     if (models !== undefined) cur.models = models;
     if (status !== undefined) cur.status = status;
     if (step4_synthesis !== undefined) cur.step4_synthesis = step4_synthesis;
@@ -414,19 +390,17 @@ export async function updateBatch(deps: CalibratorDeps, gaii: string, reader: Co
   if (!batch) return notFound('Batch not found.');
 
   // Auto-discover dimensions from Step 2 results
-  const batchModels = (batch.models as CalibratorBatchModel[]) || [];
   const allDimensions: CalibratorDimension[] = [];
-  for (const model of batchModels) {
-    const dims = model.step2_analysis?.dimensions;
-    if (Array.isArray(dims)) {
-      allDimensions.push(...dims);
+  for (const model of objectsOf(batch.models)) {
+    for (const dim of objectsOf(objectValue(model.step2_analysis)?.dimensions)) {
+      if (typeof dim.name === 'string') allDimensions.push(dim);
     }
   }
 
   if (allDimensions.length > 0) {
     // Appended to the stored list, so the dimensions a concurrent batch update added stay.
     await changeCalMemory<CalibratorDimension[]>(storage, gaii, `calibrator.${id}.dimensions`, ['calibrator', 'dimensions'], (cur) => {
-      const existingDims = cur || [];
+      const existingDims: CalibratorDimension[] = objectsOf(cur);
       const existingNames = new Set(existingDims.map((d) => d.name));
       let added = false;
       for (const dim of allDimensions) {

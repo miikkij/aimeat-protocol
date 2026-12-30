@@ -23,6 +23,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   2026-12-30 — A pasted line is trimmed before it is read, so a long run of spaces is read once (security review portion 98).
  *   v1.6.0 — 2026-12-28 — A pasted answer asks for the approval of all its lines at once and keeps its record
  *     ids, so the same call goes through after the approval; the description of an app with a content risk
  *     mark is not in the prompt (security review portion 88, F-4 and the paste).
@@ -171,10 +172,12 @@ export interface PastedEntry { tag: 'DECISION' | 'OPEN' | 'BLOCKER' | 'WAITING';
 export function parsePaste(text: string): PastedEntry[] {
     const out: PastedEntry[] = [];
     for (const raw of String(text ?? '').split(/\r?\n/)) {
-        const m = /^\s*[-*]?\s*(DECISION|OPEN|BLOCKER|WAITING)\s*:\s*(.+)$/i.exec(raw);
+        // Trimmed first, so no two parts of the pattern read the same run of spaces.
+        const line = raw.trim();
+        const m = /^[-*]?\s*(DECISION|OPEN|BLOCKER|WAITING)\s*:/i.exec(line);
         if (!m) continue;
         const tag = m[1].toUpperCase() as PastedEntry['tag'];
-        const [title, why] = m[2].split('|').map(s => s.trim());
+        const [title, why] = line.slice(m[0].length).split('|').map(s => s.trim());
         if (!title) continue;
         out.push({ tag, title: title.slice(0, 500), ...(tag === 'DECISION' && why ? { why: why.slice(0, 2000) } : {}) });
         if (out.length >= 50) break;

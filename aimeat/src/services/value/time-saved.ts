@@ -40,6 +40,8 @@
  *   formatMinutes
  * @usage const t = await ownTimeSaved(storage, ownerGhii, goals, counts, { from, to });
  * @version-history
+ *   v1.1.1 — 2026-12-30 — A goal's result in a place the goal's owner may not read counts no time
+ *     (internal/goal-results.ts).
  *   v1.1.0 — 2026-12-05 — A default's kind may be a start of a family ending in `*` and may carry a
  *     `label`; results without a default are grouped by suggestedKind (three records notes.meeting-0,
  *     -1 and -2 were three kinds, each asking for its own default); the reports' own settings records
@@ -47,6 +49,8 @@
  *   v1.0.0 — 2026-12-05 — Initial (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { goalResultStates } from './internal/goal-results.js';
 import type { ValueDailySum } from '../../storage/types/value.js';
 import type { GoalRecord } from '../goals/goals-types.js';
 import { listGoals } from '../goals/goals-store.js';
@@ -259,11 +263,12 @@ export interface OwnerTime {
 
 /**
  * Count one person's time in a span from their goals, their defaults and their counts per kind.
- * Reads only the per-record state of the goals' results (to place them in the span and in a kind).
+ * Reads only the per-record state of the goals' results (to place them in the span and in a kind), and
+ * only of those the person may know of (internal/goal-results.ts, which asks `config` for the workspace gate).
  */
 export async function ownerTime(
   storage: Storage, ownerGhii: string, goals: GoalRecord[], defaults: KindDefaults,
-  counts: Map<string, FamilyCount>, span: { from: string; to: string },
+  counts: Map<string, FamilyCount>, span: { from: string; to: string }, config?: AimeatConfig,
 ): Promise<OwnerTime> {
   const out: OwnerTime = {
     hasGoalBaseline: false, goalMinutes: 0, kindMinutes: 0, kindMinutesBy: { ai: 0, owner: 0 },
@@ -288,7 +293,7 @@ export async function ownerTime(
       const p = valueRecordOf(m.by, m.ref);
       pairs.set(`${p.ownerGaii}\u0000${p.key}`, p);
     }
-    const states = pairs.size ? await storage.getValueKeys([...pairs.values()]) : [];
+    const states = await goalResultStates({ storage, config }, ownerGhii, [...pairs.values()]);
     let standing = 0;
     const periods = new Set<string>();
     for (const s of states) {
@@ -400,11 +405,11 @@ function sayOwn(basis: TimeBasis, t: OwnerTime, d: TimeSaved['defaults']): strin
 /** The person's own time block: reads their defaults record and counts with ownerTime. */
 export async function ownTimeSaved(
   storage: Storage, ownerGhii: string, goals: GoalRecord[], counts: Map<string, FamilyCount>,
-  span: { from: string; to: string },
+  span: { from: string; to: string }, config?: AimeatConfig,
 ): Promise<TimeSaved> {
   const rec = await storage.getMemory(ownerGhii, KIND_DEFAULTS_KEY);
   const defaults = parseKindDefaults(rec?.value, rec?.updatedAt ?? null);
-  const t = await ownerTime(storage, ownerGhii, goals, defaults, counts, span);
+  const t = await ownerTime(storage, ownerGhii, goals, defaults, counts, span, config);
   const basis: TimeBasis = t.hasGoalBaseline && defaults.set ? 'goals-and-kinds'
     : t.hasGoalBaseline ? 'goals-only' : defaults.set ? 'kinds-only' : 'none';
   const dates = defaults.kinds.map(k => k.setAt).filter((x): x is string => !!x).sort();
@@ -462,7 +467,7 @@ function partsShow(owners: number[], min: number): boolean {
  * query, and the goals of each person who had results in the span.
  */
 export async function readNodeTimeSaved(
-  storage: Storage, span: { from: string; to: string }, minOwners: number,
+  storage: Storage, span: { from: string; to: string }, minOwners: number, config?: AimeatConfig,
 ): Promise<{ time: NodeTimeSaved; byFamily: Map<string, NodeFamilyTime> }> {
   const rows = await storage.sumValueDaily({ from: span.from, to: span.to }, ['ownerGhii', 'family', 'signal']);
   const perOwner = new Map<string, ValueDailySum[]>();
@@ -486,7 +491,7 @@ export async function readNodeTimeSaved(
     const withBaseline = (await listGoals({ storage }, ownerGhii)).filter(g => !!g.baseline);
     const defaults = defaultsOf.get(ownerGhii) ?? parseKindDefaults(null, null);
     if (!withBaseline.length && !defaults.set) continue;
-    const t = await ownerTime(storage, ownerGhii, withBaseline, defaults, familyCounts(list), span);
+    const t = await ownerTime(storage, ownerGhii, withBaseline, defaults, familyCounts(list), span, config);
     goals += t.goalMinutes; kinds += t.kindMinutes; ai += t.kindMinutesBy.ai; own += t.kindMinutesBy.owner;
     if (t.goalMinutes + t.kindMinutes > 0) behind.any++;
     if (t.goalMinutes > 0) behind.goals++;

@@ -31,6 +31,8 @@
  *   const held = await askOperatorsForExtensionCode({ storage, config }, created, requester, packageName);
  *   const refused = codeHoldRefusal(ext, isOperator); if (refused) return res.status(409)...
  * @version-history
+ *   2026-12-30 — The question names the version it is about, and an approval that names an earlier one's
+ *     revision is refused (publish-requests/revision.ts; security review portion 98, F1).
  *   2026-12-17 — The hold is written and taken off through writeExtensionConfig, on the config's
  *     version: a config write from an older copy dropped it (F-03b0406e0f).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, extensions-08).
@@ -109,10 +111,11 @@ export async function askOperatorsForExtensionCode(
             approval: {
                 approver: 'operators',
                 asks: `switch on the extension ${ext.name}, which the package ${packageName} brought into the account ${ext.installedBy}`,
-                why: 'On this node only the operator\'s account installs add-on code (the setting AIMEAT_EXT_INSTALL_ROLE is "operator"). '
+                why: `The question is about version ${ext.version} of ${ext.name}. `
+                    + 'On this node only the operator\'s account installs add-on code (the setting AIMEAT_EXT_INSTALL_ROLE is "operator"). '
                     + 'The rest of the package is installed; this extension stays switched off until an operator allows its code.',
                 change: { link: '/v1/admin?tab=extensions', key: 'approval_change.extensions' },
-                i18n: { key: 'approval_extension_code', vars: { extension: ext.name, account: ext.installedBy, package: packageName } },
+                i18n: { key: 'approval_extension_code', vars: { extension: ext.name, account: ext.installedBy, package: packageName, version: ext.version } },
             },
         });
         if (!filed.ok) {

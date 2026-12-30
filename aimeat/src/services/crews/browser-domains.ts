@@ -22,6 +22,7 @@
  * @structure browserDomainsError(crewDef) · BROWSER_TOOL · MAX_BROWSER_DOMAINS
  * @usage const refusal = browserDomainsError(def); if (refusal) return fail(400, 'INVALID_CREW_DEF', refusal);
  * @version-history
+ *   2026-12-30 — A name over 253 characters is refused before its patterns run (security review portion 98).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, P5, the node's half).
  */
 
@@ -50,6 +51,7 @@ function hostnameError(value: unknown): string | null {
   if (value.includes('://') || value.includes('/')) return `"${value}" is a web address; write only the hostname, such as "example.com"`;
   // A regex, because check:single-entry reads a string test for the star as a hand-made scope check.
   if (/[*?]/.test(value)) return `"${value}" has a wildcard; write each hostname out, because the list the owner approves is the whole list`;
+  if (value.length > 253) return `"${value.slice(0, 60)}…" is not a hostname: a name has at most 253 characters`;
   if (value.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(value) || /^[0-9a-f:]+:[0-9a-f:]*$/i.test(value)) return `"${value}" is an IP address; the browser opens named public sites only`;
   if (value.includes(':')) return `"${value}" names a port; the browser opens a site's own ports only`;
   // eslint-disable-next-line no-control-regex
@@ -60,7 +62,7 @@ function hostnameError(value: unknown): string | null {
   if (PRIVATE_SUFFIXES.some(s => value.endsWith(s))) return `"${value}" is a name inside a private network; the browser opens public sites only`;
   const labels = value.split('.');
   if (labels.length < 2) return `"${value}" is one word; a public hostname has a dot in it, such as "example.com"`;
-  if (value.length > 253 || !labels.every(l => LABEL.test(l))) return `"${value}" is not a hostname`;
+  if (!labels.every(l => LABEL.test(l))) return `"${value}" is not a hostname`;
   return null;
 }
 

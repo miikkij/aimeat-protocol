@@ -16,6 +16,7 @@
  * @structure exchangeRunCliTools[] — the handler table, spread by index.ts
  * @usage import { exchangeRunCliTools } from './tool-call-defs-exchange-run.js';
  * @version-history
+ *   2026-12-30 — aimeat_exchange_work_list sends `work_id` (security review portion 98, V8-4).
  *   2026-12-26 — aimeat_app_tool_invoke sends the owner whole to the route, which cuts it with
  *     localAccountName; the code path cut it at the '@' and reached a local namesake's app
  *     (security review portion 75, F-3c4c218456).
@@ -73,7 +74,9 @@ export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_exchange_work_list',
         handler: ({ client }, input) => {
             const role = optionalString(input, 'role');
-            return client.get(`/v1/exchange/work${role ? `?role=${encodeURIComponent(role)}` : ''}`);
+            const workId = optionalString(input, 'work_id');
+            const query = [...(role ? [`role=${encodeURIComponent(role)}`] : []), ...(workId ? [`work_id=${encodeURIComponent(workId)}`] : [])].join('&');
+            return client.get(`/v1/exchange/work${query ? `?${query}` : ''}`);
         },
     },
     {

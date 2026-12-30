@@ -35,7 +35,9 @@
  *
  *   WHAT IS CHECKED. A request whose method and path match a contract operation with an
  *   `application/json` body schema: its parsed JSON body, or, when it carries no body at all and the
- *   contract says the body is required, that absence. A body in another media type is not checked.
+ *   contract says the body is required, that absence. A form body (application/x-www-form-urlencoded), which the
+ *   node also parses, is checked the same way unless the operation declares that it takes one: a route
+ *   that reads JSON would otherwise get fields of another type. Any other media type is not checked.
  *   The middleware never throws: any failure of its own passes the request on.
  *
  *   COST. Reading openapi.yaml takes about a second. In enforce mode it is read when the middleware
@@ -51,9 +53,15 @@
  *   past that the lines of the minute are counted and one line says how many were left out. The
  *   counts in observations() are exact either way.
  * @structure pendingChecks · wrapHandler(route, method) · installHandlerCheck() ·
- *   openapiBodyGuard(nodeId, opts) → middleware with observations() and ready()
+ *   openapiBodyGuard(nodeId, opts) → middleware with observations() and ready() ·
+ *   letThroughMismatch(nodeId, req)
  * @usage app.use(openapiBodyGuard(config.nodeId));
  * @version-history
+ *   v1.6.0 — 2026-12-30 — On OPEN_CHECKED_ROUTES a field of the wrong kind, or over its length, is refused for a
+ *     caller without a session too (security review portion 98, V7).
+ *   v1.5.0 — 2026-12-30 — A form body sent to an operation that declares JSON alone is checked too.
+ *   v1.4.0 — 2026-12-30 — letThroughMismatch: a handler that fails on a body the contract does not
+ *     describe answers 400 with the field, where it answered 500 (security review portion 98).
  *   v1.3.0 — 2026-11-15 — The refusal runs just before the route's handler, after the route's own
  *     middleware, so a caller the route refuses keeps the route's answer (structure programme 2026-11,
  *     unit 1). An enforced mismatch answered without reaching a route handler is logged as unchecked.
@@ -68,7 +76,7 @@ import express, { type Request, type Response, type NextFunction } from 'express
 import { createT } from '../i18n.js';
 import { logger } from '../utils/logger.js';
 import { requestLocale, validationFailure, type ValidationDetail } from '../models/validation-issues.js';
-import { EXEMPT_BODY_ROUTES, type BodyCheckMode } from '../data/openapi-body-modes.js';
+import { EXEMPT_BODY_ROUTES, OPEN_CHECKED_ROUTES, type BodyCheckMode } from '../data/openapi-body-modes.js';
 import {
     firstIssue, routeKey, sharedBodyContract,
     type BodyContract, type BodyIssue,
@@ -79,6 +87,8 @@ const LOG_LINES_PER_MINUTE = 1000;
 /** Distinct (route, field, reason) counters kept; field names come from callers, so the map is bounded. */
 const MAX_COUNTERS = 5000;
 const CHECKED_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** What an open sign-in route leaves to the guard: the kind and the size of a field. A missing one it names itself. */
+const KIND_AND_SIZE = new Set(['invalid_type', 'too_long']);
 
 export interface BodyObservation {
     route: string;
@@ -104,6 +114,8 @@ export interface OpenApiBodyGuardOptions {
     mode?: () => BodyCheckMode;
     /** Route keys observed in enforce mode, as openapi.yaml writes them; data/openapi-body-modes.ts by default. */
     exempt?: readonly string[];
+    /** Route keys whose caller has no session yet, checked for them too; data/openapi-body-modes.ts by default. */
+    open?: readonly string[];
     /**
      * Read the contract while the middleware is built rather than after. Always so when a route is
      * enforced, because an enforced route must never be passed unchecked.
@@ -154,6 +166,21 @@ function detailOf(issue: BodyIssue, t: ReturnType<typeof createT>): ValidationDe
  */
 type PendingCheck = (req: Request, res: Response) => boolean;
 const pendingChecks = new WeakMap<Request, PendingCheck>();
+
+/** The mismatch of a request that was let through (an exempt route, a caller without a session, observe mode). */
+const letThrough = new WeakMap<Request, BodyIssue>();
+
+/**
+ * The 400 for a request whose handler failed on a body the contract does not describe, or null when
+ * the body matched. The global error handler asks it (middleware/fallback-handlers.ts): a route that
+ * validates its own body and missed a field answers the caller's mistake as one, with the field.
+ */
+export function letThroughMismatch(nodeId: string, req: Request): ReturnType<typeof validationFailure> | null {
+    const issue = letThrough.get(req);
+    if (!issue) return null;
+    const locale = requestLocale(req);
+    return validationFailure(nodeId, [detailOf(issue, createT(locale))], locale);
+}
 
 interface RouteLayer { method?: string; handle: ((...args: unknown[]) => unknown) & { [HANDLER_CHECKED]?: true } }
 interface RouteInternals { stack: RouteLayer[]; dispatch(req: Request, res: Response, done: NextFunction): unknown }
@@ -213,6 +240,7 @@ export function openapiBodyGuard(nodeId: string, opts: OpenApiBodyGuardOptions =
     }));
     const enforced = keysOf(opts.enforced ?? []);
     const exempt = keysOf(opts.exempt ?? EXEMPT_BODY_ROUTES.map(e => e.route));
+    const open = keysOf(opts.open ?? OPEN_CHECKED_ROUTES);
     /** The node is in enforce mode now. */
     const enforcing = (): boolean => opts.mode?.() === 'enforce';
     const isEnforced = (key: string): boolean => enforced.has(key) || (enforcing() && !exempt.has(key));
@@ -294,12 +322,13 @@ export function openapiBodyGuard(nodeId: string, opts: OpenApiBodyGuardOptions =
             const body: unknown = req.body;
             if (!hasBody(req)) {
                 if (op.bodyRequired) issue = { field: '', reason: 'required' };
-            } else if (req.is('application/json') && body !== undefined) {
+            } else if (body !== undefined && (req.is('application/json') || (!op.takesForm && req.is('application/x-www-form-urlencoded')))) {
                 const validate = op.validator();
                 if (validate && !validate(body)) issue = firstIssue(validate.errors);
             }
             if (!issue) return;
             const found = issue;
+            letThrough.set(req, found);
             if (!isEnforced(op.key)) { observe(op.route, found, res); return; }
 
             // Enforced: refused just before the route's handler runs, after the route's own
@@ -310,8 +339,9 @@ export function openapiBodyGuard(nodeId: string, opts: OpenApiBodyGuardOptions =
                 // Asked again at the handler: the mode may have changed, and the route's own
                 // middleware may have read the session.
                 if (!isEnforced(op.key)) return false;
-                // A caller without a session that the route admits is the route's to answer.
-                if (opts.hasSession && !opts.hasSession(r)) return false;
+                // A caller without a session that the route admits is the route's to answer, except on
+                // the open sign-in routes, where a field of the wrong kind or size stops here.
+                if (opts.hasSession && !opts.hasSession(r) && !(open.has(op.key) && KIND_AND_SIZE.has(found.reason))) return false;
                 refused = true;
                 // The same line budget as the observed mismatches, so an operator sees which route
                 // refuses which field, and when to switch the setting back.

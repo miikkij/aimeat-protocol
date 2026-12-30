@@ -42,6 +42,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-30 — registryOf moved to place/meta-read.ts as registryRecordOf, which every writer of a registry
+ *     uses now (security review portion 98, V3-4).
  *   2026-12-28 — placeRowsOf: the two counts of an erasure's preview take the rows from one read (security
  *     review portion 88).
  *   2026-12-27 — organismMetaCounts reads an archived organism's records too: its team record, README and gates
@@ -100,7 +102,7 @@ import {
   organismNamespace, isOrganismNamespace, isAnOrganismNamespace, writtenByTag, withoutWriterTag, workspaceHolder,
 } from '../place/own-namespace.js';
 import {
-  workspaceRegistrations, workspaceMetaReader, findWorkspaceRegistration, readWorkspaceMetaRecord,
+  workspaceRegistrations, workspaceMetaReader, findWorkspaceRegistration, readWorkspaceMetaRecord, registryRecordOf,
   type WorkspaceRegistration, type WorkspaceRegistryEntry,
 } from '../place/meta-read.js';
 import { isNodeReservedPart } from '../place/record-key.js';
@@ -164,15 +166,6 @@ const SCRUB_PAGE = 500;
 /** What the holder of every row an organism holds itself begins with. */
 const ORGANISM_HOLDERS = organismNamespace('');
 const registryKeyOf = (orgId: string): string => `organism.${orgId}.meta.workspaces`;
-/**
- * A registry record as this file changes it. Any account may store a value under the key, so what is no list
- * reads as an empty one and an entry may be anything: each use asks `w?.` first, and what is not an entry
- * stays in the list as it is.
- */
-const registryOf = (v: unknown): { workspaces: Array<WorkspaceRegistryEntry | null> } => {
-  const value = v && typeof v === 'object' && !Array.isArray(v) ? v as { workspaces?: unknown } : {};
-  return { ...value, workspaces: Array.isArray(value.workspaces) ? value.workspaces : [] };
-};
 /** Whether a registry record names no workspace. A `workspaces` that is no list is not the node's to judge. */
 const listsNothing = (v: unknown): boolean => {
   const list = (v as { workspaces?: unknown } | null | undefined)?.workspaces ?? [];
@@ -328,7 +321,7 @@ async function moveInOrganism(
     else adopt.push({ wsId, reg });
   }
   if (adopt.length || rename.length) {
-    await updateRecord(storage, ns, regKey, registryOf, (cur) => {
+    await updateRecord(storage, ns, regKey, registryRecordOf, (cur) => {
       const list = cur.workspaces.filter(w => !adopt.some(a => a.wsId === w?.id));
       for (const { wsId, reg } of adopt) {
         list.push({ ...reg.entry, id: wsId, createdBy: reg.creator === who.name ? mark : reg.creator });
@@ -341,7 +334,7 @@ async function moveInOrganism(
     // The entry leaves the copy it was read from: the departing account's own copy, or the copy of
     // another account that listed the workspace under this account's name.
     const source = reg.record.ownerGaii;
-    await updateRecord(storage, source, regKey, registryOf, (cur) => {
+    await updateRecord(storage, source, regKey, registryRecordOf, (cur) => {
       const list = cur.workspaces.filter(w => w?.id !== wsId);
       return list.length === cur.workspaces.length ? UNCHANGED : { ...cur, workspaces: list };
     }, registryWrite);
@@ -542,7 +535,7 @@ async function scrubRegistryArchivers(storage: Storage, who: Departing, pseudony
   let changed = 0;
   for (const row of rows) {
     let named = false;
-    await updateRecord(storage, row.ownerGaii, row.key, registryOf, (cur) => {
+    await updateRecord(storage, row.ownerGaii, row.key, registryRecordOf, (cur) => {
       const theirs = (w: WorkspaceRegistryEntry | null): w is WorkspaceRegistryEntry =>
         typeof w?.archivedBy === 'string' && isPartyIdentity(w.archivedBy, who.name, [who.ghii]);
       named = cur.workspaces.some(theirs);

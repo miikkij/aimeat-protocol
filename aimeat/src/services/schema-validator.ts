@@ -8,6 +8,9 @@
  *   also checked against the workspace manifest's write guards (services/place/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-30 — One check of a value has a time limit (runCheck); a small value under a schema whose work is
+ *     bounded runs without it, as before. `uniqueItems` takes one pass (utils/unique-items.ts), and a schema
+ *     whose branches multiply is refused where it is written (security review portion 98, V8-3).
  *   2026-12-30 — schemaUrlOf: a refusal by a write guard names no schema address (it read `undefined`).
  *   2026-12-26 — The validator that lists every violation is called in one place, after the size of the value
  *     is asked. Under a stored schema that is too wide it read a value of any size (code scanning #1975).
@@ -82,7 +85,10 @@ import { registerInputFormats } from './schema-lock/input-formats.js';
 import type { AudienceAuth } from './audience.js';
 import { csmLockHiddenFromWriter } from './csm/readers.js';
 import { accountOfNamespace } from './schema-lock/account.js';
-import { SchemaPatternUndecided, schemaPatternRefusal, schemaRegExp, undecidedPatternRefusal, withPatternBudget } from '../utils/schema-pattern.js';
+import { SchemaPatternUndecided, schemaPatternRefusal, schemaRegExp, undecidedPatternRefusal, withDeadline, withPatternBudget } from '../utils/schema-pattern.js';
+import { isCheapCheck, schemaCost, type SchemaCost } from '../utils/schema-cost.js';
+import { runWithin } from '../utils/run-within.js';
+import { registerUniqueItems } from '../utils/unique-items.js';
 
 // CJS-ESM interop: ajv and ajv-formats are CJS packages
 const require = createRequire(import.meta.url);
@@ -103,6 +109,8 @@ interface Validator {
   compile: (schema: object) => ValidateFunction;
   validateSchema: (schema: object, throwError?: boolean) => unknown;
   addKeyword: (def: Record<string, unknown>) => void;
+  removeKeyword: (keyword: string) => void;
+  getKeyword: (keyword: string) => unknown;
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
 }
 
@@ -142,6 +150,7 @@ function addOwnVocabulary(v: Validator): void {
   // The formats and keywords the served aimeat-validate library checks in the browser, so a schema
   // an app's form uses can lock a workspace space unchanged (input-formats.ts).
   registerInputFormats(v);
+  registerUniqueItems(v);
 }
 
 // Whether a schema is a valid draft-07 schema, asked of one validator per kind for the whole process:
@@ -212,6 +221,7 @@ function getValidator(schema: Record<string, unknown>): ValidateFunction {
     return hit;
   }
   const compiled = compileForEvery(schema);
+  costOf.set(compiled, schemaCost(schema));
   makeRoom(validatorCache, key);
   validatorCache.set(key, compiled);
   return compiled;
@@ -237,6 +247,7 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
     return hit;
   }
   const compiled = compileForFirst(schema);
+  costOf.set(compiled, schemaCost(schema));
   makeRoom(firstErrorCache, key);
   firstErrorCache.set(key, compiled);
   return compiled;
@@ -298,6 +309,69 @@ export function clearValidatorCache(): void {
   validatorCache.clear();
 }
 
+/** What a check with each compiled validator can cost, measured once, when the schema is compiled. */
+const costOf = new WeakMap<ValidateFunction, SchemaCost>();
+
+/** The time limit of one check, in milliseconds. A 1 MB value under a schema of 300 fields takes some 50. */
+const CHECK_LIMIT_MS = 500;
+/** How many times a check may run when it reached the limit without getting that much processor time. */
+const STARVED_TRIES = 3;
+/** The share of the limit, as processor time, at which a check counts as having used it (utils/schema-pattern.ts USED_SHARE). */
+const USED_SHARE = 0.8;
+/** The processor time one validator may take in one turn of the event loop, whatever values it checks, in milliseconds. */
+const CHECK_TURN_MS = 1500;
+// process-local: the time spent bounds this process's own main thread; a second process has its own.
+let turnSpent = new WeakMap<ValidateFunction, number>();
+// process-local: whether this thread's reset of turnSpent is queued; per thread by design.
+let turnResetQueued = false;
+
+function chargeTurn(validate: ValidateFunction, ms: number): void {
+  turnSpent.set(validate, (turnSpent.get(validate) ?? 0) + ms);
+  if (turnResetQueued) return;
+  turnResetQueued = true;
+  setImmediate(() => { turnSpent = new WeakMap(); turnResetQueued = false; }).unref();
+}
+
+/** Thrown when a value could not be checked against its schema in time. The value is refused. */
+class SchemaCheckUndecided extends Error {}
+
+/**
+ * Run a compiled validator on a value. The schema comes from one account and the value from another, and a
+ * schema that applies itself several times over takes exponential time in the depth of the value. So the
+ * check has a time limit, except where the schema and the value together are small (isCheapCheck): nearly
+ * every record is, and the limit alone would cost each write 0.2 ms.
+ */
+function runCheck(validate: ValidateFunction, value: unknown): boolean {
+  const cost = costOf.get(validate);
+  if (cost && isCheapCheck(cost, value)) return validate(value) as boolean;
+  let spent = 0;
+  for (let tries = 0; tries < STARVED_TRIES && spent < CHECK_LIMIT_MS * USED_SHARE; tries++) {
+    if ((turnSpent.get(validate) ?? 0) >= CHECK_TURN_MS) break;
+    const limit = CHECK_LIMIT_MS * 2 ** tries;
+    const started = process.threadCpuUsage();
+    try {
+      // The timer counts whole milliseconds, so it can end the run a little before the limit.
+      const out = withDeadline(performance.now() + limit - 2, () => runWithin(() => validate(value) as boolean, limit));
+      if (out) return out.value;
+    } finally {
+      const used = process.threadCpuUsage(started);
+      const ms = (used.user + used.system) / 1000;
+      spent += ms;
+      chargeTurn(validate, ms);
+    }
+  }
+  // Said only for a check that ran: past the turn's budget a batch would write one line a value.
+  if (spent > 0) logger.warn('schema-validator: a value could not be checked against its schema in time and is refused', { limitMs: CHECK_LIMIT_MS });
+  throw new SchemaCheckUndecided('the value could not be checked in time');
+}
+
+const UNDECIDED: SchemaViolation = {
+  path: '/',
+  message: 'the value could not be checked against its schema in time, so it is refused. Send a smaller value, '
+    + 'or ask whoever wrote the schema for a simpler one (definitions that name each other several times over take the longest).',
+  schema_rule: 'check_undecided',
+};
+
 /** One schema violation, in the shape every door hands back. */
 export interface SchemaViolation {
   path: string;
@@ -326,10 +400,11 @@ function namedMessage(err: AjvError): string {
 
 /**
  * The violation for a value whose check met a pattern match that could not be decided in time
- * (utils/schema-pattern.ts): the value is refused, naming the path and the pattern. Anything else
- * thrown is thrown again, so it keeps the handling it had.
+ * (utils/schema-pattern.ts), naming the path and the pattern, or whose whole check could not be finished in
+ * time (runCheck). Anything else thrown is thrown again, so it keeps the handling it had.
  */
 function undecidedViolation(err: unknown, value: unknown): SchemaViolation {
+  if (err instanceof SchemaCheckUndecided) return { ...UNDECIDED };
   if (!(err instanceof SchemaPatternUndecided)) throw err;
   const { path, message } = undecidedPatternRefusal(err, value);
   return { path, message, schema_rule: 'pattern_undecided', params: { pattern: err.pattern } };
@@ -388,7 +463,7 @@ function violationsOf(value: unknown, schema: Record<string, unknown>): Checked 
   const first = firstErrorValidatorOrNull(schema);
   if (!first) return everyViolationOf(value, schema, null);
   let firstOk: boolean;
-  try { firstOk = first(value) as boolean; }
+  try { firstOk = runCheck(first, value); }
   catch (err) {
     // The engine reads the code at the first call, so a stack too short for it is met here.
     if (err instanceof RangeError) return everyViolationOf(value, schema, null);
@@ -418,7 +493,7 @@ function everyViolationOf(value: unknown, schema: Record<string, unknown>, found
   const firstViolations = found ?? [];
   const validate = getValidator(schema);
   let ok: boolean;
-  try { ok = validate(value) as boolean; }
+  try { ok = runCheck(validate, value); }
   catch (err) {
     // The first pass found a real violation; the full list could not be finished in time.
     return { ok: false, violations: [...firstViolations, undecidedViolation(err, value)], firstOnly: false };
@@ -652,10 +727,11 @@ export function schemaCompileError(schema: Record<string, unknown>): string | nu
 }
 
 /**
- * Why a schema may not be stored, or null: it does not compile, or it holds a pattern whose shape can
- * take exponential time (SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts). Asked where a schema is
- * written (a lock on a key, an app's workspace schemas and config, an AI function), never where a
- * stored one runs: a stored pattern keeps compiling and runs under a time limit.
+ * Why a schema may not be stored, or null: it does not compile, it holds a pattern whose shape can
+ * take exponential time (SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts), or its definitions name each
+ * other so often that it is too large written out (SCHEMA_TOO_BRANCHED, utils/schema-cost.ts). Asked
+ * where a schema is written (a lock on a key, an app's workspace schemas and config, an AI function),
+ * never where a stored one runs: a stored schema keeps compiling and runs under a time limit.
  */
 export function validateSchemaItself(schema: Record<string, unknown>): string | null {
   const broken = schemaCompileError(schema);

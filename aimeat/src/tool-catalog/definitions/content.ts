@@ -22,6 +22,7 @@
  * @structure checkContentInput() · contentTools
  * @usage imported by tool-catalog/definitions.ts; checkContentInput by mcp/content.ts and tool-dispatch/tool-call-defs-content.ts
  * @version-history
+ *   2026-12-30 — aimeat_content_inspect `force` says whose AI allowance a repeated risk check uses.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — aimeat_content_risk takes content_hash with unaccept too.
@@ -163,7 +164,7 @@ export const contentTools = [
             key: { type: 'string', required: true, description: 'The stored file\'s key, or the memory record\'s key.', zod: z.string().min(1).max(1024) },
             owner: SOURCE_OWNER,
             stages: STAGES,
-            force: { type: 'boolean', description: 'Read the item again even when its facts are current.' },
+            force: { type: 'boolean', description: 'Read the item again even when its facts are current. An AI model that checks it again for risks is then paid from your owner\'s AI allowance.' },
         },
     },
     {

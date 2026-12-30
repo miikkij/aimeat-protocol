@@ -21,6 +21,7 @@
  *   requireOwnCompany · companyAddress · companyAddressNextStep
  * @usage const company = await createCompany(config, storage, ownerGhii, input);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-27 — CompanyError, requireOwnCompany moved to company-record/own-company.ts (folder
  *     boundaries).
  *   2026-12-26 — createCompany refuses a new company past companies.max_per_owner (409 COMPANY_LIMIT;
@@ -77,16 +78,14 @@ import { resolveAppFilename } from '../app-record/app-ref.js';
 import { tellSignatoriesShown } from '../company-verification/signatory-lookup.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { CompanyError, requireOwnCompany } from '../company-record/own-company.js';
+import { trimEndOf, trimOf } from '../../utils/trim-end.js';
 
 /** Trade name → address label. Same shape rules as an app subdomain. */
 export function slugify(name: string): string {
   const base = name.toLowerCase()
     .replace(/[äå]/g, 'a').replace(/ö/g, 'o').replace(/[éè]/g, 'e')
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 63)
-    .replace(/-+$/g, '');
-  return base;
+    .replace(/[^a-z0-9-]+/g, '-');
+  return trimEndOf(trimOf(base, '-').slice(0, 63), '-');
 }
 
 function assertSlug(slug: string): void {

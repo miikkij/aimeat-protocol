@@ -18,6 +18,9 @@
  *   - instances: listInstances / readInstance / addSource / deriveSlotFromSources / setSlotContent
  *   - render: renderInstanceMarkdown(instance)
  * @version-history
+ *   v1.1.0 — 2026-12-30 — "Pulse now" gets each section's text from POST /v1/living/derive, which reads the stored
+ *     sources with the rules of the places they came from; the prompt was made here. A copy of an agent's
+ *     result keeps the key it was read from (`sourceKey`; security review portion 98).
  *   v1.0.3 — 2026-12-29 — A section's history that is larger than one value may hold drops its oldest versions,
  *     as the server's copy does (security review portion 92, H-3).
  *   v1.0.2 — 2026-11-09 — parseConfigKey takes dot-free organism and workspace ids, as the server's
@@ -243,11 +246,15 @@ export async function readInstance(orgId, wsId, docId) {
   return { loc, config, slots, pending, history, sources };
 }
 
-/** Add a raw source to a slot. `data` (optional {label?, value}) feeds aggregate-slot charts. */
+/** Add a raw source to a slot. `data` (optional {label?, value}) feeds aggregate-slot charts. `sourceKey`:
+ *  the memory key the text was read from, when `origin` does not name it (a task's result). */
 export async function addSource(loc, slotId, src) {
-  const { text = '', origin = '', producer = 'manual', data = null } = src || {};
+  const { text = '', origin = '', producer = 'manual', data = null, sourceKey = '' } = src || {};
   const id = rid('s-');
-  const value = { id, slot: slotId, text, origin, producer, data, active: true, addedAt: new Date().toISOString() };
+  const value = {
+    id, slot: slotId, text, origin, producer, data, ...(sourceKey && sourceKey !== origin ? { sourceKey } : {}),
+    active: true, addedAt: new Date().toISOString(),
+  };
   const resp = await createMemory(srcKey(loc, id), value, 'private');
   if (resp?.ok === false) throw new Error(resp.error?.message || 'Could not add source');
   return value;
@@ -372,19 +379,18 @@ function awaitTask(agentName, taskId, onStatus) {
   });
 }
 
-/** One AI completion via the owner's key (budget-enforced). Returns { content, costUsd }. */
-async function aiRefine(prompt, systemPrompt) {
-  const resp = await api('/v1/ai/complete', {
+/** One section written from its stored active sources, via the owner's key (budget-enforced). The server reads
+ *  the sources itself. Returns { content, derivedFrom, leftOut, costUsd }. */
+async function deriveOnServer(loc, slotId) {
+  const resp = await api('/v1/living/derive', {
     method: 'POST',
-    body: JSON.stringify({ prompt, systemPrompt, app_id: 'living' }),
+    body: JSON.stringify({ organism_id: loc.orgId, workspace_id: loc.wsId, doc_id: loc.docId, slot: String(slotId) }),
     timeoutMs: PULSE_AI_TIMEOUT_MS, retries: 0,
   });
   if (resp?.ok === false) { const e = new Error(resp.error?.message || 'AI failed'); e.code = resp.error?.code; throw e; }
-  return { content: resp?.data?.content || '', costUsd: resp?.data?.usage?.cost_usd || 0 };
+  const d = resp?.data || {};
+  return { content: d.content || '', derivedFrom: d.derived_from || [], leftOut: d.left_out || 0, costUsd: d.cost_usd || 0 };
 }
-
-const DERIVE_SYSTEM =
-  'You maintain ONE section of a living document. Rewrite the section so it is current, concise and well-organized, using ONLY the sources provided. Keep strictly to the section scope. Output clean markdown only — no preamble. Cite sources inline as 〔origin〕 where useful. Do not invent facts beyond the sources.';
 
 /** Resolve a slot's assigned agent offer from the live feed. slot.agent is "agentName/offerId". */
 function resolveSlotAgent(offersFeed, agentRef) {
@@ -427,8 +433,9 @@ export async function pulseInstance(orgId, wsId, docId, opts = {}) {
         if (dispatch.kind === 'task' && dispatch.taskId) {
           onStatus?.(slotId, 'waiting');
           const task = await awaitTask(bound.entry.agent, dispatch.taskId, (s) => onStatus?.(slotId, s));
-          const content = await offersService.getDeliverableContent({ agentGaii: bound.entry.gaii, deliverableKey: task?.deliverableKey || task?.deliverable_key, taskId: dispatch.taskId });
-          if (content) { await addSource(loc, slotId, { text: content, origin: task?.deliverableKey || ('task:' + dispatch.taskId), producer: bound.entry.gaii }); gathered++; }
+          const found = await offersService.getDeliverableRecord({ agentGaii: bound.entry.gaii, deliverableKey: task?.deliverableKey || task?.deliverable_key, taskId: dispatch.taskId });
+          const content = offersService.deliverableText(found?.value);
+          if (content) { await addSource(loc, slotId, { text: content, origin: task?.deliverableKey || ('task:' + dispatch.taskId), producer: bound.entry.gaii, sourceKey: found.key }); gathered++; }
         }
       } else {
         onStatus?.(slotId, 'searching');
@@ -450,16 +457,15 @@ export async function pulseInstance(orgId, wsId, docId, opts = {}) {
     if (active.length) {
       try {
         onStatus?.(slotId, 'deriving');
-        const srcList = active.map(s => `- ${s.text}${s.origin ? ` 〔${s.origin}〕` : ''}`).join('\n');
-        const prompt = `Section: ${sec.section}\nScope: ${sec.desc || ''}\nDocument scope: ${inst.config.charter?.scope || ''}\n\nSources:\n${srcList}\n\nWrite the section.`;
-        const { content, costUsd: c } = await aiRefine(prompt, DERIVE_SYSTEM);
+        const { content, derivedFrom, leftOut, costUsd: c } = await deriveOnServer(loc, slotId);
         costUsd += c;
+        const line = { slot: slotId, sources: derivedFrom.length, gathered, ...(leftOut ? { left_out: leftOut } : {}) };
         if (gated) {
-          await createMemory(pendingKey(loc, slotId), { slot: slotId, markdown: content.trim(), derivedFrom: active.map(s => s.id), producedAt: new Date().toISOString(), producedBy: 'pulse', pending: true }, 'private');
-          await addLedger(loc, { event: 'pending', slot: slotId, sources: active.length, gathered });
+          await createMemory(pendingKey(loc, slotId), { slot: slotId, markdown: content.trim(), derivedFrom, producedAt: new Date().toISOString(), producedBy: 'pulse', pending: true }, 'private');
+          await addLedger(loc, { event: 'pending', ...line });
         } else {
-          await setSlotContent(loc, slotId, content.trim(), active.map(s => s.id), 'pulse');
-          await addLedger(loc, { event: 'slot-derived', slot: slotId, sources: active.length, gathered });
+          await setSlotContent(loc, slotId, content.trim(), derivedFrom, 'pulse');
+          await addLedger(loc, { event: 'slot-derived', ...line });
         }
         results.push({ slot: slotId, ok: true, gathered, gated });
       } catch (e) {

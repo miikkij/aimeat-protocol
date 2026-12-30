@@ -28,6 +28,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { INPUT_LIMITS } from './input-limits.js';
+import { trimEndOf, trimOf } from '../utils/trim-end.js';
 
 /**
  * One crew member. `tools`/`skills` are NAMES resolved fleet-side against the vetted
@@ -162,7 +163,7 @@ export function validateCortexAgents(agents: unknown):
  * from it — change only in lockstep with crewaimeat's app_deploy.
  */
 export function slugifyAppId(appId: string): string {
-  return appId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return trimOf(appId.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-');
 }
 
 /**
@@ -171,7 +172,7 @@ export function slugifyAppId(appId: string): string {
  * (trailing hyphens trimmed after the cut).
  */
 export function deployedAgentName(agentName: string, appId: string): string {
-  return `${agentName}-${slugifyAppId(appId)}`.slice(0, 64).replace(/-+$/g, '');
+  return trimEndOf(`${agentName}-${slugifyAppId(appId)}`.slice(0, 64), '-');
 }
 
 /**
@@ -180,7 +181,7 @@ export function deployedAgentName(agentName: string, appId: string): string {
  * than 40, so a reader that looks for an agent by name asks for both.
  */
 export function proposedAgentName(agentName: string, appId: string): string {
-  return deployedAgentName(agentName, appId).slice(0, 40).replace(/-+$/g, '');
+  return trimEndOf(deployedAgentName(agentName, appId).slice(0, 40), '-');
 }
 
 /**
@@ -188,7 +189,7 @@ export function proposedAgentName(agentName: string, appId: string): string {
  * characters can give two apps one name. The end is a hash of the app's id, so it is the same each time.
  */
 export function ownProposedAgentName(name: string, appId: string): string {
-  return `${name.slice(0, 31).replace(/-+$/g, '')}-${createHash('sha256').update(appId).digest('hex').slice(0, 8)}`;
+  return `${trimEndOf(name.slice(0, 31), '-')}-${createHash('sha256').update(appId).digest('hex').slice(0, 8)}`;
 }
 
 /** JSON with every object's keys in order, so two equal definitions give the same text. */

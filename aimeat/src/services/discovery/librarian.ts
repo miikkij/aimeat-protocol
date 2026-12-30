@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-30 — The text of a value is read by utils/value-text.ts, in time in proportion to its size
+ *     whatever its depth (security review portion 98, V1-5).
  *   2026-12-28 — The public scope gives nothing of a skill, a package or an organism a moderator decided
  *     against (security review portion 85, C-1, C-6).
  *   2026-12-26 — The public scope reads every level the node serves as public, so a node that shows its content
@@ -67,6 +69,7 @@ import type { AimeatConfig } from '../../config.js';
 import { presentHits } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
+import { textOfValue } from '../../utils/value-text.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 import { withoutWithheldRecords } from '../known/withheld.js';
 import { firstHeading } from '../../utils/markdown-heading.js';
@@ -150,20 +153,6 @@ export function titleOf(value: unknown, fallbackKey: string): string {
 function clip(s: string, max: number): string {
   const one = s.replace(/\s+/g, ' ').trim();
   return one.length > max ? one.slice(0, max - 1) + '…' : one;
-}
-
-/** Plain searchable text of a value (string leaves joined) for snippeting. */
-function flatten(value: unknown): string {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(flatten).join(' ');
-  if (typeof value === 'object') {
-    const v = value as Record<string, unknown>;
-    if (typeof v.markdown === 'string') return v.markdown;
-    return Object.values(v).map(flatten).join(' ');
-  }
-  return '';
 }
 
 /** A context window around the first matching token, else the head of the text. */
@@ -293,7 +282,7 @@ export async function librarianSearch(
     const kind: LibrarianHit['kind'] = pkg ? 'knowledge' : m ? 'document' : 'memory';
     // A presented record: a credential's value is already its redacted form.
     const shown = held ? null : record.value;
-    const text = flatten(shown);
+    const text = textOfValue(shown);
     return {
       key: record.key,
       ownerGaii: record.ownerGaii,

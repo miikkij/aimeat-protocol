@@ -21,6 +21,9 @@
  *   const resolved = norm.items.map(it => resolveWriteItem(it, objectTypes));
  *   const refusal = await undeclaredSpaceForKey(storage, key);   // before anything is written
  * @version-history
+ *   2026-12-30 — resolveSpaceNamespace reads the manifest copies people and agents hold
+ *     (place/manifest-copies.ts), and `items` given as text is refused past JSON_MAX_DEPTH levels
+ *     (security review portion 98).
  *   2026-12-27 — WriteObjectType, WorkspaceCoordinate, PublishObjectType, UndeclaredSpaceAudience,
  *     UndeclaredSpaceRefusal, UndeclaredSpaceContext, isPlatformWorkspaceNamespace,
  *     undeclaredSpaceRefusal, readPublishSpace, undeclaredSpaceForKey moved to
@@ -62,7 +65,9 @@
  */
 
 import type { Storage } from '../../storage/interface.js';
+import { JSON_MAX_DEPTH, deeperThan } from '../../utils/json-depth.js';
 import { isMemoryBackedSpace } from '../place/meta-read.js';
+import { manifestCopies, manifestSpaces } from '../place/manifest-copies.js';
 import {
   type WriteObjectType, type WorkspaceCoordinate, type UndeclaredSpaceRefusal, undeclaredSpaceRefusal,
 } from '../place/undeclared-space.js';
@@ -125,6 +130,7 @@ export function normalizeWriteItems(args: {
         let raw = args.items;
         if (typeof raw === 'string') {
             try { raw = JSON.parse(raw); } catch { return { error: '`items` must be an array of objects (it arrived as a string that is not JSON).' }; }
+            if (deeperThan(raw)) return { error: `\`items\` may be nested at most ${JSON_MAX_DEPTH} levels deep.` };
         }
         if (!Array.isArray(raw)) return { error: '`items` must be an ARRAY of { space?, id?, value, section? } objects.' };
         if (raw.length === 0) return { error: '`items` is empty — pass at least one item, or use `value` for a single write.' };
@@ -210,10 +216,8 @@ export async function resolveSpaceNamespace(
     storage: Storage, organismId: string, ws: string | undefined, given: string,
 ): Promise<string> {
     if (!ws || !given || given.includes('.')) return given;
-    const mkey = `organism.${organismId}.w.${ws}.meta.manifest`;
-    const copies = (await storage.listAllMemory({ prefix: mkey, limit: 10, archived: 'include' })).items.filter(r => r.key === mkey);
-    const types = copies.flatMap(r => (r.value as { objectTypes?: WriteObjectType[] } | undefined)?.objectTypes ?? [])
-        .filter((o): o is WriteObjectType => !!o && typeof o === 'object');
+    const types = (await manifestCopies(storage, `organism.${organismId}.w.${ws}.meta.manifest`, { archived: 'include' }))
+        .flatMap(r => manifestSpaces<WriteObjectType>(r.value));
     if (types.some(o => o.namespace === given)) return given;
     const named = new Set(types.filter(o => o.name === given && typeof o.namespace === 'string' && !!o.namespace && isMemoryBackedSpace(o)).map(o => o.namespace as string));
     return named.size === 1 ? [...named][0] : given;

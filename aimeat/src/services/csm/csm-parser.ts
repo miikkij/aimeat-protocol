@@ -13,6 +13,7 @@
  *   - csmToJsonSchema(def): CSM data schema → JSON Schema
  *
  * @version-history
+ *   2026-12-30 — The text is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   v1.2.0 — 2026-10-11 — A field limit may be written as its JSON Schema keyword (minLength,
  *     maxLength, minimum, maximum, minItems, maxItems) as well as min/max, and `default` and
  *     `description` reach the compiled schema. An object field's `required: [names]` list decides
@@ -24,8 +25,8 @@
  *     defined and the node copied it into the memory key's semanticContext unexamined.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { parse as parseYaml } from 'yaml';
 import { annotationErrors } from '../../utils/onto-context.js';
+import { readYaml } from '../../utils/read-yaml.js';
 
 // ── CSM Types ──
 
@@ -113,7 +114,7 @@ export interface CsmDefinition {
 // ── Parser ──
 
 export function parseCsm(yamlContent: string): CsmDefinition {
-  const raw = parseYaml(yamlContent) as Record<string, unknown>;
+  const raw = readYaml(yamlContent) as Record<string, unknown>;
 
   const service = raw.service as Record<string, unknown> | undefined;
   const dataSchema = raw.data_schema as Record<string, unknown> | undefined;

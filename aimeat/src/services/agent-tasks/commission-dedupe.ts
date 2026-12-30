@@ -7,8 +7,10 @@
  *   that a genuine race produces. The "you already have this one running" response stays in
  *   routes/agent-tasks/dedupe.ts, because it writes an HTTP response.
  * @structure commissionFingerprint() · isUniqueViolation()
- * @usage const fp = commissionFingerprint(agentGaii, idempotencyKey, title, description);
+ * @usage const fp = commissionFingerprint(agentGaii, creatorGaii, idempotencyKey, title, description);
  * @version-history
+ *   2026-12-30 — A caller's `idempotency_key` counts for that caller only: the fingerprint of a keyed
+ *     commission names its creator. The one made from title and description is as before.
  *   v1.0.0 — 2026-11-13 — Moved unchanged from routes/agent-tasks/dedupe.ts (its v1.0.0 of 2026-07-31
  *     holds the history), so services/agent-task-write.ts no longer imports a route file (structure
  *     programme 2026-11, unit 4).
@@ -18,15 +20,17 @@ import { createHash } from 'node:crypto';
 
 /**
  * What makes two commissions THE SAME job. A caller-supplied `idempotency_key` wins outright (it
- * knows better: a form submit id, a row id, a schedule occurrence). Otherwise it is the agent plus
- * the normalised title and description — the same fields the SDK hashes client-side, so the two
+ * knows better: a form submit id, a row id, a schedule occurrence), and it is that caller's own word:
+ * `creator` is the principal that sent it, so `daily-1` from two agents names two jobs. A person and
+ * the apps that act in their name are one principal. Without a key it is the agent plus the normalised
+ * title and description, whoever sends them — the same fields the SDK hashes client-side, so the two
  * halves of the guard agree on what "identical" means.
  */
 export function commissionFingerprint(
-  agentGaii: string, callerKey: string | undefined, title: string, description: string,
+  agentGaii: string, creator: string, callerKey: string | undefined, title: string, description: string,
 ): string {
   const basis = callerKey && callerKey.trim()
-    ? 'k:' + callerKey.trim()
+    ? 'k:' + creator + '\0' + callerKey.trim()
     : 'f:' + norm(title) + '\0' + norm(description);
   return createHash('sha256').update(agentGaii + '\0' + basis).digest('hex').slice(0, 32);
 }

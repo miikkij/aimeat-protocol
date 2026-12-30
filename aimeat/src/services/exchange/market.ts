@@ -20,6 +20,9 @@
  *   matchOfferings · filterOfferings · enrichNeeds · resolveOfferingPricing
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-30 — A listing, a need and a bid are read by one typed reader each (./internal/market-records.ts),
+ *     once a row: a record with a field of another type is left out or reads without that field, and the other
+ *     records still answer (security review portion 98, V2-1, V2-2, V2-9).
  *   2026-12-25 — presentOffering and presentContractTerms no longer hold the code for the 3.x mirrors
  *     (`unit`, `basePrice`, `price_per_call`) of a morsel-rail listing or contract.
  *   2026-12-24 — A listing no longer stores `freshness`; the browse and the detail read it (./listing-freshness.ts).
@@ -96,6 +99,8 @@ import { mayOpenApp } from '../app-access/access.js';
 import type { AudienceAuth } from '../audience.js';
 import { resolveDatapackagePricing } from './datapackage.js';
 import { offeringNamesItsSource } from './internal/offering-source.js';
+import { readBid, readNeed, readOffering } from './internal/market-records.js';
+export { readNeedSpec as parseNeedSpec } from './internal/market-records.js';
 
 export type { AppToolSurface, AgentWorkSurface, SellableSurface };
 
@@ -461,6 +466,9 @@ const OFFERING_PREFIX = 'exchange.offering.';
 const NEED_PREFIX = 'exchange.need.';
 const bidPrefix = (needId: string) => `exchange.bid.${needId}.`;
 
+/** A stored row with the fields the choice between copies reads. */
+type MarketRow = { key: string; ownerGaii: string; value: unknown; createdAt?: string | Date };
+
 /**
  * Whether a record is the one its writer service wrote: offerings, needs and bids are stored in the
  * namespace of the party they name (putOffering, putNeed, putBid), and that party's account name
@@ -468,27 +476,31 @@ const bidPrefix = (needId: string) => `exchange.bid.${needId}.`;
  * keys through the memory routes (utils/reserved-keys.ts MARKET_KEY_PREFIXES); such a record speaks for
  * its own writer only (secaudit2026oct26, exchange:cross-namespace-prefix-scan-trusts-value).
  */
-function writtenFor(rec: { ownerGaii: string }, party: unknown, partyOwner: unknown): boolean {
-  return typeof party === 'string' && !!party && rec.ownerGaii === party
-    && (partyOwner === undefined || partyOwner === localAccountName(party));
+function writtenFor(rec: { ownerGaii: string }, party: string, partyOwner: string): boolean {
+  return rec.ownerGaii === party && partyOwner === localAccountName(party);
 }
 /**
  * And an offering sells what its provider holds: a record that names another account's product, or whose
  * kind and coordinate disagree, is no offering, so it is not listed, not shown, not granted on and not
  * accepted (./offering-source.ts; security review portion 36, F-7e38adabc2).
  */
-const offeringOf = (rec: { ownerGaii: string; value: unknown }): Offering | null => {
+const offeringOf = (rec: MarketRow): Offering | null => {
   const v = listingOf(rec);
   return v && offeringNamesItsSource(v) ? v : null;
 };
 /** A listing record as its writer keeps it, whatever it names: for the account's own upkeep of its records, never to sell from. */
-const listingOf = (rec: { ownerGaii: string; value: unknown }): Offering | null => {
-  const v = rec.value as Offering | null;
-  return v && v.offeringId && writtenFor(rec, v.providerGhii, v.providerOwner) ? v : null;
+const listingOf = (rec: MarketRow): Offering | null => {
+  const v = readOffering(rec.value, rec.createdAt);
+  return v && writtenFor(rec, v.providerGhii, v.providerOwner) ? v : null;
 };
-
-/** A stored row with the fields the choice between copies reads. */
-type MarketRow = { key: string; ownerGaii: string; value: unknown; createdAt?: string | Date };
+const needOf = (rec: MarketRow): Need | null => {
+  const v = readNeed(rec.value, rec.createdAt);
+  return v && writtenFor(rec, v.requesterGaii, v.requesterOwner) ? v : null;
+};
+const bidOf = (rec: MarketRow): Bid | null => {
+  const v = readBid(rec.value, rec.createdAt);
+  return v && writtenFor(rec, v.bidderGhii, v.bidderOwner) ? v : null;
+};
 
 /**
  * The row that counts for one offering, need or bid id. Any account can store a row under someone
@@ -499,25 +511,28 @@ type MarketRow = { key: string; ownerGaii: string; value: unknown; createdAt?: s
  * only be made after the id is seen, so of the rows written for their own holder whose value names the
  * id of their key, the one created first counts. putPublic keeps a row's creation time across its
  * rewrites, and the memory routes set it on the server, so it cannot be dated back.
+ *
+ * `read` is the reader of the record, null for a row that is no such record or not its holder's own, and
+ * `keyOf` the key a record is stored under. Each row is read once.
  */
-function firstWritten(rows: readonly MarketRow[], keyOf: (rec: MarketRow) => string | null): MarketRow[] {
-  const byKey = new Map<string, MarketRow>();
+function firstWritten<T, R extends MarketRow>(rows: readonly R[], read: (rec: R) => T | null, keyOf: (v: T) => string): Array<{ row: R; value: T }> {
+  const byKey = new Map<string, { row: R; value: T }>();
   const made = (r: MarketRow): string => (r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? ''));
   for (const r of rows) {
+    const value = read(r);
     // The row's key must be exactly the key its value's id is stored under: a row under a longer
     // key ending in someone's id (`exchange.need.x.<id>`) was listed as a second row for that id
     // (change-prover, 2026-12-11).
-    if (keyOf(r) !== r.key) continue;
-    const was = byKey.get(r.key);
-    if (!was || made(r) < made(was) || (made(r) === made(was) && r.ownerGaii < was.ownerGaii)) byKey.set(r.key, r);
+    if (value === null || keyOf(value) !== r.key) continue;
+    const was = byKey.get(r.key)?.row;
+    if (!was || made(r) < made(was) || (made(r) === made(was) && r.ownerGaii < was.ownerGaii)) byKey.set(r.key, { row: r, value });
   }
   return [...byKey.values()];
 }
-/** The key a row written for its own holder belongs under, from its value; null when it is not such a row. */
-const offeringKeyOf = (r: MarketRow): string | null => { const o = offeringOf(r); return o ? OFFERING_PREFIX + o.offeringId : null; };
-const listingKeyOf = (r: MarketRow): string | null => { const o = listingOf(r); return o ? OFFERING_PREFIX + o.offeringId : null; };
-const needKeyOf = (r: MarketRow): string | null => { const n = needOf(r); return n ? NEED_PREFIX + n.needId : null; };
-const bidKeyOf = (r: MarketRow): string | null => { const b = bidOf(r); return b && b.needId ? bidPrefix(b.needId) + b.bidId : null; };
+/** The key each record is stored under. */
+const offeringKeyOf = (o: Offering): string => OFFERING_PREFIX + o.offeringId;
+const needKeyOf = (n: Need): string => NEED_PREFIX + n.needId;
+const bidKeyOf = (b: Bid): string => bidPrefix(b.needId) + b.bidId;
 
 async function putPublic(storage: Storage, ownerGhii: string, key: string, value: unknown, tag: string): Promise<void> {
   const now = new Date().toISOString();
@@ -566,11 +581,11 @@ export async function getOfferingWithMeta(
   storage: Storage, id: string,
 ): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
   const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX + id });
-  const rec = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringKeyOf)[0] as (typeof items)[number] | undefined;
-  if (!rec) return null;
+  const found = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringOf, offeringKeyOf)[0];
+  if (!found) return null;
   return {
-    offering: rec.value as Offering,
-    ...(rec.aiProvenanceId ? { aiProvenanceId: rec.aiProvenanceId } : {}),
+    offering: found.value,
+    ...(found.row.aiProvenanceId ? { aiProvenanceId: found.row.aiProvenanceId } : {}),
   };
 }
 /**
@@ -580,7 +595,7 @@ export async function getOfferingWithMeta(
  */
 export async function listOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX });
-  return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
+  return firstWritten(items, offeringOf, offeringKeyOf).map(f => f.value).filter(v => v.state === 'listed');
 }
 /**
  * What one account sells, of the listings `keep` takes: its own rows only, so the read does not grow with the
@@ -588,8 +603,8 @@ export async function listOfferings(storage: Storage): Promise<Offering[]> {
  * wrote first is no listing (firstWritten).
  */
 export async function listOfferingsOf(storage: Storage, ownerGhii: string, keep: (o: Offering) => boolean): Promise<Offering[]> {
-  const mine = (await storage.listMemory(ownerGhii, { prefix: OFFERING_PREFIX }))
-    .filter(r => offeringKeyOf(r) === r.key).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed' && keep(v));
+  const mine = firstWritten(await storage.listMemory(ownerGhii, { prefix: OFFERING_PREFIX }), offeringOf, offeringKeyOf)
+    .map(f => f.value).filter(v => v.state === 'listed' && keep(v));
   const counted = await Promise.all(mine.map(o => getOffering(storage, o.offeringId)));
   return mine.filter((_, i) => counted[i]?.providerGhii === ownerGhii);
 }
@@ -600,7 +615,7 @@ export async function listOfferingsOf(storage: Storage, ownerGhii: string, keep:
  */
 export async function listAllOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await listAllMemoryPages(storage, { prefix: OFFERING_PREFIX });
-  return firstWritten(items, listingKeyOf).map(listingOf).filter((v): v is Offering => !!v);
+  return firstWritten(items, listingOf, offeringKeyOf).map(f => f.value);
 }
 export async function deleteOffering(storage: Storage, id: string): Promise<boolean> {
   const o = await getOffering(storage, id);
@@ -664,17 +679,11 @@ export async function putNeed(storage: Storage, n: Need): Promise<Need> {
 }
 export async function getNeed(storage: Storage, id: string): Promise<Need | null> {
   const { items } = await listAllMemoryPages(storage, { prefix: NEED_PREFIX + id });
-  const rec = firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needKeyOf)[0];
-  return rec ? (rec.value as Need) : null;
+  return firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needOf, needKeyOf)[0]?.value ?? null;
 }
-const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
-  const v = rec.value as Need | null;
-  return v && v.needId && writtenFor(rec, v.requesterGaii, v.requesterOwner) ? v : null;
-};
 export async function listNeeds(storage: Storage, opts?: { openOnly?: boolean; owner?: string }): Promise<Need[]> {
   const { items } = await listAllMemoryPages(storage, { prefix: NEED_PREFIX });
-  return firstWritten(items, needKeyOf).map(needOf).filter((v): v is Need =>
-    !!v &&
+  return firstWritten(items, needOf, needKeyOf).map(f => f.value).filter(v =>
     (!opts?.openOnly || v.state === 'open') &&
     (!opts?.owner || v.requesterOwner === opts.owner));
 }
@@ -688,37 +697,9 @@ export async function putBid(storage: Storage, b: Bid): Promise<Bid> {
 }
 export async function listBids(storage: Storage, needId: string): Promise<Bid[]> {
   const { items } = await listAllMemoryPages(storage, { prefix: bidPrefix(needId) });
-  return firstWritten(items, bidKeyOf).map(bidOf).filter((v): v is Bid => !!v);
+  return firstWritten(items, bidOf, bidKeyOf).map(f => f.value);
 }
 export async function getBid(storage: Storage, needId: string, bidId: string): Promise<Bid | null> {
   const key = bidPrefix(needId) + bidId;
-  const rec = firstWritten((await listAllMemoryPages(storage, { prefix: key })).items.filter(r => r.key === key), bidKeyOf)[0];
-  return rec ? (rec.value as Bid) : null;
-}
-const bidOf = (rec: { ownerGaii: string; value: unknown }): Bid | null => {
-  const v = rec.value as Bid | null;
-  return v && v.bidId && writtenFor(rec, v.bidderGhii, v.bidderOwner) ? v : null;
-};
-
-/**
- * Parse a need's interface-spec — the shape it sends and expects, plus light hints — from a loose
- * input object.
- *
- * It lived twice: once in routes/exchange-market.ts and once, byte-for-byte, in mcp/exchange.ts,
- * whose copy carried the comment "mirrors exchange-market.ts route parseNeedSpec". A mirror kept in
- * step by hand is not a mirror. The spec decides what a bid has to satisfy, so the two doors
- * disagreeing about what counts as a spec is the two doors disagreeing about the contract.
- */
-export function parseNeedSpec(v: unknown): NeedSpec | null {
-  if (!v || typeof v !== 'object') return null;
-  const o = v as Record<string, unknown>;
-  const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
-  const requiredFields = Array.isArray(o.requiredFields) ? (o.requiredFields as unknown[]).filter(f => typeof f === 'string') as string[] : [];
-  const spec: NeedSpec = { requiredFields };
-  if (typeof o.format === 'string') spec.format = o.format;
-  if (typeof o.sample === 'string') spec.sample = o.sample;
-  if (typeof o.notes === 'string') spec.notes = o.notes;
-  if (isObj(o.inputSchema)) spec.inputSchema = o.inputSchema;
-  if (isObj(o.outputSchema)) spec.outputSchema = o.outputSchema;
-  return (requiredFields.length || spec.format || spec.sample || spec.notes || spec.inputSchema || spec.outputSchema) ? spec : null;
+  return firstWritten((await listAllMemoryPages(storage, { prefix: key })).items.filter(r => r.key === key), bidOf, bidKeyOf)[0]?.value ?? null;
 }

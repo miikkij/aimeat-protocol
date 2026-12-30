@@ -33,6 +33,8 @@
  *     and no title or snippet, as GET /v1/memory/search answers (security review portion 41, C2).
  *   2026-12-24 -- A hit held from the reader is given only when the query is in its id: the match alone tells
  *     what the held words are, as the librarian and discovery decide (content/risk-titles.ts keyHasQuery).
+ *   2026-12-30 -- A title is a text or a number (place/record-title.ts) and a space is read by its types, so one
+ *     record of another form no longer ends the search (security review portion 98, V1-8).
  */
 import type { ArchiveFilter, Storage, MemoryRecord, OrganismRecord } from '../../../storage/interface.js';
 import { withoutFlagHiddenMemory } from '../../moderation/flags.js';
@@ -40,6 +42,8 @@ import type { AimeatConfig } from '../../../config.js';
 import { localAccountOf } from '../../../utils/gaii.js';
 import { workspaceMetaReader } from '../../place/meta-read.js';
 import { workspaceRegistrations } from '../../place/meta-read.js';
+import { manifestSpaces } from '../../place/manifest-copies.js';
+import { recordTitle } from '../../place/record-title.js';
 import { decideWorkspaceRead } from '../../place/access.js';
 import { memoryTarget } from '../../classification/labels.js';
 import type { ContentReader } from '../../classification/reader.js';
@@ -114,10 +118,8 @@ export async function searchOrganismContent(
     if (!manRec) { wsMeta.set(ws, null); return null; }
     const { canRead } = await decideWorkspaceRead(storage, config, organism, callerGaii,
       localAccountOf(callerGaii) ?? undefined, callerGaii, ws, { manRec });
-    const manifest = manRec.value as { objectTypes?: Array<Record<string, unknown>> } | undefined;
-    const types = (manifest?.objectTypes ?? [])
-      .map(ot => ({ name: String(ot.name ?? ''), ns: String(ot.namespace ?? '') }))
-      .filter(t => t.name && t.ns)
+    const types = manifestSpaces(manRec.value)
+      .flatMap(({ name, namespace }) => (typeof name === 'string' && name && typeof namespace === 'string' && namespace ? [{ name, ns: namespace }] : []))
       .sort((a, b) => b.ns.length - a.ns.length);
     const meta = { canRead, types };
     wsMeta.set(ws, meta);
@@ -183,7 +185,7 @@ export async function searchOrganismContent(
     if (risk?.held) return { ...place, title: h.id, snippet: '', score: h.score, ...marks };
     const v = h.rec.value as Record<string, unknown> | string | undefined;
     const obj = (v && typeof v === 'object') ? v as Record<string, unknown> : { value: v };
-    const title = String(obj.title ?? obj.name ?? obj.label ?? obj.summary ?? h.id);
+    const title = recordTitle(obj, h.id);
     const snippet = snippetOf(typeof obj.markdown === 'string' ? obj.markdown : JSON.stringify(obj));
     return { ...place, title, snippet, score: h.score, ...marks };
   });

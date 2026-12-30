@@ -45,6 +45,7 @@
  *   v1.0.0 — 2026-09-20 — Initial (wish-atelierin-ui-kehitys-haltuun-miksi-osa-otettiin-miksi-tehtii).
  */
 import { scriptBlockById } from '../../utils/html-blocks.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 export interface TookNote { part: string; why: string }
 export interface PassedNote { part: string; why: string }
@@ -109,7 +110,7 @@ export function buildNotesDeclared(html: string): { notes: BuildNotes; problems:
   }
   for (const row of rows('made')) {
     const r = (row ?? {}) as Record<string, unknown>;
-    const name = text(r.name, NOTE_LIMITS.name).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    const name = trimOf(text(r.name, NOTE_LIMITS.name).toLowerCase().replace(/[^a-z0-9-]+/g, '-'), '-');
     const what = text(r.what, NOTE_LIMITS.what);
     const why = text(r.why, NOTE_LIMITS.why);
     if (!NAME.test(name)) { problems.push(`A \`made\` row has no usable \`name\`: ${JSON.stringify(row).slice(0, 80)}`); continue; }

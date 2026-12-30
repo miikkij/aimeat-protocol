@@ -17,13 +17,15 @@
  * @usage
  *   const refused = await takeOpenPlace(storage, { consumerGaii, ext, action }, workId, open => (fits(open + 1) ? null : refusal));
  * @version-history
+ *   2026-12-30 — WORK_NS comes from ./work-index.ts (security review portion 98, V8-4).
  *   v1.0.0 — 2026-12-22 — Initial (F-f3ab27aead).
  */
 import { createHash } from 'node:crypto';
 import type { MemoryRecord, Storage } from '../../../storage/interface.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { heldSince } from '../../metered/holder.js';
-import { getWork, listOpenWorkOf, WORK_NS } from '../work.js';
+import { getWork, listOpenWorkOf } from '../work.js';
+import { WORK_NS } from './work-index.js';
 
 /**
  * The most tasks one buyer keeps open with one seller on one task type. A buyer who orders work all day waits for

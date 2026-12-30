@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Admin endpoints for capability management: list all, override, logs.
  * @version-history
+ *   2026-12-30 - page and per_page are held to 1 and up, and per_page to 1000 (pageOf; security review portion 98).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.3.0 - 2026-12-23 - The override and the call log write the operator trail: the capability's owner
  *     reads that it was changed, and each person whose call inputs were shown reads how many (security
@@ -16,10 +17,16 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityFilter } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
-import { singleQuery } from '../../middleware/single-query.js';
+import { singleQuery, wholeQuery } from '../../middleware/single-query.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorTrail } from './operator-trail.js';
+
+/** The page a request asks for: 50 rows of page 1 when it names none, at most 1000 rows. */
+const pageOf = (query: Record<string, unknown>): { page: number; perPage: number } => ({
+  page: Math.max(1, wholeQuery(query.page, 1)),
+  perPage: Math.min(1000, Math.max(1, wholeQuery(query.per_page, 50) || 50)),
+});
 
 export function adminCapabilitiesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -33,8 +40,7 @@ export function adminCapabilitiesRouter(config: AimeatConfig, storage: Storage):
     if (req.query.status) filters.status = req.query.status as string;
     if (req.query.visibility) filters.visibility = req.query.visibility as string;
     if (req.query.search) filters.search = req.query.search as string;
-    filters.page = parseInt(req.query.page as string) || 1;
-    filters.perPage = parseInt(req.query.per_page as string) || 50;
+    Object.assign(filters, pageOf(req.query));
 
     const result = await storage.listCapabilities(filters);
     res.json(success(config.nodeId, result));
@@ -50,8 +56,7 @@ export function adminCapabilitiesRouter(config: AimeatConfig, storage: Storage):
   });
 
   router.get('/v1/admin/capabilities/:id/logs', ...auth, singleQuery(config.nodeId, 'status'), async (req, res) => {
-    const page = parseInt(req.query.page as string) || 1;
-    const perPage = parseInt(req.query.per_page as string) || 50;
+    const { page, perPage } = pageOf(req.query);
     const status = req.query.status as 'success' | 'error' | undefined;
     const result = await storage.listCapabilityLogs(req.params.id as string, { status, page, perPage });
 

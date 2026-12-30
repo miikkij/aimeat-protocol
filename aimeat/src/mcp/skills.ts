@@ -14,6 +14,7 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-30 — The upload address of aimeat_skill_publish carries the publish gate's answer for the session.
  *   2026-12-30 — aimeat_skill_get records which skill it loaded (services/skill/load-usage.ts).
  *   2026-12-29 — aimeat_skill_delete says who asks in every scope, so the owner is told when the agent deletes a
  *     skill it may not read.
@@ -108,6 +109,7 @@ import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
+import { publishAskOf } from '../services/publish-requests/ask.js';
 import { skillPublishAsk, userSkillState, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
@@ -168,6 +170,8 @@ export function registerSkillsTools(
             if (!skill_md) {
                 return ok(await mintSkillUpload(config, {
                     sub: agentGaii, scope: targetScope, visibility,
+                    // The gate's answer for this session travels in the token, as POST /v1/skills carries it.
+                    publishAsk: publishAskOf({ storage, config }, publishGate().caller, undefined, { quiet: true }),
                     organism: organism_id, ws: workspace_id, ai_provenance, ai_provenance_id,
                 }));
             }

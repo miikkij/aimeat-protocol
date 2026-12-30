@@ -11,6 +11,9 @@
  *   chokepoint → template
  * @usage const result = await authorLivingTemplate(storage, config, { caller, need, catalogue });
  * @version-history
+ *   2026-12-30 — The prompt template is filled in one pass (security review portion 98).
+ *   2026-12-30 — A model's answer that is no object is a PARSE_ERROR, and a trigger in it that is no object is
+ *     left out (security review portion 98).
  *   v1.2.0 — 2026-11-19 — Takes the caller (services/caller-context.ts) instead of an identity: the
  *     owner pays, and an agent or an ecosystem app that asks is named, so the owner's AI policy for
  *     that agent, the agent's cap and the owner's allowance apply to it. POST /v1/living/author and
@@ -27,6 +30,8 @@ import { LIVING_AUTHOR_SYSTEM, LIVING_AUTHOR_TEMPLATE } from './author-prompt.js
 import { aiCallerFromCredential, type AiCallerContext } from '../ai/caller-context.js';
 import type { CallerContext } from '../caller-context.js';
 import { logger } from '../../utils/logger.js';
+import { listValue, objectValue, oneOfValue } from '../../utils/stored-value.js';
+import { numberOf } from './internal/living-config.js';
 
 export interface LivingSlot { section: string; desc: string; slot: string; kind: 'derived' | 'aggregate' | 'static'; rules: { max_words?: number }; agent: string | null }
 export interface LivingTemplate {
@@ -114,20 +119,28 @@ export async function authorLivingTemplate(
   const { gaii, who } = authorPayer(opts.caller);
   const owner = await resolveOwnerModel(storage, config, gaii, 'living:author', who);
   const catalogue = normaliseCatalogue(opts.catalogue);
-  const prompt = (await loadTemplate(storage))
-    .split('{{need}}').join(need)
-    .split('{{capabilities}}').join(JSON.stringify({ offers: catalogue }, null, 2));
+  // Filled in one pass, so a need that holds a placeholder itself brings no copy of the catalogue.
+  const parts: Record<string, string> = { need, capabilities: JSON.stringify({ offers: catalogue }, null, 2) };
+  const prompt = (await loadTemplate(storage)).replace(/\{\{(need|capabilities)\}\}/g, (_m, name: string) => parts[name]);
 
   const result = await completeOwner(owner, prompt, LIVING_AUTHOR_SYSTEM, { temperature: 0.4 });
 
-  let parsed: Record<string, unknown>;
+  const noJson = () => new NotebookAiError('PARSE_ERROR', 'The model did not return valid JSON. Try again.', 502);
+  let answer: unknown;
   try {
-    parsed = JSON.parse(stripCodeblock(result.content).trim());
+    answer = JSON.parse(stripCodeblock(result.content).trim());
   } catch {
-    throw new NotebookAiError('PARSE_ERROR', 'The model did not return valid JSON. Try again.', 502);
+    throw noJson();
   }
+  const parsed = objectValue(answer);
+  if (!parsed) throw noJson();
 
-  const rawCharter = (parsed.charter as Record<string, unknown>) ?? {};
+  const rawCharter = objectValue(parsed.charter) ?? {};
+  const triggers = listValue(rawCharter.triggers, MAX_SLOTS, (raw) => {
+    const tr = objectValue(raw);
+    const changed = tr?.kind === 'activity' ? numberOf(tr.changed_gte) ?? 0 : 0;
+    return changed > 0 ? { kind: 'activity' as const, changed_gte: changed } : undefined;
+  });
   const slots = resolveSlots(parsed.template, catalogue);
   const template: LivingTemplate = {
     title: str(parsed.title, 'Living document'),
@@ -137,11 +150,9 @@ export async function authorLivingTemplate(
       tracks: strArr(rawCharter.tracks),
       include: strArr(rawCharter.include),
       exclude: strArr(rawCharter.exclude),
-      cadence: (['hourly', 'weekly'].includes(String(rawCharter.cadence)) ? rawCharter.cadence : 'daily') as 'hourly' | 'daily' | 'weekly',
+      cadence: oneOfValue(rawCharter.cadence, ['hourly', 'daily', 'weekly'] as const) ?? 'daily',
       trust: { derive: (rawCharter.trust as { derive?: unknown })?.derive === 'auto' ? 'auto' : 'gated' },
-      ...(Array.isArray(rawCharter.triggers)
-        ? { triggers: (rawCharter.triggers as Array<Record<string, unknown>>).filter(tr => tr.kind === 'activity' && Number(tr.changed_gte) > 0).map(tr => ({ kind: 'activity' as const, changed_gte: Number(tr.changed_gte) })) }
-        : {}),
+      ...(triggers ? { triggers } : {}),
       ...(typeof rawCharter.stop_when === 'string' && rawCharter.stop_when.trim() ? { stop_when: rawCharter.stop_when.trim() } : {}),
     },
     template: slots.length ? slots : [{ section: 'Overview', desc: 'A short, current summary.', slot: 'overview', kind: 'derived', rules: { max_words: 150 }, agent: null }],

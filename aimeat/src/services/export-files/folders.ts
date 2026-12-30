@@ -23,6 +23,8 @@
  *   removeExportFolder · accountFolderName · removeAccountFolder · exportDiskUse · freeDiskBytes · listJobFolders
  * @usage const dir = await ensureExportFolder(config, job.folder, await exportRoots(storage, config));
  * @version-history
+ *   v2.0.2 — 2026-12-30 — An export cancelled while its file is written is removed on Windows too, where the
+ *     folder stays until the file is closed: the request answered 500 (found by test/e2e-garbage-in-mcp.ts).
  *   v2.0.1 — 2026-12-26 — The sweep, the erasure and the disk count take a folder with no marker only when
  *     it has stood for ten minutes: another node that shares the disk may be about to write the marker.
  *   v2.0.0 — 2026-12-23 — The fixed subfolder, the marker and the list of folders that were in use: the
@@ -173,7 +175,8 @@ async function removeAll(paths: readonly string[]): Promise<void> {
   let failed: unknown = null;
   for (const path of paths) {
     try {
-      await rm(path, { recursive: true, force: true });
+      // On Windows a file that is being written keeps its folder until it is closed: ask again for some seconds.
+      await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       // The account folder goes with its last export; rmdir removes an empty folder only.
       await rmdir(resolve(path, '..')).catch((err: unknown) => {
         if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(codeOf(err))) throw err;

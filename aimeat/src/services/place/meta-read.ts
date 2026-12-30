@@ -15,6 +15,7 @@
  * @structure
  *   - isMemoryBackedSpace() / isRowBackedSpace() — where a space's data lives
  *   - WorkspaceManifest, WorkspaceRegistryEntry, WorkspaceRegistration
+ *   - registryEntriesOf() / registryRecordOf() — a stored registry record, read and for a write
  *   - workspaceRegistrations() / findWorkspaceRegistration() — who created a workspace
  *   - pickWorkspaceMetaCopy() — which copy of a meta record counts
  *   - readsAsWorkspaceCreator() — the read gates' test for the account that made the workspace
@@ -22,6 +23,8 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   2026-12-30 — registryEntriesOf and registryRecordOf: every reader and writer of a workspace registry goes
+ *     through them, so one organism's record no longer ends a list of many (security review portion 98, V3-4).
  *   2026-12-30 — `without`: which copy counts when one identity's own is left out (security review portion 97).
  *   2026-12-27 — MAX_INDEX_ON, readWorkspaceManifest moved here from workspace/meta.ts, unchanged.
  *   2026-12-26 — workspaceRegistrations reads past a registry record whose `workspaces` is no list and a creator
@@ -50,6 +53,8 @@
 import type { Storage, MemoryRecord, ArchiveFilter } from '../../storage/interface.js';
 import { localAccountName, localAccountOf, isSameOwner } from '../../utils/gaii.js';
 import { isOrganismNamespace } from './own-namespace.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText, dateValue, flagValue, listValue, objectValue, textValue } from '../../utils/stored-value.js';
 
 /** Does this space's data live in workspace memory keys (so reads must list them)? A missing
  *  backing counts as memory — the write path stores memory keys regardless. This is THE shared
@@ -70,6 +75,42 @@ export type WorkspaceManifest = { objectTypes?: Array<Record<string, unknown>> }
 
 /** One entry in the organism's workspace registry (`organism.{id}.meta.workspaces`). */
 export interface WorkspaceRegistryEntry { id: string; name?: string; createdBy?: string; createdAt?: string; archived?: boolean; archivedBy?: string }
+
+/**
+ * The workspaces a stored registry record names: THE reader of `organism.{id}.meta.workspaces`, for one
+ * record's value. An owner or admin of the organism can store any value under the key, and the lists
+ * read the registries of many organisms at once, so what does not fit is left out here and never throws:
+ * a value or a `workspaces` of another form names none, an entry without a text id is no entry, and a
+ * field of another type reads as missing. A name is cut at INPUT_LIMITS.title. A field this version does
+ * not know stays on the entry.
+ */
+export function registryEntriesOf(value: unknown): WorkspaceRegistryEntry[] {
+  return listValue(objectValue(value)?.workspaces, Infinity, (item): WorkspaceRegistryEntry | undefined => {
+    const entry = objectValue(item);
+    const id = textValue(entry?.id, INPUT_LIMITS.id);
+    if (!entry || !id) return undefined;
+    const known = {
+      name: cutText(entry.name, INPUT_LIMITS.title) || undefined, createdBy: textValue(entry.createdBy, INPUT_LIMITS.id),
+      createdAt: dateValue(entry.createdAt), archived: flagValue(entry.archived), archivedBy: textValue(entry.archivedBy, INPUT_LIMITS.id),
+    };
+    const out: Record<string, unknown> = { ...entry, id };
+    for (const [field, read] of Object.entries(known)) if (read === undefined) delete out[field]; else out[field] = read;
+    return out as unknown as WorkspaceRegistryEntry;
+  }) ?? [];
+}
+
+/** A registry record as a writer changes it: the other fields kept, and the list with its entries as they are stored. */
+export type RegistryRecord = Record<string, unknown> & { workspaces: Array<WorkspaceRegistryEntry | null> };
+
+/**
+ * The stored registry record for a write (updateRecord's reader). An entry of an unknown form stays in the
+ * list, so a write never takes out what it does not know; each use therefore asks `w?.id`. What is no
+ * list reads as an empty one.
+ */
+export function registryRecordOf(value: unknown): RegistryRecord {
+  const record = objectValue(value) ?? {};
+  return { ...record, workspaces: Array.isArray(record.workspaces) ? record.workspaces : [] };
+}
 
 /** Where a workspace is registered, and who the registry names as its creator. */
 export interface WorkspaceRegistration {
@@ -127,12 +168,9 @@ export async function workspaceRegistrations(
   const found = new Map<string, WorkspaceRegistration[]>();
   for (const record of items) {
     if (record.key !== regKey) continue;
-    // Any account may store a value under the key, so its shape is asked, not assumed.
-    const list = (record.value as { workspaces?: unknown } | null)?.workspaces;
-    for (const entry of (Array.isArray(list) ? list as Array<WorkspaceRegistryEntry | null> : [])) {
-      if (!entry || typeof entry.id !== 'string') continue;
+    for (const entry of registryEntriesOf(record.value)) {
       const all = found.get(entry.id) ?? [];
-      all.push({ entry, record, creator: typeof entry.createdBy === 'string' ? entry.createdBy : bareOwnerOf(record.ownerGaii) });
+      all.push({ entry, record, creator: entry.createdBy ?? bareOwnerOf(record.ownerGaii) });
       found.set(entry.id, all);
     }
   }

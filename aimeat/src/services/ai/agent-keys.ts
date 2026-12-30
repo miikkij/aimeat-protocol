@@ -37,6 +37,7 @@
  *   const agent = agentNameOf(caller.principal, caller.gaii);
  *   const key = agent ? await readAgentKey(storage, config, caller.gaii, agent, 'decide', url) : null;
  * @version-history
+ *   2026-12-30 — agentToday counts an amount that is no number as nothing (security review portion 98, V3-11).
  *   2026-12-23 — holdAgentCapNow is gone: a decision reads the figures again and holds through
  *     decide/internal/call-hold.ts, with the budget and the allowance; an agent's decision key is stored with the
  *     host it is for, as its OpenRouter key is (security review portion 42).
@@ -73,6 +74,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { parseGAII, isValidAgentName } from '../../utils/gaii.js';
 import { nameMap } from '../../utils/name-map.js';
+import { numberValue, objectValue } from '../../utils/stored-value.js';
 import { payerOfPrincipal, askerOf, type AiPayer } from '../caller-facts.js';
 import { recordAiKeyChanged } from './settings-trail.js';
 import { OPENROUTER_HOST, decisionModelHosts, openDecisionModelKey, openStoredKey } from './key-binding.js';
@@ -238,8 +240,11 @@ type PerAgent = Record<string, Spend & { per_app?: Record<string, Spend> }>;
 async function agentToday(storage: Storage, ownerGhii: string, agent: string): Promise<{ spent: number; calls: number }> {
   const day = new Date().toISOString().slice(0, 10);
   const rec = await storage.getMemory(ownerGhii, `ai-usage.${ownerGhii}.${day}`);
-  const mine = (rec?.value as { per_agent?: PerAgent } | undefined)?.per_agent?.[agent];
-  return { spent: mine?.cost_usd ?? 0, calls: mine?.calls ?? 0 };
+  // The two amounts this needs, read as parseUsageRecord reads them: what is no amount counts as nothing.
+  // That reader is in usage-record.ts, which imports this file.
+  const all = objectValue(objectValue(rec?.value)?.per_agent);
+  const mine = all && Object.hasOwn(all, agent) ? objectValue(all[agent]) : undefined;
+  return { spent: numberValue(mine?.cost_usd, 0) ?? 0, calls: numberValue(mine?.calls, 0) ?? 0 };
 }
 
 /**

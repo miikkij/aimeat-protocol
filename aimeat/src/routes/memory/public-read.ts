@@ -16,6 +16,7 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-27 — The public memory of an extension kept from the public answers its installer and its
  *     buyers, and nobody else (services/extension/withheld.ts; consumer accounts phase 5).
  *   2026-12-26 — The tool manifest of an app that opens for some answers those people, and anybody else
@@ -61,6 +62,7 @@
  *     `organism.<id>.` passes the organism check for a non-member, as a shared one did.
  *   v1.0.0 — 2026-09-29 — Moved from routes/memory/key.ts; the gate now runs before the reader.
  */
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router } from 'express';
 import type { MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -86,8 +88,8 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
   // GET /v1/memory/:gaii/:key — public memory read (no auth for public entries)
   // This allows Tier 0 access to public memory, with consent checking for non-public data
   router.get('/v1/memory/:gaii/:key', async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
-    const key = decodeURIComponent(req.params.key as string);
+    const gaii = routeText(req.params.gaii);
+    const key = routeText(req.params.key);
 
     // Soft read (?soft=1): 200 + { value: null, exists: false } instead of a 404 for keys that
     // legitimately may not exist yet — avoids browser-console 404 noise. SECURITY: the soft

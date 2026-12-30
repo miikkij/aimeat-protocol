@@ -23,6 +23,8 @@
  *   gives the node's sum under the same five-owner rule. An organism's report carries no time.
  * @structure VALUE_NODE_MIN_OWNERS · ValueScope · ValueReport · readValueReport · goalValue
  * @version-history
+ *   v1.1.1 — 2026-12-30 — A goal's result in a place the goal's owner may not read counts as gone
+ *     (internal/goal-results.ts).
  *   v1.1.0 — 2026-12-05 — `time_saved` for the person and for the node, `saved_minutes` on the node's
  *     feature rows, and `rules.time` (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 2).
@@ -34,6 +36,7 @@ import { listGoals } from '../goals/goals-store.js';
 import type { GoalRecord } from '../goals/goals-types.js';
 import { readUsageReport, dayNDaysAgo } from '../usage/usage-read.js';
 import { valueRecordOf, VALUE_READ_ENDPOINTS, REJECTION_WINDOW_DAYS, flushValueSignals } from './signal-buffer.js';
+import { goalResultStates } from './internal/goal-results.js';
 import { rhythmOf, BURST_FACTOR, BURST_WINDOW } from './internal/rhythm.js';
 import {
   ownTimeSaved, readNodeTimeSaved, familyCounts, isoWeek, TIME_RULE,
@@ -64,7 +67,7 @@ export interface GoalValue {
   as_is: number;
   corrected: number;
   used: number;
-  /** Delivered and since deleted, or never made by an AI the node watches. */
+  /** Delivered and since deleted, never made by an AI the node watches, or in a place the goal's owner may not read. */
   gone: number;
   /** Counted from the baseline; null without one. */
   saving_minutes: number | null;
@@ -115,11 +118,11 @@ function sumsBy<K extends string>(rows: Array<Record<string, unknown> & { signal
   return out;
 }
 
-/** What one goal's works delivered and what happened to it since. */
-export async function goalValue(storage: Storage, goal: GoalRecord): Promise<GoalValue> {
+/** What one goal's works delivered and what happened to it since, for the goal's owner. */
+export async function goalValue(deps: { storage: Storage; config?: AimeatConfig }, ownerGhii: string, goal: GoalRecord): Promise<GoalValue> {
   const delivered = goal.material.filter(m => m.kind === 'result' && m.ref && m.by);
   const pairs = delivered.map(m => valueRecordOf(m.by, m.ref));
-  const states = pairs.length ? await storage.getValueKeys(pairs) : [];
+  const states = await goalResultStates(deps, ownerGhii, pairs);
   const byPair = new Map<string, ValueKeyRow>(states.map(s => [`${s.ownerGaii}\u0000${s.key}`, s]));
   let asIs = 0, corrected = 0, used = 0, gone = 0;
   const periods = new Set<string>();
@@ -173,7 +176,7 @@ export async function readValueReport(
   const familyOwners = scope.kind === 'node' ? await storage.sumValueDaily(filter, ['family']) : [];
   const ownersOf = new Map(familyOwners.map(r => [r.family ?? '', r.owners]));
   // The node's time: every person counted as in their own report, and only sums kept.
-  const nodeTime = scope.kind === 'node' ? await readNodeTimeSaved(storage, { from, to }, VALUE_NODE_MIN_OWNERS) : null;
+  const nodeTime = scope.kind === 'node' ? await readNodeTimeSaved(storage, { from, to }, VALUE_NODE_MIN_OWNERS, deps.config) : null;
   let hidden = 0;
   const by_family = [...sumsBy(byFamilyRows as never, 'family').entries()]
     .filter(([family]) => {
@@ -212,9 +215,9 @@ export async function readValueReport(
       return [] as GoalRecord[];
     });
     report.goals = await Promise.all(goals.filter(g => g.baseline || g.material.some(m => m.kind === 'result'))
-      .map(g => goalValue(storage, g)));
+      .map(g => goalValue(deps, scope.ownerGhii, g)));
     try {
-      report.time_saved = await ownTimeSaved(storage, scope.ownerGhii, goals, familyCounts(byFamilyRows), { from, to });
+      report.time_saved = await ownTimeSaved(storage, scope.ownerGhii, goals, familyCounts(byFamilyRows), { from, to }, deps.config);
     } catch (err) {
       logger.warn('value report: the time read failed, the report goes without it', { error: String(err) });
     }

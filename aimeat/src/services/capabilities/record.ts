@@ -35,6 +35,8 @@
  *   const out = await createCapability({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own answer
  * @version-history
+ *   2026-12-30 — A create and an update refuse a field of another type with its name, 400 INVALID_INPUT
+ *     (internal/field-types.ts; security review portion 98).
  *   2026-12-28 — Node 5.0.0: the 3.x name cost.morsels is refused (400 MORSEL_PRICE_REMOVED).
  *   2026-12-25 — A capability is stored only while the account of its owner stands, 410 ACCOUNT_GONE; a call
  *     whose caller's account was erased while it ran leaves no line in the call log, and its answer stays
@@ -98,6 +100,7 @@ import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal, isCapabilityOwnersSide } from '../capabilities-record/reach.js';
 import { capabilityUnknownTo } from './capability-for.js';
 import { redactInput, redactedFieldsRefusal } from './internal/redaction.js';
+import { capabilityFieldProblem } from './internal/field-types.js';
 import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 import { isNetworkVisibility } from '../federation/network/visibility-reach.js';
 
@@ -369,6 +372,8 @@ export async function createCapability(
         const refusal = capabilityVisibilityRefusal(input.visibility);
         if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
     }
+    const mistyped = capabilityFieldProblem(input);
+    if (mistyped) return refuse(400, 'INVALID_INPUT', mistyped);
 
     // An id that starts with aifn: names an AI function of the account in it; only the function
     // service makes one, so another account cannot take an owner's function name for a webhook.
@@ -522,6 +527,8 @@ export async function updateCapability(
     for (const field of PATCHABLE_CAPABILITY_FIELDS) {
         if (Object.hasOwn(patch, field) && patch[field] !== undefined) updates[field] = patch[field];
     }
+    const mistyped = capabilityFieldProblem(updates, cap);
+    if (mistyped) return refuse(400, 'INVALID_INPUT', mistyped);
     updates.updatedAt = new Date().toISOString();
 
     // A CHANGED visibility must be a word the node knows, as at create. The stored word sent back

@@ -27,6 +27,8 @@
  *   const problems = await validatePackageComponents({ storage, config }, components, { owner, packageName });
  *   if (problems.length) return packageInvalidRefusal(problems);
  * @version-history
+ *   2026-12-30 — A manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — A memory part's entries are checked as the install checks them (security review portion 98).
  *   2026-12-26 — An extension keeps an ODPS address the stored version or a verified export has; a new one is
  *     http or https (`storedComponents`, `restoring`; security review U8).
  *   v1.2.0 — 2026-12-14 — A skill component's `meta.skill.visibility` is "organism" or absent, and its
@@ -36,7 +38,7 @@
  *     the workspace's manifest is a problem (services/install-set/set-examples.ts).
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
  */
-import YAML from 'yaml';
+import { readYaml } from '../../../../utils/read-yaml.js';
 import type { AimeatConfig } from '../../../../config.js';
 import type { Storage, PackageComponent, PackageComponentType, InstalledComponent } from '../../../../storage/interface.js';
 import { lintAppArtifact } from '../../../app/artifact-lint.js';
@@ -47,7 +49,7 @@ import { parseAppWorkspaces, checkAppWorkspaces } from '../../../app/workspaces.
 import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../../../extension/manifest.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../../../exchange/odps-write.js';
 import { cortexComponentsOf } from '../../../component-memory/package-component-collisions.js';
-import { reservedKeysInComponent, reservedComponentMessage } from '../../../component-memory/package-memory-component.js';
+import { memoryComponentProblem, reservedKeysInComponent, reservedComponentMessage } from '../../../component-memory/package-memory-component.js';
 import { skillFilesOf, skillEncodingsOf, rebindSkillMd, skillOrganismRequestOf } from '../../../component/package-skill-component.js';
 import { validateSkillFiles } from '../../../skill/md.js';
 import { SkillValidationError } from '../../../skill-record/errors.js';
@@ -205,7 +207,7 @@ function extensionProblems(deps: PackageValidateDeps, opts: PackageValidateOptio
 function cortexProblems(id: string, content: string): string[] {
     const { manifestStr, libs } = cortexComponentsOf(content);
     const out: string[] = [];
-    try { YAML.parse(manifestStr); }
+    try { readYaml(manifestStr); }
     catch (err) { out.push(`${label(id)}: the cortex manifest is not YAML: ${(err as Error).message}`); }
     if (!libs || typeof libs !== 'object' || Array.isArray(libs) || Object.values(libs).some(v => typeof v !== 'string')) {
         out.push(`${label(id)}: the cortex libs are an object of file name: source text`);
@@ -217,7 +219,8 @@ function cortexProblems(id: string, content: string): string[] {
 function skillProblems(id: string, content: string, meta: unknown, appIds: Set<string>, owner: string): string[] {
     const files = skillFilesOf(content);
     if (!files) return [`${label(id)}: INVALID_SKILL: the content must be { "files": { "SKILL.md": "...", ... } }`];
-    const bindsTo = (meta as { skill?: { bindsTo?: unknown } } | undefined)?.skill?.bindsTo;
+    const given = (meta as { skill?: { bindsTo?: unknown } } | undefined)?.skill?.bindsTo;
+    const bindsTo = typeof given === 'object' && given !== null ? 'an object' : given;
     const out: string[] = [];
     if (typeof bindsTo !== 'string' || !appIds.has(bindsTo)) {
         out.push(`${label(id)}: SKILL_UNBOUND: the skill binds to "${String(bindsTo)}" in meta.skill.bindsTo, which is not an app component of this package (its app components: ${[...appIds].map(a => `"${a}"`).join(', ') || 'none'}).`);
@@ -348,6 +351,8 @@ export async function validatePackageComponents(
             // The installed name is not known here; a key is reserved by its own text, not by that name.
             const reserved = reservedKeysInComponent(c.type, content, c.id);
             if (reserved.length) problems.push(`${label(c.id)}: RESERVED_KEY: ${reservedComponentMessage(c.id, reserved)}`);
+            const unfit = memoryComponentProblem(c.type, content, c.id, deps.config.memoryMaxValueSizeKb);
+            if (unfit) problems.push(`${label(c.id)}: INVALID_MEMORY_ENTRY: ${unfit}`);
         }
     }
 

@@ -28,6 +28,8 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-30 — POST /v1/datapackages/validate answers 400 INVALID_INPUT with the reason for a table that has
+ *     no columns, as the publish does; it answered 500 (security review portion 98).
  *   2026-12-25 — The rows read takes format=url: the permanent address, the Table Schema and the recipes
  *     in place of rows (services/datapackage/export-answer.ts), as aimeat_datapackage_export answers.
  *   2026-12-23 — The rows read searches: from, to, filter and orderby beside select, offset and limit
@@ -102,7 +104,7 @@ import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, ownerGhiiOf, localAccountName } from '../utils/gaii.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
-import { inferSchema, validateRows, type ValidationIssue } from '../services/datapackage/table.js';
+import { inferSchema, schemaProblem, validateRows, type ValidationIssue } from '../services/datapackage/table.js';
 import type { PublishInput, TableSchema } from '../services/datapackage-record/contract.js';
 import { publishPackage, openPackage, readAllRows, listPackages, listVersions, parseRef } from '../services/datapackage/store.js';
 import { readRows, SEARCH_OPTIONS, unknownSearchOptions } from '../services/datapackage/search.js';
@@ -299,9 +301,15 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
         const body = (req.body ?? {}) as PublishBody;
         const issues: ValidationIssue[] = [];
         const schemas: Record<string, TableSchema> = {};
+        // The same refusals a publish answers, before a row is read.
+        const refuse = (message: string): void => { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', message)); };
+        if (body.resources != null && !Array.isArray(body.resources)) { refuse('resources must be a list of { name, rows, schema }'); return; }
         for (const r of body.resources ?? []) {
+            if (!r || typeof r !== 'object') { refuse('each resource must be an object: { name, rows, schema }'); return; }
             const rows = Array.isArray(r.rows) ? r.rows : [];
             const schema = (!r.schema || r.schema === 'infer') ? inferSchema(rows) : r.schema;
+            const unusable = schemaProblem(String(r.name), schema);
+            if (unusable) { refuse(unusable); return; }
             schemas[String(r.name)] = schema;
             issues.push(...validateRows(String(r.name), rows, schema));
         }

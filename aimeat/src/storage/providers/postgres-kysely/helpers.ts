@@ -7,6 +7,7 @@
  *   same way (matching the Mongo/SQLite backends: byteSize = utf8 bytes of the JSON value; searchBlob =
  *   key + tags + recursively-collected scalar values, which the DB turns into the ranked tsvector).
  * @version-history
+ *   2026-12-30 — jsonb() writes its text with jsonText: half a surrogate pair no longer fails the write.
  *   2026-12-26 — INT4_MAX and addedWithinInt4: a running counter in an integer column stops at the column's
  *     largest value (security review portion 73, F-f83fcfa1df).
  *   2026-12-17 — lockAppWrites: the app's write lock, held by a publish from its read of the live row
@@ -22,6 +23,7 @@ import type { Kysely, Selectable } from 'kysely';
 import type { MemoryRecord } from '../../interface.js';
 import type { MemoryMetaRow } from '../../repositories/memory.repository.js';
 import type { DB, Memory } from './db-types.js';
+import { jsonText } from './json-text.js';
 
 /**
  * Take one app's write lock in the open transaction: a transaction-scoped advisory lock on the owner
@@ -59,7 +61,7 @@ export { buildSearchBlob } from '../../search-text.js';
 
 /** A jsonb parameter — pass a JS value, get a `<json>::jsonb` fragment (handles objects, arrays, null
  *  uniformly, unlike node-pg's default object/array coercion). */
-export const jsonb = (value: unknown) => sql<unknown>`${JSON.stringify(value ?? null)}::jsonb`;
+export const jsonb = (value: unknown) => sql<unknown>`${jsonText(value ?? null)}::jsonb`;
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 

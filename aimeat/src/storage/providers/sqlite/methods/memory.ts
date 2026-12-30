@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — listAllMemoryMeta and listAllDeletedMemory take leaveOutKeys (MemoryKeysLeftOut).
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-27 — listAllMemory takes leaveOutWithheld (consumer accounts phase 5).
  *   2026-12-26 — A write that names no flag count or no origins keeps the row's own (security review portion 72).
@@ -60,7 +61,7 @@
  */
 import type { MemoryRecord, ArchiveFilter } from '../../../interface.js';
 import type {
-  BinPosition, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow, VersionKey, VersionKeyPage,
+  BinPosition, MemoryKeysLeftOut, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow, VersionKey, VersionKeyPage,
 } from '../../../repositories/memory.repository.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { searchValueText } from '../../../search-text.js';
@@ -70,7 +71,7 @@ import {
   sumMemoryBytes as sumMemoryBytesRepo, sumMemoryBytesForOwners as sumMemoryBytesForOwnersRepo, archivedSql, tagsSql,
   archiveMemoryByKey as archiveMemoryByKeyRepo, unarchiveMemoryByRoot as unarchiveMemoryByRootRepo,
   unarchiveMemoryByKey as unarchiveMemoryByKeyRepo, countArchivedByKeyPrefix as countArchivedByKeyPrefixRepo,
-  NOT_DELETED_SQL, allMemoryWhere, deleteExpiredMemory as deleteExpiredMemoryRepo,
+  NOT_DELETED_SQL, allMemoryWhere, withoutKeysSql, deleteExpiredMemory as deleteExpiredMemoryRepo,
   listKeyActivity as listKeyActivityRepo,
 } from '../repos/memory.js';
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
@@ -415,11 +416,12 @@ export const memoryMethods = {
 
   /** The whole bin, across every owner — the operator's read. Names `deletedAt` itself rather than
    *  going through archivedSql, which hides the bin on every branch and must keep doing so. */
-  async listAllDeletedMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition }): Promise<{ items: MemoryRecord[]; total: number }> {
+  async listAllDeletedMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition; leaveOutKeys?: MemoryKeysLeftOut }): Promise<{ items: MemoryRecord[]; total: number }> {
     let where = ' WHERE deletedAt IS NOT NULL';
     const params: unknown[] = [];
     if (opts?.ownerPrefix) { where += ' AND ownerGaii GLOB ?'; params.push(globPrefix(opts.ownerPrefix)); }
     if (opts?.prefix) { where += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
+    where += withoutKeysSql(params, opts?.leaveOutKeys);
 
     const { cnt } = this.db.prepare('SELECT COUNT(*) AS cnt FROM memory' + where).get(...params) as { cnt: number };
     if (opts?.after) {
@@ -789,7 +791,7 @@ export const memoryMethods = {
     return out;
   },
 
-  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }> {
+  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean; leaveOutKeys?: MemoryKeysLeftOut }): Promise<{ items: MemoryMetaRow[]; total: number }> {
     // listAllMemory's filters + windowing with the META projection: the value column never leaves
     // the database. Lazily-expired rows are pruned here the same way the other meta reads do.
     const { where, params } = allMemoryWhere(opts, new Date().toISOString());

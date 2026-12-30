@@ -18,6 +18,7 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-27 — PUT .../auto-renew stops a renewal while packages are off and does not turn one on
  *     (changeAutoRenew; security review portion U8).
  *   2026-12-26 — POST /v1/federation/package-claims/:groupId answers a package that does not exist as a wrong
@@ -55,6 +56,7 @@
  *     tool could, and the questions are read before the first sale.
  *   v1.0.0 — 2026-09-29 — Initial (install packages, phase 5: seller nodes).
  */
+import { routeText } from '../utils/uri-decode.js';
 import type { Router, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -104,7 +106,7 @@ export function registerPackageSaleRoutes(
     // a stranger that the package exists and who wrote it; a seller reads it signed, a buyer through
     // the selling node. Anyone else gets the answer a package with no offer gets.
     router.get('/v1/packages/:groupId/offer', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-        const groupId = decodeURIComponent(req.params.groupId as string);
+        const groupId = routeText(req.params.groupId);
         const offer = await readOffer(storage, groupId);
         // The author by the offer and the package's author column alike (isOfferAuthor; F-88fbe66a7a).
         if (!offer || (!(await isOfferAuthor(storage, offer, req.auth!.owner)) && !(await operatorOverride(storage, config, req.auth,
@@ -118,7 +120,7 @@ export function registerPackageSaleRoutes(
     router.put('/v1/packages/:groupId/offer', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
         const body = (req.body ?? {}) as Record<string, unknown>;
         const out = await setOffer(storage, { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) },
-            decodeURIComponent(req.params.groupId as string), { terms: body.terms, state: body.state });
+            routeText(req.params.groupId), { terms: body.terms, state: body.state });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { ...publicOffer(out.offer), all_terms: out.offer.terms }));
     });
@@ -173,7 +175,7 @@ export function registerPackageSaleRoutes(
         const body = (req.body ?? {}) as Record<string, unknown>;
         const { nodeId, publicKey } = credentialOf(req, 'package-claimant');
         const who = { nodeId };
-        const groupId = decodeURIComponent(req.params.groupId as string);
+        const groupId = routeText(req.params.groupId);
         const pkg = (await storage.listVersions(groupId, 1, 0)).versions[0];
         // A package that does not exist has no claim, so redeemClaim answers it as a wrong code for one that does.
         const out = await redeemClaim({ storage, peers, timeoutMs: config.federationTimeoutMs, thisNodeId: config.nodeId, peerCap: config.packagePeerCap, repository: config.packageRepository, securityProfile: config.securityProfile }, {

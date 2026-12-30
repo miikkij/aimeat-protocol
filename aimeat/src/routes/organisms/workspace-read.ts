@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — POST /:id/comments/batch reads each comment as GET /:id/comments does (storedComment), so one
+ *     of another form no longer ends the answer (security review portion 98, V1-15).
  *   2026-12-27 — POST /comments answers 413 QUOTA_EXCEEDED for a comment its writer's storage limit does
  *     not take, and nothing of it is stored (security review portion 72, item 10).
  *   2026-12-25 — GET /:id/workspace?space=a,b answers the records of those spaces alone, with the manifest: a
@@ -129,7 +131,7 @@ import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js'
 import { emitChange } from '../../services/event-bus.js';
 import { searchOrganismContent } from '../../services/organism/operations/search.js';
 import { scanOrganismDanglingRefs } from '../../services/workspace/dangling-refs.js';
-import { canAccessWorkspaceComments, addComment, CommentRefused, listComments, type WorkspaceComment } from '../../services/organism/operations/comments.js';
+import { canAccessWorkspaceComments, addComment, byCommentTime, CommentRefused, listComments, storedComment, type WorkspaceComment } from '../../services/organism/operations/comments.js';
 import { commentPrefix } from '../../services/place/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { withoutRiskMark } from '../../services/content-risk/risk-echo.js';
@@ -810,15 +812,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       const wanted = new Set(targets.map(t => `${t.space}~${t.instance_id}`));
       const threads = new Map<string, WorkspaceComment[]>();
       for (const r of items) {
-        const v = r.value as WorkspaceComment | undefined;
-        if (!v || typeof v !== 'object') continue;
+        const v = storedComment(r);
+        if (!v) continue;
         const k = `${v.space}~${v.instanceId}`;
         if (!wanted.has(k)) continue;
         const arr = threads.get(k) ?? [];
         arr.push(v);
         threads.set(k, arr);
       }
-      const lists = targets.map(t => (threads.get(`${t.space}~${t.instance_id}`) ?? []).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))));
+      const lists = targets.map(t => (threads.get(`${t.space}~${t.instance_id}`) ?? []).sort(byCommentTime));
       if (countsOnly) {
         targets.forEach((t, i) => { out[`${ws}${SEP}${t.space}${SEP}${t.instance_id}`] = { total: lists[i]!.length }; });
         continue;

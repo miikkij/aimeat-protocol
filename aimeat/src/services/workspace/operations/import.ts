@@ -17,6 +17,13 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-30 -- A picture address with a per cent sign that codes nothing stays as written and no longer
+ *     ends the import (V1-7). A record nested too deep is not restored and is named in `skipped`; an
+ *     archive whose manifest, readme, settings or rows are is refused before the first write (security
+ *     review portion 98, V1-5).
+ *   2026-12-30 -- The archive's manifest takes the types every other manifest write is held to: a field or a
+ *     space of a wrong type is left out and named in `skipped` (internal/restored-manifest.ts).
+ *   2026-12-30 -- The registry is written through registryRecordOf (security review portion 98, V3-4).
  *   2026-12-30 -- An open public form in the archive asks the publish gate, as the define call does: it is
  *     stored switched off and the owner is asked, where the importer may not open one alone.
  *   2026-12-28 -- The workspace's permission to use AI is written down for the new workspace, or named in
@@ -71,6 +78,9 @@ import { WS_EXPORT_VERSION } from './export.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS } from '../../compression/safe-zip.js';
 import { logger } from '../../../utils/logger.js';
 import { undeclaredSpaceRefusal, isPlatformWorkspaceNamespace, type WriteObjectType } from '../../place/undeclared-space.js';
+import { manifestSpaces } from '../../place/manifest-copies.js';
+import { STORAGE_URL_RE, storageKeyOfUrl } from '../internal/storage-url.js';
+import { restoredManifest } from '../internal/restored-manifest.js';
 import { prepareRowRestore, writeRestoredRows } from '../internal/transfer-rows.js';
 import { labelsIn, labelsNote, type ExportLabels } from '../internal/transfer-labels.js';
 import { carryPermission, tellOfCarried, type ToldPermission } from '../../ai-permission/carry.js';
@@ -93,16 +103,14 @@ import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { storedSectionsBoundError } from './sections.js';
 import { MAX_SCHEMA_CHARS } from './change-core.js';
 import { storeOrganismLocks } from '../../place/lock-room.js';
+import { registryRecordOf } from '../../place/meta-read.js';
 import { fileFormAsk, formOpeningAsk } from '../../publish-requests/intake-form-ask.js';
 import type { PublishRequester } from '../../publish-requests/store.js';
+import { deeperThan, JSON_MAX_DEPTH } from '../../../utils/json-depth.js';
+import { cutText } from '../../../utils/stored-value.js';
 
 export type { ImportCaller } from './import-gates.js';
 export { RestoreRefused } from './import-gates.js';
-
-/** An organism's workspace registry record, as stored. */
-const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
-
-const STORAGE_URL_RE = /\/v1\/(?:storage|pub\/[^/)\s]+)\/([^\s)\]"'>]+)/g;
 
 /** Allowed entry layout for a single-workspace ZIP — anything else is rejected as a bad format. */
 const WORKSPACE_ALLOW = (n: string) => n === 'workspace.json' || /^images\/[A-Za-z0-9._-]+$/.test(n);
@@ -181,6 +189,17 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   if (!data || data.aimeatWorkspaceExport !== WS_EXPORT_VERSION || !data.manifest) {
     throw new Error('Unrecognised workspace export (wrong format/version)');
   }
+  // The nesting a value may have (utils/json-depth.ts), as every request body is held to it. Too deep in the
+  // archive's own parts refuses it before the first write; an object that is too deep is left out below.
+  const parts = Object.entries(data).filter(([part]) => part !== 'objects').map(([, value]) => value);
+  // Three more: the body of a row lies in the archive, its list of rows and the row.
+  if (deeperThan(parts, JSON_MAX_DEPTH + 3)) {
+    throw new RestoreRefused(400, 'INVALID_INPUT', `The archive's manifest, readme, settings or rows are nested more than ${JSON_MAX_DEPTH} levels, which no record of this node may be. Nothing was restored.`);
+  }
+  // Every reader of a workspace relies on the types of its manifest, so the restore stores no others.
+  const restoredMan = restoredManifest(data.manifest);
+  if (!restoredMan) throw new Error('Unrecognised workspace export (its manifest is not an object)');
+  const { manifest } = restoredMan;
   // The importer's account as it is now: the workspace is restored only while it stands.
   const accounts = await accountsNow(storage, null, [importerGaii]);
 
@@ -193,11 +212,14 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   /** What the archive asked for and did not get, named in the result rather than failing the restore. */
   const clamped: RestoreClamp[] = [];
   const skipped: RestoreSkip[] = [];
+  if (restoredMan.leftOut.length) {
+    skipped.push({ key: `${newRoot}.meta.manifest`, reason: `These parts of the archive's manifest are not of the type a manifest takes, so they were left out: ${restoredMan.leftOut.join(', ')}.` });
+  }
 
   // 0) The rows of the row spaces, built and held to the workspace and organism quotas BEFORE
   // anything is written, so a bundle that does not fit is refused with nothing half restored
   // (feature-list audit #68). A bundle made before 2026-10-15 carries no `rows`.
-  const rowPlan = await prepareRowRestore({ storage, config }, { orgId, ws: newWs, manifest: data.manifest, rows: data.rows, importerIdentity: importerGaii });
+  const rowPlan = await prepareRowRestore({ storage, config }, { orgId, ws: newWs, manifest, rows: data.rows, importerIdentity: importerGaii });
 
   // THE IMPORTER HOLDS THE RESTORED WORKSPACE, as the maker holds a new one (services/workspace/provision.ts):
   // the schema locks, the meta records and the registry entry, like the content. When the importer's
@@ -226,8 +248,8 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   // other namespace protects no space and is one more lock every memory write on the node compares
   // against (security audit 2026-12-13, F-91a6098ed6). A schema larger than adding a space allows is
   // not locked either. Each one left out is named in `skipped`.
-  const bundleTypes = ((data.manifest as { objectTypes?: WriteObjectType[] }).objectTypes ?? []);
-  const declaredNs = new Set(bundleTypes.map(o => o?.namespace).filter((n): n is string => typeof n === 'string' && !!n));
+  const bundleTypes = manifestSpaces<WriteObjectType>(manifest);
+  const declaredNs = new Set(bundleTypes.map(o => o.namespace).filter((n): n is string => typeof n === 'string' && !!n));
   const schemaPlan: Array<{ ns: string; schema: Record<string, unknown>; mode: 'open' | 'strict' }> = [];
   for (const [ns, sc] of Object.entries(data.schemas || {})) {
     if (!sc || !sc.schema || typeof sc.schema !== 'object' || Array.isArray(sc.schema)) continue;
@@ -269,12 +291,12 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
     imagePlan.push({ img, newKey, visibility: level.visibility });
   }
   const rewrite = (md: unknown): unknown => typeof md === 'string'
-    ? md.replace(STORAGE_URL_RE, (whole, keyEnc) => urlByOldKey.get(decodeURIComponent(keyEnc)) || whole)
+    ? md.replace(STORAGE_URL_RE, (whole, keyEnc) => urlByOldKey.get(storageKeyOfUrl(keyEnc)) || whole)
     : md;
 
   // 3a) The meta records: manifest (id → target org), readme, config, sections, sources. All private:
   // these are the workspace's own meta records, and who reads the workspace is decided by its access rules.
-  const metaPlan: Array<{ key: string; value: unknown }> = [{ key: `${newRoot}.meta.manifest`, value: { ...(data.manifest as Record<string, unknown>), id: orgId } }];
+  const metaPlan: Array<{ key: string; value: unknown }> = [{ key: `${newRoot}.meta.manifest`, value: { ...manifest, id: orgId } }];
   if (data.readme != null) metaPlan.push({ key: `${newRoot}.meta.readme`, value: data.readme });
   if (data.config != null) metaPlan.push({ key: `${newRoot}.meta.config`, value: data.config });
   for (const [type, secs] of Object.entries(data.sections || {})) metaPlan.push({ key: `${newRoot}.meta.sections.${type}`, value: secs });
@@ -292,6 +314,13 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   const formGate = { caller: importCallerContext({ storage, config }, caller), ...(caller.app ? { app: caller.app } : {}) };
   const heldForms = new Map<string, { formId: string; requester: PublishRequester | null }>();
   for (const o of (data.objects || []) as ExportObject[]) {
+    if (deeperThan(o.value)) {
+      skipped.push({
+        key: `${newRoot}.${o.namespace}.${o.id}${o.role ? `.${o.role}` : ''}`,
+        reason: `The record is nested more than ${JSON_MAX_DEPTH} levels, which no record of this node may be, so it was not restored.`,
+      });
+      continue;
+    }
     // The share is a decision about who may read this workspace, not content: it is restored
     // through setWorkspaceShareOp below, which asks the label cap and the publish gate.
     if (SHARE_OBJECT(o)) { shareValue = o.value; continue; }
@@ -345,7 +374,7 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
 
   // 0e) The permission to use AI on the material, before any of it is written, so no AI reads it in
   // between. A step 0d that is refused takes it away again.
-  const name = String(data.name || newWs).replace(/\s+/g, ' ').slice(0, 200);
+  const name = cutText(String(data.name || newWs).replace(/\s+/g, ' '), 200);
   const importingAs = () => importCallerContext({ storage, config }, caller);
   const permission = await carryPermission({ storage, config }, importingAs, {
     orgId, ws: newWs, name, newOrganism: opts.newOrganism === true,
@@ -418,8 +447,8 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   const regKey = `organism.${orgId}.meta.workspaces`;
   const entry = { id: newWs, name: data.name || newWs, createdAt: now, createdBy: importerOwner };
   try {
-    await accounts.write(() => updateRecord(storage, holder, regKey, registryOf,
-      (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+    await accounts.write(() => updateRecord(storage, holder, regKey, registryRecordOf,
+      (reg) => ({ ...reg, workspaces: [...reg.workspaces, entry] }),
       { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
   } catch (e) {
     if (e instanceof AccountGoneError) {

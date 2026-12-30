@@ -31,6 +31,8 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   2026-12-30 — Rules, withdrawals and a credential whose fields have another form are refused
+ *     (internal/document-forms.ts; security review portion 98, V3-6).
  *   2026-12-23 — A list of withdrawals may be longer than the other documents, and a document that is too
  *     long is refused with a code of its own (security review portion 47).
  *   2026-12-16 — A role may name calls, the only tools its nodes' people may call on other nodes (federation phase D.2).
@@ -49,6 +51,7 @@ import { sign, verify } from '../../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
 import type { PeerTier, TierFlags } from '../../federation-record/tiers.js';
 import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank } from '../../federation-record/tiers.js';
+import { membershipProblem, networkRulesProblem, revocationsProblem } from './internal/document-forms.js';
 
 export const MEMBERSHIP_KIND = 'aimeat.network-membership/v1';
 export const RULES_KIND = 'aimeat.network-rules/v1';
@@ -203,8 +206,16 @@ export const SIGNED_TEXT_MAX = 65_536;
 export const REVOCATIONS_TEXT_MAX = 1_000_000;
 
 /**
+ * The form of the kinds read here field by field. A kind that is not in the list (a hub's status, an
+ * anchor's vouch, a publication's document) is checked by the one that reads it.
+ */
+const FORMS: Readonly<Record<string, (doc: Record<string, unknown>) => string | null>> = {
+  [RULES_KIND]: networkRulesProblem, [REVOCATIONS_KIND]: revocationsProblem, [MEMBERSHIP_KIND]: membershipProblem,
+};
+
+/**
  * Verify a signed document against the hub's keys and parse it. The text is verified as received,
- * before anything in it is read; `kind` must be the one asked for.
+ * before anything in it is read; `kind` must be the one asked for, and its fields must have its form.
  */
 export async function readSignedDocument<T extends { kind: string }>(
   signed: unknown, kind: T['kind'], hub: HubKeys,
@@ -231,6 +242,8 @@ export async function readSignedDocument<T extends { kind: string }>(
     return refuse(400, 'VALIDATION_ERROR', `The ${kind} document is not JSON (${(e as Error).message}).`);
   }
   if (!document || document.kind !== kind) return refuse(400, 'VALIDATION_ERROR', `This is not a ${kind} document.`);
+  const problem = FORMS[kind]?.(document as unknown as Record<string, unknown>);
+  if (problem) return refuse(400, 'VALIDATION_ERROR', problem);
   return { ok: true, document, signed: { text: s.text, signature: s.signature, ...(s.pq_signature ? { pq_signature: s.pq_signature } : {}) } };
 }
 

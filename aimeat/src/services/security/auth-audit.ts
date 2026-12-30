@@ -14,7 +14,7 @@
  *   401 from a stranger has no account to key on: not knowing who they are is the whole event.
  *
  *   WHAT IS NEVER WRITTEN. The credential itself, in any form that could be replayed: no bearer
- *   token, no password, no cookie. What IS written is a short digest of the credential presented,
+ *   token, no password, no cookie, no token that is part of an address. What IS written is a short digest of the credential presented,
  *   which is what turns a wall of refusals into a story — the same eight characters four hundred
  *   times is one dead token being retried, and four hundred different ones is somebody guessing.
  *   The digest is truncated so it identifies a credential across lines without being one.
@@ -39,6 +39,8 @@
  *   configureAuthAudit(config);                       // once, at boot
  *   recordAuthFailure(ctx, { status: 401, code: 'AUTH_REQUIRED', reason: 'no credential' });
  * @version-history
+ *   2026-12-30 — A token in the path of a refused request is written, sent and given to the usage watch as
+ *     its digest (PATH_CREDENTIALS): the working link stood in the file and in the monitoring.
  *   2026-12-26 — Every field of a line has a longest length, and an Authorization scheme the node does not
  *     know is written as `other` (security review portion 66, F-c28c89e920).
  *   2026-12-23 — A file that is no refusal log gets no line, is not renamed and is not read, and the
@@ -212,6 +214,30 @@ function credentialOf(ctx: AuthFailureContext): { kind: string; digest: string }
   return { kind: 'none', digest: '' };
 }
 
+/**
+ * The addresses whose path holds a credential: the text before it, the credential, and what must follow it
+ * when the same position holds an ordinary name on other routes. A new route with a token in its path is
+ * added here. Case-insensitive, as Express matches a path.
+ */
+const PATH_CREDENTIALS: ReadonlyArray<{ at: RegExp; code?: true }> = [
+  { at: /((?:^|\s)\/v1\/(?:kyc\/links|invitations|download|exports\/download|upload|reuse\/files|connections\/media|oauth-rounds)\/)([^/\s"]+)()/gi },
+  { at: /((?:^|\s)\/v1\/docsign\/wallet\/)([^/\s"]+)(\/)/gi },
+  { at: /((?:^|\s)\/v1\/docsign\/wallet\/[^/\s"]+\/document\/)([^/\s"]+)()/gi },
+  { at: /((?:^|\s)\/v1\/docsign\/requests\/[^/\s"]+\/wallet\/)([^/\s"]+)()/gi },
+  { at: /((?:^|\s)\/p\/)([^/\s"]+)()/gi },
+  { at: /((?:^|\s)\/v1\/agents\/verify\/info\/)([^/\s"]+)()/gi, code: true },
+  { at: /((?:^|\s)\/v1\/ecosystem-apps\/)([^/\s"]+)(\/approve(?![^/\s"]))/gi, code: true },
+];
+
+/**
+ * A path, or a sentence that names one, without the credential in it: its digest stands there, as it does
+ * for the Authorization header. A code a person types is too short for a digest, so it is only named.
+ */
+function withoutPathCredential(text: string): string {
+  return PATH_CREDENTIALS.reduce((t, { at, code }) => t.replace(at, (_all, before: string, value: string, after: string) =>
+    `${before}${code ? ':code' : `~${credentialDigest(value)}`}${after}`), text);
+}
+
 /** How every line of this log begins, in every version of it (recordAuthFailure). */
 const LINE_START = /^\{"ts":"\d{4}-\d\d-\d\dT[^"]{1,40}","status":\d{3},"code":"/;
 /** Bytes read to see how a file begins; longer than the longest start of a line. */
@@ -305,11 +331,11 @@ export function recordAuthFailure(ctx: AuthFailureContext, record: AuthFailureRe
     const fields: RefusalLineFields = {
       status: record.status,
       code: record.code,
-      reason: record.reason.slice(0, REASON_MAX),
+      reason: withoutPathCredential(record.reason.slice(0, REASON_MAX)),
       method: ctx.method,
       // The path only. A query string on a refused request is caller-controlled text, and copying
       // it into a file an operator later opens is how a log becomes an injection surface.
-      path: ctx.path.slice(0, PATH_MAX),
+      path: withoutPathCredential(ctx.path.slice(0, PATH_MAX)),
       // Cut to the operator's precision before it is kept or sent anywhere (utils/ip-precision.ts).
       ip: (precisionFrom ? truncateIp(ctx.ip, { v4: precisionFrom.ipPrecisionV4, v6: precisionFrom.ipPrecisionV6 }) : ctx.ip).slice(0, IP_MAX),
       host: ctx.host.slice(0, HOST_MAX),

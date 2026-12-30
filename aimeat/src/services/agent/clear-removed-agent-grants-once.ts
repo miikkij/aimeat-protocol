@@ -45,6 +45,8 @@
  *   clearLeftOfAccount(storage, config, ghii) · noteLeftBehind (removal-entries.ts)
  * @usage await clearRemovedAgentGrantsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.3.2 — 2026-12-30 — Of a connector's agents only the names count; anything else in the list is passed
+ *     over (security review portion 98).
  *   v1.3.1 — 2026-12-22 — An agent the owner makes again while the step runs keeps what it is given (security
  *     review portion 31, round 12).
  *   v1.3.0 — 2026-12-22 — The list of removals moved to removal-entries.ts. An entry whose agent has a record is
@@ -111,7 +113,7 @@ const WITNESS_FIELDS: ReadonlyArray<readonly [prefix: string, named: (value: Rec
   [PUBLISH_REQUEST_PREFIX, v => [(v.requested_by as { principal?: unknown } | undefined)?.principal]],
   // The agents a connector had on it. `wanted` is not read: an agent still to connect waits in it.
   [CONNECTORS_KEY, (v, ownerGhii) => (Array.isArray(v.connectors) ? v.connectors as { agents?: unknown }[] : [])
-    .flatMap(c => (Array.isArray(c?.agents) ? c.agents : [])).map(name => `${String(name)}#${ownerGhii}`)],
+    .flatMap(c => (Array.isArray(c?.agents) ? c.agents as unknown[] : [])).filter(name => typeof name === 'string').map(name => `${name}#${ownerGhii}`)],
 ];
 
 /** Every agent of this node that a witness names. */

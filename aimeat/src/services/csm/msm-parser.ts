@@ -13,12 +13,13 @@
  *   - internal helpers: parseFieldDef/parseFieldMap/parseAction
  *
  * @version-history
+ *   2026-12-30 — The text is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   v1.1.0 — 2026-09-12 — msmHosts() and msmActionIds(), for the operator page that arranges the
  *     manifests by where they point. The listing had carried a name and a count and nothing about
  *     the address, so five manifests for one RSS feed read as five integrations.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { parse as parseYaml } from 'yaml';
+import { readYaml } from '../../utils/read-yaml.js';
 
 // ── MSM Types ──
 
@@ -239,7 +240,7 @@ function parseAction(raw: unknown): MsmAction {
 // ── Parser ──
 
 export function parseMsm(yamlContent: string): MsmDefinition {
-  const raw = parseYaml(yamlContent) as Record<string, unknown>;
+  const raw = readYaml(yamlContent) as Record<string, unknown>;
 
   const service = (raw.service ?? {}) as Record<string, unknown>;
   const auth = (raw.auth ?? {}) as Record<string, unknown>;

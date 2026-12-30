@@ -17,6 +17,8 @@
  *   holderCall() · pullOp() · followerAsk() · narrowOp() · CheckedNotice · noticeRefusal() · pullFollows()
  * @usage await followOp(deps, owner, { publisher_url, publication, credential });
  * @version-history
+ *   2026-12-30 — A change of another form is left out of the copy and the rest arrive, a list that cannot be read is
+ *     refused, and a number past the publisher's own changes no longer skips the later ones (security review portion 98).
  *   2026-12-24 — A home computer is asked through its connection, and tells the AIMEAT it joined its address there.
  *   v1.3.1 — 2026-12-24 — The publisher's address is read in one pass (stripTrailingSlashes).
  *   v1.4.0 — 2026-12-24 — Following a publication id that is already followed from another publisher of the same
@@ -41,6 +43,7 @@ import type { Storage } from '../../../storage/interface.js';
 import { readNodeCard } from '../../node/card.js';
 import { safeFetch, stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { readTextCapped, OUTBOUND_READ_MAX_BYTES } from '../../../utils/read-capped.js';
+import { listValue, objectValue, wholeValue } from '../../../utils/stored-value.js';
 import { logger } from '../../../utils/logger.js';
 import { signedMessageRefusalOnNode, signRequestWithKey } from '../../signed-node-request.js';
 import { pqRequestHeaders } from '../../../auth/pq-request.js';
@@ -258,6 +261,10 @@ export async function pullOp(deps: FollowerDeps, owner: string, publisher: strin
     }
     const doc = read.document;
     if (doc.publisher !== f.publisher || doc.publication !== id) return refuse(502, 'PUBLISHER_ERROR', 'The publisher answered for another publication.');
+    const upTo = wholeValue(doc.head);
+    const asked = head;
+    const fitting = upTo === undefined ? undefined : listValue(doc.entries, Number.MAX_SAFE_INTEGER, e => changeOf(e, asked, upTo));
+    if (upTo === undefined || !fitting) return refuse(502, 'PUBLISHER_ERROR', 'The publisher\'s list of changes cannot be read. Tell the publisher; the copy on this server stays as it is.');
     // Only into the follow this pull began from: one made since starts from an empty copy and its own pull
     // fills it, and the head of this document there would leave out every change before it.
     let kept = false;
@@ -265,21 +272,36 @@ export async function pullOp(deps: FollowerDeps, owner: string, publisher: strin
       kept = !!cur && sameFollow(cur, f);
       if (!cur || !kept) return UNCHANGED;
       const known = new Set(cur.entries.map(e => e.seq));
-      const entries = [...cur.entries, ...doc.entries.filter(e => !known.has(e.seq))].sort((a, b) => a.seq - b.seq).slice(-CHANGES_KEPT);
-      return { ...cur, entries, head: Math.max(cur.head, doc.head), ...(doc.truncated ? { truncated: true } : {}), pulled_at: new Date().toISOString() };
+      const added = fitting.filter(e => !known.has(e.seq) && !!known.add(e.seq));
+      const entries = [...cur.entries, ...added].sort((a, b) => a.seq - b.seq).slice(-CHANGES_KEPT);
+      // The publisher has fewer changes than the number asked from, so that number was too high: go back to
+      // the last change held here, or the changes between the two are never asked for.
+      const next = upTo < asked && cur.head === asked
+        ? cur.entries.reduce((last, e) => (e.seq <= upTo && e.seq > last ? e.seq : last), 0)
+        : Math.max(cur.head, upTo);
+      return { ...cur, entries, head: next, ...(doc.truncated ? { truncated: true } : {}), pulled_at: new Date().toISOString() };
     }, { tag: 'publication-follow' });
     if (!kept || !saved) return { ok: true, head: saved?.head ?? head, new_entries: taken };
-    taken += doc.entries.length;
-    const before = head;
+    taken += fitting.length;
     head = saved.head;
-    if (!doc.more || head <= before) { emitChange('publications', owner); return { ok: true, head, new_entries: taken }; }
+    if (head < asked) continue;
+    if (!doc.more || head <= asked) { emitChange('publications', owner); return { ok: true, head, new_entries: taken }; }
   }
   emitChange('publications', owner);
   return { ok: true, head, new_entries: taken, more: true };
 }
 
 /** The changes document a publisher signs (holder-ops.ts changesOp); `more` when it holds a part of the stream. */
-interface ChangesDocument { kind: string; publisher: string; publication: string; head: number; truncated: boolean; more?: boolean; entries: ChangeEntry[] }
+interface ChangesDocument { kind: string; publisher: string; publication: string; head: unknown; truncated: boolean; more?: boolean; entries: unknown }
+
+/** One change of the publisher's document as it was signed, or undefined when it is not a change after `since` up to `head`. */
+function changeOf(raw: unknown, since: number, head: number): ChangeEntry | undefined {
+  const e = objectValue(raw);
+  if (!e || wholeValue(e.seq, since + 1, head) === undefined) return undefined;
+  if (typeof e.at !== 'string' || typeof e.kind !== 'string' || typeof e.title !== 'string') return undefined;
+  if ([e.text, e.version].some(v => v != null && typeof v !== 'string') || (e.ref != null && !objectValue(e.ref))) return undefined;
+  return raw as ChangeEntry;
+}
 /** The most documents one pull asks for; what is left comes with the next pull. */
 const PULL_ROUNDS = 20;
 const hasEnded = (id: string): Refusal => refuse(409, 'PUBLICATION_ENDED', `The publisher of "${id}" closed its account, so the publication gets no more changes. The copy on this server stays until you unfollow it.`);

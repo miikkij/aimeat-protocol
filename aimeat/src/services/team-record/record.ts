@@ -18,6 +18,8 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.7.0 — 2026-12-30 — asTeam reads every list and map of the record by the type its readers need
+ *     (security review portion 98).
  *   v1.6.0 — 2026-12-27 — readTeamRecordWithVersion takes `archived`: the record of an archived team
  *     (security review portion 80).
  *   v1.5.2 — 2026-12-26 — storedTeamGateOn: whether a value written as the team record leaves the approval
@@ -46,6 +48,7 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_CONTEXT_ID, TEAM_CONTEXT_SPACE, TEAM_KIT, TEAM_LANGS, TEAM_WS, type TeamLang } from '../../data/team-kit.js';
+import { objectValue } from '../../utils/stored-value.js';
 import { readOrganismMetaCopy } from '../place/record-helpers.js';
 import { parseSkillRef } from '../skill/refs.js';
 
@@ -187,7 +190,8 @@ export const TEAM_NAME_MAX = 120;
 /**
  * An owner may store this record through memory too, past the setup's checks, and its names and skill
  * reach the AIs of every member (index-line.ts). So each name is read as one line of the setup's
- * length, and the skill only when its ref is one (skill/refs.ts).
+ * length, and the skill only when its ref is one (skill/refs.ts). An entry of a list that has not the
+ * texts its readers ask for is left out, and the other entries are read as they are.
  */
 export function asTeam(value: unknown): TeamRecord | null {
     if (!value || typeof value !== 'object') return null;
@@ -199,20 +203,73 @@ export function asTeam(value: unknown): TeamRecord | null {
         if (name) names[lang] = name;
     }
     const skill = typeof v.skill?.ref === 'string' && parseSkillRef(v.skill.ref) ? v.skill : null;
+    const team = { ...v, leadsPending: entriesWith(v.leadsPending, ['who']) ?? [], names, skill } as TeamRecord;
+    const parts: Partial<TeamRecord> = {
+        until: byAccountName(v.until, anyText), untilFor: byAccountName(v.untilFor, tieOf), noticed: byAccountName(v.noticed, anyText),
+        dependsOn: entriesWith(v.dependsOn, ['organism_id']),
+        partOf: entryWith(v.partOf, ['organism_id']), parts: entriesWith(v.parts, ['organism_id']),
+        startWeekly: entryWith(v.startWeekly, ['by']), forTeams: entriesWith(v.forTeams, ['id']),
+        unitAnswers: entriesWith(v.unitAnswers, ['unit', 'decision']),
+        intake: intakeOf(v.intake), incoming: Array.isArray(v.incoming) ? v.incoming.flatMap(workOf) : undefined,
+        sentTo: Array.isArray(v.sentTo) ? v.sentTo.filter(id => typeof id === 'string') : undefined,
+        moving: entriesWith(v.moving, ['item', 'token', 'at']),
+    };
+    // A part that is absent, or is no part of its kind, is absent from the answer too.
+    for (const [part, read] of Object.entries(parts)) {
+        if (read === undefined) delete (team as unknown as Record<string, unknown>)[part];
+        else (team as unknown as Record<string, unknown>)[part] = read;
+    }
+    return team;
+}
+
+const anyText = (raw: unknown): string | undefined => (typeof raw === 'string' ? raw : undefined);
+const tieOf = (raw: unknown): EndDayFor | undefined => entryWith(raw, ['day', 'at']);
+
+/** The value as it is when it is an object whose `texts` fields are texts, else undefined. */
+function entryWith<T>(raw: unknown, texts: readonly string[]): T | undefined {
+    const entry = objectValue(raw);
+    return entry && texts.every(f => typeof entry[f] === 'string') ? entry as T : undefined;
+}
+
+/** The entries of a list that `entryWith` takes, or undefined when it is no list. */
+function entriesWith<T>(raw: unknown, texts: readonly string[]): T[] | undefined {
+    return Array.isArray(raw) ? raw.flatMap(e => entryWith<T>(e, texts) ?? []) : undefined;
+}
+
+/** What the team takes in, only with a list of receivers. */
+function intakeOf(raw: unknown): TeamIntake | undefined {
+    const intake = objectValue(raw);
+    if (!intake || !Array.isArray(intake.receivers)) return undefined;
     return {
-        ...v, leadsPending: Array.isArray(v.leadsPending) ? v.leadsPending : [], names, skill,
-        ...(v.until ? { until: byAccountName(v.until) } : {}), ...(v.untilFor ? { untilFor: byAccountName(v.untilFor) } : {}),
-        ...(v.noticed ? { noticed: byAccountName(v.noticed) } : {}),
-    } as TeamRecord;
+        ...intake, takes: anyText(intake.takes) ?? '', terms: entriesWith(intake.terms, ['id', 'text']) ?? [],
+        receivers: intake.receivers.filter(r => typeof r === 'string'),
+    } as TeamIntake;
+}
+
+/** One work another team sent, in a list of its own so that `flatMap` leaves out what is none. */
+function workOf(raw: unknown): IncomingWork[] {
+    const work = entryWith<IncomingWork>(raw, ['id', 'organism_id', 'item', 'changed_at']);
+    if (!work) return [];
+    const checksOf = (checks: unknown): HandoverCheck[] => entriesWith(checks, ['term', 'text']) ?? [];
+    const { decided: stored, ...rest } = work;
+    const decided = entryWith<NonNullable<IncomingWork['decided']>>(stored, ['who']);
+    return [{
+        ...rest, returns: (entriesWith<IncomingWork['returns'][number]>(work.returns, []) ?? []).map(r => ({ ...r, checks: checksOf(r.checks) })),
+        ...(decided ? { decided: decided.checks === undefined ? decided : { ...decided, checks: checksOf(decided.checks) } } : {}),
+    }];
 }
 
 /**
  * The last days with each `account:<name>` in lower case, as an account's name is: a setup once kept the
  * name as it was typed, and that day then named nobody. A day under the name itself is the later one.
  */
-function byAccountName<T>(days: Record<string, T>): Record<string, T> {
+function byAccountName<T>(raw: unknown, read: (day: unknown) => T | undefined): Record<string, T> | undefined {
+    const days = objectValue(raw);
+    if (!days) return undefined;
     const out: Record<string, T> = {};
-    for (const [key, day] of Object.entries(days)) {
+    for (const [key, stored] of Object.entries(days)) {
+        const day = read(stored);
+        if (day === undefined) continue;
         const name = key.replace(/(^|:)account:.+$/, m => m.toLowerCase());
         if (name === key || !(name in days)) out[name] = day;
     }

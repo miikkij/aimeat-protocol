@@ -21,6 +21,8 @@
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A field list, the texts and the defaults of a form are asked for their kind and size
+ *     before the form is stored (submitted-value.ts; security review portion 98, V8-12).
  *   v1.2.0 — 2026-12-30 — One account's person, apps and agents define each other's forms again, and
  *     opening a form asks the node's publish gate (Jouni, 2026-12-30). A caller the gate asks about
  *     replaces an open form only while it is open, and any form that exists is defined again by its id.
@@ -54,6 +56,8 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { fileFormAsk, formOpeningAsk, settleFormRequests } from '../publish-requests/intake-form-ask.js';
 import type { PublishNotAsked, PublishRequestedBody } from '../publish-requests/door.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { objectValue } from '../../utils/stored-value.js';
+import { formFieldsProblem, formTextProblem, type FormField } from './submitted-value.js';
 
 /** Server-trusted intake-form config, stored at organism.{org}.w.{ws}.meta.intake.{formId}. */
 export interface IntakeFormConfig {
@@ -61,7 +65,7 @@ export interface IntakeFormConfig {
   allowedFields: string[]; requiredFields: string[]; defaults: Record<string, unknown>;
   mode: 'publish' | 'draft'; honeypotField: string | null; enabled: boolean; discoverable: boolean;
   maxPerDay: number | null; title: string;
-  fields: Array<{ key: string; label?: string; type?: string; required?: boolean; options?: unknown[]; maxLength?: number }>;
+  fields: FormField[];
   successMessage: string; redirectUrl: string | null; createdAt: string; updatedAt: string;
   /** Set on a form that takes a conversation (routes/organisms/intake-thread.ts); absent or null on an ordinary form. */
   thread?: IntakeThreadConfig | null;
@@ -92,8 +96,13 @@ export const readIntakeFormRecord = (deps: Deps, org: string, ws: string, formId
 
 /** The form's owner is the identity that stored the config record (services/intake/form-owner.ts). */
 export async function readIntakeForm(deps: Deps, org: string, ws: string, formId: string): Promise<IntakeFormConfig | null> {
-  return formConfigOfRecord<IntakeFormConfig>(await readIntakeFormRecord(deps, org, ws, formId));
+  return usable(formConfigOfRecord<IntakeFormConfig>(await readIntakeFormRecord(deps, org, ws, formId)));
 }
+
+/** The lists a submission is built from, as lists: a manager can store the config with a plain memory write too. */
+const usable = (form: IntakeFormConfig | null): IntakeFormConfig | null => form && {
+  ...form, allowedFields: strList(form.allowedFields), requiredFields: strList(form.requiredFields), defaults: objectValue(form.defaults) ?? {},
+};
 
 /** Every form of a workspace, the copy that counts of each. Its id is the key's, which its address and
  *  every call use, whatever a form stored as a plain record names. */
@@ -273,6 +282,8 @@ export async function defineIntakeForm(
   }
   const allowedFields = strList(b.allowed_fields);
   if (!allowedFields.length && !thread) return refuse(400, 'INVALID_INPUT', 'allowed_fields (non-empty array) is required');
+  const unfit = formFieldsProblem(b.fields) ?? formTextProblem(b);
+  if (unfit) return refuse(400, 'INVALID_INPUT', unfit);
   const defaults = (b.defaults && typeof b.defaults === 'object') ? b.defaults as Record<string, unknown> : {};
 
   // Refused before anything is stored: a form whose records the destination cannot hold would take
@@ -320,7 +331,7 @@ export async function defineIntakeForm(
     discoverable: !formId.startsWith(MINTED_PREFIX),
     maxPerDay: typeof b.max_per_day === 'number' && b.max_per_day > 0 ? Math.floor(b.max_per_day) : null,
     title: typeof b.title === 'string' ? b.title : '',
-    fields: Array.isArray(b.fields) ? (b.fields as IntakeFormConfig['fields']) : allowedFields.map(k => ({ key: k })),
+    fields: Array.isArray(b.fields) ? (b.fields as FormField[]) : allowedFields.map(k => ({ key: k })),
     successMessage: typeof b.success_message === 'string' ? b.success_message : '',
     redirectUrl: typeof b.redirect_url === 'string' ? b.redirect_url : null,
     createdAt: existing?.createdAt ?? now, updatedAt: now,

@@ -11,6 +11,7 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-30 — replaceStorageFile takes `notIfPublic`: nothing is written while the file is public.
  *   2026-12-30 — replaceStorageFile: new content for a file whose readers stay as they are. createStorageFile
  *     takes `whileStanding`: the row is written only while the accounts behind the file stand.
  *   2026-12-26 — storageFileMaxBytes: each backend names the largest file its database holds.
@@ -52,8 +53,8 @@ export interface FileRepository {
   /** Replace the content of the file under the key and leave who may read it alone: the row's visibility,
    *  group and workspace links are not written, in one statement, so a change its owner made to them while
    *  the new bytes were on their way stays. The answer carries them as they are. Null when there is no such
-   *  file: nothing was stored. */
-  replaceStorageFile(file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord | null>;
+   *  file, or with `notIfPublic` when the file is public at the moment of the write: nothing was stored. */
+  replaceStorageFile(file: StorageFileRecord, whileStanding?: WriteWhileStanding, opts?: { notIfPublic?: boolean }): Promise<StorageFileRecord | null>;
   getStorageFile(ownerGaii: string, key: string): Promise<StorageFileRecord | null>;
   /** Everything about a file EXCEPT its bytes (`data` comes back empty). For a response that needs
    *  the size, the type and the charset verdict but not the content: a HEAD, a 416, or the header

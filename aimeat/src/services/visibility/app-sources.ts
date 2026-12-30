@@ -25,6 +25,7 @@ import {
 } from '../../models/app-source-schemas.js';
 import { VISIT_CHANNELS, type VisitChannel } from '../../models/visibility-schemas.js';
 import { monthOf } from '../../models/signal-schemas.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 /** A long number, a long hexadecimal run or a UUID: a value made for one person, not for a campaign. */
@@ -35,7 +36,7 @@ export function cleanLabel(raw: string | null | undefined): string {
   const text = (raw ?? '').trim().toLowerCase();
   if (!text) return '';
   if (text.includes('@') || text.includes('%40') || IDENTIFIER.test(text) || text.length > MAX_LABEL_PART) return OTHER_NAME;
-  const clean = text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const clean = trimOf(text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-'), '-');
   return !clean || FORBIDDEN.has(clean) || IDENTIFIER.test(clean) ? OTHER_NAME : clean;
 }
 

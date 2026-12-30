@@ -23,6 +23,7 @@
  * @structure MEMORY_COUNT_EXCLUDED_PREFIXES · SKILL_VERSION_KEYS · isSkillVersionKey · skillVersionKeySql
  * @usage import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../storage/memory-totals.js';
  * @version-history
+ *   2026-12-30 — isSkillVersionKey walks its patterns once over the key (utils/glob-match.ts).
  *   2026-12-26 — The bytes leave out the kept versions of published skills (Jouni, 2026-12-26; security
  *     review portion 81).
  *   2026-12-26 — SQLite counts no bytes for an archived row either (Jouni, 2026-12-26).
@@ -30,6 +31,7 @@
  *     F-fff3296da0, F-cb455e921e).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
  */
+import { lit, walkGlob, type GlobPart } from '../utils/glob-match.js';
 
 /**
  * Key prefixes the node writes under an owner for parties with no account here, each record with its
@@ -58,12 +60,13 @@ export const SKILL_VERSION_KEYS: ReadonlyArray<{ readonly match: string; readonl
   { match: 'organism.*.w.*.skills.*.versions.*', except: 'organism.*.*.*.*.*.*.versions.*' },
 ];
 
-const asRegExp = (pattern: string): RegExp =>
-  new RegExp(`^${pattern.split('*').map(p => p.replace(/[.\\]/g, '\\$&')).join('.*')}$`, 's');
-const VERSION_KEYS = SKILL_VERSION_KEYS.map(k => ({ match: asRegExp(k.match), except: asRegExp(k.except) }));
+/** `*` here is any run of characters, a line end included, as GLOB and LIKE read it (starPart stops at one). */
+const anyRun: GlobPart = { kind: 'run', ok: () => true };
+const asParts = (pattern: string): GlobPart[] => [...pattern].map(ch => (ch === '*' ? anyRun : lit(ch)));
+const VERSION_KEYS = SKILL_VERSION_KEYS.map(k => ({ match: asParts(k.match), except: asParts(k.except) }));
 
-/** Whether a key is a kept skill version, whose bytes the memory total leaves out. */
-export const isSkillVersionKey = (key: string): boolean => VERSION_KEYS.some(k => k.match.test(key) && !k.except.test(key));
+/** Whether a key is a kept skill version, whose bytes the memory total leaves out. Asked on every memory write. */
+export const isSkillVersionKey = (key: string): boolean => VERSION_KEYS.some(k => walkGlob(k.match, key) && !walkGlob(k.except, key));
 
 /**
  * The same question as a SQL condition on `column`: GLOB on SQLite, LIKE on PostgreSQL. The patterns are

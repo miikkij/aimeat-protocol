@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-30 — workspaceCountsByOrg and workspaceNamesByOrg read each registry through registryEntriesOf: one
+ *     organism's record of another form ended the list of all of them (security review portion 98, V3-4).
  *   2026-12-29 — publishDraftsBatch reads a direct value and a named version only where the caller gave one for that
  *     id: an id such as `constructor` found the property every object has.
  *   2026-12-29 — A publish tells the memory-write event who published, and names nobody when a visitor or a
@@ -194,7 +196,7 @@ import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, listWorkspa
 import { listVersionRefs, versionRefsByBase, maxVersionOf, pruneVersionsAfterPublish, effectiveMaxVersions, versionRefsToPrune } from '../versions.js';
 import { readPublishSpace, type UndeclaredSpaceRefusal } from '../../place/undeclared-space.js';
 import { noteResultApproved } from '../../ai-permission/results.js';
-import { readWorkspaceMetaRecord, workspaceMetaReader, workspaceRegistrations } from '../../place/meta-read.js';
+import { readWorkspaceMetaRecord, registryEntriesOf, workspaceMetaReader, workspaceRegistrations } from '../../place/meta-read.js';
 import { createPublicCollectors } from './public-collectors.js';
 import { logger } from '../../../utils/logger.js';
 import { classifyAfterWrite } from '../../classification/classify-on-write.js';
@@ -770,7 +772,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
    *  order, which let a since-demoted admin's copy name its writer the creator (secaudit2026oct26). */
   const findWsEntry = async (id: string, ws: string): Promise<{ id: string; name?: string; createdBy?: string; createdAt?: string; ownerGaii: string } | null> => {
     const reg = (await workspaceRegistrations(storage, id, { archived: 'exclude' })).get(ws);
-    return reg ? { ...(reg.entry as { id: string; name?: string; createdBy?: string; createdAt?: string }), ownerGaii: reg.record.ownerGaii } : null;
+    return reg ? { ...reg.entry, ownerGaii: reg.record.ownerGaii } : null;
   };
 
   /** The read-authz decision for a workspace given its ALREADY-FETCHED manifest record (or null when the
@@ -834,9 +836,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const orgId = keyToOrg.get(rec.key);   // exact-key match (skips any `…workspaces.*` sibling)
       if (!orgId) continue;
       const set = idsByOrg.get(orgId)!;
-      for (const w of ((rec.value as { workspaces?: Array<{ id?: string }> } | null)?.workspaces ?? [])) {
-        if (w.id) set.add(w.id);
-      }
+      for (const w of registryEntriesOf(rec.value)) set.add(w.id);
     }
     for (const [id, set] of idsByOrg) counts.set(id, set.size);
     return counts;
@@ -855,9 +855,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       if (!orgId) continue;
       let names = out.get(orgId);
       if (!names) { names = new Map<string, string>(); out.set(orgId, names); }
-      for (const w of ((rec.value as { workspaces?: Array<{ id?: string; name?: string }> } | null)?.workspaces ?? [])) {
-        if (w.id && !names.has(w.id)) names.set(w.id, w.name ?? w.id);
-      }
+      for (const w of registryEntriesOf(rec.value)) if (!names.has(w.id)) names.set(w.id, w.name ?? w.id);
     }
     return out;
   };

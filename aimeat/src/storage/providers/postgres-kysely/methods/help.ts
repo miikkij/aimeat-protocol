@@ -12,6 +12,7 @@
  * @structure helpMethods · toParticipant · toQuestion · toRoute · listLimit · parse helpers
  * @usage Object.assign(PostgresKyselyStorage.prototype, helpMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   v1.1.0 — 2026-12-25 — An erased helper leaves other people's questions without a name, and an open question
  *     that waited for them is sent on; addHelpRoute takes an AccountHold and updateHelpRoute writes only while
  *     the route has the same helper (security review portion 59, F-64c5dcb262 and F-241e9b60f7).
@@ -19,6 +20,7 @@
  *     F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial
  */
+import { jsonText } from '../json-text.js';
 import type { Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { AccountHold } from '../../../account-hold.js';
@@ -150,7 +152,7 @@ function listLimit(opts?: HelpListOptions): number {
 function questionColumns(q: HelpQuestionRecord) {
   return {
     ownerGhii: q.ownerGhii, askedBy: q.askedBy, subject: q.subject, question: q.question, tried: q.tried ?? '',
-    topics: JSON.stringify(q.topics ?? []), attachments: JSON.stringify(q.attachments ?? []), audience: q.audience,
+    topics: jsonText(q.topics ?? []), attachments: jsonText(q.attachments ?? []), audience: q.audience,
     state: q.state, answeredBy: q.answeredBy, answeredByAi: q.answeredByAi, answer: q.answer ?? '',
     thanks: q.thanks ?? '', rewardMorsels: q.rewardMorsels ?? 0, saved: q.saved, savedConfirmedAt: q.savedConfirmedAt,
     stale: q.stale, deadline: q.deadline, remindedAt: q.remindedAt, createdAt: q.createdAt, updatedAt: q.updatedAt,
@@ -163,7 +165,7 @@ function routeColumns(r: HelpRouteRecord) {
   return {
     questionId: r.questionId, helperGhii: r.helperGhii, conversationId: r.conversationId, routedAt: r.routedAt,
     outcome: r.outcome, outcomeAt: r.outcomeAt, referredTo: r.referredTo,
-    draft: r.draft ? JSON.stringify(r.draft) : null, answer: r.answer ?? '', answeredByAi: r.answeredByAi,
+    draft: r.draft ? jsonText(r.draft) : null, answer: r.answer ?? '', answeredByAi: r.answeredByAi,
     keepAllowed: r.keepAllowed,
   };
 }
@@ -176,9 +178,9 @@ export const helpMethods = {
 
   async putHelpParticipant(this: Db, p: HelpParticipantRecord): Promise<void> {
     const cols = {
-      helper: p.helper, asker: p.asker, topics: JSON.stringify(p.topics ?? []), audience: p.audience,
+      helper: p.helper, asker: p.asker, topics: jsonText(p.topics ?? []), audience: p.audience,
       capPerWeek: p.capPerWeek, status: p.status, statusUntil: p.statusUntil, aiMode: p.aiMode,
-      autoTopics: JSON.stringify(p.autoTopics ?? []), aiMaySend: p.aiMaySend, agentsMayAsk: p.agentsMayAsk,
+      autoTopics: jsonText(p.autoTopics ?? []), aiMaySend: p.aiMaySend, agentsMayAsk: p.agentsMayAsk,
       updatedAt: p.updatedAt,
     };
     await this.db.insertInto('HelpParticipant').values({ ownerGhii: p.ownerGhii, ...cols, createdAt: p.createdAt })

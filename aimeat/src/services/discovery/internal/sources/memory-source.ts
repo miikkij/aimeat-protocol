@@ -16,6 +16,8 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-30 — The text of a value is read by utils/value-text.ts, whatever its depth, so one deeply nested
+ *     record no longer ends the answer (security review portion 98, V4-2).
  *   2026-12-27 — The public scope leaves out a closed account the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The public scope leaves out what the node keeps in public about an agent it hides.
  *   2026-12-26 — The rule on an app's records is asked with the reader's session.
@@ -91,6 +93,7 @@ import { classifyMemoryKey } from '../../classify.js';
 import { bestTitle, bestDescription, normalizeTags, normalizeVisibility, toFullOwner } from '../../normalize.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { replaceLinks } from '../../../../utils/markdown-link.js';
+import { textOfValue } from '../../../../utils/value-text.js';
 import { publicLevelsServed, servedAsPublic } from '../../../closed-node-level.js';
 import { ownerScopeView, readsAsOwner } from '../../../owner-scope/scope-read.js';
 import { organismReadableRecords } from '../../../place/namespace-access.js';
@@ -228,20 +231,6 @@ function withSkills(raw: Array<{ record: MemoryRecord; score: number }>, skills:
   }
   for (const p of pickByPurpose(skills, q, skillText, limit)) add(p.item, 0);
   return [...out.values()];
-}
-
-/** Plain searchable text of a value (string leaves joined) — for a fallback description. */
-function flattenText(value: unknown): string {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(flattenText).join(' ');
-  if (typeof value === 'object') {
-    const v = value as Record<string, unknown>;
-    if (typeof v.markdown === 'string') return v.markdown;
-    return Object.values(v).map(flattenText).join(' ');
-  }
-  return '';
 }
 
 function clip(s: string, max: number): string {
@@ -491,7 +480,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       const h = raw.record as MemHit;
       const value = shownMemoryValue(h.key, parsed(h.value));
       const lead = bestDescription(value) ?? '';
-      return { name: `${bestTitle(value, '')} ${h.key}`, tags: h.tags, lead, body: flattenText(value) };
+      return { name: `${bestTitle(value, '')} ${h.key}`, tags: h.tags, lead, body: textOfValue(value) };
     },
 
     toEntry(raw: RawHit, _ctx: DiscoveryContext): DiscoveryEntry {
@@ -500,7 +489,7 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       // The title and the description quote the value, so they are built from what the generic
       // memory routes show of it: a credential record reads as { configured: true }.
       const value = h.held ? null : shownMemoryValue(h.key, parsed(h.value));
-      const description = clip(plain(bestDescription(value) || flattenText(value)), 240);
+      const description = clip(plain(bestDescription(value) || textOfValue(value)), 240);
       return {
         type,
         segment,

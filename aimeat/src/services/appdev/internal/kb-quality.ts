@@ -14,11 +14,13 @@
  *   categories beside nine fixed areas; entries no one had re-checked for months still listed first;
  *   and 32 entries about one app in a list every builder reads.
  * @structure PITFALL_CATEGORIES · isPitfallCategory · nearestPitfallCategory · STALE_MINOR_WINDOW · STAMPS_BEGAN ·
- *   needsRecheck · pitfallTokens · similarityTo · similarityScore · SIMILARITY_THRESHOLD · namesOneApp ·
+ *   needsRecheck · pitfallTokens · sourcePaths · similarityTo · similarityScore · SIMILARITY_THRESHOLD · namesOneApp ·
  *   NodeNames · namesThisNode · aboutOneApp · platformDefectWish · APP_NOTES_POINTER · SHARED_NAMES_NO_APP ·
  *   WAY_OUT_KINDS · PitfallWayOut · readWayOut · WAY_OUT_ASK
  * @usage import { similarityScore, needsRecheck, PITFALL_CATEGORIES } from './kb-quality.js';
  * @version-history
+ *   v1.3.1 — 2026-12-30 — sourcePaths reads a text in a time that grows with its length and finds the
+ *     same paths; the score reads the first 8,000 characters of each text (security review portion 98).
  *   v1.3.0 — 2026-12-29 — The similarity score also reads the resolution and the evidence when both
  *     entries have them, and a file path both name adds 0.1; the old score is the floor, so no pair
  *     scores lower. In that deeper score a word also drops a final e, so "space" meets "spaces" and
@@ -182,12 +184,35 @@ function dice(a: Set<string>, b: Set<string>): number {
  */
 type Comparable = { title?: string | null; symptom?: string | null; resolution?: string | null; evidence?: string | null };
 
-/** A source file named in a text (`services/app/x.ts:12` names `services/app/x.ts`), without the repository's leading folders. */
-const SOURCE_PATH = /[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)+\.(?:ts|js|mjs|cjs|css|html|json|md|py|yaml|yml)\b/gi;
+/**
+ * The characters of each text the score reads. A learned entry on the production node had about 1,300
+ * characters in all on 2026-09-03; a text past this length is compared by its beginning.
+ */
+const COMPARED_CHARS = 8_000;
+const compared = (text: string | null | undefined): string => (text ?? '').slice(0, COMPARED_CHARS);
 
-function sourcePaths(text: string): Set<string> {
+const SOURCE_EXTENSION = /\.(?:ts|js|mjs|cjs|css|html|json|md|py|yaml|yml)\b/gi;
+
+/**
+ * The source files a text names (`services/app/x.ts:12` names `services/app/x.ts`), without the
+ * repository's leading folders. The text is split into runs of path characters first, and each run is
+ * read once from its slash to its last extension: one expression for the whole path tried every
+ * letter of a long run as a start and read the rest of the run each time.
+ */
+export function sourcePaths(text: string): Set<string> {
     const out = new Set<string>();
-    for (const m of text.matchAll(SOURCE_PATH)) out.add(m[0].toLowerCase().replace(/^(?:aimeat\/)?(?:src\/)?/, ''));
+    for (const piece of text.toLowerCase().split(/[^a-z0-9_./-]+/)) {
+        for (const run of piece.split('//')) {
+            const path = run.startsWith('/') ? run.slice(1) : run;
+            const slash = path.indexOf('/');
+            if (slash < 1) continue;
+            let end = 0;
+            for (const m of path.matchAll(SOURCE_EXTENSION)) {
+                if (m.index > slash + 1 && path[m.index - 1] !== '/') end = m.index + m[0].length;
+            }
+            if (end > 0) out.add(path.slice(0, end).replace(/^(?:aimeat\/)?(?:src\/)?/, ''));
+        }
+    }
     return out;
 }
 
@@ -199,13 +224,15 @@ function sourcePaths(text: string): Set<string> {
 const SHARED_PATH_BONUS = 0.1;
 
 const wordSets = (e: Comparable) => {
-    const deep = `${e.resolution ?? ''} ${e.evidence ?? ''}`.trim();
+    const title = compared(e.title);
+    const symptom = compared(e.symptom);
+    const deep = `${compared(e.resolution)} ${compared(e.evidence)}`.trim();
     return {
-        title: pitfallTokens(e.title),
-        all: pitfallTokens(`${e.title ?? ''} ${e.symptom ?? ''}`),
-        deepTitle: deep ? deepTokens(e.title ?? '') : null,
-        deep: deep ? deepTokens(`${e.title ?? ''} ${e.symptom ?? ''} ${deep}`) : null,
-        paths: deep ? sourcePaths(`${e.symptom ?? ''} ${deep}`) : null,
+        title: pitfallTokens(title),
+        all: pitfallTokens(`${title} ${symptom}`),
+        deepTitle: deep ? deepTokens(title) : null,
+        deep: deep ? deepTokens(`${title} ${symptom} ${deep}`) : null,
+        paths: deep ? sourcePaths(`${symptom} ${deep}`) : null,
     };
 };
 

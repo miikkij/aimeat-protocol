@@ -15,8 +15,11 @@
  *   - approvableDataAreas(areas)          — the areas an approval shows and stores (no `memory` area)
  *   - ecoMayWriteKey(storage, geai, key) — write gate (area grant with 'write')
  *   - ecoMayReadKey(storage, geai, key)  — read gate (area grant with 'read')
+ *   - ecoListedRecords(storage, geai, records) — the read gate over a listing or a search
  * @usage import { ecoMayReadKey, ecoMayWriteKey } from './access.js';
  * @version-history
+ *   2026-12-30 — ecoListedRecords: a listing and a search leave out the organism records of an area the
+ *     owner took away, as the read by key refuses them.
  *   2026-12-25 — ecoAppMayReadKey: the read gate on a record already in hand (security review portion 54).
  *   2026-11-15 — approvableDataAreas: the `memory` area is left out of what the approval shows and
  *     stores, since no gate reads it; a request that carries one is accepted (audit 2026-11 L045).
@@ -83,4 +86,19 @@ export async function ecoMayReadKey(storage: Storage, geai: string, key: string)
 /** {@link ecoMayReadKey} for a caller that already holds the app's record (the outbound event emitter). */
 export function ecoAppMayReadKey(app: Pick<EcosystemAppRecord, 'dataAreas'>, key: string): boolean {
   return !key.startsWith('organism.') || grantsCover(app.dataAreas ?? [], key, 'read');
+}
+
+/**
+ * The records of a listing or a search this GEAI is shown: its flat keys, the organism keys a `read` area
+ * covers, and of the records it wrote itself also those a `write` area covers, so an app that only
+ * deposits finds its own deposits. An area the owner took away covers nothing. Order is kept, and the
+ * app's record is read once, only when an organism key is among the records.
+ */
+export async function ecoListedRecords<T extends { key: string; ownerGaii?: string }>(
+  storage: Storage, geai: string, records: readonly T[],
+): Promise<T[]> {
+  if (!records.some(r => r.key.startsWith('organism.'))) return [...records];
+  const areas = (await storage.getEcosystemApp(geai))?.dataAreas ?? [];
+  return records.filter(r => !r.key.startsWith('organism.') || grantsCover(areas, r.key, 'read')
+    || (r.ownerGaii === geai && grantsCover(areas, r.key, 'write')));
 }

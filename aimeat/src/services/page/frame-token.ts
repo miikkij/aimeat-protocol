@@ -19,6 +19,7 @@
  *   const token = await generatePageFrameToken({ org, ws, sp: 'docs', ns: 'shared.docs', id, r: 'latest', k: 'pub' });
  *   const claims = await verifyPageFrameToken(token);   // throws PageFrameTokenError on a bad or expired token
  * @version-history
+ *   v1.3.0 — 2026-12-30 — `ai`: the frame was asked for by an AI (security review portion 98).
  *   v1.2.0 — 2026-12-22 — A space's name, its namespace and a page's id are taken as the manifest and
  *     the record have them. They were held to letters, digits and `. _ : -` here and nowhere else, so
  *     an HTML page stopped opening when its space was renamed to a name with a space in it.
@@ -56,6 +57,8 @@ export interface PageFrameClaims {
     r: 'latest' | 'draft';
     /** Who it was minted for: whoever a share admits ('pub'), or a member of the workspace ('mem'). */
     k: 'pub' | 'mem';
+    /** Minted for a model outside this server: a file whose details an AI gets only replaced or removed is not served in this frame. */
+    ai?: true;
 }
 
 /** The form of an organism's and a workspace's id, which the node makes. */
@@ -101,5 +104,5 @@ export async function verifyPageFrameToken(token: string): Promise<PageFrameClai
     if (p.k !== 'pub' && p.k !== 'mem') throw new PageFrameTokenError('Page frame token names no reader');
     // A public token reads the published page only: a share never hands out a draft.
     if (p.k === 'pub' && p.r !== 'latest') throw new PageFrameTokenError('A shared page is its published copy');
-    return { org, ws, sp, ns, id, r: p.r, k: p.k };
+    return { org, ws, sp, ns, id, r: p.r, k: p.k, ...(p.ai === true ? { ai: true as const } : {}) };
 }

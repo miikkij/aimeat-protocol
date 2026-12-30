@@ -26,15 +26,19 @@
  *   const refusal = await componentCollision(storage, { type, content, registeredAs, owner, ownerGaii, groupId });
  *   if (refusal) return refusal;   // before the first write
  * @version-history
+ *   2026-12-30 — A manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — cortexComponentsOf reads content that is JSON of another shape (null, a number, a
+ *     component that is no map) as a part that declares nothing there (security review portion 98).
  *   2026-12-25 — Only a node-wide lock is in the way: two owners' locks on one pattern stand side by
  *     side (Core 6.6).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 1).
  */
 import { createHash } from 'node:crypto';
-import YAML from 'yaml';
+import { readYaml } from '../../utils/read-yaml.js';
 import type { Storage, PackageComponentType } from '../../storage/interface.js';
 import { memoryComponentEntries } from './package-memory-component.js';
 import { logger } from '../../utils/logger.js';
+import { objectValue } from '../../utils/stored-value.js';
 
 /**
  * The tag a memory component's records carry, so another install of the same package may rewrite them.
@@ -52,17 +56,18 @@ export function packageTag(groupId: string): string {
  * at the top level. Content is JSON `{ manifest: "YAML", libs }` or the manifest text itself.
  */
 export function cortexComponentsOf(content: string): { manifestStr: string; meta: Record<string, unknown>; libs: Record<string, string>; components: Array<Record<string, unknown>> } {
-  let parsed: { manifest?: string; libs?: Record<string, string> };
-  try { parsed = JSON.parse(content); }
+  let parsed: { manifest?: unknown; libs?: unknown };
+  try { parsed = objectValue(JSON.parse(content)) ?? {}; }
   // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
   catch { parsed = { manifest: content }; }
-  const manifestStr = parsed.manifest ?? content;
+  const manifestStr = typeof parsed.manifest === 'string' ? parsed.manifest : content;
   let meta: Record<string, unknown> = {};
-  try { meta = (YAML.parse(manifestStr) as Record<string, unknown>) ?? {}; }
+  try { meta = objectValue(readYaml(manifestStr)) ?? {}; }
   catch (err) { logger.warn('config: use defaults', { error: String(err) }); }
-  const spec = (meta.spec ?? {}) as Record<string, unknown>;
-  const raw = (Array.isArray(spec.components) ? spec.components : meta.components ?? []) as Array<Record<string, unknown>>;
-  return { manifestStr, meta, libs: parsed.libs ?? {}, components: Array.isArray(raw) ? raw : [] };
+  const spec = objectValue(meta.spec) ?? {};
+  const raw: unknown = Array.isArray(spec.components) ? spec.components : meta.components;
+  // `libs` is given as it came: the validation of a package names it when it is no map of texts.
+  return { manifestStr, meta, libs: (parsed.libs ?? {}) as Record<string, string>, components: Array.isArray(raw) ? raw.filter(c => objectValue(c) !== undefined) as Array<Record<string, unknown>> : [] };
 }
 
 /** Whether `lockedBy` is this owner: their GHII, their bare account name, or one of their agents. */

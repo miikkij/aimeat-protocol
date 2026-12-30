@@ -19,6 +19,8 @@
  *   fixerPrompt · findingsOnPage · elementInHtml · BehaviourFixError
  * @usage const run = await runBehaviourFix(storage, config, ownerGhii, 'shop.html', 'owner');
  * @version-history
+ *   2026-12-30 — One owner's counts that cannot be read do not stop the weekly run of the others
+ *     (security review portion 98).
  *   2026-12-29 — The weekly run of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-25 — The draft is stored only while the account the run started for stands, held to the write
  *     itself (security review portion 60).
@@ -248,7 +250,8 @@ export async function runBehaviourFix(
 
 /**
  * The weekly run: every owner who switched the fixing agent on, for their apps with findings, at
- * most MAX_APPS_PER_WEEK each. A failure on one app is logged and the next one runs.
+ * most MAX_APPS_PER_WEEK each. A failure on one app is logged and the next one runs; an owner whose
+ * counts cannot be read is logged too, and the next owner's run goes on.
  */
 export async function runWeeklyBehaviourFixer(storage: Storage, config: AimeatConfig): Promise<{ owners: number; runs: number; drafts: number }> {
   const result = { owners: 0, runs: 0, drafts: 0 };
@@ -258,8 +261,14 @@ export async function runWeeklyBehaviourFixer(storage: Storage, config: AimeatCo
     const settings = await getBehaviourSettings(storage, ownerGaii);
     if (!settings.fixer || await pausedAccountSkip(storage, ownerGaii)) continue;
     result.owners++;
-    const report = await readBehaviour(storage, config, ownerGaii, { days: 7 });
-    const apps = report.apps.filter((a) => a.counting && a.findings.length > 0).slice(0, MAX_APPS_PER_WEEK);
+    let found: Awaited<ReturnType<typeof readBehaviour>>['apps'];
+    try {
+      found = (await readBehaviour(storage, config, ownerGaii, { days: 7 })).apps;
+    } catch (e) {
+      logger.warn('behaviour-fixer: the counts of an owner could not be read', { ownerGaii, error: String(e) });
+      continue;
+    }
+    const apps = found.filter((a) => a.counting && a.findings.length > 0).slice(0, MAX_APPS_PER_WEEK);
     for (const a of apps) {
       try {
         const run = await runBehaviourFix(storage, config, ownerGaii, a.app, 'weekly');

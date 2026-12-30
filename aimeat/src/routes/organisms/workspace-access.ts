@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — GET /:id/workspace-access answers the requests as organism-read reads them, field by field: one
+ *     stored without a value no longer ends the list (security review portion 98, V1-9).
  *   2026-12-28 — POST /:id/workspace-access asks organism:invite alone, as the decision, grant and revoke
  *     routes do: requireRole('agent') beside it refused an app session that holds the word.
  *   2026-12-26 — A new account's name is asked of services/account-name/account-name.ts (registration.protect_names).
@@ -409,11 +411,8 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         // Grants are OWNED by each workspace's creator — resolve roles via that creator, not the caller.
         const roles = await memberRolesForWs(`${w.createdBy}@${config.nodeId}`, id, w.id);
         const items = await listWorkspaceAccessRequests(storage, id, w.id);
-        const requests = items.map(r => {
-          const v = r.value as { requester?: string; message?: string; createdAt?: string; status?: string };
-          const requester = v.requester ?? bareOwner(r.ownerGaii);
-          return { requester, message: v.message ?? '', created_at: v.createdAt, status: requestStatus(v, requester, roles), role: roles.get(requester)?.role ?? null };
-        });
+        const requests = items.map(v => (
+          { requester: v.requester, message: v.message, created_at: v.createdAt, status: requestStatus(v, v.requester, roles), role: roles.get(v.requester)?.role ?? null }));
         return { ws: w.id, name: w.name, created_by: w.createdBy, requests, members: [...roles.values()].map(m => ({ owner: m.owner, role: m.role, source: m.source ?? null, granted_by: m.grantedBy ?? null })) };
       }));
       res.json(success(config.nodeId, { workspaces }));
@@ -431,11 +430,8 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const creatorGhii = `${createdBy}@${config.nodeId}`;
     const roles = await memberRolesForWs(creatorGhii, id, ws);   // owner → 'viewer' | 'contributor'
     const items = await listWorkspaceAccessRequests(storage, id, ws);
-    const requests = items.map(r => {
-      const v = r.value as { requester?: string; message?: string; createdAt?: string; status?: string };
-      const requester = v.requester ?? bareOwner(r.ownerGaii);
-      return { requester, message: v.message ?? '', created_at: v.createdAt, status: requestStatus(v, requester, roles), role: roles.get(requester)?.role ?? null };
-    });
+    const requests = items.map(v => (
+      { requester: v.requester, message: v.message, created_at: v.createdAt, status: requestStatus(v, v.requester, roles), role: roles.get(v.requester)?.role ?? null }));
     const members = [...roles.values()].map(m => ({ owner: m.owner, role: m.role, source: m.source ?? null, granted_by: m.grantedBy ?? null, granted_at: m.grantedAt ?? null }));
     res.json(success(config.nodeId, { ws, requests, members }));
   });

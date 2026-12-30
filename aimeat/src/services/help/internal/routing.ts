@@ -17,9 +17,11 @@
  *   The asker sees "no answer yet", never "Bob had no time".
  * @structure HelpCandidate · findCandidates · weeklyLoad
  * @version-history
+ *   v1.0.1 — 2026-12-30 — A helper whose account is deactivated or read only is passed over.
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpParticipantRecord } from '../../../storage/types/help.js';
+import { accountPauseOf } from '../../account/paused.js';
 import { sharedOrganisms } from '../../contact/contacts-together.js';
 import { runExtensionActionAsSystem } from '../../extension/system-run.js';
 import { localAccountName } from '../../../utils/gaii.js';
@@ -77,6 +79,8 @@ export async function findCandidates(deps: HelpDeps, args: {
     if (load >= p.capPerWeek) continue;
     const g = await deps.storage.getGHIIByOwner(localAccountName(p.ownerGhii));
     if (!g) continue;
+    // A helper whose account is deactivated or read only cannot answer, so they are asked again when it is active.
+    if (await accountPauseOf(deps.storage, p.ownerGhii)) continue;
     out.push({ ghii: p.ownerGhii, displayName: g.displayName || g.username, matched, load, participant: p });
   }
   // More of the question's topics covered first, then the lighter week, then a stable order.

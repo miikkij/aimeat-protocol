@@ -29,6 +29,7 @@
  * @usage
  *   const terms = await saleTermsOf(storage, nodeId, ownerGhii, name, pointer);
  * @version-history
+ *   2026-12-30 — The pointer is read by ./stored-files.ts (security review portion 98, V2-5).
  *   v1.1.0 — 2026-11-01 — The boot step copies the pointers' public confirmations too; the step key and
  *     its in-force flag moved to ./audience-record.ts, which reads them for the confirmation (WP9e, D1.7).
  *   v1.0.0 — 2026-11-01 — Initial (WP9e, cc-jouni-dataulos).
@@ -45,6 +46,7 @@ import {
     pointerStateInForce, markPointerStateInForce, DATAPACKAGE_POINTER_STATE_STEP_KEY,
 } from './audience-record.js';
 import { latestKey, type DatapackageExchangeTerms, type LatestPointer } from './contract.js';
+import { parsePointer } from './stored-files.js';
 
 /** The service-owned memory prefix the record lives under, in the package owner's namespace. */
 export const SALE_TERMS_PREFIX = 'datapkg-exchange.';
@@ -102,16 +104,8 @@ export async function deleteSaleTerms(storage: Storage, ownerGhii: string, name:
     return storage.deleteMemory(ownerGhii, saleTermsKey(name), ownerGhii);
 }
 
-/** A stored pointer, or null when it is not readable JSON: the step leaves such a package as it is. */
-function pointerOf(owner: string, key: string, data: Buffer): LatestPointer | null {
-    try {
-        const v = JSON.parse(data.toString('utf8')) as unknown;
-        return v && typeof v === 'object' ? v as LatestPointer : null;
-    } catch (err) {
-        logger.warn('Data packages: a pointer is not readable JSON, so its terms and withdrawal are not copied', { owner, key, error: String(err) });
-        return null;
-    }
-}
+/** A stored pointer, or null when it is not readable: the step leaves such a package as it is. */
+const pointerOf = (owner: string, key: string, data: Buffer): LatestPointer | null => parsePointer(data, `${owner}/${key}`);
 
 /** How many namespaces one batched file listing asks for. */
 const NAMESPACE_BATCH = 200;

@@ -30,6 +30,8 @@
  * @structure IntermediationFacts · reviewApplies · gatherFacts · buildFindings · ITEM_CAP
  * @usage const facts = await gatherFacts(deps, { owner }); const findings = buildFindings(facts);
  * @version-history
+ *   2026-12-30 — An owner's slice shows the decision of a review on the node's document, without its note
+ *     and its author.
  *   2026-12-14 — A review in an organism's intermediation document counts only for the finding about
  *     that organism, and for a finding about one account when that account wrote it; the node's
  *     review counts for every finding. An organism's manager could mark node-wide findings and other
@@ -113,9 +115,12 @@ export async function gatherFacts(deps: { storage: Storage; config: AimeatConfig
     const providers = [...providerOrganisms(docs).entries()].map(([organismId, n]) => ({ organismId, legalName: n.legalName }));
     const reviews = new Map<string, IntermediationReview>();
     // The node's reviews win over an organism's for the same finding, and an organism's review counts
-    // only where reviewApplies() says it may.
+    // only where reviewApplies() says it may. An owner's slice gets of a review on the node's document only
+    // the decision and its date: the note and the reviewer are the operator's.
+    const shown = (scope: ComplianceScope, r: IntermediationReview): IntermediationReview =>
+        (owner && scope.kind === 'node' ? { ...r, note: undefined, updatedBy: undefined } : r);
     for (const d of (await listDocs(storage, config.nodeId, 'intermediation')).sort((a, b) => (a.scope.kind === 'node' ? 1 : 0) - (b.scope.kind === 'node' ? 1 : 0))) {
-        for (const i of d.doc.items) if (i.type === 'review' && reviewApplies(d.scope, i, config.nodeId)) reviews.set(i.id, i);
+        for (const i of d.doc.items) if (i.type === 'review' && reviewApplies(d.scope, i, config.nodeId)) reviews.set(i.id, shown(d.scope, i));
     }
 
     const listed = await listOfferings(storage);

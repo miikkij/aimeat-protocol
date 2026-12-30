@@ -11,6 +11,8 @@
  *   - getUsageHistory(storage, gaii, days) — the read
  * @usage  import { getUsageHistory } from './usage-history.js';
  * @version-history
+ *   2026-12-30 — A day is read with parseUsageRecord, and a record that names no day is left out (security
+ *     review portion 98, V3-11).
  *   v1.1.2 — 2026-12-22 — The per-app sums are kept in objects with no inherited names, so an app id
  *     such as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
@@ -22,9 +24,11 @@
  *     2026-07-05 for the AI-spend charts).
  */
 import type { Storage } from '../../storage/interface.js';
-import { todayKey, type UsageRecord } from './completion.js';
+import { parseUsageRecord, todayKey, type UsageRecord } from './usage-record.js';
 import { mergePerApp } from './app-id.js';
 import { nameMap } from '../../utils/name-map.js';
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A rolled-up spend window (today / 7d / 30d) — same per-app shape as a day, summed. */
 export interface UsageWindow {
@@ -71,8 +75,9 @@ function accumulateWindow(win: UsageWindow, rec: UsageRecord): void {
 export async function getUsageHistory(storage: Storage, gaii: string, days = 30): Promise<UsageHistory> {
   const records = await storage.listMemory(gaii, { prefix: `ai-usage.${gaii}.` });
   const sorted = records
-    .map((r) => r.value as UsageRecord)
-    .filter((v): v is UsageRecord => !!v && typeof v.date === 'string')
+    // Only a day's record: the account may keep anything under this prefix.
+    .map((r) => parseUsageRecord(r.value, ''))
+    .filter((v) => DAY.test(v.date))
     // A day recorded before one app had one name (services/ai/app-id.ts) shows it once, summed.
     .map((v) => ({ ...v, per_app: mergePerApp(v.per_app, gaii) }))
     .sort((a, b) => a.date.localeCompare(b.date));

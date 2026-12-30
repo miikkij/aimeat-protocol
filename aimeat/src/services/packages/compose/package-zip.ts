@@ -14,6 +14,9 @@
  *   - buildZip(pkg) — PackageRecord → ZIP Buffer
  *   - parseZip(buffer, options) — ZIP Buffer → ParsedPackage (with validation)
  * @version-history
+ *   2026-12-30 — manifest.yaml is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — The fields of manifest.yaml are checked for their type, and a wrong one is INVALID_MANIFEST
+ *     with its name (security review portion 98, V4-7).
  *   2026-12-21 — Security review portion 29. parseZip refuses a manifest whose components are no
  *     list, list more than `maxComponents` (default maxFiles), name no file, or name one file twice,
  *     before any file is decoded, so each archive file is decoded and hashed once (F-3060c48601).
@@ -48,10 +51,13 @@
 import { createHash } from 'node:crypto';
 import { ZipArchive } from 'archiver';
 import yauzl from 'yauzl';
-import YAML from 'yaml';
+import { stringify as stringifyYaml } from 'yaml';
 import type { PackageRecord, PackageComponentType } from '../../../storage/interface.js';
 import { isUnsafeName, isSymlinkEntry } from '../../compression/safe-zip.js';
 import { openEntryStream } from '../../compression/inflate-step.js';
+import { deeperThan, JSON_MAX_DEPTH } from '../../../utils/json-depth.js';
+import { readYaml } from '../../../utils/read-yaml.js';
+import { objectValue } from '../../../utils/stored-value.js';
 import { yamlErrorText } from '../../extension/manifest.js';
 import { expectsOf, hasExpects, type PackageExpects } from './package-expects.js';
 import { parseCatalog, catalogOf, type PackageCatalog } from '../catalogue/package-catalog.js';
@@ -201,7 +207,7 @@ export async function buildZip(pkg: PackageRecord, attestation?: unknown): Promi
     };
 
     // Append manifest.yaml
-    archive.append(YAML.stringify(manifest), { name: 'manifest.yaml' });
+    archive.append(stringifyYaml(manifest), { name: 'manifest.yaml' });
 
     // The serving node's signed statement about this version, beside the manifest rather than as a
     // second format. Absent when the node has no key of its own, which is the only case a package
@@ -310,6 +316,14 @@ function readAllEntries(
   });
 }
 
+/** A text of the manifest; a number a person wrote without quotes (`version: 2`) is that text, null is absent. */
+function manifestText(raw: unknown, field: string): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number') return String(raw);
+  throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml ${field} is a ${field === 'tags' ? 'list of texts' : 'text'}`);
+}
+
 /** Open a buffer with yauzl (promisified). */
 function openZipBuffer(buffer: Buffer): Promise<yauzl.ZipFile> {
   return new Promise((resolve, reject) => {
@@ -378,13 +392,19 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
   }
 
   // 6. Manifest validation
-  let manifest: Record<string, unknown>;
+  let parsedManifest: unknown;
   try {
-    manifest = YAML.parse(manifestBuf.toString('utf-8')) as Record<string, unknown>;
+    parsedManifest = readYaml(manifestBuf.toString('utf-8'));
   } catch (err) {
     // The parser's line and column, not just "invalid": the usual cause is an unquoted ": " inside a
     // description, and the position is what an author needs to find it.
     throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml is not valid YAML: ${yamlErrorText(err)}`);
+  }
+  const manifest = objectValue(parsedManifest);
+  if (!manifest) throw new ZipValidationError('INVALID_MANIFEST', 'manifest.yaml is a YAML object with name, author, version, description and category');
+  // A component's metadata sits under `components`, a few levels inside the document the export writes.
+  if (deeperThan(manifest, JSON_MAX_DEPTH + 10)) {
+    throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml has lists or objects nested more than ${JSON_MAX_DEPTH} levels deep`);
   }
 
   const requiredFields = ['name', 'author', 'version', 'description', 'category'];
@@ -394,6 +414,10 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
       throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml missing required field: ${field}`);
     }
   }
+
+  const text = (field: string): string | undefined => manifestText(manifest[field], field);
+  const tags = manifest.tags ?? [];
+  if (!Array.isArray(tags)) throw new ZipValidationError('INVALID_MANIFEST', 'manifest.yaml tags is a list of texts');
 
   // 7. Component files exist + 8. Compute contentHash
   const listed = manifest.components ?? [];
@@ -427,6 +451,14 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
       throw new ZipValidationError('INVALID_MANIFEST', `Two components in manifest.yaml name the same file ${file}; each component has a file of its own`);
     }
     named.add(file);
+    // The id and the type are named by the content checks of the import (package-validate.ts).
+    const { label, dependencies } = mc as { label?: unknown; dependencies?: unknown };
+    if (label != null && typeof label !== 'string' && typeof label !== 'number') {
+      throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml: the label of the component with the file ${file} is a text`);
+    }
+    if (dependencies != null && !(Array.isArray(dependencies) && dependencies.every(d => typeof d === 'string'))) {
+      throw new ZipValidationError('INVALID_MANIFEST', `manifest.yaml: the dependencies of the component with the file ${file} are a list of component ids`);
+    }
   }
 
   const components: ParsedComponent[] = [];
@@ -448,7 +480,7 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
     components.push({
       id: mc.id,
       type: mc.type,
-      label: mc.label,
+      label: typeof mc.label === 'number' ? String(mc.label) : mc.label,
       content,
       contentHash,
       dependencies: mc.dependencies ?? [],
@@ -462,15 +494,20 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
   let attestation: unknown;
   const sigBuf = files.get('signature.json');
   if (sigBuf) {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(sigBuf.toString('utf-8')) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) attestation = parsed;
+      parsed = JSON.parse(sigBuf.toString('utf-8')) as unknown;
     } catch {
       // A malformed signature file is not a malformed package. It is reported as "no attestation",
       // which the federation road refuses and the manual import road records as unverified — both
       // better answers than rejecting a package whose components are fine.
       throw new ZipValidationError('INVALID_MANIFEST', 'signature.json is not valid JSON');
     }
+    // The bound of the manifest above: the statement is canonicalised level by level when it is checked.
+    if (deeperThan(parsed, JSON_MAX_DEPTH + 10)) {
+      throw new ZipValidationError('INVALID_MANIFEST', `signature.json is nested more than ${JSON_MAX_DEPTH} levels deep`);
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) attestation = parsed;
   }
 
   // The catalogue is checked as the create body's is: a field that does not check out is an error the
@@ -480,15 +517,19 @@ export async function parseZip(buffer: Buffer, options: ZipOptions): Promise<Par
 
   return {
     ...(catalog.catalog ? { catalog: catalog.catalog } : {}),
-    name: manifest.name as string,
-    author: manifest.author as string,
-    authorGhii: manifest.authorGhii as string | undefined,
-    version: manifest.version as string,
-    description: manifest.description as string,
-    category: manifest.category as string,
-    tags: (manifest.tags as string[]) ?? [],
-    blueprint: manifest.blueprint as Record<string, unknown> | undefined,
-    changelog: manifest.changelog as string | undefined,
+    name: text('name')!,
+    author: text('author')!,
+    authorGhii: text('authorGhii'),
+    version: text('version')!,
+    description: text('description')!,
+    category: text('category')!,
+    tags: tags.map(tag => {
+      const word = manifestText(tag, 'tags');
+      if (word === undefined) throw new ZipValidationError('INVALID_MANIFEST', 'manifest.yaml tags is a list of texts');
+      return word;
+    }),
+    blueprint: objectValue(manifest.blueprint),
+    changelog: text('changelog'),
     expects: expectsOf({ expects: manifest.expects }),
     components,
     attestation,

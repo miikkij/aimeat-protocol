@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — The engagements' workspace names are read through registryEntriesOf (security review portion 98, V3-4).
  *   2026-12-27 — actions_published leaves out an action the node withholds (consumer accounts phase 5).
  *   2026-12-25 — GET /v1/agents/:gaii answers last_seen null when the agent's owner hides their presence
  *     from the caller (services/contact/presence.ts hiddenAgents).
@@ -124,6 +125,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { presence, presenceViewer } from '../../services/contact/presence.js';
 import { markAgentSeen } from '../../services/activity/telemetry-buffer.js';
 import { listByAgent as listEngagementsByAgent } from '../../services/workspace/engagements.js';
+import { registryEntriesOf } from '../../services/place/meta-read.js';
 import {
   setAgentTags, setAgentMode, setAgentConsoleUrl, setAgentRunMode, setAgentRuntimeSource, setAgentDescription,
   type AgentWriteRefusal,
@@ -438,9 +440,7 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
     for (const rec of regRecs) {
       const orgId = regByKey.get(rec.key);   // exact-key match
       if (!orgId) continue;
-      for (const w of ((rec.value as { workspaces?: Array<{ id?: string; name?: string }> } | null)?.workspaces ?? [])) {
-        if (w.id) wsNames.set(`${orgId}::${w.id}`, w.name ?? w.id);
-      }
+      for (const w of registryEntriesOf(rec.value)) wsNames.set(`${orgId}::${w.id}`, w.name ?? w.id);
     }
     // Organism display names: a point read per distinct org (small N, keyed table).
     for (const orgId of orgIds) {

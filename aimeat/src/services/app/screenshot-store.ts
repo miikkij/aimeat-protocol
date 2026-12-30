@@ -20,6 +20,7 @@
  *   const out = await storeAppScreenshot(storage, { owner, filename, screenshot, screenshot_mime_type });
  *   if (!out.ok) return refuse(out.status, out.code, out.message);
  * @version-history
+ *   2026-12-30 — The filename check is unsafeAppFilename: a name that does not decode is refused with 400.
  *   v1.0.0 — 2026-09-27 — Extracted from the POST and DELETE screenshot routes in
  *     src/routes/apps/read.ts, so the MCP tool can call the same code. REST answers are unchanged.
  */
@@ -30,6 +31,7 @@ import { emitChange } from '../event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { imageUploadType } from '../../utils/raster-image.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 
 /** Largest screenshot the node stores, in bytes. */
 const MAX_SCREENSHOT_SIZE = 2 * 1024 * 1024;
@@ -69,22 +71,13 @@ export interface AppScreenshotCleared {
   note: string;
 }
 
-/** Path traversal protection (defense in depth): the filename is one path segment. */
-function unsafeFilename(filename: string): boolean {
-  const decodedFn = decodeURIComponent(filename);
-  return decodedFn.includes('..') || decodedFn.includes('/') || decodedFn.includes('\\')
-    || decodedFn.includes('%2f') || decodedFn.includes('%2F')
-    || decodedFn.includes('%5c') || decodedFn.includes('%5C')
-    || decodedFn.includes('\0');
-}
-
 /** The filename check, the app lookup and the caller's gate, in the order the routes refuse in. */
 async function resolveScreenshotApp(
   storage: Storage, target: AppScreenshotTarget, authorize: AppScreenshotGate | undefined,
 ): Promise<{ ok: true; app: AppRecord } | AppScreenshotRefusal> {
   const { filename } = target;
   const owner = localAccountName(target.owner);
-  if (unsafeFilename(filename)) {
+  if (unsafeAppFilename(filename)) {
     return { ok: false, status: 400, code: 'INVALID_FILENAME', message: 'Filename contains invalid characters' };
   }
   const app = await storage.getAppByOwnerName(owner, filename);

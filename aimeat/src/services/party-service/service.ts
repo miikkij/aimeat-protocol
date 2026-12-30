@@ -19,6 +19,8 @@
  *   stopParty · resumeParty · deleteParty · createKey · deleteKey · readsOfParty · shareWithParty
  * @usage const out = await createParty({ deps, caller }, body); if (!out.ok) render(out);
  * @version-history
+ *   2026-12-30 — A share's `days` that is not above 0 or is over ten years is refused before the party is
+ *     made (daysRefusal, utils/expiry.ts; security review portion 98).
  *   2026-12-22 — A deleted party with a paid part left is told, and the owner gets a record that it is owed
  *     (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   v1.4.0 — 2026-12-22 — Security review portion 30: the owner's stop is kept beside the operator's
@@ -38,6 +40,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
+import { LIFETIME_MAX_DAYS, lifetimeProblem } from '../../utils/expiry.js';
 import { grantConsent } from '../consent/write.js';
 import { consentCollectionMethod } from '../consent-audit/mydata-receipt.js';
 import {
@@ -278,6 +281,17 @@ export async function readsOfParty(ctx: PartyServiceCtx, name: string, limit?: n
     };
 }
 
+/** The refusal of a share's `days`, or null. A share that names its end in `expires` does not use it. */
+function daysRefusal(body: Record<string, unknown>): Refusal | null {
+    if (body.days === undefined || body.days === null || str(body.expires, 64)) return null;
+    const problem = lifetimeProblem('days', body.days, LIFETIME_MAX_DAYS);
+    return problem ? refuse(400, 'INVALID_INPUT', problem) : null;
+}
+
+/** When a share ends: `expires`, or `days` from now (daysRefusal passed them), or undefined for the node's own default. */
+const shareEnd = (body: Record<string, unknown>): string | undefined =>
+    str(body.expires, 64) ?? (typeof body.days === 'number' ? new Date(Date.now() + Math.round(body.days * 86_400_000)).toISOString() : undefined);
+
 /** The one sentence the AI tells the owner after a share (D3.6). */
 function shareSentence(party: PartyRecord, title: string, expires: string | null): string {
     const until = expires ? expires.slice(0, 10) : 'you end it';
@@ -301,10 +315,9 @@ export async function shareWithParty(ctx: PartyServiceCtx, body: Record<string, 
     if (validatePartyName(name)) return refuse(400, 'INVALID_INPUT', validatePartyName(name)!);
     if (!pkg) return refuse(400, 'INVALID_INPUT', 'package is the name of the data package to share.');
     if (!purpose) return refuse(400, 'INVALID_INPUT', 'purpose says what the party uses the data for, in a sentence.');
-    let expires: string | undefined = str(body.expires, 64);
-    if (!expires && typeof body.days === 'number' && Number.isFinite(body.days) && body.days > 0) {
-        expires = new Date(Date.now() + Math.round(body.days * 86_400_000)).toISOString();
-    }
+    const wrongDays = daysRefusal(body);
+    if (wrongDays) return wrongDays;
+    const expires = shareEnd(body);
     // Every input is checked before the party is made: a share the consent layer would refuse must
     // not leave a party with a key behind. The package must exist and not be withdrawn.
     if (!(await descriptorFor(storage, ctx.caller.ownerGhii, pkg))) return refuse(404, 'NOT_FOUND', `You have no data package called "${pkg}".`);
@@ -373,10 +386,9 @@ async function shareWithVisitor(ctx: PartyServiceCtx, body: Record<string, unkno
     }
     if (!pkg) return refuse(400, 'INVALID_INPUT', 'package is the name of the data package to share.');
     if (!purpose) return refuse(400, 'INVALID_INPUT', 'purpose says what the person uses the data for, in a sentence.');
-    let expires: string | undefined = str(body.expires, 64);
-    if (!expires && typeof body.days === 'number' && Number.isFinite(body.days) && body.days > 0) {
-        expires = new Date(Date.now() + Math.round(body.days * 86_400_000)).toISOString();
-    }
+    const wrongDays = daysRefusal(body);
+    if (wrongDays) return wrongDays;
+    const expires = shareEnd(body);
     const displayName = str(body.display_name, 120);
     const granted = await grantConsent({ storage, config }, {
         ownerGaii: ctx.caller.principal, scopes: [...ctx.caller.scopes], roles: [...ctx.caller.roles],

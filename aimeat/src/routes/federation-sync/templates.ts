@@ -5,6 +5,8 @@
  * @description Cross-node template sharing (serve/sync template listings) + peer-to-peer memory listing.
  *   Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — POST /v1/federation/memory/list leaves out a record its classification keeps on this
+ *     node and answers how many stayed (`withheld`), as the replication does (leaveMemoriesToPeer).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — The template listing's limit and offset have the public gallery's bounds: a negative limit
  *     gave the whole list on SQLite and a 500 on PostgreSQL (security review portion 48).
@@ -52,6 +54,7 @@ import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { emitChange } from '../../services/event-bus.js';
 import { syncRemoteTemplates } from '../../services/federation/remote-templates.js';
+import { leaveMemoriesToPeer } from '../../services/classification-answer/exits.js';
 import {
     signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin, signedGetRefusal,
 } from '../../services/signed-node-request.js';
@@ -267,7 +270,10 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
 
         try {
             const memories = await storage.listMemory(gaii as string, {});
-            const entries = memories.map(m => ({
+            // The classification decides what leaves this node, for the key and tags as for the value:
+            // the peer hears how many records stayed and why, the keys go to this node's log.
+            const { kept, withheld } = await leaveMemoriesToPeer({ storage, config }, memories, String(requesting_node), 'federation memory list');
+            const entries = kept.map(m => ({
                 key: m.key,
                 visibility: m.visibility,
                 tags: m.tags ?? [],
@@ -275,7 +281,7 @@ export function registerTemplatesRoutes(router: Router, config: AimeatConfig, st
                 version: m.version,
             }));
 
-            res.json(success(config.nodeId, { entries, total: entries.length }));
+            res.json(success(config.nodeId, { entries, total: entries.length, ...(withheld ? { withheld } : {}) }));
         } catch (err) {
             logger.error('Federation memory list error', { gaii, error: String(err) });
             res.status(500).json(error(config.nodeId, 'INTERNAL', 'Failed to list memory entries'));

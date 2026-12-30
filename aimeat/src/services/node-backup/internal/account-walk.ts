@@ -15,6 +15,7 @@
  * @structure ItemState · Piece · LeftOut · pausedLiving(value) · newRow(b, table, row) · appIsHere(b, appId) · piecesOf(ctx, b, leftOut)
  * @usage for await (const piece of piecesOf(ctx, b, left)) list.add(piece);
  * @version-history
+ *   2026-12-30 — The registry of a backup is read through registryEntriesOf (security review portion 98, V3-4).
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 7).
  */
 import { createHash } from 'node:crypto';
@@ -24,7 +25,7 @@ import { keyOf, type Cells, type StagedRow } from '../../../storage/backup/accou
 import { contentState, type NewRow, type PresentRow } from '../../../storage/backup/account-present.js';
 import { whenMs } from '../../../storage/backup/ended-rights.js';
 import { localAccountOf } from '../../../utils/gaii.js';
-import type { WorkspaceRegistryEntry } from '../../place/meta-read.js';
+import { registryEntriesOf, type WorkspaceRegistryEntry } from '../../place/meta-read.js';
 import { organismNamespace } from '../../place/own-namespace.js';
 import { appToolsKey } from '../../../models/app-tool-schemas.js';
 import { appDataMapId } from '../../app-record/app-ref.js';
@@ -120,9 +121,8 @@ function findLostWorkspaces(b: OpenedBackup): void {
       const org = /^organism\.([^.]+)\.meta\.workspaces$/.exec(key)?.[1];
       const here = org ? b.scope.organisms.get(org) : undefined;
       if (!org || !here?.alone || r.cells.deletedAt) continue;
-      const list = (parsed(key, r.cells.value) as { workspaces?: unknown } | null | undefined)?.workspaces;
-      for (const e of Array.isArray(list) ? list as Array<WorkspaceRegistryEntry | null> : []) {
-        if (typeof e?.id === 'string' && !here.workspaces.has(e.id)) entries.set(`${org}/${e.id}`, e);
+      for (const e of registryEntriesOf(parsed(key, r.cells.value))) {
+        if (!here.workspaces.has(e.id)) entries.set(`${org}/${e.id}`, e);
       }
     }
   }

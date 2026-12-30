@@ -13,6 +13,7 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2026-12-30 — aimeat_exchange_work_list takes `work_id` (security review portion 98, V8-4).
  *   2026-12-26 — aimeat_exchange_need_post is `named`: its matches are other accounts' offerings.
  *   2026-12-25 — aimeat_app_tool_invoke drops scopeEnforcedFrom: both its words apply.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
@@ -308,7 +309,7 @@ export const exchangeTools = [
     },
     {
         name: 'aimeat_exchange_work_list',
-        description: 'List your AGENT-WORK items — as the consumer (tasks you started, default) or the provider (`role:"provider"` — tasks to deliver + delivered), newest first, with input/output, state, and what was charged on delivery.',
+        description: 'List your AGENT-WORK items — as the consumer (tasks you started, default) or the provider (`role:"provider"` — tasks to deliver + delivered), newest first, with input/output, state, and what was charged on delivery. When a list is very large, its oldest items come with `values_left_out: true` and no input/output; read one of them whole with `work_id`.',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Agent Work Items', readOnlyHint: true },
@@ -317,6 +318,7 @@ export const exchangeTools = [
         surfaces: ['agent', 'service'],
         input: {
             role: { type: 'string', required: false, description: 'consumer (default — your started tasks) or provider (tasks to deliver).', enum: ['consumer', 'provider'] },
+            work_id: { type: 'string', required: false, description: 'Only this work item, whole. It must be yours in the given role.', zod: z.string().min(1).max(120) },
         },
     },
     {

@@ -28,7 +28,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { readerFor } from '../../src/services/classification/reader.js';
 import { getAppdevPitfalls } from '../../src/data/appdev-pitfalls.js';
 import { readWayOut, WAY_OUT_ASK, WAY_OUT_KINDS } from '../../src/services/appdev/internal/kb-quality.js';
-import { pitfallIndex, setPitfallFlags, type LearnedPitfallValue } from '../../src/services/appdev/kb.js';
+import { pitfallIndex, setPitfallFlags } from '../../src/services/appdev/kb.js';
+import type { LearnedPitfallValue } from '../../src/services/appdev/internal/learned-value.js';
 import { reportLearnedPitfall, type PitfallReportInput } from '../../src/services/appdev/kb-report.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 

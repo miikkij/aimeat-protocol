@@ -13,6 +13,8 @@
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
  * @usage registered as the core job team-weekly (services/core-jobs/core-jobs.ts), Fridays at 14:05.
  * @version-history
+ *   2026-12-30 — A decision is named by a text or a number only (place/record-title.ts), so one record of
+ *     another form no longer ends the team's report (security review portion 98, V1-8).
  *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
  *   v1.4.2 — 2026-12-26 — The teams are found by their stored record, not by the organism's type.
  *   v1.4.1 — 2026-12-26 — A decision that an AI of the lead does not get is counted and not named: the lead's AI
@@ -29,6 +31,7 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
+import { firstWords } from '../place/record-title.js';
 import { readTeamRecord, teamOrganisms, type TeamRecord } from '../team-record/record.js';
 import { FROM_WORK_PREFIX } from '../team-record/proposals-store.js';
 import { isOpenMatter, nameableTo } from './internal/matters-read.js';
@@ -108,8 +111,7 @@ export async function runTeamWeeklyReports(storage: Storage, config: AimeatConfi
                 // The titles this lead may read, and an AI of theirs too, because it reads their
                 // notices: any other decision is counted, never named.
                 const shown = await nameableTo({ storage, config }, lead, w.decided);
-                const titles = shown.map(r => r.value as Record<string, unknown>)
-                    .map(v => String(v.title ?? v.decision ?? '')).filter(Boolean).slice(0, 5);
+                const titles = shown.flatMap(r => firstWords(r.value, ['title', 'decision']) ?? []).slice(0, 5);
                 const vars = {
                     decided: w.decided.length, decisions: titles.join('; ') || '-',
                     open: w.open, waiting: w.waiting, ai: w.aiConnected, members: w.members,

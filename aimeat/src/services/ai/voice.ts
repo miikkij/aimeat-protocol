@@ -6,6 +6,8 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.16.1 - 2026-12-30 - A reply goes past a stream frame that is no object, and takes the provider's token
+ *     counts only as numbers (security review portion 98, V3-10).
  *   v1.16.0 - 2026-12-26 - The reply and the speech pass the call's own word on `fallback` to the plan, as
  *     completeForOwner does. A named provider still answers alone, and the owner's rules still hold.
  *   v1.15.0 - 2026-12-23 - Speech on a paid key with neither a charge nor a price is recorded at what the
@@ -73,6 +75,7 @@ import { callCost, filledTokens, type CallPrice } from '../ai-catalog/price.js';
 import { isOpenRouterApiUrl } from '../ai-record/types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
 import { logger } from '../../utils/logger.js';
+import { cutText, numberValue, objectValue } from '../../utils/stored-value.js';
 import { emitChange } from '../event-bus.js';
 import { appSpentToday, appQuotaFor } from './app-id.js';
 import type { CallerClass } from './policy.js';
@@ -222,6 +225,8 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
     // `keySource` stays for the clients that read it; `key_source` is the spelling every done frame uses.
     await emit({ type: 'start', model: plan.model, keySource: plan.keyScope, key_source: plan.keyScope });
     for await (const event of sse(response)) {
+      // A frame that is no object carries nothing; a stream of only those ends without a finish reason.
+      if (!objectValue(event)) continue;
       if (event.error) {
         const status = typeof event.error?.code === 'number' ? event.error.code : 502;
         throw providerStatusError(status >= 400 && status <= 599 ? status : 502, providerReasonFromText(JSON.stringify({ error: event.error })));
@@ -234,9 +239,9 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
       }
       // Never sent on, and paid for as the text is: counted for a stream that ends without its usage.
       for (const thought of [choice?.delta?.reasoning, choice?.delta?.reasoning_content]) if (typeof thought === 'string') hidden += thought.length;
-      if (choice?.finish_reason) finish = choice.finish_reason;
+      if (choice?.finish_reason) finish = cutText(choice.finish_reason, 100) ?? 'unknown';
       if (event.usage) {
-        prompt = event.usage.prompt_tokens ?? prompt; completion = event.usage.completion_tokens ?? completion;
+        prompt = numberValue(event.usage.prompt_tokens, 0) ?? prompt; completion = numberValue(event.usage.completion_tokens, 0) ?? completion;
         if (typeof event.usage.cost === 'number' && event.usage.cost >= 0) cost = event.usage.cost;
       }
     }

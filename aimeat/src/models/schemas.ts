@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2026-12-30 — The display name of a new account and a new agent is shownName: no character that cannot be
+ *     seen (security review portion 98).
  *   2026-12-27 — MemoryWriteBodySchema and MemoryUpdateBodySchema: the two routes take the tags a record
  *     already has, and the memory service asks the limit with the record in hand.
  *   2026-12-27 — The memory schemas read the tag limit from utils/memory-tags.ts, unchanged (security review portion 72/73, 72-4).
@@ -88,7 +90,7 @@ import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
 import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX, RESTORED_TAGS_MAX, RESTORED_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
 import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
-import { INPUT_LIMITS, boundedJson } from './input-limits.js';
+import { INPUT_LIMITS, boundedJson, shownName } from './input-limits.js';
 import { FLAG_TARGET_ID_MAX, FLAG_TARGET_TYPES } from './tool-input-vocabulary.js';
 
 // ── Semantic Ontology (Phase 0.7b) ─────────────────────────
@@ -131,13 +133,13 @@ export const VisibilityUpdateSchema = z.object({
 export const OwnerRegistrationSchema = z.object({
     name: z.string().min(3).max(64).regex(/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/),
     public_key: z.string().min(1).max(INPUT_LIMITS.text),
-    display_name: z.string().max(128).optional(),
+    display_name: shownName(128).optional(),
 });
 
 export const AgentRegistrationSchema = z.object({
     name: z.string().min(3).max(64).regex(/^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$/),
     owner: z.string().min(3).max(64),
-    display_name: z.string().max(128).optional(),
+    display_name: shownName(128).optional(),
     description: z.string().max(10_000).optional(),
     capabilities: z.array(z.string().max(INPUT_LIMITS.id)).optional(),
     scopes: z.array(z.string().max(64)).max(50).optional(),
@@ -582,7 +584,7 @@ export function validateBody<T>(schema: z.ZodType<T>, nodeId: string, refuse?: (
 
 export const GhiiRegistrationSchema = z.object({
     username: z.string().min(1).max(64),
-    display_name: z.string().max(128).optional(),
+    display_name: shownName(128).optional(),
     bio: z.string().max(10_000).optional(),
     avatar: z.string().max(128).optional(),
     locale: z.string().max(10).optional(),
@@ -607,7 +609,7 @@ export const GhiiRegistrationSchema = z.object({
 
 export const GhiiWebRegistrationSchema = z.object({
     username: z.string().min(3).max(64),
-    display_name: z.string().max(128).optional(),
+    display_name: shownName(128).optional(),
     email: z.string().email().max(256).optional(),
     locale: z.string().max(10).optional(),
     city: z.string().max(128).optional(),

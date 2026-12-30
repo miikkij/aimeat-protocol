@@ -17,6 +17,9 @@
  * @usage
  *   await upsert({ storage, config }, ownerGaii, slotKey(loc, slot), der, provenanceId);   // throws PulseQuotaStop when it does not fit
  * @version-history
+ *   2026-12-30 — refusedBefore reads the stored words as text only (security review portion 98).
+ *   2026-12-30 — A source copy keeps the key of the record it was read from when `origin` does not name it
+ *     (`sourceKey`), for the rules of that record's place (security review portion 98).
  *   2026-12-29 — A refused write is named with its size (quotaStopRecord), and the next pulse asks for that
  *     room first; a history drops its oldest versions to fit one value (security review portion 92, H-2, H-3).
  *   2026-12-26 — Initial. The keys and the writers moved from ../pulse.ts; the writers take the config and ask
@@ -25,7 +28,9 @@
  */
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
+import { INPUT_LIMITS } from '../../../models/input-limits.js';
 import { logger } from '../../../utils/logger.js';
+import { cutText } from '../../../utils/stored-value.js';
 import { updateRecord } from '../../record-cas.js';
 import { memoryCeilings, type CeilingMeasurement, type CeilingRefusal, type PlannedWrite } from '../../memory/ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom } from '../../quota/room.js';
@@ -80,7 +85,9 @@ export function refusedBefore(status: unknown, sections: ReadonlyArray<Record<st
   const was = (status as { quota_exceeded?: Partial<QuotaStopRecord> } | undefined)?.quota_exceeded;
   if (!was || typeof was !== 'object' || typeof was.key !== 'string' || typeof was.bytes !== 'number' || !(was.bytes >= 0)) return undefined;
   if (typeof was.slot !== 'string' || !sections.some(s => String(s.slot) === was.slot)) return undefined;
-  return { code: String(was.code), message: String(was.message), at: String(was.at), slot: was.slot, key: was.key, bytes: was.bytes, too_large: was.too_large === true };
+  // The status is a stored value: a word that is no text reads as an empty one.
+  const words = (v: unknown) => cutText(v, INPUT_LIMITS.line) ?? '';
+  return { code: words(was.code), message: words(was.message), at: words(was.at), slot: was.slot, key: was.key, bytes: was.bytes, too_large: was.too_large === true };
 }
 
 /**
@@ -236,10 +243,19 @@ export async function addRefusalNote(storage: Storage, ownerGaii: string, loc: L
   } catch (err) { logger.warn('living-pulse: the quota note was not written', { error: String(err) }); }
 }
 
-/** Write one source copy and answer its key, so the caller can label it after its sources. */
-export async function addSrc(deps: PulseDeps, ownerGaii: string, loc: Loc, slot: string, src: { text: string; origin?: string; producer?: string | null }): Promise<string> {
+/**
+ * Write one source copy and answer its key, so the caller can label it after its sources. `producer` holds
+ * the record it was read from, whose key is `sourceKey`, or `origin` when that is the same.
+ */
+export async function addSrc(
+  deps: PulseDeps, ownerGaii: string, loc: Loc, slot: string, src: { text: string; origin?: string; producer?: string | null; sourceKey?: string },
+): Promise<string> {
   const id = 's-' + Math.random().toString(36).slice(2, 10);
   const key = srcKey(loc, id);
-  await upsert(deps, ownerGaii, key, { id, slot, text: src.text, origin: src.origin || '', producer: src.producer ?? null, active: true, addedAt: new Date().toISOString() });
+  await upsert(deps, ownerGaii, key, {
+    id, slot, text: src.text, origin: src.origin || '', producer: src.producer ?? null,
+    ...(src.sourceKey && src.sourceKey !== src.origin ? { sourceKey: src.sourceKey } : {}),
+    active: true, addedAt: new Date().toISOString(),
+  });
   return key;
 }

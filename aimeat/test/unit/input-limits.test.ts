@@ -12,9 +12,11 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { INPUT_LIMITS, safeText, requiredText, boundedText, documentText, hasLoneSurrogate } from '../../src/models/input-limits.js';
 import { validationDetails, validationFailure } from '../../src/models/validation-issues.js';
+import { GhiiLoginSchema } from '../../src/models/schemas.js';
+import { validatePasswordStrength } from '../../src/utils/password-validation.js';
 import { findJunk } from '../../src/middleware/input-junk.js';
-import { limitClassFor } from '../../src/tool-catalog/field-limits.js';
-import { zodShapeFor } from '../../src/tool-catalog/zod-shape.js';
+import { LIST_MAX, coarseNumberSchema, limitClassFor } from '../../src/tool-catalog/field-limits.js';
+import { fieldSchema, zodShapeFor } from '../../src/tool-catalog/zod-shape.js';
 
 const LONE = String.fromCharCode(0xd800);
 const PAIR = '\u{1F600}';
@@ -47,6 +49,34 @@ describe('text helpers', () => {
         const s = safeText(INPUT_LIMITS.title);
         assert.equal(s.safeParse('x'.repeat(INPUT_LIMITS.title)).success, true);
         assert.equal(s.safeParse('x'.repeat(INPUT_LIMITS.title + 1)).success, false);
+    });
+});
+
+describe('a coarse list and number of the catalog', () => {
+    it('a number JavaScript does not keep exactly is refused, and the published schema stays short', () => {
+        const n = coarseNumberSchema();
+        for (const v of [1e300, -1e300, Infinity, NaN, '5', null]) assert.equal(n.safeParse(v).success, false, String(v));
+        for (const v of [0, -1.5, 1_900_000_000_000, Number.MAX_SAFE_INTEGER]) assert.equal(n.safeParse(v).success, true, String(v));
+        assert.deepEqual(Object.keys(z.toJSONSchema(n)).sort(), ['$schema', 'type']);
+    });
+
+    it('a list has at most LIST_MAX entries', () => {
+        const list = fieldSchema({ type: 'array', required: true } as never, 'things');
+        assert.equal(list.safeParse(Array(LIST_MAX).fill('甲')).success, true);
+        assert.equal(list.safeParse(Array(LIST_MAX + 1).fill(1)).success, false);
+        // A list with a schema of its own that states no maximum, required or not.
+        const own = fieldSchema({ type: 'array', zod: z.array(z.string()).optional() } as never, 'things');
+        assert.equal(own.safeParse(undefined).success, true);
+        assert.equal(own.safeParse(['甲']).success, true);
+        assert.equal(own.safeParse(Array(LIST_MAX + 1).fill('x')).success, false);
+    });
+});
+
+describe('a new password', () => {
+    it('has at most as many characters as sign-in reads, in any script', () => {
+        assert.equal(validatePasswordStrength(`Aa1${'長'.repeat(253)}`), null);
+        assert.match(validatePasswordStrength(`Aa1${'長'.repeat(254)}`) ?? '', /at most 256/);
+        assert.equal(GhiiLoginSchema.safeParse({ email: 'a@b.co', username: 'alice', password: `Aa1${'長'.repeat(253)}` }).success, true);
     });
 });
 

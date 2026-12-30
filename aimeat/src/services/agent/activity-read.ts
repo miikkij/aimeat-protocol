@@ -16,6 +16,7 @@
  *   const read = await agentActivityFor({ storage, config }, req.auth, agentGaii, { days, granularity });
  *   if (!read.ok) refuse(read.code);
  * @version-history
+ *   2026-12-30 — The window is 1 to 365 days for the MCP tool too; it was the route's own clamp (security review portion 98).
  *   2026-12-16 — The gate and the agent read are agentToActOn (./agent-to-act-on.ts); same answers
  *     (security review portion 20, coherence remark 1).
  *   v1.1.0 — 2026-11-26 — `recorded`: the node's own record of the agent's calls over 24 hours
@@ -42,7 +43,7 @@ export async function agentActivityFor(
     const target = await agentToActOn(deps, auth, agentGaii);
     if (!target.ok) return target;
     const { agent } = target;
-    const history = await deps.storage.getActivityHistory(agentGaii, window);
+    const history = await deps.storage.getActivityHistory(agentGaii, { ...window, days: Math.min(365, Math.max(1, Math.trunc(window.days) || 30)) });
     // What the node itself served this agent in the last 24 hours (services/activity/place-trail.ts), beside
     // the counters above, which come from what the agent reported (aimeat_agent_telemetry_report).
     const day = await summarizeTrail(deps.storage, { ownerGhii: ownerGhiiOf(agentGaii), actorGaii: agentGaii });

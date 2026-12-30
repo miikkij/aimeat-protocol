@@ -16,6 +16,8 @@
  *   where any helper can take it; taking it sends it to them as an ordinary question.
  * @structure findHelp · askQuestion · takeFromBoard · listInbox · threadView · questionView
  * @version-history
+ *   2026-12-30 — A question on the shared list whose asker's account is deactivated or read only stays there
+ *     (409 ASKER_PAUSED).
  *   2026-12-26 — A question, an answer and a kept answer that another account wrote carry their content
  *     risk marks for an AI reader (risk.ts; security review portion 79, lead 6).
  *   v1.1.0 — 2026-12-12 — askQuestion counts one member's questions in 24 hours against help.ask_per_day
@@ -29,7 +31,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { effectiveParticipant, participationRefusal } from '../help-record/participants.js';
 import { findCandidates } from './internal/routing.js';
-import { sendQuestion } from './internal/delivery.js';
+import { askerPaused, sendQuestion } from './internal/delivery.js';
 import { emitHelpChange, runHelpHook } from '../help-record/events.js';
 import { noteUnmatched } from './report.js';
 import { withAnswerRisk, withInboxRisk, withKeptRisk, withQuestionRisk, type QuestionWords } from './internal/risk.js';
@@ -244,6 +246,8 @@ export async function takeFromBoard(deps: HelpDeps, caller: CallerContext, id: s
   const q = await deps.storage.getHelpQuestion(id);
   if (!q || q.audience !== 'board' || q.state !== 'open') return refuse(404, 'NOT_FOUND', 'That question is not on the shared list any more.');
   if (q.ownerGhii === caller.ownerGhii) return refuse(409, 'OWN_QUESTION', 'This is your own question.');
+  const paused = await askerPaused(deps, q);
+  if (paused) return paused;
   const moved = await deps.storage.updateHelpQuestion({ ...q, audience: 'people', updatedAt: new Date().toISOString() }, q.version);
   if (!moved) return refuse(409, 'TAKEN', 'Someone took this question a moment ago.');
   const matched = q.topics.filter(t => me.topics.some(x => topicsMatch(t, x)));

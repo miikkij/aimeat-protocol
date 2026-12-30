@@ -46,7 +46,7 @@
  *     ordinary batch of five hundred rows is never cut short. A timed match decided within its limit
  *     keeps its true answer.
  * @structure SCHEMA_PATTERN_UNSAFE · schemaPatternReason() · unsafeSchemaPatterns() · schemaPatternRefusal() ·
- *   schemaRegExp() (Ajv's code.regExp engine) · withPatternBudget() · SchemaRegExp ·
+ *   schemaRegExp() (Ajv's code.regExp engine) · withPatternBudget() · withDeadline() · SchemaRegExp ·
  *   SchemaPatternUndecided · undecidedPatternRefusal()
  * @usage
  *   new Ajv({ code: { regExp: schemaRegExp } });
@@ -54,6 +54,9 @@
  *   try { ok = withPatternBudget(() => validate(value)); }
  *   catch (err) { if (!(err instanceof SchemaPatternUndecided)) throw err; const { path, message } = undecidedPatternRefusal(err, value); … }
  * @version-history
+ *   v1.2.0 — 2026-12-30 — schemaPatternRefusal also refuses a schema whose branches multiply
+ *     (utils/schema-cost.ts), and withDeadline lets a match run inside a function that has a time limit of
+ *     its own (security review portion 98, V8-3).
  *   v1.1.3 — 2026-12-26 — A pattern of fixed size (an address, a date with a time) runs without a time limit;
  *     a list of three thousand of them was refused when the budget ran out (security review portion 76).
  *   v1.1.2 — 2026-12-26 — The length a pattern runs natively on is also bounded by the choices written in
@@ -71,6 +74,7 @@
  */
 import { logger } from './logger.js';
 import { regexBackReferences, regexChoiceFactor, regexDegree, regexStepBound, testWithin, unsafeRegexReason } from './regex-safety.js';
+import { schemaBranchesRefusal, type SCHEMA_TOO_BRANCHED } from './schema-cost.js';
 
 /** The code a refused pattern is named with, in every message that refuses one. */
 export const SCHEMA_PATTERN_UNSAFE = 'SCHEMA_PATTERN_UNSAFE' as const;
@@ -157,12 +161,14 @@ export function unsafeSchemaPatterns(schema: unknown): SchemaPatternProblem[] {
 
 /**
  * The refusal for storing `schema`, naming the first pattern that may not be stored, or null when
- * every pattern may. `what` names the schema for the reader ("The schema", "The inputSchema of tool
- * \"search\""). A caller with a code of its own for a bad schema puts `code` in front of `message`.
+ * every pattern may. Every place that stores a schema asks this function, so it also refuses a schema
+ * whose branches multiply (SCHEMA_TOO_BRANCHED, utils/schema-cost.ts). `what` names the schema for the
+ * reader ("The schema", "The inputSchema of tool \"search\""). A caller with a code of its own for a bad
+ * schema puts `code` in front of `message`.
  */
-export function schemaPatternRefusal(schema: unknown, what = 'The schema'): { status: 400; code: typeof SCHEMA_PATTERN_UNSAFE; message: string } | null {
+export function schemaPatternRefusal(schema: unknown, what = 'The schema'): { status: 400; code: typeof SCHEMA_PATTERN_UNSAFE | typeof SCHEMA_TOO_BRANCHED; message: string } | null {
   const problems = unsafeSchemaPatterns(schema);
-  if (problems.length === 0) return null;
+  if (problems.length === 0) return schemaBranchesRefusal(schema, what);
   const first = problems[0] as SchemaPatternProblem;
   const more = problems.length > 1 ? ` ${problems.length - 1} more pattern${problems.length > 2 ? 's' : ''} in it ${problems.length > 2 ? 'have' : 'has'} the same problem.` : '';
   return {
@@ -192,7 +198,7 @@ let resetQueued = false;
 let overBudgetNoted = false;
 /** The timed matching of the validation running now (withPatternBudget), or null outside one. */
 // process-local: lives only while one synchronous validation runs on this thread.
-let scope: { spentMs: number } | null = null;
+let scope: { spentMs: number; until?: number } | null = null;
 
 /**
  * Runs one validation with its own share of timed matching, VALUE_BUDGET_MS, inside the turn's
@@ -202,6 +208,22 @@ export function withPatternBudget<T>(fn: () => T): T {
   const outer = scope;
   scope = { spentMs: 0 };
   try { return fn(); } finally { scope = outer; }
+}
+
+/**
+ * Runs `fn` with the moment (performance.now()) at which the time limit around it ends. A timed match
+ * inside a function that has a time limit of its own (utils/run-within.ts) can take that limit's stop for
+ * itself, and the function would go on with a wrong answer. So after each timed match the deadline is asked
+ * too, and past it the match throws. Set here, outside the limited run, because a stopped run does not
+ * reach its own `finally`.
+ */
+export function withDeadline<T>(until: number, fn: () => T): T {
+  const outer = scope;
+  scope = { spentMs: outer?.spentMs ?? 0, until };
+  try { return fn(); } finally {
+    if (outer) outer.spentMs = scope.spentMs;
+    scope = outer;
+  }
 }
 
 /** The timed matching left now: the smaller of this validation's share and this turn's. */
@@ -349,6 +371,7 @@ export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
           charge(ms);
         }
       }
+      if (scope?.until !== undefined && performance.now() >= scope.until) throw new SchemaPatternUndecided(pattern, s, 'budget');
       if (hit === null) {
         noteOnce(pattern, 'a match reached its time limit; the value is refused', { length: s.length, limitMs: MATCH_LIMIT_MS });
         throw new SchemaPatternUndecided(pattern, s, 'limit');

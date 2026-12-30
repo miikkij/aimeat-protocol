@@ -57,6 +57,7 @@
  *   v1.1.0 — 2026-09-19 — The decision model's section is on demand (TARGET-080).
  *   v1.0.0 — 2026-09-18 — Initial creation.
  */
+import { trimOf } from '../../../utils/trim-end.js';
 
 export type SpecLayer = 'core' | 'on-demand';
 export type SpecPartId = 'start' | 'libraries' | 'data' | 'look';
@@ -211,7 +212,7 @@ export const SECTION_TABLE: Record<string, SectionRule> = {
 };
 
 function slug(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'section';
+  return trimOf(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 48) || 'section';
 }
 
 /** Cut the finished prompt at its `##` and `###` headings. A heading inside a code fence is code. */

@@ -97,8 +97,10 @@ It prints a code + URL → **approve it in AIMEAT (Settings & Controls → Agent
 Integration and prints the agent **GAII + token**. (For a long-lived credential, instead
 create a personal access token in AIMEAT Settings & Controls → Access and security, and skip the
 token-expiry concern.) The token and the
-agent's key are kept in `.aimeat-dify/` (or `AIMEAT_DIFY_HOME`), readable only by you. When the
-token expires, run the same command again: it signs the request with the key, so the approval
+agent's key are kept in `.aimeat-dify/` in your own user folder (or in `AIMEAT_DIFY_HOME`), readable
+only by you. An installation that already has `.aimeat-dify/` in the folder you run the command from
+keeps using it. On Windows, the script tells you when other accounts on the computer can read the
+folder, and which command makes it private. When the token expires, run the same command again: it signs the request with the key, so the approval
 page shows the agent coming back and not a new device taking it over.
 
 ### Step 2 (one-time): import the tools into Dify

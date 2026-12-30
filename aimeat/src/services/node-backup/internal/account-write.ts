@@ -21,6 +21,7 @@
  * @structure NotAdded · writePiece(ctx, b, account, piece) · registerLost(ctx, b, account, at)
  * @usage const why = await writePiece(ctx, b, account, piece); if (why) notAdded.push({ ...piece, reason: why });
  * @version-history
+ *   2026-12-30 — The registry is written through registryRecordOf (security review portion 98, V3-4).
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 7).
  */
 import { randomUUID } from 'node:crypto';
@@ -31,7 +32,7 @@ import { whenMs } from '../../../storage/backup/ended-rights.js';
 import type { MemoryRecord, StorageFileRecord } from '../../../storage/interface.js';
 import { AccountGoneError, type AccountsNow } from '../../account/late-write.js';
 import { memoryRestored } from '../../memory/removal-hooks.js';
-import { workspaceRegistrations, type WorkspaceRegistryEntry } from '../../place/meta-read.js';
+import { registryRecordOf, workspaceRegistrations } from '../../place/meta-read.js';
 import { organismNamespace } from '../../place/own-namespace.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { afterDocumentKeyBack } from '../../workspace/records-delete-op.js';
@@ -208,8 +209,7 @@ export async function registerLost(ctx: Ctx, b: OpenedBackup, account: AccountsN
   const entry = b.scope.lost.get(at);
   if (!entry) return;
   const org = at.slice(0, at.indexOf('/'));
-  await account.write(() => updateRecord(ctx.storage, organismNamespace(org), `organism.${org}.meta.workspaces`,
-    (v) => { const list = (v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces; return { workspaces: Array.isArray(list) ? list : [] }; },
-    (cur) => (cur.workspaces.some(w => w.id === entry.id) ? UNCHANGED : { workspaces: [...cur.workspaces, entry] }),
+  await account.write(() => updateRecord(ctx.storage, organismNamespace(org), `organism.${org}.meta.workspaces`, registryRecordOf,
+    (cur) => (cur.workspaces.some(w => w?.id === entry.id) ? UNCHANGED : { ...cur, workspaces: [...cur.workspaces, entry] }),
     { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
 }

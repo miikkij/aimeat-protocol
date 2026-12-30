@@ -20,6 +20,7 @@
  * @structure syncGrantsForMember() → { granted, revoked, unchanged, failed }
  * @usage await syncGrantsForMember(storage, { providerOwner, consumer, appId, role, offeringIds });
  * @version-history
+ *   2026-12-30 — A grant that names the app without `.html` is the app's too (metered/grant-sources.ts sourcesOfApp).
  *   v1.1.0 — 2026-12-23 — A capability two apps give the same member stays when one of them lowers the member
  *     (security review portion 43, coherence m47). The grants are written in one fixed order.
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2): role change and access change in one act.
@@ -32,7 +33,7 @@ import { issueGrant, revokeGrant, listGrantsByProvider, type MeteredEntitlement 
 import { getOffering, resolveOfferingPricing } from '../exchange/market.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { grantIsUnder, sourceIsApp } from '../metered/grant-sources.js';
+import { grantIsUnder, sourcesOfApp } from '../metered/grant-sources.js';
 import { inSavepoint } from '../record/tolerant-step.js';
 
 export interface GrantSyncResult {
@@ -78,7 +79,8 @@ export async function syncGrantsForMember(
 ): Promise<GrantSyncResult> {
   const consumerAccount = accountOf(input.consumer);
   const all = await listGrantsByProvider(storage, input.providerGhii);
-  const before = all.filter(g => accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, input.appId));
+  const under = await sourcesOfApp(storage, input.appId);
+  const before = all.filter(g => accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, under));
   const active = before.filter(g => g.state === 'active');
 
   const result: GrantSyncResult = { granted: [], revoked: [], unchanged: [], failed: [], remaining: [], before };
@@ -136,7 +138,7 @@ export async function syncGrantsForMember(
     if (wanted.has(`${g.ext}\0${g.action}`)) continue;
     writes.push({ at: `${g.ext}\0${g.action}`, run: async () => {
       // This app's decision only: another app, or the provider's own grant, may still give the same right.
-      if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action, s => sourceIsApp(s, input.appId))) {
+      if (await revokeGrant(storage, g.consumerGaii, g.ext, g.action, under)) {
         result.revoked.push(`${g.ext}/${g.action}`);
       }
     } });
@@ -147,7 +149,7 @@ export async function syncGrantsForMember(
 
   const after = await listGrantsByProvider(storage, input.providerGhii);
   result.remaining = after.filter(g =>
-    g.state === 'active' && accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, input.appId));
+    g.state === 'active' && accountOf(g.consumerGaii) === consumerAccount && grantIsUnder(g, under));
 
   logger.info('grant sync: a member\'s carried access now matches their role', {
     provider: input.providerOwner, consumer: consumerAccount, appId: input.appId, role: input.role,

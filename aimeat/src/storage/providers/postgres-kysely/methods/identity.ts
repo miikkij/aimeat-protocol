@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-29 — updateAgent takes `onlyIf.publicKey`.
  *   2026-12-27 — Owner readOnlyAt, readOnlyBy and readOnlyReason (migration 0210) (consumer accounts phase 7).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
@@ -71,6 +72,7 @@
  *   v1.1.0 — 2026-07-16 — Add getGHIIsByGhiis batch (Phase 3): many GHII records by ghii in one query.
  *   v1.0.0 — 2026-07-15 — Phase 5: owner/agent/ghii/auth-revoke on Postgres+Kysely.
  */
+import { jsonText } from '../json-text.js';
 import { sql } from 'kysely';
 import type { Selectable } from 'kysely';
 import type { AgentRecord, GHIIRecord, GHIIPatch, GrantsToIdentityCleared, OwnerRecord } from '../../../interface.js';
@@ -271,14 +273,14 @@ export const identityMethods = {
       webhookLastFailure: a.webhookLastFailure ? new Date(a.webhookLastFailure) : null, webhookFailCount: a.webhookFailCount ?? 0,
       platform: a.platform ?? null, platformVersion: a.platformVersion ?? null, platformDetectedBy: a.platformDetectedBy ?? null,
       model: a.model ?? null, modelDetectedBy: a.modelDetectedBy ?? null, consoleUrl: a.consoleUrl ?? null, registeredBy: a.registeredBy ?? null,
-      runMode: a.runMode ?? null, runtimeSource: a.runtimeSource ? JSON.stringify(a.runtimeSource) : null,
+      runMode: a.runMode ?? null, runtimeSource: a.runtimeSource ? jsonText(a.runtimeSource) : null,
       identityVersion: a.identityVersion ?? null,
       cardJws: a.cardJws ?? null, cardIssuedAt: a.cardIssuedAt ?? null, enrolledAt: a.enrolledAt ?? null,
       mcpClient: a.mcpClient ?? null, mcpLastSeen: a.mcpLastSeen ?? null, taskStart: a.taskStart ?? null,
       stoppedAt: a.stoppedAt ?? null, stoppedBy: a.stoppedBy ?? null, clearance: a.clearance ?? null,
-      taskStartFloor: a.taskStartFloor?.length ? JSON.stringify(a.taskStartFloor) : null,
+      taskStartFloor: a.taskStartFloor?.length ? jsonText(a.taskStartFloor) : null,
       taskStartAppWaits: a.taskStartAppWaits ? true : null,
-      managedBy: a.managedBy ?? null, managedGroups: a.managedBy ? JSON.stringify(a.managedGroups ?? []) : null,
+      managedBy: a.managedBy ?? null, managedGroups: a.managedBy ? jsonText(a.managedGroups ?? []) : null,
       approvedByPat: a.approvedByPat ?? null, credentialsValidAfter: a.credentialsValidAfter ?? null,
       pqPublicKey: a.pqPublicKey ?? null, pqPinnedAt: a.pqPinnedAt ?? null,
       tags: a.tags ?? [], createdAt: new Date(a.createdAt), lastSeen: new Date(a.lastSeen),
@@ -347,8 +349,8 @@ export const identityMethods = {
       if (v === undefined) continue;
       if (jsonCols.has(k)) data[k] = jsonb((v ?? null) as Parameters<typeof jsonb>[0]);
       // A TEXT column holding a JSON list: pg would write a JS array as its own array literal.
-      else if (k === 'taskStartFloor') data[k] = Array.isArray(v) && v.length ? JSON.stringify(v) : null;
-      else if (k === 'managedGroups') data[k] = Array.isArray(v) ? JSON.stringify(v) : null;
+      else if (k === 'taskStartFloor') data[k] = Array.isArray(v) && v.length ? jsonText(v) : null;
+      else if (k === 'managedGroups') data[k] = Array.isArray(v) ? jsonText(v) : null;
       // Stored as TRUE or NULL, as SQLite stores 1 or NULL: false and "nobody has said" read the same.
       else if (k === 'taskStartAppWaits') data[k] = v === true ? true : null;
       else if (dateCols.has(k)) data[k] = v == null ? null : new Date(v as string);

@@ -9,6 +9,7 @@
  * @structure MessageAttachmentInputSchema, InteractivePayloadSchema, MessageSendSchema
  * @usage import { MessageSendSchema } from '../models/message-schemas.js';
  * @version-history
+ *   2026-12-30 -- MESSAGE_BODY_MAX: the body limit is one number, which a tracked response's reply uses too (security review portion 98, V3-2).
  *   2026-12-26 -- An answer set has at most 20 answers, and a broadcast carries questions only (security review U8, F-aa1c58539e).
  *   v1.7.0 -- 2026-10-21 -- Group chat: GroupCreateSchema, GroupMembersSchema, GroupLeaveSchema and
  *     GroupInvitationAnswerSchema for routes/message-groups.ts.
@@ -32,6 +33,9 @@
 
 import { z } from 'zod';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
+
+/** The most characters a message's body has. */
+export const MESSAGE_BODY_MAX = 200_000;
 
 /**
  * A media attachment descriptor supplied by the sender. The bytes are uploaded out-of-band via the
@@ -128,7 +132,7 @@ export const MessageSendSchema = z.object({
    */
   to: z.string().min(3).max(256).optional().default(''),
   /** GFM markdown body. May be empty when sending attachment-only. */
-  body: z.string().max(200_000).optional().default(''),
+  body: z.string().max(MESSAGE_BODY_MAX).optional().default(''),
   /** Id of a message being replied to (same conversation). */
   reply_to: z.string().uuid().optional(),
   /** Continue a specific thread by id (e.g. an existing subject thread). Omit for the default pair thread. */
@@ -154,7 +158,7 @@ export const MessageSendSchema = z.object({
  */
 export const MessageSendAsOwnerSchema = z.object({
   to: z.string().min(3).max(256).optional().default(''),
-  body: z.string().max(200_000).optional().default(''),
+  body: z.string().max(MESSAGE_BODY_MAX).optional().default(''),
   reply_to: z.string().uuid().optional(),
   conversation_id: z.string().min(8).max(64).optional(),
   subject: z.string().min(1).max(200).optional(),
@@ -175,7 +179,7 @@ const GroupMemberList = z.array(z.string().min(1).max(256)).max(63);
 export const GroupCreateSchema = z.object({
   members: GroupMemberList.min(1),
   subject: z.string().trim().min(1).max(200),
-  body: z.string().max(200_000).refine(b => b.trim().length > 0, { message: 'A group opens with a first message' }),
+  body: z.string().max(MESSAGE_BODY_MAX).refine(b => b.trim().length > 0, { message: 'A group opens with a first message' }),
   ...GroupAsOwnerField,
   ...AiProvenanceBodyFields,
 }).strict();
@@ -207,7 +211,7 @@ export const BroadcastSendSchema = z.object({
   // per-pair thread. Its absence is why a sender who wanted a title had to loop the 1:1 send instead,
   // and twenty untitled-but-separate threads is exactly what a broadcast exists to avoid.
   subject: z.string().min(1).max(200).optional(),
-  body: z.string().max(200_000).optional().default(''),
+  body: z.string().max(MESSAGE_BODY_MAX).optional().default(''),
   attachments: z.array(MessageAttachmentInputSchema).max(20).optional(),
   /** A question set only, as aimeat_dm_broadcast takes: an answer goes to the one who asked. */
   interactive: InteractiveQuestionsSchema.optional(),

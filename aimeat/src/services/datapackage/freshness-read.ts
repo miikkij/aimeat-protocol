@@ -13,6 +13,9 @@
  * @structure packageFreshness · PackageFreshnessOpts · FreshnessDeps · withLiveSchedules
  * @usage const f = await packageFreshness({ storage, config }, ownerGhii, name, { pointer });
  * @version-history
+ *   2026-12-30 — The descriptor is read by ../datapackage-record/stored-files.ts, and a package whose freshness
+ *     cannot be read keeps the schedule its manifest states, so it does not stop the listing (security review
+ *     portion 98, V2-5).
  *   2026-12-24 — The producer is asked for its schedule at every read (./producer-zone.ts), so a changed
  *     schedule shows on the package at once and counts from the change.
  *   2026-12-24 — A producer's cron is read in the time zone the producer runs in (./producer-zone.ts), not in
@@ -30,6 +33,7 @@
  */
 import type { StoreDeps } from './store.js';
 import { descriptorKey, type Descriptor, type LatestPointer } from '../datapackage-record/contract.js';
+import { parseDescriptor } from '../datapackage-record/stored-files.js';
 import { readPointer } from './version-audience.js';
 import type { DatasetFacts } from './catalogue-facts.js';
 import { liveProducer, productSchedule, scheduleChange, scheduleOf, type PackageSchedule } from './internal/producer-zone.js';
@@ -130,11 +134,17 @@ const LIVE_CHUNK = 20;
 export async function withLiveSchedules(deps: FreshnessDeps, facts: DatasetFacts[]): Promise<DatasetFacts[]> {
     const live = async (f: DatasetFacts): Promise<DatasetFacts> => {
         if (!f.schedule && f.producerKind !== 'dataproduct' && !SCHEDULED_BY_NATURE.includes(f.producerKind ?? '')) return f;
-        const schedule = await cached(`cat:datapackages:schedule:${f.packageId}`, TTL.catalogue, async () => {
-            const fresh = await packageFreshness(deps, f.ownerGhii, f.name, f.producerKind ? { schedule: f.schedule ?? '', producerKind: f.producerKind } : {});
-            return fresh ? (fresh.trigger === 'change' ? ON_CHANGE : fresh.promise?.cron) : f.schedule;
-        }, ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:files', 'domain:workflows', 'domain:scheduler']);
-        return { ...f, schedule };
+        try {
+            const schedule = await cached(`cat:datapackages:schedule:${f.packageId}`, TTL.catalogue, async () => {
+                const fresh = await packageFreshness(deps, f.ownerGhii, f.name, f.producerKind ? { schedule: f.schedule ?? '', producerKind: f.producerKind } : {});
+                return fresh ? (fresh.trigger === 'change' ? ON_CHANGE : fresh.promise?.cron) : f.schedule;
+            }, ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:files', 'domain:workflows', 'domain:scheduler']);
+            return { ...f, schedule };
+        } catch (err) {
+            // The listing holds the packages of every account: this one keeps what its manifest states.
+            logger.warn('datapackage freshness: a package could not be read, so the listing keeps its stated schedule', { package: f.packageId, error: String(err) });
+            return f;
+        }
     };
     const out: DatasetFacts[] = [];
     for (let i = 0; i < facts.length; i += LIVE_CHUNK) out.push(...await Promise.all(facts.slice(i, i + LIVE_CHUNK).map(live)));
@@ -143,11 +153,5 @@ export async function withLiveSchedules(deps: FreshnessDeps, facts: DatasetFacts
 
 async function descriptorOf(deps: FreshnessDeps,ownerGhii: string, name: string, hash: string): Promise<Descriptor | null> {
     const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, hash));
-    if (!file) return null;
-    try {
-        return JSON.parse(file.data.toString('utf8')) as Descriptor;
-    } catch (err) {
-        logger.warn('datapackage freshness: a descriptor is not readable JSON', { owner: ownerGhii, package: name, error: String(err) });
-        return null;
-    }
+    return file ? parseDescriptor(file.data, `${ownerGhii}/${descriptorKey(name, hash)}`) : null;
 }

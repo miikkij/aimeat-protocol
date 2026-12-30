@@ -19,6 +19,7 @@
  * @structure DataWalletService.overview(ownerGaii, auditDays?, entryLimit?, opts?) → { consents, audit, permSummary, names }
  * @usage const ov = await createDataWalletService(storage).overview(resolve(req), 30);
  * @version-history
+ *   2026-12-30 — The registry is read through registryEntriesOf (security review portion 98, V3-4).
  *   2026-12-27 — An agent gets no name of an organism that does not admit it (organismsAdmitting), whoever its
  *     owner is there (security review portion 72/73, 73-2).
  *   2026-12-26 — The names follow the rules of the organism's own endpoints: an organism's name where GET
@@ -54,6 +55,7 @@ import { groupConsentAudit, bucketConsentAudit, organismIdsIn, type AuditGroup, 
 import { CONSENT_QUOTA, accountConsentHolders, isExtensionPermission, listAccountConsents } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
 import { organismsAdmitting } from '../place/agent-access.js';
+import { registryEntriesOf } from '../place/meta-read.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 export interface DataWalletOverview {
@@ -226,9 +228,8 @@ export class DataWalletService {
     for (const rec of regs) {
       const orgId = keyToOrg.get(rec.key);
       if (!orgId) continue;
-      const list = (rec.value as { workspaces?: Array<{ id?: string; name?: string }> } | null)?.workspaces ?? [];
       const names = workspaces[orgId] ?? (workspaces[orgId] = {});
-      for (const w of list) if (w.id && !(w.id in names)) names[w.id] = w.name ?? w.id;
+      for (const w of registryEntriesOf(rec.value)) if (!Object.hasOwn(names, w.id)) names[w.id] = w.name ?? w.id;
     }
     return { organisms, workspaces };
   }

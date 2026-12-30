@@ -28,6 +28,7 @@
  *   joinByHandover() · tellMoved() · receiveMoved() · retireMoved() · handoversToFollow()
  * @usage await handOver(deps, agreementId, by)   // on hub B
  * @version-history
+ *   2026-12-30 — One log text for every handover that could not be followed, a refused join included (security review portion 98).
  *   2026-12-26 — One network whose handover cannot be followed no longer stops the ones after it (security review portion 77).
  *   2026-12-24 — A request to a partner hub, or to the hub a network was handed to, goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — An agreement holds one handover: the partner's does not take the place of this network's own,
@@ -432,7 +433,7 @@ async function followHandoversOf(deps: MemberDeps, m: Membership): Promise<void>
       const joined = await joinByHandover(deps, m, h);
       await updateMembershipDocuments(deps.storage, refOf(m), { handoverRefusal: { id: h.id, refusal: joined.ok ? null : { code: joined.code, message: joined.message } } });
       emitChange('federation');
-      if (!joined.ok) { logger.warn('Joining the network a hub handed over to failed', { network: m.network, to: h.to.network, code: joined.code }); continue; }
+      if (!joined.ok) { logger.warn('Following a network handover failed', { network: m.network, to: h.to.network, code: joined.code }); continue; }
     }
     const told = await tellMoved(deps, m, h.to.network);
     if (told === 403) {

@@ -42,6 +42,8 @@
  *   const t = await resolveAppTarget(storage, config, { callerOwner, requestedOwner, filename, act: 'publish' });
  *   if (!t.ok) return res.status(t.status).json(error(config.nodeId, t.code, t.message));
  * @version-history
+ *   2026-12-30 — effectiveDevLevel: a right on one app counts only while the app or its draft is there
+ *     (security review portion 98).
  *   2026-12-17 — The `operate` act names what a builder of the full rung may really change (the
  *     settings and publish fields the code admits), and that the data map, the bound skill, the
  *     description for AIs, SEO, marks, legal pages and app tools are the owner's own writes
@@ -77,6 +79,7 @@ import {
 import { UNCHANGED } from '../record-cas.js';
 import { organismDevLevel } from './organism-level.js';
 import { APP_FILENAME_RE } from '../app-record/app-ref.js';
+import { appStands } from '../app-record/app-stands.js';
 
 /** The roster's own namespace, because the per-app right lives on the roster row. */
 const NS_MEMBER = 'app-member';
@@ -383,6 +386,9 @@ export interface DelegatedDev {
  * `filename` may be absent — a listing asks about no app in particular — and then only the blanket
  * grant can answer.
  *
+ * ONLY WHILE THE APP IS THERE. A row on the app's own roster counts while a version, a draft or a custody
+ * of the app exists. It was given for that app, never for a later one of the same name.
+ *
  * AN ORGANISM'S APP. When the app is bound to an organism, the level the organism gives (its owners
  * and admins full, its named group the named level) is never narrowed by a row on the roster: the
  * more powerful of the two answers. The responsible person's own rows cannot take the organism's
@@ -399,7 +405,8 @@ export async function effectiveDevLevel(
     const identity = await storage.getAppIdentityByName(bare, input.filename)
       ?? (bare !== owner ? await storage.getAppIdentityByName(owner, input.filename) : null);
     const viaOrganism = identity?.organismId ? await organismDevLevel(storage, identity, input.principal) : null;
-    const perApp = await getDevGrant(storage, `${owner}/${input.filename}`, input.principal, now);
+    const held = await getDevGrant(storage, `${owner}/${input.filename}`, input.principal, now);
+    const perApp = typeof held === 'number' && await appStands(storage, bare, input.filename) ? held : null;
     if (typeof viaOrganism === 'number' && (typeof perApp !== 'number' || viaOrganism < perApp)) return { level: viaOrganism, via: 'organism' };
     if (typeof perApp === 'number') return { level: perApp, via: 'app' };
     // The responsible person's blanket grant does not reach an organism's app: the organism says who builds it.

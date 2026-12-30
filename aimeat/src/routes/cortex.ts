@@ -11,6 +11,7 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-29 — Activating an active cortex also answers code_loaded: false and how new code is shipped
  *     (services/cortex/already-active.ts, curated appdev pitfall cortex-register-reactivate).
  *   2026-12-28 — The answer of a visibility change names the boards that opened with it and the parts that
@@ -96,6 +97,7 @@
  *     live gap (libs swapped, never deleted-then-recreated), re-runs init on an active cortex,
  *     and never consumes a quota slot when updating an existing cortex.
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -244,7 +246,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // installing owner may update. The upsert itself is upsertCortex() (./cortex/upsert.ts), which
   // aimeat_cortex_install update:true calls too; this handler renders its answer.
   router.put('/v1/cortex/:name', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     const { manifest, libs } = req.body ?? {};
     const out = await upsertCortex({ storage, config }, await callerOf(req), { name, manifest, libs, publishGate: publishGateOf(req) });
     if (!out.ok) {
@@ -308,7 +310,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name — get extension details ──
   router.get('/v1/cortex/:name', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     // One 404 for "no such cortex" and "not yours to see" (services/cortex/read.ts), which
     // aimeat_cortex_list answers with too.
     let out = await cortexDetail(storage, config, await callerOf(req), name);
@@ -333,7 +335,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   // ── DELETE /v1/cortex/:name — uninstall extension ──
   // 409 CORTEX_IN_USE while published apps load it; `force: true` in the body or `?force=true` deletes anyway.
   router.delete('/v1/cortex/:name', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     const force = (req.body as { force?: unknown } | undefined)?.force === true || req.query.force === 'true';
     // Somebody else's cortex: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
     const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
@@ -359,7 +361,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── POST /v1/cortex/:name/activate — activate extension ──
   router.post('/v1/cortex/:name/activate', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     const gate = await cortexActGate({ storage, config }, req.auth!, name, 'on');
     if (gate.refusal) {
       res.status(gate.refusal.status).json(error(config.nodeId, gate.refusal.code, gate.refusal.message));
@@ -394,7 +396,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── POST /v1/cortex/:name/deactivate — deactivate extension ──
   router.post('/v1/cortex/:name/deactivate', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     // Somebody else's cortex: the act needs a reason and is kept as the node's decision (moderation/decision.ts).
     const reason = (req.body as { reason?: unknown } | undefined)?.reason ?? req.query.reason;
     const gate = await cortexActGate({ storage, config }, req.auth!, name, 'off', reason);
@@ -430,7 +432,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── POST /v1/cortex/:name/visibility — toggle visibility ──
   router.post('/v1/cortex/:name/visibility', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const address = decodeURIComponent(req.params.name as string);
+    const address = routeText(req.params.name);
     const ext = await findCortex(storage, address, req.auth?.owner, 'manage');
     if (!ext) {
       const missing = missingCortex(address);
@@ -492,7 +494,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name/prompts — list prompts from extension ──
   router.get('/v1/cortex/:name/prompts', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
-    const address = decodeURIComponent(req.params.name as string);
+    const address = routeText(req.params.name);
     const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
@@ -516,8 +518,8 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name/prompts/:promptName — get prompt with variable substitution ──
   router.get('/v1/cortex/:name/prompts/:promptName', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
-    const address = decodeURIComponent(req.params.name as string);
-    const promptName = decodeURIComponent(req.params.promptName as string);
+    const address = routeText(req.params.name);
+    const promptName = routeText(req.params.promptName);
     const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
@@ -548,7 +550,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name/ontology — get ontology data ──
   router.get('/v1/cortex/:name/ontology', requireAuth(), requireRestScope('catalogue:read'), async (req, res) => {
-    const address = decodeURIComponent(req.params.name as string);
+    const address = routeText(req.params.name);
     const ext = await usedCortex(req, address);
     const name = ext?.name ?? address;
 
@@ -577,7 +579,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name/export — export manifest + lib files for editing ──
   router.get('/v1/cortex/:name/export', requireAuth(), requireScope('cortex:write'), async (req, res) => {
-    const name = decodeURIComponent(req.params.name as string);
+    const name = routeText(req.params.name);
     // Only the installing owner (or an operator) reads the source, so a non-owner cannot load
     // someone else's extension into the editor to overwrite it (services/cortex/read.ts).
     const out = await cortexSource(storage, config, { ownerName: req.auth!.owner as string, isOperator: await isOperatorCaller(storage, req.auth) }, name);
@@ -630,7 +632,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     res.send(libFileBody(libFile, found.content));
   };
   router.get('/v1/cortex/:name/libs/:libFile', async (req, res) => {
-    await serveLib(req, res, decodeURIComponent(req.params.name as string));
+    await serveLib(req, res, routeText(req.params.name));
   });
   router.get('/v1/cortex/:owner/:name/libs/:libFile', async (req, res) => {
     await serveLib(req, res, `${req.params.owner as string}/${req.params.name as string}`);
@@ -638,7 +640,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
   // ── GET /v1/cortex/:name/versions — the kept versions, newest first ──
   router.get('/v1/cortex/:name/versions', requireAuth(), requireAnyScope('memory:read', 'app:write', 'cortex:write'), async (req, res) => {
-    const address = decodeURIComponent(req.params.name as string);
+    const address = routeText(req.params.name);
     const ext = await findCortex(storage, address, req.auth?.owner);
     const name = ext?.name ?? address;
     // The same fence as the detail read: another owner's private cortex answers as missing.

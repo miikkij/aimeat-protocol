@@ -22,6 +22,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=device-auth-requested-scopes
  * @version-history
+ *   v1.3.0 — 2026-12-30 — At most 500 permission words of 500 characters, each once; a code that is no text is refused (security review portion 98).
  *   v1.2.0 — 2026-11-28 — display_name and description are text within 256 and 25 000 characters, or 400 (secaudit2026nov26).
  *   v1.1.0 — 2026-10-25 — Strangers' pending requests do not block the owner's own connection (secaudit2026oct22).
  *   v1.0.0 — 2026-08-29 — Initial, with the fix.
@@ -178,6 +179,34 @@ await test('display_name and description past their limits or not text are refus
     assert(row?.display_name?.length === 256 && row?.description?.length === 25_000, `the kept texts: ${row?.display_name?.length} ${row?.description?.length}`);
     const deny = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: ok.body.data.user_code, action: 'deny', owner_token: ownerToken }) });
     assert(deny.status === 200, `deny the probe: ${deny.status}`);
+});
+
+// Security review portion 98: any number of words was stored for a request nobody had signed in to.
+await test('a list over 500 permission words, or with one over 500 characters, is refused and nothing is stored; the same word twice is kept once', async () => {
+    const ask = (scopes: unknown) => json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: 'probe-list', owner, scopes }) });
+    for (const scopes of [Array.from({ length: 501 }, (_, i) => `word${i}:read`), ['x'.repeat(501)]]) {
+        const r = await ask(scopes);
+        assert(r.status === 400 && r.body.error?.code === 'INVALID_SCOPES', `${JSON.stringify(scopes).slice(0, 40)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    }
+    const listed = await json('/v1/agents/device-authorize/pending', auth(ownerToken));
+    assert(!(listed.body.data.requests as any[]).some(x => x.agent_name === 'probe-list'), 'a refused request was stored');
+    const ok = await ask([...WANTED, ...WANTED]);
+    assert(ok.status === 200, `the same words twice: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+    assert(sorted((await pendingRow(ok.body.data.user_code))?.requested_scopes) === sorted(WANTED), 'each word is kept once');
+    const verify = (body: Record<string, unknown>) => json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: ok.body.data.user_code, owner_token: ownerToken, ...body }) });
+    for (const scopes of ['memory:read', { 0: 'memory:read' }, [null]]) {
+        const r = await verify({ action: 'approve', scopes });
+        assert(r.status === 400, `approve with ${JSON.stringify(scopes)}: ${r.status}`);
+    }
+    for (const user_code of [{ a: 1 }, ['x'], 'x'.repeat(1025)]) {
+        const r = await verify({ action: 'approve', user_code });
+        assert(r.status === 400, `a code that is ${JSON.stringify(user_code).slice(0, 20)}: ${r.status}`);
+    }
+    for (const device_code of [{ a: 1 }, 5, 'x'.repeat(1025)]) {
+        const r = await json('/v1/agents/device-token', { method: 'POST', body: JSON.stringify({ device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
+        assert(r.status === 400 && (r.body as any).error === 'invalid_request', `device_code ${JSON.stringify(device_code).slice(0, 20)}: ${r.status} ${JSON.stringify(r.body)}`);
+    }
+    assert((await verify({ action: 'deny' })).status === 200, 'deny the probe');
 });
 
 await test('A DIFFERENT owner cannot see the request at all', async () => {

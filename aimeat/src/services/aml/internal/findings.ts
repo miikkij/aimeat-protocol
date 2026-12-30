@@ -28,6 +28,8 @@
  * @structure ITEM_CAP · AmlFacts · amlReviewApplies · readCashVouchers · gatherAmlFacts · buildAmlFindings
  * @usage const facts = await gatherAmlFacts(deps, { owner }); const findings = buildAmlFindings(facts);
  * @version-history
+ *   2026-12-30 — An owner's slice shows the decision of a review on the node's document, without its note
+ *     and its author.
  *   2026-12-23 — A paid share of a test payment is no payout (security review portion 43, F-52cac75f0b).
  *   2026-12-23 — An organism's review decides only a finding about that organism (F-1665dc6c09). The cash
  *     vouchers are read to the end of the period, and a cut read says so (F-4877a6b7a7). An owner's slice
@@ -136,11 +138,14 @@ export async function gatherAmlFacts(deps: { storage: Storage; config: AimeatCon
   const reviews = new Map<string, IntermediationReview>();
   // The node's reviews win over an organism's for the same finding, and an organism's counts only where
   // amlReviewApplies() says so. A review is shown with its note and its author, so an owner's slice reads
-  // no document of an organism the owner does not manage.
+  // no document of an organism the owner does not manage, and of a review on the node's document only the
+  // decision and its date: the note and the reviewer are the operator's.
+  const shown = (scope: ComplianceScope, r: IntermediationReview): IntermediationReview =>
+    (owner && scope.kind === 'node' ? { ...r, note: undefined, updatedBy: undefined } : r);
   const docs = (await listDocs(storage, config.nodeId, 'aml')).sort((a, b) => (a.scope.kind === 'node' ? 1 : 0) - (b.scope.kind === 'node' ? 1 : 0));
   for (const d of docs) {
     if (owner && d.scope.kind === 'organism' && !(await isOrgManager(storage, d.scope.organismId, owner))) continue;
-    for (const i of d.doc.items) if (i.type === 'review' && amlReviewApplies(d.scope, i.id)) reviews.set(i.id, i);
+    for (const i of d.doc.items) if (i.type === 'review' && amlReviewApplies(d.scope, i.id)) reviews.set(i.id, shown(d.scope, i));
   }
 
   const declarations: AmlFacts['declarations'] = [];

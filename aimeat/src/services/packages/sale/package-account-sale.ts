@@ -35,6 +35,8 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-30 — A package stored with tags that are no list of texts no longer ends the search of the
+ *     packages for sale (security review portion 98, V4-7).
  *   2026-12-29 — A full refund or a lost chargeback ends every package its payment bought; it ended the
  *     first one only (security review portion 90, C-2).
  *   2026-12-27 — listingFor and listForSale leave out what a closed account sells (consumer accounts phase 5).
@@ -105,6 +107,9 @@ export function buyLine(sale: AccountSale): Record<string, unknown> | null {
     return sale.state === 'on_sale' && price ? { kind: 'package-account', app: sale.groupId, currency: price.currency } : null;
 }
 
+/** A package's tags as texts: a ZIP imported before 2026-12-30 could store any other value there. */
+const tagsOf = (pkg: PackageRecord): string[] => (Array.isArray(pkg.tags) ? pkg.tags : []).filter((t: unknown) => typeof t === 'string');
+
 /**
  * What a reader without a purchase sees of a priced package: the metadata, the component list
  * without content, the content of the preview components, the sale, and the line that buys it.
@@ -113,7 +118,7 @@ export function listingOf(pkg: PackageRecord, sale: AccountSale): Record<string,
     const preview = new Set(sale.preview);
     return {
         packageGroupId: pkg.packageGroupId, name: pkg.name, author: pkg.author, version: pkg.version,
-        description: pkg.description, category: pkg.category, tags: pkg.tags, status: pkg.status,
+        description: pkg.description, category: pkg.category, tags: tagsOf(pkg), status: pkg.status,
         visibility: pkg.visibility, createdAt: pkg.createdAt, updatedAt: pkg.updatedAt,
         components: pkg.components.map(c => ({
             id: c.id, type: c.type, label: c.label, dependencies: c.dependencies,
@@ -238,7 +243,7 @@ export async function listForSale(storage: Storage, query: ForSaleQuery = {}): P
         const pkg = await storage.getLatestPublished(sale.groupId);
         if (!pkg || pkg.visibility !== 'private') continue;
         if (query.category && pkg.category !== query.category) continue;
-        if (q && ![pkg.name, pkg.description, ...(pkg.tags ?? [])].some(f => String(f ?? '').toLowerCase().includes(q))) continue;
+        if (q && ![pkg.name, pkg.description, ...tagsOf(pkg)].some(f => String(f ?? '').toLowerCase().includes(q))) continue;
         out.push({ at: pkg.updatedAt || pkg.createdAt, listing: listingOf(pkg, sale) });
     }
     out.sort((a, b) => b.at.localeCompare(a.at));

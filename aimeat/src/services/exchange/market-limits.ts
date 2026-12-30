@@ -16,6 +16,7 @@
  *   const over = overLimit([{ name: 'title', value: b.title, max: MARKET_LIMITS.title }]);
  *   if (over) → 400 TOO_LARGE with `over`
  * @version-history
+ *   v1.0.2 — 2026-12-30 — PLAN_SECONDS_MAX is exported for the reader of a stored plan (./internal/market-records.ts).
  *   v1.0.1 — 2026-12-23 — The currency of a hand-written price has a length limit of its own.
  *   v1.0.0 — 2026-12-22 — Initial (F-53a5663534, F-48e59af98a).
  */
@@ -44,6 +45,8 @@ export const MARKET_LIMITS = {
 export const MARKET_PRICE_MAX = 1_000_000_000_000;
 /** The longest paid period and rate window a listing may state: ten years. */
 const TEN_YEARS_SECONDS = 315_360_000;
+/** The same limit where a stored plan is read: a period past it has no date it ends on. */
+export const PLAN_SECONDS_MAX = TEN_YEARS_SECONDS;
 
 type Field =
   | { name: string; value: unknown; max: number }

@@ -9,6 +9,8 @@
  * @structure listOffers / getAgentOffers / publishOffers · ask(agentEntry, offer, inputs) · buildAskPrompt
  * @usage import * as offers from '/js/services/offers.js';
  * @version-history
+ *   2026-12-30 -- getDeliverableRecord(): the read of getDeliverableValue() with the key the value was found
+ *     under, for a copy that has to name its source (js/services/living.js). deliverableText().
  *   2026-12-25 -- publishOffers' comment says the node refuses the old `price` field. No behaviour changed.
  *   v1.3.1 -- 2026-12-23 -- aiAvailable() asks GET /v1/ai/available only; the removed settings route is no
  *     longer asked first (security review portion 31, D2).
@@ -158,7 +160,11 @@ export async function rankOffersByNeed(needText, items) {
  *  deliverable value as a string, or null if nothing was found. Mirrors the proven
  *  read in agents-tasks-subtab.js. */
 export async function getDeliverableContent(args) {
-  const v = await getDeliverableValue(args);
+  return deliverableText(await getDeliverableValue(args));
+}
+
+/** A deliverable's value as text, or null when there is none. */
+export function deliverableText(v) {
   if (v == null) return null;
   return typeof v === 'string' ? v : JSON.stringify(v, null, 2);
 }
@@ -166,7 +172,12 @@ export async function getDeliverableContent(args) {
 /** The same read, with the value as it is stored: a string, or an object such as an image
  *  descriptor ({ url, mime }), which a caller that draws the result has to see unflattened
  *  (components/ImageDeliverable.js DeliverableBody). Null when nothing was found. */
-export async function getDeliverableValue({ agentGaii, deliverableKey, taskId }) {
+export async function getDeliverableValue(args) {
+  return (await getDeliverableRecord(args))?.value ?? null;
+}
+
+/** The same read, with the memory key the deliverable was found under: { key, value }, or null. */
+export async function getDeliverableRecord({ agentGaii, deliverableKey, taskId }) {
   if (!agentGaii) return null;
   const enc = encodeURIComponent;
   const reqs = [];
@@ -187,7 +198,7 @@ export async function getDeliverableValue({ agentGaii, deliverableKey, taskId })
   const pick = items.find(i => i.key === deliverableKey)
     || items.find(i => /(latest_)?output$/.test(i.key))
     || items.slice().sort((a, b) => len(b.value) - len(a.value))[0];
-  return pick?.value ?? null;
+  return pick ? { key: pick.key, value: pick.value } : null;
 }
 
 /** Rate a done task's deliverable via the LOCKED rate endpoint (→ agents.<agent>.statistics.*).

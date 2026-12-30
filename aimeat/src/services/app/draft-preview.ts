@@ -18,6 +18,7 @@
  *   const out = await mintDraftPreview(storage, config, { owner, ownerGhii, filename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-30 — draftClosedToLinks takes the reads appClosureOf asks (app-access/access.ts ClosureReads).
  *   2026-12-27 — With moderation.hide_closed_content the draft of a hidden app opens from no preview link, and none
  *     is made (consumer accounts phase 5).
  *   2026-11-13 — appOriginUrl comes from services/app-urls.ts, not from a route file (structure
@@ -35,7 +36,7 @@ import { appOriginUrl } from '../app-address/urls.js';
 import { DRAFT_LABEL_SUFFIX } from '../app-address/origin-target.js';
 import { closedContentHidden } from '../../storage/withheld-state.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { appClosureOf } from '../app-access/access.js';
+import { appClosureOf, type ClosureReads } from '../app-access/access.js';
 
 /** How long a preview token stays valid, in seconds. */
 const PREVIEW_TTL_SECONDS = 600;
@@ -69,7 +70,7 @@ export interface DraftPreviewRefusal {
  * owner's closed account. A link opens for whoever holds it, so a draft would show the hidden app to anybody. No with
  * moderation.hide_closed_content off, where a hidden app's draft opens as it always did.
  */
-export async function draftClosedToLinks(storage: Pick<Storage, 'findClosedApps'>, ownerGhii: string, filename: string): Promise<boolean> {
+export async function draftClosedToLinks(storage: ClosureReads, ownerGhii: string, filename: string): Promise<boolean> {
     return closedContentHidden() && (await appClosureOf(storage, { ownerName: localAccountName(ownerGhii), filename }))?.operatorHidden === true;
 }
 

@@ -26,6 +26,7 @@
  * @structure CompletingCaller · completeSession
  * @usage import { completeSession } from '../commerce/session-service.js';   // re-exported there
  * @version-history
+ *   2026-12-30 — The seller's copy leaves out which app opened the checkout (commerce/checkout-opener.ts).
  *   2026-12-28 — A line of an extension is resolved again as the extension it was quoted for (security review
  *     portions 85 and 86, F-1).
  *   2026-12-26 — opts.idempotencyKey: a completion sent again under its key answers the completed session, and
@@ -492,7 +493,7 @@ async function completeSessionInner(
   try {
     return await closeCheckout(storage, config, key, session, {
       completed, bookings,
-      order: { ...completed, completion: undefined, fulfillment: { taskIds: done.taskIds, ...(done.sellerResults.length ? { results: done.sellerResults } : {}) } },
+      order: { ...completed, completion: undefined, openedBy: undefined, fulfillment: { taskIds: done.taskIds, ...(done.sellerResults.length ? { results: done.sellerResults } : {}) } },
     }, accounts);
   } catch (err) {
     if (!(err instanceof AccountGoneError)) throw err;

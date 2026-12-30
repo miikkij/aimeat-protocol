@@ -37,6 +37,15 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-30 — A key the database cannot index is answered 400 with a sentence (storage/key-index-limit.ts;
+ *     security review portion 98).
+ *   2026-12-30 — New bytes from a writer the publish gate asks about do not land on a file its owner opened to
+ *     everyone while they were on their way: they wait for the owner. changeStorageFileVisibility takes
+ *     `expect`, the row version the change was decided on (security review R2-1).
+ *   2026-12-30 — `warnings` names a workspace the file is shared with and the account cannot read
+ *     (NOT_IN_WORKSPACE, place/workspace-share-warning.ts).
+ *   2026-12-30 — `presigned`: the label's audience cap is asked again when the bytes of a presigned upload
+ *     arrive.
  *   2026-12-30 — A file that keeps its level is written without one, so a level its owner changed while the
  *     bytes were on their way stays; a file deleted meanwhile is stored as a new one. `accounts`: the row is
  *     written only while the accounts the file is for stand.
@@ -186,6 +195,7 @@ export type { StorageProvenanceInput, ProvenanceRefusalCode };
 import { isPipelineFileKey, PIPELINE_FILE_REFUSAL } from './own-files.js';
 import { ownExtensionFileKey } from '../component-address/address.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
+import { workspaceShareWarning, type WorkspaceShareWarning } from '../place/workspace-share-warning.js';
 import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';
 import { readerFor, readerForAgent } from '../classification/reader.js';
@@ -193,7 +203,7 @@ import { fileTarget } from '../classification/labels.js';
 import { tellOwnerOfUnreadDelete, unreadBy } from '../classification/unread-delete.js';
 import {
     fileRaiseAsk, keptFileLevel, mintPublishCarry, fileFilePublishRequest, closedFileLevel, fileCapRefusal,
-    publicFileUpdateAsker, type StoragePublishGate, type FilePublishFiled,
+    fileUpdateRequester, publicFileUpdateAsker, type StoragePublishGate, type FilePublishFiled,
 } from './publish.js';
 import { holdFileUpdate } from '../publish-requests/public-update.js';
 import type { ClosedNodeWarning } from '../closed-node-level.js';
@@ -201,6 +211,7 @@ import { uploadVisibilityOf } from '../content-defaults.js';
 import { resolveChoice } from '../file-store/file-store-resolver.js';
 import { directFileMaxBytes } from '../file-store/file-limits.js';
 import { adoptStorageObject, directUploadTarget } from '../../storage/blob/file-store-wrap.js';
+import { isKeyTooLongForIndex, KEY_TOO_LONG } from '../../storage/key-index-limit.js';
 import { fileStored, fileRemoved } from './hooks.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { secretFindings } from '../app/generated-code-lint.js';
@@ -296,6 +307,9 @@ export interface StorageFileInput {
      * public by design (a data package, an app backup) leaves it unset.
      */
     publishGate?: StoragePublishGate;
+    /** Set by the presigned upload (routes/upload-storage.ts), never from a request: the bytes of a writer the mint
+     *  checked. The label's cap is asked again now, with or without a `publishGate`. */
+    presigned?: boolean;
     /** The store the writer named for the bytes. Absent: the owner's default store, else the node's. */
     store?: StoreChoice;
     /** The writer of a page key when `publishGate` names no caller: a presigned upload's signed `page_writer` (storage-page-keys.ts). */
@@ -349,7 +363,7 @@ async function storeChoiceRefusal(deps: StorageWriteDeps, ownerGaii: string, sto
 export type StoragePublishOutcome = {
     /** The file was stored at the level it had and making it public waits for the owner: a door answers 202. */
     publishRequest?: Extract<FilePublishFiled, { ok: true }>['publishRequest'];
-    warnings?: Array<Extract<FilePublishFiled, { ok: false }>['warning'] | ClosedNodeWarning>;
+    warnings?: Array<Extract<FilePublishFiled, { ok: false }>['warning'] | ClosedNodeWarning | WorkspaceShareWarning>;
 };
 
 export type StorageFileWriteResult =
@@ -358,11 +372,12 @@ export type StorageFileWriteResult =
     | StorageWriteRefusal;
 
 /**
- * The outcome fields of a filed (or unfiled) request, spread into a write's or a change's result,
- * and the closed node's warning when the file was stored at 'members' instead of public.
+ * The outcome fields of a filed (or unfiled) request, spread into a write's or a change's result, and
+ * what else the file as stored is warned about: the closed node's warning when it was stored at 'members'
+ * instead of public, a workspace the account cannot read.
  */
-function publishOutcome(filed: FilePublishFiled | null, closed: ClosedNodeWarning | null = null): StoragePublishOutcome {
-    if (!filed) return closed ? { warnings: [closed] } : {};
+function publishOutcome(filed: FilePublishFiled | null, about: ClosedNodeWarning | WorkspaceShareWarning | null = null): StoragePublishOutcome {
+    if (!filed) return about ? { warnings: [about] } : {};
     return filed.ok ? { publishRequest: filed.publishRequest } : { warnings: [filed.warning] };
 }
 
@@ -425,6 +440,20 @@ export async function writeStorageFile(
     ownerGaii: string,
     input: StorageFileInput,
 ): Promise<StorageFileWriteResult> {
+    try {
+        return await writeFileOnce(deps, ownerGaii, input);
+    } catch (err) {
+        if (isKeyTooLongForIndex(err)) return { ok: false, status: 400, code: 'INVALID_INPUT', message: KEY_TOO_LONG };
+        throw err;
+    }
+}
+
+/** The write itself, once: the checks in their order, the bytes, and what follows a stored file. */
+async function writeFileOnce(
+    deps: StorageWriteDeps,
+    ownerGaii: string,
+    input: StorageFileInput,
+): Promise<StorageFileWriteResult> {
     const { storage, config } = deps;
 
     // A key a page origin serves asks what that page's own route asks (storage-page-keys.ts).
@@ -449,7 +478,7 @@ export async function writeStorageFile(
         if (refused) return refused;
     }
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2), before the publish gate.
-    const capped = await fileCapRefusal({ storage, config }, ownerGaii, input.key, visibility, kept ? kept.workspaceRef : input.workspaceRef, input.publishGate);
+    const capped = await fileCapRefusal({ storage, config }, ownerGaii, input.key, visibility, kept ? kept.workspaceRef : input.workspaceRef, input.publishGate ?? (input.presigned ? 'upload' : undefined));
     if (capped) return capped;
 
     // The publish gate (plan doc-mvcn6c7e4e5q, V4). A write that makes the file public, by a caller
@@ -550,12 +579,16 @@ export async function writeStorageFile(
         ...(input.store?.id ? { storeChoice: input.store.id } : {}),
     };
     const { accounts } = input;
+    const sharedBefore = !keepLevel && level.visibility === 'workspace' ? await storage.getStorageFileMeta(ownerGaii, input.key) : null;
+    // The owner may open the file to everyone while these bytes are on their way, and they approved the bytes
+    // they saw: a writer the gate asks about does not replace a file that is public at the moment of the write.
+    const notIfPublic = keepLevel && level.visibility !== 'public' && !!fileUpdateRequester({ storage, config }, input.publishGate);
     const whileStanding = accounts ? <T>(write: () => Promise<T>): Promise<T> => accounts.write(write) : undefined;
     // The one row write, for whichever of the three callers below makes it. Null: the file whose level was
-    // to be kept is gone.
+    // to be kept is gone, or is public now and these bytes wait for the owner.
     const store = (): Promise<StorageFileRecord | null> => (input.object
-        ? adoptStorageObject(storage, record, input.object.blobRef, { maxDatabaseBytes: config.storageMaxFileSizeMb * 1024 * 1024, keepLevel, whileStanding })
-        : keepLevel ? storage.replaceStorageFile(record, whileStanding)
+        ? adoptStorageObject(storage, record, input.object.blobRef, { maxDatabaseBytes: config.storageMaxFileSizeMb * 1024 * 1024, keepLevel, notIfPublic, whileStanding })
+        : keepLevel ? storage.replaceStorageFile(record, whileStanding, { notIfPublic })
         // The condition is passed only when there is one, so a storage without it is called as before.
         : whileStanding ? storage.createStorageFile(record, whileStanding) : storage.createStorageFile(record));
     // In an app space the quota is asked again and the row written as one step (app-space-record/file-write.ts),
@@ -573,7 +606,9 @@ export async function writeStorageFile(
     // The file whose level was to be kept was deleted after it was read, so these bytes are a new file and
     // go through this write again as one: the node's default level (or the level asked for, where making it
     // public waits for the owner), with the checks every new file meets. Never the level that was read: the
-    // owner deleted a file open to others, and that opening went with it. Nothing was stored by this try
+    // owner deleted a file open to others, and that opening went with it. A file opened to everyone meanwhile
+    // (`notIfPublic`) goes through this write again too: it reads `public` now, and the bytes wait for the
+    // owner as any new content of a public file does. Nothing was stored by this try
     // (an object made for it is removed; a direct upload's own object is kept for the next one).
     if (!landed.value) return writeStorageFile(deps, ownerGaii, input);
     const file = landed.value;
@@ -610,7 +645,8 @@ export async function writeStorageFile(
     // The request the publish gate asked for, now that the file it names exists; none for a file its owner
     // made public in between.
     const filed = raise.kind === 'ask' && file.visibility !== 'public' ? await fileFilePublishRequest({ storage, config }, raise.requester, file) : null;
-    return { ok: true, file, ...publishOutcome(filed, closed.warning) };
+    const outside = keepLevel ? null : await workspaceShareWarning(deps, ownerGaii, file, sharedBefore);
+    return { ok: true, file, ...publishOutcome(filed, closed.warning ?? outside) };
 }
 
 export interface StorageDeleteRefusal {
@@ -857,7 +893,7 @@ export async function mintStorageUploadUrl(
 
 export type StorageVisibilityResult =
     | ({ ok: true; file: StorageFileRecord } & StoragePublishOutcome)
-    | { ok: false; status: number; code: 'INVALID_INPUT' | 'NOT_FOUND' | 'NOT_ORGANISM_MEMBER' | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE'; message: string };
+    | { ok: false; status: number; code: 'INVALID_INPUT' | 'NOT_FOUND' | 'NOT_ORGANISM_MEMBER' | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | 'CONFLICT'; message: string };
 
 /**
  * Change who may read one stored file: PATCH /v1/storage/{key}/visibility,
@@ -867,14 +903,15 @@ export type StorageVisibilityResult =
  *
  * `workspaceRef` is applied with visibility 'workspace' only; for any other visibility the stored
  * binding is left as it is. `publishGate` asks the publish gate when the change makes the file public:
- * on an ask the file keeps its level and the result carries `publishRequest`.
+ * on an ask the file keeps its level and the result carries `publishRequest`. `expect` is the version of the
+ * row the change was decided on: 409 CONFLICT, with nothing written, when the row has another by now.
  */
 export async function changeStorageFileVisibility(
     deps: StorageWriteDeps,
     ownerGaii: string,
     asked: string,
     requested: StorageFileRecord['visibility'],
-    opts: { workspaceRef?: string; federated?: boolean; publishGate?: StoragePublishGate } = {},
+    opts: { workspaceRef?: string; federated?: boolean; publishGate?: StoragePublishGate; expect?: { rowVersion?: string } } = {},
 ): Promise<StorageVisibilityResult> {
     const { storage, config } = deps;
     // The account's own extension's file by its short key, as removeStorageFile reads it.
@@ -909,10 +946,11 @@ export async function changeStorageFileVisibility(
         return { ok: true, file: raise.existing, ...publishOutcome(filed) };
     }
 
-    const updated = await storage.updateFileVisibility(ownerGaii, key, visibility, visibility === 'workspace' ? opts.workspaceRef : undefined);
+    const updated = await storage.updateFileVisibility(ownerGaii, key, visibility, visibility === 'workspace' ? opts.workspaceRef : undefined, opts.expect);
+    if (!updated && opts.expect && await storage.getStorageFileMeta(ownerGaii, key)) return { ok: false, status: 409, code: 'CONFLICT', message: 'The file changed while its visibility was being changed' };
     if (!updated) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'File not found' };
     // Global on purpose: the file's visibility is what changed, and this path does not read what it
     // was, so those who could read the file until now are told as well.
     emitChange('memory');
-    return { ok: true, file: updated, ...publishOutcome(null, closed.warning) };
+    return { ok: true, file: updated, ...publishOutcome(null, closed.warning ?? await workspaceShareWarning(deps, ownerGaii, updated, file)) };
 }

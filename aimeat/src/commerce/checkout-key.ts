@@ -28,12 +28,14 @@
  *   const mark = completionMark(session.id, key, handlerId, instrument);
  *   const before = completedUnder(session, mark); if (before) return before;
  * @version-history
+ *   2026-12-30 — A key an app sends is that app's own (commerce/checkout-opener.ts).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion U4).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { CheckoutSessionRecord } from './types.js';
 import { CommerceError } from './errors.js';
 import { oneTimeStore, takeLock } from '../services/ephemeral-claims.js';
+import { canonicalAppId } from '../utils/app-name-match.js';
 import { stableStringify } from '../utils/stable-json.js';
 
 /** The longest key, as on a task's `idempotency_key`. */
@@ -58,14 +60,15 @@ const conflict = (): CommerceError => new CommerceError('IDEMPOTENCY_CONFLICT', 
 
 /**
  * The checkout under `key`: the one the key opened before, read with `read`, or a new one that `open` makes
- * with the id it is given. `content` is what the buyer asked for.
+ * with the id it is given. `content` is what the buyer asked for. `app` is the app that asks, when one does:
+ * its keys are its own, so the same word from the person or another app names another purchase.
  */
 export async function openUnderKey(
-  a: { buyerGhii: string; key: string; content: unknown },
+  a: { buyerGhii: string; app?: string; key: string; content: unknown },
   read: (id: string) => Promise<CheckoutSessionRecord | null>,
   open: (id: string) => Promise<CheckoutSessionRecord>,
 ): Promise<CheckoutSessionRecord> {
-  const name = `${a.buyerGhii}\n${a.key}`;
+  const name = `${a.buyerGhii}${a.app === undefined ? '' : ` ${canonicalAppId(a.app)}`}\n${a.key}`;
   const content = digest(a.content);
   const turn = await takeLock('checkout-open-turn', name, TURN);
   if (!turn) throw new CommerceError('PURCHASE_BUSY', 409, 'Another request with this idempotency_key is opening the checkout now. Send it again in a moment.');

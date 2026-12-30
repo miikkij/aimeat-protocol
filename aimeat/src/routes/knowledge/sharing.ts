@@ -6,6 +6,9 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — A clone and an export look the chosen entries up in a set (security review portion 98).
+ *   2026-12-30 — A clone and an export read the manifest's lines through manifestLines, so a manifest of an
+ *     older node without a list is answered and not a 500 (security review portion 98, V1-14).
  *   2026-12-27 — The clone answers a package kept from the public as a missing one (consumer accounts phase 5).
  *   2026-12-26 — An entry is not bound to a sharing group the package's owner neither owns nor is in.
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -91,6 +94,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
+import { manifestLines } from '../../services/knowledge-record/manifest-read.js';
 import { findPackageCopy, packageWithheld } from '../../services/knowledge-record/package-copy.js';
 import { presentKnowledgeManifest } from '../../services/morsel/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -342,9 +346,10 @@ export function registerSharingRoutes(
     }
 
     // Clone requested entries (only public ones)
-    const publicEntries = manifest.entries.filter(e => e.visibility === 'public');
-    const requested = requestedEntries
-      ? publicEntries.filter(e => requestedEntries.includes(e.key.split('/').pop()))
+    const publicEntries = manifestLines(manifest).filter(e => e.visibility === 'public');
+    const wanted = Array.isArray(requestedEntries) ? new Set<unknown>(requestedEntries) : null;
+    const requested = wanted
+      ? publicEntries.filter(e => wanted.has(e.key.split('/').pop()))
       : publicEntries;
 
     const now = new Date().toISOString();
@@ -538,14 +543,16 @@ export function registerSharingRoutes(
     const entryData: Record<string, unknown> = {};
     const authorName = localAccountName(sourceOwnerGaii);
     const publicEntries: typeof manifest.entries = [];
-    for (const e of manifest.entries) {
+    for (const e of manifestLines(manifest)) {
+      if (typeof e.visibility !== 'string') continue; // a line that names no audience is for nobody but its owner
       const between = e.visibility === 'members' || e.visibility.startsWith('organism:');
       if (e.visibility === 'public' || (between && (own || await knowledgeAudienceAllows(storage, e.visibility, req.auth, authorName)))) {
         publicEntries.push(e);
       }
     }
-    const requested = requestedEntries
-      ? publicEntries.filter(e => requestedEntries.includes(e.key.split('/').pop() ?? ''))
+    const wanted = requestedEntries ? new Set(requestedEntries) : null;
+    const requested = wanted
+      ? publicEntries.filter(e => wanted.has(e.key.split('/').pop() ?? ''))
       : publicEntries;
 
     // Each record a line names is read on the ordinary read rule, the one GET /v1/memory/:gaii/:key

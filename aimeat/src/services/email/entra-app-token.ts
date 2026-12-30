@@ -26,6 +26,7 @@
  *   const source = entraTokenSource({ tenantId, clientId, clientSecret }, 'https://graph.microsoft.com/.default');
  *   const token = await source.getToken();
  * @version-history
+ *   v1.1.1 — 2026-12-30 — Entra's expires_in is ten years at most (utils/expiry.ts; security review portion 98).
  *   v1.1.0 — 2026-12-10 — The client assertion follows Microsoft's documented header: alg PS256 and the
  *     x5t#S256 thumbprint only. The SHA-1 thumbprint (x5t) is no longer computed or sent (CodeQL
  *     js/weak-cryptographic-algorithm).
@@ -36,6 +37,7 @@ import { readFileSync } from 'node:fs';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
+import { secondsFrom } from '../../utils/expiry.js';
 import { MailTransportError } from './transport-health.js';
 import { isValidClientId, isValidTenantId } from '../../config/smtp.js';
 
@@ -224,7 +226,8 @@ export function entraTokenSource(
       throw e;
     }
     const token = typeof body.access_token === 'string' ? body.access_token : '';
-    const lifeMs = (Number(body.expires_in) || 3600) * 1000;
+    // Entra gives the number as text on some endpoints. An hour when it gives none, or zero.
+    const lifeMs = (secondsFrom(Number(body.expires_in)) || 3600) * 1000;
     if (!token) throw new MailTransportError('ENTRA_TOKEN_UNAVAILABLE', 'Entra ID answered without an access token.', res.status);
     kept = { token, renewAt: now() + lifeMs - Math.min(RENEW_BEFORE_MS, lifeMs / 2) };
     return token;

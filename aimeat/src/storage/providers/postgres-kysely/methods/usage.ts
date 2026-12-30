@@ -18,6 +18,7 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-25 — queryUsageRollup answers the newest rows when there are more than its limit (security review, item E7).
  *   2026-12-24 — queryUsageRollup takes UsageRollupFilter.appIds.
  *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
@@ -36,6 +37,7 @@
  *     loses the visitor's account, in the hot table, the archive and the rollups.
  *   v1.0.0 — 2026-08-14 — Initial: three-layer usage telemetry substrate.
  */
+import { jsonText } from '../json-text.js';
 import { randomUUID } from 'node:crypto';
 import { sql, type Kysely } from 'kysely';
 import type {
@@ -288,7 +290,7 @@ export const usageMethods = {
       outcome: r.outcome, reason: r.reason, durationMs: r.durationMs,
       chargedUnits: r.chargedUnits, unit: r.unit, currency: r.currency,
       entitlementId: r.entitlementId, runId: r.runId,
-      meta: JSON.stringify(r.meta),
+      meta: jsonText(r.meta),
       answerChars: r.answerChars ?? 0,
     }))).execute();
   },
@@ -561,7 +563,7 @@ export const usageMethods = {
           answerCharsSum: d.answerCharsSum ?? 0, answerCharsMax: d.answerCharsMax ?? 0,
           answersOverBudget: d.answersOverBudget ?? 0,
           actorsSeen: d.actorsSeen,
-          extra: JSON.stringify(d.extra ?? {}),
+          extra: jsonText(d.extra ?? {}),
           updatedAt,
         }).onConflict(oc => oc
           .columns(['cut', 'grain', 'bucket', 'ownerGhii', 'actorGaii', 'appId', 'model',
@@ -582,7 +584,7 @@ export const usageMethods = {
             answerCharsMax: sql`GREATEST("UsageRollup"."answerCharsMax", ${d.answerCharsMax ?? 0})`,
             answersOverBudget: sql`"UsageRollup"."answersOverBudget" + ${d.answersOverBudget ?? 0}`,
             actorsSeen: sql`"UsageRollup"."actorsSeen" + ${d.actorsSeen}`,
-            extra: sql`"UsageRollup"."extra" || ${JSON.stringify(d.extra ?? {})}::jsonb`,
+            extra: sql`"UsageRollup"."extra" || ${jsonText(d.extra ?? {})}::jsonb`,
             updatedAt,
           })).execute();
       }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-30 — getAgentTasksByIds: many tasks in one query (security review portion 98, V3-3).
  *   2026-12-25 — updateAgentTask: only the named fields are written (security review portion 61a,
  *     F-a68f42a8de).
  *   2026-12-25 — every write moves a task's updatedAt on, so it names one version of the task.
@@ -40,6 +41,8 @@ export interface OwnerTaskCounts {
 export interface AgentTaskRepository {
   createAgentTask(record: AgentTaskRecord): Promise<AgentTaskRecord>;
   getAgentTask(id: string): Promise<AgentTaskRecord | null>;
+  /** The tasks of these ids that exist, each once and in no order, in one query. The caller limits the list. */
+  getAgentTasksByIds(ids: string[]): Promise<AgentTaskRecord[]>;
   /**
    * The OPEN task (LIVE_TASK_STATUSES) carrying this commission fingerprint, or null. Backs the
    * one-live-commission guard on POST /v1/agents/:name/tasks: a reload or a second tab re-orders the

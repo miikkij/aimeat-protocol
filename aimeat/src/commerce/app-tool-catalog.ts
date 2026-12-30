@@ -17,6 +17,8 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-30 — A manifest kept under a name without `.html` is left out when the app it stands for is
+ *     closed (services/app-record/app-ref.ts closedAppsNamed; security review portion 98).
  *   2026-12-26 — listPublicAppTools takes the reader: an app that opens for some shows its tools to them,
  *     and to anybody else only the tools its owner sells (services/app-rights/tools-manifest-reach.ts).
  *   2026-12-26 — listOwnAppTools: one owner's tools in the catalogue's entry shape, from ownPublicManifests, for
@@ -89,6 +91,7 @@ import { noteMemberUse } from '../services/federation/member-act/money.js';
 import { recordUsageCall } from '../services/usage/usage-buffer.js';
 import { usageActorOfPrincipal } from '../services/caller-facts.js';
 import { appPairKey, appsKeptFrom, type ManifestReader } from '../services/app-rights/tools-manifest-reach.js';
+import { closedAppsNamed } from '../services/app-record/app-ref.js';
 
 /** One sellable app-tool as every discovery surface sees it. */
 export interface PricedAppTool {
@@ -220,7 +223,7 @@ export async function listPublicAppTools(
     const appId = appIdFromToolsKey(rec.key);
     return appId ? [{ ownerName: localAccountName(rec.ownerGaii), filename: appId }] : [];
   });
-  const closed = new Set((await storage.findClosedApps(named)).map(a => appPairKey(a.ownerName, a.filename)));
+  const closed = new Set((await closedAppsNamed(storage, named)).map(a => appPairKey(a.ownerName, a.filename)));
   const kept = await appsKeptFrom(storage, named, opts.reader ?? null);
   for (const rec of items) {
     if (out.length >= cap) break;

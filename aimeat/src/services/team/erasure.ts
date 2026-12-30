@@ -32,6 +32,8 @@
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.7.0 — 2026-12-30 — A team whose records fail leaves the other teams to be done; what failed is thrown at
+ *     the end (security review portion 98).
  *   v1.6.0 — 2026-12-28 — The log rows of the AI results this person approved stay, under the pseudonym
  *     (security review portion 88).
  *   v1.5.0 — 2026-12-27 — An archived team too, and every stored copy of a team record and an onboarding record,
@@ -50,6 +52,7 @@ import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
+import { logger } from '../../utils/logger.js';
 import { renameInAiPermissions } from '../ai-permission-record/record.js';
 import { APPROVED_RESULT_LABEL } from '../classification/audit.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
@@ -133,7 +136,9 @@ export async function forgetPersonInTeams(
       const before = team ? asTeam(cur.value) : cur.value;
       const next = team && before ? structuredClone(before as TeamRecord) : rename(before);
       if (team && next) forgetInTeam(next as TeamRecord, person, days, is, rename);
-      return JSON.stringify(next) === JSON.stringify(before) ? null : { value: next };
+      if (JSON.stringify(next) !== JSON.stringify(before)) return { value: next };
+      // The reader leaves out an entry it cannot read, and such an entry may still name the person.
+      return team && next && JSON.stringify(rename(cur.value)) !== JSON.stringify(cur.value) ? { value: next } : null;
     };
     if (patchOf(rec)) {
       if (await rewrite(storage, rec, patchOf, [])) changed++;
@@ -141,25 +146,49 @@ export async function forgetPersonInTeams(
     }
     return team;
   };
-  for await (const { id } of teamOrganisms(storage, 'include')) {
-    for (const rec of await storage.getMemoryByKeysAnyOwner([teamRecordKey(id), literacyKey(id)])) await forgetCopy(rec, rewriteRowOnVersion);
-    const read = await readTeamRecordWithVersion(storage, id, { archived: true });
-    if (!read) continue;
-    live.add(id);
-    changed += await work(id, read.team);
-  }
-  // A team record in the bin comes back with a restore, and its team with it: the work of a team that has no
-  // other record is read by it.
-  for await (const page of deletedMemoryPages(storage, { prefix: 'organism.' }, WORK_PAGE)) {
-    for (const rec of page) {
-      const team = await forgetCopy(rec, rewriteBinnedRow);
-      const id = rec.key.split('.')[1] ?? '';
-      if (team && !live.has(id)) changed += await work(id, team);
+  // One team that fails leaves the others to be done. What failed is thrown at the end.
+  const failures: { id: string; err: unknown }[] = [];
+  const attempt = async (id: string, run: () => Promise<void>): Promise<void> => {
+    try { await run(); }
+    catch (err) { failures.push({ id, err }); logger.debug('team-erasure: one team could not be done', { orgId: id, error: String(err) }); }
+  };
+  let extra = 0;
+  try {
+    for await (const { id } of teamOrganisms(storage, 'include')) {
+      for (const rec of await storage.getMemoryByKeysAnyOwner([teamRecordKey(id), literacyKey(id)])) {
+        await attempt(id, async () => { await forgetCopy(rec, rewriteRowOnVersion); });
+      }
+      await attempt(id, async () => {
+        const read = await readTeamRecordWithVersion(storage, id, { archived: true });
+        if (!read) return;
+        live.add(id);
+        changed += await work(id, read.team);
+      });
     }
+    // A team record in the bin comes back with a restore, and its team with it: the work of a team that has no
+    // other record is read by it.
+    for await (const page of deletedMemoryPages(storage, { prefix: 'organism.' }, WORK_PAGE)) {
+      for (const rec of page) {
+        const id = rec.key.split('.')[1] ?? '';
+        await attempt(id, async () => {
+          const team = await forgetCopy(rec, rewriteBinnedRow);
+          if (team && !live.has(id)) changed += await work(id, team);
+        });
+      }
+    }
+    // The log of what an AI wrote and this person approved is the organism's, as the records above are.
+    extra = await storage.renameClassificationAuditOwner({ ownerGaii: person.ghii, label: APPROVED_RESULT_LABEL, to: pseudonym, before: opts.line });
+    extra += await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
+  } catch (err) {
+    // In a transaction a failed statement ends every later one, so the first failure is the one to name.
+    if (!failures.length) throw err;
   }
-  // The log of what an AI wrote and this person approved is the organism's, as the records above are.
-  const approved = await storage.renameClassificationAuditOwner({ ownerGaii: person.ghii, label: APPROVED_RESULT_LABEL, to: pseudonym, before: opts.line });
-  return changed + approved + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
+  if (failures.length) {
+    const [first] = failures;
+    logger.warn('team-erasure: the person is still named in the records of some teams', { teams: new Set(failures.map(f => f.id)).size, orgId: first.id, error: String(first.err) });
+    throw first.err;
+  }
+  return changed + extra;
 }
 
 /** A rewrite that did not happen: right when the record is gone or needs it no more, a failure otherwise. */

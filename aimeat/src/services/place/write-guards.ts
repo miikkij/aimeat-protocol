@@ -22,6 +22,8 @@
  * @usage Called from validateMemoryWrite (every write surface funnels through it) and from the
  *   external delete routes. The publish path passes { viaPublish, expectedVersion }.
  * @version-history
+ *   2026-12-30 — The guard flags and the declared spaces are read from the copies people and agents hold, by
+ *     their exact key (manifest-copies.ts; security review portion 98).
  *   2026-12-30 — A manifest write that would take a workspace over its limit of active spaces is refused
  *     (workspace_active_spaces_max; space-room.ts; Jouni, 2026-12-30).
  *   2026-12-15 — A write of the organism's own manifest (organism.{id}.meta.manifest) that drops a space
@@ -53,6 +55,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { ValidationResult } from '../schema-validator.js';
 import { declaredNamespaceOf } from './record-key.js';
+import { manifestCopies, manifestSpaces } from './manifest-copies.js';
 import { readWorkspaceMetaRecord } from './meta-read.js';
 import { activeSpacesRefusal, spaceRoomOfNode } from './space-room.js';
 
@@ -130,22 +133,18 @@ export interface NamespaceGuardPolicy {
 export async function getNamespacePolicy(
   storage: Storage, organismId: string, ws: string, namespace: string,
 ): Promise<NamespaceGuardPolicy | null> {
-  const mkey = `organism.${organismId}.w.${ws}.meta.manifest`;
-  const { items } = await storage.listAllMemory({ prefix: mkey, limit: 50 });
   let createOnly = false;
   let requiresExpectedVersion = false;
   let found = false;
   let space = namespace;
-  for (const rec of items) {
-    if (rec.key !== mkey) continue;
-    const man = rec.value as
-      { objectTypes?: Array<{ namespace?: string; create_only?: boolean; requires_expected_version?: boolean }> } | undefined;
+  for (const rec of await manifestCopies(storage, `organism.${organismId}.w.${ws}.meta.manifest`)) {
+    const spaces = manifestSpaces<{ namespace?: unknown; create_only?: unknown; requires_expected_version?: unknown }>(rec.value);
     // The declared space the key is in: `namespace` itself, or the longest declared namespace it
     // continues. parseWorkspaceRecordKey takes the id's last part as the id, so the record `e1.2`
     // of `logs` arrives as `logs.e1`, and an exact match let it past the space's guard
     // (secaudit2026oct31w2 round 10b, dotted record ids).
-    const declared = declaredNamespaceOf(namespace, (man?.objectTypes ?? []).map(o => o?.namespace).filter((n): n is string => typeof n === 'string' && !!n));
-    const ot = declared ? (man?.objectTypes ?? []).find(o => o?.namespace === declared) : undefined;
+    const declared = declaredNamespaceOf(namespace, spaces.map(o => o.namespace).filter((n): n is string => typeof n === 'string' && !!n));
+    const ot = declared ? spaces.find(o => o.namespace === declared) : undefined;
     if (!ot) continue;
     found = true;
     if (ot.create_only === true) createOnly = true;
@@ -250,11 +249,8 @@ const ORG_RECORD_VERSION_RE = /^organism\.[0-9a-fA-F-]{8,}\.(?!w\.)[^.]+\.[^.].*
 /** Is the workspace key in a space some copy of the manifest declares? Any copy counts, as for the
  *  guard flags above: a declaration can only make the rule apply, never lift it. */
 async function inDeclaredSpace(storage: Storage, parts: WorkspaceRecordKeyParts): Promise<boolean> {
-  const mkey = `organism.${parts.organismId}.w.${parts.ws}.meta.manifest`;
-  const { items } = await storage.listAllMemory({ prefix: mkey, limit: 50 });
-  const declared = items.filter(r => r.key === mkey).flatMap(r =>
-    ((r.value as { objectTypes?: Array<{ namespace?: unknown }> } | undefined)?.objectTypes ?? [])
-      .flatMap(o => (typeof o?.namespace === 'string' && o.namespace ? [o.namespace] : [])));
+  const declared = (await manifestCopies(storage, `organism.${parts.organismId}.w.${parts.ws}.meta.manifest`))
+    .flatMap(r => manifestSpaces(r.value).flatMap(o => (typeof o.namespace === 'string' && o.namespace ? [o.namespace] : [])));
   return declaredNamespaceOf(parts.namespace, declared) !== null;
 }
 

@@ -24,6 +24,7 @@
  * @structure DESCRIBE_LANGS · describeProduct · describePrompt
  * @usage const out = await describeProduct(ctx, name, body);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.1.0 — 2026-12-22 — A product that publishes summaries is described by its figures, not by its sources' columns.
  *   v1.0.1 — 2026-11-28 — The caller refusal asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.0.0 — 2026-11-01 — Initial (WP9c, plan doc-mvwxcas3dom3 D9.4).
@@ -35,6 +36,7 @@ import { completeForOwner, AiCompletionError } from '../ai/completion.js';
 import { aiCallerFromCredential } from '../ai/caller-context.js';
 import { reasonOf, aiSettingsUrl } from '../ai/ai-fix-words.js';
 import { servedProvenanceOf } from '../ai/provenance-marks.js';
+import { runsWithBreakAsSpace, trimOf } from '../../utils/trim-end.js';
 
 /** The languages a draft is written in; anything else is English. */
 export const DESCRIBE_LANGS = ['en', 'fi', 'es'] as const;
@@ -99,7 +101,7 @@ export async function describeProduct(ctx: DataProductCtx, name: string, body: R
             modelRole: 'execution', lang: { chosen: lang },
             ...aiCallerFromCredential({ roles: [...caller.roles], app: ctx.app ?? null }, caller.principal),
         });
-        const description = r.content.trim().replace(/^"+|"+$/g, '').replace(/\s*\n+\s*/g, ' ').slice(0, 2000);
+        const description = runsWithBreakAsSpace(trimOf(r.content.trim(), '"')).slice(0, 2000);
         const prov = r.provenance
             ? servedProvenanceOf(config, r.provenance, { full: true, surface: { visibility: def.visibility === 'public' ? 'public' : 'private' } })
             : undefined;

@@ -19,14 +19,18 @@
  * @structure OFFERING_SOURCE_INCIDENT_TYPE · reportForgedOfferingsAtStart(storage, config)
  * @usage await reportForgedOfferingsAtStart(storage, config);   // server-bootstrap/config-init.ts
  * @version-history
+ *   v1.0.1 — 2026-12-30 — A record's own fields are read in their type, so one that is malformed does not end the
+ *     check for the others (security review portion 98, V2-10).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36, F-7e38adabc2).
  */
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { objectValue, textValue } from '../../utils/stored-value.js';
 import { sellerIsProvider } from '../metered/coordinate.js';
 import { listAllEntitlements, type MeteredEntitlement } from '../metered/entitlements.js';
 import { recordSecurityIncident, securityIncidentsOfType, securityOwner } from '../security-incident.js';
@@ -36,6 +40,7 @@ import { offeringNamesItsSource } from './internal/offering-source.js';
 export const OFFERING_SOURCE_INCIDENT_TYPE = 'exchange_offering_source';
 /** How many findings the incident spells out; the rest are counted. */
 const NAMED = 20;
+const LISTING_PREFIX = 'exchange.offering.';
 
 /** The seller's record a listing names, when it is an extension: who installed it, and when. */
 type Installed = (ext: string) => Promise<{ by: string; at: string } | null>;
@@ -59,11 +64,17 @@ async function findings(storage: Storage): Promise<string[]> {
     return extensions.get(ext) ?? null;
   };
   const out: string[] = [];
-  for (const r of (await listAllMemoryPages(storage, { prefix: 'exchange.offering.' })).items) {
-    const o = r.value as Offering | null;
-    // Only a record in the namespace of the provider it names was ever taken as an offering.
-    if (!o || typeof o !== 'object' || !o.offeringId || o.providerGhii !== r.ownerGaii || offeringNamesItsSource(o)) continue;
-    out.push(`the listing ${o.offeringId} of ${localAccountName(o.providerGhii)}, which names ${o.ext}/${o.action}`);
+  for (const r of (await listAllMemoryPages(storage, { prefix: LISTING_PREFIX })).items) {
+    // The coordinate is read here and not with the listing reader (./internal/market-records.ts): a record whose
+    // other fields are wrong is no listing now, and what it named before is still what the operator has to know.
+    const o = objectValue(r.value);
+    const ext = textValue(o?.ext, INPUT_LIMITS.key), action = textValue(o?.action, INPUT_LIMITS.key);
+    // Only a record in the namespace of the provider it names was ever taken as an offering. One whose
+    // coordinate is no text names nobody's product.
+    if (!o?.offeringId || o.providerGhii !== r.ownerGaii || !ext || !action) continue;
+    if (offeringNamesItsSource({ providerGhii: r.ownerGaii, ext, action, kind: o.kind as Offering['kind'], surface: o.surface as Offering['surface'] })) continue;
+    const id = textValue(o.offeringId, INPUT_LIMITS.id) ?? r.key.slice(LISTING_PREFIX.length);
+    out.push(`the listing ${id} of ${localAccountName(r.ownerGaii)}, which names ${ext}/${action}`);
   }
   for (const e of await listAllEntitlements(storage)) {
     if (!e.providerGhii || !e.ext || !await contractIsForged(e, installed)) continue;

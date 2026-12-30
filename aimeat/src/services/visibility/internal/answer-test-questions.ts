@@ -24,6 +24,7 @@
  *   estimateAnswerTest
  * @usage const questions = buildQuestions(facts);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
  *   v1.0.0 — 2026-12-05 — Initial (wish-n-kyvyystesti-mit-teko-lyt-sanovat-yrityksest).
  */
@@ -33,6 +34,7 @@ import { WEEKDAYS, type Weekday } from '../../company-public/facts.js';
 import type { AnswerKind, AnswerSuggestionCode, AnswerVerdict } from '../../../models/answer-test-schemas.js';
 import { catalogModel } from '../../ai-catalog/store.js';
 import { logger } from '../../../utils/logger.js';
+import { trimEndOf } from '../../../utils/trim-end.js';
 
 export interface AnswerService {
   id: string;
@@ -203,7 +205,8 @@ export function parseVerdicts(answer: string): Map<number, AnswerVerdict> {
   return out;
 }
 
-const SOURCE_LINE = /^\s*(?:source|lähde|fuente)\s*:\s*(.*)$/im;
+// The indent is that of one line: `^\s*` read a run of empty lines again from each of its lines.
+const SOURCE_LINE = /^[^\S\r\n\u2028\u2029]*(?:source|lähde|fuente)\s*:\s*(.*)$/im;
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/i;
 
 /** True when the answer is the words a service was asked to say when it finds nothing, or is empty. */
@@ -216,7 +219,7 @@ export function saysNoInformation(answer: string): boolean {
 export function sourceOf(answer: string): string | null {
   const line = SOURCE_LINE.exec(answer)?.[1] ?? '';
   const url = URL_RE.exec(line)?.[0] ?? (line ? null : URL_RE.exec(answer)?.[0]) ?? null;
-  return url ? url.replace(/[.,;]+$/, '').slice(0, 500) : null;
+  return url ? trimEndOf(url, '.,;').slice(0, 500) : null;
 }
 
 /** What the service said, without its source line, cut to 600 characters. */

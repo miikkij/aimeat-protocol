@@ -31,6 +31,7 @@
  *   if ('error' in found) return refuse(found);
  *   const next = replaceRange(markdown, found.section.start, found.section.end, block);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.0.1 — 2026-09-03 — The heading pattern's text class takes `[^]` rather than `.`, so a tab
  *     run followed by a carriage return can no longer make it backtrack quadratically. One
  *     document was enough to hold the event loop for minutes, and every document here is written
@@ -38,6 +39,7 @@
  *   v1.0.0 — 2026-09-02 — Initial: append and section replace for workspace documents
  *     (wish-workspace-append-ja-osiomuokkaus).
  */
+import { trimEndOf } from '../../../utils/trim-end.js';
 
 /** One ATX heading and the extent of the section it opens. Offsets are into the original string. */
 export interface DocSection {
@@ -75,7 +77,10 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /** The heading text CommonMark would render: the optional closing sequence of `#`s is not part of it. */
 function headingText(raw: string | undefined): string {
-    return (raw ?? '').replace(/[ \t]+#+[ \t]*$/, '').trim();
+    const text = raw ?? '';
+    const ended = trimEndOf(text, ' \t');
+    const unmarked = trimEndOf(ended, '#');
+    return (unmarked !== ended && /[ \t]$/.test(unmarked) ? unmarked : text).trim();
 }
 
 /**
@@ -190,7 +195,7 @@ export function isHeadingLine(markdown: string): boolean {
 export function insertAt(text: string, pos: number, block: string): string {
     const head = text.slice(0, pos);
     const rest = text.slice(pos);
-    const body = block.replace(/[ \t\r\n]+$/, '').replace(/^[\r\n]+/, '');
+    const body = trimEndOf(block, ' \t\r\n').replace(/^[\r\n]+/, '');
     if (body === '') return text;
 
     const before = head === '' ? ''
@@ -213,7 +218,7 @@ export function insertAt(text: string, pos: number, block: string): string {
  */
 export function replaceRange(text: string, start: number, end: number, block: string): string {
     const replaced = text.slice(start, end);
-    const tail = /\s*$/.exec(replaced)?.[0] ?? '';
-    const body = block.replace(/[ \t\r\n]+$/, '');
+    const tail = replaced.slice(replaced.trimEnd().length);
+    const body = trimEndOf(block, ' \t\r\n');
     return text.slice(0, start) + body + tail + text.slice(end);
 }

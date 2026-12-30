@@ -20,6 +20,7 @@
  *   LeftRowsPage · LeftRows · LeftRowGroup · foldLeftRows() · eventAccounts()
  * @usage for (const { id } of LEFT_ROW_PARTS) { const page = await storage.countLeftRows({ nodeId, part: id, … }); }
  * @version-history
+ *   2026-12-30 — When a secret share was filled or withdrawn, and each event of its log (security review portion 98).
  *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill names an account too.
  *   v1.0.0 — 2026-12-26 — Initial (rows of older erasures; Jouni, 2026-12-26).
  */
@@ -56,6 +57,7 @@ const TIMES: Readonly<Record<string, RowTime>> = {
   PackageDistributionGroup: text('createdAt'), PackageDistributionMember: text('addedAt'),
   Msm: stamp('registeredAt'), Csm: stamp('registeredAt'), CsmVersion: stamp('createdAt'),
   RealtimeRoom: stamp('createdAt'), SubdomainSite: stamp('createdAt'), ReleasedComponentName: stamp('releasedAt'), ClassificationAudit: text('lastAt'),
+  'SecretShare.depositedBy': text('depositedAt'), 'SecretShare.revokedBy': text('revokedAt'), SecretShareEvent: text('at'),
 };
 
 /**

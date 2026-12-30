@@ -16,6 +16,7 @@
  *   crumb · pageLinks · LIMITS
  * @usage import { x, api, whoWords, errWords } from './frame.js';
  * @version-history
+ *   2026-12-30 — A sentence for MAKER_ACCOUNT_DISABLED (security review portion 98).
  *   v1.0.1 — 2026-12-14 — actorWords reads `link`, which a deposit made with the link now records.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
@@ -157,7 +158,7 @@ const KNOWN = new Set([
   'INVALID_EXPIRES_AT', 'NO_RECIPIENTS', 'INVALID_FORMAT', 'INVALID_CONTENT', 'SECRET_TOO_LARGE', 'INVALID_REQUEST_DAYS',
   'UNKNOWN_PERSON', 'E2E_REQUEST_NO_CODE', 'NOT_A_MEMBER', 'INVALID_ENVELOPE', 'INVALID_E2E_KEYS', 'INVALID_CODE_VERIFIER',
   'NOT_WAITING', 'REQUEST_ENDED', 'NOT_MAKER', 'IN_PERSON_ONLY', 'INVALID_PUBLIC_KEY', 'TOO_MANY_DEVICE_KEYS',
-  'NOT_A_RECIPIENT', 'INVALID_KIND', 'NETWORK_ERROR', 'OPEN_FAILED', 'NO_LOCAL_KEY', 'SEAL_FAILED',
+  'MAKER_ACCOUNT_DISABLED', 'NOT_A_RECIPIENT', 'INVALID_KIND', 'NETWORK_ERROR', 'OPEN_FAILED', 'NO_LOCAL_KEY', 'SEAL_FAILED',
 ]);
 
 /** The page's sentence for a refusal code, or '' when it has none. */

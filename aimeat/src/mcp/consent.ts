@@ -11,6 +11,8 @@
  *   import { registerConsentTools } from './consent.js';
  *   registerConsentTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-30 — aimeat_consent_grant refuses a ttl_hours that is not above 0 or is over ten years, with
+ *     INVALID_INPUT and the limit (utils/expiry.ts; security review portion 98).
  *   2026-12-27 — aimeat_consent_list says each consent's `holder`, as GET /v1/consent does (security
  *     review portion 73, 73-5).
  *   2026-12-26 — The consent-record resource answers a missing id with a code and a next step.
@@ -63,6 +65,8 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { resourceRefusal } from './resource-refusal.js';
 import { shareView } from '../services/parties/shares.js';
+import { toolError } from './tool-error.js';
+import { LIFETIME_MAX_HOURS, lifetimeProblem } from '../utils/expiry.js';
 
 export function registerConsentTools(
     mcp: McpServer,
@@ -166,6 +170,8 @@ export function registerConsentTools(
             annotations: annotationsFor('aimeat_consent_grant'),
         },
         async ({ target_gaii, scope, data_pattern, purpose, ttl_hours, pinned_version, allow_url_key, terms_required, role }) => {
+            const wrongTtl = ttl_hours == null ? null : lifetimeProblem('ttl_hours', ttl_hours, LIFETIME_MAX_HOURS);
+            if (wrongTtl) return toolError('INVALID_INPUT', wrongTtl);
             // A party recipient's share terms (services/parties/shares.ts reads them from the metadata).
             const shareTerms = {
                 ...(pinned_version !== undefined ? { pinned_version } : {}),

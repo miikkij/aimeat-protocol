@@ -26,6 +26,8 @@
  *   const out = await deliverWork({ storage, config }, { workId, owner, principal, scopes, output, note, ... });
  *   if (!out.ok) → answer out.status with out.code and out.message (a 402 with `challenge` carries x402)
  * @version-history
+ *   2026-12-30 — An `output` larger than one memory value is refused before the work is claimed and charged
+ *     (security review portion 98, V8-4).
  *   2026-12-23 — The charge, its bookings and the work's word that it is paid are one transaction: a stopped
  *     delivery took another task's charge for its own, or was paid by the buyer and not booked for the seller
  *     (change-prover on portion 36).
@@ -46,6 +48,7 @@ import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { takeDesignations } from '../../commerce/beneficiary-designation.js';
 import {
   type AgentWork, getWork, claimWorkForDelivery, changeClaimedWork, isOpenForDelivery, releaseWorkClaim, withoutDeliveryClaim, WorkClaimLost,
+  workValueRefusal,
 } from './work.js';
 import { logger } from '../../utils/logger.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
@@ -92,6 +95,8 @@ export async function deliverWork(deps: Deps, input: DeliverInput): Promise<Deli
   if (!isOpenForDelivery(w)) {
     return refuse(409, 'WORK_NOT_OPEN', `This work is ${w.state}, so it cannot be changed now. Open it to see where it got to.`);
   }
+  const tooLarge = workValueRefusal(config, 'output', input.output);
+  if (tooLarge) return refuse(tooLarge.status, tooLarge.code, `${tooLarge.message} The work is still open and nothing was charged.`);
   // Validated, and the scope refusal asked, BEFORE anything settles (invariant 14): a refusal heard
   // after the charge leaves the buyer paying for work that is still open, and a retry charged again.
   const provenanceRefused = await provenanceDeclarationRefusal(storage, {

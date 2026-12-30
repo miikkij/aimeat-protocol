@@ -20,6 +20,7 @@
  *   const out = await organismArchiveOp({ storage, config }, caller, organismId, 'archive', body);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-30 — ArchiveLevel is imported from place/archive-target.ts, where it moved.
  *   2026-12-26 — An archive asks the operator's limit on archived bytes too (memoryArchivedQuotaMb), in
  *     archiveWithinCeiling (Jouni, 2026-12-26).
  *   2026-12-08 — Archiving the whole organism unbinds its apps, which stay with their responsible
@@ -40,8 +41,8 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { archiveTarget, unarchiveTarget, archivedOwnersUnder, liveOwnersUnder } from '../../archive/archive.js';
-import { archiveRoleOf, type ArchiveLevel } from '../../archive-record/state.js';
-import { validateArchiveTarget } from '../../place/archive-target.js';
+import { archiveRoleOf } from '../../archive-record/state.js';
+import { validateArchiveTarget, type ArchiveLevel } from '../../place/archive-target.js';
 import { archiveWithinCeiling, flipWithinCeilings } from '../../memory/ceilings.js';
 import { archiveFenceTarget, fencedSpaceRefusal } from '../../place/fenced-space.js';
 import { releaseAppsOfOrganism } from '../../app/organism-binding/hooks.js';

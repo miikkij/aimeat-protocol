@@ -12,6 +12,8 @@
  * @usage
  *   import { parseExtensionZip, parseCortexZip } from './zip.js';
  * @version-history
+ *   v1.7.0 — 2026-12-30 — One ZIP unpacks to at most 64 MB in all, or to what the node's settings let one
+ *     install when that is more. The ratio to the ZIP's own size was the only limit on the total.
  *   2026-12-29 — parseExtensionZip answers `manifestYaml`, so the upload route can ask about an
  *     emailPolicy the builder stripped (services/extension/email-policy-ask.ts).
  *   2026-12-21 — The symlink check is safe-zip.ts isSymlinkEntry, the one the other archive readers
@@ -49,12 +51,22 @@ import { libFileLimitKb, libFileType, libraryZipLimitBytes, shelfAsked } from '.
 import { isUnsafeName, isSymlinkEntry } from '../compression/safe-zip.js';
 import { openEntryStream } from '../compression/inflate-step.js';
 import { buildExtensionRecordFromManifest } from '../extension/manifest.js';
+import { EXT_MAX_STORED_CODE_FACTOR } from '../extension-record/manifest-bounds.js';
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 /** Files one extension or cortex ZIP may hold when config.extensionZipMaxFiles is unset (tests). */
 export const DEFAULT_ZIP_MAX_FILES = 1000;
 const MAX_DEPTH = 5;
 const DECOMPRESSION_RATIO = 10;
+/** The bytes one ZIP may unpack to in all. It is held in memory, and a real extension or library is far smaller. */
+const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
+/** Files of the largest size a cortex upload address takes in one ZIP (services/cortex/upload-offer.ts). */
+const CORTEX_ZIP_FULL_FILES = 50;
+
+/** The ceiling for one ZIP: MAX_UNPACKED_BYTES, or what this node's settings let one install, when that is more. */
+function unpackedCeiling(installableBytes: number): number {
+    return Math.max(MAX_UNPACKED_BYTES, Number.isFinite(installableBytes) ? installableBytes : 0);
+}
 
 function zipMaxFiles(config: AimeatConfig): number {
     const n = config.extensionZipMaxFiles;
@@ -96,7 +108,7 @@ export async function parseExtensionZip(
 
     let files: Map<string, Buffer>;
     try {
-        files = await extractZipEntries(buffer, maxFiles);
+        files = await extractZipEntries(buffer, maxFiles, unpackedCeiling(config.extensionMaxCodeSizeKb * 1024 * EXT_MAX_STORED_CODE_FACTOR));
     } catch (err) {
         return { ok: false, error: `ZIP extraction failed: ${(err as Error).message}` };
     }
@@ -158,10 +170,12 @@ export async function parseCortexZip(
     if (buffer.length > maxBytes) {
         return { ok: false, error: 'ZIP exceeds maximum size' };
     }
+    // What the upload address takes, so a ZIP of files that do not compress still installs.
+    const offered = config.cortexMaxLibSizeKb * 1024 * CORTEX_ZIP_FULL_FILES;
 
     let files: Map<string, Buffer>;
     try {
-        files = await extractZipEntries(buffer, maxFiles);
+        files = await extractZipEntries(buffer, maxFiles, unpackedCeiling(opts.operator ? libraryZipLimitBytes(config, offered) : offered));
     } catch (err) {
         return { ok: false, error: `ZIP extraction failed: ${(err as Error).message}` };
     }
@@ -205,14 +219,14 @@ export async function parseCortexZip(
 
 // ── Internal ZIP extraction ──
 
-function extractZipEntries(buffer: Buffer, maxFiles: number): Promise<Map<string, Buffer>> {
+function extractZipEntries(buffer: Buffer, maxFiles: number, maxUnpacked: number): Promise<Map<string, Buffer>> {
     return new Promise((resolve, reject) => {
         yauzl.fromBuffer(buffer, { lazyEntries: true }, (err, zipfile) => {
             if (err) return reject(err);
 
             const files = new Map<string, Buffer>();
             let totalDecompressed = 0;
-            const maxDecompressed = buffer.length * DECOMPRESSION_RATIO;
+            const maxDecompressed = Math.min(buffer.length * DECOMPRESSION_RATIO, maxUnpacked);
             let fileCount = 0;
 
             zipfile!.on('error', reject);
@@ -258,7 +272,9 @@ function extractZipEntries(buffer: Buffer, maxFiles: number): Promise<Map<string
                             // The inflate stops here: it went on through the rest of the entry after the refusal.
                             stream!.destroy();
                             zipfile!.close();
-                            return reject(new Error('Decompression ratio exceeded (possible zip bomb)'));
+                            return reject(new Error(totalDecompressed > maxUnpacked
+                                ? `The ZIP unpacks to more than ${Math.floor(maxUnpacked / (1024 * 1024))} MB in all, the most one install may unpack to`
+                                : 'Decompression ratio exceeded (possible zip bomb)'));
                         }
                         chunks.push(chunk);
                     });

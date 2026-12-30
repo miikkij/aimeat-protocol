@@ -38,15 +38,15 @@
  *     runs once per agent.
  *   PLACE_DEFAULT_KEY remembers the agents that had it, so a word the owner takes away afterwards stays
  *   away: the owner's own narrowing is the decision that counts. The door's intersection of token and
- *   record (auth/effective-scopes.ts) is unchanged. Elsewhere (no purchase plan) nothing is read and
- *   nothing is written.
+ *   record (auth/effective-scopes.ts) is unchanged. Elsewhere (no purchase plan) no agent is given a word.
  * @structure PLACE_OWNER_KEEPS · PLACE_PLAN_PATH · placeAgentScopes(config) ·
  *   applyPlaceDefault(storage, config, gaii, held, within?) · givePlaceDefaultToEveryAgent(storage, config) ·
  *   forgetPlaceDefault(storage, config, gaii) · undoPlaceDefault(storage, config, gaii) · placeDefaultAfterSettings(storage, config, paths)
  * @usage defaultScopes: await applyPlaceDefault(storage, config, gaii, requested)   // a door that approves
  *   await givePlaceDefaultToEveryAgent(storage, config)                             // the boot step
  * @version-history
- *   2026-12-30 — The step takes back what an earlier version gave the holder of a computer's connection.
+ *   2026-12-30 — The step takes back what an earlier version gave the holder of a computer's connection,
+ *     also on a node whose purchase plan has been taken away since.
  *   2026-12-29 — The holder of a computer's connection keeps its two permissions: the default is not given to it.
  *   2026-12-22 — forgetPlaceDefaults(): an erased person's agents leave the record (security review portion 31, round 10).
  *   2026-12-22 — forgetPlaceDefault(): a removed agent leaves the record, so a new agent of the same name
@@ -220,7 +220,8 @@ async function narrowAnchors(storage: Storage, anchors: readonly AgentRecord[]):
 
 /**
  * The store place's default to every agent that has not had it: the agents that existed before this
- * version, and the ones made while no plan was set. Off a store place it reads and writes nothing.
+ * version, and the ones made while no plan was set. Off a store place it gives nothing, and only the
+ * holders of a computer's connection are brought back to their two words (narrowAnchors).
  *
  * One write of PLACE_DEFAULT_KEY claims every agent not yet in it (record-cas.ts: on a conflict it is
  * read again), so of two processes starting together each agent is claimed by exactly one. The claimer
@@ -233,11 +234,12 @@ async function narrowAnchors(storage: Storage, anchors: readonly AgentRecord[]):
  */
 export async function givePlaceDefaultToEveryAgent(storage: Storage, config: AimeatConfig): Promise<PlaceDefaultStepResult> {
     const result: PlaceDefaultStepResult = { ran: false, agents: [], failed: [] };
+    const all = await storage.listAgents();
+    // Before the plan is asked: a node whose plan was taken away keeps holders the default was given to.
+    await narrowAnchors(storage, all.filter(isAnchor));
     const place = placeAgentScopes(config);
     if (!place) return result;
     result.ran = true;
-    const all = await storage.listAgents();
-    await narrowAnchors(storage, all.filter(isAnchor));
     const agents = withoutAnchors(all).filter(a => !isSharedAnonymous(a.owner));
     if (agents.length === 0) return result;
     const system = `system@${config.nodeId}`;

@@ -37,6 +37,11 @@
  *   feedCurrencies · feedIdOf · oneLine · moneyString · listOwnerProducts · resolveFeedId
  * @usage const { products, skipped } = await listOwnerProducts(storage, config, ownerGhii, settings, 'EUR');
  * @version-history
+ *   2026-12-30 — oneLine takes the tags out in one pass, so its time grows with the length of the text; the
+ *     offers come through models/stored-offers.ts, and a shop's currency and shelf counts are read by type
+ *     (security review portion 98, V4-3, V2-12).
+ *   2026-12-30 — The tools of a closed app are left out when its manifest is kept under the name without
+ *     `.html` too (services/app-record/app-ref.ts closedAppsNamed).
  *   2026-12-26 — The products and tools of an app only its owner opens are left out.
  *   2026-12-16 — The products of an app the operator hid are left out, as its tools already were
  *     (services/app-access/purchase-gate.ts appSaleRefused; security review portion 22, C2).
@@ -56,14 +61,15 @@
 import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import type { Offer } from '../../models/offer-schemas.js';
+import { storedOffers } from '../../models/stored-offers.js';
+import { cutText, objectValue } from '../../utils/stored-value.js';
 import { ownPublicManifests } from '../../commerce/app-tool-catalog.js';
 import { isToolOffered, toolMoneyPrices } from '../../models/app-tool-schemas.js';
 import { listPaymentHandlers } from '../../commerce/payment-handlers.js';
 import { MONEY_CURRENCIES, moneyPricesOf, type MoneyCurrency } from '../../commerce/money.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { appDisplayName } from '../app-record/app-ref.js';
+import { appDisplayName, closedAppsNamed } from '../app-record/app-ref.js';
 import { listProductAppsOf, readAppProducts } from '../app-record/products.js';
 import { appSaleRefused } from '../app-access/purchase-gate.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
@@ -161,13 +167,23 @@ export function feedIdOf(sku: string): string {
 
 /**
  * One line of text a tab-separated or a comma-separated file can hold: no tab, no line break, no
- * HTML. Tags are dropped until nothing changes, so a tag split by another tag (`<scr<b>ipt>`)
- * cannot survive one pass, and then any `<` or `>` left over (code scanning alert 1710).
+ * HTML. A `<` and the `>` that closes it go with everything between them, nested ones included, so a
+ * tag split by another tag (`<scr<b>ipt>`) leaves nothing, and a `<` or `>` without its pair goes alone
+ * (code scanning alert 1710). One pass: a pattern repeated until nothing changes took quadratic time.
  */
 export function oneLine(text: string, max: number): string {
-  let s = text.replace(/[\t\r\n]+/g, ' ');
-  for (let prev = ''; prev !== s;) { prev = s; s = s.replace(/<[^<>]*>/g, ''); }
-  return s.replace(/[<>]/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, max);
+  const kept: string[] = [];
+  /** For each open `<`, how many pieces were kept before it. */
+  const open: number[] = [];
+  let from = 0;
+  for (const bracket of text.matchAll(/[<>]/g)) {
+    kept.push(text.slice(from, bracket.index));
+    from = bracket.index + 1;
+    if (bracket[0] === '<') open.push(kept.length);
+    else if (open.length > 0) kept.length = open.pop()!;
+  }
+  kept.push(text.slice(from));
+  return cutText(kept.join('').replace(/[\t\r\n]/g, ' ').replace(/\s{2,}/g, ' ').trim(), max);
 }
 
 /** Micro-units to "12.34". Null when the amount is not whole cents. */
@@ -218,14 +234,16 @@ async function shopCandidates(storage: Storage, owner: string, out: Candidate[])
     const row = await storage.getMemory(ns, 'catalog');
     const catalog = row?.visibility === 'public' ? row.value as ShopCatalog : null;
     if (!catalog || !Array.isArray(catalog.items)) continue;
-    const currency = String(catalog.currency ?? '').toUpperCase();
-    const units = ((await storage.getMemory(ns, 'availability'))?.value as { units?: Record<string, unknown> } | undefined)?.units ?? {};
+    const currency = typeof catalog.currency === 'string' ? catalog.currency.toUpperCase() : '';
+    const units = objectValue(objectValue((await storage.getMemory(ns, 'availability'))?.value)?.units) ?? {};
     for (const raw of catalog.items as ShopItem[]) {
       const sku = typeof raw?.sku === 'string' ? raw.sku : '';
       const title = typeof raw?.name === 'string' ? raw.name : typeof raw?.title === 'string' ? raw.title : '';
       if (!sku || sku.length > 120 || !title) continue;
       const minor = typeof raw.priceMinor === 'number' && Number.isInteger(raw.priceMinor) ? raw.priceMinor : 0;
-      const left = Object.hasOwn(units, sku) ? Number(units[sku]) : null;
+      const count = Object.hasOwn(units, sku) ? units[sku] : undefined;
+      // An object or a list is no count: the item is shown as not in stock.
+      const left = count === undefined ? null : typeof count === 'object' ? 0 : Number(count);
       out.push({
         sku: `shop-product:${ext.name}:${sku}`, kind: 'shop-product', title: oneLine(title, 150),
         description: oneLine(typeof raw.description === 'string' && raw.description ? raw.description : title, 5000),
@@ -272,8 +290,8 @@ export async function listOwnerProducts(
   const offerRecords = await Promise.all(agents.map((a) => storage.getMemory(a.gaii, `agents.${a.name}.offers`)));
   for (const rec of offerRecords) {
     if (!rec) continue;
-    for (const offer of ((rec.value as { offers?: Offer[] } | undefined)?.offers) ?? []) {
-      if ((offer.visibility ?? 'private') !== 'public') continue;
+    for (const offer of storedOffers(rec.value)) {
+      if (offer.visibility !== 'public') continue;
       const sku = `offer:${rec.ownerGaii}:${offer.id}`;
       found.push({
         sku, kind: 'offer', title: oneLine(offer.title, 150), description: oneLine(offer.ask, 5000),
@@ -287,7 +305,7 @@ export async function listOwnerProducts(
   // the node-wide catalog (public and well-formed, offered, the app open to more than its owner), so
   // other owners' tools never crowd them out of a node-wide window (finding F-72cdbc0389).
   const manifests = await ownPublicManifests(storage, ownerGhii, config);
-  const closed = manifests.length === 0 ? new Set<string>() : new Set((await storage.findClosedApps(
+  const closed = new Set((await closedAppsNamed(storage,
     manifests.map((m) => ({ ownerName: m.ownerName, filename: m.appId })),
   )).map((a) => `${a.ownerName}\u0000${a.filename}`));
   for (const m of manifests) {

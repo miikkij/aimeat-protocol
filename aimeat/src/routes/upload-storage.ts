@@ -10,6 +10,8 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.10.0 — 2026-12-30 — The label's audience cap is asked again when the bytes arrive, for a person's
+ *     upload too (409 LABEL_CAPS_AUDIENCE, nothing stored). It was asked at the mint only.
  *   v1.9.0 — 2026-12-30 — A direct upload's complete asks whether the principal may still store after it
  *     asked the store about the object, and the row is written only while the accounts stand (410
  *     ACCOUNT_GONE). Every refusal of the principal removes the object.
@@ -197,6 +199,8 @@ export async function handleStorageUpload(
                 ...(meta.ai_provenance !== undefined ? { declared: declaredFromMeta(meta) } : {}),
             },
             ...(requester ? { publishGate: { requester } } : liveGate ? { publishGate: liveGate } : {}),
+            // The mint asked the label's cap; the label may have been set or raised since.
+            presigned: true,
             // The store the mint checked with the writer's rights, from the SIGNED token, asked again with
             // the rights the writer had at the mint (`store_by_operator`), so a store the operator closed
             // to people since then refuses a person's file, as the chunked complete does. A token minted

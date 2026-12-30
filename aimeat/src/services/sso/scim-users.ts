@@ -26,6 +26,8 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-30 — userName, externalId, displayName and the e-mail address have a length; over it is 400
+ *     invalidValue before anything is written, and a stored value sent back unchanged passes (security review portion 98).
  *   2026-12-26 — A new user's account name follows the node's name protection (account-name/account-name.ts).
  *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-15 — `active: true` lifts only a closing this connection made: an account the operator or the
@@ -63,6 +65,7 @@ import { scimExternalKey, scimUserKey } from './identity-keys.js';
 import { logger } from '../../utils/logger.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { declareScimGroups } from './internal/scim-groups.js';
+import { INPUT_LIMITS, isStorableText } from '../../models/input-limits.js';
 
 /** What every handler receives — resolved by the route's auth middleware, never from the URL. */
 export interface ScimContext {
@@ -135,17 +138,41 @@ function asScimError(err: unknown): never {
   throw scimError(500, null, 'Provisioning failed on this node');
 }
 
-/** Primary email out of a SCIM payload, falling back to an address-shaped userName. */
-function emailOf(data: Record<string, unknown>): string | null {
+/** The address in the payload's own `emails`: the primary one, or the first. */
+function givenEmail(data: Record<string, unknown>): string | null {
   const emails = data.emails;
-  if (Array.isArray(emails)) {
-    const primary = emails.find(e => e && typeof e === 'object' && (e as { primary?: boolean }).primary) ?? emails[0];
-    const value = primary && typeof primary === 'object' ? (primary as { value?: unknown }).value : undefined;
-    if (typeof value === 'string' && value.includes('@')) return value.toLowerCase().trim();
-  }
+  if (!Array.isArray(emails)) return null;
+  const primary = emails.find(e => e && typeof e === 'object' && (e as { primary?: boolean }).primary) ?? emails[0];
+  const value = primary && typeof primary === 'object' ? (primary as { value?: unknown }).value : undefined;
+  return typeof value === 'string' && value.includes('@') ? value.toLowerCase().trim() : null;
+}
+
+/** Primary email out of a SCIM payload, falling back to an address-shaped userName (a longer one is a name, no address). */
+function emailOf(data: Record<string, unknown>): string | null {
+  const given = givenEmail(data);
+  if (given) return given;
   const userName = data.userName;
-  if (typeof userName === 'string' && userName.includes('@')) return userName.toLowerCase().trim();
+  if (typeof userName === 'string' && userName.includes('@') && userName.trim().length <= INPUT_LIMITS.email) return userName.toLowerCase().trim();
   return null;
+}
+
+/**
+ * Refuse a text over its length, or one the database cannot keep, before anything is written. A value
+ * the account already has passes: a directory sends the whole user back on every routine update.
+ */
+function refuseUnkeepable(ctx: ScimContext, data: Record<string, unknown>, ghii: GHIIRecord | null): void {
+  const ids = ghii?.externalIdentities ?? {};
+  const given: Array<[field: string, value: unknown, max: number, stored: unknown]> = [
+    ['userName', data.userName, INPUT_LIMITS.key, ids[userNameKey(ctx.conn)]],
+    ['externalId', data.externalId, INPUT_LIMITS.key, ids[externalIdKey(ctx.conn)]],
+    ['displayName', data.displayName, INPUT_LIMITS.title, ghii?.displayName],
+    ['emails', givenEmail(data), INPUT_LIMITS.email, ghii?.notificationEmail?.toLowerCase()],
+  ];
+  for (const [field, value, max, stored] of given) {
+    if (typeof value !== 'string' || value === stored) continue;
+    if (value.trim().length > max) throw scimError(400, 'invalidValue', `${field} is over ${max} characters`);
+    if (!isStorableText(value)) throw scimError(400, 'invalidValue', `${field} holds a character that cannot be stored`);
+  }
 }
 
 async function writeIdentityKeys(
@@ -187,6 +214,7 @@ async function applyActive(ctx: ScimContext, owner: OwnerRecord, active: boolean
 async function createUser(ctx: ScimContext, data: Record<string, unknown>): Promise<Record<string, unknown>> {
   const userName = typeof data.userName === 'string' ? data.userName.trim() : '';
   if (!userName) throw scimError(400, 'invalidValue', 'userName is required');
+  refuseUnkeepable(ctx, data, null);
   const externalId = typeof data.externalId === 'string' && data.externalId ? data.externalId : null;
   const displayName = typeof data.displayName === 'string' && data.displayName.trim()
     ? data.displayName.trim() : userName.split('@')[0];
@@ -243,6 +271,7 @@ async function updateUser(ctx: ScimContext, id: string, data: Record<string, unk
   const owner = await managedOwner(ctx, id);
   if (!owner) throw scimError(404, null, `User ${id} not found`);
   const ghii = await ctx.storage.getGHIIByOwner(owner.name);
+  refuseUnkeepable(ctx, data, ghii);
 
   if (typeof data.displayName === 'string' && data.displayName.trim() && ghii) {
     await ctx.storage.updateGHII(ghii.ghii, { displayName: data.displayName.trim() });

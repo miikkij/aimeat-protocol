@@ -40,6 +40,8 @@
  *   const out = await gate.show(items, targets, covers);       // HELD for what is held back
  *   const use = await gate.use(targets, { model, capability, redacts }, covers);
  * @version-history
+ *   v1.6.0 — 2026-12-30 — An AI use says which items go only protected (protectsItem), and protect() takes the
+ *     record a text was taken out of (security review portion 98).
  *   v1.5.0 — 2026-12-29 — ShowPath.asking: show() answers what is held back and writes no mark.
  *   v1.4.0 — 2026-12-28 — modelRule(): whether the modes in force depend on the model, for a call that says which
  *     models may answer it (ai-record/models-of-call.ts; security review portion 89).
@@ -156,8 +158,13 @@ export interface RegulatedUse {
   accept(): void;
   /** True when some item goes only protected; protect() changes nothing otherwise. */
   protects: boolean;
-  /** The value of `target` as it may go to the model: protected under protect, unchanged otherwise. */
-  protect<V>(target: ContentLabelTarget, value: V): V;
+  /** Whether this item goes only protected. */
+  protectsItem(target: ContentLabelTarget): boolean;
+  /**
+   * The value of `target` as it may go to the model: protected under protect, unchanged otherwise.
+   * `takenFrom`: the record a text was taken out of, whose names are protected in the text too.
+   */
+  protect<V>(target: ContentLabelTarget, value: V, takenFrom?: unknown): V;
 }
 
 /** What a show() caller says about its path. */
@@ -334,7 +341,7 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
 
     async use(targets, use, covers) {
       const facts = await regulatedOf(deps, targets);
-      const none: RegulatedUse = { refused: [], accept: () => {}, protects: false, protect: (_t, v) => v };
+      const none: RegulatedUse = { refused: [], accept: () => {}, protects: false, protectsItem: () => false, protect: (_t, v) => v };
       if (!facts.some(Boolean)) return none;
       const outside = !isLocalModelRef(use.model);
       const model = use.model ? `the model ${use.model}` : 'a model outside this server';
@@ -385,10 +392,11 @@ export function regulatedGate(deps: Deps, who: Who, external: ExternalAiCheck): 
           for (const e of uses) recordExceptionUse(e, who.principal || 'anonymous', kindLabel(who), `ai:${use.capability}`);
           writeMarks(who, marks);
         },
-        protect(target, value) {
+        protectsItem: target => protectAt.has(`${target.scope}\u0000${target.kind}\u0000${target.key}`),
+        protect(target, value, takenFrom) {
           const f = protectAt.get(`${target.scope}\u0000${target.kind}\u0000${target.key}`);
           if (!f || !k) return value;
-          const p = protectValue(value, k, f.container, { drop: f.mode === 'drop' });
+          const p = protectValue(value, k, f.container, { drop: f.mode === 'drop', takenFrom });
           writeMarks(who, [{ target, fact: f, action: 'regulated', what: `sent to ${model} (${use.capability}), ${doneTo(f)}: ${countsText(p.counts)}` }]);
           return p.value;
         },

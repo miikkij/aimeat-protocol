@@ -16,6 +16,8 @@
  *   - PATCH /ucp/v1/checkout-sessions/:id        update line_items OR { cancel: true }
  *   - POST  /ucp/v1/checkout-sessions/:id/complete  ({ payment: { handler?, instrument? } })
  * @version-history
+ *   2026-12-30 — A change of a checkout takes 1 to 20 lines, as its creation does (security review portion 98).
+ *   2026-12-30 — An app grant reads and changes only the checkouts it opened (commerce/checkout-opener.ts).
  *   2026-12-22 — Opening, reading and changing a checkout takes contract:spend too (CHECKOUT_SCOPES), as
  *     the completion and /v1/commerce do; the item ids are commerce/item-ids.ts, one pair with ACP
  *     (security review portion 34, coherence C9 and remark 2).
@@ -41,6 +43,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
 import { CHECKOUT_SCOPES } from '../commerce/app-checkout-reach.js';
+import { openingApp } from '../commerce/checkout-opener.js';
 import { itemIdOf, parseItemId } from '../commerce/item-ids.js';
 import { callerOf } from '../middleware/caller.js';
 import { error } from '../middleware/envelope.js';
@@ -83,7 +86,7 @@ const CreateSchema = z.object({
   currency: z.string().min(3).max(10).optional(),
 });
 const PatchSchema = z.object({
-  line_items: z.array(LineItemSchema).optional(),
+  line_items: z.array(LineItemSchema).min(1).max(20).optional(),
   cancel: z.boolean().optional(),
 }).refine((b) => b.cancel === true || !!b.line_items, { message: 'Provide line_items to update or cancel:true' });
 const CompleteSchema = z.object({
@@ -179,8 +182,9 @@ export function commerceUcpRouter(config: AimeatConfig, storage: Storage): Route
     next();
   });
 
-  async function loadOwnSession(req: Request): Promise<CheckoutSessionRecord> {
-    const session = await buyerSession(storage, config, req.auth!.owner as string, req.params.id as string);
+  /** `reads`: an app then finds only the checkouts it opened (commerce/protocol-money.ts buyerSession). */
+  async function loadOwnSession(req: Request, reads = false): Promise<CheckoutSessionRecord> {
+    const session = await buyerSession(storage, config, req.auth!.owner as string, req.params.id as string, reads ? req.auth! : undefined);
     assertMoneySession(session);
     return session;
   }
@@ -196,6 +200,7 @@ export function commerceUcpRouter(config: AimeatConfig, storage: Storage): Route
         items: toRefs(parsed.data.line_items),
         note: parsed.data.note,
         attribution: agentAttribution({ ucpAgent: req.get('ucp-agent'), userAgent: req.get('user-agent'), gaii: resolveIdentity(req.auth!, config.nodeId) }),
+        openedBy: openingApp(req.auth!),
       }, parsed.data.currency);
       res.status(201).json(ucpEnvelope(capabilities, { checkout_session: toUcpSession(session) }));
     } catch (err) { sendUcpError(res, config, err); }
@@ -203,7 +208,7 @@ export function commerceUcpRouter(config: AimeatConfig, storage: Storage): Route
 
   router.get('/ucp/v1/checkout-sessions/:id', requireAuth(), requireAnyScope(...CHECKOUT_SCOPES), async (req, res) => {
     try {
-      const session = await loadOwnSession(req);
+      const session = await loadOwnSession(req, true);
       res.json(ucpEnvelope(UCP_CAPABILITIES, { checkout_session: toUcpSession(session) }));
     } catch (err) { sendUcpError(res, config, err); }
   });
@@ -212,7 +217,7 @@ export function commerceUcpRouter(config: AimeatConfig, storage: Storage): Route
     const parsed = PatchSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(ucpEnvelope(UCP_CAPABILITIES, error(config.nodeId, 'INVALID_CHECKOUT', parsed.error.message))); return; }
     try {
-      let session = await loadOwnSession(req);
+      let session = await loadOwnSession(req, true);
       session = parsed.data.cancel === true
         ? await cancelSession(storage, session, config)
         : await updateSessionItems(storage, config, session, toRefs(parsed.data.line_items!), callerOf(req, config.nodeId, storage).auth);

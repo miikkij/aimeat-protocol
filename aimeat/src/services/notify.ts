@@ -26,6 +26,9 @@
  * @usage import { notify } from '../services/notify.js';
  *   await notify(storage, `${creatorOwner}@${nodeId}`, { type: 'workspace_access_request', title, link });
  * @version-history
+ *   2026-12-30 — The title and the body are cut between characters, never inside an emoji (cutText).
+ *   2026-12-30 — `readFirst`: a notice that shows only the start of what its buttons decide is pushed
+ *     without buttons (security review portion 98).
  *   2026-12-29 — NotifyResult.key: the key of the stored notice.
  *   2026-12-26 — `sentFor`: a notice the node writes for a person who sends it to others counts in that
  *     person's limit (F-fab6846dd5).
@@ -95,6 +98,7 @@ import { notifWords } from './notifications/recipient-words.js';
 import { takeSenderTurn, trimNotices } from './notifications/retention.js';
 import type { AccountLimitRefusal } from './account/limits.js';
 import { updateMemoryRecord, UNCHANGED } from './record-cas.js';
+import { cutText } from '../utils/stored-value.js';
 
 export const NOTIF_PREFIX = 'notif.';
 const NOTIF_TTL_HOURS = 24 * 90;   // 90 days
@@ -252,6 +256,11 @@ export interface NotifyInput {
   /** The message this notice tells about: deleting the message removes the notice (direct-message-delete.ts). */
   messageId?: string;
   /**
+   * The words hold only the start of what the buttons decide: the push carries no buttons, so its press
+   * opens the notice, where the person can read the whole of it. The bell and the page keep the buttons.
+   */
+  readFirst?: boolean;
+  /**
    * The recipient's name came from another person's input: write nothing when this node has no such
    * account, so that no notice waits for whoever registers the name later (F-ccac36c162).
    */
@@ -406,7 +415,7 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     // Cut, not refused: a sender that writes long text keeps working, and what is stored and pushed
     // stays a bell line and a few lines of detail.
     input = {
-      ...input, title: String(words.title ?? '').slice(0, MAX_NOTIF_TITLE_CHARS), body: String(words.body ?? '').slice(0, MAX_NOTIF_BODY_CHARS),
+      ...input, title: cutText(String(words.title ?? ''), MAX_NOTIF_TITLE_CHARS), body: cutText(String(words.body ?? ''), MAX_NOTIF_BODY_CHARS),
       ...(words.i18n ? { i18n: words.i18n } : {}),
     };
     const id = randomUUID();
@@ -466,13 +475,14 @@ export async function notify(storage: Storage, recipientGhii: string, given: Not
     // screen can't take free text) — the SW turns a button click into a focus + postMessage so the
     // open SPA runs it with the owner's session; data.actions carries the full descriptors.
     result.pushed = true;
+    const pushed = input.readFirst ? [] : actions;
     void pushService!.sendNotification(localAccountName(recipientGhii), {
       title: input.title,
       body: input.body ?? '',
       url: notifLinkToUrl(input.link),
       tag: pushSenderName(source) === undefined ? `notif:${input.type}` : `notif:${senderKey(source)}:${input.type}`,
-      actions: actions.slice(0, 2).map(a => ({ action: a.id, title: a.label, ...('i18n' in a && a.i18n ? { i18n: a.i18n } : {}) })),
-      data: { notifId: id, actions },
+      actions: pushed.slice(0, 2).map(a => ({ action: a.id, title: a.label, ...('i18n' in a && a.i18n ? { i18n: a.i18n } : {}) })),
+      data: { notifId: id, actions: pushed },
       // The bell's words in the reader's language, and who it is from (push.ts resolves both).
       i18n: notifPushText(input.i18n),
       from: pushSenderName(source),

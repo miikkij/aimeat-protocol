@@ -11,6 +11,7 @@
  *   POST/GET/DELETE /v1/access/tokens (owner) + POST /v1/auth/token/exchange (token is the auth).
  * @usage app.use(accessTokensRouter(config, storage));
  * @version-history
+ * 2026-12-30 - expires_in over ten years is refused with the limit (utils/expiry.ts; security review portion 98).
  * 2026-12-13 - DELETE also ends what a session on the revoked tokens approved: an agent's credentials,
  *   an app grant, an ecosystem app (services/owner/pat-approvals.ts). Their data stays (security review M3).
  * 2026-12-13 - A token made by a session that runs on a token is part of that token: it never expires
@@ -41,6 +42,7 @@ import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { issueJWT } from '../auth/jwt.js';
 import { buildGAII } from '../utils/gaii.js';
+import { LIFETIME_MAX_SECONDS } from '../utils/expiry.js';
 import { hashToken } from '../services/owner/session.js';
 import { resolvePat, patParentOf, revokePatAndChildren } from '../services/owner/access-token.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
@@ -124,6 +126,10 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
       const secs = parseInt(String(expires_in), 10);
       if (isNaN(secs) || secs <= 0) {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'expires_in must be a positive number of seconds'));
+        return;
+      }
+      if (secs > LIFETIME_MAX_SECONDS) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `expires_in may be at most ${LIFETIME_MAX_SECONDS} seconds (ten years). Leave it out for a token that does not expire.`));
         return;
       }
       expiresAt = new Date(Date.now() + secs * 1000).toISOString();

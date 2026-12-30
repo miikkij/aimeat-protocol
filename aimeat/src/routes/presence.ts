@@ -16,9 +16,11 @@
  *   - GET  /v1/presence/:ghii     — single viewer-scoped status
  * @usage app.use(presenceRouter(config, storage));
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   v1.0.0 — 2026-06-19 — Initial presence API (own config + viewer-scoped reads).
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -99,7 +101,7 @@ export function presenceRouter(config: AimeatConfig, _storage: Storage): Router 
   // GET /v1/presence/:ghii — single viewer-scoped status
   router.get('/v1/presence/:ghii', requireAuth(), requireScope('social:read'), async (req, res) => {
     const viewer = resolveIdentity(req.auth!, config.nodeId);
-    const target = decodeURIComponent(req.params.ghii as string);
+    const target = routeText(req.params.ghii);
     const view = await presence.getVisible(viewer, target);
     res.json(success(config.nodeId, { ghii: view.ghii, status: view.status, since: view.since }));
   });

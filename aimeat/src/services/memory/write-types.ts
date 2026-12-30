@@ -10,6 +10,7 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-30 — MemoryWriteWarning code NOT_IN_WORKSPACE (services/place/workspace-share-warning.ts).
  *   2026-12-27 — MemoryWriteInput.tagLimit: the tags of a request have the limit of a write.
  *   2026-12-26 — The refusal codes TEAM_APPROVAL_REQUIRED and TEAM_APPROVAL_DECLINED (services/team-record/gate-hold.ts).
  *   2026-12-26 — The refusal codes VALIDATION_ERROR (a lifetime) , ODPS_ADDRESS_NOT_WEB (an EXCHANGE listing) and
@@ -163,7 +164,8 @@ export interface MemoryWriteWarning {
     // GROUP_NOT_NAMED: a row an older node stored at 'group' with no group, rewritten without naming one.
     // APP_READS_OWNER_NAMESPACE: an agent's write landed in its own namespace under a key prefix one of
     // the owner's apps keeps in the owner's memory (services/data-map-record/declared-key-prefixes.ts).
-    code: 'SHADOWED_BY_OWNER_COPY' | 'APP_READS_OWNER_NAMESPACE' | 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'GROUP_NOT_NAMED';
+    // NOT_IN_WORKSPACE: shared with a workspace the writer's account cannot read (place/workspace-share-warning.ts).
+    code: 'SHADOWED_BY_OWNER_COPY' | 'APP_READS_OWNER_NAMESPACE' | 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'GROUP_NOT_NAMED' | 'NOT_IN_WORKSPACE';
     message: string;
     [detail: string]: unknown;
 }
@@ -234,6 +236,9 @@ export type MemoryWriteResult =
             // An app tool manifest whose tool's inputSchema holds a pattern with a shape that can take
             // exponential time (utils/schema-pattern.ts, legacy-pacing-write.ts).
             | 'SCHEMA_PATTERN_UNSAFE'
+            // The same manifest with an inputSchema whose definitions name each other so often that it is
+            // too large written out (utils/schema-cost.ts).
+            | 'SCHEMA_TOO_BRANCHED'
             // A knowledge package manifest whose sharing.toll_morsels is not a number of at least 0.
             | 'INVALID_INPUT'
             // A write of an agent's live crew definition that changes its browser site list, not by

@@ -11,6 +11,8 @@
  *   Access and grant live together because they are the two halves of ONE membership decision —
  *   someone asks, someone decides — and both were already reaching for the same role helpers.
  * @version-history
+ *   2026-12-30 — aimeat_workspace_access list answers the requests as organism-read reads them, field by field
+ *     (security review portion 98, V1-9).
  *   2026-12-15 — aimeat_workspace_access request runs services/workspace/operations/access-request.ts, the request
  *     POST /v1/organisms/:id/workspace-access makes: the message is kept to 1000 characters, the
  *     workspace's creator (or the organism's owners and admins) is told, once while the request waits
@@ -66,8 +68,6 @@ export interface WorkspaceMemberToolsCtx {
     roleOf: (orgId: string) => Promise<string | null>;
     /** The session's principal: who writes an access request, for the write tally. */
     agentGaii: string;
-    /** The bare owner name inside a GHII/GAII. */
-    bareOwner: (gaii: string) => string;
 }
 
 export function registerWorkspaceMemberTools(
@@ -77,7 +77,7 @@ export function registerWorkspaceMemberTools(
     ctx: WorkspaceMemberToolsCtx,
 ): void {
     const { ownerName, ownerGhii, ok, fail, denyReason, wsManager, setWsRole, revokeWsRole,
-        findWsEntry, roleOf, agentGaii, bareOwner } = ctx;
+        findWsEntry, roleOf, agentGaii } = ctx;
 
     // ── aimeat_workspace_access ── (request access · list requests+members · decide one)
     // Registered FIRST, before the grant tools, to preserve the tool order this surface had while it
@@ -109,12 +109,9 @@ export function registerWorkspaceMemberTools(
                 const creatorGhii = `${entry.createdBy}@${config.nodeId}`;
                 const roles = await listWorkspaceMemberRoles(storage, config, { creatorGhii, orgId: organism_id, ws });
                 const items = await listWorkspaceAccessRequests(storage, organism_id, ws);
-                const requests = items.map(r => {
-                    const v = r.value as { requester?: string; message?: string; createdAt?: string; status?: string };
-                    const req = v.requester ?? bareOwner(r.ownerGaii);
-                    // The written status, as the REST list reads it: a denial is 'denied', not 'pending'.
-                    return { requester: req, message: v.message ?? '', created_at: v.createdAt, status: requestStatus(v, req, roles), role: roles.get(req)?.role ?? null };
-                });
+                // The written status, as the REST list reads it: a denial is 'denied', not 'pending'.
+                const requests = items.map(v => (
+                    { requester: v.requester, message: v.message, created_at: v.createdAt, status: requestStatus(v, v.requester, roles), role: roles.get(v.requester)?.role ?? null }));
                 const members = [...roles.values()].map(m => ({ owner: m.owner, role: m.role, source: m.source ?? null, granted_by: m.grantedBy ?? null }));
                 return ok({ ws, requests, members });
             }

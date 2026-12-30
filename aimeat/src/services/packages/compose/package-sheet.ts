@@ -19,6 +19,7 @@
  * @structure PackageSheet · packageSheet(pkg) · sheetOfManifest(manifest)
  * @usage const sheet = packageSheet(pkg, config);
  * @version-history
+ *   2026-12-30 — A manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   v1.5.0 — 2026-12-23 — `places` are named in the language the caller asks for: that of the reader's
  *     account, in which an install writes them (services/install-set/set-texts.ts).
  *   v1.4.0 — 2026-12-14 — `guidesForMembers`: the guides a set install opens to the members of the
@@ -30,7 +31,7 @@
  *   v1.1.0 — 2026-10-02 — `tools`: what the apps offer to agents, as carried (no prices; package-app-tools.ts).
  *   v1.0.0 — 2026-10-01 — Initial.
  */
-import { parse as parseYaml } from 'yaml';
+import { readYaml } from '../../../utils/read-yaml.js';
 import type { PackageRecord, PackageComponent } from '../../../storage/types/packages.js';
 import { parseBundledCrews } from '../../app/bundled-crews.js';
 import { expectsOf, type PackageExpects } from './package-expects.js';
@@ -120,7 +121,7 @@ function parseJsonOrNull(src: string): unknown {
 /** A manifest that does not parse declares no schedule; the installer refuses it with its own message. */
 function parseYamlOrNull(src: string): unknown {
     // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: nothing declared
-    try { return parseYaml(src); } catch { return null; }
+    try { return readYaml(src); } catch { return null; }
 }
 
 function extensionSchedules(c: PackageComponent): Array<{ what: string; when: string }> {

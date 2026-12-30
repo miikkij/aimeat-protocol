@@ -49,6 +49,7 @@
 import { createHash } from 'node:crypto';
 import { RISK_KINDS, type RiskKind, type RiskMark } from '../content-risk/risk-types.js';
 import { SECRET_RULES, maskedSlice, maskSecretValues, ruleMatches, type RuleMatch, type SecretRule } from './internal/risk-secrets.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** The most of a text the rules read. A memory value holds at most 1024 kB. */
 export const MAX_SCAN_CHARS = 1_000_000;
@@ -251,7 +252,7 @@ const BASE64_LINE = /^[A-Za-z0-9+/=]{60,}$/u;
 
 function scanEncoded(text: string, add: (m: Omit<RiskMark, 'excerpt'>) => void): void {
   for (const m of text.matchAll(BASE64_RUN)) {
-    if (m[0].length < 200 || m[0].replace(/=+$/u, '').length < 200) continue;
+    if (m[0].length < 200 || trimEndOf(m[0], '=').length < 200) continue;
     const start = m.index!;
     // An image or a font written into the text as a data URL is not a hidden message.
     if (/data:(?:image|font)\/[a-z0-9.+-]{1,40};base64,$/iu.test(text.slice(Math.max(0, start - 60), start))) continue;

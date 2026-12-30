@@ -557,6 +557,8 @@
  *   2026-10-27 -- e2e-anonymous-member-reads.ts joins the list (not the guard tier): the shared anonymous credential reads no app listed to members over MCP, as over REST (secaudit2026oct26).
  *   2026-10-26 -- e2e-capability-visibility-word.ts joins the list (not the guard tier): POST and PUT /v1/capabilities store only a visibility word the node knows (secaudit2026oct22).
  *   2026-10-26 -- e2e-capability-reach.ts joins the list (not the guard tier): a draft capability is reached by id only by its owner, the owner's agents and the operator (secaudit2026oct22).
+ *   2026-12-30 -- e2e-garbage-in joins ALL_SUITES (security review portion 98).
+ *   2026-12-30 -- e2e-garbage-in-mcp joins ALL_SUITES (security review portion 98).
  *   2026-10-27 -- e2e-input-validation joins ALL_SUITES (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-27 -- Every suite's fixed ports moved from 40000-41999 to 28000-29999 (down 12000), out of the
  *     range the claims board hands out: a board claim is not a runner, so the port locks never saw it,
@@ -2285,6 +2287,9 @@ const ALL_SUITES = [
     'test/e2e-cross-owner-dm.ts',           // a co-member of a closed organism is past the first-contact gate
     // Too long, a control character, NUL and a broken character are refused with the field named, on REST and MCP.
     'test/e2e-input-validation.ts',
+    // Chinese, emoji, wrong types and huge values to every operation; what is kept is read back unchanged.
+    'test/e2e-garbage-in.ts',
+    'test/e2e-garbage-in-mcp.ts',
     // The answers of selected operations against openapi.yaml: status, schema, no undeclared field.
     'test/e2e-contract.ts',
     'test/e2e-agent-offers.ts',

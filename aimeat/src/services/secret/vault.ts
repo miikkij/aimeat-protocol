@@ -41,6 +41,7 @@
  *   const r = await putOwnerSecret(storage, config, ownerGhii, name, value);
  *   if (!r.ok) res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — An extension's reason is cut to a line's length before it is cleaned (security review portion 98).
  *   2026-12-27 — SECRET_NAME_RE, normalizeSecretHost moved to secret-record/names.ts (folder
  *     boundaries).
  *   2026-12-25 — putOwnerSecret stores nothing when the account was erased meanwhile (security review
@@ -101,6 +102,7 @@ import { recordAgentAct } from '../agent-record/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
 import { answerNotifications } from '../notifications/answers.js';
 import { SECRET_NAME_RE, normalizeSecretHost } from '../secret-record/names.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 
 /**
  * 4 kB, measured in UTF-8 bytes rather than characters. Bigger than any API key or bearer token and
@@ -173,7 +175,7 @@ function lastUse(record: SecretRecord): string | null {
 
 /** An extension's `why`, as it reads after "to": a leading "to " and a closing full stop dropped. */
 export function purposeText(why: string): string {
-  return why.trim().replace(/^to\s+/i, '').replace(/[.\s]+$/, '');
+  return why.trim().slice(0, INPUT_LIMITS.line).replace(/^to\s+/i, '').replace(/[.\s]+$/, '');
 }
 
 /** Every secret this owner holds — names and times, never a value. */

@@ -12,6 +12,7 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-30 — CheckoutSessionRecord.openedBy, the app that opened the checkout.
  *   2026-12-26 — CheckoutSessionRecord.completion, for a completion asked with a key (security review portion U4).
  *   2026-12-25 — PaymentContext.accounts (security review portion 58).
  *   2026-12-24 — CheckoutSessionRecord.cardPageOpeners, who opened each card page.
@@ -54,6 +55,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { StoredCardPageOpener } from './card-page-opener.js';
+import type { CheckoutOpener } from './checkout-opener.js';
 import type { PaymentAccounts } from './payment-accounts.js';
 
 /** Everything a custom distribution needs about one settled line item. */
@@ -360,6 +362,12 @@ export interface CheckoutSessionRecord {
   buyerOwner: string;
   buyerGhii: string;
   buyerIdentity: string;
+  /**
+   * The app that opened it, when an app grant did: such a caller reaches only its own checkouts
+   * (commerce/checkout-opener.ts). Absent for a checkout the person or an agent opened, and on every one
+   * from before 2026-12-30. Not on the seller's copy.
+   */
+  openedBy?: CheckoutOpener;
   /** Seller: one session = one seller owner (all line items must share it). */
   sellerOwner: string;
   sellerGhii: string;

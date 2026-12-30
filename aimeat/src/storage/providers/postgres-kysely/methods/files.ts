@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-30 — replaceStorageFile takes `notIfPublic`: nothing is written while the file is public.
  *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
  *     one statement. Both row writes take the condition on the file's accounts.
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
@@ -164,12 +165,13 @@ export const fileMethods = {
     return { ...file, rowVersion: shared.rowVersion, utf8Verified: shared.utf8Verified ?? undefined };
   },
 
-  async replaceStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord | null> {
+  async replaceStorageFile(this: PostgresKyselyStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding, opts?: { notIfPublic?: boolean }): Promise<StorageFileRecord | null> {
     // One statement that does not name visibility, groupId or workspaceRef: whatever they are when it
     // takes the row, they stay, and it answers them.
     const content = contentColumns(file);
     const row = await held(() => this.db.updateTable('StorageFile').set(content)
       .where('ownerGaii', '=', file.ownerGaii).where('key', '=', file.key)
+      .$if(!!opts?.notIfPublic, q => q.where('visibility', '<>', 'public'))
       .returning(['visibility', 'groupId', 'workspaceRef']).executeTakeFirst(), whileStanding);
     if (!row) return null;
     return {

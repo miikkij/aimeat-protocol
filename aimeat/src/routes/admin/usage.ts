@@ -28,6 +28,7 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.7.1 — 2026-12-30 — /summary passes the config, which the value report asks a workspace's read gate with.
  *   v1.6.2 — 2026-12-22 — /house: a call an agent reports is under `own`, never under `node`
  *     (services/usage-read/key-scope.ts; security review portion 31).
  *   v1.7.0 — 2026-12-23 — The audit row of /calls names the person behind ?actor=, a summary of one person
@@ -87,7 +88,7 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
     async (req: Request, res: Response) => {
       // The argument handling is services/value/usage-summary.ts, which aimeat_admin_usage calls too.
       const q = (name: string) => typeof req.query[name] === 'string' ? req.query[name] as string : undefined;
-      const result = await readUsageSummary(storage, config.nodeId, resolveIdentity(req.auth!, config.nodeId), {
+      const result = await readUsageSummary(storage, config, resolveIdentity(req.auth!, config.nodeId), {
         report: q('report'), owner: q('owner'), from: q('from'), to: q('to'),
         grain: q('grain'), series: q('series'), limit: q('limit'),
       });

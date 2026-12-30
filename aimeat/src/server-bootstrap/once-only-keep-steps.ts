@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-30 -- removeRightsOfGoneAppsOnce, after moveAppPartiesToTablesOnce: the rights that older deletes left on
+ *     apps that are gone (services/app/gone-app-rights-once.ts; security review portion 98).
  *   2026-12-28 -- repairExtensionCallerScopesOnce, after the scope chain: the words keepExtensionCallersOnce gave
  *     to apps and sign-ins without ext:invoke (services/scope-keep/caller-scope-repair.ts; security review portion 86).
  *   2026-12-27 -- reportOpenExternalsOnce, last: the outsider accounts open past their last day
@@ -247,6 +249,7 @@ import { moveCsmLockHoldersOnce } from '../services/csm/csm-lock-holders.js';
 import { moveLocksToAccountsOnce } from '../services/schema-lock/move-to-accounts.js';
 import { ERASED_GROUP_MEMBERS_KEY, clearErasedGroupMembersOnce } from '../services/conversation/erased-members.js';
 import { moveAppPartiesToTablesOnce } from '../services/app-parties/move-to-tables.js';
+import { GONE_APP_RIGHTS_KEY, removeRightsOfGoneAppsOnce } from '../services/app/gone-app-rights-once.js';
 import { moveRunsToTable } from '../services/workflow/run-table-move.js';
 import { settleUnknownCapabilityVisibilityOnce } from '../services/capabilities/visibility-words.js';
 import { markPlatformFeeWritersOnce } from '../commerce/platform-fee-writers.js';
@@ -514,6 +517,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // before the move would find nobody registered.
   await moveAppPartiesToTablesOnce(storage, config)
     .catch(err => logger.error('Failed to move the people registered to apps to their tables; the next boot tries again', { error: String(err) }));
+  // The members, build rights, invitations, scope allowances, internet openings, grants and registered
+  // people of apps that are gone are removed (services/app/gone-app-rights-once.ts). After the step above,
+  // whose tables it clears too, and awaited, so nobody makes an app of the same name first.
+  await closing.run({ key: GONE_APP_RIGHTS_KEY, what: 'remove the rights on apps that no longer exist', run: () => removeRightsOfGoneAppsOnce(storage, config) });
   // The workflow runs still held as memory keys move to the run table, on every start; what cannot move
   // on evidence stays and is named on the Security page once (services/workflow/run-table-move.ts).
   // Awaited, so this process's engine resumes (background-jobs.ts) only after the move. Another node
@@ -566,7 +573,7 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // now, once per agent, so a token mint only copies the record (services/agent/place-agent-scopes.ts; codebase
   // analysis 2026-11-03, decision 8b of 2026-11-05). Last, so no step above sees a list it widened;
   // awaited, so no agent's first token after the update meets a record without the words. Off a store
-  // place it reads nothing.
+  // place it gives nothing, and the holder of a computer's connection is brought back to its two words.
   await givePlaceDefaultToEveryAgent(storage, config)
     .catch(err => logger.error('Failed to give the store place\'s default to the existing agents; the next boot tries again', { error: String(err) }));
   // An operator service the operator switched off, removed or narrowed while the node was down: its

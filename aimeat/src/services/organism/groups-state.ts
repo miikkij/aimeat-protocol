@@ -27,6 +27,7 @@
 import type { Storage } from '../../storage/interface.js';
 import { readOrganismMetaCopy } from '../place/record-helpers.js';
 import { CAS_ATTEMPTS, UNCHANGED } from '../record-cas.js';
+import { trimOf, trimEndOf } from '../../utils/trim-end.js';
 
 /** Where a linked group reads its members: a group of a directory, pushed through a connection's SCIM endpoint. */
 export interface DirectoryLink {
@@ -116,8 +117,7 @@ export async function updateCountingCopy(
 
 /** A group id from a name: a lowercase slug, made unique against `taken` with -2, -3 and so on. */
 export function uniqueGroupId(name: string, taken: ReadonlySet<string>): string {
-  const base = (name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '')) || 'group';
+  const base = (trimEndOf(trimOf(name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 50), '-')) || 'group';
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) {
     const id = `${base}-${n}`;

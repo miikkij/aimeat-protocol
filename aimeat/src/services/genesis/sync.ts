@@ -14,6 +14,8 @@
  *   - federableCatalogue(storage): the public federable CSMs and their actions, which the push sends
  *
  * @version-history
+ *   2026-12-30 — A subscribed record's value is sent as every other read shows it (shownMemoryValue): a
+ *     workspace share without the hash of its password.
  *   2026-12-27 — Nothing of a closed account is sent, and no record a moderator decided against (consumer
  *     accounts phase 5).
  *   2026-12-24 — With a sync interval of more than about two days, the subscribed records are sent every third
@@ -59,6 +61,7 @@ import { presentActionPricing } from '../catalogue/action-pacing.js';
 import { federationConsentCovers, noteSentToPeer, recordMark, retractNoLongerEligible, keptFromPeers } from '../memory/replication.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 import { csmShownTo } from '../csm/readers.js';
+import { shownMemoryValue } from '../secret/records.js';
 import { isPeerAction } from '../federation/peer-actions.js';
 import { forgetEndedGenesisPeer, isGenesisCatalogueRow, storePeerEntries } from './catalogue-entries.js';
 import { GENESIS_CACHE_OWNER as GENESIS_SYSTEM_GAII, GENESIS_SUBSCRIPTION_TAG, genesisSubscriptionKey } from './memory-cache.js';
@@ -320,7 +323,7 @@ export function createGenesisSyncService(config: AimeatConfig, storage: Storage)
                 source_node: config.nodeId,
                 gaii: agent.gaii,
                 key: memory.key,
-                value: memory.value,
+                value: shownMemoryValue(memory.key, memory.value),
                 visibility: memory.visibility,
                 version: memory.version,
                 timestamp: memory.updatedAt,

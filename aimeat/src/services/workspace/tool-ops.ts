@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-30 — readManifestTypes reads the manifest copies people and agents hold (place/manifest-copies.ts;
+ *     security review portion 98). A value sent as JSON text is read down to JSON_MAX_DEPTH levels.
  *   2026-12-26 — The room of a write is asked with its key (services/quota/room.ts; change-prover).
  *   2026-12-25 — A draft write and a publish of an archived record answer 409 ARCHIVED whoever holds the
  *     archived copy (security review portion 59, coherence C1).
@@ -210,6 +212,7 @@ import {
   readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE, normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
 } from './meta.js';
 import { isMemoryBackedSpace, type WorkspaceMetaReader } from '../place/meta-read.js';
+import { manifestCopies, manifestSpaces } from '../place/manifest-copies.js';
 import { loadWorkspaceContent } from '../workspace-read/content.js';
 import type { ContentReader } from '../classification/reader.js';
 import { warningFieldSnake } from '../classification-answer/exits.js';
@@ -230,6 +233,7 @@ import { mediaKindOfValue, type AiProvenanceLevel, type AiProvenanceMethod } fro
 import { memoryContentBytes, documentContentBytes } from '../../utils/memory-content.js';
 import { instanceFromKey, recordRowAt, isNodeReservedWorkspaceKey } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
+import { deeperThan } from '../../utils/json-depth.js';
 import { barredByPermission } from '../../utils/request-context.js';
 import { normalizeHtmlPageValue, isHtmlPageValue, schemaViewOfDocument } from '../page/html-page.js';
 import { recordRiskItem, riskForRead, riskReaderOf, withRisk } from '../content/risk-read.js';
@@ -269,18 +273,17 @@ const wsRoot = (orgId: string, ws: string) => `organism.${orgId}.w.${ws}`;
  * doors cannot disagree about one write.
  */
 async function readManifestTypes(storage: Storage, orgId: string, ws: string): Promise<ObjType[]> {
-    const key = `${wsRoot(orgId, ws)}.meta.manifest`;
     // Archived copies too: an archived workspace is refused below as ARCHIVED, which is the truth,
     // rather than here as a workspace that declares nothing.
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 100, archived: 'include' });
-    return items.filter(r => r.key === key).flatMap(r => (r.value as Manifest | null)?.objectTypes ?? []);
+    const copies = await manifestCopies(storage, `${wsRoot(orgId, ws)}.meta.manifest`, { archived: 'include' });
+    return copies.flatMap(r => manifestSpaces<ObjType>(r.value));
 }
 
-/** A draft value should be an object; tolerate a JSON string, then stamp the instance id. */
+/** A draft value should be an object; tolerate a JSON string (not one nested past the node's limit), then stamp the instance id. */
 function coerceValue(value: unknown, id: string): unknown {
     let v = value;
     // eslint-disable-next-line aimeat/no-silent-catch -- leave as string → schema rejects clearly
-    if (typeof v === 'string') { try { const p = JSON.parse(v); if (p && typeof p === 'object') v = p; } catch { /* leave as string → schema rejects clearly */ } }
+    if (typeof v === 'string') { try { const p = JSON.parse(v); if (p && typeof p === 'object' && !deeperThan(p)) v = p; } catch { /* leave as string → schema rejects clearly */ } }
     return (v && typeof v === 'object' && !Array.isArray(v)) ? { ...(v as Record<string, unknown>), id } : v;
 }
 

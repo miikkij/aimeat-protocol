@@ -18,6 +18,7 @@
  *   const parsed = JSON.parse(stripCodeblock(result.content));
  *   const text = jsonObjectIn(result.content);   // null: the answer holds no object
  * @version-history
+ *   2026-12-30 — The whole-answer fence is read by its ends, in one pass (security review portion 98).
  *   v1.1.0 — 2026-12-22 — Linear readers; fencedBlocks, jsonObjectIn and jsonIn for the other places
  *     that read a model's answer (security review portion 31, F-7fbf1ab321).
  *   v1.0.0 — 2026-04-01 — Ported from public/views/profile/generator-detail.js
@@ -91,8 +92,8 @@ export function stripCodeblock(text: string): string {
 
   if (fenceCount === 2) {
     // Try strict match (fence at start and end)
-    const match = trimmed.match(/^```[^\n]*\n([\s\S]*?)```\s*$/);
-    if (match) return match[1].trim();
+    const body = trimmed.indexOf('\n') + 1;
+    if (body > 0 && trimmed.startsWith('```') && trimmed.endsWith('```') && trimmed.length - 3 >= body) return trimmed.slice(body, -3).trim();
     // Fallback: fence may be preceded by explanation text — extract content of the code block
     const looseMatch = trimmed.match(/```[^\n]*\n([\s\S]*?)```/);
     if (looseMatch) return looseMatch[1].trim();

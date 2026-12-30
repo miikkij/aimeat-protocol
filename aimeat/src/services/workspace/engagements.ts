@@ -13,6 +13,9 @@
  *   listByAgent / forgetAgentEngagements / activateEngagement / retireEngagement
  * @usage import { listByWorkspace, activateEngagement, retireEngagement } from './engagements.js';
  * @version-history
+ *   2026-12-30 — Every read goes to the end of the rows (engagementsUnder); a limit of 20, 2000 or 5000 rows
+ *     counted other accounts' rows too, and a retired agent then read as at work (security review
+ *     portion 98, V1-11).
  *   2026-12-26 — forgetAgentEngagements() asks the time of the stored row, not of the listed one (portion 77).
  *   2026-12-22 — forgetAgentEngagements() takes `before`, for a retry (security review portion 31, round 10).
  *   v1.3.0 — 2026-12-22 — forgetAgentEngagements(): a removed agent's engagements go with it (security review portion 31).
@@ -28,6 +31,9 @@
  *     that agent from the workspace (F-a68a9fd9d4).
  */
 import type { Storage } from '../../storage/interface.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { objectValue, textValue } from '../../utils/stored-value.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
 import { deleteFrom } from '../record-cas.js';
 
@@ -83,12 +89,26 @@ function ownerNameOf(agentGaii: string, fallbackOwner: string): { owner: string;
  */
 function heldByItsOwner(r: { key: string; ownerGaii: string; value: unknown }): boolean {
   const [, , , owner, agentName] = r.key.split('.');
-  const v = r.value as Partial<WorkspaceEngagement> | null;
+  const v = objectValue(r.value);
   if (!owner || !agentName || localAccountName(r.ownerGaii) !== owner) return false;
   if ((v?.owner && v.owner !== owner) || (v?.agentName && v.agentName !== agentName)) return false;
   if (typeof v?.agent !== 'string' || !v.agent) return true;
   const named = ownerNameOf(v.agent, owner);
   return named.owner === owner && named.agentName === agentName;
+}
+
+/**
+ * The engagements stored under a prefix, each from its owner's own row and only when it names its agent:
+ * a value of another form states nothing. The place is the one its key names. Read to the end, because the
+ * rows of other accounts under the prefix are left out only after the read, and a limit counted them.
+ */
+async function engagementsUnder(storage: Storage, prefix: string): Promise<Array<{ key: string; value: WorkspaceEngagement }>> {
+  const { items } = await listAllMemoryPages(storage, { prefix });
+  return items.filter(heldByItsOwner).flatMap(r => {
+    const v = objectValue(r.value);
+    const [, organism_id, ws] = r.key.split('.');
+    return v && textValue(v.agent, INPUT_LIMITS.id) ? [{ key: r.key, value: { ...v, organism_id, ws } as unknown as WorkspaceEngagement }] : [];
+  });
 }
 
 /** Read one engagement by its coordinates, or null. */
@@ -97,15 +117,12 @@ export async function readEngagement(
 ): Promise<WorkspaceEngagement | null> {
   const { owner, agentName } = ownerNameOf(agentGaii, fallbackOwner);
   const key = engagementKey(orgId, ws, owner, agentName, sanitizeContract(contract));
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
-  const rec = items.find(r => r.key === key && heldByItsOwner(r));
-  return rec ? (rec.value as WorkspaceEngagement) : null;
+  return (await engagementsUnder(storage, key)).find(r => r.key === key)?.value ?? null;
 }
 
 /** Every engagement declared in one workspace (active + retired), each from its owner's own row. */
 export async function listByWorkspace(storage: Storage, orgId: string, ws: string): Promise<WorkspaceEngagement[]> {
-  const { items } = await storage.listAllMemory({ prefix: wsPrefix(orgId, ws), limit: 2000 });
-  return items.filter(heldByItsOwner).map(r => r.value as WorkspaceEngagement).filter(v => v && v.agent);
+  return (await engagementsUnder(storage, wsPrefix(orgId, ws))).map(r => r.value);
 }
 
 /**
@@ -121,14 +138,10 @@ export function retiredFromWorkspace(engagements: readonly WorkspaceEngagement[]
   return mine.length > 0 && mine.every(e => e.state === 'retired');
 }
 
-/** Every engagement of one agent, across all organisms/workspaces (by-agent index is a filtered scan —
- *  the by-workspace read is the hot path, so this stays a modest scan capped at 5000 records). */
+/** Every engagement of one agent, across all organisms/workspaces (by-agent index is a filtered scan over
+ *  every engagement of the node, to the end; the by-workspace read is the hot path). */
 export async function listByAgent(storage: Storage, owner: string, agentName: string): Promise<WorkspaceEngagement[]> {
-  const { items } = await storage.listAllMemory({ prefix: 'wsengage.', limit: 5000 });
-  return items
-    .filter(heldByItsOwner)
-    .map(r => r.value as WorkspaceEngagement)
-    .filter(v => v && v.owner === owner && v.agentName === agentName);
+  return (await engagementsUnder(storage, 'wsengage.')).map(r => r.value).filter(v => v.owner === owner && v.agentName === agentName);
 }
 
 /**

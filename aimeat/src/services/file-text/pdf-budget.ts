@@ -28,9 +28,16 @@
  *   as far as its bytes decode as they are. pdfDecodeMeasure says so: such a document, and one with
  *   a stream the scan could not count to its end, is `unmeasured`, and its text is read under a time
  *   and a memory limit (pdf-bounded.ts) instead of in this process.
+ *   DEFINED IN MORE THAN ONE WAY. pdf.js takes an object by the file's cross-reference, which this scan
+ *   does not follow. A filter object with two different definitions, one the file may also keep in an
+ *   object stream or under a header the scan did not read, a stream that may end later by the object that
+ *   gives its length, /F beside /Filter, and a key written with an escape make the document `unmeasured`.
  * @structure PDF_DECODE_BUDGET · PdfMeasure · pdfDecodeMeasure(bytes, budget) · pdfDecodesWithin(bytes, budget)
  * @usage const m = await pdfDecodeMeasure(bytes);   // 'within' | 'over' | 'unmeasured'
  * @version-history
+ *   v1.4.0 — 2026-12-30 — A stream whose filter or length the file defines in more than one way makes the
+ *     document unmeasured. The first definition of an object was taken, and pdf.js takes the one the
+ *     cross-reference names, so such a file could pass as within.
  *   v1.3.0 — 2026-12-13 — Security audit 2026-12, three findings. The decode budget found streams by
  *     text patterns that pdf.js does not need, and a stream it did not recognise passed as measured:
  *     `stream` followed by spaces, a comment before `stream`, an early `endstream` before a valid
@@ -164,46 +171,81 @@ const isWord = (c: number) => isDigit(c) || (c >= 0x41 && c <= 0x5a) || (c >= 0x
  * Every `N G obj` header of the file, in order, found in one pass: each `obj` is read backwards
  * over its two numbers. The pattern this replaces ran once per indirect reference over the whole
  * file and once per stream over 64 kB before it, which made the scan quadratic in the number of
- * streams and references.
+ * streams and references. `unread` says that an `obj` keyword is there whose numbers were not found
+ * this way (a comment or a NUL between them), which pdf.js may still read as a header.
  */
-function indexHeads(bytes: Buffer): Head[] {
+function indexHeads(bytes: Buffer): { heads: Head[]; unread: boolean } {
   const heads: Head[] = [];
+  let unread = false;
   for (let at = bytes.indexOf('obj', 0, 'latin1'); at >= 0; at = bytes.indexOf('obj', at + 3, 'latin1')) {
     const after = bytes[at + 3];
     if (after !== undefined && isWord(after)) continue;
     let gEnd = at; while (gEnd > 0 && isSpace(bytes[gEnd - 1]!)) gEnd--;
-    if (gEnd === at) continue;
     let g = gEnd; while (g > 0 && isDigit(bytes[g - 1]!)) g--;
-    if (g === gEnd) continue;
     let nEnd = g; while (nEnd > 0 && isSpace(bytes[nEnd - 1]!)) nEnd--;
-    if (nEnd === g) continue;
     let n = nEnd; while (n > 0 && isDigit(bytes[n - 1]!)) n--;
-    if (n === nEnd) continue;
+    if (gEnd === at || g === gEnd || nEnd === g || n === nEnd) {
+      // `endobj` and any other word that ends in these letters is no keyword of its own; `0obj` is one to pdf.js.
+      if (at === 0 || !isWord(bytes[at - 1]!) || isDigit(bytes[at - 1]!)) unread = true;
+      continue;
+    }
     const id = `${Number(bytes.toString('latin1', n, nEnd))} ${Number(bytes.toString('latin1', g, gEnd))}`;
     heads.push({ start: n, end: at + 3, id });
   }
-  return heads;
+  return { heads, unread };
 }
+
+/** How many different values one object number may have before the scan stops comparing them. */
+const MAX_DEFINITIONS = 8;
+/** How many definitions of one object number the scan reads. A file saved more often than this is unusual. */
+const MAX_READS = 1000;
+
+/** A value as text, to tell two definitions of one object apart. */
+const textOf = (v: PdfValue | undefined): string => (v === undefined ? '' : JSON.stringify(v, (_key, x: unknown) => (x instanceof Map ? [...x] : x)));
 
 /** Reads indirect objects of one file: the headers are indexed once, and each object is read once. */
 class Objects {
   readonly heads: Head[];
-  private readonly first = new Map<string, number>();
-  private readonly seen = new Map<string, PdfValue | undefined>();
+  /** An `obj` keyword stands after something the header index does not read as `N G`. */
+  readonly unreadHead: boolean;
+  /** Where each header of a number ends, in file order. */
+  private readonly ends = new Map<string, number[]>();
+  private readonly seen = new Map<string, Array<PdfValue | undefined>>();
   constructor(private readonly bytes: Buffer) {
-    this.heads = indexHeads(bytes);
-    // The first header of a number, as the pattern this replaces found it.
-    for (const h of this.heads) if (!this.first.has(h.id)) this.first.set(h.id, h.end);
+    const { heads, unread } = indexHeads(bytes);
+    this.heads = heads;
+    this.unreadHead = unread;
+    for (const h of heads) {
+      const ends = this.ends.get(h.id);
+      if (ends) ends.push(h.end); else this.ends.set(h.id, [h.end]);
+    }
   }
-  get(ref: [number, number]): PdfValue | undefined {
+  /**
+   * The different values the file gives object `ref`, the first definition first; one undefined when
+   * there is none or it does not read. pdf.js takes the definition the cross-reference names, which this
+   * scan does not follow, so a caller that gets more than one cannot say which of them counts.
+   */
+  all(ref: [number, number]): Array<PdfValue | undefined> {
     const id = ref.join(' ');
-    if (!this.seen.has(id)) this.seen.set(id, this.read(id));
-    return this.seen.get(id);
+    let values = this.seen.get(id);
+    if (!values) {
+      const ends = this.ends.get(id) ?? [];
+      const byText = new Map<string, PdfValue | undefined>();
+      for (const end of ends.slice(0, MAX_READS)) {
+        const value = this.read(id, end);
+        const text = textOf(value);
+        if (!byText.has(text)) byText.set(text, value);
+        if (byText.size > MAX_DEFINITIONS) break;
+      }
+      values = byText.size ? [...byText.values()] : [undefined];
+      // Definitions past MAX_READS are not read, so whether they differ is not known.
+      if (ends.length > MAX_READS) values.push(undefined);
+      this.seen.set(id, values);
+    }
+    return values;
   }
-  /** The value of indirect object `id`, or undefined when it is not found or does not read. */
-  private read(id: string): PdfValue | undefined {
-    const end = this.first.get(id);
-    if (end === undefined) return undefined;
+  /** The value of the header of `id` that ends at `end`, or undefined when it does not read. */
+  private read(id: string, end: number): PdfValue | undefined {
     try {
       return new Reader(this.bytes.toString('latin1', end, end + 4096)).value();
     } catch (err) {
@@ -297,12 +339,13 @@ function skipBlank(bytes: Buffer, i: number): number {
 /**
  * Where the data of the stream starting at `start` ends, as pdf.js finds it: /Length when it is a
  * whole number and `endstream` follows it (after white space and comments), otherwise the first
- * `endstream` after `start`. `unsure` when the bytes after /Length run past what the scan looks at.
+ * `endstream` after `start`. `keyword` is where the `endstream` after /Length stands. `unsure` when the
+ * bytes after /Length run past what the scan looks at.
  */
-function streamEnd(bytes: Buffer, start: number, length: PdfValue | undefined): { end: number; unsure?: boolean } {
+function streamEnd(bytes: Buffer, start: number, length: PdfValue | undefined): { end: number; keyword?: number; unsure?: boolean } {
   if (typeof length === 'number' && Number.isInteger(length) && length >= 0 && start + length <= bytes.length) {
     const i = skipBlank(bytes, start + length);
-    if (i >= 0 && bytes.toString('latin1', i, i + 9) === 'endstream' && endsToken(bytes[i + 9])) return { end: start + length };
+    if (i >= 0 && bytes.toString('latin1', i, i + 9) === 'endstream' && endsToken(bytes[i + 9])) return { end: start + length, keyword: i };
     if (i < 0) return { end: bytes.indexOf('endstream', start, 'latin1'), unsure: true };
   }
   return { end: bytes.indexOf('endstream', start, 'latin1') };
@@ -322,16 +365,35 @@ function holdsStream(bytes: Buffer, start: number, end: number, work: { left: nu
   return false;
 }
 
+interface StreamFilters {
+  filters: PdfFilter[];
+  earlyChange: number;
+  /** What the file gives in two ways, so the filters above may not be the ones pdf.js uses. */
+  several?: string;
+  /** A filter is named by an indirect object. */
+  indirect: boolean;
+}
+
 /** The stream's filter chain and its LZW EarlyChange, as pdf.js reads the dictionary. */
-function filtersOf(objects: Objects, dict: PdfDict): { filters: PdfFilter[]; earlyChange: number } {
+function filtersOf(objects: Objects, dict: PdfDict): StreamFilters {
   let f = dict.dict.get('Filter') ?? dict.dict.get('F');
-  if (f && typeof f === 'object' && 'ref' in f) f = objects.get(f.ref);
-  const names = Array.isArray(f) ? f.map(x => (x && typeof x === 'object' && 'ref' in x ? nameOf(objects.get(x.ref)) : nameOf(x))) : [nameOf(f)];
+  let indirect = false;
+  let several = dict.dict.has('Filter') && dict.dict.has('F') ? 'the filter, by /Filter and by /F,' : undefined;
+  /** What a reference names, its first definition; `several` says when the file has another. */
+  const follow = (v: PdfValue | undefined): PdfValue | undefined => {
+    if (!v || typeof v !== 'object' || !('ref' in v)) return v;
+    indirect = true;
+    const values = objects.all(v.ref);
+    if (values.length > 1) several ??= `the filter object ${v.ref[0]}`;
+    return values[0];
+  };
+  f = follow(f);
+  const names = Array.isArray(f) ? f.map(x => nameOf(follow(x))) : [nameOf(f)];
   const filters = names.filter((n): n is string => !!n).map(normaliseFilter);
   const params = dict.dict.get('DecodeParms') ?? dict.dict.get('DP');
   const list = Array.isArray(params) ? params : [params];
   const early = list.map(p => (isDict(p) ? p.dict.get('EarlyChange') : undefined)).find(v => typeof v === 'number');
-  return { filters, earlyChange: early === 0 ? 0 : 1 };
+  return { filters, earlyChange: early === 0 ? 0 : 1, several, indirect };
 }
 
 /** A dictionary the reader could not parse: the filter names its text holds (from `from` on), in order. */
@@ -370,14 +432,27 @@ export async function pdfDecodeMeasure(bytes: Buffer, budget = PDF_DECODE_BUDGET
   let examined = 0;
   const work = { left: 4 * bytes.length + 1024 * 1024 };
   let why: string | undefined = encrypted(bytes) ? 'the document is encrypted' : undefined;
-  const answer = (): PdfMeasure => (why ? { verdict: 'unmeasured', why } : { verdict: 'within' });
+  // An indirect object names a filter; a stream holds other objects; the last stream's length is indirect.
+  let filterByRef = false, objectStream = false, lengthByRef = false;
+  // Where the last stream's own `endstream` stands.
+  let closedAt = -1;
   const objects = new Objects(bytes);
+  const answer = (): PdfMeasure => {
+    // The object that names a filter may have a definition the scan does not see: in an object stream,
+    // or under a header it did not read.
+    if (filterByRef && (objectStream || objects.unreadHead)) why ??= 'a filter object may have another definition in the file';
+    return why ? { verdict: 'unmeasured', why } : { verdict: 'within' };
+  };
   for (;;) {
     const kw = bytes.indexOf('stream', at, 'latin1');
     if (kw < 0) return answer();
     at = kw + 6;
     // `endstream` also contains the word; only a `stream` keyword right after a dictionary starts one.
-    if (kw >= 3 && bytes.toString('latin1', kw - 3, kw) === 'end') continue;
+    if (kw >= 3 && bytes.toString('latin1', kw - 3, kw) === 'end') {
+      // A second `endstream` for the stream before: with another value of its length pdf.js reads on to here.
+      if (lengthByRef && kw - 3 !== closedAt) why ??= `the stream that ends at byte ${floor} may end at byte ${kw - 3}, by the object that gives its length`;
+      continue;
+    }
     // pdf.js's lexer reads `stream` as a keyword only when a delimiter, white space or the end follows.
     if (!endsToken(bytes[kw + 6])) continue;
     if (++examined % YIELD_EVERY === 0) await new Promise<void>((resolve) => setImmediate(resolve));
@@ -395,19 +470,28 @@ export async function pdfDecodeMeasure(bytes: Buffer, budget = PDF_DECODE_BUDGET
     const dict = streamDict(bytes, kw, Math.max(from, kw - DICT_LOOKBACK), objects.heads);
     if (!dict && closes === 'unsure') why ??= `the stream at byte ${kw} follows comments the scan did not read to their start`;
     const length = dict ? dict.dict.get('Length') : undefined;
-    const ended = streamEnd(bytes, start, length && typeof length === 'object' && 'ref' in length ? objects.get(length.ref) : length);
+    const lengthRef = length && typeof length === 'object' && 'ref' in length ? length.ref : null;
+    lengthByRef = lengthRef !== null;
+    const ended = streamEnd(bytes, start, lengthRef ? objects.all(lengthRef)[0] : length);
     const end = ended.end;
     if (end < 0) { why ??= `a stream at byte ${kw} has no end`; return answer(); }
     if (ended.unsure) why ??= `the stream at byte ${kw} is followed by more than the scan reads before its end`;
     at = end;
     floor = end;
+    closedAt = ended.keyword ?? end;
     if (holdsStream(bytes, start, end, work)) why ??= `the stream at byte ${kw} holds another stream inside its data`;
     let filters: PdfFilter[];
     let earlyChange = 1;
     let picture: boolean;
     if (dict) {
       picture = nameOf(dict.dict.get('Subtype')) === 'Image' || nameOf(dict.dict.get('Type')) === 'EmbeddedFile';
-      ({ filters, earlyChange } = filtersOf(objects, dict));
+      const read = filtersOf(objects, dict);
+      ({ filters, earlyChange } = read);
+      filterByRef ||= read.indirect;
+      objectStream ||= dict.dict.has('First') && dict.dict.has('N');
+      if (read.several) why ??= `${read.several} of the stream at byte ${kw} is defined in more than one way`;
+      // A `#` in a name writes a character by its code, so the key may be /Filter to pdf.js and not here.
+      if ([...dict.dict.keys()].some(k => k.includes('#'))) why ??= `a dictionary key of the stream at byte ${kw} is written with an escape`;
       const named = dict.dict.get('Filter') ?? dict.dict.get('F');
       const count = named === undefined || named === null ? 0 : Array.isArray(named) ? named.length : 1;
       if (count > 0 && filters.length < count) why ??= `a filter of the stream at byte ${kw} did not read`;

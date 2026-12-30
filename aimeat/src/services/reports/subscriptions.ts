@@ -22,6 +22,10 @@
  *   writer's own words, and it counts in the writer's limit for that reader (notify.ts `sentFor`). The
  *   writer's own copy, and an operator's node report, read as before.
  *
+ *   ONE NUMBER FOR EVERYBODY. A measure in a report counts the rows every recipient may read, so a row
+ *   whose label hides it from one of them is in nobody's number, and the report says that rows were left
+ *   out, with no number of them.
+ *
  *   HOW IT GOES STALE. A subscription not sent for 180 days because nothing happened, or skipped for
  *   lack of a right, is left as it is and shown as quiet on the page; the person removes it.
  *
@@ -37,6 +41,8 @@
  *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
  *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.5.0 — 2026-12-30 — The measures of a report count the rows every recipient may read, and the report
+ *     says when the place holds others (security review portion 98).
  *   2026-12-29 — A subscription of a read-only or deactivated account waits (services/account/paused.ts).
  *   v1.4.0 — 2026-12-26 — An organism's report to others names the organism and the sender, and counts in
  *     the sender's limit (F-fab6846dd5).
@@ -66,7 +72,7 @@ import { Cron } from 'croner';
 import { cronRuns } from '../schedule-record/cron-check.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
+import { FEDERATED_ROLE, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { pausedAccountSkip } from '../account/paused.js';
 import { notify, type NotifyInput } from '../notify.js';
@@ -76,6 +82,9 @@ import { readValueReport } from '../value/report.js';
 import { readDataReport } from '../value/data-report.js';
 import { readUsageRhythm } from '../value/usage-rhythm.js';
 import { readMeasures } from './measures.js';
+import { readerFor, type ContentReader } from '../classification/reader.js';
+import { recipientLocale } from '../notifications/recipient-words.js';
+import type { Locale } from '../../i18n.js';
 import { formatMinutes, type TimeSaved } from '../value/time-saved.js';
 
 export const SUBSCRIPTION_PREFIX = 'reports.sub.';
@@ -301,10 +310,22 @@ function once<T>(memo: ReportMemo | undefined, key: string, compute: () => Promi
   return p;
 }
 
-/** The report's figures and its words, or `empty` when nothing happened. `i18nKey` names the notification's wording. */
+/** The content reader of a person who gets a report; a member from another node reads as a visitor. */
+function personReader(deps: { storage: Storage; config: AimeatConfig }, ghii: string): ContentReader {
+  return readerFor(deps, ghii.endsWith(`@${deps.config.nodeId}`)
+    ? { sub: localAccountName(ghii), owner: localAccountName(ghii), roles: ['owner'] }
+    : { sub: ghii, owner: ghii, roles: [FEDERATED_ROLE], federated: true });
+}
+
+/**
+ * The report's figures and its words, or `empty` when nothing happened. `i18nKey` names the
+ * notification's wording. `recipients`: everybody who gets this report beside its writer, whose reach the
+ * measures keep to.
+ */
 export async function buildReport(
   deps: { storage: Storage; config: AimeatConfig; memo?: ReportMemo }, writerGhii: string, sub: ReportSubscription, now: Date,
-): Promise<{ empty: boolean; vars: Record<string, string | number>; text: string; i18nKey: string; burstDay?: string }> {
+  recipients: readonly string[] = [],
+): Promise<{ empty: boolean; vars: Record<string, string | number>; text: string; i18nKey: string; burstDay?: string; measuresLeftOut?: boolean }> {
   const { from, to } = windowOf(sub, now);
   const memo = deps.memo;
   const parts: string[] = [];
@@ -314,6 +335,7 @@ export async function buildReport(
   };
   let i18nKey = 'report_subscription';
   let burstDay: string | undefined;
+  let measuresLeftOut = false;
   if (sub.contents.includes('value') || sub.contents.includes('goals') || sub.contents.includes('time') || sub.cadence === 'burst') {
     const scope = sub.scope === 'own' ? { kind: 'own' as const, ownerGhii: writerGhii }
       : sub.scope === 'node' ? { kind: 'node' as const }
@@ -360,15 +382,34 @@ export async function buildReport(
   }
   if (sub.contents.includes('measures') && (sub.scope === 'organism' || sub.scope === 'workspace')) {
     // The writer's own measures of the organism, each counted only where the writer may read.
-    const counted = (await once(memo, `measures|${writerGhii}|${sub.orgId}|${sub.wsId ?? ''}|${from}|${to}`,
-      () => readMeasures(deps, writerGhii, sub.orgId!, { from, to, ...(sub.wsId ? { wsId: sub.wsId } : {}) })))
+    const readers = [...new Set([writerGhii, ...recipients])].sort();
+    const counted = (await once(memo, `measures|${writerGhii}|${sub.orgId}|${sub.wsId ?? ''}|${from}|${to}|${readers.join(' ')}`,
+      () => readMeasures(deps, writerGhii, sub.orgId!, { from, to, ...(sub.wsId ? { wsId: sub.wsId } : {}) }, readers.map(r => personReader(deps, r)))))
       .filter(m => !m.problem && m.value !== null);
     if (counted.length) {
+      measuresLeftOut = counted.some(m => m.left_out);
       vars.measures = counted.map(m => `${m.name}: ${Math.round(m.value! * 100) / 100}${m.unit ? ` ${m.unit}` : ''}`).join(' · ');
       parts.push(`${vars.measures}.`);
     }
   }
-  return { empty: parts.length === 0, vars, text: parts.join(' '), i18nKey, ...(burstDay ? { burstDay } : {}) };
+  return { empty: parts.length === 0, vars, text: parts.join(' '), i18nKey, ...(burstDay ? { burstDay } : {}), ...(measuresLeftOut ? { measuresLeftOut } : {}) };
+}
+
+/** What a report says after its measures when the place holds rows they do not count, in a reader's language. */
+export const LEFT_OUT_WORDS: Readonly<Record<Locale, string>> = {
+  en: 'The measures leave out rows that not every reader of this report may see.',
+  fi: 'Mittareista puuttuvat rivit, joita kaikki raportin saajat eivät saa nähdä.',
+  es: 'Las medidas no incluyen filas que no todos los destinatarios de este informe pueden ver.',
+};
+
+/** The report with that sentence, in the language this recipient reads. */
+async function withLeftOut(storage: Storage, ghii: string, input: NotifyInput): Promise<NotifyInput> {
+  const words = LEFT_OUT_WORDS[await recipientLocale(storage, ghii)];
+  const vars = input.i18n?.vars;
+  return {
+    ...input, body: `${input.body} ${LEFT_OUT_WORDS.en}`,
+    ...(input.i18n ? { i18n: { ...input.i18n, vars: { ...vars, measures: `${vars?.measures ?? ''}. ${words}` } } } : {}),
+  };
 }
 
 /** An organism's report as somebody other than its writer gets it: with the organism, and the account that sends it. */
@@ -426,7 +467,7 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
         const to = await recipientsOf(storage, config, writerGhii, sub);
         if (!to.ok) { if (sub.lastSkip !== to.reason) await stamp(storage, rec, { lastSkip: to.reason, lastSkipDetail: undefined }); continue; }
         built.set(writerGhii, share + 1);
-        const report = await buildReport({ storage, config, memo }, writerGhii, sub, now);
+        const report = await buildReport({ storage, config, memo }, writerGhii, sub, now, to.to);
         if (report.empty) {
           if (sub.cadence !== 'burst') await stamp(storage, rec, { lastSentAt: now.toISOString(), lastSkip: SKIP.nothing, lastSkipDetail: undefined });
           continue;
@@ -434,7 +475,10 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
         const title = `${sub.name}: ${report.vars.made} made by AI${report.vars.time && !report.i18nKey.endsWith('_none') ? `, about ${report.vars.time} saved` : ''}`;
         const own: NotifyInput = { type: 'report', title, body: report.text, link: '/v1/profile?tab=reports', i18n: { key: report.i18nKey, vars: report.vars }, accountSince };
         const others = to.organism ? forOthers(own, writerGhii, to.organism, report.vars) : own;
-        for (const ghii of to.to) await notify(storage, ghii, ghii === writerGhii ? own : others);
+        for (const ghii of to.to) {
+          const input = ghii === writerGhii ? own : others;
+          await notify(storage, ghii, report.measuresLeftOut ? await withLeftOut(storage, ghii, input) : input);
+        }
         sent++;
         await stamp(storage, rec, { lastSentAt: now.toISOString(), lastSkip: undefined, lastSkipDetail: undefined, ...(report.burstDay ? { lastBurstDay: report.burstDay } : {}) });
       } catch (err) {

@@ -19,6 +19,7 @@
  */
 import type { LibraryPack } from './types.js';
 import { GUIDE_SECTIONS } from './guide-sections.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 export interface GuidePart {
   /** The address word: `GET /v1/library-packs/<id>?part=<id>`. */
@@ -31,7 +32,7 @@ export interface GuidePart {
 
 const atBase = (text: string, baseUrl: string): string => text.replaceAll('{{BASE_URL}}', baseUrl.replace(/\/+$/, ''));
 
-const slug = (title: string): string => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const slug = (title: string): string => trimOf(title.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-');
 
 /**
  * The opening every guide starts with, or '' for a pack that has none of the three. `requires` are

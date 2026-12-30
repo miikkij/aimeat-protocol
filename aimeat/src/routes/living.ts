@@ -8,9 +8,13 @@
  *   storage, deploy, and rendering are client-orchestrated over the generic memory/organism APIs
  *   (no-SSR); the background pulse arrives in a later phase. See
  *   docs/plans/2026-06-21-living-documents-plan.md.
- * @structure POST /v1/living/author — the owner, or their agent holding ai:use; returns { template, model }
+ * @structure POST /v1/living/author — the owner, or their agent holding ai:use; returns { template, model } ·
+ *   POST /v1/living/derive — the owner; one section's text from its stored sources · POST /v1/living/pulse-due ·
+ *   GET /v1/living-docs
  * @usage app.use(livingRouter(config, storage))
  * @version-history
+ *   2026-12-30 — POST /v1/living/derive writes one section from its stored sources for the page's "Pulse now"
+ *     (services/living/derive-now.ts; security review portion 98).
  *   2026-12-29 — The author route's limit is read from ROUTE_WAIT_MS, which its callers wait for; the value is the same.
  *   2026-12-26 — GET /v1/living-docs answers its organisms through organismsSeenBy, the member-list rule of
  *     GET /v1/organisms (security review portion 73, F-924d222497).
@@ -39,6 +43,20 @@ import { scanOwnerDue } from '../services/living/pulse.js';
 import { createLivingDocsService } from '../services/db/living-docs-db-service.js';
 import { readerFor } from '../services/classification/reader.js';
 import { organismsSeenBy } from '../services/organism/operations/privacy.js';
+import { z } from 'zod';
+import { validateBody } from '../models/schemas.js';
+import { INPUT_LIMITS } from '../models/input-limits.js';
+import { aiCallLimit } from '../middleware/ai-call-limit.js';
+import { ClassificationError } from '../services/classification/labels.js';
+import { nodeFailureOf } from '../services/ai-record/errors.js';
+import { retryAfterOf } from '../services/account/limits.js';
+import { envelopeMeta, servedProvenanceOf, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
+import { deriveSectionNow, LivingDeriveError } from '../services/living/derive-now.js';
+import { aiCallerOf } from './ai-policy.js';
+
+const idText = z.string().min(1).max(INPUT_LIMITS.id);
+/** Which section of which living document: the parts of the document's memory key, and the section's slot. */
+const DeriveBody = z.object({ organism_id: idText, workspace_id: idText, doc_id: idText, slot: idText });
 
 export function livingRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -80,6 +98,36 @@ export function livingRouter(config: AimeatConfig, storage: Storage): Router {
         return;
       }
       res.status(500).json(error(config.nodeId, 'AUTHOR_FAILED', (e as Error).message));
+    }
+  });
+
+  // POST /v1/living/derive — write ONE section now from its active sources and answer the text and its
+  // cost. The page's "Pulse now" calls it per section and stores the text itself, so a document that
+  // asks for approval keeps the text as a waiting change. The sources are read here and pass the rules
+  // of the places they came from (services/living/derive-now.ts). The call counts and is paid as a
+  // call of POST /v1/ai/complete is.
+  router.post('/v1/living/derive', requireAuth(), requireRole('owner'), aiCallLimit(config), validateBody(DeriveBody, config.nodeId), async (req, res) => {
+    req.setTimeout(1_800_000);
+    res.setTimeout(1_800_000);
+    const { organism_id, workspace_id, doc_id, slot } = req.body as z.infer<typeof DeriveBody>;
+    try {
+      const out = await deriveSectionNow({ storage, config }, callerOf(req, config.nodeId, storage),
+        { orgId: organism_id, wsId: workspace_id, docId: doc_id }, slot, aiCallerOf(req, config.nodeId));
+      const prov = out.answer.provenance ? servedProvenanceOf(config, out.answer.provenance, { full: true }) : undefined;
+      setProvenanceHeaders(res, prov);
+      res.json(success(config.nodeId, {
+        slot, content: out.content, derived_from: out.derivedFrom, left_out: out.leftOut,
+        model: out.answer.model, cost_usd: out.answer.usage.costUsd ?? 0,
+      }, undefined, envelopeMeta(prov)));
+    } catch (e) {
+      if (e instanceof LivingDeriveError || e instanceof ClassificationError) {
+        res.status(e.status).json(error(config.nodeId, e.code, e.message));
+        return;
+      }
+      const f = nodeFailureOf(e, 'POST /v1/living/derive');
+      const wait = retryAfterOf(f);
+      if (wait !== undefined) res.setHeader('Retry-After', String(wait));
+      res.status(f.status).json(error(config.nodeId, f.code, f.message, f.status, f.details));
     }
   });
 

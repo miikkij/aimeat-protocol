@@ -81,6 +81,13 @@ The service is `src/services/workspace/tool-ops.ts`, the batch included; the san
 `publishRecords` in one call: 500 records as `write` + `publish` would be 1000 calls, past the
 default ceiling of 500.
 
+`ctx.memory.set` is no second way into an organism. A key of an organism (`organism.<id>.…`) still lands in
+the extension's own `ext:` namespace, but the organism's readers find records by key, whoever holds them. So
+the node holds such a write to the rule a memory write by the caller is held to: membership, the role in the
+workspace, `memory:write`, the archive, the declared space and its schema. A `meta.` record of an organism or
+a workspace is refused with `RESERVED_KEY`. A stored value may be nested at most 200 levels deep, here and on
+every memory write. The code is `src/services/extension/internal/organism-key.ts` (`refuseMemorySet`).
+
 ### Data about one person: `ctx.person`
 
 An extension that keeps something about the person who uses it (their city, their preferences, where

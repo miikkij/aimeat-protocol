@@ -26,6 +26,7 @@
  * @structure ensureFreshCredential · revocationOf · sendRevocation · revokeConnection
  * @usage import { ensureFreshCredential } from './refresh.js';
  * @version-history
+ *   2026-12-30 — The provider's expires_in is read by expiryFrom, ten years at most (security review portion 98).
  *   2026-12-25 — The wait for another caller's renewal is ./renewal-wait.ts, shared with the MCP
  *     servers; it is as long as before (security review portion 58).
  *   2026-12-25 — revocationOf and sendRevocation are parts of their own, for the removal of a whole principal
@@ -54,6 +55,7 @@ import { markNeedsReauth, announceConnectionChange } from './live.js';
 import { forgetRemovedDelegations } from './delegation-binding.js';
 import { PROVIDER_ANSWER_MAX_BYTES } from './internal/publish-answers.js';
 import { readJson } from '../../utils/read-capped.js';
+import { expiryFrom } from '../../utils/expiry.js';
 import type { ConnectionCredential, ConnectionRecord } from '../../models/connection-schemas.js';
 
 /** Refresh this far ahead of expiry, so a long upload does not start on a token about to die. */
@@ -305,10 +307,7 @@ async function performRefresh(ctx: ConnectContext, conn: ConnectionRecord): Prom
     ...(typeof json?.refresh_token === 'string' ? { refreshToken: json.refresh_token } : current.refreshToken ? { refreshToken: current.refreshToken } : {}),
     ...(current.extra ? { extra: current.extra } : {}),
   };
-  const expiresAt = typeof json?.expires_in === 'number'
-    ? new Date(Date.now() + json.expires_in * 1000).toISOString()
-    : null;
-  return storeRenewed(ctx, conn, next, expiresAt);
+  return storeRenewed(ctx, conn, next, expiryFrom(json?.expires_in));
 }
 
 /**

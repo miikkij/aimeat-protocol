@@ -17,6 +17,8 @@
  *   (the route's own answer). And the predicate itself, against requireAuth() on the same request.
  * @usage cd aimeat && pnpm exec vitest run test/unit/openapi-body-guard-session.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — On an open sign-in route the kind and the size of a field are refused without a
+ *     session too, and a missing field stays the route's to name (security review portion 98).
  *   v1.0.0 — 2026-11-13 — Initial. Seen red on 920665c33, where the guard answered a caller without a
  *     session 400 before the route's sign-in check could answer 401.
  */
@@ -32,7 +34,8 @@ vi.mock('../../src/services/stats.js', () => ({ getStats: () => null }));
 vi.mock('../../src/services/telemetry/prometheus.js', () => ({ getPromMetrics: () => null }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { buildBodyContract, type BodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
+import { OPEN_CHECKED_ROUTES } from '../../src/data/openapi-body-modes.js';
+import { buildBodyContract, loadBodyContract, routeKey, type BodyContract } from '../../src/services/node-docs/openapi-body-contract.js';
 import { openapiBodyGuard, type OpenApiBodyGuard } from '../../src/middleware/openapi-body-guard.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
@@ -92,14 +95,14 @@ let servers: Array<{ close: () => void }> = [];
 afterEach(() => { for (const s of servers) s.close(); servers = []; });
 
 /** The order server.ts mounts them in: the JSON parser, optionalAuth(), the guard, then the route. */
-async function app(): Promise<{ base: string; guard: OpenApiBodyGuard; handled: () => number }> {
+async function app(open: string[] = []): Promise<{ base: string; guard: OpenApiBodyGuard; handled: () => number }> {
     const a = express();
     a.use(express.json());
     a.use(mw.optionalAuth());
-    const guard = openapiBodyGuard(NODE, { load: contract, loadNow: true, enforced: ['PUT /v1/things/{id}'], hasSession: mw.hasSession });
+    const guard = openapiBodyGuard(NODE, { load: contract, loadNow: true, enforced: ['PUT /v1/things/{id}'], open, hasSession: mw.hasSession });
     a.use(guard);
     let handled = 0;
-    a.put('/v1/things/:id', mw.requireAuth(), (req, res) => { handled++; res.status(201).json({ got: req.body ?? null }); });
+    a.put('/v1/things/:id', ...(open.length ? [] : [mw.requireAuth()]), (req, res) => { handled++; res.status(201).json({ got: req.body ?? null }); });
     const server = a.listen(0);
     servers.push(server);
     await new Promise(r => server.once('listening', r));
@@ -172,6 +175,23 @@ describe.each([false, true])('an enforced route, anonymous mode %s', (anonymousO
         const { base, handled } = await app();
         assert.equal((await put(base, { name: 'ok' }, await ownerToken())).status, 201);
         assert.equal(handled(), 1);
+    });
+
+    it('on an open sign-in route a caller without a session is refused for the kind and the size of a field, and a missing field is the route\'s', async () => {
+        const { base, handled } = await app(['PUT /v1/things/{id}']);
+        for (const [name, code] of [[12, 'invalid_type'], [{ toString: 1 }, 'invalid_type'], ['x'.repeat(11), 'too_long']] as const) {
+            const r = await put(base, { name });
+            assert.equal(r.status, 400, `expected 400, got ${r.status} ${r.code}`);
+            assert.deepEqual(r.details?.map(d => [d.path, d.code]), [['name', code]]);
+        }
+        assert.equal(handled(), 0);
+        assert.equal((await put(base, {})).status, 201, 'the route answers a missing field itself');
+        assert.equal((await put(base, { name: '王小明', new_field: 1 })).status, 201);
+    });
+
+    it('every open sign-in route is a route of the contract with a body', () => {
+        const known = loadBodyContract()!;
+        assert.deepEqual(OPEN_CHECKED_ROUTES.filter(r => !known.operations.has(routeKey(...(r.split(' ') as [string, string])))), []);
     });
 
     it('hasSession says what requireAuth() does with the same request', async () => {

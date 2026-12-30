@@ -8,6 +8,10 @@
  * @structure parseCortexManifest() entry point; validate*Component() per type; validateNamespaceOwnership().
  * @usage import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
  * @version-history
+ *   2026-12-30 — The text is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — description, author, shortName, license, aimeatCompat, labels, the items of tags and of a
+ *     prompt's variables, and a component's description are texts: a number is taken as its text, and a
+ *     map or a list is a validation error naming the field (security review portion 98, V4-10).
  *   2026-12-26 — Each schema is compiled on its own by the schema validator (schemaCompileError), so a
  *     $id is a name in its own schema only and nothing of it is kept after the check. A schema that uses
  *     what a lock accepts (x-default, the node's input formats) gives no warning (security review portion 65).
@@ -24,7 +28,7 @@
  *     undiscoverable via GET /v1/capabilities).
  *   v1.0.0 — 2026-05-02 — extracted manifest parsing for the cortex layer.
  */
-import { parse as parseYaml } from 'yaml';
+import { readYaml } from '../../utils/read-yaml.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 import { schemaCompileError } from '../schema-validator.js';
 import { LIBRARY_FILE_TYPES, listedFileType, libFileType, binaryRefusal } from './library.js';
@@ -59,6 +63,42 @@ const UNSAFE_PATTERNS = [
   { pattern: /\bfetch\s*\(\s*['"`]https?:/, label: 'external fetch()' },
 ];
 
+/** A text, number or true/false as text (an unquoted `2026` in a list of tags is a number to YAML). */
+const wordOf = (raw: unknown): string | undefined =>
+  typeof raw === 'string' ? raw : typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : undefined;
+
+/** The value for a message; an object has no safe text form. */
+const shown = (raw: unknown): string => wordOf(raw) ?? (raw === undefined || raw === null ? '' : Array.isArray(raw) ? 'a list' : 'a map');
+
+/** An optional text field. Absent and null are undefined, a number is its text, anything else is an error naming the field. */
+function optionalText(raw: unknown, field: string, errors: string[]): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number') return String(raw);
+  errors.push(`${field} must be a text, got ${typeof raw === 'object' ? shown(raw) : typeof raw}`);
+  return undefined;
+}
+
+/** The words of a list; null items are left out, and an item that is a map or a list is an error naming the field. */
+function wordsOf(raw: readonly unknown[], field: string, errors: string[]): string[] {
+  const words = raw.filter(item => item !== null && item !== undefined);
+  const broken = words.find(item => wordOf(item) === undefined);
+  if (broken !== undefined) errors.push(`${field} must be a list of texts, got ${shown(broken)} in it`);
+  return words.map(item => wordOf(item) ?? '');
+}
+
+function labelsOf(raw: unknown, errors: string[]): Record<string, string> {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    errors.push(`metadata.labels must be a map of texts, got ${typeof raw === 'object' ? 'a list' : typeof raw}`);
+    return {};
+  }
+  const entries = Object.entries(raw).filter(([, value]) => value !== null);
+  const broken = entries.find(([, value]) => wordOf(value) === undefined);
+  if (broken) errors.push(`metadata.labels must be a map of texts, got ${shown(broken[1])} in ${broken[0]}`);
+  return Object.fromEntries(entries.map(([key, value]) => [key, wordOf(value) ?? '']));
+}
+
 /**
  * Parse and validate a Cortex extension manifest from YAML string.
  */
@@ -73,7 +113,7 @@ export function parseCortexManifest(
   // Parse YAML
   let doc: Record<string, unknown>;
   try {
-    doc = parseYaml(yamlString) as Record<string, unknown>;
+    doc = readYaml(yamlString) as Record<string, unknown>;
   } catch (err) {
     return { ok: false, errors: [`YAML parse error: ${(err as Error).message}`] };
   }
@@ -84,10 +124,10 @@ export function parseCortexManifest(
 
   // Validate apiVersion and kind
   if (doc.apiVersion !== REQUIRED_API_VERSION) {
-    errors.push(`apiVersion must be "${REQUIRED_API_VERSION}", got "${String(doc.apiVersion ?? '')}"`);
+    errors.push(`apiVersion must be "${REQUIRED_API_VERSION}", got "${shown(doc.apiVersion)}"`);
   }
   if (doc.kind !== REQUIRED_KIND) {
-    errors.push(`kind must be "${REQUIRED_KIND}", got "${String(doc.kind ?? '')}"`);
+    errors.push(`kind must be "${REQUIRED_KIND}", got "${shown(doc.kind)}"`);
   }
 
   // Validate metadata
@@ -107,9 +147,13 @@ export function parseCortexManifest(
   }
 
   // Extract optional metadata fields
-  const shortName = (metadata.shortName as string) ?? (name ?? '').split('/').pop() ?? '';
-  const labels = (metadata.labels as Record<string, string>) ?? {};
-  const tags = Array.isArray(metadata.tags) ? metadata.tags as string[] : [];
+  const shortName = optionalText(metadata.shortName, 'metadata.shortName', errors)
+    ?? (typeof name === 'string' ? name.split('/').pop() : undefined) ?? '';
+  const labels = labelsOf(metadata.labels, errors);
+  const tags = Array.isArray(metadata.tags) ? wordsOf(metadata.tags, 'metadata.tags', errors) : [];
+  if (metadata.tags !== undefined && metadata.tags !== null && !Array.isArray(metadata.tags)) {
+    warnings.push('metadata.tags is not a list, so this cortex has no tags. Write it as [first, second].');
+  }
   const visibility = (metadata.visibility as string) === 'public' ? 'public' as const : 'private' as const;
 
   // Validate spec
@@ -124,10 +168,17 @@ export function parseCortexManifest(
     errors.push('spec.version is required and must be a string');
   }
 
-  const description = (metadata.description as string) ?? (spec.description as string) ?? '';
-  const author = (metadata.author as string) ?? (spec.author as string) ?? '';
-  const license = spec.license as string | undefined;
-  const aimeatCompat = spec.aimeatCompat as string | undefined;
+  // `metadata` answers first and `spec` when it says nothing.
+  const eitherText = (field: 'description' | 'author'): string => {
+    const own = metadata[field];
+    return (own !== undefined && own !== null
+      ? optionalText(own, `metadata.${field}`, errors)
+      : optionalText(spec[field], `spec.${field}`, errors)) ?? '';
+  };
+  const description = eitherText('description');
+  const author = eitherText('author');
+  const license = optionalText(spec.license, 'spec.license', errors);
+  const aimeatCompat = optionalText(spec.aimeatCompat, 'spec.aimeatCompat', errors);
 
   const rawComponents = spec.components;
   if (!Array.isArray(rawComponents)) {
@@ -149,7 +200,7 @@ export function parseCortexManifest(
       continue;
     }
 
-    const type = raw.type as string;
+    const type = wordOf(raw.type);
     if (!type) {
       errors.push(`components[${i}]: type is required`);
       continue;
@@ -284,11 +335,15 @@ function validatePromptComponent(
     return;
   }
 
+  const before = errors.length;
+  const variables = Array.isArray(raw.variables) ? wordsOf(raw.variables, `components[${index}]: variables`, errors) : undefined;
+  if (errors.length > before) return;
+
   const comp: CortexPromptComponent = {
     type: 'prompt',
     name: raw.name as string,
     content: raw.content as string,
-    variables: Array.isArray(raw.variables) ? raw.variables as string[] : undefined,
+    variables,
   };
   components.push(comp);
 }
@@ -351,11 +406,11 @@ function validateBoardTemplateComponent(
     type: 'board-template',
     name: raw.name as string,
     title: raw.title as string,
-    description: (raw.description as string) ?? '',
+    description: optionalText(raw.description, `components[${index}]: description`, errors) ?? '',
     visibility: (visibility ?? 'public') as 'public' | 'private' | 'shared',
     seed_posts: Array.isArray(raw.seed_posts)
       ? (raw.seed_posts as Array<{ title: string; body: string }>).filter(
-        p => typeof p.title === 'string' && typeof p.body === 'string'
+        p => typeof p?.title === 'string' && typeof p.body === 'string'
       )
       : undefined,
   };
@@ -380,7 +435,7 @@ function validateOntologyComponent(
   const comp: CortexOntologyComponent = {
     type: 'ontology',
     name: raw.name as string,
-    description: (raw.description as string) ?? '',
+    description: optionalText(raw.description, `components[${index}]: description`, errors) ?? '',
     concepts: raw.concepts as CortexOntologyComponent['concepts'],
   };
   components.push(comp);

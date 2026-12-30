@@ -10,8 +10,10 @@
  * @usage mounted from src/routes/memory.ts BEFORE registerKeyRoutes, whose /v1/memory/:gaii/:key
  *   capture would otherwise take the literal `context-check` as an identity.
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router } from 'express';
 import { requireAuth, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -24,7 +26,7 @@ export function registerContextCheckRoutes(router: Router, ctx: MemoryRouteCtx):
     const { config, storage } = ctx;
 
     router.get('/v1/memory/context-check/:slug', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
-        const slug = decodeURIComponent(req.params.slug as string);
+        const slug = routeText(req.params.slug);
         const out = await checkContext({ storage, config }, callerOf(req, config.nodeId, storage), readerFor({ storage, config }, req.auth), slug);
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));

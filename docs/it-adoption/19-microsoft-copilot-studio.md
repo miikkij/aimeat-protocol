@@ -1,6 +1,6 @@
 # 19 Microsoft Copilot Studio as an MCP client
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit fa96bdf46) on 2026-12-30. Maintained with the code: see the README for how.
 
 How an organisation connects a Microsoft Copilot Studio agent to its node over MCP, so that each person who talks to the agent signs in to the node with their own account and the agent works in that person's name. Written from the first adoption on an organisation node on 2026-12-18. The node side is read from the code; the Microsoft side is what was observed that day, with Microsoft's documentation under [Sources](#sources). Microsoft changes its products without notice, so treat the Microsoft-side steps as observations with a date.
 

@@ -6,10 +6,12 @@
  * @structure accountEventMethods — append / list / listArchive / countArchive / trim
  * @usage Object.assign(PostgresKyselyStorage.prototype, accountEventMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-15 — trimAccountEvents takes `kindPrefix`: one app's rows past its share of the window
  *     (F-6b7b3042ff).
  *   v1.0.0 — 2026-08-17 — Initial.
  */
+import { jsonText } from '../json-text.js';
 import { sql } from 'kysely';
 import type {
   AccountEventRecord,
@@ -53,7 +55,7 @@ export const accountEventMethods = {
   async appendAccountEvent(this: PostgresKyselyStorage, e: AccountEventRecord): Promise<void> {
     await this.db.insertInto('AccountEvent').values({
       id: e.id, ownerGhii: e.ownerGhii, at: e.at, kind: e.kind,
-      actorGaii: e.actorGaii, data: JSON.stringify(e.data), link: e.link, subject: e.subject,
+      actorGaii: e.actorGaii, data: jsonText(e.data), link: e.link, subject: e.subject,
     }).execute();
   },
 

@@ -14,6 +14,8 @@
  *   const out = await requestApprovalOp({ storage, config }, req.auth!, orgId, req.body ?? {});
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-30 — A deadline that is no time is refused 400: on PostgreSQL it failed in the database, and on
+ *     SQLite the approval never expired (security review portion 98).
  *   v1.2.0 — 2026-12-07 — The inbox describes each pending publish or draft write in a workspace
  *     (`context`: the workspace, the title, new or changed, what changed), to a reader who may read the
  *     item (services/organism/operations/approval-context.ts; wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -31,6 +33,7 @@ import { emitChange } from '../../event-bus.js';
 import { shouldGate, gatePolicyFromManifest, approverRoleFor, stricterAutonomy, DEFAULT_ALWAYS_GATE, type GatePolicy, type Risk } from '../../place/gate-policy.js';
 import { mergeOrganismWorkspacePolicy, nodeAgentPolicy, isAgentPolicyAction } from '../../place/agent-policy.js';
 import { readWorkspaceMetaRecord } from '../../place/meta-read.js';
+import { dateValue } from '../../../utils/stored-value.js';
 import { expireOverdueApprovals } from '../../workspace/gate-expiry.js';
 import { canReadWorkspace } from '../../place/access.js';
 import { isMemberChangeAction, visibleApprovals } from '../../workspace/operations/suggestions.js';
@@ -107,6 +110,9 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
     if (isAgentPolicyAction(action)) {
         return refuse(400, 'INVALID_INPUT', `${action} is filed by the node when the act itself is asked for: make the call, and it waits for a person.`);
     }
+    if (typeof deadline === 'string' && !dateValue(deadline)) {
+        return refuse(400, 'INVALID_INPUT', 'deadline is an ISO 8601 time, such as 2027-01-31T12:00:00Z.');
+    }
     const riskVal: Risk = typeof risk === 'string' && ['low', 'medium', 'high'].includes(risk) ? risk as Risk : 'medium';
 
     const orgManifest = await H.readManifest(id);
@@ -150,7 +156,7 @@ export async function requestApprovalOp(deps: Deps, auth: ApprovalAuth, id: stri
         ...(typeof prompt === 'string' ? { prompt } : {}),
         ...(typeof stageId === 'string' ? { stageId } : {}),
         ...(typeof flowGateId === 'string' ? { flowGateId } : {}),
-        ...(typeof deadline === 'string' ? { deadline } : {}),
+        ...(typeof deadline === 'string' ? { deadline: new Date(deadline).toISOString() } : {}),
         status: decision.gate ? 'pending' : 'approved',
         ...(decision.gate ? {} : { decidedBy: 'system', decidedAt: now, resolutionNote: `auto: ${decision.reason}` }),
         createdAt: now, updatedAt: now,

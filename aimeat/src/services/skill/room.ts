@@ -13,6 +13,7 @@
  *   const release = await takeSkillRoom(deps, holder, { files, prior, mKey, fKey, fPrefix, keepFiles }, writer);
  *   try { ...write the records } finally { await release(); }
  * @version-history
+ *   2026-12-30 — The files the skill holds are read through readSkillManifest (security review portion 98).
  *   2026-12-27 — memoryQuotaBytes: the holder's memory quota, its own when the operator gave it one.
  *   2026-12-27 — Initial (security review portion 72, item 10).
  */
@@ -22,7 +23,7 @@ import { memoryRoom, reserveRoom, valueBytesOf, type RoomWriter } from '../quota
 import { limitsFor } from '../quota-record/own-limits.js';
 import { storedSkillFile } from './files.js';
 import { SkillValidationError } from '../skill-record/errors.js';
-import type { SkillManifestValue } from './types.js';
+import { readSkillManifest } from './types.js';
 
 /** The memory quota of the account that holds a skill, in bytes; 0 when there is none. */
 export async function memoryQuotaBytes(deps: { storage: Storage; config: AimeatConfig }, holder: string): Promise<number> {
@@ -46,7 +47,7 @@ async function bytesAdded(storage: Storage, holder: string, ask: SkillRoomAsk): 
   let adds = 0;
   for (const [path, content] of ask.files) adds += valueBytesOf(storedSkillFile(content).value) - held(path);
 
-  const priorFiles = (ask.prior?.value as SkillManifestValue | undefined)?.files ?? [];
+  const priorFiles = (ask.prior ? readSkillManifest(ask.prior) : null)?.files ?? [];
   for (const { path } of priorFiles) {
     if (ask.files.has(path)) continue;
     if (!ask.keepFiles) { adds -= held(path); continue; }

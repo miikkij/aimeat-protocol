@@ -18,6 +18,8 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-30 — ADDITIVE: ctx.memory.set names the depth a value may have, and the rule for a key of an
+ *     organism (services/extension/internal/organism-key.ts; security review portion 98).
  *   2026-12-29 — The versions rule says a fix is a new patch version and other code under a kept version is
  *     refused 409 VERSION_EXISTS (the text had told builders to keep the version, which the node refuses);
  *     ctx.workspace.index names its answer shape, `index` keyed by space.
@@ -187,7 +189,7 @@ function sandboxSection(): string {
     '|---|---|',
     '| `ctx.memory.get(key)` | Read one key in this extension\'s own `ext:{name}` namespace, private keys included |',
     '| `ctx.memory.getVersioned(key)` | `{value, version}` or null. The version is what `ifVersion` swaps against |',
-    '| `ctx.memory.set(key, value, {visibility, ifVersion})` | Write one key there. PUBLIC unless `visibility: \'private\'`, see below. `ifVersion` makes it a compare-and-swap (`0` = only if the key does not exist). Returns `{ok, version}` |',
+    '| `ctx.memory.set(key, value, {visibility, ifVersion})` | Write one key there. PUBLIC unless `visibility: \'private\'`, see below. `ifVersion` makes it a compare-and-swap (`0` = only if the key does not exist). Returns `{ok, version}`. A value may be nested at most 200 levels deep. Write an organism\'s records with `ctx.workspace`: a key `organism.<id>.…` here is held to what the caller may write in that organism, and its `meta.` records are refused |',
     '| `ctx.memory.search(prefix)` | `[{key, value}]` for every key under the prefix, private ones included |',
     '| `ctx.memory.delete(key)` | Remove one key; returns whether it existed |',
     '| `ctx.memory.getPublic(namespace, key)` | Read a PUBLIC key in another namespace (another `ext:` one, or an owner\'s), or null |',

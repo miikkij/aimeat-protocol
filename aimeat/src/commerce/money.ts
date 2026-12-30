@@ -23,6 +23,8 @@
  *   if (isMoneyCurrency(session.currency)) stripeAmount = microsToStripeMinor(micros); // → cents
  *   const fee = percentFee(gross, commerceFeePercent(config));
  * @version-history
+ *   2026-12-30 — moneyPricesOf reads a stored value of any type, and takes only the currencies of
+ *     MONEY_CURRENCIES (security review portion 98, V2-3).
  *   Comment only — 2026-10-11 — A morsel is pacing, never a currency or a price
  *     (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa); isMoneyCurrency unchanged.
  *   v1.3.0 — 2026-10-07 — moneyPricesOf moved here unchanged from services/exchange-source-terms.ts,
@@ -156,17 +158,21 @@ export function formatMoneyMajor(micros: number): string {
   return s.replace(/(\.\d{2}\d*?)0+$/, '$1');
 }
 
-/** Every money price a source declares, `priceMoney` first, de-duplicated by currency. */
-export function moneyPricesOf(
-  primary: { amount: number; currency: string } | null | undefined,
-  extra: Array<{ amount: number; currency: string }> | undefined,
-): Array<{ amount: number; currency: string }> {
+/**
+ * Every money price a source declares, `priceMoney` first, de-duplicated by currency. The source is a
+ * stored record, so both come as they are stored: only a whole positive amount in a currency the node
+ * prices in is a price, and anything else is left out.
+ */
+export function moneyPricesOf(primary: unknown, extra: unknown): Array<{ amount: number; currency: string }> {
   const out: Array<{ amount: number; currency: string }> = [];
   const seen = new Set<string>();
-  for (const p of [primary, ...(extra ?? [])]) {
-    if (!p || typeof p.amount !== 'number' || !Number.isInteger(p.amount) || p.amount <= 0 || !p.currency) continue;
-    if (seen.has(p.currency)) continue;
+  const take = (raw: unknown): void => {
+    const p = raw !== null && typeof raw === 'object' ? raw as { amount?: unknown; currency?: unknown } : {};
+    if (typeof p.amount !== 'number' || !Number.isSafeInteger(p.amount) || p.amount <= 0) return;
+    if (typeof p.currency !== 'string' || !isSupportedMoneyCurrency(p.currency) || seen.has(p.currency)) return;
     seen.add(p.currency); out.push({ amount: p.amount, currency: p.currency });
-  }
+  };
+  take(primary);
+  if (Array.isArray(extra)) for (const p of extra) take(p);
   return out;
 }

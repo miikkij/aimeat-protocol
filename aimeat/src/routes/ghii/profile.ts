@@ -6,6 +6,9 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — PUT /v1/ghii refuses a new display name with a character that cannot be seen (isShownName;
+ *     security review portion 98).
+ *   2026-12-30 — GET /v1/ghii/list refuses a level that is not a whole number of at most four digits.
  *   2026-12-29 — The owner's agent list here leaves out the holder of a computer's connection, as GET /v1/agents does.
  *   2026-12-28 — With visibility.hide_accounts_from_strangers on, GET /v1/ghii/:ghii answers a stranger as for a
  *     name nobody has (services/known/account.ts; security review portion 87).
@@ -63,6 +66,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { validateBody } from '../../models/schemas.js';
 import { ProfileUpdateBody } from '../../models/write-body-schemas.js';
+import { hiddenCharRefusal, isShownName } from '../../models/input-limits.js';
 import { isOwnerPrincipal, isThirdPartyPrincipal, requireAuth, requireOwnerPrincipal, requireScope } from '../../auth/middleware.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -101,11 +105,16 @@ export function registerProfileRoutes(
     // 2026-10, anonymous-claim-not-signed).
     router.get('/v1/ghii/list', requireAuth(), refuseAnonymousPrincipal(), requireScope('catalogue:read'), async (req, res) => {
         const q = typeof req.query.q === 'string' ? req.query.q : undefined;
-        const level = typeof req.query.level === 'string' ? parseInt(req.query.level, 10) : undefined;
+        const given = req.query.level;
+        if (given !== undefined && (typeof given !== 'string' || !/^\d{1,4}$/.test(given))) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'level is a whole number, such as 1'));
+            return;
+        }
+        const level = given === undefined ? undefined : Number(given);
 
         const all = await storage.listGHIIs({
             q,
-            level: level !== undefined && !isNaN(level) ? level : undefined,
+            level,
         });
 
         // Keep only members who opted in. The opt-in key profile.{username}.directory_listed is unique per
@@ -285,6 +294,11 @@ export function registerProfileRoutes(
         }
 
         const { display_name, bio, avatar, locale, region, timezone, notification_email, directory_listed } = req.body ?? {};
+        // A name stored before the rule may be sent back with another change.
+        if (typeof display_name === 'string' && display_name !== ghiiRecord.displayName && !isShownName(display_name)) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', hiddenCharRefusal('display_name')));
+            return;
+        }
         const updates: Record<string, unknown> = {};
         if (typeof display_name === 'string') updates.displayName = display_name;
         if (typeof bio === 'string') updates.bio = bio;

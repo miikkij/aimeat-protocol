@@ -10,6 +10,7 @@
  *   CalibratorCandidateModel · PROJECT_TAGS · fillTemplates
  * @usage import { fillTemplates, DEFAULT_ANALYSIS_TEMPLATE } from './templates.js';
  * @version-history
+ *   2026-12-30 — A stored analysis template that is no text counts as a missing one (security review portion 98).
  *   v1.0.0 — 2026-11-19 — Pure extraction from routes/calibrator.ts (feature audit 2026-11-19, 4.4
  *     item 5). Only `export` was added.
  */
@@ -209,7 +210,7 @@ export const PROJECT_TAGS = ['calibrator', 'project'];
 export function fillTemplates(project: Record<string, unknown>): boolean {
   let changed = false;
   // Update analysis template if it contains old versions (line-by-line or verbose structural)
-  const analysisStr = (project.analysisPromptTemplate as string) || '';
+  const analysisStr = typeof project.analysisPromptTemplate === 'string' ? project.analysisPromptTemplate : '';
   if (!analysisStr || analysisStr.includes('For each difference between A and B') || analysisStr.includes('Do NOT create dimensions for')) {
     project.analysisPromptTemplate = DEFAULT_ANALYSIS_TEMPLATE; changed = true;
   }

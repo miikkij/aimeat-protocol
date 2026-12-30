@@ -14,6 +14,7 @@
  *   - setCorsHeaders(): writes Allow-Origin/Methods/Headers/Expose headers
  *
  * @version-history
+ *   2026-12-30 — A memory key in the path that is no percent-encoding is taken as it is, where it answered 500.
  *   2026-12-14 — The cookie routes are recognised whatever the letter case of the path, as Express
  *     routes them (middleware/route-path-key.ts; coherence R10): /V1/AUTH/REFRESH no longer gets the
  *     wildcard origin. A route check already refused such a call (the refresh header, the silent
@@ -44,6 +45,7 @@ import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { routePathKey } from './route-path-key.js';
 import { resolveIdentity } from '../utils/gaii.js';
+import { decodeUriSegment } from '../utils/uri-decode.js';
 import { memoGetAgent, memoGetGHIIByOwner } from '../services/request/memo.js';
 
 /**
@@ -198,9 +200,9 @@ function extractMemoryKey(req: Request): string | null {
     const path = req.path;
     // /v1/memory/cors/:key
     const corsMatch = path.match(/^\/v1\/memory\/cors\/(.+)$/);
-    if (corsMatch) return decodeURIComponent(corsMatch[1]);
+    if (corsMatch) return decodeUriSegment(corsMatch[1]) ?? corsMatch[1];
     // /v1/memory/:key (but not /v1/memory/search, /v1/memory/:gaii/:key)
     const keyMatch = path.match(/^\/v1\/memory\/([^/]+)$/);
-    if (keyMatch && keyMatch[1] !== 'search') return decodeURIComponent(keyMatch[1]);
+    if (keyMatch && keyMatch[1] !== 'search') return decodeUriSegment(keyMatch[1]) ?? keyMatch[1];
     return null;
 }

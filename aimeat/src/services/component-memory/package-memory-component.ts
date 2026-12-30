@@ -35,6 +35,7 @@
  *   installing the package is the whole of the permission it needs. A memory component is the
  *   opposite: its author names the keys, and they can be any key of the owner's.
  * @structure MemoryComponentEntry · memoryComponentEntries(content, registeredAs) ·
+ *   memoryComponentProblem(type, content, registeredAs, maxValueKb) · unfitComponentRefusal(componentId, problem) ·
  *   reservedKeysInComponent(type, content, registeredAs) · reservedComponentMessage(componentId, keys) ·
  *   ComponentWriteCaller · memoryWordsFor(caller, ownerGhii) ·
  *   memoryComponentWriteRefusal(components, caller, ownerGhii)
@@ -42,6 +43,9 @@
  *   const reserved = reservedKeysInComponent(comp.type, comp.content, registeredAs);
  *   if (reserved.length > 0) return refusal;   // before the first write
  * @version-history
+ *   v1.7.0 — 2026-12-30 — memoryComponentProblem: an entry's key, value, visibility and tags are checked
+ *     before anything is stored, and memoryComponentEntries answers only entries of that form; a tag that
+ *     was no text ended the search over public memory (security review portion 98, V4-4).
  *   v1.6.0 — 2026-12-26 — An entry that is a company's public facts costs company:write as well (F-625e24d7b2).
  *   v1.5.0 — 2026-12-04 — A skill component costs skills:write, what POST /v1/skills asks now; memory:write
  *     still covers it (utils/scope-coverage.ts).
@@ -71,6 +75,11 @@
  *     check and the write read the same entries.
  */
 import type { PackageComponentType } from '../../storage/interface.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText, objectValue, textValue } from '../../utils/stored-value.js';
+import { deeperThan, JSON_MAX_DEPTH } from '../../utils/json-depth.js';
+import { RESTORED_TAG_LENGTH_MAX, RESTORED_TAGS_MAX } from '../../utils/memory-tags.js';
+import { STORED_VISIBILITY_WORDS, storedVisibilitySchema } from '../../utils/visibility-words.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { scopeIsCovered, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
@@ -79,18 +88,71 @@ import { COMPANY_PAGE_WRITE_SCOPE } from '../company/company-page-key.js';
 
 export interface MemoryComponentEntry { key: string; value: unknown; visibility?: string; tags?: string[] }
 
+/** What the content lists, each item as it was sent; a text says why it lists nothing. */
+function listedEntries(content: string, registeredAs: string): unknown[] | string {
+    let parsed: unknown;
+    try { parsed = JSON.parse(content); }
+    // The exception is the answer: content that is not JSON is stored as the text it is
+    catch { return [{ key: registeredAs, value: content }]; }
+    if (parsed === null) return 'the content is null; it is { "entries": [{ "key", "value" }] } or the value to store.';
+    const entries = objectValue(parsed)?.entries ?? [{ key: registeredAs, value: parsed }];
+    return Array.isArray(entries) ? entries : 'entries is a list of { "key", "value", "visibility"?, "tags"? }.';
+}
+
+const isLevel = (v: unknown): v is string => storedVisibilitySchema.safeParse(v).success;
+const isTag = (t: unknown): t is string => typeof t === 'string' && t.length <= RESTORED_TAG_LENGTH_MAX;
+
 /**
  * The entries a `memory` component writes. The content is JSON `{ entries: [{ key, value,
  * visibility?, tags? }] }`. JSON with no `entries` is stored whole under the component's registered
- * name, and text that is not JSON is stored as that string under the same name. JSON `null` throws,
- * as it always did in the registrar, and `entries` comes back unchecked, as it always did.
+ * name, and text that is not JSON is stored as that string under the same name.
+ *
+ * An item with no key that is a text is left out, and a visibility or a tag that does not fit is absent:
+ * an update and an uninstall read a part that was stored before memoryComponentProblem. That one is what
+ * refuses a write.
  */
 export function memoryComponentEntries(content: string, registeredAs: string): MemoryComponentEntry[] {
-    let parsed: { entries?: MemoryComponentEntry[] };
-    try { parsed = JSON.parse(content); }
-    // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-    catch { parsed = { entries: [{ key: registeredAs, value: content }] }; }
-    return parsed.entries ?? [{ key: registeredAs, value: parsed }];
+    const listed = listedEntries(content, registeredAs);
+    if (typeof listed === 'string') return [];
+    return listed.flatMap(raw => {
+        const e = objectValue(raw);
+        if (!e || typeof e.key !== 'string') return [];
+        return [{
+            key: e.key, value: e.value,
+            ...(isLevel(e.visibility) ? { visibility: e.visibility } : {}),
+            ...(Array.isArray(e.tags) ? { tags: e.tags.filter(isTag).slice(0, RESTORED_TAGS_MAX) } : {}),
+        }];
+    });
+}
+
+/**
+ * Why this component is not stored, naming the first entry that does not fit, or null. The tag limits are
+ * the ones a memory request body has (utils/memory-tags.ts RESTORED_*), so a package whose records were
+ * written before a write took 20 tags still installs. `maxValueKb` is memory.max_value_size_kb.
+ */
+export function memoryComponentProblem(type: PackageComponentType, content: string, registeredAs: string, maxValueKb: number): string | null {
+    if (type !== 'memory') return null;
+    const listed = listedEntries(content, registeredAs);
+    if (typeof listed === 'string') return listed;
+    for (const [i, raw] of listed.entries()) {
+        const e = objectValue(raw);
+        const key = textValue(e?.key, INPUT_LIMITS.key);
+        if (!e || !key) return `entry ${i + 1}: every entry is an object with a key, a text of 1 to ${INPUT_LIMITS.key} characters.`;
+        const at = `entry ${i + 1} ("${cutText(key, 200)}"):`;
+        if (e.value === undefined) return `${at} it has no value.`;
+        if (deeperThan(e.value)) return `${at} its value is nested more than ${JSON_MAX_DEPTH} levels deep.`;
+        if (Buffer.byteLength(JSON.stringify(e.value), 'utf8') > maxValueKb * 1024) return `${at} its value is over ${maxValueKb} kB, the most one memory record holds.`;
+        if (e.visibility != null && !isLevel(e.visibility)) return `${at} visibility is one of ${STORED_VISIBILITY_WORDS.join(', ')} or organism:<organism id>.`;
+        if (e.tags != null && !(Array.isArray(e.tags) && e.tags.length <= RESTORED_TAGS_MAX && e.tags.every(isTag))) {
+            return `${at} tags is a list of at most ${RESTORED_TAGS_MAX} texts, each of at most ${RESTORED_TAG_LENGTH_MAX} characters.`;
+        }
+    }
+    return null;
+}
+
+/** The refusal of a component memoryComponentProblem names, worded once for the registrar and the install. */
+export function unfitComponentRefusal(componentId: string, problem: string): { status: 400; code: 'INVALID_MEMORY_ENTRY'; message: string } {
+    return { status: 400, code: 'INVALID_MEMORY_ENTRY', message: `Component "${componentId}": ${problem} The package's author corrects it in a new version.` };
 }
 
 /** The installer's skill registry (services/skills.ts): a skill arrives through a `skill` component. */
@@ -108,14 +170,6 @@ function refusedKind(key: string): RefusedKind | null {
     return null;
 }
 
-/** The entries of a component's body, or none when the registrar cannot read it as a list of entries. */
-function readableEntries(content: string, registeredAs: string): unknown[] {
-    let entries: unknown;
-    // eslint-disable-next-line aimeat/no-silent-catch -- a body the registrar cannot read is refused there, with its own reason
-    try { entries = memoryComponentEntries(content, registeredAs); } catch { return []; }
-    return Array.isArray(entries) ? entries : [];
-}
-
 /**
  * The keys this component would write that a package may not write: one the node itself reads and
  * trusts, one in the installer's skill registry, and one in an organism's namespace (the file header
@@ -124,9 +178,7 @@ function readableEntries(content: string, registeredAs: string): unknown[] {
  */
 export function reservedKeysInComponent(type: PackageComponentType, content: string, registeredAs: string): string[] {
     if (type !== 'memory') return [];
-    return readableEntries(content, registeredAs)
-        .map(e => (e && typeof e === 'object' ? (e as { key?: unknown }).key : undefined))
-        .filter((k): k is string => typeof k === 'string' && refusedKind(k) !== null);
+    return memoryComponentEntries(content, registeredAs).map(e => e.key).filter(k => refusedKind(k) !== null);
 }
 
 /** The refusal, worded once for the three doors that give it: which component, and which keys. */
@@ -174,7 +226,7 @@ export function memoryWordsFor(caller: ComponentWriteCaller, ownerGhii: string):
 /** Whether a memory component names the key of a company's public facts. A body that cannot be read names none. */
 function writesCompanyFacts(c: { id: string; type: PackageComponentType; content?: string }): boolean {
     if (c.type !== 'memory' || !c.content) return false;
-    return readableEntries(c.content, c.id).some(e => isCompanyFactsKey((e as { key?: unknown } | null)?.key));
+    return memoryComponentEntries(c.content, c.id).some(e => isCompanyFactsKey(e.key));
 }
 
 /**

@@ -31,6 +31,7 @@
  *   const svc = new SurfaceLayoutService(config, storage);
  *   const { layout, degraded } = await svc.resolve('home');
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.6.1 — 2026-12-26 — A layout is stored at visibility 'owner', by a save and by a restore (security
  *     review U9; the older records: close-records-once.ts). A passage whose block left the front page, or
  *     whose page was reverted, is no longer public (followPortalBlocks; condition u008 of portion 80).
@@ -71,6 +72,7 @@ import { MAX_FREEFORM_BYTES, SLUG_RE, parseLayout, refuseMarkup, validateLayout 
 import { FREEFORM_KEY_PREFIX, freeformKey, layoutKey } from './keys.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { SURFACE_LAYOUT_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { trimEndOf, trimOf } from '../../utils/trim-end.js';
 
 export { LAYOUT_KEY_PREFIX, FREEFORM_KEY_PREFIX, layoutKey, freeformKey, isReservedSurfaceKey } from './keys.js';
 
@@ -494,7 +496,7 @@ export class SurfaceLayoutService {
         for (const key of unnamed) {
             const own = present[key]?.ref;
             const slug = slugFor(key);
-            const named = `${surface}-${slug}`.slice(0, 64).replace(/-+$/, '');
+            const named = trimEndOf(`${surface}-${slug}`.slice(0, 64), '-');
             const ref = own && !taken.has(own) ? own
                 : !taken.has(slug) && !removed.has(freeformKey(slug)) && await claim(slug, key) ? slug
                     : !taken.has(named) ? named : `p${randomBytes(4).toString('hex')}`;
@@ -617,7 +619,7 @@ export class SurfaceLayoutService {
 
 /** A storage name derived from the block's own key, so the two stay legible next to each other. */
 function slugFor(blockKey: string): string {
-    const slug = blockKey.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+    const slug = trimOf(blockKey.toLowerCase().replace(/[^a-z0-9-]+/g, '-'), '-').slice(0, 64);
     return SLUG_RE.test(slug) ? slug : `p${randomBytes(4).toString('hex')}`;
 }
 

@@ -90,6 +90,7 @@ import { twoStepArmed } from '../account-facts/two-step.js';
 import { logger } from '../../utils/logger.js';
 import { cookieSecure, cookieValue } from '../../utils/cookies.js';
 import { readAccountName } from '../../utils/login-identifier.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 /** Name of the short-lived, signed cookie that carries a not-yet-finalized external signup. */
 export const PENDING_COOKIE = 'aimeat_pending_signup';
@@ -270,10 +271,9 @@ export async function deriveUniqueUsername(
   storage: Storage, config: Pick<AimeatConfig, 'protectAccountNames' | 'nodeId'>, email: string | undefined, fallback: string,
 ): Promise<string> {
   const wanted = (email?.split('@')[0] || fallback || 'user').toLowerCase();
-  const base = (config.protectAccountNames ? plainLetters(wanted) : wanted)
+  const base = trimOf((config.protectAccountNames ? plainLetters(wanted) : wanted)
     .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/-+/g, '-'), '-');
   let stem = base.length >= 3 ? base.slice(0, 60) : `${base || 'user'}-acct`;
   // Ensure the bare stem itself is valid; if not, fall back to a generic stem.
   if (accountNameRefusal(config, stem)) stem = 'user';

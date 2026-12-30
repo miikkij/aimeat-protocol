@@ -12,7 +12,8 @@
  *     enforced. A body that does not match is answered 400 VALIDATION_ERROR with the field named,
  *     just before the route's handler runs and after the route's own middleware, for a caller with a
  *     session; a caller the route's middleware refuses, or one without a session, gets the route's
- *     own answer, as before. The routes in EXEMPT_BODY_ROUTES are observed instead.
+ *     own answer, as before. On OPEN_CHECKED_ROUTES a field of the wrong kind or over its length is
+ *     refused for a caller without a session too. The routes in EXEMPT_BODY_ROUTES are observed instead.
  *   - observe: every route is observed: a mismatch is logged and counted, and the request is
  *     answered as before. It is the way back when a working client turns out to send a body the
  *     contract does not describe.
@@ -22,9 +23,11 @@
  *   the contract has no JSON body schema for, or that no route in src/routes/ declares, because it
  *   would exempt nothing.
  * @structure BODY_CHECK_MODES · BodyCheckMode · DEFAULT_BODY_CHECK_MODE · bodyCheckModeFrom(raw) ·
- *   ExemptBodyRoute · EXEMPT_BODY_ROUTES
+ *   ExemptBodyRoute · EXEMPT_BODY_ROUTES · OPEN_CHECKED_ROUTES
  * @usage import { EXEMPT_BODY_ROUTES, bodyCheckModeFrom } from '../data/openapi-body-modes.js';
  * @version-history
+ *   v2.3.0 — 2026-12-30 — OPEN_CHECKED_ROUTES: the sign-in and account routes of this server's own pages, where
+ *     the caller has no session yet and only the handler looked at the body (security review portion 98, V7).
  *   v2.2.0 — 2026-11-15 — Every exempt route validates its body itself and stays observed for good.
  *     The three whose test expected only a middleware refusal leave the list, because the guard now
  *     refuses after the route's middleware; twelve routes with their own refusal and the welcome mat,
@@ -216,3 +219,36 @@ const ROUTE_OWN_REFUSAL: readonly string[] = [
 
 /** Routes observed in enforce mode, each with its reason. */
 export const EXEMPT_BODY_ROUTES: readonly ExemptBodyRoute[] = ROUTE_OWN_REFUSAL.map(route => ({ route, reason: VALIDATES_ITSELF }));
+
+/**
+ * The routes this server's own pages call before anybody is signed in. In enforce mode a field of the
+ * wrong kind, or one over its length, is refused for a caller without a session too; every other
+ * mismatch stays the route's to answer, with its own code. The routes that another server, an agent
+ * or an app calls without a session are not here: a newer one may send more than this contract names.
+ */
+export const OPEN_CHECKED_ROUTES: readonly string[] = [
+    'POST /v1/setup/settings',
+    'POST /v1/setup/init',
+    'POST /v1/admin/setup/auth',
+    'POST /v1/admin/setup/register',
+    'POST /v1/admin/setup/token',
+    'POST /v1/ghii/register-web',
+    'POST /v1/ghii/verify-email',
+    'POST /v1/ghii/login',
+    'POST /v1/ghii/login/attach-email',
+    'POST /v1/ghii/login/two-step/start',
+    'POST /v1/ghii/login/two-step/finish',
+    'POST /v1/ghii/login/passkey/options',
+    'POST /v1/ghii/login/passkey/verify',
+    'POST /v1/ghii/login/{provider}/finalize',
+    'POST /v1/ghii/login/saml/{connectionId}/finalize',
+    'POST /v1/ghii/magic-link',
+    'POST /v1/ghii/magic-link/second-factor',
+    'POST /v1/ghii/password/reset-request',
+    'POST /v1/ghii/password/reset',
+    'POST /v1/ghii/account/recover',
+    'POST /v1/ghii/verify/eudiw/callback',
+    'POST /v1/registration-invites',
+    'POST /v1/events/visitor-ticket',
+    'POST /v1/organisms/{id}/workspace/share/unlock',
+];

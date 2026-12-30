@@ -22,6 +22,7 @@
  *   problem the dry run would list, before anything is written.
  * @structure ComposeSetInput · ComposeSetResult · composeSet(deps, caller, input)
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-26 — The composing account is read once, before the first app: every package of the set and
  *     the bundle are stored only while it stands, 410 ACCOUNT_GONE (security review portion 60).
  *   v1.2.2 — 2026-12-07 — The note names the apps' "descriptions for AIs", not the project's own name.
@@ -50,6 +51,7 @@ import { parseInstallBundle, BUNDLE_SPEC } from '../../../install-set/set-spec.j
 import type { AppWorkspaceDeclaration } from '../../../app/workspaces.js';
 import { appDisplayName } from '../../../app-record/app-ref.js';
 import { accountsNow } from '../../../account/late-write.js';
+import { trimOf } from '../../../../utils/trim-end.js';
 
 export interface ComposeSetInput {
     /** The set's package name; with the owner it forms the bundle's group id. */
@@ -98,13 +100,13 @@ const KEY_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
 /** "Shop Admin.html" → "shop-admin": the package name an app's own package gets. */
 export function packageNameOf(filename: string): string {
-    const base = appDisplayName(filename).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+    const base = trimOf(appDisplayName(filename).toLowerCase().replace(/[^a-z0-9-]+/g, '-'), '-');
     return base || 'app';
 }
 
 /** A bundle workspace key from a contract: lower case, a letter first, at most 40. */
 function workspaceKeyOf(contract: string, taken: Set<string>): string {
-    let base = contract.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 36);
+    let base = trimOf(contract.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 36);
     if (!/^[a-z]/.test(base)) base = `w-${base}`.slice(0, 36);
     let key = base || 'workspace';
     for (let i = 2; taken.has(key); i++) key = `${base}-${i}`;

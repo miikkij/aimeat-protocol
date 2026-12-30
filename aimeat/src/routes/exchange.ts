@@ -24,6 +24,8 @@
  *   import { exchangeRouter } from './routes/exchange.js';
  *   app.use(exchangeRouter(config, storage));
  * @version-history
+ *   2026-12-30 — The grants of an app are listed and withdrawn also when a grant names the app without
+ *     `.html` (services/metered/grant-sources.ts sourcesOfApp; security review portion 98).
  *   2026-12-23 — GET /v1/exchange/earnings leaves test payments out of the sums and marks their entries
  *     (security review portion 43, F-52cac75f0b). A grant two apps give is listed under both, and
  *     withdrawing it under one leaves it under the other (m47).
@@ -98,7 +100,7 @@ import {
   listEntitlementHistoryByConsumer, listEntitlementHistoryByProvider,
   type MeteredEntitlement, type EntitlementHistoryEntry, type GrantSource,
 } from '../services/metered/entitlements.js';
-import { grantIsUnder, grantSourcesOf, sourceIsApp } from '../services/metered/grant-sources.js';
+import { grantIsUnder, grantSourcesOf, sourcesOfApp } from '../services/metered/grant-sources.js';
 import { mergeOwnerEntitlements, listAllEntitlementsForMerge } from '../services/entitlement/merge.js';
 import { listPayables } from '../commerce/payable-book.js';
 import { resolveOfferingPricing, getOffering } from '../services/exchange/market.js';
@@ -303,7 +305,8 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const mine = await listGrantsByProvider(storage, providerGhii);
     const appId = typeof req.query.app_id === 'string'
       ? String(await refOwnerFilename(appRefCtxFor(storage, config.nodeId, req.auth!.owner), req.query.app_id)) : '';
-    const filtered = appId ? mine.filter(g => grantIsUnder(g, appId)) : mine;
+    const underApp = appId ? await sourcesOfApp(storage, appId) : null;
+    const filtered = underApp ? mine.filter(g => grantIsUnder(g, underApp)) : mine;
     return res.json(success(config.nodeId, {
       grants: filtered.map(g => grantView(config, g)),
       count: filtered.length,
@@ -339,7 +342,8 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
 
     let targets: MeteredEntitlement[] = [];
     // The app form withdraws that app's decision; a right another source also gives goes on with it.
-    const under = (s: GrantSource) => sourceIsApp(s, appId) && (!role || s.role === role);
+    const underApp = await sourcesOfApp(storage, appId);
+    const under = (s: GrantSource) => underApp(s) && (!role || s.role === role);
     if (offeringId) {
       if (!consumer) return res.status(400).json(error(config.nodeId, 'BAD_REQUEST', 'consumer is required alongside offering_id'));
       const o = await getOffering(storage, offeringId);
@@ -353,7 +357,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
       // only the first made this bulk form answer `revoked: 0` for the apps that use the second,
       // which is the exact silent nothing it exists to prevent.
       targets = (await listGrantsByProvider(storage, providerGhii)).filter(g =>
-        grantSourcesOf(g).some(under)
+        grantIsUnder(g, under)
         // A person holds one grant for a product, so their name and their agent's name find the same one.
         && (!consumer || ownerGhiiOf(g.consumerGaii) === ownerGhiiOf(consumer)));
     } else {

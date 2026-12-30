@@ -29,6 +29,14 @@ import vitestPlugin from '@vitest/eslint-plugin';
 
 /** What `no-restricted-syntax` refuses in every file under src/. */
 const SRC_RESTRICTED_SYNTAX = [{
+  // `/[ \t]+$/`, `/-+$/`: from every character of a run the engine looks for the end of the text again, so
+  // the time grows with the square of the longest run, and 100,000 spaces in one line held the node's
+  // only thread for seconds in a dozen places (security review portion 98, V6). Not refused: slashes
+  // (utils/trailing-slashes.ts; an address is at most some hundred characters where it comes in), a
+  // run of digits, and a class with \s, whose three users cut the text first.
+  selector: "Literal[regex.pattern=/(^|\\|)(\\[(?![^\\]]*\\\\s)[^\\]]+\\]|(?!\\\\\\u002f|\\\\d)\\\\?[^\\\\()\\]])\\+\\$$/]",
+  message: 'This pattern takes time by the square of the longest run in the text. Use trimEndOf or trimOf (src/utils/trim-end.ts), or trimEnd() for white space.',
+}, {
   // A worker thread's resourceLimits do not contain an out-of-memory: a worker that reaches its
   // heap limit can abort the whole process (Node 24.22, measured 2026-11-14). A memory-limited
   // worker is a ContainedWorker, which runs it in a child process of its own.
@@ -41,6 +49,11 @@ const SRC_RESTRICTED_SYNTAX = [{
   // llm-proxy.ts until 2026-11-21). The response's close is the event that means the connection went.
   selector: "CallExpression[callee.type='MemberExpression'][callee.object.name=/^req(uest)?$/][callee.property.name=/^(on|once|addListener|prependListener|prependOnceListener)$/][arguments.0.value=/^(close|aborted)$/]",
   message: "On Express 5 the request's `close` fires when its body has been read, often before this listener exists, so it never hears the client leave. Listen on the response: res.on('close', () => { if (!res.writableEnded) controller.abort(); }), registered before the first await when the work before it can take time.",
+}, {
+  // Express has decoded a path parameter already. A second decodeURIComponent throws on a value that
+  // holds a plain `%`, and 69 routes answered 500 to it (security review portion 98, 2026-12-30).
+  selector: "CallExpression[callee.name='decodeURIComponent'] MemberExpression[object.object.name=/^_?req(uest)?$/][object.property.name='params']",
+  message: 'Express has already decoded req.params, and decodeURIComponent throws on a plain %. Read the parameter with routeText(req.params.x) (src/utils/uri-decode.ts).',
 }];
 
 export default tseslint.config(

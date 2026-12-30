@@ -6,6 +6,7 @@
  *   itself (dry_run validation, component registration, @activate-cron firing, rollback on failure)
  *   lives in the service, so this door and the MCP tool run the same code.
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   v1.16.1 — 2026-12-06 — A set install's next step names GET /v1/instances, the one list of set installs.
  *   v1.16.0 — 2026-12-05 — A set install answers `set_id`, `continued`, `places` (each shared place and
  *     workspace it made, with where to open it), `fill` and `next_step` (services/install/set-view.ts).
@@ -53,6 +54,7 @@
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/instances.ts (max-file-lines)
  */
 
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -84,7 +86,7 @@ export function registerInstallRoutes(
   // and the gallery installs are untouched; the word is in GRANDFATHERED_SCOPES, so every agent and
   // every live app grant already carries it and nothing in flight breaks.
   router.post('/v1/packages/:groupId/install', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const owner = req.auth!.owner;
     const ownerGhii = await resolveGhii(storage, owner, config);
 

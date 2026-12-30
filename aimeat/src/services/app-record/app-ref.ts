@@ -25,10 +25,13 @@
  *   WHAT IS SHOWN. appDisplayName() is the name people and AIs read: the filename without `.html` or
  *   `.htm`. Stored keys and records keep the filename; they are not rewritten.
  * @structure APP_FILENAME_RE · appDisplayName · appNotFoundMessage · isHtmlAppFile · htmlFilenameOf · appDataMapId · appFilenameCandidates · splitAppRef · appOwnerName · appOwnerRef ·
- *   nameAsSent · resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename · findAppFilename
+ *   nameAsSent · resolveAppFilename · resolveOwnerAppRef · resolveBindingRef · publishFilename ·
+ *   storedAppFilenames · closedAppsNamed · findAppFilename
  * @usage
  *   const filename = await resolveAppFilename(storage, { ownerGaii }, 'lifecycle-central'); // 'lifecycle-central.html'
  * @version-history
+ *   2026-12-30 — storedAppFilenames and closedAppsNamed: whether an app is closed is asked of the app a
+ *     name without `.html` stands for, one read for a whole list (security review portion 98).
  *   2026-12-26 — appOwnerRef: the owner with only `user:` taken off, for the CLI dispatch code path
  *     that hands the owner to a route which cuts it (security review portion 75, F-3c4c218456).
  *   2026-12-26 — nameAsSent: a not-found answer repeats the name as the caller sent it, also after the name
@@ -44,6 +47,7 @@
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
  */
 import type { Storage } from '../../storage/interface.js';
+import type { ClosedApp } from '../../storage/types/app-gates.js';
 import { localAccountName } from '../../utils/gaii.js';
 
 const HTML_EXT = /\.html?$/i;
@@ -205,6 +209,39 @@ export async function publishFilename(
   if (found.foreign) return String(ref ?? '').trim();
   const isHtml = !mimeType || /html/i.test(mimeType);
   return isHtml && found.name && !found.name.includes('.') ? `${found.name}.html` : found.name;
+}
+
+/**
+ * The stored filename of each app, in the order given. A tool manifest, a listing and a contract may name
+ * an app without `.html` (services/app-tools-record/manifest-read.ts), so what is asked about the app
+ * behind such a name is asked of the file THE RULE finds. A name that ends in `.html` or `.htm` stands for
+ * itself and costs no read; the others cost one read per owner. A name nothing matches stays as it is.
+ */
+export async function storedAppFilenames(
+  storage: Pick<Storage, 'appFilenamesAmong'>, apps: ReadonlyArray<{ ownerName: string; filename: string }>,
+): Promise<string[]> {
+  const asked = new Map<string, Set<string>>();
+  for (const a of apps) {
+    if (!isHtmlAppFile(a.filename)) asked.set(a.ownerName, (asked.get(a.ownerName) ?? new Set()).add(a.filename));
+  }
+  const present = new Map(await Promise.all([...asked].map(async ([ownerName, names]) => (
+    [ownerName, new Set(await storage.appFilenamesAmong({ ownerName }, [...names].flatMap(appFilenameCandidates)))] as const))));
+  return apps.map(a => (isHtmlAppFile(a.filename) ? a.filename
+    : appFilenameCandidates(a.filename).find(c => present.get(a.ownerName)?.has(c)) ?? a.filename));
+}
+
+/** Which of `apps` are closed (storage findClosedApps), each under the name it was asked by (storedAppFilenames). */
+export async function closedAppsNamed(
+  storage: Pick<Storage, 'appFilenamesAmong' | 'findClosedApps'>, apps: ReadonlyArray<{ ownerName: string; filename: string }>,
+): Promise<ClosedApp[]> {
+  if (apps.length === 0) return [];
+  const stored = await storedAppFilenames(storage, apps);
+  const closed = new Map((await storage.findClosedApps(apps.map((a, i) => ({ ownerName: a.ownerName, filename: stored[i]! }))))
+    .map(c => [`${c.ownerName}/${c.filename}`, c] as const));
+  return apps.flatMap((a, i) => {
+    const hit = closed.get(`${a.ownerName}/${stored[i]}`);
+    return hit ? [{ ...hit, filename: a.filename }] : [];
+  });
 }
 
 /**

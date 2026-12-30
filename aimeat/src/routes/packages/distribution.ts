@@ -15,9 +15,11 @@
  *   · POST /v1/package-distribution/groups/:id/members · DELETE /v1/package-distribution/groups/:id/members/:nodeId
  *   · PUT/DELETE /v1/package-distribution/groups/:id/packages/:groupId
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   v1.1.0 — 2026-12-04 — Moved under routes/packages/; the bodies are checked by schemas (models/schemas.ts).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
+import { routeText } from '../../utils/uri-decode.js';
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -108,14 +110,14 @@ export function packageDistributionRouter(config: AimeatConfig, storage: Storage
     if (!caller) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     answer(res, await distributePackage(storage, caller, req.params.id as string, {
-      package_group_id: decodeURIComponent(req.params.groupId as string), updates_until: body.updates_until, channel: body.channel,
+      package_group_id: routeText(req.params.groupId), updates_until: body.updates_until, channel: body.channel,
     }));
   });
 
   router.delete('/v1/package-distribution/groups/:id/packages/:groupId', ...guard, async (req, res) => {
     const caller = await who(req, res);
     if (!caller) return;
-    answer(res, await stopPackage(storage, caller, req.params.id as string, decodeURIComponent(req.params.groupId as string)));
+    answer(res, await stopPackage(storage, caller, req.params.id as string, routeText(req.params.groupId)));
   });
 
   return router;

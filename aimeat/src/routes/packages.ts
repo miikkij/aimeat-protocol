@@ -21,6 +21,7 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-26 — The versions list leaves out drafts and withdrawn versions a reader may not see, and the
  *     two status routes let an operator put back a version an operator withdrew (security review portion
  *     63, decisions U4-2 and U4-3).
@@ -108,6 +109,7 @@
  *     (wish-p-syavain-joka-saa-vain-julkaista-paketit).
  */
 
+import { routeText } from '../utils/uri-decode.js';
 import { logger } from '../utils/logger.js';
 import { Router, type Request } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -501,7 +503,7 @@ export function packagesRouter(
 
   // POST /v1/packages/:groupId/propose — propose package as template for gallery
   router.post('/v1/packages/:groupId/propose', requireAuth(), requireRole('owner'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const accounts = await accountsNow(storage, req.auth!.owner);
     const ghii = await resolveGhii(storage, req.auth!.owner, config);
 
@@ -575,7 +577,7 @@ export function packagesRouter(
   // operators, the operator role. It asked app:write and no role, so an agent refused a package could
   // still publish versions of one.
   router.post('/v1/packages/:groupId/versions', requireAuth(), requireScope('packages:publish'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const owner = req.auth!.owner;
     if ((config.packageCreateRole ?? 'owner') === 'operator' && !(await isOperatorCaller(storage, req.auth))) {
       res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only operators can publish package versions'));
@@ -602,7 +604,7 @@ export function packagesRouter(
 
   // GET /v1/packages/:groupId/versions/:version — get specific version
   router.get('/v1/packages/:groupId/versions/:version', async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const version = req.params.version as string;
 
     const pkg = await getPackageVersionFor(storage, groupId, version, req.auth, config);
@@ -620,7 +622,7 @@ export function packagesRouter(
 
   // GET /v1/packages/:groupId/versions — list all versions
   router.get('/v1/packages/:groupId/versions', async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
 
     const result = await listPackageVersionsFor(storage, groupId, req.auth, {
       limit: wholeQuery(req.query.limit, 50),
@@ -633,7 +635,7 @@ export function packagesRouter(
 
   // GET /v1/packages/:groupId/export — export as ZIP bundle
   router.get('/v1/packages/:groupId/export', singleQuery(config.nodeId, 'version'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const versionParam = req.query.version as string | undefined;
 
     // A customer node's signed pull of a private package, on a node in the repository role
@@ -685,7 +687,7 @@ export function packagesRouter(
   // for anybody to grant. An agent that may pull a package may ask whether a newer one exists; an
   // agent that may not, has no business making this node reach out to another one on its behalf.
   router.get('/v1/packages/:groupId/upstream-check', requireAuth(), requireScope('packages:write'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const pkg = await getPackageFor(storage, groupId, req.auth!.owner);
     if (!pkg) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Package not found: ${groupId}`));
@@ -714,7 +716,7 @@ export function packagesRouter(
 
   // GET /v1/packages/:groupId — get latest published version
   router.get('/v1/packages/:groupId', async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
 
     const pkg = await getPackageFor(storage, groupId, req.auth, config);
     // A package its author sells: a reader with no purchase gets its listing (no content but the
@@ -744,7 +746,7 @@ export function packagesRouter(
   // PATCH /v1/packages/:groupId/versions/:version — update version status
   // packages:publish, or app:write, the word these three metadata routes asked before 2026-12-05.
   router.patch('/v1/packages/:groupId/versions/:version', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const version = req.params.version as string;
     const { status } = req.body ?? {};
 
@@ -767,7 +769,7 @@ export function packagesRouter(
   // version-level route stays: naming the exact version is the right act when an older one is being
   // archived.
   router.patch('/v1/packages/:groupId/status', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const { status, version } = req.body ?? {};
 
     const out = await setPackageVersionStatus({ storage, config },
@@ -785,7 +787,7 @@ export function packagesRouter(
   // POST /v1/packages/:groupId/versions/:version/withdraw — take a bad version back from every node
   // that has it, with a reason (services/packages/compose/package-withdrawals.ts). The author or an operator.
   router.post('/v1/packages/:groupId/versions/:version/withdraw', requireAuth(), requireScope('packages:publish'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const out = await withdrawVersion({ storage, config, scheduler: nodeContext().scheduler },
       { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) },
       { groupId, version: req.params.version as string, reason: (req.body ?? {}).reason });
@@ -800,7 +802,7 @@ export function packagesRouter(
 
   // PATCH /v1/packages/:groupId — update group metadata (all versions)
   router.patch('/v1/packages/:groupId', requireAuth(), requireAnyScope('packages:publish', 'app:write'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const owner = req.auth!.owner;
     const { description, tags, visibility } = req.body ?? {};
 
@@ -832,7 +834,7 @@ export function packagesRouter(
   // Does not touch installed instances; only removes the package source itself
   // from the gallery / browse listings.
   router.delete('/v1/packages/:groupId', requireAuth(), requireScope('app:manage'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const owner = req.auth!.owner;
 
     // Find any version to verify ownership. Try the latest published first,
@@ -864,7 +866,7 @@ export function packagesRouter(
 
   // DELETE /v1/packages/:groupId/versions/:version — archive version
   router.delete('/v1/packages/:groupId/versions/:version', requireAuth(), requireScope('app:manage'), async (req, res) => {
-    const groupId = decodeURIComponent(req.params.groupId as string);
+    const groupId = routeText(req.params.groupId);
     const version = req.params.version as string;
     const owner = req.auth!.owner;
 

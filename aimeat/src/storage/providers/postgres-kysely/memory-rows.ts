@@ -4,20 +4,23 @@
  * SPDX-License-Identifier: MIT
  * @description Taking memory rows out of the database, shared by the memory methods of this provider:
  *   a row goes together with its kept earlier versions ("MemoryVersion"), and a row that no read shows
- *   any more (in the bin, or past its time to live) leaves its key to a new record.
- * @structure RowHost · expiredRow · deleteRowsAndVersions · deleteAbsentRow · flagsInBin ·
+ *   any more (in the bin, or past its time to live) leaves its key to a new record. Also the filter that
+ *   leaves one owner's records under a key prefix out of a cross-owner read.
+ * @structure RowHost · expiredRow · withoutKeys · deleteRowsAndVersions · deleteAbsentRow · flagsInBin ·
  *   versionKeysWithoutRecord · deleteVersionsWithoutRecord
  * @usage import { deleteRowsAndVersions } from '../memory-rows.js';   // in methods/memory.ts
  * @version-history
+ *   2026-12-30 — withoutKeys (MemoryKeysLeftOut).
  *   2026-12-27 — flagsInBin (security review portion 72/73, 72-3).
  *   v1.1.0 — 2026-12-26 — versionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions that final
  *     deletes before 2026-12-25 left behind (services/memory-versions/left-versions-once.ts).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-dcd75c545e, F-20a94978d1, F-a49a7a1ec5,
  *     F-84321fcdfc).
  */
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type RawBuilder } from 'kysely';
 import type { DB } from './db-types.js';
-import type { VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../repositories/memory.repository.js';
+import type { MemoryKeysLeftOut, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../repositories/memory.repository.js';
+import { likePrefix } from '../../key-prefix.js';
 
 /** What these functions use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface RowHost {
@@ -28,6 +31,13 @@ interface RowHost {
 /** The opposite of isLive (helpers.ts) in SQL: the row has a time to live, and it has passed. */
 export const expiredRow = (now: Date) =>
   sql<boolean>`("ttlHours" IS NOT NULL AND "ttlHours" <> 0 AND "createdAt" + ("ttlHours" * interval '1 hour') < ${now})`;
+
+/** The query without the records `left` names (MemoryKeysLeftOut); the query as it is when nothing is named. */
+export function withoutKeys<Q>(q: Q, left: MemoryKeysLeftOut | undefined): Q {
+  if (!left) return q;
+  const kept = (left.except ?? []).map(p => sql`"key" LIKE ${likePrefix(p)}`);
+  return (q as { where(e: RawBuilder<boolean>): Q }).where(sql<boolean>`NOT ("ownerGaii" = ${left.ownerGaii} AND "key" LIKE ${likePrefix(left.prefix)} AND NOT (${kept.length ? sql.join(kept, sql` OR `) : sql`false`}))`);
+}
 
 /** Keys per statement of the version delete. */
 const BATCH = 1000;

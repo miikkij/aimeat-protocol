@@ -17,6 +17,7 @@
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-26 — trimWorkspaceRows removes by the earlier of occurredAt and updatedAt: a row dated in the
  *     future never left and pushed every new row out (security review portion 59, decision D2; migration 0195).
  *   2026-12-25 — appendWorkspaceRowsWithinQuota compares the version a write names, and gives each row a later one.
@@ -35,6 +36,7 @@
  *   v1.1.0 — 2026-09-09 — deleteWorkspaceRowSpace deleted: no caller outside its unit test.
  *   v1.0.0 — 2026-08-26 — Initial.
  */
+import { jsonText } from '../json-text.js';
 import { sql } from 'kysely';
 import type {
   WorkspaceRowRecord,
@@ -158,7 +160,7 @@ export const workspaceRowMethods = {
         k1: r.k1, k2: r.k2, k3: r.k3,
         occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt,
         createdBy: r.createdBy, updatedBy: r.updatedBy || r.createdBy,
-        body: JSON.stringify(r.body), bytes: r.bytes,
+        body: jsonText(r.body), bytes: r.bytes,
       })))
       // `excluded."col"` written as raw SQL rather than through a builder ref: that is the idiom
       // the memory tally already runs in production here, and the `excluded` pseudo-table is not a
@@ -438,7 +440,7 @@ export const workspaceRowMethods = {
       .values(revisions.map(r => ({
         revisionId: r.revisionId, organismId: r.organismId, wsId: r.wsId, namespace: r.namespace,
         rowId: r.rowId, id: r.id, occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt,
-        createdBy: r.createdBy, updatedBy: r.updatedBy, body: JSON.stringify(r.body), bytes: r.bytes,
+        createdBy: r.createdBy, updatedBy: r.updatedBy, body: jsonText(r.body), bytes: r.bytes,
         replacedAt: r.replacedAt, replacedBy: r.replacedBy,
       })))
       .execute();

@@ -11,11 +11,12 @@
  *   routes/ghii/login-link-second-factor.ts; cookieValue from middleware/oauth-round-cookie.ts,
  *   routes/origin-grant-cookie.ts and services/sso/external-login.ts. The readers that answer differently
  *   (every value of a name in services/owner/session.ts, the undecoded value in
- *   routes/origin-owner-cookie.ts, the decode without a fallback in routes/admin.ts and
- *   routes/ghii/login-link-second-factor.ts) keep their own.
+ *   routes/origin-owner-cookie.ts) keep their own.
  * @structure cookieSecure(req) · cookieValue(header, name, onMalformed)
  * @usage const secure = cookieSecure(req); const v = cookieValue(req.headers.cookie, 'name');
  * @version-history
+ *   2026-12-30 — routes/admin.ts and routes/ghii/login-link-second-factor.ts read theirs here too: a value
+ *     that does not decode answered 500 there.
  *   v1.0.0 — 2026-12-14 — Initial (coherence R3, R4).
  */
 

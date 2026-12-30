@@ -12,22 +12,21 @@
  * @usage
  *   const view = await structureTimelineFor(current, history, wsId => canReadWorkspace(...));
  * @version-history
+ *   2026-12-30 — Each version's fingerprint is read field by field (snapshot.ts storedFingerprint), so one
+ *     of another form no longer ends the timeline (security review portion 98, V1-12).
  *   2026-12-13 — A version whose only change is inside a workspace the reader may not read names no
  *     actor and no time (_actor, _recordedAt), and an earlier such version is left out of the timeline;
  *     the current version stays (F-20e70d5a98).
  *   v1.0.0 — 2026-12-11 — Initial (F-dffed8c1b9). A version that changed a hidden workspace keeps only
  *     the rewritten change line as its event, since the act's own words name the space and the count.
  */
-import { diffSummary, type StructureFingerprint } from './snapshot.js';
+import { diffSummary, storedFingerprint, type StructureFingerprint } from './snapshot.js';
 import { stableStringify } from '../../utils/stable-json.js';
 
 /** One version of the timeline: the record's value with its fingerprint and change line. */
 export interface TimelineVersion { value: unknown }
 
 interface StructureValue { fingerprint?: StructureFingerprint; _event?: string; _diff?: string; [field: string]: unknown }
-
-const fingerprintOf = (v: TimelineVersion): StructureFingerprint | null =>
-  ((v.value as StructureValue | null)?.fingerprint as StructureFingerprint | undefined) ?? null;
 
 /**
  * `versions` newest first (the current record, then its history). Answers them in the same order,
@@ -36,6 +35,8 @@ const fingerprintOf = (v: TimelineVersion): StructureFingerprint | null =>
 export async function structureTimelineFor<T extends TimelineVersion>(
   versions: readonly T[], canRead: (wsId: string) => Promise<boolean>,
 ): Promise<T[]> {
+  const read = new Map(versions.map(v => [v as TimelineVersion, storedFingerprint(v.value)]));
+  const fingerprintOf = (v: TimelineVersion): StructureFingerprint | null => read.get(v) ?? null;
   const hidden = new Set<string>();
   const asked = new Set<string>();
   for (const v of versions) {

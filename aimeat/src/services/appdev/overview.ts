@@ -14,6 +14,7 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-30 — template_proposals are read through readTemplateProposal (security review portion 98).
  *   2026-12-29 — pitfalls_learned leaves out an entry a skill, a build section or a shipped check already
  *     says, and names it under `covered` or `enforced` (services/appdev/internal/pitfall-covers.ts);
  *     way_out_pending counts the active entries that name no way out yet.
@@ -105,6 +106,7 @@ import { librariesForNeed } from './library-need.js';
 import { partsForNeed } from './internal/part-need.js';
 import type { CallerContext } from '../caller-context.js';
 import { similarApps, similarForReader, SIMILAR_NOTE } from '../app/similar.js';
+import { readTemplateProposal } from '../app/template-proposals.js';
 import type { AudienceAuth } from '../audience.js';
 export { OVERVIEW_SECTIONS };
 export type OverviewSection = (typeof OVERVIEW_SECTIONS)[number];
@@ -424,14 +426,10 @@ export async function buildAppdevOverview(
             prefix: 'template.catalog.', tags: ['template'],
         })).filter(r => /\.manifest$/.test(r.key))
             .filter(r => r.ownerGaii === ownerGhii || ownerScopeView([r], view.principal, view.readsAll).length > 0);
-        const entries = records.map(r => {
-            const v = r.value as { id?: string; title?: string; tier?: string; tags?: string[]; model?: string; derivedFrom?: unknown; startMode?: string } | null;
-            return {
-                id: v?.id ?? r.key.replace(/^template\.catalog\./, '').replace(/\.manifest$/, ''),
-                title: v?.title ?? null, tier: v?.tier ?? null, tags: v?.tags ?? [],
-                model: v?.model ?? null, derived_from: v?.derivedFrom ?? null, start_mode: v?.startMode ?? null,
-            };
-        });
+        const entries = records.map(readTemplateProposal).filter(m => m !== null).map(m => ({
+            id: m.id, title: m.title || null, tier: m.tier ?? null, tags: m.tags,
+            model: m.model || null, derived_from: m.derivedFrom.filename ? m.derivedFrom : null, start_mode: m.startMode,
+        }));
         out.template_proposals = {
             ...capped(entries),
             drill_down: 'aimeat_app_template_get {id} (fork-vs-scaffold guidance + source-app commerce fields)',

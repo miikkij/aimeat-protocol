@@ -13,4 +13,5 @@ e2e-tool-route-parity  Compares the node MCP tool with its route: here the tool 
 e2e-mcp-caller-kind  Holds which tokens the node MCP admits at the handshake, which a CLI handler does not make.
 e2e-mcp-a1d-limits  Holds that the node MCP counts calls by agent; the routes a CLI handler calls count by address, and the test has one.
 e2e-docsign-trust-path  Checks every file over the route and the tool, and here both share the route's 20 checks a minute; e2e-docsign-validation covers the handler.
+e2e-garbage-in-mcp  Sends junk to every tool the node MCP lists; the CLI handlers send the same requests to the routes, which e2e-garbage-in covers.
 e2e-home-welcome  Reads the welcome section that the node MCP tool adds to the handbook; the CLI handler gives the route's handbook, which has none.

@@ -34,6 +34,8 @@
  * @usage
  *   const rule = await ruleForCaller(storage, caller.gaii, 'send-reply', callerKind(caller));
  * @version-history
+ *   2026-12-30 — A stored rule and a stored proposal are read by their form, so one of another form does not
+ *     stop the list (security review portion 98, V3-11).
  *   v1.1.1 — 2026-12-23 — A rule is written on the version it was read from, so two edits at once keep the version
  *     count and an approval never replaces a rule (security review portion 42, F-ea29f067bc).
  *   2026-11-04 — The rule count reads at most MAX_RULES rows (codebase analysis 2026-11-03, item C1).
@@ -49,6 +51,8 @@ import { updateRecord } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { addItem, closeItem, getItem } from '../open-items/open-items.js';
 import { logger } from '../../utils/logger.js';
+import { cutText, dateValue, objectValue, textValue, wholeValue } from '../../utils/stored-value.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { DEFAULT_DECIDE_LIMITS } from './limits.js';
 import { DecideError } from '../decide-record/errors.js';
 import { canonicalJson } from '../attestation/attestation.js';
@@ -75,8 +79,26 @@ function invalid(problems: RuleProblem[]): DecideError {
 }
 
 function asRule(value: unknown): DecisionRule | null {
-  const v = value as DecisionRule | undefined;
-  return v && v.spec === 'aimeat.decision-rule/v1' && typeof v.id === 'string' ? v : null;
+  const v = objectValue(value);
+  if (v?.spec !== 'aimeat.decision-rule/v1' || typeof v.id !== 'string') return null;
+  // The list is sorted by the title and a change counts on from the version, so both are what they say.
+  return { ...v, title: cutText(v.title, INPUT_LIMITS.title) || v.id, version: wholeValue(v.version, 1) ?? 1 } as unknown as DecisionRule;
+}
+
+/** A stored proposal, or null when the value names no rule. The rule itself is validated when it is approved. */
+function asProposal(value: unknown): RuleProposal | null {
+  const v = objectValue(value);
+  const rule = objectValue(v?.rule);
+  if (!v || !rule || typeof v.id !== 'string' || typeof rule.id !== 'string') return null;
+  return {
+    ...v,
+    id: v.id,
+    rule: { ...rule, title: cutText(rule.title, INPUT_LIMITS.title) || rule.id } as unknown as DecisionRuleInput,
+    reason: cutText(v.reason, INPUT_LIMITS.line) ?? '',
+    proposed_by: cutText(v.proposed_by, INPUT_LIMITS.id) ?? '',
+    proposed_at: dateValue(v.proposed_at) ?? '',
+    item_id: textValue(v.item_id, INPUT_LIMITS.id) ?? null,
+  };
 }
 
 /** Every rule the owner has, by title. */
@@ -246,8 +268,7 @@ export async function proposeRule(
 
 export async function listRuleProposals(storage: Storage, ownerGhii: string): Promise<RuleProposal[]> {
   const rows = await storage.listMemory(ownerGhii, { prefix: RULE_PROPOSAL_PREFIX });
-  return rows.map(r => r.value as unknown as RuleProposal)
-    .filter(p => p && typeof p.id === 'string' && !!p.rule)
+  return rows.map(r => asProposal(r.value)).filter((p): p is RuleProposal => !!p)
     .sort((a, b) => b.proposed_at.localeCompare(a.proposed_at));
 }
 
@@ -267,8 +288,7 @@ async function settle(storage: Storage, ownerGhii: string, proposal: RuleProposa
 }
 
 async function readProposal(storage: Storage, ownerGhii: string, id: string): Promise<RuleProposal | null> {
-  const v = (await storage.getMemory(ownerGhii, proposalKey(id)))?.value as unknown as RuleProposal | undefined;
-  return v && typeof v.id === 'string' && v.rule ? v : null;
+  return asProposal((await storage.getMemory(ownerGhii, proposalKey(id)))?.value);
 }
 
 /** The owner's press: the rule is created now, and not before. Null when there is no such proposal. */

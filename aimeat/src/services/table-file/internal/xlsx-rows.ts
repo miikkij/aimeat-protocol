@@ -16,6 +16,7 @@
  * @usage const parts = await zipParts(bytes); const book = await openWorkbook(parts);
  *   await eachSheetRow(parts, book, book.sheets[0].path, cells => builder.add(cells));
  * @version-history
+ *   2026-12-30 — A number format is read up to 255 characters (security review portion 98).
  *   v1.0.0 — 2026-12-24 — Initial: replaces file-text/xlsx.ts, which put the whole workbook in memory
  *     and ended a sheet at 2 000 rows without saying so.
  */
@@ -178,7 +179,9 @@ function cellStyles(xml: string): DateStyle[] {
 }
 
 /** `m` is month in `dd/mm/yyyy` and minute in `hh:mm`: a format with an hour or a second is a time. */
-function classifyFormat(code: string): DateStyle {
+function classifyFormat(formatCode: string): DateStyle {
+    // The longest format a workbook program keeps is 255 characters.
+    const code = formatCode.slice(0, 255);
     // Text inside a format is not a format: the d in `0" days"` is not a day, nor the one in `[Red]`.
     const tokens = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '').toLowerCase();
     const time = /[hs]/.test(tokens);

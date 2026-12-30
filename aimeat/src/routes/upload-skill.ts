@@ -9,6 +9,8 @@
  * @structure SKILL_ZIP_LIMITS · handleSkillUpload(res, config, storage, sub, meta, data)
  * @usage await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
  * @version-history
+ *   2026-12-30 — The publish gate's answer the address carries is asked before the agent's record
+ *     (uploadDoorGate): the session that asked for the address can hold less than the record.
  *   2026-12-27 — A skill the holder's storage limit does not take answers 413 QUOTA_EXCEEDED (security
  *     review portion 72, item 10).
  *   2026-12-17 — A new skill bound to an app opened only to signed-in people or to one organism takes
@@ -50,8 +52,7 @@ import { emitResourceListChanged } from '../services/resource-events.js';
 import { skillPublishAsk, fileSkillAsk, closedSkillLevel, boundSkillLevel, type SkillGate } from '../services/skill/publish-gate.js';
 import { publishAskFromMeta } from '../services/app/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
-import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
-import { carriedGateOf } from '../services/publish-requests/door.js';
+import { uploadDoorGate } from '../services/publish-requests/upload-gate.js';
 
 /** Skill-directory ZIP layout: SKILL.md and any other file of the skill folder whose path stays inside it
  *  (isAllowedSkillPath), optionally inside ONE wrapping dir. A file that is not text is kept as its bytes. */
@@ -117,11 +118,9 @@ export async function handleSkillUpload(
     }
 
     // Making a user skill public asks the node's publish gate, as POST /v1/skills does (plan
-    // doc-mvcn6c7e4e5q, V4): the uploader's grant as it is now, since the token carries none.
-    // A token minted for an owner name (an app grant's address, POST /v1/skills mode presigned) is
-    // asked with the answer the mint carried, which named the app (services/skill/publish-gate.ts).
-    const carried = publishAskFromMeta(meta.publish_ask);
-    const gate: SkillGate | undefined = await uploadPublishGate(storage, config.nodeId, sub) ?? carriedGateOf(carried, ownerName);
+    // doc-mvcn6c7e4e5q, V4). The answer the mint carried is asked first: it knew the session (an
+    // agent's session can hold less than its record) and the app (services/publish-requests/upload-gate.ts).
+    const gate: SkillGate | undefined = await uploadDoorGate(storage, config.nodeId, sub, publishAskFromMeta(meta.publish_ask));
     // Before it, a closed node keeps a user skill asked as public at 'members' (plan V1.6).
     const skillMd = files.get('SKILL.md');
     // A new skill bound to an app, with no visibility named, asks for 'public' (the app's guide), or for

@@ -8,6 +8,7 @@
  *   POST /v1/memory writes: memory:write before the far node is asked, the same key checks at the
  *   door, and then services/memory/write.ts writeMemoryRecord with the caller's own roles and scopes.
  * @version-history
+ *   2026-12-30 — list-home and list-remote pass on how many records stayed on the other node (`withheld`).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
  *   2026-12-22 — The refusal of a reserved key says what writes an EXCHANGE listing, need or bid instead
  *     (reservedKeyRefusalText; security review portion 36, F-7e38adabc2).
@@ -179,6 +180,17 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
   function jsonOf(out: Extract<PeerAnswer, { ok: true }>): unknown {
     if (out.json === undefined) throw new Error('The answer is not JSON.');
     return out.json;
+  }
+
+  /** A peer's answer to a memory-list request, as list-home and list-remote hand it to the person: the
+   *  entries, and how many records that node kept because of their classification, when it says so. */
+  function listingOf(out: Extract<PeerAnswer, { ok: true }>, sourceNode: string): Record<string, unknown> {
+    const data = (jsonOf(out) as { data?: { entries?: unknown[]; total?: number; withheld?: { count?: unknown; reason?: unknown } } })?.data;
+    const kept = data?.withheld;
+    return {
+      entries: data?.entries ?? [], total: data?.total ?? 0, source_node: sourceNode,
+      ...(typeof kept?.count === 'number' ? { withheld: { count: kept.count, reason: String(kept.reason ?? '') } } : {}),
+    };
   }
 
   /**
@@ -421,12 +433,7 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
         return;
       }
 
-      const remoteData = jsonOf(response) as { data?: { entries?: unknown[]; total?: number } };
-      res.json(success(config.nodeId, {
-        entries: remoteData?.data?.entries ?? [],
-        total: remoteData?.data?.total ?? 0,
-        source_node: homeNode,
-      }));
+      res.json(success(config.nodeId, listingOf(response, homeNode)));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error(`Memory list-home error: ${message} (homeNode=${homeNode})`);
@@ -484,12 +491,7 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
         return;
       }
 
-      const remoteData = jsonOf(response) as { data?: { entries?: unknown[]; total?: number } };
-      res.json(success(config.nodeId, {
-        entries: remoteData?.data?.entries ?? [],
-        total: remoteData?.data?.total ?? 0,
-        source_node: peer.nodeId,
-      }));
+      res.json(success(config.nodeId, listingOf(response, peer.nodeId)));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       logger.error(`Memory list-remote error: ${message} (peer=${peer_node_id})`);

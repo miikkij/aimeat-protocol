@@ -14,13 +14,14 @@
  * @structure READ_WINDOW_DAYS · VersionUse · versionsInUse
  * @usage const use = await versionsInUse(deps, ownerGhii, name, versions);
  * @version-history
+ *   2026-12-30 — The descriptor is read by ../datapackage-record/stored-files.ts (security review portion 98, V2-13).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D6.4).
  */
 import type { StoreDeps, VersionEntry } from './store.js';
-import { bare, descriptorKey, type Descriptor } from '../datapackage-record/contract.js';
+import { bare, descriptorKey } from '../datapackage-record/contract.js';
+import { parseDescriptor } from '../datapackage-record/stored-files.js';
 import { doomedVersions, pinnedVersionsOf } from './retention.js';
 import { readLogsOf } from '../parties/read-stats.js';
-import { logger } from '../../utils/logger.js';
 
 /** How far back a party read counts as use. */
 export const READ_WINDOW_DAYS = 30;
@@ -69,14 +70,8 @@ export async function versionsInUse(
     let retention: { keep: number; unit: string } | null = null;
     if (current) {
         const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, current.contentHash));
-        let policy: Descriptor['aimeat']['retentionPolicy'];
-        try {
-            policy = file ? (JSON.parse(file.data.toString('utf8')) as Descriptor).aimeat.retentionPolicy : undefined;
-        } catch (err) {
-            // An unreadable descriptor states no policy; the list says retention_policy null.
-            logger.warn('datapackage versions in use: the current descriptor is not readable JSON', { owner: ownerGhii, package: name, error: String(err) });
-            policy = undefined;
-        }
+        // An unreadable descriptor states no policy; the list says retention_policy null.
+        const policy = file ? parseDescriptor(file.data, `${ownerGhii}/${descriptorKey(name, current.contentHash)}`)?.aimeat.retentionPolicy : undefined;
         if (policy) {
             retention = { keep: policy.keep, unit: policy.unit };
             const ordered = timeline.map(v => ({ hash: bare(v.contentHash), at: Date.parse(v.at) || 0 }));

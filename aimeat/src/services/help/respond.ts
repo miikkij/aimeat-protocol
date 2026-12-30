@@ -19,6 +19,8 @@
  *   thread that belongs to a question (services/message/send.ts).
  * @structure routeOnward · respondToQuestion
  * @version-history
+ *   v1.2.2 — 2026-12-30 — A question whose asker's account is deactivated or read only is not referred on
+ *     (409 ASKER_PAUSED); it stays with the helper.
  *   v1.2.1 — 2026-12-25 — A pass, a referral and a draft are stored only while the route is as it was read
  *     (409 ALREADY_DONE otherwise), so none replaces an answer (security review portion 59, F-a9ee8e54c3).
  *   v1.2.0 — 2026-12-24 — An agent holding help:decide approves a draft, passes and refers; one without it is
@@ -33,7 +35,7 @@ import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
 import { effectiveParticipant, participationRefusal } from '../help-record/participants.js';
 import { findCandidates } from './internal/routing.js';
-import { sendAnswer, sendQuestion } from './internal/delivery.js';
+import { askerPaused, sendAnswer, sendQuestion } from './internal/delivery.js';
 import { decidesForHelper, decideRefusal } from '../help-record/decide.js';
 import { emitHelpChange } from '../help-record/events.js';
 import { updateQuestion, recordAnswer, holdAsDraft } from '../help-record/thread-reply.js';
@@ -103,6 +105,8 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
     const to = toName ? await deps.storage.getGHIIByOwner(localAccountName(toName)) : null;
     if (!to) return refuse(400, 'INVALID_INPUT', 'to is the member you refer the question to (their account name).');
     if (to.ghii === q.ownerGhii || to.ghii === me) return refuse(400, 'INVALID_INPUT', 'Refer the question to someone other than you or the asker.');
+    const paused = await askerPaused(deps, q);
+    if (paused) return paused;
     // The route is taken first, so a question answered at this moment is not sent on as well. When the
     // named member cannot take it, the question waits for this helper again.
     const referred = { ...route, outcome: 'referred' as const, outcomeAt: now, referredTo: to.ghii, draft: null };

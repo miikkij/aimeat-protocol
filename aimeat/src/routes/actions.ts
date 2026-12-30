@@ -12,6 +12,7 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-28 — POST asks the publish gate: where the node asks the owner, an agent's or an app's action
  *     is stored private with a request, 202 (services/catalogue/action-ask.ts; Jouni, 2026-12-28). The
  *     answer says `visibility`. PUT asks the owner again about an action that waits.
@@ -39,6 +40,7 @@
  *     publish, so publish-free-then-edit was the way around both.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, ActionRecord } from '../storage/interface.js';
@@ -294,7 +296,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
 
   // GET /v1/actions/:gaii/:id — action detail by provider GAII (Tier 0, no auth)
   router.get('/v1/actions/:gaii/:id', async (req, res) => {
-    const gaii = decodeURIComponent(req.params.gaii as string);
+    const gaii = routeText(req.params.gaii);
     const id = req.params.id as string;
 
     const action = await storage.getAction(id, gaii);

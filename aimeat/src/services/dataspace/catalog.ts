@@ -22,6 +22,8 @@
  *   pricedTermsOf · CATALOG_PAGE
  * @usage const { datasets } = await catalogPage(deps, participant, 0, CATALOG_PAGE); res.json(catalogJson(config, datasets));
  * @version-history
+ *   2026-12-30 — A package whose stored files or listing do not read leaves its own dataset out of the page and
+ *     is logged, and a dataset's words are cut as the public catalogue cuts them (security review portion 98, V2-6).
  *   2026-12-27 — A closed account's packages are offered to nobody new (consumer accounts phase 5).
  *   2026-12-23 — catalogPage (it replaces visibleDatasets) builds the offers of one page only, and one dataset reads the listings of its own
  *     owner instead of the node's (security review portion 48, F-1e5a14980a).
@@ -38,7 +40,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { publicDatasetFacts } from '../datapackage/catalogue-facts.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText } from '../../utils/stored-value.js';
+import { logger } from '../../utils/logger.js';
+import { listedKeywords, publicDatasetFacts } from '../datapackage/catalogue-facts.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { saleTermsOf } from '../datapackage-record/sale-terms-record.js';
 import { descriptorFor, isLiveShare, packageOfPattern, partySharesOf, shareMetaOf } from '../parties/shares.js';
@@ -161,13 +166,16 @@ async function offersOf(deps: Deps, src: OfferSources, ownerGhii: string, name: 
     }
     if (!offers.length) return { offers };
     const d = await descriptorFor(deps.storage, ownerGhii, name);
-    const license = d?.aimeat.license ?? d?.licenses?.[0]?.name;
+    const title = cutText(d?.title, INPUT_LIMITS.title);
+    const description = cutText(d?.description, INPUT_LIMITS.description);
+    const keywords = listedKeywords(d?.keywords);
+    const license = cutText(d?.aimeat.license ?? d?.licenses?.[0]?.name, INPUT_LIMITS.url);
     return {
         offers,
         view: {
             id: datasetIdOf(owner, name), ownerGhii, owner, name,
-            ...(d?.title ? { title: d.title } : {}), ...(d?.description ? { description: d.description } : {}),
-            ...(d?.keywords?.length ? { keywords: d.keywords } : {}), ...(license ? { license } : {}),
+            ...(title ? { title } : {}), ...(description ? { description } : {}),
+            ...(keywords.length ? { keywords } : {}), ...(license ? { license } : {}),
         },
     };
 }
@@ -198,7 +206,16 @@ export async function catalogPage(deps: Deps, participant: Participant, offset: 
         .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const datasets: DatasetView[] = [];
     for (let i = offset; i < candidates.length; i++) {
-        const { offers, view } = await offersOf(deps, src, candidates[i]!.ownerGhii, candidates[i]!.name);
+        const { ownerGhii, name } = candidates[i]!;
+        let built: Awaited<ReturnType<typeof offersOf>>;
+        try {
+            built = await offersOf(deps, src, ownerGhii, name);
+        } catch (err) {
+            // The page holds the packages of every account: one that does not read leaves only itself out.
+            logger.warn('dataspace: a package could not be read for the catalogue, so it is left out', { owner: ownerGhii, package: name, error: String(err) });
+            continue;
+        }
+        const { offers, view } = built;
         if (!view || !offers.length) continue;
         if (datasets.length === limit) return { datasets, next: i };
         datasets.push({ ...view, offers });

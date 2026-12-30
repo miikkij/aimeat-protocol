@@ -41,6 +41,7 @@ import { isDocPublicAt, readShareMetaOf, shareIsOpen } from '../../workspace/sha
 import { cut, parseItemId, refuse, type Receipt, type ReuseDeps, type ReuseRefusal, type ReuseResult } from '../contract.js';
 import { WORKS_RESOURCE } from './find.js';
 import type { TakeOptions } from '../take.js';
+import { trimOf, trimEndOf } from '../../../utils/trim-end.js';
 
 export interface ImportInput {
     id: string;
@@ -102,7 +103,7 @@ export const passed = (r: { status: number; code: string; message: string; detai
 
 /** A package name from a title, made one of a kind by what it is a copy of and for whom. */
 export function packageName(title: string, identity: string): string {
-    const slug = title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48).replace(/-+$/, '');
+    const slug = trimEndOf(trimOf(title.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 48), '-');
     return `${slug || 'material'}-${createHash('sha256').update(identity).digest('hex').slice(0, 6)}`;
 }
 

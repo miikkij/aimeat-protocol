@@ -16,6 +16,8 @@
  * @usage
  *   await setVersionAudience(deps, ownerGhii, name, contentHash, 'public', { catalogue: true });
  * @version-history
+ *   2026-12-30 — The pointer and the descriptor are read by ../datapackage-record/stored-files.ts, each field in
+ *     its own type (security review portion 98, V2-5).
  *   2026-12-29 — A publish hands the version's personal columns on to the audience record (security review portion 90).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — The pointer names the producer too, so a read can ask it for the schedule it has now.
@@ -67,7 +69,7 @@
  */
 import { writeStorageFile, type StorageWriteDeps } from '../stored-files/write.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { logger } from '../../utils/logger.js';
+import { parseDescriptor, parsePointer } from '../datapackage-record/stored-files.js';
 import {
     type Descriptor, type LatestPointer,
     bare, descriptorKey, latestKey, packageId, packageKeyRoot, publicUrl,
@@ -106,14 +108,8 @@ function keptProducerFields(before: LatestPointer | null): Pick<LatestPointer, '
 /** The pointer as stored, or null when there is none or it does not parse. A failure-only pointer is returned too. */
 export async function readPointer(deps: Pick<StoreDeps, 'storage'>, ownerGhii: string, name: string): Promise<LatestPointer | null> {
     const file = await deps.storage.getStorageFile(ownerGhii, latestKey(name));
-    if (!file) return null;
-    try {
-        return JSON.parse(file.data.toString('utf8')) as LatestPointer;
-    } catch (err) {
-        // An unreadable pointer is no pointer to this reader; publishPackage refuses on it itself.
-        logger.warn('datapackage: latest.json is not readable JSON', { owner: ownerGhii, package: name, error: String(err) });
-        return null;
-    }
+    // An unreadable pointer is no pointer to this reader; publishPackage refuses on it itself.
+    return file ? parsePointer(file.data, `${ownerGhii}/${latestKey(name)}`) : null;
 }
 
 /**
@@ -325,13 +321,14 @@ export async function setVersionAudience(
     const dKey = descriptorKey(name, contentHash);
     const descriptorFile = await deps.storage.getStorageFile(ownerGhii, dKey);
     if (!descriptorFile) return { ok: false, message: 'the version is not stored' };
+    const descriptor = parseDescriptor(descriptorFile.data, dKey);
+    if (!descriptor) return { ok: false, message: 'the descriptor stored for the version is not readable' };
     if (!opts.restore) {
         const { withdrawnAt } = await trustedAudienceOf(deps.storage, deps.config.nodeId, ownerGhii, name, await readPointer(deps, ownerGhii, name));
         if (withdrawnAt) {
             return { ok: false, code: PACKAGE_WITHDRAWN, withdrawnAt, message: `the data package was withdrawn on ${withdrawnAt}, after this was asked; its owner restores it by publishing it again` };
         }
     }
-    const descriptor = JSON.parse(descriptorFile.data.toString('utf8')) as Descriptor;
     const tier = fileVisibilityOf(visibility);
     const root = `${packageKeyRoot(name)}/${bare(contentHash)}/`;
     const files = (await deps.storage.listStorageFiles(ownerGhii)).filter(f => f.key.startsWith(root) && f.visibility !== tier);

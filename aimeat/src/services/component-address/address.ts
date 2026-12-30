@@ -44,6 +44,7 @@
  *   withOwnerFields · extensionHoldersOf
  * @usage const ext = await findExtension(storage, req.params.name, req.auth?.owner, 'manage');
  * @version-history
+ *   2026-12-30 — A name longer than a component name can be is asked of no list (leanExtensions, leanCortexes).
  *   2026-12-28 — With names set to 'own' an app's plain name reaches its owner's record before its visitor's (findForCode).
  *   2026-12-28 — The order of the holders of one short name moved to storage/types/component-versions.ts
  *     (byNameTaken), which the erasure of an account asks too. Same order.
@@ -95,6 +96,7 @@
  */
 import type { Storage, ExtensionRecord, CortexExtensionRecord, CapabilityRecord } from '../../storage/interface.js';
 import { byNameTaken, isFreedRelease, type ComponentKind } from '../../storage/types/component-versions.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { bundledCortexNames } from './bundled-cortex-names.js';
 import { componentNaming, isAfter, tookNameAfter, type NameContext, type NameReader } from './name-context.js';
@@ -377,15 +379,16 @@ export async function extensionHoldersOf(storage: Storage, short: string): Promi
  * accounts that keep `short` under their own. The storage filters by the name, so a bare name no
  * record holds reads the matching rows and not every extension on the node, which every such
  * request did (security review portion 29, F-d5728f246f). The caller still compares each name.
- * A storage double without the listing (a unit test's) lists none.
+ * A storage double without the listing (a unit test's) lists none, and neither does a name longer than
+ * any record's: SQLite refuses a pattern that long, and the request answered 500.
  */
 function leanExtensions(storage: Storage, short: string): Promise<ExtensionRecord[]> {
-  return typeof storage.listExtensions === 'function' ? storage.listExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
+  return short.length <= INPUT_LIMITS.key && typeof storage.listExtensions === 'function' ? storage.listExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
 }
 
 /** The cortexes whose stored name ends with `/<short>`, lean, by the same rule as leanExtensions. */
 function leanCortexes(storage: Storage, short: string): Promise<CortexExtensionRecord[]> {
-  return typeof storage.listCortexExtensions === 'function' ? storage.listCortexExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
+  return short.length <= INPUT_LIMITS.key && typeof storage.listCortexExtensions === 'function' ? storage.listCortexExtensions({ lean: true, nameEndsWith: `/${short}` }) : Promise.resolve([]);
 }
 
 /** The record this owner already has under this short name: `<owner>/<name>`, or a bare `<name>` they hold. */

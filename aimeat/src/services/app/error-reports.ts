@@ -44,6 +44,8 @@
  *   writeWaiting · recordAppError · ownAppErrors · readAppErrors · clearAppErrors
  * @usage await recordAppError({ storage, config }, { ownerGhii, filename, report, context });
  * @version-history
+ *   2026-12-30 — parseRecord reads every item by type: the record is in its owner's memory, so its stored
+ *     shape is not certain (security review portion 98, V2-7).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.5.0 — 2026-12-23 — Errors not seen for 30 days go (dropOld); the record keeps the operator's
  *     `reviewed_at`; isRobotLabel tells a robot's browser label from a person's
@@ -67,6 +69,8 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { cutText, dateValue, listValue, objectValue, textValue, wholeValue } from '../../utils/stored-value.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { appErrorReportsOn } from '../app-record/error-report-script.js';
 
 export const APP_ERRORS_PREFIX = 'signals.errors.app.';
@@ -153,12 +157,12 @@ export function operatorMark(v: unknown, nowMs = Date.now()): string | null {
 export function dropOld<R extends { total: number; items: AppErrorItem[] }>(rec: R, nowMs = Date.now()): R {
   const cutoff = nowMs - MAX_AGE_DAYS * 86_400_000;
   // A time that cannot be read is not proof of age, so that error stays.
-  const old = rec.items.filter(i => Date.parse(i.last_seen) < cutoff);
-  if (!old.length) return rec;
+  const old = new Set(rec.items.filter(i => Date.parse(i.last_seen) < cutoff));
+  if (!old.size) return rec;
   return {
     ...rec,
-    total: Math.max(0, rec.total - old.reduce((n, i) => n + (Number(i.count) || 0), 0)),
-    items: rec.items.filter(i => !old.includes(i)),
+    total: Math.max(0, rec.total - [...old].reduce((n, i) => n + (Number(i.count) || 0), 0)),
+    items: rec.items.filter(i => !old.has(i)),
   };
 }
 
@@ -261,16 +265,58 @@ export function signatureOf(r: AppErrorReport): string {
   return createHash('sha256').update(shape).digest('hex').slice(0, 16);
 }
 
-/** A stored value as a record; anything else reads as empty. */
+/** Counts by a name, as stored: only whole numbers count. */
+const storedCounts = (raw: unknown): Record<string, number> =>
+  Object.fromEntries(Object.entries(objectValue(raw) ?? {}).filter((e): e is [string, number] => wholeValue(e[1]) !== undefined));
+
+/**
+ * One stored error, or undefined for an item that has no message, no identity or no time it was last seen:
+ * those the lists and the 30 days are read from. Any other field of a wrong type reads as not counted.
+ */
+function storedItem(raw: unknown): AppErrorItem | undefined {
+  const r = objectValue(raw);
+  if (!r || typeof r.message !== 'string') return undefined;
+  const sig = textValue(r.sig, INPUT_LIMITS.id);
+  // Any text is a time here: one that cannot be read is no proof of age (dropOld).
+  const lastSeen = textValue(r.last_seen, 64);
+  if (!sig || !lastSeen) return undefined;
+  const { browsers, who, failed_loads: failed, offline, ...rest } = r;
+  return {
+    ...rest,
+    kind: r.kind === 'rejection' ? 'rejection' : 'error',
+    message: cutText(r.message, MAX_MESSAGE),
+    source: cutText(r.source, MAX_SOURCE) ?? '',
+    line: lineNo(r.line),
+    col: lineNo(r.col),
+    stack: cutText(r.stack, MAX_STACK) ?? '',
+    sig,
+    count: wholeValue(r.count) ?? 0,
+    first_seen: textValue(r.first_seen, 64) ?? lastSeen,
+    last_seen: lastSeen,
+    versions: storedCounts(r.versions),
+    ...(objectValue(browsers) ? { browsers: storedCounts(browsers) } : {}),
+    ...(objectValue(who) ? { who: storedCounts(who) } : {}),
+    ...(Array.isArray(failed) ? { failed_loads: listValue(failed, MAX_FAILED, storedLoad) ?? [] } : {}),
+    ...(wholeValue(offline) !== undefined ? { offline: wholeValue(offline)! } : {}),
+  };
+}
+
+const storedLoad = (raw: unknown): FailedLoad | undefined => {
+  const url = textValue(objectValue(raw)?.url, MAX_SOURCE);
+  return url ? { url, status: wholeValue(objectValue(raw)?.status) ?? null } : undefined;
+};
+
+/** A stored value as a record; anything else reads as empty, and an item that is no error is left out. */
 export function parseRecord(app: string): (v: unknown) => AppErrorsRecord {
   return (v) => {
-    const r = v && typeof v === 'object' ? v as Partial<AppErrorsRecord> : null;
+    const r = objectValue(v);
+    const mark = operatorMark(r?.reviewed_at);
     return {
       v: 1, app,
-      total: typeof r?.total === 'number' ? r.total : 0,
-      items: Array.isArray(r?.items) ? r.items as AppErrorItem[] : [],
-      notified_at: typeof r?.notified_at === 'string' ? r.notified_at : null,
-      ...(operatorMark(r?.reviewed_at) ? { reviewed_at: operatorMark(r?.reviewed_at)! } : {}),
+      total: wholeValue(r?.total) ?? 0,
+      items: listValue(r?.items, Infinity, storedItem) ?? [],
+      notified_at: dateValue(r?.notified_at) ?? null,
+      ...(mark ? { reviewed_at: mark } : {}),
     };
   };
 }

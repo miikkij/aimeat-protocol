@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 5.0.0 (commit 203210269) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit fa96bdf46) on 2026-12-30. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -353,7 +353,7 @@ sequenceDiagram
 | Connector anchor (a computer's connection holder that does no work) | One hour per token, minted from its own key, which stays on the computer | `AIMEAT_JWT_TTL` | Owner deletes it (`DELETE /v1/agents/{name}`); owner deactivation. It holds only `agent:enrol` and `agent:read`, takes no tasks or messages, and its permissions cannot be widened | `aimeat/src/services/agent-record/anchor.ts`, `aimeat/src/routes/agents-v2/anchor.ts` |
 | Ecosystem app token | 90 days | `AIMEAT_ECO_JWT_TTL` | Owner management, owner deactivation | [Building an ecosystem app](../building-an-aimeat-compatible-ecosystem-app.md) |
 | Other node-issued JWTs (setup, admin sign-in, some legacy mints) | 3600 s | `AIMEAT_JWT_TTL` | `POST /v1/auth/revoke` | `aimeat/src/config.ts` |
-| Personal access token | None unless `expires_in` is given, or a `preset` that sets it (one day for the publish and app-test presets, 30 days for the other two) | per token | `DELETE /v1/access/tokens/:id`; revoking it ends its exchanged JWT at the next request | `aimeat/src/routes/access-tokens.ts` |
+| Personal access token | None unless `expires_in` is given (at most ten years), or a `preset` that sets it (one day for the publish and app-test presets, 30 days for the other two) | per token | `DELETE /v1/access/tokens/:id`; revoking it ends its exchanged JWT at the next request | `aimeat/src/routes/access-tokens.ts` |
 | MCP OAuth access and refresh tokens | per MCP client | per client | `POST /v1/mcp/token/revoke` (revoking the refresh token also ends every access token of the same sign-in at once), agent removal, the agent's rekey, move, migration or takeover with sign-out; a refresh token presented again more than `AIMEAT_REFRESH_GRACE_MS` (60 s) after a refresh replaced it ends the whole sign-in, and the client signs in again | `aimeat/src/mcp/oauth.ts`, `aimeat/src/mcp/oauth-token-revoke.ts`, `aimeat/src/services/mcp/oauth-grant-lineage.ts` |
 | MCP access token from an identity provider's statement (no refresh token) | 3600 s | `AIMEAT_JWT_TTL` | `POST /v1/mcp/token/revoke`, agent removal, owner deactivation; the group map and the setting are read on every request | `aimeat/src/services/sso/ema/grant.ts` |
 | SCIM token | Until replaced | per connection | `aimeat_admin_sso_scim_token` issues a new one | `aimeat/src/routes/scim.ts` |

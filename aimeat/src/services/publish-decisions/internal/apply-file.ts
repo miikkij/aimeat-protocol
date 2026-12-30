@@ -14,6 +14,8 @@
  * @structure applyFilePublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.file (appliers.ts)
  * @version-history
+ *   2026-12-30 — The level is written only while the row is the version that was compared with the request, so
+ *     bytes that land in between are not published on the approval (security review R2-1).
  *   2026-12-14 — The bytes are compared with the digest the request was filed with: an overwrite with
  *     the same creation time and size is outdated, not published. A request without a digest applies
  *     on the time and size as before.
@@ -29,6 +31,20 @@ export async function applyFilePublish(ctx: PublishStoreCtx, ownerGhii: string, 
   const owner = String(request.target.owner ?? '');
   const key = String(request.target.key ?? '');
   if (!owner || !key || !namespaceOfOwner(owner, ownerGhii)) return { ok: false, reason: 'the file is not on this account' };
+  // The level is written on the version of the row that was compared here. When another change came between,
+  // the row is read and compared again: new tags or a move to another store do not lose the approval.
+  for (let attempt = 0; attempt < APPLY_ATTEMPTS; attempt++) {
+    const applied = await applyOnce(ctx, owner, key, request);
+    if (applied) return applied;
+  }
+  return { ok: false, reason: 'the file kept changing while it was being made public' };
+}
+
+/** How many times the file is read, compared and written before the approval is answered as not applied. */
+const APPLY_ATTEMPTS = 5;
+
+/** One read, comparison and write. Null: the row changed in between, and nothing was written. */
+async function applyOnce(ctx: PublishStoreCtx, owner: string, key: string, request: PublishRequest): Promise<PublishApplyResult | null> {
   const file = await ctx.storage.getStorageFileMeta(owner, key);
   if (!file) return { ok: false, reason: 'the file was deleted' };
   if (file.createdAt !== String(request.target.created_at) || file.size !== Number(request.target.size)) {
@@ -44,7 +60,9 @@ export async function applyFilePublish(ctx: PublishStoreCtx, ownerGhii: string, 
   if (file.visibility === 'public') return { ok: true, url };
   if (file.visibility !== request.change.from) return { ok: false, reason: 'who may read the file changed after the request was made' };
   // The owner in person: no publish gate is asked, because the owner approved it.
-  const changed = await changeStorageFileVisibility({ storage: ctx.storage, config: ctx.config }, owner, key, 'public');
+  const changed = await changeStorageFileVisibility({ storage: ctx.storage, config: ctx.config }, owner, key, 'public',
+    { expect: { rowVersion: file.rowVersion } });
+  if (!changed.ok && changed.code === 'CONFLICT') return null;
   if (!changed.ok) return { ok: false, reason: changed.code === 'NOT_FOUND' ? 'the file was deleted' : changed.message };
   return { ok: true, url };
 }

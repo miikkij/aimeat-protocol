@@ -9,6 +9,8 @@
  * @structure registerOAuthRegisterRoute(router, config, storage)
  * @usage registerOAuthRegisterRoute(router, config, storage) inside registerOAuthRoutes
  * @version-history
+ *   v1.0.2 — 2026-12-30 — A client_name with a character that cannot be seen is refused
+ *     invalid_client_metadata (isShownName; security review portion 98).
  *   v1.0.1 — 2026-12-18 — The answer carries Cache-Control: no-store and Pragma: no-cache: it can hold
  *     a client secret.
  *   v1.0.0 — 2026-12-15 — Moved from src/mcp/oauth.ts (max-file-lines). New in the move: a redirect URI
@@ -19,6 +21,7 @@ import type { Router, Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
+import { hiddenCharRefusal, isShownName } from '../models/input-limits.js';
 import { hashToken } from '../services/owner/session.js';
 import { statedClient, refuseUnapprovedClient, noteClient } from './oauth-approved-clients.js';
 import { PUBLIC_CLIENT_SECRET_HASH, registeredAuthMethod } from './oauth-client-auth.js';
@@ -47,6 +50,11 @@ export function registerOAuthRegisterRoute(router: Router, config: AimeatConfig,
         // client reaches (secaudit2026oct22, dcr-unbounded-client-records). Checked before the write.
         if (typeof client_name !== 'string' || client_name.length > DCR_MAX_NAME) {
             res.status(400).json({ error: 'invalid_client_metadata', error_description: `client_name must be text of at most ${DCR_MAX_NAME} characters.` });
+            return;
+        }
+        // The person reads this name on the approval page.
+        if (!isShownName(client_name)) {
+            res.status(400).json({ error: 'invalid_client_metadata', error_description: hiddenCharRefusal('client_name') });
             return;
         }
 

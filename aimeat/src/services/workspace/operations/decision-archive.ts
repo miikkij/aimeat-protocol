@@ -32,6 +32,8 @@
  *   readDecisionArchive · dropExpiredArchive · pruneDecisionLog
  * @usage await archiveTrimmedDecisions(storage, organismId, rowsAboutToBeDeleted);
  * @version-history
+ *   2026-12-30 — A row is read by the type of each field, and one of another form ends neither the list nor
+ *     a trim; the part keeps what it holds (security review portion 98).
  *   2026-12-26 — pruneDecisionLog moved here unchanged from gate.ts, which passed the 800-line limit.
  *   v1.1.0 — 2026-12-26 — The gate's rows have a key only the node writes, and a row is archived with its
  *     whole id and the times its record has, not the time its value states (security review portion 72,
@@ -43,6 +45,8 @@ import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { claimOnceOnlyStep, firstTriedAt } from '../../once-only-step.js';
+import { INPUT_LIMITS } from '../../../models/input-limits.js';
+import { objectValue, textValue } from '../../../utils/stored-value.js';
 
 /** The most rows one archive record holds; the next row of that month and writer goes to the next part. */
 export const ROWS_PER_RECORD = 2000;
@@ -63,7 +67,8 @@ export interface ArchivedDecision {
   refs: string[];
 }
 
-interface ArchiveValue { month: string; rows: ArchivedDecision[] }
+/** An archive record as it is stored: its rows are written back untouched, and storedRow() reads one. */
+interface ArchiveValue { month: string; rows: unknown[] }
 
 export const archivePrefix = (organismId: string): string => `organism.${organismId}.meta.decisions-archive.`;
 export const decisionLogPrefix = (organismId: string): string => `organism.${organismId}.meta.decisions.`;
@@ -115,6 +120,19 @@ const asArchive = (v: unknown): ArchiveValue => {
   return { month: typeof o.month === 'string' ? o.month : '', rows: Array.isArray(o.rows) ? o.rows : [] };
 };
 
+/** One stored archive row, or undefined for a value without an id and a time. */
+function storedRow(raw: unknown): ArchivedDecision | undefined {
+  const row = objectValue(raw);
+  const id = textValue(row?.id, INPUT_LIMITS.key);
+  const ts = textValue(row?.ts, INPUT_LIMITS.id);
+  if (!row || !id || !ts) return undefined;
+  const changedAt = textValue(row.changedAt, INPUT_LIMITS.id);
+  return {
+    id, ts, ...(changedAt ? { changedAt } : {}), summary: typeof row.summary === 'string' ? row.summary : '',
+    refs: Array.isArray(row.refs) ? row.refs.filter((r): r is string => typeof r === 'string') : [],
+  };
+}
+
 /** A log record as an archive row, or null for a value that is no decision row. */
 function rowOf(organismId: string, rec: MemoryRecord): { month: string; row: ArchivedDecision } | null {
   const v = rec.value as { summary?: unknown; refs?: unknown } | null;
@@ -155,7 +173,7 @@ export async function archiveTrimmedDecisions(storage: Storage, organismId: stri
       if (part > MAX_PARTS) throw new Error(`The decision archive of ${organismId} for ${g.month} has no room left.`);
       let rest: ArchivedDecision[] = [];
       await updateRecord<ArchiveValue>(storage, g.owner, partKey(organismId, g.month, part), asArchive, cur => {
-        const have = new Set(cur.rows.map(x => x.id));
+        const have = new Set(cur.rows.map(x => storedRow(x)?.id));
         const fresh = left.filter(x => !have.has(x.id));
         // A part closes at its row count or its size, whichever comes first.
         let bytes = JSON.stringify(cur.rows).length;
@@ -184,10 +202,9 @@ export async function readDecisionArchive(storage: Storage, organismId: string):
   if (!keys.length) return out;
   const { items } = await storage.listAllMemory({ prefix, limit: keys.length });
   for (const rec of items) {
-    for (const row of asArchive(rec.value).rows) {
-      if (row && typeof row.id === 'string' && typeof row.ts === 'string') {
-        out.push({ id: row.id, ts: row.ts, ...(typeof row.changedAt === 'string' ? { changedAt: row.changedAt } : {}), summary: String(row.summary ?? ''), refs: Array.isArray(row.refs) ? row.refs : [], by: rec.ownerGaii });
-      }
+    for (const raw of asArchive(rec.value).rows) {
+      const row = storedRow(raw);
+      if (row) out.push({ ...row, by: rec.ownerGaii });
     }
   }
   return out;

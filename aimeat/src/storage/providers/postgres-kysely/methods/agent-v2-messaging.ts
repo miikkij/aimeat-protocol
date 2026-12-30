@@ -8,11 +8,13 @@
  *   upsert / get / list / delete / recordAttempt / deleteByOwner
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentV2MessagingMethods)
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-16 — listAgentV2Messages narrows by `involving` (security review portion 19, F-9acf308bd5).
  *   2026-12-16 — A delivery target stores registeredBy and registeredCredentialIssuedAt (migration
  *     0169); a replace writes the replacer's (security review portion 19).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Selectable } from 'kysely';
 import type { AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../../interface.js';
 import type { AgentV2MessageQuery } from '../../../repositories/agent-v2-messaging.repository.js';
@@ -55,10 +57,10 @@ export const agentV2MessagingMethods = {
   async createAgentV2Message(this: PostgresKyselyStorage, m: AgentV2MessageRecord): Promise<void> {
     try {
       await this.db.insertInto('AgentV2Message').values({
-        messageId: m.messageId, role: m.role, parts: JSON.stringify(m.parts) as never,
+        messageId: m.messageId, role: m.role, parts: jsonText(m.parts) as never,
         contextId: m.contextId, taskId: m.taskId ?? null,
         fromPrincipal: m.from, toPrincipal: m.to, owner: m.owner, createdAt: m.createdAt,
-        metadata: (m.metadata ? JSON.stringify(m.metadata) : null) as never,
+        metadata: (m.metadata ? jsonText(m.metadata) : null) as never,
       }).execute();
     } catch (err) { throw dbError('createAgentV2Message', err); }
   },

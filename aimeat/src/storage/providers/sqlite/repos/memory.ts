@@ -18,6 +18,7 @@
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-30 — withoutKeysSql: one owner's records under a key prefix left out (MemoryKeysLeftOut).
  *   2026-12-27 — notWithheldSql, and searchTextMemory takes leaveOutWithheld (consumer accounts phase 5). allMemoryWhere:
  *     the one filter of listAllMemory and listAllMemoryMeta, moved from methods/memory.ts.
  *   2026-12-26 — sumMemoryBytesForOwners leaves the kept versions of published skills out (Jouni, 2026-12-26).
@@ -42,7 +43,7 @@
  */
 import type Database from 'better-sqlite3';
 import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
-import type { KeyActivityRow, MemoryListOpts, MemoryTextHit, MemoryTextSearchOpts } from '../../../repositories/memory.repository.js';
+import type { KeyActivityRow, MemoryKeysLeftOut, MemoryListOpts, MemoryTextHit, MemoryTextSearchOpts } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
@@ -85,6 +86,15 @@ export function notWithheldSql(params: unknown[], ownerColumn = 'ownerGaii'): st
   return ` AND substr(${ownerColumn}, instr(${ownerColumn}, '#') + 1) NOT IN (SELECT value FROM json_each(?))`;
 }
 
+/** The rows `left` does not name (MemoryKeysLeftOut), with a leading ` AND`; its values go to `params`. No clause when nothing is named. */
+export function withoutKeysSql(params: unknown[], left: MemoryKeysLeftOut | undefined, table = ''): string {
+  if (!left) return '';
+  const except = left.except ?? [];
+  params.push(left.ownerGaii, globPrefix(left.prefix), ...except.map(globPrefix));
+  const kept = except.length ? ` AND NOT (${except.map(() => `${table}key GLOB ?`).join(' OR ')})` : '';
+  return ` AND NOT (${table}ownerGaii = ? AND ${table}key GLOB ?${kept})`;
+}
+
 /**
  * The TTL sweep: every row past its time to live, whoever owns it, in one statement. A hard delete,
  * as the delete on read is. The cleanup job used to walk agents only and put their rows in the bin,
@@ -122,7 +132,7 @@ export function memoryPageSql(opts: MemoryListOpts | undefined, nowIso: string):
 
 /** The filters of a whole-table read (methods/memory.ts listAllMemory and listAllMemoryMeta) as one WHERE. */
 export function allMemoryWhere(opts: {
-  prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; archived?: ArchiveFilter; excludeVersionRows?: boolean; leaveOutWithheld?: boolean;
+  prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; archived?: ArchiveFilter; excludeVersionRows?: boolean; leaveOutWithheld?: boolean; leaveOutKeys?: MemoryKeysLeftOut;
 } | undefined, nowIso: string): { where: string; params: unknown[] } {
   let where = '';
   const params: unknown[] = [];
@@ -136,6 +146,7 @@ export function allMemoryWhere(opts: {
   // (or JSON.parse) the historic full-copy values they always discard. See memory.repository.ts.
   if (opts?.excludeVersionRows) where += " AND key NOT LIKE '%.version.%'";
   if (opts?.leaveOutWithheld) where += notWithheldSql(params);
+  where += withoutKeysSql(params, opts?.leaveOutKeys);
   // Live rows only, in SQL, so the page and the total agree with PostgreSQL (QA audit D4-05).
   where += archivedSql(opts?.archived) + LIVE_SQL;
   params.push(nowIso);
@@ -272,7 +283,7 @@ function searchOneFts(db: Database.Database, ftsTable: string, match: string, op
     where.push('m.visibility = ?');
     params.push(opts.visibility);
   }
-  const open = opts?.leaveOutWithheld ? notWithheldSql(params, 'm.ownerGaii') : '';
+  const open = (opts?.leaveOutWithheld ? notWithheldSql(params, 'm.ownerGaii') : '') + withoutKeysSql(params, opts?.leaveOutKeys, 'm.');
 
   const limit = opts?.limit ?? 50;
   // bm25(): lower is more relevant → ORDER BY ASC, fetch extra to survive TTL/flag filtering.

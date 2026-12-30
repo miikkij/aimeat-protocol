@@ -7,12 +7,15 @@
  * @structure WriteObjectType · WorkspaceCoordinate · PublishObjectType · UndeclaredSpaceAudience · Unde
  * @usage import { WriteObjectType } from '../place/undeclared-space.js';
  * @version-history
+ *   2026-12-30 — readPublishSpace reads every copy people and agents hold, by its exact key
+ *     (manifest-copies.ts; security review portion 98).
  *   v1.0.0 — 2026-12-27 — Moved from workspace/write-items.ts unchanged (folder boundaries, phase 4).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { isMemoryBackedSpace, workspaceMetaReader } from './meta-read.js';
 import { parseWorkspaceRecordKey } from './write-guards.js';
 import { declaredNamespaceOf } from './record-key.js';
+import { manifestCopies, manifestSpaces } from './manifest-copies.js';
 
 /** An objectType as the manifest declares it (only the fields a write needs). */
 export interface WriteObjectType {
@@ -188,9 +191,8 @@ export async function readPublishSpace(
             details: { namespace, how_to_fix: how } } };
     }
     const mkey = `${ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`}.meta.manifest`;
-    const copies = (await storage.listAllMemory({ prefix: mkey, limit: 10, archived: 'include' })).items.filter(r => r.key === mkey);
-    const typesOf = (r: MemoryRecord | null | undefined): PublishObjectType[] =>
-        (r?.value as { objectTypes?: PublishObjectType[] } | undefined)?.objectTypes ?? [];
+    const copies = await manifestCopies(storage, mkey, { archived: 'include' });
+    const typesOf = (r: MemoryRecord | null | undefined): PublishObjectType[] => manifestSpaces<PublishObjectType>(r?.value);
     // A namespace parsed out of a key (parseWorkspaceRecordKey takes the last part before the role as
     // the id) holds the first parts of an id with a dot in it: `logs.e1` for the record `e1.2` of
     // `logs`. The space is then the longest declared namespace it continues, as the write guard reads

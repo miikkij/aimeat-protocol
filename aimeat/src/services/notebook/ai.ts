@@ -49,6 +49,7 @@
  *   v1.7.0 — 2026-12-22 — NotebookAiError carries the details of the AI call's refusal, and a person
  *     whose key is held for a changed address is told so; they read that they had no key (security
  *     review portion 31, F-e3659c17ab).
+ *   v1.8.0 — 2026-12-30 — completeOwner takes the models the call may use (security review portion 98).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -57,6 +58,7 @@ import { completeForOwner, prepareAiCall, AiCompletionError, type CompleteForOwn
 import { getEncryptionKey } from '../encryption.js';
 import { hasOwnAiKey } from '../ai/own-key-coverage.js';
 import { OWNER_CALLER, type AiCallerContext } from '../ai/caller-context.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { nodeAiProviders, type AiProvider } from '../ai/providers.js';
 import { ownerKeyIds, PROVIDER_KEY_PREFIX, providersForOwner } from '../ai/provider-store.js';
 import { refOf } from '../ai/policy.js';
@@ -217,12 +219,15 @@ export async function completeOwner(
   prompt: string,
   systemPrompt: string,
   options?: CompletionOptions,
+  /** The models the call may use, held to the rules of the content in the prompt (ai/call-models.ts). */
+  models?: ModelsOfCall,
 ): Promise<CompleteForOwnerResult> {
   try {
     return await completeForOwner(owner.storage, owner.config, owner.gaii, {
       prompt,
       systemPrompt,
       model: owner.model,
+      ...(models ? { models } : {}),
       appId: owner.appId,
       // The owner in person by default; an agent or an outside app named when one asked (the
       // librarian routes, secaudit2026nov08 round 14).

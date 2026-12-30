@@ -12,6 +12,8 @@
  *   number with an English street word). In a record, the whole value of a field whose NAME says it
  *   holds a person's name (name, firstName, lastName, nimi, etunimi, sukunimi and the like), and a
  *   detail inside a field's name (a map keyed by e-mail address), whose value stays under the new name.
+ *   A name field whose value is an object or a list is a name all through, whatever its inner fields are
+ *   called; a person's field (potilas, asiakas, tyontekija) holding an object loses the parts of the name.
  *
  *   WHAT IS NOT. A name inside free text: rules do not find names reliably, and a guess that misses
  *   one would read as protection. The structural fields of a record (its key, id, owner, scope, times,
@@ -28,11 +30,13 @@
  *   nothing in it links two records to one person.
  *
  *   COST. One record read per process for the key, kept; the rules are linear regular expressions.
- * @structure PseudonymKind · Protected · protectValue()
+ * @structure PseudonymKind · Protected · ProtectOptions · protectValue()
  * @usage
  *   const key = await pseudonymKey(storage, nodeId); // services/security/pseudonym-key.ts
  *   const { value, counts } = protectValue(record.value, key, 'workspace\u0000organism:o1\u0000ws-1');
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A name written as an object or a list is protected and dropped as a plain one is,
+ *     and `takenFrom` protects the names of a record in a text taken out of it (security review portion 98).
  *   v1.2.2 — 2026-12-27 — The key's reader is services/security/pseudonym-key.ts, unchanged.
  *   v1.2.1 — 2026-12-14 — The rules do not read a stand-in in a text: an all-digit stand-in starting
  *     with 0 was read as a Finnish phone number and replaced again.
@@ -69,8 +73,14 @@ const RULES: ReadonlyArray<{ kind: PseudonymKind; re: RegExp }> = [
 const NAME_FIELDS = new Set([
   'name', 'fullname', 'firstname', 'lastname', 'surname', 'givenname', 'familyname', 'displayname',
   'patientname', 'personname', 'customername', 'employeename', 'contactname',
-  'nimi', 'etunimi', 'sukunimi', 'kokonimi', 'potilas', 'asiakas', 'tyontekija',
+  'nimi', 'etunimi', 'sukunimi', 'kokonimi',
 ]);
+
+/** Field names of a person: a text there is the person's name, and an object there describes the person. */
+const PERSON_FIELDS = new Set(['potilas', 'asiakas', 'tyontekija']);
+
+/** The parts of a name inside an object that describes a person, beside NAME_FIELDS. */
+const NAME_PARTS = new Set(['first', 'last', 'middle', 'given', 'family', 'etu', 'suku']);
 
 /** Field names that say what a record is, not what it holds: left as they are. */
 const STRUCTURAL_FIELDS = new Set([
@@ -111,37 +121,114 @@ function protectText(text: string, replace: Replace, counts: Protected<unknown>[
 }
 
 /**
+ * What a value is read as, from the names of the fields it sits under. `name`: every text in it, at any
+ * depth, is part of a name. `person`: a text (or a list of texts) is a name, and an object describes the
+ * person. `described`: inside such an object, where only the parts of a name are names.
+ */
+type Reading = 'name' | 'person' | 'described' | null;
+
+/** What the value of field `k` is read as, inside an object that is itself read as `outer`. */
+function readingOf(k: string, outer: Reading): Reading {
+  const f = fold(k);
+  if (outer === 'name') return 'name';
+  if (PERSON_FIELDS.has(f)) return 'person';
+  if (NAME_FIELDS.has(f)) return 'name';
+  if (outer === null) return null;
+  return NAME_PARTS.has(f) ? 'name' : 'described';
+}
+
+/** A field left as it is. The label inside a name is the name as a form shows it, so it is no such field. */
+const isStructural = (k: string, outer: Reading): boolean => STRUCTURAL_FIELDS.has(fold(k)) && !(outer === 'name' && fold(k) === 'label');
+
+/** A text that is a name when it is read as one: not empty, and not a stand-in already. */
+const namesSomebody = (v: string): boolean => !!v.trim() && !STAND_IN.test(v.trim());
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
+
+/** The names in a value: the texts protectValue() replaces as names. */
+function namesIn(v: unknown, reading: Reading = null): string[] {
+  if (typeof v === 'string') return (reading === 'name' || reading === 'person') && namesSomebody(v) ? [v] : [];
+  if (Array.isArray(v)) return v.flatMap(x => namesIn(x, reading));
+  if (!isPlainObject(v)) return [];
+  return Object.entries(v).flatMap(([k, x]) => (isStructural(k, reading) ? [] : namesIn(x, readingOf(k, reading))));
+}
+
+/** The shortest part of a name, cut by the edge of a text, that is replaced. */
+const CUT_NAME_MIN = 2;
+
+/**
+ * The text with these names replaced where they stand as whole words, and at an edge where the text was
+ * cut (`…`) also the part of a name that is left there.
+ */
+function withoutNames(text: string, names: readonly string[], replace: Replace, counts: Protected<unknown>['counts']): string {
+  const known = [...new Set(names.map(n => n.replace(/\s+/g, ' ').trim()))].sort((a, b) => b.length - a.length);
+  if (!known.length) return text;
+  const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+  const whole = new RegExp(`(?<![\\p{L}\\p{N}])(?:${known.map(literal).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  const found = (m: string) => { counts.name = (counts.name ?? 0) + 1; return replace('name', m); };
+  let out = text.split(STAND_IN_IN_TEXT).map((part, i) => (i % 2 === 1 ? part : part.replace(whole, found))).join('');
+  const cut = (part: (n: string, len: number) => string, at: (p: string) => RegExp): void => {
+    for (const n of known) {
+      for (let len = n.length - 1; len >= CUT_NAME_MIN; len--) {
+        const re = at(literal(part(n, len)));
+        if (!re.test(out)) continue;
+        out = out.replace(re, found);
+        return;
+      }
+    }
+  };
+  if (out.startsWith('…')) cut((n, len) => n.slice(-len), p => new RegExp(`(?<=^…)${p}(?![\\p{L}\\p{N}])`, 'iu'));
+  if (out.endsWith('…')) cut((n, len) => n.slice(0, len), p => new RegExp(`(?<![\\p{L}\\p{N}])${p}(?=…$)`, 'iu'));
+  return out;
+}
+
+/** How protectValue() protects. */
+export interface ProtectOptions {
+  /** The drop mode: details removed instead of replaced. */
+  drop?: boolean;
+  /**
+   * The record a text was taken out of (a search snippet). The text has lost the record's field names, so
+   * the names the record holds are looked for in the text and replaced as they are in the record.
+   */
+  takenFrom?: unknown;
+}
+
+/**
  * The value with its details replaced (see the file header), and the counts. A string, an array and a
  * plain object are walked to any depth; anything else is returned as it is.
  *
  * `drop` (the drop mode): a detail in a text becomes `[removed <kind>]` and a name field is left out of
  * its record, so nothing in what goes links two records to one person; the key is not used.
  */
-export function protectValue<T>(value: T, key: Buffer, container: string, opts: { drop?: boolean } = {}): Protected<T> {
+export function protectValue<T>(value: T, key: Buffer, container: string, opts: ProtectOptions = {}): Protected<T> {
   const counts: Protected<T>['counts'] = {};
   const replace: Replace = opts.drop ? kind => `[removed ${kind}]` : (kind, v) => standIn(kind, v, key, container);
-  const isName = (field: string | null, v: string) => !!field && NAME_FIELDS.has(fold(field)) && !!v.trim() && !STAND_IN.test(v.trim());
-  const walk = (v: unknown, field: string | null): unknown => {
+  const known = opts.takenFrom === undefined ? [] : namesIn(opts.takenFrom);
+  const walk = (v: unknown, reading: Reading): unknown => {
     if (typeof v === 'string') {
-      if (isName(field, v)) {
+      if ((reading === 'name' || reading === 'person') && namesSomebody(v)) {
         counts.name = (counts.name ?? 0) + 1;
         return replace('name', v);
       }
-      return protectText(v, replace, counts);
+      return withoutNames(protectText(v, replace, counts), known, replace, counts);
     }
-    if (Array.isArray(v)) return v.map(x => walk(x, field));
-    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    if (Array.isArray(v)) return v.map(x => walk(x, reading));
+    if (isPlainObject(v)) {
       const o: Record<string, unknown> = {};
       for (const [k, x] of Object.entries(v)) {
-        if (STRUCTURAL_FIELDS.has(fold(k))) { o[k] = x; continue; }
-        // Drop leaves a person's name field out of the record altogether.
-        if (opts.drop && typeof x === 'string' && isName(k, x)) { counts.name = (counts.name ?? 0) + 1; continue; }
+        if (isStructural(k, reading)) { o[k] = x; continue; }
+        const inside = readingOf(k, reading);
+        // Drop leaves a person's name field out of the record altogether, an object or a list of names too.
+        if (opts.drop && (inside === 'name' || (inside === 'person' && typeof x === 'string'))) {
+          const names = namesIn(x, inside).length;
+          if (names) { counts.name = (counts.name ?? 0) + names; continue; }
+        }
         // A detail in a property NAME (a map keyed by e-mail address or identity code) is replaced or
         // removed as in a text; the value stays under the new name, and a name two fields would share
         // after a removal gets a number, so no value is lost (secaudit 2026-12, F-f8f6bcb3ef).
         let name = STAND_IN.test(k) ? k : protectText(k, replace, counts);
         for (let n = 2; name !== k && Object.prototype.hasOwnProperty.call(o, name); n++) name = `${protectText(k, replace, {})} ${n}`;
-        o[name] = walk(x, k);
+        o[name] = walk(x, inside);
       }
       return o;
     }

@@ -26,6 +26,8 @@
  * @structure APP_ITEMS · NODE_LIMIT · appErrorSummary · operatorSummary · ownerAppErrorsOverview · nodeAppErrorsOverview
  * @usage const view = await ownerAppErrorsOverview(storage, config, ownerGhii);
  * @version-history
+ *   2026-12-30 — A stored record is read with parseRecord (error-reports.ts), so one of a wrong shape stops
+ *     neither list (security review portion 98, V2-7).
  *   v1.1.0 — 2026-12-23 — The operator's list leaves out what was marked as looked at and puts robots'
  *     errors apart; errors older than 30 days are in neither list.
  *   v1.0.0 — 2026-12-21 — Initial (wish-appivirheisiin-selain-kirjautumistila-ja-lataamatta-j-neet-s).
@@ -33,7 +35,8 @@
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { APP_ERRORS_PREFIX, dropOld, isRobotLabel, operatorMark, type AppErrorItem } from './error-reports.js';
+import { objectValue, wholeValue } from '../../utils/stored-value.js';
+import { APP_ERRORS_PREFIX, dropOld, isRobotLabel, parseRecord, type AppErrorItem } from './error-reports.js';
 
 /** How many of an app's newest errors the overview carries. */
 export const APP_ITEMS = 5;
@@ -65,10 +68,10 @@ const withoutStacks = (items: AppErrorItem[]): AppErrorSummary['items'] => items
 
 /** The errors a stored record holds that are not past their age, with their total. */
 function heldErrors(rec: StoredErrors): { total: number; items: AppErrorItem[]; reviewedAt: string | null } {
-  const v = rec.value && typeof rec.value === 'object' ? rec.value as { total?: unknown; items?: unknown; reviewed_at?: unknown } : null;
-  const items = Array.isArray(v?.items) ? (v.items as AppErrorItem[]).filter(i => i && typeof i === 'object' && typeof i.last_seen === 'string') : [];
-  const kept = dropOld({ total: typeof v?.total === 'number' ? v.total : reportsOf(items), items });
-  return { ...kept, reviewedAt: operatorMark(v?.reviewed_at) };
+  const { items, reviewed_at: reviewedAt = null } = parseRecord(rec.key.slice(APP_ERRORS_PREFIX.length))(rec.value);
+  // A record without a total answers the sum of its errors.
+  const kept = dropOld({ total: wholeValue(objectValue(rec.value)?.total) ?? reportsOf(items), items });
+  return { ...kept, reviewedAt };
 }
 
 /** Whether every browser an error was counted in is a robot's. An error from before the browsers were counted is a person's. */

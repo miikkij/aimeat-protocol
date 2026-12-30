@@ -15,6 +15,7 @@
  * @structure listPricedActions() · listMoneyOfferings()
  * @usage products.push(...await listPricedActions(storage, config, cap));
  * @version-history
+ *   2026-12-30 — One EXCHANGE offering that cannot be shown is left out alone (security review portion 98, V2-1).
  *   2026-12-27 — Nothing of a closed account and no listing EXCHANGE does not show (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-17 — An action with a free trial says so in `trial`: the free calls per caller and how
  *     they are run (POST /v1/ext/<ext>/<action> signed in, with no pay token).
@@ -61,29 +62,40 @@ export async function listPricedActions(storage: Storage, config: Pick<AimeatCon
   return out;
 }
 
+/** One listing as a feed product, or null when an outside buyer cannot buy it with money at an address of its own. */
+function offeringProduct(o: Awaited<ReturnType<typeof shownListings>>[number]): Product | null {
+  if (o.unit !== 'money' || !o.currency || !(o.basePrice > 0)) return null;
+  const purchase = o.kind === 'datapackage'
+    ? { method: 'POST', url: `/v1/exchange/offerings/${encodeURIComponent(o.offeringId)}/buy`, account: 'optional' }
+    : o.kind === 'agent-work' && o.buyersWithoutAccount !== false
+      ? { method: 'POST', url: `/v1/a2a/${o.ext.slice('agentwork:'.length)}`, account: 'optional', protocol: 'a2a', note: 'An agent with no account buys with its signed card and pays first.' }
+      : null;
+  if (!purchase) return null;
+  return {
+    id: `exchange:${o.offeringId}`,
+    title: o.title,
+    description: o.description,
+    price: { amount: o.basePrice, currency: o.currency, unit: o.kind === 'datapackage' ? 'per-purchase' : 'per-task', scale: 6 },
+    availability: 'in_stock',
+    kind: o.kind,
+    seller: { owner: o.providerGhii },
+    purchase,
+  };
+}
+
 /** Listed EXCHANGE offerings priced in money that the checkout does not sell as an app tool, as feed products. */
 export async function listMoneyOfferings(storage: Storage, cap: number): Promise<Product[]> {
   if (cap <= 0) return [];
   const out: Product[] = [];
   try {
     for (const o of await shownListings(storage)) {
-      if (o.unit !== 'money' || !o.currency || !(o.basePrice > 0)) continue;
-      const purchase = o.kind === 'datapackage'
-        ? { method: 'POST', url: `/v1/exchange/offerings/${encodeURIComponent(o.offeringId)}/buy`, account: 'optional' }
-        : o.kind === 'agent-work' && o.buyersWithoutAccount !== false
-          ? { method: 'POST', url: `/v1/a2a/${o.ext.slice('agentwork:'.length)}`, account: 'optional', protocol: 'a2a', note: 'An agent with no account buys with its signed card and pays first.' }
-          : null;
-      if (!purchase) continue;
-      out.push({
-        id: `exchange:${o.offeringId}`,
-        title: o.title,
-        description: o.description,
-        price: { amount: o.basePrice, currency: o.currency, unit: o.kind === 'datapackage' ? 'per-purchase' : 'per-task', scale: 6 },
-        availability: 'in_stock',
-        kind: o.kind,
-        seller: { owner: o.providerGhii },
-        purchase,
-      });
+      let product: Product | null = null;
+      try {
+        product = offeringProduct(o);
+      } catch (err) {
+        logger.warn('feed: one EXCHANGE offering is left out', { offering: o.offeringId, error: (err as Error).message });
+      }
+      if (product) out.push(product);
       if (out.length >= cap) return out;
     }
   } catch (err) {

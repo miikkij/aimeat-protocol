@@ -13,6 +13,8 @@
  * @structure resolveTeamKey · buildTeamEvalCtx · writeTeamStepValue · TeamWriter
  * @usage import { buildTeamEvalCtx, writeTeamStepValue } from './team-data.js';
  * @version-history
+ *   2026-12-30 -- spaceOfKey reads the manifest copies people and agents hold (place/manifest-copies.ts;
+ *     security review portion 98).
  *   v1.3.0 -- 2026-12-24 -- readInput: the list of a fan-out goes into AI work, so a held one is refused
  *     CONTENT_HELD for the member whose AI does the step. A check reads a held record as before.
  *   v1.2.0 -- 2026-12-24 -- A record from before versions no longer hides the published copy, and
@@ -28,6 +30,7 @@ import { systemReader } from '../../classification/reader.js';
 import { validateValueAgainstSchema } from '../../schema-validator.js';
 import { workspaceCallerOf } from '../../workspace/ops-caller.js';
 import { agentSessionCaller } from '../../caller-context.js';
+import { manifestCopies, manifestSpaces } from '../../place/manifest-copies.js';
 import { writeWorkspaceDraftsOp, publishWorkspaceOp } from '../../workspace/tool-ops.js';
 import { globToRegExp, type SignalEvalCtx } from '../signal-eval.js';
 import { wsKeyRoot } from '../team-rules.js';
@@ -131,10 +134,8 @@ async function spaceOfKey(storage: Storage, scope: WorkflowScope, key: string): 
   const root = wsKeyRoot(scope);
   if (!key.startsWith(root)) return null;
   const rest = bare(key).slice(root.length);
-  const manifestKey = `${root}meta.manifest`;
-  const { items } = await storage.listAllMemory({ prefix: manifestKey, limit: 100 });
-  const types = items.filter(r => r.key === manifestKey)
-    .flatMap(r => (r.value as { objectTypes?: Array<{ name?: unknown; namespace?: unknown; backing?: unknown }> } | null)?.objectTypes ?? [])
+  const types = (await manifestCopies(storage, `${root}meta.manifest`))
+    .flatMap(r => manifestSpaces<{ name?: unknown; namespace?: unknown; backing?: unknown }>(r.value))
     .filter(t => typeof t.namespace === 'string' && typeof t.name === 'string' && t.backing !== 'rows') as Array<{ name: string; namespace: string }>;
   // The longest declared namespace the key begins with, leaving one id with no dot in it.
   const hit = types

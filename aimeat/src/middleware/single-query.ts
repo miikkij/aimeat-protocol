@@ -15,16 +15,22 @@
  *   A NUMBER IS READ THE WAY THE HANDLER READS IT. `20abc` is 20, a number given twice is its first
  *   value and an empty value is an absent one, as parseInt read them before the check was here.
  * @structure repeatedParameter(query, names) · notANumber(query, names) · wholeQuery(raw, fallback) ·
- *   singleQuery(nodeId, ...names) · numberQuery(nodeId, ...names)
+ *   countsInRange(query) · parseQuery(text) · singleQuery(nodeId, ...names) ·
+ *   numberQuery(nodeId, ...names)
  * @usage router.get('/v1/catalogue', singleQuery(config.nodeId, 'search', 'category'), handler);
  *   router.get('/v1/messages/inbox', numberQuery(config.nodeId, 'page', 'per_page'), handler);
+ *   app.set('query parser', parseQuery);
  * @version-history
+ *   2026-12-30 — parseQuery, the parser of the address: on every route, a limit, an offset, a page or a number of days past
+ *     what a database or a date holds is read as the largest value it may have, as wholeQuery reads it
+ *     (security review portion 98).
  *   2026-12-26 — numberQuery and notANumber: 400 with the parameter's name for a number that is none;
  *     wholeQuery stays inside what an integer column holds (security review, decision U3-9).
  *   2026-12-24 — repeatedParameter walks the query the request gives, so it reads no parameter by name.
  *   v1.0.0 — 2026-12-24 — Initial: GET /v1/federation/cross-catalogue and the public catalogue routes
  *     answer 400 where they answered 500 (Jouni, 2026-12-24).
  */
+import { parse } from 'node:querystring';
 import type { Request, Response, NextFunction } from 'express';
 import { error } from './envelope.js';
 
@@ -47,6 +53,40 @@ const INT_MAX = 2_147_483_647;
 export function wholeQuery(raw: unknown, fallback: number): number {
     const n = parseInt(String(raw ?? ''), 10);
     return Number.isNaN(n) ? fallback : Math.min(INT_MAX, Math.max(-INT_MAX, n));
+}
+
+/**
+ * The parameters every list route reads as a count, with the largest value each may have. A count past
+ * an integer column makes the database refuse the query, and a number of days past 100 000 gives a
+ * date JavaScript cannot write; both answered 500 on the routes that hold no limit of their own. A page
+ * past the last one is an empty page, so such a number is brought to the largest value and not refused.
+ */
+const COUNTS: Readonly<Record<string, number>> = {
+    limit: INT_MAX, offset: INT_MAX, page: INT_MAX, per_page: INT_MAX, page_size: INT_MAX,
+    entry_limit: INT_MAX, group_limit: INT_MAX, files_limit: INT_MAX, runs_limit: INT_MAX, max_flags: INT_MAX,
+    days: 100_000, since_days: 100_000, olderThanDays: 100_000,
+};
+
+/** The query with every count past its largest value brought to it, or undefined when there is none. A word is the route's to answer. */
+export function countsInRange(query: Record<string, unknown>): Record<string, unknown> | undefined {
+    let changed: Record<string, unknown> | undefined;
+    for (const [name, max] of Object.entries(COUNTS)) {
+        if (!Object.hasOwn(query, name)) continue;
+        const inRange = (value: unknown): unknown => {
+            const n = typeof value === 'string' ? parseFloat(value) : NaN;
+            return Math.abs(n) > max ? String(n > 0 ? max : -max) : value;
+        };
+        const raw = query[name];
+        const read = Array.isArray(raw) ? raw.map(inRange) : inRange(raw);
+        if (String(read) !== String(raw)) changed = { ...(changed ?? query), [name]: read };
+    }
+    return changed;
+}
+
+/** The app's query parser: Express's own ("simple"), and a count larger than any list is read as the largest one. */
+export function parseQuery(text: string): Record<string, unknown> {
+    const query = parse(text);
+    return countsInRange(query) ?? query;
 }
 
 /** 400 INVALID_INPUT, naming the parameter, when one of `names` is given more than once. */

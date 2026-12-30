@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2026-12-30 — A cortex ZIP asks the publish gate's answer its address carries before the agent's record
+ *     (uploadDoorGate): the session that asked for the address can hold less than the record.
  *   2026-12-30 — Whether the principal may still upload is asked again after the body arrived, and a stored
  *     file is written only while the accounts it is for stand, as an app, an extension and a cortex are.
  *   2026-12-29 — An extension ZIP asks the operators about the grant to email any address, as PUT and
@@ -220,7 +222,7 @@ import type { ModerationAuth } from '../services/moderation/review.js';
 import { carriedConfigAnswer } from '../services/extension/owner-config.js';
 import { nodeContext } from '../services/node/context.js';
 import { receiveFontUpload } from '../services/themes/fonts.js';
-import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
+import { uploadDoorGate, uploadPublishGate } from '../services/publish-requests/upload-gate.js';
 import { publishAskOf, requesterOf, type PublishAsk } from '../services/publish-requests/ask.js';
 import { emailGrantAfterWrite } from '../services/extension/email-policy-ask.js';
 import { callerFromAuth } from '../services/caller-context.js';
@@ -230,7 +232,7 @@ import { accountsNow, AccountGoneError, type AccountsNow } from '../services/acc
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { installRoleRefusal } from './extensions/permissions.js';
 import { placeExtensionInstall, cortexToUpdate } from '../services/component-address/address.js';
-import { carriedGateOf, type DoorAsk } from '../services/publish-requests/door.js';
+import type { DoorAsk } from '../services/publish-requests/door.js';
 
 export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
@@ -696,10 +698,9 @@ async function handleCortexUpload(
     //    lib ceilings, the node's cortex ceiling, the namespace claim and the prior-owner check,
     //    every one of them before the first lib byte is written.
     // A manifest asking for `public` asks the publish gate with the uploader's grant as it is now
-    // (plan doc-mvcn6c7e4e5q, V4). A token minted for an owner name (an app grant's address) asks
-    // with the answer the mint carried, which named the app (services/publish-requests/door.ts).
-    const publishGate = await uploadPublishGate(storage, config.nodeId, sub)
-        ?? carriedGateOf(publishAskFromMeta(meta.publish_ask), ownerName);
+    // (plan doc-mvcn6c7e4e5q, V4). The answer the mint carried is asked first: it knew the session (an
+    // agent's session can hold less than its record) and the app (services/publish-requests/upload-gate.ts).
+    const publishGate = await uploadDoorGate(storage, config.nodeId, sub, publishAskFromMeta(meta.publish_ask));
     if (!existing) {
         const out = await installCortex({ storage, config }, { ownerName, gaii: sub, isOperator }, {
             manifest: incoming.manifest,

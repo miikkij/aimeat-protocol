@@ -29,6 +29,12 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-30 — A key the database cannot index is answered 400 with a sentence (storage/key-index-limit.ts;
+ *     security review portion 98).
+ *   2026-12-30 — A new record's key is at most INPUT_LIMITS.key characters, and a value nests at most
+ *     JSON_MAX_DEPTH levels (security review portion 98).
+ *   2026-12-30 — `warnings` names a workspace the record is shared with and the account cannot read
+ *     (NOT_IN_WORKSPACE, place/workspace-share-warning.ts).
  *   2026-12-29 — The memory-write event names the writer, and a write with `noTriggers` tells the people who
  *     follow the document (emitMemoryWrittenQuietly).
  *   2026-12-27 — The tags of a request are counted here (`tagLimit`), with the stored record in hand.
@@ -239,6 +245,8 @@ import { heldWhenMeasured, memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm } from '../quota/alarm.js';
 import { isKeyArchived } from '../archive-record/state.js';
 import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance } from '../ai-provenance/provenance.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { JSON_MAX_DEPTH, deeperThan } from '../../utils/json-depth.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
@@ -271,6 +279,7 @@ import { scopeIsCovered, WRITE_RESERVED_SCOPE } from '../../utils/scope-coverage
 import { canonicalAppToolsKey } from '../app-record/tools-key.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
+import { workspaceShareWarning } from '../place/workspace-share-warning.js';
 import { teamRecordWriteGate } from '../team-record/gate-hold.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
@@ -292,6 +301,7 @@ import { stableIdOfAppRef } from '../app-record/app-space-identity.js';
 import { heldEchoRefusal, withoutRiskMark } from '../content-risk/risk-echo.js';
 import { lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { batchTags } from '../../utils/memory-tags.js';
+import { isKeyTooLongForIndex, KEY_TOO_LONG } from '../../storage/key-index-limit.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
     ExchangeReconcileReport,
@@ -319,8 +329,22 @@ export async function writeMemoryRecord(
     caller: MemoryWriteCaller,
     requested: MemoryWriteInput,
 ): Promise<MemoryWriteResult> {
+    // A key has a length (INPUT_LIMITS.key), asked before anything reads the key. A record stored under a
+    // longer one before the limit keeps its writes.
+    if (requested.key.length > INPUT_LIMITS.key && !await deps.storage.getMemory(caller.targetGaii, requested.key)) {
+        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `A memory key is at most ${INPUT_LIMITS.key} characters; this one has ${requested.key.length}.` };
+    }
+    // A value has a depth (utils/json-depth.ts), asked before anything walks it. A record stored deeper than
+    // that before the limit keeps its writes, and what a node stored is restored as it was.
+    if (!requested.restoring && !requested.valueUnchanged && deeperThan(requested.value)
+        && !deeperThan((await deps.storage.getMemory(caller.targetGaii, requested.key))?.value)) {
+        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `A memory value may be nested at most ${JSON_MAX_DEPTH} levels deep.` };
+    }
     for (let attempt = 1; ; attempt++) {
-        const out = await writeOnVersionRead(deps, caller, requested);
+        const out = await writeOnVersionRead(deps, caller, requested).catch((err: unknown): MemoryWriteResult => {
+            if (isKeyTooLongForIndex(err)) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: KEY_TOO_LONG };
+            throw err;
+        });
         if (out.ok || out.code !== 'VERSION_CONFLICT' || requested.expectedVersion !== undefined || attempt === KEPT_VALUES_ATTEMPTS) return out;
     }
 }
@@ -842,6 +866,8 @@ async function writeOnVersionRead(
                 + 'Send group_id to share it, or visibility "private" to keep it to yourself.',
         });
     }
+    const notInWorkspace = await workspaceShareWarning(deps, caller.targetGaii, record, existing);
+    if (notInWorkspace) warnings.push({ ...notInWorkspace });
 
     // 8. The request the publish gate asked for (step 3a), now that the record it names exists.
     let publishRequest: ReturnType<typeof publishRequestedBody> | undefined;

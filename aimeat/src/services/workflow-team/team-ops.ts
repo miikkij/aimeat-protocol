@@ -10,6 +10,8 @@
  * @structure TeamTarget · resolveTeamTarget · listWorkflowWorkspaces · listConsentsOf · decideStepConsent
  * @usage import { resolveTeamTarget, decideStepConsent } from './team-ops.js';
  * @version-history
+ *   v1.1.1 -- 2026-12-30 -- `days` that is no whole number from 1 to 3650 is refused on MCP too; it was left
+ *     out, so the consent had no end (security review portion 98).
  *   v1.1.0 -- 2026-12-23 -- A consent is compared with the step as its definition has it (team-rules.ts consentFingerprint; security review portion 40, F-a273fb73b7).
  *   v1.0.0 -- 2026-12-05 -- Initial: moved out of routes/workflows/team.ts so the MCP tools call the same code.
  */
@@ -17,6 +19,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { LIFETIME_MAX_DAYS } from '../../utils/expiry.js';
 import { decidePublishRequest } from '../publish-decisions/decide.js';
 import { getWorkflow } from '../workflow/store.js';
 import { readTeamEntry, readAllTeamEntries, readTeamDrafts } from '../workflow/team-registry.js';
@@ -183,7 +186,10 @@ export async function decideStepConsent(
       return refuse(400, 'INVALID_INPUT', `per_day is a whole number from 1 to ${DAILY_STARTS_MAX}, or 0 to take the limit off.`);
     }
   }
-  const days = typeof input.days === 'number' && Number.isInteger(input.days) && input.days > 0 && input.days <= 3650 ? input.days : undefined;
+  const days = typeof input.days === 'number' && Number.isInteger(input.days) && input.days > 0 && input.days <= LIFETIME_MAX_DAYS ? input.days : undefined;
+  if (decision === 'allow' && input.days !== undefined && input.days !== null && days === undefined) {
+    return refuse(400, 'INVALID_INPUT', `days is a whole number from 1 to ${LIFETIME_MAX_DAYS} (ten years). Leave it out for a consent without an end.`);
+  }
   const spends = kind === 'ai' ? 'ai:use' : 'work:request';
   const mayDecide = who.inPerson || who.has(spends);
   const fingerprint = consentFingerprint(def, step);

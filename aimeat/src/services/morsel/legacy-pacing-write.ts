@@ -24,6 +24,8 @@
  *   can take exponential time (400 SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts): the routes that
  *   write the manifest are the ones listed above.
  * @version-history
+ *   2026-12-30 — A tool manifest whose inputSchema is too large written out is refused with
+ *     SCHEMA_TOO_BRANCHED (security review portion 98, V8-3).
  *   2026-12-29 — `restoring`: a package manifest that was stored before the rename comes back from the
  *     bin, a copy, a backup or another home, and is read under the new name.
  *   2026-12-28 — Node 5.0.0: a knowledge package manifest with sharing.morsel_price is refused.
@@ -39,11 +41,12 @@ import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../../config/pacing.js';
 import { legacyToolPriceRefusal } from '../../models/app-tool-schemas.js';
 import { checkKnowledgeSharing, manifestWithTollName, type TollNameRefusal } from './toll-morsels-names.js';
 import { schemaPatternRefusal, type SCHEMA_PATTERN_UNSAFE } from '../../utils/schema-pattern.js';
+import type { SCHEMA_TOO_BRANCHED } from '../../utils/schema-cost.js';
 
 export interface LegacyPacingWriteRefusal {
   ok: false;
   status: 400;
-  code: 'MORSEL_PRICE_REMOVED' | TollNameRefusal['code'] | typeof SCHEMA_PATTERN_UNSAFE;
+  code: 'MORSEL_PRICE_REMOVED' | TollNameRefusal['code'] | typeof SCHEMA_PATTERN_UNSAFE | typeof SCHEMA_TOO_BRANCHED;
   message: string;
 }
 

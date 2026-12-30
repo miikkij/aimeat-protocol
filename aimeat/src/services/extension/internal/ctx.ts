@@ -28,6 +28,10 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-30 — ctx.memory.set of a key the database cannot index fails with INVALID_KEY and a sentence
+ *     (storage/key-index-limit.ts; security review portion 98).
+ *   2026-12-30 — ctx.memory.set of a key of an organism is held to the rule of the caller's own memory write,
+ *     and a value has a depth limit (organism-key.ts; security review portion 98).
  *   2026-12-29 — The deleted keys of an extension's namespace are held to the namespace's limits again; the
  *     oldest go first (security review portion 92, N-1).
  *   2026-12-27 — getPublic reads nothing the node withholds (known/withheld.ts; consumer accounts phase 5).
@@ -196,6 +200,8 @@ import { shareCarriesKey } from '../../classification/group-shares-classificatio
 import { capabilityNotDeclared, type ExtensionCapabilitySet } from '../../extension-record/capability-declaration.js';
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
+import { refuseMemorySet } from './organism-key.js';
+import { orKeyTooLong } from '../../../storage/key-index-limit.js';
 import { CALLER_HEADER, assertAttestable, claimedAppOf, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from '../caller-attestation.js';
 import { callerAccessFor } from '../../app-msc-roles/claim.js';
 import { appRecordFor, type ManifestReader } from '../../app-rights/tools-manifest-reach.js';
@@ -606,6 +612,8 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                 // A key only the node writes (utils/reserved-keys.ts) is refused here as on every
                 // memory door: the public agent profile reads `__redirect__` in this namespace too.
                 if (isServerWrittenKey(key)) throw new Error(`RESERVED_KEY: ${serverWrittenKeyRefusal(key).message}`);
+                // A key of an organism is held to the rule its caller's memory write is (organism-key.ts).
+                await refuseMemorySet({ storage, config, namespace: extMemoryOwner, caller: deps.caller, unattended: deps.unattended }, key, value);
                 await enforceExtensionMemoryLimits(config, storage, extMemoryOwner, key, value);
                 // The extension is both the namespace and the hand: it writes into `ext:{name}`,
                 // which nothing else may write. Called from every success path below rather than
@@ -630,7 +638,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                 };
 
                 if (opts?.ifVersion === undefined) {
-                    const written = await storage.setMemory(record);
+                    const written = await storage.setMemory(record).catch(orKeyTooLong);
                     noteWrite();
                     return { ok: true, version: written?.version ?? record.version };
                 }
@@ -638,7 +646,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
                 // Create-only. `createMemoryIfAbsent` answers null when another writer got there
                 // first.
                 if (opts.ifVersion === 0) {
-                    const created = await storage.createMemoryIfAbsent({ ...record, version: 1 });
+                    const created = await storage.createMemoryIfAbsent({ ...record, version: 1 }).catch(orKeyTooLong);
                     if (created) { noteWrite(); return { ok: true, version: created.version }; }
                     const now2 = await storage.getMemory(extMemoryOwner, key);
                     return { ok: false, version: now2?.version ?? null };
@@ -646,7 +654,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
 
                 // Update-only, at exactly that version.
                 if (!existing) return { ok: false, version: null };
-                const swapped = await storage.setMemoryIfVersion(record, opts.ifVersion);
+                const swapped = await storage.setMemoryIfVersion(record, opts.ifVersion).catch(orKeyTooLong);
                 if (swapped) { noteWrite(); return { ok: true, version: swapped.version }; }
                 const current = await storage.getMemory(extMemoryOwner, key);
                 return { ok: false, version: current?.version ?? null };

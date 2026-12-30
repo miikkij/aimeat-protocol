@@ -33,6 +33,12 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-30 — Every request that binds content carries `revision` in its summary and in its Approve
+ *     button; the binding fields and contentMoved moved to revision.ts (security review portion 98).
+ *   2026-12-30 — A question about an extension's code carries `revision` in its summary and in its Allow
+ *     button, as a grouped request does (revision.ts; security review portion 98, F1).
+ *   2026-12-30 — ApprovalAsk.read_first: a question that shows only the start of what it asks is decided
+ *     where the whole of it is shown (security review portion 98).
  *   2026-12-30 — approveUrl takes the trailing slashes off in one pass (stripTrailingSlashes; CodeQL #1995).
  *   2026-12-28 — The notice about an organism asked to be `listed` says the directory (Jouni, 2026-12-28).
  *   2026-12-28 — PublishRequest.opens: a cortex request names the boards that become public with it, and other
@@ -158,7 +164,8 @@ import { publishRequestLink } from './internal/request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
-import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
+import { publicUpdateItemView, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
+import { CONTENT_BINDING_FIELDS, contentBindingMoved, contentMoved, requestRevision } from './revision.js';
 import { announcePublicUpdate } from './public-update-notice.js';
 import { dropHeldContent } from './public-update-content.js';
 
@@ -219,6 +226,8 @@ export interface ApprovalAsk {
   approve_scopes?: string[];
   /** Only the owner signed in themselves allows it, never an agent or an app: it confirms a fact about the owner (policy.ts). */
   in_person?: boolean;
+  /** `asks` shows only the start of what is approved: the push carries no buttons, so the press opens the page that shows all of it. */
+  read_first?: boolean;
   /** The two buttons' own words, when Allow and Don't allow do not say what they do: English, and the locale key under `notiftext.` whose `.allow` and `.deny` say them. */
   labels?: { allow: string; deny: string; key: string };
   /** Where the person changes it later, shown on the answered notice: a page and its locale key under `notiftext.`. */
@@ -297,25 +306,6 @@ export function memoryValueDigest(value: unknown): string {
   return sha256(stableStringify(value ?? null));
 }
 
-/** The target fields that bind the request to one content, not to one target: left out of the fingerprint. */
-const CONTENT_BINDING_FIELDS = new Set(['version', 'digest', 'entry_digests']);
-
-/** Does `next` bind other content than `prev` (a version, digest or entry digest that differs)? */
-function contentBindingMoved(prev: Record<string, unknown>, next: Record<string, unknown>): boolean {
-  return [...CONTENT_BINDING_FIELDS].some(k => stableStringify(prev[k] ?? null) !== stableStringify(next[k] ?? null));
-}
-
-/**
- * Does `next` name other content than `prev`? A `digest` covers a whole memory value, skill or cortex,
- * so the same digest under a new version is the same content; anything else (knowledge entry digests
- * leave the manifest out) compares every binding field.
- */
-function contentMoved(prev: Record<string, unknown>, next: Record<string, unknown>): boolean {
-  const whole = (t: Record<string, unknown>) => typeof t.digest === 'string' && t.entry_digests === undefined;
-  if (whole(prev) && whole(next)) return prev.digest !== next.digest;
-  return contentBindingMoved(prev, next);
-}
-
 /**
  * Take a waiting question back from its approvers without deciding it: its list items close and its
  * notices lose their buttons, shown as outdated. The request itself stays waiting.
@@ -383,6 +373,7 @@ const LISTED_ITEMS = 50;
 export function summarizePublishRequest(request: PublishRequest, now = Date.now(), opts: { allItems?: boolean } = {}) {
   const state = effectiveState(request, now);
   const updates = request.updates;
+  const revision = requestRevision(request);
   return {
     id: request.id,
     kind: request.kind,
@@ -405,9 +396,9 @@ export function summarizePublishRequest(request: PublishRequest, now = Date.now(
     ...(updates ? {
       item_count: updates.length,
       items: (opts.allItems ? updates : updates.slice(0, LISTED_ITEMS)).map(publicUpdateItemView),
-      // The list's revision: a decision that sends it is applied only while the list is this one (decide.ts).
-      revision: publicUpdateRevision(updates),
     } : {}),
+    // An approval that sends it is applied only while the request still asks this (decide.ts).
+    ...(revision ? { revision } : {}),
   };
 }
 
@@ -598,6 +589,8 @@ async function announcePublish(ctx: PublishStoreCtx, ownerGhii: string, request:
   // An organism asked to be `listed` goes to the directory, so its question has words of its own.
   const listed = request.kind === 'organism' && request.change.to === 'listed';
   const boards = opensWords(request.opens ?? []);
+  // Approve names the content this notice is about, which a second ask may move (revision.ts).
+  const revision = requestRevision(request);
   // The English here is the fallback and what a push carries; the page says it from the i18n key.
   await notify(storage, ownerGhii, {
     type: 'publish_request',
@@ -611,7 +604,7 @@ async function announcePublish(ctx: PublishStoreCtx, ownerGhii: string, request:
       : { key: listed ? 'publish_request_listed' : 'publish_request', vars: { who, what: request.name } },
     ref: questionRef(request.id),
     actions: [
-      { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve' }, style: 'primary' },
+      { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve', ...(revision ? { revision } : {}) }, style: 'primary' },
       { id: 'decline', label: 'Decline', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'decline' }, style: 'default' },
       // An agent's request: the setting that lets every AI of the person make things public without
       // asking each time (services/ai-standing/; Jouni, 2026-11-20), when the node lets it stand.
@@ -659,6 +652,8 @@ async function announceApproval(ctx: PublishStoreCtx, ownerGhii: string, request
   const door = `/v1/publish-requests/${request.id}/decision`;
   const account = words.approver === 'operators' ? { account: ownerGhii } : {};
   const vars = { who, ...words.i18n.vars };
+  // Allow names what this notice shows, when the question can move to other code (revision.ts).
+  const revision = requestRevision(request);
   const allow = words.labels ? { label: words.labels.allow, key: `${words.labels.key}.allow` } : { label: 'Allow', key: 'approval_request.allow' };
   const deny = words.labels ? { label: words.labels.deny, key: `${words.labels.key}.deny` } : { label: 'Don\'t allow', key: 'approval_request.deny' };
   for (const ghii of to) {
@@ -669,9 +664,10 @@ async function announceApproval(ctx: PublishStoreCtx, ownerGhii: string, request
       link: '/v1/profile?tab=notifications',
       i18n: { key: words.i18n.key, vars },
       ref: questionRef(request.id),
+      ...(words.read_first ? { readFirst: true } : {}),
       actions: [
         { id: 'deny', label: deny.label, kind: 'api', method: 'POST', endpoint: door, body: { decision: 'decline', ...account }, style: 'default', i18n: { key: deny.key } },
-        { id: 'allow', label: allow.label, kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve', ...account }, style: 'primary', i18n: { key: allow.key } },
+        { id: 'allow', label: allow.label, kind: 'api', method: 'POST', endpoint: door, body: { decision: 'approve', ...account, ...(revision ? { revision } : {}) }, style: 'primary', i18n: { key: allow.key } },
       ],
     });
     emitChange('notifications', ghii);

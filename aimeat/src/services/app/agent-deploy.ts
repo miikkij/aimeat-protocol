@@ -22,6 +22,9 @@
  *   const r = await deployAppAgent(storage, config, { callerOwner, appOwner, filename, agentName, undeploy: false });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — appAgentInstances reads each instance's offers with models/stored-offers.ts, so one
+ *     instance's document of a wrong shape leaves the others listed (security review portion 98, V2-11).
+ *   2026-12-30 — reportOnly: an install set applied again reports the owner's own agent and changes nothing on it.
  *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-27 — appAgentInstances leaves out an instance kept from the public (consumer accounts phase 5).
  *   2026-12-26 — appAgentInstances leaves out an agent of the same cut name that another app's proposal
@@ -81,6 +84,7 @@ import { nodeContext } from '../node/context.js';
 import { presence } from '../contact/presence.js';
 import { deployedAgentName, proposedAgentName, ownProposedAgentName, crewDefHash } from '../../models/crew-def-schemas.js';
 import { normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
+import { storedOffers } from '../../models/stored-offers.js';
 import { buildGAII, validateAgentName, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { proposeBundledAgent, bundledCrewDef, bundledAgentScopes } from './agent-propose.js';
@@ -302,7 +306,7 @@ async function actOnOwnAgent(
   storage: Storage, config: AimeatConfig,
   args: {
     own: OwnAgent; appId: string; agentName: string; declared: Record<string, unknown>;
-    callerOwner: string; undeploy: boolean; principal?: ProposerPrincipal;
+    callerOwner: string; undeploy: boolean; principal?: ProposerPrincipal; reportOnly?: boolean;
   },
 ): Promise<{ ok: true; view: AppAgentOwnView; links: AppAgentLink[] } | AppAgentRefusal> {
   const { own, appId, agentName, declared, callerOwner, principal } = args;
@@ -320,6 +324,11 @@ async function actOnOwnAgent(
     view: { kind, app_id: appId, agent_name: agentName, agent: agent.name, changed, note },
   });
   const current = crewDefHash(declared);
+  if (args.reportOnly) {
+    const newer = own.definitionHash !== null && own.definitionHash !== current;
+    return answer('present', false, `The owner already has ${shown}. ${own.state === 'stopped' ? 'It is stopped, and it stays stopped' : 'It is running'}.`
+      + (newer ? ' The app has a newer definition than it runs; a deploy by the owner publishes it.' : ''));
+  }
   const stopOrStart = async (stop: boolean): Promise<AppAgentRefusal | null> => {
     if (!may('agent:write')) {
       return {
@@ -443,6 +452,11 @@ export async function deployAppAgent(
      * runner reaches the owner as a proposal too (install-set-apply.ts, feature-list audit #90).
      */
     principal?: ProposerPrincipal;
+    /**
+     * An agent the owner approved already is told of and left as it is, neither started nor given a newer
+     * definition: an install set applied again, which nobody of the account asked for at that moment.
+     */
+    reportOnly?: boolean;
     /** The caller's credential, for the app's audience (`req.auth`, the session's `auth`). */
     auth?: AudienceAuth | null;
   },
@@ -469,7 +483,7 @@ export async function deployAppAgent(
     if ((own.state === 'running' || own.state === 'stopped') && own.via === 'proposal') {
       return actOnOwnAgent(storage, config, {
         own, appId: ctx.appId, agentName: args.agentName, declared: ctx.declared,
-        callerOwner: args.callerOwner, undeploy: args.undeploy, principal: args.principal,
+        callerOwner: args.callerOwner, undeploy: args.undeploy, principal: args.principal, reportOnly: args.reportOnly,
       });
     }
     waitingProposal = own.state === 'waiting';
@@ -637,7 +651,7 @@ export async function appAgentInstances(
 
   const instances = await Promise.all(candidates.map(async (a): Promise<AppAgentInstance> => {
     const rec = await storage.getMemory(a.gaii, `agents.${a.name}.offers`);
-    const offers = (((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [])
+    const offers = storedOffers(rec?.value)
       .filter(o => o.visibility === 'public')
       .map(o => {
         // A morsel amount is pacing, never a price: `toll_morsels`. `price`, the 3.x morsel price, is

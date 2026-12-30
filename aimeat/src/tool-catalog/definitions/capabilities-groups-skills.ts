@@ -307,7 +307,7 @@ export const capabilitiesGroupsSkillsTools = [
             scope: { type: 'string', description: 'The reach: local, federation or auth. Omit for local, the default.', zod: z.enum(CONSENT_REACHES) },
             data_pattern: { type: 'string', required: true, description: 'Glob pattern for data keys (e.g. "profile.*").' },
             purpose: { type: 'string', required: true, description: 'Human-readable purpose for this consent.' },
-            ttl_hours: { type: 'number', description: 'Expiry in hours from now (omit for indefinite; a share to a party gets the node\'s longest share).' },
+            ttl_hours: { type: 'number', description: 'Expiry in hours from now, at most 87600 (omit for indefinite; a share to a party gets the node\'s longest share).' },
             pinned_version: { type: 'string', description: 'For a party recipient: share one version of the package (sha256:<hex>) instead of the newest.', zod: z.string().max(80) },
             allow_url_key: { type: 'boolean', description: 'For a party recipient: the CSV address may contain the party key (Google Sheets). Off by default.' },
             terms_required: { type: 'boolean', description: 'For a party recipient: the party accepts the terms before the first read. Default true for a person, false for a program.' },

@@ -20,6 +20,8 @@
  *   readCompanyPortfolioPage · deleteCompanyPortfolio
  * @usage await publishCompanyPortfolio(config, storage, ownerGhii, companyId, html);
  * @version-history
+ *   2026-12-30 — The page is stored only while the owner's account stands (410 ACCOUNT_GONE; security review
+ *     R2, note N2).
  *   2026-12-26 — The page takes room of the account's file quota (security review portion 79).
  *   2026-12-16 — Publishing and removing the page write only the front page (storage patchCompany), not
  *     the whole record read before (portion 17).
@@ -38,6 +40,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AiProvenanceRecordRow, StorageFileRecord } from '../../storage/interface.js';
+import { accountsNow } from '../account/late-write.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { staysInDatabase } from '../app-space-record/file-write.js';
 import { checkStorageQuota } from '../quota/quota.js';
@@ -73,6 +76,10 @@ export async function publishCompanyPortfolio(
   /** false: store the page and leave the address as it is (the publish gate asks the owner first). */
   pointAddress = true,
 ): Promise<{ company: CompanyRecord; status: CompanyPortfolioStatus }> {
+  // The page and its provenance record are stored only while these stand; an account erased meanwhile throws
+  // AccountGoneError (410), and no file stays under its freed name, as for the personal page
+  // (portfolio/page-write.ts). Read before the company, which an account erased by now does not own.
+  const accounts = await accountsNow(storage, null, [ownerGhii, ...(writer ? [writer.principal] : [])]);
   const company = await requireOwnCompany(storage, ownerGhii, companyId);
 
   const trimmed = (html ?? '').trim();
@@ -122,10 +129,10 @@ export async function publishCompanyPortfolio(
   const room = fileRoom(deps, ownerGhii, quota.addedBytes ?? 0, fits, { bytes: quota.currentBytes, at: measuredAt });
   const landed = await writeInRoom(deps, room, async () => {
     await storage.deleteStorageFile(ownerGhii, key);
-    return storage.createStorageFile(page);
+    return storage.createStorageFile(page, write => accounts.write(write));
   }, () => staysInDatabase(storage, page));
   if (!landed.ok) throw full(landed.reason);
-  await storeHeldProvenance(storage, held);
+  if (held.length) await accounts.write(() => storeHeldProvenance(storage, held));
 
   let updated = company;
   if (pointAddress && company.frontPage.kind !== 'portfolio') {

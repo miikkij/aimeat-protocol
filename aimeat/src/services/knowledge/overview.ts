@@ -34,6 +34,9 @@
  * @usage
  *   import { buildKnowledgeOverview } from './overview.js';
  * @version-history
+ *   2026-12-30 — Only a record at a package's own key is a package here, and each manifest is read field by
+ *     field (knowledge-record/manifest-read.ts), so one of another form no longer ends the page or its
+ *     search (security review portion 98, V1-10).
  *   2026-12-13 — The list reads every namespace a package can be stored in, the accounts' own included,
  *     so a package imported in person is on the page (F-1ac7f790f3), and keeps one row per key: the copy
  *     the package's importer wrote, the one the operator's delete and review act on (C6) (security
@@ -49,8 +52,11 @@
  *   v1.0.0 — 2026-09-12 — Initial, with the Knowledge page's rebuild.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, KnowledgeManifest, MemoryRecord, OperatorReviewRecord } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, OperatorReviewRecord } from '../../storage/interface.js';
+import { manifestCard, type ManifestCard } from '../knowledge-record/manifest-read.js';
+import { isPackageManifestKey } from '../knowledge-record/manifest-write.js';
 import { firstPackageCopy, packageNamespaces } from '../knowledge-record/package-copy.js';
+import { objectValue } from '../../utils/stored-value.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -79,7 +85,7 @@ export interface KnowledgeFilters {
 
 interface Row {
   key: string;
-  value: KnowledgeManifest;
+  value: ManifestCard;
   ownerGaii: string;
   visibility: string;
   flagCount: number;
@@ -121,14 +127,14 @@ function tally<T>(rows: T[], of: (r: T) => string): Array<{ name: string; packag
 async function allManifests(storage: Storage, nodeId: string, operatorGaii: string, reader: ContentReader): Promise<Row[]> {
   const out: Row[] = [];
   const isManifest = (m: { key: string; value: unknown }) =>
-    m.key.endsWith('/manifest') && (m.value as { type?: string })?.type === 'knowledge-package';
+    isPackageManifestKey(m.key) && objectValue(m.value)?.type === 'knowledge-package';
   const take = (m: {
     key: string; value: unknown; ownerGaii: string; visibility: string;
     flagCount?: number; createdAt: string; updatedAt: string; tags?: string[];
   }, forceSystem: boolean) => {
     out.push({
       key: m.key,
-      value: m.value as KnowledgeManifest,
+      value: manifestCard(m.value),
       ownerGaii: m.ownerGaii,
       visibility: m.visibility,
       flagCount: m.flagCount ?? 0,
@@ -194,9 +200,9 @@ export async function buildKnowledgeOverview(
     }
     if (q) {
       out = out.filter(m =>
-        String(m.value.name ?? '').toLowerCase().includes(q)
-        || String(m.value.author ?? '').toLowerCase().includes(q)
-        || (m.value.tags || []).some(t => String(t).toLowerCase().includes(q)));
+        (m.value.name ?? '').toLowerCase().includes(q)
+        || (m.value.author ?? '').toLowerCase().includes(q)
+        || m.value.tags.some(t => t.toLowerCase().includes(q)));
     }
     return out;
   };
@@ -208,7 +214,7 @@ export async function buildKnowledgeOverview(
   for (const m of narrow(all, 'author')) {
     const key = authorKeyOf(m.value.author);
     const g = authorGroups.get(key) ?? { key, display: key, spellings: new Set<string>(), packages: 0 };
-    g.spellings.add(String(m.value.author ?? '').trim() || '(unnamed)');
+    g.spellings.add((m.value.author ?? '').trim() || '(unnamed)');
     g.packages++;
     authorGroups.set(key, g);
   }
@@ -216,13 +222,13 @@ export async function buildKnowledgeOverview(
     .map(g => ({ key: g.key, display: g.display, packages: g.packages, spellings: [...g.spellings].sort() }))
     .sort((a, b) => b.packages - a.packages);
 
-  const maturity = tally(matched, m => String(m.value.maturity ?? 'draft'))
+  const maturity = tally(matched, m => m.value.maturity ?? 'draft')
     .map(x => ({ ...x, declared: (DECLARED_MATURITY as readonly string[]).includes(x.name) }));
 
   const facets = {
     authors,
     // Counted without its own filter, so the other kinds stay on the chip row.
-    kinds: tally(narrow(all, 'kind'), m => String(m.value.content_type ?? 'document')),
+    kinds: tally(narrow(all, 'kind'), m => m.value.content_type ?? 'document'),
     maturity,
     visibility: tally(matched, m => m.visibility),
   };
@@ -271,13 +277,13 @@ export async function buildKnowledgeOverview(
       author: m.value.author,
       author_key: authorKeyOf(m.value.author),
       content_type: m.value.content_type,
-      tags: m.value.tags || [],
+      tags: m.value.tags,
       visibility: m.visibility,
       flag_count: m.flagCount,
       maturity: m.value.maturity,
       // The page prints the word either way; this says whether it is one of ours.
-      maturity_declared: (DECLARED_MATURITY as readonly string[]).includes(String(m.value.maturity ?? '')),
-      entries_count: (m.value.entries || []).length,
+      maturity_declared: (DECLARED_MATURITY as readonly string[]).includes(m.value.maturity ?? ''),
+      entries_count: m.value.entries,
       is_system: m.isSystem,
       created: m.value.created || m.createdAt,
       updated: m.updatedAt,
@@ -300,7 +306,7 @@ export async function buildKnowledgeOverview(
       public: all.filter(m => m.visibility === 'public').length,
       authors: authors.length,
       // The tell that a collection is an import rather than something somebody built.
-      one_entry: all.filter(m => (m.value.entries || []).length === 1).length,
+      one_entry: all.filter(m => m.value.entries === 1).length,
       // Values outside the declared set, counted so a surface can say how much of the data is
       // carrying a word this node does not define.
       undeclared_maturity: maturity.filter(x => !x.declared).reduce((a, x) => a + x.packages, 0),

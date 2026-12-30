@@ -13,6 +13,7 @@
  *   - GET /v1/consent/audit: pending consent-audit buffer entries
  *
  * @version-history
+ *   2026-12-30 — `days` that is no number reads the default 30 days; it had read the whole trail (security review portion 98).
  *   2026-12-27 — GET /v1/consent says each consent's `holder`: the account, or the agent of it that gave
  *     the consent (security review portion 73, 73-5).
  *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
@@ -45,7 +46,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
-import { singleQuery } from '../middleware/single-query.js';
+import { singleQuery, wholeQuery } from '../middleware/single-query.js';
 import type { StatsCollector } from '../services/stats.js';
 import { emitChange } from '../services/event-bus.js';
 import { ConsentCreateSchema, validateBody } from '../models/schemas.js';
@@ -137,7 +138,7 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
     // the consent list once and counting memory via metadata only. Same gate as the folded reads.
     const dataWalletDb = createDataWalletService(storage);
     router.get('/v1/data-wallet', requireAuth(), requireScope('consent:manage'), async (req, res) => {
-        const days = req.query.days ? parseInt(req.query.days as string, 10) : 30;
+        const days = wholeQuery(req.query.days, 30);
         const entryLimit = req.query.entry_limit ? Math.max(0, Math.min(1000, parseInt(req.query.entry_limit as string, 10) || 0)) : 20;
         // Additive: group_limit caps audit.groups; today_from + yesterday_from (the reader's own
         // midnights) add audit.buckets. Without them the answer is what it always was.
@@ -189,7 +190,7 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
         // The trail of the consents GET /v1/consent lists for this caller: the account's and its
         // agents' for the person in person (consentHolderOf, accountConsentHolders).
         const holders = await accountConsentHolders(storage, consentHolderOf(callerOf(req, config.nodeId, storage)));
-        const days = req.query.days ? parseInt(req.query.days as string, 10) : 30;
+        const days = wholeQuery(req.query.days, 30);
         const opts: { days?: number; accessorGaii?: string; consentId?: string } = { days };
 
         if (req.query.accessor_gaii) {

@@ -7,6 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-28 — A membership holds addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-28 — listOrganisms' leaveOutWithheld leaves an organism out when every owner is closed, not when
  *     the first one is (security review portion 85, B-2 and C-3).
@@ -58,6 +59,7 @@
  *     in one organismId-IN query.
  *   v1.0.0 — 2026-07-15 — Phase 5: organism governance on Postgres+Kysely.
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Selectable } from 'kysely';
 import type {
   ArchiveFilter, JoinRequestRecord, OrganismMembershipRecord, OrganismRecord,
@@ -133,7 +135,7 @@ export const organismMethods = {
       joinPolicy: r.joinPolicy, maxMembers: r.maxMembers, visibility: r.visibility, memberVisibility: r.memberVisibility ?? null,
       agentAccess: r.agentAccess ?? null,
       accessRequests: r.accessRequests ?? null,
-      joinApps: r.joinApps?.length ? JSON.stringify(r.joinApps) : null,
+      joinApps: r.joinApps?.length ? jsonText(r.joinApps) : null,
       moderationConfig: jsonb(r.moderationConfig), memoryNamespace: r.memoryNamespace, semantic: jsonb(r.semantic ?? null),
       archived: r.archived ?? false, archivedAt: r.archivedAt ? new Date(r.archivedAt) : null, archivedBy: r.archivedBy ?? null,
       createdAt: new Date(r.createdAt), updatedAt: new Date(r.updatedAt ?? r.createdAt),
@@ -190,7 +192,7 @@ export const organismMethods = {
       if ('location' in data) data.location = jsonb(data.location ?? null);
       if ('moderationConfig' in data) data.moderationConfig = jsonb(data.moderationConfig);
       if ('semantic' in data) data.semantic = jsonb(data.semantic ?? null);
-      if ('joinApps' in data) data.joinApps = Array.isArray(data.joinApps) && data.joinApps.length ? JSON.stringify(data.joinApps) : null;
+      if ('joinApps' in data) data.joinApps = Array.isArray(data.joinApps) && data.joinApps.length ? jsonText(data.joinApps) : null;
       if (typeof data.createdAt === 'string') data.createdAt = new Date(data.createdAt);
       if (typeof data.updatedAt === 'string') data.updatedAt = new Date(data.updatedAt);
       if (typeof data.archivedAt === 'string') data.archivedAt = new Date(data.archivedAt);
@@ -419,7 +421,7 @@ export const organismMethods = {
   },
 
   async createJoinRequest(this: PostgresKyselyStorage, r: JoinRequestRecord): Promise<JoinRequestRecord> {
-    await this.db.insertInto('JoinRequest').values({ id: r.id, organismId: r.organismId, ghii: r.ghii, message: r.message ?? null, status: r.status, reviewedBy: r.reviewedBy ?? null, createdAt: new Date(r.createdAt), reviewedAt: r.reviewedAt ? new Date(r.reviewedAt) : null, via: r.via ? JSON.stringify(r.via) : null }).execute();
+    await this.db.insertInto('JoinRequest').values({ id: r.id, organismId: r.organismId, ghii: r.ghii, message: r.message ?? null, status: r.status, reviewedBy: r.reviewedBy ?? null, createdAt: new Date(r.createdAt), reviewedAt: r.reviewedAt ? new Date(r.reviewedAt) : null, via: r.via ? jsonText(r.via) : null }).execute();
     return r;
   },
   async getJoinRequest(this: PostgresKyselyStorage, id: string): Promise<JoinRequestRecord | null> {

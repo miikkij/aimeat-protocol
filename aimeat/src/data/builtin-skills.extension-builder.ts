@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-30 — Section 3: which malformed manifest fields a refused install names together, and which one at a time.
  *   2026-12-29 — Section 2, step 7: changed code takes a new version (409 VERSION_EXISTS), and an update
  *     removes the operator's email permission and says so (services/extension/email-policy-ask.ts).
  *   2026-12-29 — Section 4: an action's answer stays small (a summary, lists in pages with their total),
@@ -226,7 +227,7 @@ an app published later means yours by the plain name; an older app or a browser 
 ## 3. Manifest essentials
 
 - \`metadata\` holds \`name\`, \`version\`, \`description\` and \`author\`; all four are required. A refused
-  install names every missing or malformed field at once, so fix them all before the next try.
+  install names every missing or malformed field of \`metadata\` and the actions together, so fix them all before the next try; a wrong \`limits\`, \`required_apis\` or \`federation\` is named one field at a time.
 - Every action needs \`id\`, \`method\`, \`path\` and \`script\`, and declares \`input\` and \`output\`
   schemas: a buyer contracts against them, and an action without both is not listed for sale.
 - \`capabilities: [network, ai, email, payments]\` at the top level: what the scripts may do beyond

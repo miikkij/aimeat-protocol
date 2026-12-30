@@ -16,6 +16,8 @@
  * @structure notFoundHandler(config) · errorHandler(nodeId)
  * @usage app.use(notFoundHandler(config)); app.use(errorHandler(config.nodeId));
  * @version-history
+ *   2026-12-30 — A route that fails on a value openapi.yaml does not describe answers 400 with the field
+ *     (letThroughMismatch, middleware/openapi-body-guard.ts), not 500 (security review portion 98).
  *   2026-12-23 — A thrown refusal that names its own `answerCode` is answered with that code (a statement
  *     about content without its scope: services/ai-provenance/provenance-rights.ts; security review portion 38).
  *   2026-11-09 — The 404 answers a browser's navigation with the not-found page (middleware/not-found-page.ts); it takes the config for the base URL and the node's language.
@@ -26,6 +28,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { error } from './envelope.js';
 import { sendNotFound } from './not-found-page.js';
+import { letThroughMismatch } from './openapi-body-guard.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -42,11 +45,29 @@ export function notFoundHandler(config: AimeatConfig) {
   };
 }
 
+/**
+ * An error a value of the wrong type or size causes: JavaScript's own (a method that is not there, a
+ * number out of range), a PostgreSQL error of class 22 (a value the column does not take), 42883 or
+ * 42804 (a list or an object compared with a text column) or SQLite's for a value of the wrong type or size. A lost connection or a full disk is none of these.
+ */
+function causedByAValue(err: Error & { code?: unknown }): boolean {
+  return err instanceof TypeError || err instanceof RangeError
+    || (typeof err.code === 'string' && (/^(22[0-9A-Z]{3}|42883|42804)$/.test(err.code) || err.code === 'SQLITE_TOOBIG' || err.code === 'SQLITE_MISMATCH'));
+}
+
 /** The global error handler: a thrown error, a body over the size limit, a body that does not parse. */
 export function errorHandler(nodeId: string) {
-  return (err: Error & { status?: number; type?: string; answerCode?: string }, _req: Request, res: Response, _next: NextFunction): void => {
+  return (err: Error & { status?: number; type?: string; answerCode?: string }, req: Request, res: Response, _next: NextFunction): void => {
     const status = err.status ?? 500;
     const isPayloadError = err.type === 'entity.too.large' || status === 413;
+    if (err.status === undefined && causedByAValue(err)) {
+      const mismatch = letThroughMismatch(nodeId, req);
+      if (mismatch) {
+        logger.warn('a route failed on a body openapi.yaml does not describe; answered 400', { error: err.message, stack: err.stack });
+        res.status(400).json(mismatch);
+        return;
+      }
+    }
     if (status >= 500) {
       logger.error('Unhandled error', { error: err.message, stack: err.stack });
     }

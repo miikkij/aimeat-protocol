@@ -17,6 +17,8 @@
  * @structure PushContext · sendBacklog() · pushTaskCancellations() · onMemoryWrite()
  * @usage import { sendBacklog, pushTaskCancellations } from './push.js';
  * @version-history
+ *   2026-12-30 — A cancel marker is read as text ids, each once and at most CANCEL_MARKER_MAX, and their
+ *     tasks come in one query (security review portion 98, V3-3).
  *   2026-12-16 — SECURITY: sendBacklog reads the pending messages through ownPendingMessages
  *     (services/agent/own-work-reads.ts), the read aimeat_message_inbox makes for the agent itself, so
  *     each carries its content risk marks and a held one's content is left out; the records went out
@@ -50,6 +52,8 @@ import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
 import { recordAt } from '../place/record-key.js';
 import type { AgentV2TaskRecord } from '../../storage/interface.js';
 import { TASK_ASSIGNED_KIND } from '../../models/agent-v2-task.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { textList } from '../../utils/stored-value.js';
 
 /**
  * Just enough of a connection for a push: whose it is, whether its socket is still open, and whether
@@ -198,17 +202,26 @@ export function markerMayCancel(markerNamespace: string, task: { ownerGaii: stri
 }
 
 /**
+ * The ids one cancel marker pushes for. A run's marker holds the tasks of that run, tens of them; the
+ * value itself is free text of its writer, up to the size of a memory value.
+ */
+const CANCEL_MARKER_MAX = 1000;
+
+/**
  * P3: resolve a cancel marker (its value is a list of task ids) to the owning agents and push a
  * `task.cancelled` wake to each online one. The agent records it locally and skips dispatch — no
- * more per-dispatch `agents.cancel.*` memory scan. Best-effort; a missed push is caught by the
- * agent's cheap single-task status re-check.
+ * more per-dispatch `agents.cancel.*` memory scan. Best-effort; a missed push, and an id past
+ * CANCEL_MARKER_MAX, is caught by the agent's cheap single-task status re-check.
  */
 export async function pushTaskCancellations(ctx: PushContext, ownerGaii: string, key: string): Promise<void> {
   try {
     const rec = await ctx.storage.getMemory(ownerGaii, key);
-    const ids = Array.isArray(rec?.value) ? (rec!.value as unknown[]).map(String) : [];
+    // Each id once: a Set keeps the marker's own order.
+    const ids = [...new Set(textList(rec?.value, CANCEL_MARKER_MAX, INPUT_LIMITS.id))];
+    if (ids.length === 0) return;
+    const tasks = new Map((await ctx.storage.getAgentTasksByIds(ids)).map(t => [t.id, t]));
     for (const taskId of ids) {
-      const task = await ctx.storage.getAgentTask(taskId);
+      const task = tasks.get(taskId);
       if (!task) continue;
       if (!markerMayCancel(ownerGaii, task)) continue;
       const conn = ctx.connections.get(task.agentGaii);

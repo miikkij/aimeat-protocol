@@ -90,6 +90,7 @@ import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
 import { removedNameRefusal } from '../../agent/free-name.js';
 import { accountsNow } from '../../account/late-write.js';
 import { agentLimitRefusal, storeNewAgent } from '../../agent/agent-limit.js';
+import { trimOf, trimEndOf } from '../../../utils/trim-end.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -181,8 +182,8 @@ async function accountOf(storage: Storage, trust: IdJagTrust, claims: IdJagClaim
 
 /** An agent name from the client's name and the connection id, within the agent name grammar. */
 function agentNameFor(clientName: string, connectionId: string, attempt: number): string | null {
-  const slug = clientName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 26).replace(/-+$/g, '') || 'mcp';
-  const name = `${slug}-${connectionId}${attempt > 0 ? `-${attempt + 1}` : ''}`.replace(/-+$/g, '');
+  const slug = trimEndOf(trimOf(clientName.toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 26), '-') || 'mcp';
+  const name = trimEndOf(`${slug}-${connectionId}${attempt > 0 ? `-${attempt + 1}` : ''}`, '-');
   return isValidAgentName(name) ? name : null;
 }
 

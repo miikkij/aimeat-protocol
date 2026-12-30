@@ -10,6 +10,8 @@
  *   linkOwnerChangedMessage
  * @usage import { getAgentSkillLinks } from './agent-link-records.js';
  * @version-history
+ *   2026-12-30 — An entry that names no skill is left out of a read and kept by a write (security review
+ *     portion 98).
  *   2026-12-26 — linkHolderChanged: a link to another account's skill no longer follows the name to the
  *     next account that registers it after an erasure (security review portion 70, F-2cf1c28a29).
  *   2026-12-22 — agentSkillsKey is exported: the record goes with the agent (agent/internal/forget-owner-records.ts).
@@ -19,6 +21,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { objectValue } from '../../utils/stored-value.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { nameHeldSince } from '../account/instance.js';
 import { parseSkillRef } from './refs.js';
@@ -63,26 +66,42 @@ export async function getAgentSkillLinks(
 ): Promise<AgentSkillLink[]> {
   const ownerGhii = `${ownerName}@${config.nodeId}`;
   const record = await storage.getMemory(ownerGhii, agentSkillsKey(agentName));
-  return Array.isArray(record?.value) ? record.value as AgentSkillLink[] : [];
+  return linksIn(storedList(record?.value));
+}
+
+const storedList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The entries that name a skill, their other texts '' when they are of another type. The rest are no links. */
+function linksIn(entries: readonly unknown[]): AgentSkillLink[] {
+  const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+  return entries.flatMap(raw => {
+    const e = objectValue(raw);
+    if (!e || typeof e.ref !== 'string') return [];
+    return [{ ...e, ref: e.ref, name: text(e.name), description: text(e.description), linkedAt: text(e.linkedAt), linkedBy: text(e.linkedBy) }];
+  });
 }
 
 /**
  * Change an agent's links on the version that was read (services/record-cas.ts updateRecord): a
  * concurrent link or unlink is read again and `mutate` re-applied, so neither change is lost.
  * `mutate` may run more than once and answers UNCHANGED to write nothing. Answers the links as stored.
+ * An entry that is no link is not given to `mutate` and stays in the record.
  */
 export async function updateAgentSkillLinks(
   storage: Storage, config: AimeatConfig, ownerName: string, agentName: string,
   mutate: (links: AgentSkillLink[]) => AgentSkillLink[] | typeof UNCHANGED,
 ): Promise<AgentSkillLink[]> {
-  return updateRecord<AgentSkillLink[]>(
+  return linksIn(await updateRecord<unknown[]>(
     storage, `${ownerName}@${config.nodeId}`, agentSkillsKey(agentName),
-    v => (Array.isArray(v) ? [...v as AgentSkillLink[]] : []),
-    mutate,
+    storedList,
+    stored => {
+      const next = mutate(linksIn(stored));
+      return next === UNCHANGED ? UNCHANGED : [...stored.filter(e => !linksIn([e]).length), ...next];
+    },
     {
       tag: 'skill-links',
       visibility: stored => stored?.visibility ?? 'owner',
       tags: stored => stored?.tags ?? ['skill-links'],
     },
-  );
+  ));
 }

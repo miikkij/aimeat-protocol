@@ -49,6 +49,12 @@ const DOC = {
         '/v1/refuses': {
             post: { requestBody: { content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { size: { type: 'integer' } } } } } } },
         },
+        '/v1/form': {
+            post: { requestBody: { content: {
+                'application/json': { schema: { type: 'object', properties: { size: { type: ['number', 'null'] } } } },
+                'application/x-www-form-urlencoded': { schema: { type: 'object' } },
+            } } },
+        },
         '/v1/plain': {
             post: { requestBody: { content: { 'text/plain': { schema: { type: 'string' } } } } },
         },
@@ -82,6 +88,7 @@ async function app(guardOpts?: OpenApiBodyGuardOptions): Promise<{ base: string;
     const a = express();
     a.use(express.json());
     a.use(express.text());
+    a.use(express.urlencoded({ extended: false }));
     const guard = guardOpts ? openapiBodyGuard('test-node', { loadNow: true, ...guardOpts }) : undefined;
     if (guard) a.use(guard);
     const echo = (req: express.Request, res: express.Response) => { res.status(201).json({ got: req.body ?? null, path: req.path }); };
@@ -89,6 +96,7 @@ async function app(guardOpts?: OpenApiBodyGuardOptions): Promise<{ base: string;
     a.put('/v1/things/mine', echo);
     a.post('/v1/files/:name', echo);
     a.post('/v1/plain', echo);
+    a.post('/v1/form', echo);
     // A route that refuses the body itself, as a route with its own checks does.
     a.post('/v1/refuses', (_req, res) => { res.status(422).json({ refused: true }); });
     a.post('/v1/elsewhere', echo);
@@ -243,6 +251,25 @@ describe('enforce mode', () => {
         assert.equal((await send(base, 'POST', '/v1/files/a.json', { size: -1 })).status, 201, 'not enforced: observed');
         await settle();
         assert.deepEqual(guard!.observations().map(o => o.route), ['POST /v1/files/{name}.json']);
+    });
+
+    it('checks a form sent to an operation that takes JSON alone, and leaves an operation that declares a form', async () => {
+        vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+        const { base } = await app({ load: contract, enforced: ['PUT /v1/things/{id}', 'POST /v1/form'] });
+        const form = 'application/x-www-form-urlencoded';
+        assert.equal((await send(base, 'PUT', '/v1/things/abc', 'name=a&name=b', form)).status, 400, 'a field sent twice is a list');
+        assert.equal((await send(base, 'PUT', '/v1/things/abc', `name=${'x'.repeat(11)}`, form)).status, 400);
+        assert.equal((await send(base, 'PUT', '/v1/things/abc', 'name=ok', form)).status, 201);
+        assert.equal((await send(base, 'POST', '/v1/form', 'size=7', form)).status, 201, 'its own form');
+        assert.equal((await send(base, 'POST', '/v1/form', { size: '7' })).status, 400, 'its JSON is checked');
+    });
+
+    it('refuses a number JSON cannot hold, which parses to Infinity', async () => {
+        vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+        const { base } = await app({ load: contract, enforced: ['POST /v1/form'] });
+        assert.equal((await send(base, 'POST', '/v1/form', '{"size":1e999}')).status, 400);
+        assert.equal((await send(base, 'POST', '/v1/form', '{"size":0.5}')).status, 201);
+        assert.equal((await send(base, 'POST', '/v1/form', '{"size":null}')).status, 201);
     });
 });
 

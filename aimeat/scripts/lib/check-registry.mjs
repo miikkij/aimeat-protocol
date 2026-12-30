@@ -46,6 +46,7 @@
  *  - 2026-11-04: check:process-local, module-level runtime state and timers as a shrink-only list (codebase analysis 2026-11-03, HA stage 1).
  *  - 2026-11-04: check:verb-parity, the writing verbs of one route path name the same guards or the difference is listed (codebase analysis 2026-11-03, B4).
  *  - 2026-12-11: check:first-copy-reads, a key listed across holders is read from the copy that counts, not the first row (security/first-copy-reads-baseline.json).
+ *  - 2026-12-30: check:openapi-limits, every field of a request body has a size in the contract the node checks bodies against (security review portion 98).
  *  - 2026-11-01: check:it-adoption, every page of the IT adoption package was read against the code it describes, and the settings and tools it names exist.
  *  - 2026-11-01: check:datapackage-pointer-reads, a data package's audience is read from the service's record, not from latest.json (secaudit2026oct31w2).
  *  - 2026-10-27: check:string-bounds (every Zod string bounded, zero allowed) and check:write-validation (writing routes read their body through a schema; seeded ratchet).
@@ -194,6 +195,7 @@ export const FAST_CHECKS = [
     // Wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli (2026-10-27): about 370
     // Zod strings had no length limit, and 46 of about 790 writing routes checked their body by schema.
     { script: 'check:string-bounds', label: 'Every Zod string under src/ has a length limit from models/input-limits.ts' },
+    { script: 'check:openapi-limits', label: 'Every field of every JSON request body in openapi.yaml has a type and a size' },
     { script: 'check:write-validation', label: 'Every writing route that reads a body checks it with a schema, or is listed; the list only shrinks' },
     { script: 'check:unbounded-lists', label: 'No new storage list without a bound, no new whole-table read, and no Postgres take-first read without LIMIT 1; the list only shrinks' },
     { script: 'check:process-local', label: 'No new module-level runtime state or timer without a process-local marker and a baseline entry; the list only shrinks' },

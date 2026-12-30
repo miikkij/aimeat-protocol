@@ -20,6 +20,9 @@
  *   - TRACKED_RESPONSE_SPEC — served inline spec for self-description
  * @usage import { createTrackedResponse, evaluateTrackedKey } from './tracked-response.js';
  * @version-history
+ *   2026-12-30 — A contract is read by contractOf (tracked-contract.ts, where the types moved too), so one
+ *     without its parts no longer ends the round of every account, and a reply has at most the length of
+ *     a message (security review portion 98, V3-1 and V3-2).
  *   2026-12-29 — A contract of a read-only or deactivated account waits (services/account/paused.ts).
  *   2026-12-26 — Security review portion 65. A contract is decided on its record as it is stored now, and
  *     every change is written on the version it was decided on, so a reply goes once and never after a
@@ -74,52 +77,13 @@ import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, writeInRoom, type RoomWriter } from '../quota/room.js';
 import { rateBuckets } from '../rate-buckets.js';
 import { retryTurn } from '../../storage/retry-turns.js';
+import { cutText } from '../../utils/stored-value.js';
+import { MESSAGE_BODY_MAX } from '../../models/message-schemas.js';
+import {
+  contractOf, storedContract, renderReply, CONTRACT_PREFIX, SPEC_REF, TRACKED_RESPONSE_STATES,
+  type TrackedResponse, type TrackedResponseResponse, type TrackedResponseSource, type TrackedResponseState, type TrackedResponseWatch,
+} from './tracked-contract.js';
 
-// ── Types ───────────────────────────────────────────────────────────────────
-export type TrackedResponseState =
-  | 'watching' | 'sent' | 'replied' | 'awaiting-approval' | 'error' | 'cancelled';
-
-export interface TrackedResponseSource {
-  kind: 'message';
-  messageId: string;
-  conversationId: string;
-  peerGhii: string;     // reply recipient
-  ownerGhii: string;    // reply sender
-  originNodeId: string;
-  preview?: string;
-}
-export interface TrackedResponseWatch {
-  key: string;
-  condition: { field: string; equals: unknown };
-}
-export interface TrackedResponseResponse {
-  channel: 'message.reply';
-  mode: 'auto' | 'approve';
-  template?: string;
-  inject?: { from?: string; field: string };
-}
-export interface TrackedResponse {
-  type: 'tracked-response';
-  spec: string;
-  specVersion: number;
-  id: string;
-  ownerGaii: string;
-  title: string;
-  state: TrackedResponseState;
-  tier?: string;
-  source: TrackedResponseSource;
-  watch: TrackedResponseWatch;
-  references?: Record<string, unknown>;
-  response: TrackedResponseResponse;
-  tracking: { lastUpdatedAt: string | null; lastTriggeredAt: string | null; attempts: number; lastError: string | null };
-  delivery: { sentMessageId: string | null; sentAt: string | null; draftKey: string | null };
-  ledger: Array<{ at: string; event: string; [k: string]: unknown }>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-const SPEC_REF = '/v1/tracked-responses/spec';
-const CONTRACT_PREFIX = 'tracked-response.';
 const DRAFT_PREFIX = 'tracked-response-draft.';
 const MAX_PER_SCAN = 100;       // safety cap per reconciler tick
 const SCAN_PAGE = 1000;         // contract rows read at a time
@@ -127,7 +91,6 @@ const CLAIM_ATTEMPTS = 5;       // decisions on a record that somebody writes me
 const MAX_ATTEMPTS = 5;         // give up auto-retry after this many failed sends
 const STALE_INFLIGHT_MS = 5 * 60_000;   // a 'sent' marker older than this with no sentMessageId → retry
 const RECONCILE_INTERVAL_MS = 10 * 60_000;
-const LEDGER_CAP = 50;
 
 const contractKey = (id: string) => `${CONTRACT_PREFIX}${id}.latest`;
 const draftKey = (id: string) => `${DRAFT_PREFIX}${id}.latest`;
@@ -180,23 +143,15 @@ function stampReply(ctx: DeliveryCtx, c: TrackedResponse, body: string): Promise
   });
 }
 
-/** The contract a stored record holds, or null for a record that is not one. */
-function contractOf(rec: Pick<MemoryRecord, 'value'> | null | undefined): TrackedResponse | null {
-  const c = rec?.value as TrackedResponse | null | undefined;
-  return c && typeof c === 'object' && c.type === 'tracked-response' ? c : null;
-}
-
-/** The fields every write of a contract sets. */
-function stored(c: TrackedResponse) {
-  c.updatedAt = new Date().toISOString();
-  if (c.ledger.length > LEDGER_CAP) c.ledger = c.ledger.slice(-LEDGER_CAP);
-  return { value: c, visibility: 'private' as const, tags: [], ttlHours: null };
+/** The fields every write of a contract sets; `was` is the stored value the change was decided on. */
+function stored(c: TrackedResponse, was: unknown) {
+  return { value: storedContract(c, was), visibility: 'private' as const, tags: [], ttlHours: null };
 }
 
 /** Store what was decided on `rec`, unless the record was written meanwhile. */
 async function storeOn(storage: Storage, rec: MemoryRecord, c: TrackedResponse): Promise<boolean> {
   const now = new Date().toISOString();
-  return !!await storage.setMemoryIfVersion({ ...rec, ...stored(c), version: rec.version + 1, updatedAt: now }, rec.version);
+  return !!await storage.setMemoryIfVersion({ ...rec, ...stored(c, rec.value), version: rec.version + 1, updatedAt: now }, rec.version);
 }
 
 /**
@@ -208,7 +163,7 @@ async function changeContract(storage: Storage, row: ContractRow, change: (c: Tr
     const held = contractOf(rec);
     if (!held) return UNCHANGED;
     const c = structuredClone(held);
-    return change(c) === UNCHANGED ? UNCHANGED : stored(c);
+    return change(c) === UNCHANGED ? UNCHANGED : stored(c, rec?.value);
   });
   return contractOf(written);
 }
@@ -252,7 +207,7 @@ async function readWatched(storage: Storage, key: string, ownerGhii: string): Pr
  */
 async function bindToStore(storage: Storage, c: TrackedResponse, storedOwner: string): Promise<DirectMessageRecord | null> {
   if (!isPerson(storedOwner)) return null;
-  const msg = c.source?.messageId ? await storage.getDirectMessage(c.source.messageId, storedOwner) : null;
+  const msg = c.source.messageId ? await storage.getDirectMessage(c.source.messageId, storedOwner) : null;
   if (!msg) return null;
   c.ownerGaii = storedOwner;
   c.source.ownerGhii = storedOwner;
@@ -280,6 +235,8 @@ async function resultForPeer(ctx: DeliveryCtx, c: TrackedResponse, watched: { ow
 
 function conditionMet(value: unknown, cond: TrackedResponseWatch['condition']): boolean {
   if (value == null || typeof value !== 'object') return false;
+  // A stored contract without a condition would match every record that lacks the field.
+  if (!cond.field || cond.equals === undefined) return false;
   return (value as Record<string, unknown>)[cond.field] === cond.equals;
 }
 
@@ -287,15 +244,6 @@ function injectResult(value: unknown, inject?: TrackedResponseResponse['inject']
   if (!inject?.field || value == null || typeof value !== 'object') return '';
   const v = (value as Record<string, unknown>)[inject.field];
   return v == null ? '' : (typeof v === 'string' ? v : JSON.stringify(v));
-}
-
-function renderTemplate(c: TrackedResponse, result: string): string {
-  const tpl = c.response.template || 'Done — {{title}}. {{result}}';
-  // Functions: the values are people's text, and a `$` in a replacement string is a pattern.
-  return tpl
-    .replaceAll('{{title}}', () => c.title || '')
-    .replaceAll('{{result}}', () => result || '')
-    .replaceAll('{{sourcePreview}}', () => c.source.preview || '');
 }
 
 // ── Create ───────────────────────────────────────────────────────────────────
@@ -342,7 +290,7 @@ export async function createTrackedResponse(
   const fits = await memoryCeilings(ctx, ownerGaii, [{ key, value: c }], new Map([[key, null]]));
   if (!fits.ok) throw new TrackedResponseRefused(fits.refusal.status, fits.refusal.code, fits.refusal.message);
   const made = await writeInRoom(ctx, memoryRoom(ctx, ownerGaii, fits.measured.addedBytes, writer), () => ctx.storage.createMemoryIfAbsent({
-    key, ownerGaii, ...stored(c), version: 1, createdAt: now, updatedAt: now,
+    key, ownerGaii, ...stored(c, c), version: 1, createdAt: now, updatedAt: now,
   }));
   if (!made.ok) throw new TrackedResponseRefused(413, 'QUOTA_EXCEEDED', made.reason);
   trackKey(c.watch.key);
@@ -384,7 +332,8 @@ async function evaluateContract(ctx: DeliveryCtx, row: ContractRow): Promise<Tra
 
       // Both modes: an approved draft is sent to the same peer as it stands.
       const result = await resultForPeer(ctx, c, watched);
-      const body = renderTemplate(c, result);
+      const { text: body, cut } = renderReply(c, result);
+      if (cut) ledger(c, 'reply-cut', { limit: MESSAGE_BODY_MAX });
       c.tracking.lastTriggeredAt = c.tracking.lastUpdatedAt = new Date().toISOString();
       if (c.response.mode === 'approve') {
         if (await draftReply(ctx, row, rec, c, body, result)) return c;
@@ -416,7 +365,7 @@ async function draftReply(ctx: DeliveryCtx, row: ContractRow, rec: MemoryRecord,
   const drafted = await storage.transaction(async () => {
     if (!await storeOn(storage, rec, c)) return false;
     await upsert(storage, row.ownerGaii, draftKey(c.id),
-      { body, result, builtAt: c.tracking.lastTriggeredAt, ...(aiProvenanceId ? { aiProvenanceId } : {}) }, aiProvenanceId);
+      { body, result: cutText(result, MESSAGE_BODY_MAX), builtAt: c.tracking.lastTriggeredAt, ...(aiProvenanceId ? { aiProvenanceId } : {}) }, aiProvenanceId);
     return true;
   });
   if (!drafted) return false;
@@ -487,8 +436,9 @@ async function* storedContracts(storage: Storage): AsyncGenerator<{ row: Contrac
 
 /** Reactive entrypoint: a watched key was written — evaluate the active contracts watching it. */
 export async function evaluateTrackedKey(ctx: DeliveryCtx, key: string): Promise<void> {
+  if (!key) return;   // a contract that names no key watches nothing
   const rows: ContractRow[] = [];
-  for await (const { row, contract } of storedContracts(ctx.storage)) if (contract.watch?.key === key && isDue(contract)) rows.push(row);
+  for await (const { row, contract } of storedContracts(ctx.storage)) if (contract.watch.key === key && isDue(contract)) rows.push(row);
   for (const row of rows) {
     try { await evaluateContract(ctx, row); }
     catch (err) { logger.warn(`tracked-response evaluate failed for ${row.key}: ${String((err as Error).message || err)}`); }
@@ -553,8 +503,7 @@ export async function evaluateOwnerTrackedResponses(ctx: DeliveryCtx, ownerGaii:
 
 // ── State ops ─────────────────────────────────────────────────────────────────
 export async function getTrackedResponse(storage: Storage, ownerGaii: string, id: string): Promise<TrackedResponse | null> {
-  const rec = await storage.getMemory(ownerGaii, contractKey(id));
-  return (rec?.value as TrackedResponse) ?? null;
+  return contractOf(await storage.getMemory(ownerGaii, contractKey(id)));
 }
 
 export async function listTrackedResponses(storage: Storage, ownerGaii: string, state?: TrackedResponseState): Promise<TrackedResponse[]> {
@@ -562,9 +511,9 @@ export async function listTrackedResponses(storage: Storage, ownerGaii: string, 
   // to keep three was the Messages page's whole load time.
   const items = await storage.listMemory(ownerGaii, { prefix: CONTRACT_PREFIX });
   return items
-    .map(i => i.value as TrackedResponse | null)
-    .filter((c): c is TrackedResponse => !!c && c.type === 'tracked-response' && (!state || c.state === state))
-    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+    .map(contractOf)
+    .filter((c): c is TrackedResponse => !!c && (!state || c.state === state))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Mark a contract replied after the owner sent the (possibly edited) draft via the normal composer. */
@@ -612,9 +561,9 @@ export const TRACKED_RESPONSE_SPEC = {
   rules: [
     'Never delete the source message — it is the reply target.',
     'Only watch.key + watch.condition drive firing; advance the watched record to fulfil.',
-    'The reply carries response.inject.field from the watched value verbatim.',
+    `The reply carries response.inject.field from the watched value verbatim; a reply longer than a message (${MESSAGE_BODY_MAX} characters) is cut there, and the ledger says so.`,
     'A contract with delivery.sentMessageId already replied — never re-send.',
     'Any field may be edited as long as the shape is preserved and type stays tracked-response.',
   ],
-  states: ['watching', 'sent', 'replied', 'awaiting-approval', 'error', 'cancelled'],
+  states: TRACKED_RESPONSE_STATES,
 } as const;

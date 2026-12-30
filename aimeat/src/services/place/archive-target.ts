@@ -4,12 +4,27 @@
  * SPDX-License-Identifier: MIT
  * @description What an archive names (the organism, a workspace, a space or a record), checked for its
  *   level. The organism's archive operation and the publish gate both ask it.
- * @structure validateArchiveTarget(id, body)
+ * @structure ArchiveLevel · ArchiveTarget · validateArchiveTarget(id, body)
  * @usage const v = validateArchiveTarget(organismId, body); if (!v.ok) refuse(v.msg);
  * @version-history
+ *   2026-12-30 — ArchiveLevel and ArchiveTarget moved here from archive-record/state.ts, unchanged, so that
+ *     state.ts can read the workspace registry with place/meta-read.ts (security review portion 98).
  *   2026-12-26 — Moved unchanged out of services/organism/archive-op.ts.
  */
-import type { ArchiveLevel, ArchiveTarget } from '../archive-record/state.js';
+
+/** What level a target sits at. The level fixes the key prefix archived and the `archivedRoot` stamp. */
+export type ArchiveLevel = 'organism' | 'workspace' | 'space' | 'record';
+
+export interface ArchiveTarget {
+  level: ArchiveLevel;
+  orgId: string;
+  /** workspace id — required for `workspace`, `space`, `record`. */
+  ws?: string;
+  /** objectType namespace — required for `space`. */
+  namespace?: string;
+  /** the record/instance base key — required for `record` (absolute memory key). */
+  key?: string;
+}
 
 /** The target of an archive, checked for its level. The key of a record must lie in its workspace. */
 export function validateArchiveTarget(id: string, body: Record<string, unknown>): { ok: true; target: ArchiveTarget } | { ok: false; msg: string } {

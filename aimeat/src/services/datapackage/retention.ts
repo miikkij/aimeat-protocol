@@ -19,6 +19,7 @@
  * @structure RetentionPolicy · VersionAge · doomedVersions · pinnedVersionsOf · pruneOldVersions
  * @usage const removed = await pruneOldVersions(deps, ownerGhii, name, policy, contentHash);
  * @version-history
+ *   2026-12-30 — The descriptor is read by ../datapackage-record/stored-files.ts (security review portion 98, V2-13).
  *   2026-12-29 — `since` goes by when a version was made, not by when its files were last written, so another
  *     audience on a version from before a history does not put it among the ones the history trims
  *     (security review portion 90, A-1).
@@ -33,7 +34,8 @@
  *     the pure half, shared with the versions list; a version a live named share pins is kept (D6.4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { bare, descriptorKey, packageKeyRoot, type Descriptor, type PublishInput } from '../datapackage-record/contract.js';
+import { bare, descriptorKey, packageKeyRoot, type PublishInput } from '../datapackage-record/contract.js';
+import { parseDescriptor } from '../datapackage-record/stored-files.js';
 import { isLiveShare, isNamedShare, packageOfPattern, shareMetaOf } from '../parties/shares.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -95,14 +97,8 @@ export async function pinnedVersionsOf(deps: StoreDeps, ownerGhii: string, name:
 /** When a version was made (ms), as its descriptor says; the time of its files when the descriptor does not say it. */
 async function madeAt(deps: StoreDeps, ownerGhii: string, name: string, v: VersionAge): Promise<number> {
     const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, v.hash));
-    if (!file) return v.at;
-    try {
-        const at = Date.parse((JSON.parse(file.data.toString('utf8')) as Descriptor).created);
-        return Number.isFinite(at) ? at : v.at;
-    } catch (err) {
-        logger.warn('datapackage: a version descriptor is not readable JSON', { package: `${ownerGhii}/${name}`, version: v.hash, error: String(err) });
-        return v.at;
-    }
+    const at = file ? Date.parse(parseDescriptor(file.data, `${ownerGhii}/${descriptorKey(name, v.hash)}`)?.created ?? '') : NaN;
+    return Number.isFinite(at) ? at : v.at;
 }
 
 /**

@@ -11,6 +11,7 @@
  * @structure sharedOrganisms — for MANY contacts at once (the cover column) · contactTogether — for one person
  * @usage const t = await contactTogether(storage, config, ownerGhii, contactGhii, conversations);
  * @version-history
+ *   2026-12-30 — The registry is read through registryEntriesOf (security review portion 98, V3-4).
  *   2026-12-25 — An agent's last_seen is null when the contact hides their presence from the owner
  *     (presence.ts hiddenAgents).
  *   2026-12-22 — Reads the one person's agents in place of every agent of the node, leaves out the
@@ -25,6 +26,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { OrganismMembershipRecord } from '../../storage/interface.js';
 import type { ConversationSummary } from '../../storage/repositories/direct-message.repository.js';
 import { canReadWorkspace } from '../place/access.js';
+import { registryEntriesOf } from '../place/meta-read.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
@@ -113,9 +115,8 @@ async function sharedWorkspacesIn(
   const out: SharedWorkspace[] = [];
   for (const rec of items) {
     if (rec.key !== regKey) continue;
-    const list = (rec.value as { workspaces?: Array<{ id: string; name?: string }> } | null)?.workspaces ?? [];
-    for (const w of list) {
-      if (!w?.id || seen.has(w.id)) continue;
+    for (const w of registryEntriesOf(rec.value)) {
+      if (seen.has(w.id)) continue;
       seen.add(w.id);
       budget.left -= 1;
       if (budget.left < 0) return out;

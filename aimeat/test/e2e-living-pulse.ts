@@ -7,6 +7,8 @@
  *   with an empty template pulses to completion without one, which is exactly what makes the scan
  *   path testable.
  * @version-history
+ *   2026-12-30 -- POST /v1/living/derive for the page's "Pulse now": the owner reaches the model step and
+ *     nothing is stored; another account, an agent and an unknown section are refused (portion 98).
  *   2026-11-08 -- A member of another account who republishes the allowed content with a fresh status
  *     resumes no paused document and revives no retired one: the holder's status stays (secaudit2026nov08b
  *     round 15, living-pulse-spend.ts:livingConfigContent:status-outside-allowance-hash).
@@ -526,6 +528,41 @@ await test('Refused: a member\'s republish with a fresh status does not revive a
     await triggerPulse();
     assert(countOf(await ledgerEvents('xretire'), AI_ATTEMPT) === before, `the member's republish revived the retired document: ${JSON.stringify(await ledgerEvents('xretire'))}`);
     assert((await readConfig('xretire')).status?.health === 'retired', 'the retirement is gone');
+});
+
+// ── POST /v1/living/derive: one section for the page's "Pulse now" (security review portion 98) ──
+// The lane has no AI key, so a derive that reaches the model ends in the model's own refusal; what the
+// route itself refuses has codes of its own. The text the model gets is in test/unit/living-derive-now.test.ts.
+const deriveAs = (bearer: string | null, doc: string, slot = 'a') => json('/v1/living/derive', {
+    method: 'POST', headers: bearer ? auth(bearer) : {}, body: JSON.stringify({ organism_id: orgId, workspace_id: WS, doc_id: doc, slot }) });
+
+await test('Usage: the owner asks for one section, its stored sources reach the model step, and nothing is stored by the route', async () => {
+    const s = await writeAs(token, 'lpspendsrc.xnow', { text: `${spendWord('xnow')} a note for the page` }, 'owner');
+    assert(s.status === 201, `source: ${s.status}: ${JSON.stringify(s.body.error)}`);
+    const c = await writeAs(token, spendKey('xnow'), spendConfig('xnow'), 'private');
+    assert(c.status === 201, `config: ${c.status}: ${JSON.stringify(c.body.error)}`);
+    const empty = await deriveAs(token, 'xnow');
+    assert(empty.status === 409 && empty.body.error?.code === 'NO_SOURCES', `before the first source: ${empty.status} ${JSON.stringify(empty.body.error)}`);
+    await triggerPulse();
+    assert((await sourcesOf('xnow')).length > 0, 'the pulse gathered a source');
+    const lines = (await ledgerEvents('xnow')).length;
+    const r = await deriveAs(token, 'xnow');
+    const own = ['NOT_FOUND', 'NO_SOURCES', 'CLASSIFIED', 'ACCESS_DENIED', 'VALIDATION_ERROR', 'INTERNAL_ERROR'];
+    assert(!own.includes(r.body.error?.code), `the derive did not reach the model step: ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert((await ledgerEvents('xnow')).length === lines, 'the route wrote to the document');
+});
+
+await test('Refused: another account, an agent, an anonymous caller and an unknown section', async () => {
+    const before = (await ledgerEvents('xnow')).length;
+    const bob = await deriveAs(bobToken, 'xnow');
+    assert(bob.status === 404 && bob.body.error?.code === 'NOT_FOUND', `another account: ${bob.status} ${JSON.stringify(bob.body.error)}`);
+    const agent = await deriveAs(plainAgent!.token, 'xnow');
+    assert(agent.status === 403, `an agent: ${agent.status}`);
+    const anon = await deriveAs(null, 'xnow');
+    assert(anon.status === 401, `anonymous: ${anon.status}`);
+    const slot = await deriveAs(token, 'xnow', 'nothere');
+    assert(slot.status === 404, `unknown section: ${slot.status}`);
+    assert((await ledgerEvents('xnow')).length === before, 'a refused request wrote to the document');
 });
 
 finish();

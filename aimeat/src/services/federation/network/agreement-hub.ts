@@ -33,6 +33,8 @@
  *   approveAgreement() · refuseAgreement() · tellRefusals() · receiveAnswer() · endAgreement() · receiveEnd() · agreementsForMembers()
  * @usage await proposeAgreement(deps, { network, partnerUrl, partnerNetwork, map, validDays }, by)
  * @version-history
+ *   2026-12-30 — receiveAnswer reads the partner's role map and time before it signs, and an ending that names no
+ *     readable time ends the agreement now (security review portion 98).
  *   2026-12-26 — agreementToDecide: an agreement named by its id answers a stranger as one that does not
  *     exist; REST and MCP both told 403 NOT_THE_DECIDER for one that is there.
  *   2026-12-23 — propose and approve take `askHandover`, this network's own choice that a handover waits for
@@ -47,6 +49,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Storage } from '../../../storage/interface.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
+import { dateValue, objectValue } from '../../../utils/stored-value.js';
 import { logger } from '../../../utils/logger.js';
 import { emitChange } from '../../event-bus.js';
 import { readNodeCard } from '../../node/card.js';
@@ -70,6 +73,8 @@ export type { AgreementDeps } from './internal/agreement-send.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** What is wrong with the partner's own role map. This hub does not know the partner's roles, so only its form is read. */
+const theirMapProblem = (map: unknown): string | null => mapProblem(map, Object.values(objectValue(map) ?? {}).filter((x): x is string => typeof x === 'string'));
 
 /** At most this many proposals from other hubs wait for a decision on one network. */
 export const MAX_ASKS = 20;
@@ -256,8 +261,7 @@ export async function receiveProposal(deps: AgreementDeps, msg: AgreementMessage
   const n = await getHubNetwork(deps.storage, str(body.partner_network));
   if (!n) return refuse(404, 'NOT_FOUND', `This node is not the hub of ${str(body.partner_network)}.`);
   const theirMap = body.map as Record<string, string>;
-  const theirRoles = Object.values(theirMap ?? {}).filter((x): x is string => typeof x === 'string');
-  const problem = mapProblem(theirMap, theirRoles);
+  const problem = theirMapProblem(theirMap);
   if (problem) return refuse(400, 'VALIDATION_ERROR', problem);
   const validUntil = Date.parse(str(body.valid_until));
   if (!Number.isFinite(validUntil) || validUntil <= Date.now()) return refuse(400, 'VALIDATION_ERROR', 'The term has ended already.');
@@ -509,12 +513,17 @@ export async function receiveAnswer(deps: AgreementDeps, msg: AgreementMessage):
     || theirs.network !== rec.partner.network || theirs.hub !== rec.partner.hub || theirs.hub_key !== rec.partner.hub_key) {
     return refuse(409, 'AGREEMENT_CHANGED', 'The agreement is not the one this hub proposed.');
   }
+  // The partner chose these two, so they are read before this hub signs them.
+  const theirProblem = theirMapProblem(theirs.map);
+  if (theirProblem) return refuse(400, 'VALIDATION_ERROR', theirProblem);
+  const at = dateValue(doc.at);
+  if (!at) return refuse(400, 'VALIDATION_ERROR', 'The agreement names the time it was made (at).');
   const mine = await signAgreement(deps.storage, text);
   if (!mine) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
   const full: SignedAgreement = { text, signatures: { [deps.config.nodeId]: mine, [rec.partner.hub]: { signature: str(body.signature), pq_signature: str(body.pq_signature) || undefined } } };
   const read = await readAgreement(full, { network: rec.network, hub: deps.config.nodeId, hubKey: key.publicKey });
   if (!read.ok) return read;
-  if (!await moveAgreement(deps.storage, id, cur => (cur?.state === 'proposed' ? { ...cur, state: 'active', their_map: theirs.map, signed: full, decided_at: doc.at } : null))) return decided;
+  if (!await moveAgreement(deps.storage, id, cur => (cur?.state === 'proposed' ? { ...cur, state: 'active', their_map: theirs.map, signed: full, decided_at: at } : null))) return decided;
   emitChange('federation');
   return { ok: true, state: 'active', ...mine };
 }
@@ -547,9 +556,11 @@ export async function receiveEnd(deps: AgreementDeps, msg: AgreementMessage): Pr
   const end = await readAgreementEnd(body.end, doc);
   if (!end.ok) return end;
   if (end.end.hub !== rec.partner.hub) return refuse(401, 'UNAUTHORIZED', 'The ending is signed by another hub.');
+  // The partner signed that it ends: that holds whatever time the text names, and an unreadable one is now.
+  const at = dateValue(end.end.at) ?? new Date().toISOString();
   const closed = await moveAgreement(deps.storage, id, cur => {
-    if (cur?.state === 'active') return { ...cur, state: 'ended', end: body.end as SignedEnd, ended_at: end.end.at, ended_by: rec.partner.hub };
-    return cur?.state === 'asked' ? { ...withoutClaim(cur), state: 'refused', decided_at: end.end.at } : null;
+    if (cur?.state === 'active') return { ...cur, state: 'ended', end: body.end as SignedEnd, ended_at: at, ended_by: rec.partner.hub };
+    return cur?.state === 'asked' ? { ...withoutClaim(cur), state: 'refused', decided_at: at } : null;
   });
   if (closed) await closeHandoverQuestion(deps, closed, 'outdated', null);
   emitChange('federation');

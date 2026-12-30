@@ -13,11 +13,14 @@
  *   - updateOrganismStructure(storage, config, orgId, { event?, actor? }) — record a snapshot iff changed
  *   - structureKey(orgId) — the trackable memory key
  *   - readStructureRecord(storage, orgId) — the copy that counts
+ *   - storedFingerprint(value) — the fingerprint of a stored record, field by field (history-view.ts too)
  *   - diffSummary(prev, next) — the change line between two fingerprints (history-view.ts too)
  * @usage
  *   import { updateOrganismStructure } from './snapshot.js';
  *   void updateOrganismStructure(storage, config, orgId, { event: 'workspace created', actor }).catch(()=>{});
  * @version-history
+ *   2026-12-30 — storedFingerprint(): a stored fingerprint is read field by field, so a record of another
+ *     form ends neither the next snapshot nor the timeline (security review portion 98, V1-12).
  *   v1.0.0 — 2026-06-22 — Initial: structural fingerprint as a trackable key (Osa D2), timeline via D1.
  *   v1.1.0 — 2026-09-29 — The graph is collected with a system classification reader (TARGET-082).
  *   v1.2.0 — 2026-12-11 — The previous snapshot is the copy that counts (readStructureRecord), not the
@@ -31,6 +34,9 @@ import { collectOrganismGraph, type OrganismGraph } from './graph.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
 import { systemReader } from '../classification/reader.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { deeperThan } from '../../utils/json-depth.js';
+import { listValue, numberValue, objectValue, textValue } from '../../utils/stored-value.js';
 
 export function structureKey(orgId: string): string {
   return `organism.${orgId}.meta.structure`;
@@ -47,6 +53,38 @@ export interface StructureFingerprint {
   workspaces: WorkspaceFingerprint[];
   memberCount: number;
   agentCount: number;
+}
+
+/** The entries of a stored list that `read` takes; a value that is no list has none. */
+const entriesOf = <T>(raw: unknown, read: (item: unknown) => T | undefined): T[] => listValue(raw, Number.MAX_SAFE_INTEGER, read) ?? [];
+
+/**
+ * The fingerprint of a stored structure record. The record is a memory row its organism's managers can
+ * write, so each field is asked for its type: an entry without a text id is left out, a name that is no
+ * text gives the id, and a count that is no number is 0. Null when the record has no fingerprint.
+ */
+export function storedFingerprint(value: unknown): StructureFingerprint | null {
+  const fp = objectValue(objectValue(value)?.fingerprint);
+  if (!fp) return null;
+  return {
+    ...fp,
+    workspaces: entriesOf(fp.workspaces, (item) => {
+      const w = objectValue(item);
+      const id = textValue(w?.id, INPUT_LIMITS.id);
+      if (!w || id === undefined) return undefined;
+      return {
+        ...w, id, name: typeof w.name === 'string' ? w.name : id,
+        totalRecords: numberValue(w.totalRecords) ?? 0, totalDocuments: numberValue(w.totalDocuments) ?? 0,
+        spaces: entriesOf(w.spaces, (entry) => {
+          const s = objectValue(entry);
+          return s && typeof s.name === 'string'
+            ? { ...s, name: s.name, mode: typeof s.mode === 'string' ? s.mode : '', count: numberValue(s.count) ?? 0 } : undefined;
+        }),
+      };
+    }),
+    memberCount: numberValue(fp.memberCount) ?? 0,
+    agentCount: numberValue(fp.agentCount) ?? 0,
+  };
 }
 
 /** Build the timestamp-free structural fingerprint from a graph. Sorted deterministically so that an
@@ -139,15 +177,16 @@ async function updateOrganismStructureInner(
   // The copy that counts, not the first the store returned: that could be held by someone no longer
   // running the organism, who then received every later snapshot in their own memory.
   const prev = await readStructureRecord(storage, orgId);
-  const prevFp = (prev?.value && typeof prev.value === 'object')
-    ? ((prev.value as { fingerprint?: StructureFingerprint }).fingerprint ?? null)
-    : null;
+  const prevFp = storedFingerprint(prev?.value);
 
   // Canonical (key-sorted) compare: the stored prevFp round-trips through the storage layer, and a
   // jsonb backend (Postgres) does not preserve object key order — a naive JSON.stringify would then read
   // an unchanged structure as changed and churn a new version on every read. stableStringify is order-
   // insensitive, so dedup holds identically across SQLite/Mongo/Postgres.
-  if (prevFp && stableStringify(prevFp) === stableStringify(fp)) return;   // no structural change → no churn
+  // The stored fingerprint as it is, not as storedFingerprint reads it, so a field that reads as its
+  // default is no change of the structure.
+  const stored = prevFp ? objectValue(prev?.value)?.fingerprint : undefined;
+  if (prevFp && !deeperThan(stored) && stableStringify(stored) === stableStringify(fp)) return;   // no structural change → no churn
 
   const diff = diffSummary(prevFp, fp);
   const now = new Date().toISOString();

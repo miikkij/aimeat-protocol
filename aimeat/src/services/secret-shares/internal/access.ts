@@ -23,6 +23,8 @@
  *   membership and stay.
  * @structure SECRETS_SHARE_SCOPE · ShareRole · shareRolesOf · scopeRefusal · organismRefusal · admittedMemberships
  * @version-history
+ *   2026-12-30 — makerDeactivated: the code and the deposit link of a personal share whose maker's account is
+ *     deactivated (security review portion 98).
  *   2026-12-25 — organismRefusal names an organism only to an account that has a relation to it
  *     (place/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-15 — An agent the organism does not admit has no organism role: organismRefusal()
@@ -37,6 +39,7 @@ import { principalKindOf } from '../../caller-facts.js';
 import { SECRETS_SHARE_SCOPE } from '../../../utils/scope-coverage.js';
 import { agentBarredMessage, barredAgentFor } from '../../place/agent-access.js';
 import { barredKnownAgent } from '../../place/known-to.js';
+import { deactivatedSince } from '../../account/deactivated.js';
 import { refuse, type ShareRefusal } from '../rules.js';
 
 export { SECRETS_SHARE_SCOPE };
@@ -81,6 +84,17 @@ export async function shareRolesOf(
   const deposit = share.kind === 'request' && share.status === 'waiting'
     && members.some(m => m.role === 'deposit' && m.ghii === owner);
   return { manage, pickup: via !== null, deposit, via, agent };
+}
+
+/**
+ * A personal share's pickup code and deposit link are refused while its maker's account is deactivated, and
+ * work again once it is active (account/deactivated.ts: a credential that carries no session). A share in an
+ * organism's vault belongs to the organism and goes on (Jouni, 2026-12-30). Asked only after the code or the
+ * token matched, so a wrong one learns nothing about the account.
+ */
+export async function makerDeactivated(storage: Storage, share: SecretShareRecord): Promise<ShareRefusal | null> {
+  if (share.organismId || !(await deactivatedSince(storage, share.ownerGhii))) return null;
+  return refuse(403, 'MAKER_ACCOUNT_DISABLED', 'The account of the person who made this is deactivated, so its code and its link do not work now. Nothing was removed: they work again when the account is active.');
 }
 
 /** Refuse a share in the vault of an organism that does not admit this agent, as /v1/organisms/:id does. */

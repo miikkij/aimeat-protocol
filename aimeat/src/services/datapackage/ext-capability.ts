@@ -57,6 +57,7 @@
  *     ...callerPackageReader(ext.installedBy, caller, callsOwnCode(ext.installedBy, caller, app)) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   2026-12-30 — validate() names what is wrong with a schema without columns (table.ts schemaProblem).
  *   2026-12-25 — callerPackageReader: another account's app and an ecosystem app read the owner's packages
  *     through the owner's own extension with the scopes of their own grant.
  *   2026-12-25 — `publishScopeAsk`: publish() and fail() are refused with SCOPE_DENIED when the caller does
@@ -95,7 +96,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PublishInput, TableSchema } from '../datapackage-record/contract.js';
-import { inferSchema, validateRows, type ValidationIssue } from './table.js';
+import { inferSchema, schemaProblem, validateRows, type ValidationIssue } from './table.js';
 import { openPackage, parseRef, publishPackage, recordFailure, type OpenedPackage, type ProducedBy } from './store.js';
 import { readRows, unknownSearchOptions, type RowSearch } from './search.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
@@ -308,6 +309,8 @@ export function makeExtensionDataPackage(deps: {
             const schemas: Record<string, TableSchema> = {};
             for (const r of Array.isArray(resources) ? resources : []) {
                 const schema = r.schema === 'infer' ? inferSchema(r.rows ?? []) : (r.schema as TableSchema);
+                const unusable = schemaProblem(r.name, schema);
+                if (unusable) throw new Error(`INVALID_INPUT: ${unusable}`);
                 schemas[r.name] = schema;
                 issues.push(...validateRows(r.name, r.rows ?? [], schema));
             }

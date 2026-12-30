@@ -47,6 +47,7 @@
  *   const spec = await readAppDesignSpec(storage, 'alice/paja.html');
  *   const out = await writeAppDesignSpec(storage, { appId, markdown, by, principal, appVersion });
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-20 — The record is trackable and keeps its newest SPEC_HISTORY_KEEP replaced versions;
  *     readAppDesignSpecHistory, appDesignSpecHistoryOf and removedSpecLines. writeAppDesignSpec
  *     answers the text it replaced (wish-spec-set-kirjoitus-olemassa-olevan-specin-p-lle-vaatii-expec).
@@ -67,6 +68,7 @@
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from '../app-record/record-keys.js';
 import type { AppCriterion } from './acceptance-criteria.js';
+import { trimLineEnds } from '../../utils/trim-end.js';
 
 export const APP_DESIGN_SPEC_SPEC = 'aimeat.appdesignspec/1' as const;
 
@@ -152,7 +154,7 @@ export async function readAppDesignSpec(storage: Storage, appId: string): Promis
  */
 export function checkDesignSpecMarkdown(input: unknown): { ok: true; markdown: string } | { ok: false; message: string } {
   if (typeof input !== 'string') return { ok: false, message: 'markdown is required: the whole design spec as one markdown document.' };
-  const markdown = input.replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim() + '\n';
+  const markdown = trimLineEnds(input.replace(/\r\n?/g, '\n')).trim() + '\n';
   if (markdown.trim().length < 3) return { ok: false, message: 'markdown is required: the whole design spec as one markdown document.' };
   const bytes = Buffer.byteLength(markdown, 'utf8');
   if (bytes > APP_DESIGN_SPEC_MAX_BYTES) {

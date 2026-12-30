@@ -15,6 +15,12 @@
  *   admin who cannot open a private workspace learns nothing of its rows from a sum. The reader must be
  *   the organism's creator or an admin; the callers check that before they ask.
  *
+ *   WHICH ROWS. A row its reader may not read is not in the number: one whose label hides it from them or
+ *   from an AI, one above an agent's clearance, one a regulated data domain or the permission to use AI
+ *   keeps from the AI that asks. `left_out` then says that the space holds such rows, with no number of
+ *   them. The caller passes everyone who gets the number, and a row counts when all of them may read it
+ *   (./internal/measured-rows.ts). With no such row the storage aggregate counts, as below.
+ *
  *   WHAT IT COSTS. One aggregate over the space's rows for the window, plus one per period when `per` is
  *   set. A space holds at most quota.ws_rows_max_per_workspace rows (default 50 000); a median past
  *   WORKSPACE_ROW_MEDIAN_CAP numbers is refused and the measure says so rather than run slow. Measured
@@ -26,11 +32,15 @@
  *   read, answers with the reason and no number; the person or their AI removes the record.
  * @structure MEASURE_PREFIX · MEASURE_LIMIT · OrganismMeasure · MeasureResult · parseMeasure · readMeasures
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A measure counts only rows its readers may read, and says so (`left_out`; security
+ *     review portion 98).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, organism measures).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { WORKSPACE_ROW_FIELD, type WorkspaceRowAggregateQuery } from '../../storage/types/workspace-rows.js';
+import { WORKSPACE_ROW_FIELD, type WorkspaceRowAggregate, type WorkspaceRowAggregateQuery } from '../../storage/types/workspace-rows.js';
+import type { ContentReader } from '../classification/reader.js';
+import { aggregateSeenRows, countableRows, type RowQuestion } from './internal/measured-rows.js';
 import { canReadWorkspace } from '../access-guard.js';
 import { readWorkspaceManifest } from '../place/meta-read.js';
 import { resolveRowSpace, type RowObjectType } from '../place/row-space.js';
@@ -71,6 +81,8 @@ export interface MeasureResult {
   value: number | null;
   rows: number;
   series?: Array<{ period: string; value: number | null; rows: number }>;
+  /** The space holds rows this number does not count, because somebody who gets it may not read them. */
+  left_out?: true;
   problem?: 'invalid' | 'no-read' | 'no-space' | 'too-many' | 'failed';
   detail?: string;
 }
@@ -115,12 +127,14 @@ export function parseMeasure(id: string, value: unknown): { ok: true; measure: O
 /**
  * The reader's measures of one organism over a window (YYYY-MM-DD, inclusive), optionally only those of
  * one workspace. The reader is a person (GHII) the caller has already found to be the organism's
- * creator or an admin.
+ * creator or an admin. `readers`: the content reader of everybody who gets the numbers, the AI that asks
+ * among them, so a row one of them may not read is in no number.
  */
 export async function readMeasures(
   deps: { storage: Storage; config: AimeatConfig },
   readerGhii: string, orgId: string,
   window: { from: string; to: string; wsId?: string },
+  readers: readonly ContentReader[],
 ): Promise<MeasureResult[]> {
   const { storage, config } = deps;
   const organism = await storage.getOrganism(orgId);
@@ -130,6 +144,8 @@ export async function readMeasures(
   const name = localAccountName(readerGhii);
   const readable = new Map<string, boolean>();
   const out: MeasureResult[] = [];
+  /** The measures of each row space, in the order found, with their place in the answer. */
+  const spaces = new Map<string, { wsId: string; namespace: string; measures: Array<{ m: OrganismMeasure; base: MeasureResult; at: number }> }>();
   for (const rec of records) {
     const id = rec.key.slice(prefix.length);
     const parsed = parseMeasure(id, rec.value);
@@ -153,22 +169,47 @@ export async function readMeasures(
       continue;
     }
     // The workspace's own name, for a reader who should not have to know its id.
-    if (wsName) Object.assign(base, { ws_name: wsName });
-    const query: WorkspaceRowAggregateQuery = {
-      organismId: orgId, wsId: m.wsId, namespace, op: m.op,
-      ...(m.field ? { field: m.field } : {}), ...(m.where ? { where: m.where } : {}),
-      from: `${window.from}T00:00:00.000Z`, to: `${window.to}T23:59:59.999Z`,
-    };
-    try {
-      const [total] = await storage.aggregateWorkspaceRows(query);
-      const series = m.per ? await storage.aggregateWorkspaceRows({ ...query, period: m.per }) : undefined;
-      out.push({ ...base, value: total?.value ?? null, rows: total?.rows ?? 0, ...(series ? { series: series.map(s => ({ period: s.period ?? '', value: s.value, rows: s.rows })) } : {}) });
-    } catch (err) {
-      // The repository refuses a median past its cap rather than run slow; anything else is logged.
+    const named: MeasureResult = { ...base, ...(wsName ? { ws_name: wsName } : {}), value: null, rows: 0 };
+    const key = `${m.wsId}\u0000${namespace}`;
+    const space = spaces.get(key) ?? { wsId: m.wsId, namespace, measures: [] };
+    space.measures.push({ m, base: named, at: out.push(named) - 1 });
+    spaces.set(key, space);
+  }
+  for (const { wsId, namespace, measures } of spaces.values()) {
+    const at = { organismId: orgId, wsId, namespace };
+    const between = { from: `${window.from}T00:00:00.000Z`, to: `${window.to}T23:59:59.999Z` };
+    const failed = (hit: typeof measures[number], err: unknown): void => {
+      // A median, or a count over the rows a reader may read, is refused past its cap rather than run slow; anything else is logged.
       const msg = err instanceof Error ? err.message : String(err);
       const tooMany = msg.startsWith('TOO_MANY_ROWS');
-      if (!tooMany) logger.warn('measures: an aggregate failed', { orgId, ws: m.wsId, id: m.id, error: msg });
-      out.push({ ...base, value: null, rows: 0, problem: tooMany ? 'too-many' : 'failed', detail: msg });
+      if (!tooMany) logger.warn('measures: an aggregate failed', { orgId, ws: wsId, id: hit.m.id, error: msg });
+      out[hit.at] = { ...hit.base, problem: tooMany ? 'too-many' : 'failed', detail: msg };
+    };
+    const answer = (hit: typeof measures[number], total: WorkspaceRowAggregate | undefined, series: WorkspaceRowAggregate[] | undefined, leftOut: boolean): void => {
+      out[hit.at] = {
+        ...hit.base, value: total?.value ?? null, rows: total?.rows ?? 0,
+        ...(series ? { series: series.map(s => ({ period: s.period ?? '', value: s.value, rows: s.rows })) } : {}),
+        ...(leftOut ? { left_out: true as const } : {}),
+      };
+    };
+    const questionOf = (m: OrganismMeasure): RowQuestion => ({ op: m.op, ...(m.field ? { field: m.field } : {}), ...(m.where ? { where: m.where } : {}) });
+    try {
+      const view = await countableRows(deps, readers, at);
+      if (view.all) {
+        for (const hit of measures) {
+          try {
+            const query: WorkspaceRowAggregateQuery = { ...at, ...between, ...questionOf(hit.m) };
+            const [total] = await storage.aggregateWorkspaceRows(query);
+            answer(hit, total, hit.m.per ? await storage.aggregateWorkspaceRows({ ...query, period: hit.m.per }) : undefined, view.leftOut);
+          } catch (err) { failed(hit, err); }
+        }
+        continue;
+      }
+      // Two questions for a measure: the window's number, and one per period (asked without one when it has none).
+      const answers = await aggregateSeenRows(storage, view, { ...at, ...between }, measures.flatMap(({ m }) => [questionOf(m), { ...questionOf(m), ...(m.per ? { period: m.per } : {}) }]));
+      measures.forEach((hit, i) => answer(hit, answers[i * 2]?.[0], hit.m.per ? answers[i * 2 + 1] : undefined, view.leftOut));
+    } catch (err) {
+      for (const hit of measures) failed(hit, err);
     }
   }
   return out;

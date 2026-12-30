@@ -32,6 +32,9 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-30 — Every stored manifest is read through readSkillManifest (skill/types.ts). A record that is no manifest
+ *     is no skill to a list, a resolve or a level change, and a publish writes a whole one in its place
+ *     (security review portion 98, V4-6).
  *   2026-12-29 — deleteSkill tells the owner when an agent deletes a skill it may not read (skill/reader.ts).
  *   2026-12-27 — What the skill store holds beside the memory counts the account's own quota (consumer accounts phase 6).
  *   2026-12-27 — A publish asks the holder's memory quota for what it adds and is refused with
@@ -137,6 +140,7 @@ import { assertWsSkillWrite, mayActOnEveryWsSkillCopy, wsWriteCaller } from './s
 import { localAccountName } from '../utils/gaii.js';
 import { showSkillRecords, unreadSkillRecords } from './skill/reader.js';
 import { listAcrossOwners, listMetaAcrossOwners, manifestsAcrossOwners, freshestByKey, writtenByWsWriters } from './skill/records.js';
+import { objectValue } from '../utils/stored-value.js';
 import { CAS_ATTEMPTS, updateMemoryRecord } from './record-cas.js';
 import { skillProvenanceId, type SkillPublishProvenance } from './skill/provenance.js';
 import { settleRequestsForRemovedTarget } from './publish-requests/store.js';
@@ -162,7 +166,7 @@ import { resolveBindingRef } from './app-record/app-ref.js';
 import { skillToolFieldIssues } from './skill/tool-fields.js';
 import { skillOwnerScopeIssues } from './skill/owner-scope-check.js';
 import {
-  skillFeatureOff, type SkillVersionSnapshot, type SkillPackageTag, type SkillManifestValue, type SkillSummary,
+  readSkillManifest, readSkillManifests, skillFeatureOff, type SkillVersionSnapshot, type SkillPackageTag, type SkillManifestValue, type SkillSummary,
   type SkillVersionEntry, type ResolvedSkill, type SkillAccessor,
 } from './skill/types.js';
 import { SkillAccessError, SkillValidationError } from './skill-record/errors.js';
@@ -191,6 +195,7 @@ async function assertSkillRoom(storage: Storage, config: AimeatConfig, holder: s
 
 // ── Internals ──
 
+/** The summary of a manifest record, its value already read (readSkillManifest) or just written. */
 function toSummary(record: MemoryRecord, scope: SkillScope, owner: string | null, org?: string, ws?: string): SkillSummary {
   const v = record.value as SkillManifestValue;
   const summary: SkillSummary = {
@@ -213,6 +218,12 @@ function toSummary(record: MemoryRecord, scope: SkillScope, owner: string | null
   if (v.fromPackage) summary.fromPackage = v.fromPackage;
   if (record.aiProvenanceId) summary.aiProvenanceId = record.aiProvenanceId;
   return summary;
+}
+
+/** One account's manifest record with its value as read; null when there is none or it is no manifest. */
+async function storedManifest(storage: Storage, ownerGaii: string, key: string): Promise<MemoryRecord | null> {
+  const record = await storage.getMemory(ownerGaii, key);
+  return record ? readSkillManifests([record])[0] ?? null : null;
 }
 
 /** Fill sub/gaii defaults so owner-only accessors work with the workspace gate. */
@@ -338,8 +349,8 @@ async function publishHolding(
   // The skill as the registry holds it now: the caller's own copy, or a workspace's freshest copy
   // among those its writers made, as a reader of the workspace sees it.
   const asRead = async (): Promise<MemoryRecord | null | undefined> => isWs
-    ? freshestByKey(await writtenByWsWriters({ storage, config }, org, ws, await listAcrossOwners(storage, mKey))).get(mKey)
-    : storage.getMemory(ownerGaii, mKey);
+    ? freshestByKey(await writtenByWsWriters({ storage, config }, org, ws, readSkillManifests(await listAcrossOwners(storage, mKey)))).get(mKey)
+    : storedManifest(storage, ownerGaii, mKey);
   const prior = await asRead();
   // The Agent Skills standard's stricter rules refuse a NEW skill, before anything is written; a
   // skill already in the registry was published under the older rules and keeps working.
@@ -374,11 +385,11 @@ async function publishHolding(
     const own = await storage.getMemory(ownerGaii, mKey);
     let existing = own;
     if (isWs) {
-      const all = await listAcrossOwners(storage, mKey);
+      const all = readSkillManifests(await listAcrossOwners(storage, mKey));
       const freshest = freshestByKey(all).get(mKey);
-      if (freshest && (!existing || String(freshest.updatedAt) > String(existing.updatedAt))) existing = freshest;
+      if (freshest && (!existing || !readSkillManifest(existing) || String(freshest.updatedAt) > String(existing.updatedAt))) existing = freshest;
     }
-    const existingValue = existing?.value as SkillManifestValue | undefined;
+    const existingValue = existing ? readSkillManifest(existing) : null;
     const version = existingValue?.version ? bumpPatch(existingValue.version) : '1.0.0';
     const chosen = opts.visibility ?? (existing ? skillVisibilityOf(existing) as SkillVisibility : undefined) ?? (opts.scope === 'node' ? 'members' : 'owner');
     const stored = storedSkillVisibility(chosen);
@@ -508,7 +519,7 @@ async function publishHolding(
   if (!isWs) {
     // The kept files and the older versions follow a level this publish changed, and a level change made
     // meanwhile reaches the copy written above. The version this one replaced was read at the level the skill had.
-    const was = replaced ? { version: (replaced.value as SkillManifestValue).version, level: skillVisibilityOf(replaced) } : undefined;
+    const was = replaced ? { version: readSkillManifest(replaced)?.version ?? '', level: skillVisibilityOf(replaced) } : undefined;
     const versions = await settleSkillLevels(storage, ownerGaii, name, was);
     if (was && was.level !== summary.visibility) summary.versions = versions;
   }
@@ -605,7 +616,7 @@ export async function listSkills(
   const skillOwner = scope === 'user' ? (owner ?? accessor.ownerName ?? undefined) : undefined;
   if (scope === 'user' && !skillOwner) return [];
   const ownerGaii = scopeOwnerGhii(config, scope, skillOwner);
-  const manifests = (await storage.listMemory(ownerGaii, { prefix: 'skills.', tags: ['skill'] })).filter(r => MANIFEST_KEY_RE.test(r.key));
+  const manifests = readSkillManifests((await storage.listMemory(ownerGaii, { prefix: 'skills.', tags: ['skill'] })).filter(r => MANIFEST_KEY_RE.test(r.key)));
   const readable = await Promise.all(manifests.map(r => mayReadSkill(storage, r, scope, skillOwner ?? null, accessor)));
   const summaries = (await showSkillRecords({ storage, config }, accessor, manifests.filter((_, i) => readable[i])))
     .map(r => toSummary(r, scope, skillOwner ?? null));
@@ -741,7 +752,7 @@ export async function resolveSkillRef(
     }
     // A copy whose owner may not write this workspace's content is not one of its skills.
     const copies = await writtenByWsWriters({ storage, config }, org!, ws!,
-      await listAcrossOwners(storage, wsManifestKey(org!, ws!, name)));
+      readSkillManifests(await listAcrossOwners(storage, wsManifestKey(org!, ws!, name))));
     const freshest = freshestByKey(copies).get(wsManifestKey(org!, ws!, name));
     const [record] = freshest ? await showSkillRecords({ storage, config }, accessor, [freshest]) : [];
     if (!record) throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
@@ -759,7 +770,7 @@ export async function resolveSkillRef(
 
   const skillOwner = ref.scope === 'user' ? ref.owner! : null;
   const ownerGaii = scopeOwnerGhii(config, ref.scope, ref.owner);
-  const stored = await storage.getMemory(ownerGaii, manifestKey(ref.name));
+  const stored = await storedManifest(storage, ownerGaii, manifestKey(ref.name));
   if (!stored) throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
   if (!(await mayReadSkill(storage, stored, ref.scope, skillOwner, accessor))) {
     // Another person's skill that is not shared with this reader reads as a missing one: the owner
@@ -809,7 +820,10 @@ async function resolvePinned(
 ): Promise<ResolvedSkill> {
   const stored = await storage.getMemory(liveManifest.ownerGaii, snapshotKey);
   const [snap] = stored ? await showSkillRecords({ storage, config }, accessor, [stored]) : [];
-  if (!snap) {
+  // The copy's manifest is read under the live record's key: a snapshot without one is no version.
+  const kept = objectValue(snap?.value);
+  const manifest = kept ? readSkillManifest({ ...liveManifest, value: kept.manifest }) : null;
+  if (!snap || !kept || !manifest) {
     throw new SkillAccessError('NOT_FOUND',
       `Version ${ref.version} of ${formatSkillRef({ ...ref, version: undefined })} is not retained (the registry keeps the newest ${VERSION_SNAPSHOTS_KEPT} snapshots)`);
   }
@@ -818,7 +832,7 @@ async function resolvePinned(
     throw new SkillAccessError('FORBIDDEN',
       `Version ${ref.version} of ${formatSkillRef({ ...ref, version: undefined })} was published while fewer people could read the skill, so it stays with its owner. The current version is ${(liveManifest.value as SkillManifestValue).version}.`);
   }
-  const { manifest, files } = snap.value as SkillVersionSnapshot;
+  const files = objectValue(kept.files) ?? {};
   const summary = toSummary(
     { ...liveManifest, value: { ...manifest, audience: (liveManifest.value as SkillManifestValue).audience } },
     ref.scope, skillOwner, ref.org, ref.ws,
@@ -829,7 +843,7 @@ async function resolvePinned(
     ? wsVersions(await storage.listMemoryMeta(liveManifest.ownerGaii, { prefix }), prefix)
     : await versionsFor(storage, liveManifest.ownerGaii, liveManifest, ref.scope, skillOwner, accessor);
   const fileContents: Record<string, string> = {};
-  for (const f of filesToRead(summary.files, opts, summary.ref)) if (typeof files[f.path] === 'string') fileContents[f.path] = files[f.path];
+  for (const f of filesToRead(summary.files, opts, summary.ref)) { const text = files[f.path]; if (typeof text === 'string') fileContents[f.path] = text; }
   return { ...summary, fileContents, versions };
 }
 
@@ -856,7 +870,8 @@ export async function setSkillVisibility(
   for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
     const manifest = await storage.getMemory(ownerGaii, manifestKey(name));
     if (!manifest) return null;
-    const at = manifest.value as SkillManifestValue;
+    const at = readSkillManifest(manifest);
+    if (!at) return null;   // the record is no skill, and what it holds stays as it is
     if (expect && (at.version !== expect.version || at.updatedAt !== expect.updatedAt)) {
       throw new SkillAccessError('CHANGED', `The skill ${name} was published again meanwhile`);
     }
@@ -867,7 +882,7 @@ export async function setSkillVisibility(
     const record = await storage.setMemoryIfVersion(next, manifest.version);
     if (record) {
       const versions = await settleSkillLevels(storage, ownerGaii, name);
-      return { ...toSummary(record, scope, scope === 'user' ? (owner ?? null) : null), versions };
+      return { ...toSummary(readSkillManifests([record])[0]!, scope, scope === 'user' ? (owner ?? null) : null), versions };
     }
   }
   throw new Error(`skill ${name} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);

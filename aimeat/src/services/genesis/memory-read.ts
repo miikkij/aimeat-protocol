@@ -20,6 +20,8 @@
  *   was: as the asking side it gets the first page, as the answering side it sends everything at once.
  * @structure genesisMemoryReadFields · answerGenesisRead · askGenesisPeer
  * @version-history
+ *   v1.2.0 — 2026-12-30 — A record's value is answered as every other read shows it (shownMemoryValue): a
+ *     workspace share without the hash of its password.
  *   v1.1.0 — 2026-12-27 — A closed account's record and one a moderator decided against are not answered
  *     (consumer accounts phase 5).
  *   v1.0.0 — 2026-12-23 — Moved out of the two routes, with the home rule on both sides, the consent's
@@ -32,6 +34,7 @@ import { logger } from '../../utils/logger.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { federationConsentCovers, keptFromPeers } from '../memory/replication.js';
+import { shownMemoryValue } from '../secret/records.js';
 import { signNodeRequest } from '../signed-node-request.js';
 import { GENESIS_CACHE_OWNER, type GenesisResult } from './memory-cache.js';
 
@@ -76,14 +79,16 @@ export async function answerGenesisRead(
       if (memory.visibility !== 'public' || isCopy(memory.key) || keptFromPeers(memory.ownerGaii, memory.key)) continue;
       if (!federationConsentCovers(consents, memory.key, askerNodeId)) continue;
       if (seen++ < offset) continue;
-      const size = Buffer.byteLength(JSON.stringify(memory.value) ?? '', 'utf8') + memory.key.length + 400;
+      // As every other read shows it: no password hash of a share, no value of a credential record.
+      const value = shownMemoryValue(memory.key, memory.value);
+      const size = Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8') + memory.key.length + 400;
       if (page.results.length > 0 && (page.results.length >= PAGE_RECORDS || bytes + size > PAGE_BYTES)) {
         page.nextOffset = offset + page.results.length;
         return false;
       }
       bytes += size;
       page.results.push({
-        key: memory.key, gaii: memory.ownerGaii, value: memory.value, visibility: memory.visibility,
+        key: memory.key, gaii: memory.ownerGaii, value, visibility: memory.visibility,
         version: memory.version, source_node: config.nodeId, updated_at: memory.updatedAt,
       });
     }

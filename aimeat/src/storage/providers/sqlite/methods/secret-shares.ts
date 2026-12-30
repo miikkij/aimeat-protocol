@@ -11,12 +11,15 @@
  * @structure secretShareMethods · toShare · toEvent · listLimit · parse helpers
  * @usage Object.assign(SqliteStorage.prototype, secretShareMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — An erased person leaves the recipients of other people's shares (security review portion 98).
  *   v1.0.0 — 2026-11-14 — Initial
  *   2026-11-14 — record properties secretFormat, protectionLevel, fileType (field-reach vocabulary); columns unchanged.
  *   2026-11-14 — share lists take opts.limit (500, at most 1000); purgeClosedSecretShares.
  */
 import type Database from 'better-sqlite3';
 import { logger } from '../../../../utils/logger.js';
+import { shareWithoutRecipient } from '../../../erased-account-records.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
 import type {
   SecretShareRecord, SecretShareEvent, SecretShareMember, VaultDeviceKey, SecretShareRecipients,
   SecretShareCheck, SecretShareFormat, SecretShareListOptions,
@@ -260,8 +263,18 @@ export const secretShareMethods = {
     return rows.map(toEvent);
   },
 
-  async deleteSecretSharesByOwner(this: Db, ownerGhii: string): Promise<number> {
+  async deleteSecretSharesByOwner(this: Db, ownerGhii: string, pseudonym = erasedPartyPseudonym()): Promise<number> {
     return this.db.transaction(() => {
+      // Another person's share stays theirs and stops naming this one. Read before the member rows go.
+      const named = this.db.prepare(
+        `SELECT id, recipients, e2eKeys FROM secret_shares WHERE ownerGhii <> ?
+           AND id IN (SELECT shareId FROM secret_share_members WHERE ghii = ?)`,
+      ).all(ownerGhii, ownerGhii) as Array<{ id: string; recipients: string; e2eKeys: string | null }>;
+      const rename = this.db.prepare('UPDATE secret_shares SET recipients = ?, e2eKeys = ? WHERE id = ?');
+      for (const row of named) {
+        const next = shareWithoutRecipient(row, ownerGhii, pseudonym);
+        if (next) rename.run(next.recipients, next.e2eKeys, row.id);
+      }
       const own = 'SELECT id FROM secret_shares WHERE ownerGhii = ?';
       this.db.prepare(`DELETE FROM secret_share_events WHERE shareId IN (${own})`).run(ownerGhii);
       this.db.prepare(`DELETE FROM secret_share_members WHERE shareId IN (${own}) OR ghii = ?`).run(ownerGhii, ownerGhii);

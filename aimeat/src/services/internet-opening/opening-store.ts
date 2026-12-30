@@ -10,6 +10,7 @@
  *   withEvent · openersInForce · mayOpenOnTheirOwn · forgetOpener
  * @usage const o = await updateOpening(ctx, 'alice', 'page.html', cur => ({ ...cur!, state: 'closed' }));
  * @version-history
+ *   2026-12-30 — OpeningReads: reading the list needs the node id alone.
  *   2026-12-26 — The list of openings is every record of the node's own, read to its end; an opening's id is
  *     its owner and filename now; the right to open without an operator counts only for the account that got
  *     it, and forgetOpener removes it at the erasure (security review portion 72, F-ca569e37a0,
@@ -27,6 +28,8 @@ import {
 } from './opening-types.js';
 
 export interface OpeningCtx { storage: Storage; config: AimeatConfig }
+/** What reading the openings needs of it. */
+export interface OpeningReads { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> }
 
 /**
  * The stored opening, or null. Its id is made from the owner and the filename it has now: an opening kept
@@ -59,7 +62,7 @@ export async function updateOpening(
  * Every opening on this node, newest change first. One record per app that was ever opened. Any account may
  * store records under the same key prefix, so the query asks for the node's own and reads to the end.
  */
-export async function listOpenings(ctx: OpeningCtx): Promise<InternetOpening[]> {
+export async function listOpenings(ctx: OpeningReads): Promise<InternetOpening[]> {
   const owner = openingOwner(ctx.config.nodeId);
   const { items } = await listAllMemoryPages(ctx.storage, { prefix: OPENING_PREFIX, ownerPrefix: owner });
   return items

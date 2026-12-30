@@ -15,6 +15,7 @@
  * @usage
  *   const { manifest } = await setKnowledgeSharing({ storage, config }, found, packageId, { audience: 'public' });
  * @version-history
+ *   2026-12-30 — findKnowledgeEntry passes over a line without a text key (security review portion 98, V1-14).
  *   2026-12-29 — A manifest stored with sharing.morsel_price is written back under the new name on every
  *     change, so its owner can close an entry (node 5.0.0).
  *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode; security review portion 38).
@@ -37,6 +38,7 @@ import { emitChange } from '../event-bus.js';
 import { recordPublicActivity } from '../activity/public-activity.js';
 import { manifestWithTollName } from '../morsel/toll-morsels-names.js';
 import { manifestRecordVisibility, entryRecordVisibility } from '../knowledge-record/audience.js';
+import { manifestLines } from '../knowledge-record/manifest-read.js';
 import { logger } from '../../utils/logger.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { writeMemoryRecord, type MemoryWriteCaller } from '../memory/write.js';
@@ -152,7 +154,7 @@ export async function setKnowledgeSharing(
 
 /** The entry of a manifest by its full key or its short name, or undefined. */
 export function findKnowledgeEntry(manifest: KnowledgeManifest, entryKey: string) {
-  return (manifest.entries || []).find((e) => e.key === entryKey || e.key.endsWith('/' + entryKey));
+  return manifestLines(manifest).find((e) => e.key === entryKey || e.key.endsWith('/' + entryKey));
 }
 
 /** The memory key an entry's record is stored under. */

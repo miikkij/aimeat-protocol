@@ -11,13 +11,18 @@
  * @usage
  *   AIMEAT_BASE_URL=http://127.0.0.1:40050 OWNER=happyadmin AGENT_NAME=dify \
  *   pnpm exec node --import tsx tools/dify-bridge/src/connect-onboard.ts
- *   The token and the agent's private key of the approval are kept in AIMEAT_DIFY_HOME (default
- *   <cwd>/.aimeat-dify) as <agent>@<owner>.token and .key at 0600. A later run signs its device
+ *   The token and the agent's private key of the approval are kept in AIMEAT_DIFY_HOME as
+ *   <agent>@<owner>.token and .key at 0600. Default: .aimeat-dify in the user's own folder, or the one
+ *   in the working folder when an installation has it there. Windows has no file modes, so there the
+ *   script says when other accounts can read the folder. A later run signs its device
  *   request with that key (`proof`), so the owner sees the agent coming back and not a new device
  *   taking it over (src/services/sign-in/device-return-proof.ts). No stored token is sent with the device
  *   request: the node refuses a dead one. Beside them, <agent>@<owner>.node records the origin of the
  *   node that gave the key and that node's id; the key signs only toward that origin.
  * @version-history
+ *   v1.2.0 - 2026-12-30 - A new installation keeps the token and the key in the user's own folder, and on
+ *     Windows the script says when other accounts on the computer can read the folder and which command
+ *     makes it private. An installation with its folder in the working folder keeps it.
  *   v1.1.2 - 2026-11-01 - The key is kept with the origin and the id of the node that gave it, and
  *     signs a return proof only toward that origin, over the stored id. Run against another address
  *     with the same folder and names, the device request goes without a proof and the run says which
@@ -32,8 +37,10 @@
  *   v1.0.0 - 2026-06-05 - Initial (Dify integration prototype).
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { sign } from '../../../src/auth/keypair.js';
+import { windowsFolderReaders } from '../../../src/cli/connect/home-access.js';
 import { returnProofMessageV2 } from '../../../src/services/sign-in/device-return-proof.js';
 
 const env = (k: string, d = ''): string => process.env[k] ?? d;
@@ -42,7 +49,10 @@ const OWNER = env('OWNER');
 const AGENT = env('AGENT_NAME', 'dify');
 const PLATFORM = env('PLATFORM', 'dify');
 const POLL_TIMEOUT_SEC = parseInt(env('POLL_TIMEOUT_SEC', '600'), 10);
-const HOME = env('AIMEAT_DIFY_HOME', join(process.cwd(), '.aimeat-dify'));
+const FOLDER = '.aimeat-dify';
+// An installation that has its folder where the script is run keeps it; a new one uses the user's own
+// folder, which other accounts on the computer do not read.
+const HOME = env('AIMEAT_DIFY_HOME') || (existsSync(join(process.cwd(), FOLDER)) ? join(process.cwd(), FOLDER) : join(homedir(), FOLDER));
 const keyFile = () => join(HOME, `${AGENT}@${OWNER}.key`);
 const tokenFile = () => join(HOME, `${AGENT}@${OWNER}.token`);
 const nodeFile = () => join(HOME, `${AGENT}@${OWNER}.node`);
@@ -67,6 +77,17 @@ function writePrivate(path: string, text: string): void {
   mkdirSync(HOME, { recursive: true, mode: 0o700 });
   writeFileSync(path, text, { encoding: 'utf-8', mode: 0o600 });
   chmodSync(path, 0o600);
+}
+
+let warned = false;
+/** Say once when other accounts on this Windows computer can read the folder: the modes above are Unix
+ *  modes and Windows ignores them. The run goes on. */
+function warnIfOthersRead(): void {
+  const found = warned || !existsSync(HOME) ? null : windowsFolderReaders(HOME);
+  if (!found) return;
+  warned = true;
+  console.warn(`  Other accounts on this computer can read ${HOME}: ${found.readers}. It holds the token and the key of `
+    + `"${AGENT}", and anyone who can read them can act as that agent. To make the folder private, run: ${found.command}`);
 }
 
 /** The proof that this run is the agent coming back, signed with the key its last approval gave it. */
@@ -120,6 +141,7 @@ async function main(): Promise<void> {
   if (!OWNER) { console.error('ERROR: OWNER is required (the AIMEAT owner username).'); process.exit(1); }
 
   // 1) Agent connect — device authorization
+  warnIfOthersRead();
   console.log(`\n[1/3] Registering agent "${AGENT}" for owner "${OWNER}" via device authorization...`);
   const proof = await returnProof();
   const da = await call('POST', '/v1/agents/device-authorize', {
@@ -155,6 +177,8 @@ async function main(): Promise<void> {
       }
       console.log(`  Approved. GAII = ${gaii}`);
       console.log(`  Scopes = ${(tk.json.scopes ?? []).join(', ')}`);
+      console.log(`  The token and the agent's key are kept in ${HOME}`);
+      warnIfOthersRead();
       break;
     }
     const err = tk.json?.error;

@@ -40,6 +40,7 @@
  *   const coord = datapackageCoordinate('alice', 'budget');   // { ext: 'datapkg:alice/budget', action: 'read' }
  *   const out = await setPackageExchange(deps, caller, 'alice', 'budget', body);
  * @version-history
+ *   2026-12-30 — packageDescriptor reads through datapackage-record/stored-files.ts (security review portion 98, V2-5).
  *   2026-12-27 — DATAPACKAGE_ACTION, packageIfaceApp, packageSchemaDef, storedJson moved to
  *     datapackage-record/contract-hashes.ts (folder boundaries).
  *   2026-12-27 — contractVersionHashes moved to datapackage-record/contract-hashes.ts (folder
@@ -59,7 +60,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { OdpsExtrasSchema, ProvenanceSchema, odpsAddressesNotWeb, odpsAddressWords } from '../../models/odps-schemas.js';
 import {
-    descriptorKey, validateName,
+    validateName,
     type DatapackageExchangeTerms, type Descriptor, type LatestPointer,
 } from '../datapackage-record/contract.js';
 import { trustedPackageOf, type TrustedAudience } from '../datapackage-record/audience-record.js';
@@ -69,7 +70,7 @@ import { resolveActionPricing, type OfferingPlan } from './internal/action-prici
 import type { EntitlementUnit, PricingSpec, DatapackageSurface } from '../metered/entitlements.js';
 import { statedUses } from './internal/source-terms.js';
 import { dataListingRefusal } from '../data-intermediation-rule/gate.js';
-import { DATAPACKAGE_ACTION, storedJson } from '../datapackage-record/contract-hashes.js';
+import { DATAPACKAGE_ACTION, storedDescriptor } from '../datapackage-record/contract-hashes.js';
 
 /** The period of a `per_month` contract. */
 export const PER_MONTH_SECONDS = 30 * 86_400;
@@ -270,5 +271,5 @@ export async function packageForSale(storage: Storage, ownerGhii: string, name: 
 
 /** The descriptor of one stored version, read without the store. */
 export async function packageDescriptor(storage: Storage, ownerGhii: string, name: string, contentHash: string): Promise<Descriptor | null> {
-    return storedJson<Descriptor>(storage, ownerGhii, descriptorKey(name, contentHash));
+    return storedDescriptor(storage, ownerGhii, name, contentHash);
 }

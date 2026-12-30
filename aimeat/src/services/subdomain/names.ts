@@ -30,6 +30,7 @@ import { randomBytes } from 'node:crypto';
 import { isNodeApexLabel, looksLikeNodeName } from './node-labels.js';
 import { autoLabelCandidates } from './site-origin.js';
 import { clearRedirectMarks, redirectsTo } from './internal/app-redirects.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** Subdomains that can never be mapped (infrastructure / future use). */
 export const RESERVED_SUBDOMAINS = new Set([
@@ -105,7 +106,7 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   const candidates = autoLabelCandidates(ownerBare, filename);
   // Another account's apps may hold every candidate. The app then gets a label with a random tail, because
   // without one it is served on the address it shares with other apps (routes/subdomains.ts).
-  const withTail = () => `${candidates[1].slice(0, 50).replace(/-+$/, '')}-${randomBytes(4).toString('hex')}`;
+  const withTail = () => `${trimEndOf(candidates[1].slice(0, 50), '-')}-${randomBytes(4).toString('hex')}`;
 
   for (let i = 0; i < 3; i++) {
     const name = [...candidates, withTail()].find(free);

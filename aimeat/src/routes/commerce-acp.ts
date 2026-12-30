@@ -19,6 +19,7 @@
  *   - GET  /acp/v1/checkout_sessions/:id          read (buyer only)
  *   - POST /acp/v1/checkout_sessions/:id/complete ({ payment_data: { provider?, handler?, token? } })
  * @version-history
+ *   2026-12-30 — An app grant reads only the checkouts it opened (commerce/checkout-opener.ts).
  *   2026-12-22 — The feed is commerce/product-feed.ts: the offers by the shape of their key, sellers in
  *     turns, pages (`offset`, `limit`) and `truncated`; one member's records removed every seller's
  *     offers from it (security review portion 34, F-a44ea9e59e). The checkout takes contract:spend too
@@ -67,6 +68,7 @@ import { listPricedAppTools, listOwnCallableAppTools } from '../commerce/app-too
 import { FEED_PAGE, productFeed } from '../commerce/product-feed.js';
 import { itemIdOf, parseItemId } from '../commerce/item-ids.js';
 import { CHECKOUT_SCOPES } from '../commerce/app-checkout-reach.js';
+import { openingApp } from '../commerce/checkout-opener.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
 import { callerOf } from '../middleware/caller.js';
 import { error } from '../middleware/envelope.js';
@@ -247,8 +249,9 @@ export function commerceAcpRouter(config: AimeatConfig, storage: Storage): Route
     next();
   });
 
-  async function loadOwnSession(req: Request): Promise<CheckoutSessionRecord> {
-    const session = await buyerSession(storage, config, req.auth!.owner as string, req.params.id as string);
+  /** `reads`: an app then finds only the checkouts it opened (commerce/protocol-money.ts buyerSession). */
+  async function loadOwnSession(req: Request, reads = false): Promise<CheckoutSessionRecord> {
+    const session = await buyerSession(storage, config, req.auth!.owner as string, req.params.id as string, reads ? req.auth! : undefined);
     assertMoneySession(session);
     return session;
   }
@@ -263,13 +266,14 @@ export function commerceAcpRouter(config: AimeatConfig, storage: Storage): Route
         items: parsed.data.items.map((i) => ({ ...parseItemId(i.id), quantity: i.quantity ?? 1 })),
         note: parsed.data.note,
         attribution: agentAttribution({ userAgent: req.get('user-agent'), gaii: resolveIdentity(req.auth!, config.nodeId) }),
+        openedBy: openingApp(req.auth!),
       }, parsed.data.currency);
       res.status(201).json(toAcpSession(session));
     } catch (err) { sendAcpError(res, config, err); }
   });
 
   router.get('/acp/v1/checkout_sessions/:id', requireAuth(), requireAnyScope(...CHECKOUT_SCOPES), async (req, res) => {
-    try { res.json(toAcpSession(await loadOwnSession(req))); }
+    try { res.json(toAcpSession(await loadOwnSession(req, true))); }
     catch (err) { sendAcpError(res, config, err); }
   });
 

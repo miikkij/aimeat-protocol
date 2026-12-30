@@ -25,6 +25,8 @@
  * @structure SecretShareRecord · SecretShareRecipients · SecretShareEvent · SecretShareMember ·
  *   VaultDeviceKey · SecretShareListOptions · SecretShareRepository
  * @version-history
+ *   2026-12-30 — deleteSecretSharesByOwner takes the pseudonym the person's name becomes on others' shares
+ *     (security review portion 98).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  *   2026-11-14 — record properties secretFormat, protectionLevel, fileType (field-reach vocabulary); columns unchanged.
  *   2026-11-14 — share lists take opts.limit (500, at most 1000); purgeClosedSecretShares.
@@ -193,8 +195,13 @@ export interface SecretShareRepository {
   addSecretShareEvent(event: SecretShareEvent): Promise<void>;
   /** Newest first, at most `limit`. */
   listSecretShareEvents(shareId: string, limit: number): Promise<SecretShareEvent[]>;
-  /** Every share this person made, their events and member rows, and their member rows on others'. */
-  deleteSecretSharesByOwner(ownerGhii: string): Promise<number>;
+  /**
+   * Every share this person made, their events and member rows, and their member rows on others', whose
+   * recipients then name `pseudonym` (a fresh one when the caller has none). Answers the shares deleted.
+   * Who filled, withdrew or picked up another person's share is renamed by the owner cascade
+   * (erased-account-records.ts ERASED_ACCOUNT_RECORDS).
+   */
+  deleteSecretSharesByOwner(ownerGhii: string, pseudonym?: string): Promise<number>;
   /**
    * Delete every share whose status is `ended` or `revoked` and whose `updatedAt` is before `before`
    * (ISO), with its events and member rows, in one transaction. Answers the number of shares deleted.

@@ -19,6 +19,9 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   2026-12-30 — An approval that names an earlier revision is refused with 409 REQUEST_CHANGED for every
+ *     kind that binds content, an extension's code first (publish-requests/revision.ts; security review
+ *     portion 98, F1).
  *   2026-12-26 — An app sees and answers for its own requests only: another publisher's app of the same
  *     file name in the account is a different one (security review portion 76, F-22f28f9f61).
  *   v1.10.0 — 2026-12-17 — A question about a program on a computer is read with every agent's text under
@@ -63,7 +66,7 @@ import { publishDecisionRefusal, approvalDecisionRefusal, publishRequestExpired 
 import { PUBLISH_APPLIERS, PUBLISH_DECLINERS } from './internal/appliers.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { requestCapRefusal } from './cap-recheck.js';
-import { publicUpdateRevision } from '../publish-requests/public-update-types.js';
+import { requestRevision, revisionChangedMessage } from '../publish-requests/revision.js';
 import { refreshPublicUpdateNotice } from '../publish-requests/public-update-notice.js';
 import { connectorProgramDetail } from './internal/apply-connector-program.js';
 
@@ -200,14 +203,15 @@ export async function decidePublishRequest(
       await PUBLISH_DECLINERS[request.kind]?.(ctx, ownerGhii, request);
       return { ok: true as const, decision, request: summarizePublishRequest(settled) };
     }
-    // An approval that names the revision of a grouped request's list it was shown (the notice's
-    // Approve does) applies only that list: an item that joined or got new content since was not
-    // shown, so nothing is applied, the request keeps waiting, and the notice is brought to the list as
-    // it stands now (F-d78d3d2e8f). A decision that names no revision is taken as before.
-    if (request.kind === 'public-update' && typeof revision === 'string' && revision !== publicUpdateRevision(request.updates ?? [])) {
-      await refreshPublicUpdateNotice(ctx.storage, ownerGhii, request, requesterName(request.requested_by));
-      const n = request.updates?.length ?? 0;
-      return fail(409, 'REQUEST_CHANGED', `The changes in this request changed after you opened it: it now holds ${n} change${n === 1 ? '' : 's'}. Nothing was applied, and the request still waits. Read the new list and approve again.`);
+    // An approval that names the revision it was shown (the notice's button does) applies only that:
+    // a grouped request's list, or the content of any other request (publish-requests/revision.ts).
+    // What came since was not shown, so nothing is applied and the request keeps waiting. The notice
+    // of a grouped request is brought to the list as it stands now (F-d78d3d2e8f); every other one was
+    // announced again when it moved (store.ts). A decision that names no revision is taken as before.
+    const revisionNow = requestRevision(request);
+    if (revisionNow && typeof revision === 'string' && revision !== revisionNow) {
+      if (request.kind === 'public-update') await refreshPublicUpdateNotice(ctx.storage, ownerGhii, request, requesterName(request.requested_by));
+      return fail(409, 'REQUEST_CHANGED', revisionChangedMessage(request));
     }
     const kind = decider.caller.kind === 'agent' ? 'ai' as const : 'human' as const;
     const out = await approveOne(ctx, ownerGhii, request, by, kind);

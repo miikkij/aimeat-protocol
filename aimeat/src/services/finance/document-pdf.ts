@@ -28,6 +28,7 @@ import PDFDocument from 'pdfkit';
 import type { DocumentLang } from './seller-language.js';
 import { outsideVatRegister, NO_VAT_NOTE } from './seller-vat.js';
 import type { InvoiceParty, InvoiceLine, VatBreakdownEntry } from '../../models/finance-schemas.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 export function euros(minor: number): string {
   const sign = minor < 0 ? '-' : '';
@@ -45,7 +46,7 @@ export function percentLabel(rateBp: number): string {
 export function quantityLabel(quantityMilli: number): string {
   const whole = Math.floor(quantityMilli / 1000);
   const frac = quantityMilli % 1000;
-  return frac === 0 ? String(whole) : `${whole},${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
+  return frac === 0 ? String(whole) : `${whole},${trimEndOf(String(frac).padStart(3, '0'), '0')}`;
 }
 
 export function finDate(isoDate: string | null): string {

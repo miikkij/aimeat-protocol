@@ -23,6 +23,7 @@
  * @structure buildAppAgentContext(deps, owner, agentName) · describeShape(value)
  * @usage const ctx = await buildAppAgentContext({ config, storage }, owner, 'morning-news');
  * @version-history
+ *   2026-12-30 — The Markdown test reads each line once, a long run of empty lines too (security review portion 98).
  *   v1.0.0 — 2026-10-11 — Initial (wish-agentista-sovellukseen-sovelluksen-teko-agentin-j-lkeen-ja-a).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -45,7 +46,7 @@ const DEPTH = 4;
 export function describeShape(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return null;
   if (typeof value === 'string') {
-    const kind = /^\s*(#{1,6}\s|[-*]\s|\*\*|\d+\.\s)/m.test(value) ? 'markdown text' : 'text';
+    const kind = /^[^\S\r\n\u2028\u2029]*(#{1,6}\s|[-*]\s|\*\*|\d+\.\s)/m.test(value) ? 'markdown text' : 'text';
     return `(${kind}, ${value.length} characters)`;
   }
   if (typeof value === 'number') return '(number)';

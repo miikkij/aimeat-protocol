@@ -7,6 +7,8 @@
  * @structure resolveToolManifestId · loadPublicToolManifest
  * @usage const manifest = await loadPublicToolManifest(storage, config, ownerName, filename, reader);
  * @version-history
+ *   2026-12-30 — loadPublicToolManifest asks the closure and the custody of the app that a manifest kept
+ *     under a name without `.html` belongs to (security review portion 98).
  *   2026-12-26 — appToolManifestIds is in manifest-hint.ts.
  *   2026-12-26 — loadPublicToolManifest takes who reads: an app only its owner opens has no tools for others.
  *   2026-12-16 — The manifest hint hands only the tool manifests to withoutHiddenToolManifests, which now
@@ -28,7 +30,7 @@ import { localAccountOf } from '../../utils/gaii.js';
 import type { ContentAccess } from '../../config/visibility.js';
 import { servedAsPublic } from '../closed-node-level.js';
 import { appToolsKey, AppToolsDocSchema, type AppTool } from '../../models/app-tool-schemas.js';
-import { appFilenameCandidates, findAppFilename } from '../app-record/app-ref.js';
+import { appFilenameCandidates, findAppFilename, storedAppFilenames } from '../app-record/app-ref.js';
 
 /**
  * The app id a tool manifest is read under, for a name a caller sent (`shop`, `shop.html`,
@@ -75,7 +77,9 @@ export async function loadPublicToolManifest(
 ): Promise<PublicToolManifest> {
     if ((reader === null || localAccountOf(reader) !== ownerName)
         && (await appClosureOf(storage, { ownerName, filename }))?.ownerOnly) return { state: 'absent' };
-    if (await appInCustody(storage, config.nodeId, `${ownerName}/${filename}`)) return { state: 'custody' };
+    // The manifest may be kept under the app's name without `.html`; the custody is the app's.
+    const [stored] = await storedAppFilenames(storage, [{ ownerName, filename }]);
+    if (await appInCustody(storage, config.nodeId, `${ownerName}/${stored}`)) return { state: 'custody' };
     const rec = await storage.getMemory(`${ownerName}@${config.nodeId}`, appToolsKey(filename));
     // On a closed node the manifest a public write stored at the signed-in level is the public one.
     if (!rec || !servedAsPublic(config, rec.visibility)) return { state: 'absent' };

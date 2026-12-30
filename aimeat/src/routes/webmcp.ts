@@ -17,6 +17,7 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-27 — A refused input names the fields of an app that opens for some only to a caller who may read them.
  *   2026-12-27 — A closed account's tool manifest with no published app is not listed (consumer accounts phase 5).
  *   2026-12-26 — The invoke answers 404 APP_TOOLS_NOT_FOUND for an app the operator hid, except to its own
@@ -101,6 +102,7 @@
  *     existing checkout (priced) / free (unpriced) paths run unchanged.
  *   v1.0.0 — 2026-07-14 — Initial WebMCP bridge server surface (TARGET-034 phase C)
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
@@ -204,8 +206,8 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
   // `tools` array, because "this app sells nothing yet" and "there is no such app" are different
   // answers and only the second is a 404. A PRIVATE manifest reads exactly like an absent one.
   router.get('/v1/apps/:owner/:filename/webmcp', optionalAuth(), async (req, res) => {
-    const ownerName = localAccountName(decodeURIComponent(req.params.owner as string));
-    const filename = decodeURIComponent(req.params.filename as string);
+    const ownerName = localAccountName(routeText(req.params.owner));
+    const filename = routeText(req.params.filename);
     const manifest = await loadPublicManifestRecord(storage, config, ownerName, filename);
     const tools = manifest.tools;
     // The tool manifest is a memory-record convention keyed by filename, so a seller can declare
@@ -271,9 +273,9 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
   // Priced → ALWAYS 402 + x402 accepts + the ready-made checkout item (payment is the
   // invocation). Unpriced callable → authenticated direct invoke. Unpriced unbound → 422.
   router.post('/v1/apps/:owner/:filename/webmcp/tools/:tool', async (req: Request, res: Response) => {
-    const ownerName = localAccountName(decodeURIComponent(req.params.owner as string));
-    const filename = decodeURIComponent(req.params.filename as string);
-    const toolName = decodeURIComponent(req.params.tool as string);
+    const ownerName = localAccountName(routeText(req.params.owner));
+    const filename = routeText(req.params.filename);
+    const toolName = routeText(req.params.tool);
     // The read aimeat_app_tool_invoke asks (services/app-tools-record/manifest-read.ts): a manifest that does
     // not parse is INVALID_TOOL_MANIFEST on both, as the checkout resolver answers it.
     const signedIn = req.auth && !isAnonymousPrincipal(req.auth) ? req.auth : null;

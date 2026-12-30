@@ -55,6 +55,7 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-30 — The pointer is read by ./stored-files.ts (security review portion 98, V2-5).
  *   2026-12-29 — The record keeps the columns of a version that a data product knows as personal
  *     (`personalColumns`), so a product built from the package knows them too (security review portion 90, A-5).
  *   2026-12-26 — forgetRecordedVersion: the entry of a version a refused write made and its caller deleted goes
@@ -100,6 +101,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { claimOnceOnlyStep, ruleSinceKey } from '../once-only-step.js';
 import { withAudienceTag, recordedAudienceOf, fileVisibilityOf } from './audience.js';
 import { bare, latestKey, type LatestPointer } from './contract.js';
+import { parsePointer } from './stored-files.js';
 
 /** The service-owned memory prefix the record lives under, in the package owner's namespace. */
 export const AUDIENCE_RECORD_PREFIX = 'datapkg-audience.';
@@ -578,15 +580,8 @@ export async function recordedAudiencesOf(
     return out;
 }
 
-/** A stored pointer, or null when it is not readable JSON: such a package stays unreadable, as every read already answers it. */
-function pointerOf(owner: string, key: string, data: Buffer): LatestPointer | null {
-    try {
-        return JSON.parse(data.toString('utf8')) as LatestPointer;
-    } catch (err) {
-        logger.warn('Data packages: a pointer is not readable JSON, so no audience is recorded for it', { owner, key, error: String(err) });
-        return null;
-    }
-}
+/** A stored pointer, or null when it is not readable: such a package stays unreadable, as every read already answers it. */
+const pointerOf = (owner: string, key: string, data: Buffer): LatestPointer | null => parsePointer(data, `${owner}/${key}`);
 
 function tierRank(visibility: string | undefined): number {
     return visibility === 'public' ? 2 : visibility === 'members' ? 1 : 0;

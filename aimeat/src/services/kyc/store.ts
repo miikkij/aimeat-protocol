@@ -17,10 +17,11 @@
  *   again. Then the head moves to the new number on its own version (updateRecord), never back. A crash
  *   between the two leaves a version the head does not point to yet; the next write finds that key
  *   taken and builds on it, so nothing is lost and nothing is written twice.
- * @structure keys · readSettings · writeSettings · readHead · listHeads · reviewIsDue · retainedUntil ·
+ * @structure keys · readSettings · writeSettings · readHead · countCards · listHeads · reviewIsDue · retainedUntil ·
  *   organismsWithKyc · holdsRecords · deleteKycSettings · appendVersion · readVersion · newestVersion · readVersions ·
  *   versionAsOf · readReport · writeReport · listReports · reportKeptUntil · purgeCustomer · purgeReport
  * @version-history
+ *   v1.4.0 — 2026-12-30 — countCards, for the operator's memory page (staff-view.ts).
  *   v1.3.0 — 2026-12-24 — A decided suspicion report is kept at least as long as the customer card it names,
  *     with or without a hold (reportKeptUntil; Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — The purge reads the retention day again; a report leaves a receipt; an event about a
@@ -116,12 +117,8 @@ const READ = 200;
 /** Sorts after every character a key part may hold, so `<prefix>~` is a cursor past everything under the prefix. */
 const PAST = '~';
 
-/**
- * Every card head of an organism. The heads lie between the versions of the cards, so the keys are read
- * first, without a value and by pages, and then only the heads: a list of customers must not load every
- * version of every card (security review portion 44, F-6efa736f1e).
- */
-export async function listHeads(storage: Storage, nodeId: string, org: string): Promise<CustomerHead[]> {
+/** The head key of every card of an organism, read without a value and by pages: the heads lie between the versions. */
+async function headKeys(storage: Storage, nodeId: string, org: string): Promise<string[]> {
   if (!safeKeyPart(org)) return [];
   const owner = systemGhiiFor(nodeId);
   const prefix = keys.customers(org);
@@ -135,6 +132,21 @@ export async function listHeads(storage: Storage, nodeId: string, org: string): 
     const id = last.slice(prefix.length).split('.')[0];
     after = last.endsWith('.head') ? last : `${prefix}${id}.${PAST}`;
   }
+  return heads;
+}
+
+/** How many customer cards an organism keeps. */
+export async function countCards(storage: Storage, nodeId: string, org: string): Promise<number> {
+  return (await headKeys(storage, nodeId, org)).length;
+}
+
+/**
+ * Every card head of an organism. The keys come first and then only the heads: a list of customers must not
+ * load every version of every card (security review portion 44, F-6efa736f1e).
+ */
+export async function listHeads(storage: Storage, nodeId: string, org: string): Promise<CustomerHead[]> {
+  const owner = systemGhiiFor(nodeId);
+  const heads = await headKeys(storage, nodeId, org);
   const out: CustomerHead[] = [];
   for (let i = 0; i < heads.length; i += READ) {
     for (const r of await storage.getMemoryByKeys(owner, heads.slice(i, i + READ))) {

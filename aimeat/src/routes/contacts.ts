@@ -16,6 +16,7 @@
  *   POST /v1/contacts/invite and /v1/contacts/invite/cancel (send and withdraw an invitation).
  * @usage app.use(contactsRouter(config, storage))
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-22 — POST /v1/contacts/invite/cancel: the sender withdraws an open invitation (security
  *     review portion 37, C10; Jouni, 2026-12-22).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.email_lookup, rate_limits.contact_handles; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -66,6 +67,7 @@
  *     silently. No new authorization word: this is the owner's own address book, as before.
  *   v1.0.0 — 2026-07-16 — Initial: merged list, proactive save, gate-safe delete, email resolve.
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import { validateBody } from '../models/schemas.js';
@@ -163,7 +165,7 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
    * agents here with the last message each exchanged with the owner. A person with an account
    * only; an agent's or an app's "together" is its owner's. ── */
   router.get('/v1/contacts/:contactId/together', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
-    const contactId = decodeURIComponent(req.params.contactId as string);
+    const contactId = routeText(req.params.contactId);
     if (identityKind(contactId) !== 'ghii') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Together is read for a person with an account here: pass their owner@node id, or the owner of the agent or app'));
       return;
@@ -257,7 +259,7 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
    * address book (codebase analysis 2026-11-03, decision 13a of 2026-11-05: the looser of a path's
    * verbs decides). ── */
   router.patch('/v1/contacts/:contactId', requireAuth(), requireLocalSession(), requireRole('agent'), requireScope('messages:send'), validateBody(ContactUpdateBody, config.nodeId), async (req, res) => {
-    const contactId = decodeURIComponent(req.params.contactId as string);
+    const contactId = routeText(req.params.contactId);
     const b = (req.body ?? {}) as Record<string, unknown>;
     try {
       const person = await updatePersonContact(storage, callerOf(req, config.nodeId, storage).ownerGhii, contactId, {
@@ -276,7 +278,7 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
    * WHO. As POST /v1/contacts: the owner in person, or their agent holding messages:send, the word
    * aimeat_contact_remove declares, acting on the owner's address book (feature-list audit #127). ── */
   router.delete('/v1/contacts/:contactId', requireAuth(), requireLocalSession(), requireRole('agent'), requireScope('messages:send'), async (req, res) => {
-    const contactId = decodeURIComponent(req.params.contactId as string);
+    const contactId = routeText(req.params.contactId);
     try {
       await removeContact(storage, callerOf(req, config.nodeId, storage).ownerGhii, contactId);
       res.json(success(config.nodeId, { removed: contactId }));

@@ -74,6 +74,7 @@ import {
     TEAM_RECORD_TYPE, readTeamRecordWithVersion, teamContextKey, teamDisplayName, updateTeamRecord, writeTeamRecord,
     type PendingLead, type TeamRecord,
 } from '../../team-record/record.js';
+import { trimEndOf, trimOf } from '../../../utils/trim-end.js';
 
 export const MAX_TEAMS = 30;
 export const MAX_PEOPLE = 200;
@@ -268,8 +269,8 @@ async function applyPerson(deps: Deps, caller: Caller, orgId: string, team: Team
 }
 
 function slug(s: string): string {
-    const base = s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    return (base || 'team').slice(0, 40).replace(/-+$/, '');
+    const base = trimOf(s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'), '-');
+    return trimEndOf((base || 'team').slice(0, 40), '-');
 }
 
 /**

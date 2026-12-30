@@ -23,6 +23,7 @@
  * @structure startMatter · joinMatter · leaveMatter · addPoints · answerPoint · withdrawPoint · propose ·
  *   sendWork · agree · returnProposal · setTaskDone · writeNote
  * @version-history
+ *   2026-12-30 — A notice's detail is cut between characters (cutText).
  *   v1.1.2 — 2026-12-26 — startMatter and sendWork refuse 403 NOT_POSSIBLE when the other person blocked
  *     the calling agent itself, the rule messages use; the owner in person is not refused by it
  *     (security review U5 decision 2, C5).
@@ -49,6 +50,7 @@ import {
   byOf, changeMatter, createMatter, mayAgree, mayWrite, openMatter, otherOf, personIn, removeDraft, sameAccount, sendDraft, setNote, withinUnansweredBound,
 } from '../store.js';
 import { readyToSend, whyOf, workOf } from '../work.js';
+import { cutText } from '../../../utils/stored-value.js';
 import {
   MatterRefusal, newId, text, MAX_GOAL, MAX_ITEMS, MAX_NOTE, MAX_POINTS, MAX_RETURNS, MAX_TEXT, MAX_TITLE, STARTS_PER_DAY,
   type Matter, type MatterAgreement, type MatterBy, type MatterDeps, type MatterPoint, type MatterTask, type MatterWork,
@@ -82,9 +84,9 @@ async function tell(deps: MatterDeps, m: Matter, from: string, what: Told, detai
   if (to.state === 'declined' || to.state === 'left') return;
   const name = m.people.find(p => p.ghii === from)?.name ?? '';
   await notify(deps.storage, to.ghii, {
-    type: `matter_${what}`, title: TITLES[what].replace('{name}', () => name).replace('{title}', () => m.title), body: detail.slice(0, 300),
+    type: `matter_${what}`, title: TITLES[what].replace('{name}', () => name).replace('{title}', () => m.title), body: cutText(detail, 300),
     link: `/v1/profile?tab=matters&matter=${m.id}`,
-    i18n: { key: `matter_${what}`, vars: { name, title: m.title, detail: detail.slice(0, 300) } },
+    i18n: { key: `matter_${what}`, vars: { name, title: m.title, detail: cutText(detail, 300) } },
     existingAccountOnly: true, wordsBy: from,
   });
 }

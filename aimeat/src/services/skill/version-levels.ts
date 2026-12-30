@@ -24,6 +24,8 @@
  *   const versions = await settleSkillLevels(storage, ownerGhii, name);   // after a publish or a level change
  *   if (!(await mayReadVersion(storage, snapshot, scope, owner, accessor))) → refuse
  * @version-history
+ *   2026-12-30 — A manifest, a version copy or a tag of another type gives no level and stops nothing
+ *     (security review portion 98, V4-5).
  *   v1.0.0 — 2026-12-26 — security review portion 62 (F-07a9bb4b80, F-d4572fb810). retainedVersions moved
  *     here from skills.ts.
  */
@@ -33,9 +35,12 @@ import {
   mayReadSkill, parseSkillVisibility, skillVisibilityOf, storedSkillVisibility, type SkillAudienceAccessor, type SkillVisibility,
 } from './audience.js';
 import { filePrefix, manifestKey, versionPrefix } from './refs.js';
-import type { SkillManifestValue, SkillVersionEntry, SkillVersionSnapshot } from './types.js';
+import { readSkillManifest, type SkillManifestValue, type SkillVersionEntry } from './types.js';
+import { objectValue } from '../../utils/stored-value.js';
 
 const LEVEL_TAG = 'skill-level:';
+/** A stored tag can be any JSON value: these are records an account may write itself. */
+const isLevelTag = (tag: unknown): tag is string => typeof tag === 'string' && tag.startsWith(LEVEL_TAG);
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const RANK: Record<string, number> = { owner: 0, members: 2, public: 3 };
 /** How wide a level is. Two organism levels are equal, and neither contains the other. */
@@ -56,15 +61,15 @@ export const versionTags = (level: string | OwnLevel): string[] => ['skill-versi
  * record; the organism of an `organism:<id>` publish is on the manifest inside the copy.
  */
 function ownLevel(row: Pick<MemoryRecord, 'visibility' | 'tags'> & { value?: unknown }): OwnLevel {
-  const tagged = (row.tags ?? []).filter(t => t.startsWith(LEVEL_TAG)).map(t => parseSkillVisibility(t.slice(LEVEL_TAG.length))).filter(l => l !== null && l !== undefined);
+  const tagged = (row.tags ?? []).filter(isLevelTag).map(t => parseSkillVisibility(t.slice(LEVEL_TAG.length))).filter(l => l !== null && l !== undefined);
   if (tagged.length) return tagged;
-  const manifest = (row.value as SkillVersionSnapshot | undefined)?.manifest;
+  const manifest = objectValue(row.value)?.manifest;
   return [parseSkillVisibility(skillVisibilityOf({ value: manifest, visibility: row.visibility })) ?? 'owner'];
 }
 
 /** A row without its value says everything, except the organism of an untagged copy: that one is read. */
 async function levelOfRow(storage: Storage, ownerGaii: string, row: VersionRow): Promise<OwnLevel> {
-  const untagged = !row.tags?.some(t => t.startsWith(LEVEL_TAG));
+  const untagged = !row.tags?.some(isLevelTag);
   return ownLevel(untagged && row.visibility === 'owner' ? await storage.getMemory(ownerGaii, row.key) ?? row : row);
 }
 
@@ -102,7 +107,8 @@ export async function settleSkillLevels(
     const manifest = await storage.getMemory(ownerGaii, manifestKey(name));
     if (!manifest) return [];
     const live = skillVisibilityOf(manifest);
-    const current = (manifest.value as SkillManifestValue).version;
+    // A record that is no manifest names no version, and its files and copies still get its level.
+    const current = readSkillManifest(manifest)?.version;
     const level = storedSkillVisibility(parseSkillVisibility(live) ?? 'owner').record;
     for (const file of await storage.listMemoryMeta(ownerGaii, { prefix: filePrefix(name) })) {
       if (file.visibility === level) continue;
@@ -143,7 +149,7 @@ export async function versionsComingBack(storage: Storage, ownerGaii: string, na
   const prefix = versionPrefix(name);
   const out: string[] = [];
   for (const { version, row } of manifest ? retainedVersions(await storage.listMemoryMeta(ownerGaii, { prefix }), prefix) : []) {
-    if (version === (manifest!.value as SkillManifestValue).version) continue;
+    if (version === readSkillManifest(manifest!)?.version) continue;
     if ((await levelOfRow(storage, ownerGaii, row)).some(l => l === level)) out.push(version);
   }
   return out;

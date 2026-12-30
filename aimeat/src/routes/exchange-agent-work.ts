@@ -11,6 +11,8 @@
  * @usage
  *   registerExchangeAgentWorkRoutes(router, config, storage);
  * @version-history
+ *   2026-12-30 — GET /v1/exchange/work takes `work_id`: one item whole, when the list left its values out
+ *     (security review portion 98, V8-4).
  *   2026-12-22 — The notices go through services/exchange/notice.ts, which aimeat_exchange_work uses too: a
  *     limit of their own per pair of accounts (security review portion 36, F-0a86fbf23e).
  *   2026-12-16 — POST /v1/exchange/work runs services/exchange/work-start.ts, which aimeat_exchange_work runs
@@ -45,7 +47,7 @@ import { requireAuth, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import {
-  type AgentWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
+  type AgentWork, listWorkByConsumer, listWorkByProvider, workOf, workView, workViews,
 } from '../services/exchange/work.js';
 import { sendExchangeNotice } from '../services/exchange/notice.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
@@ -119,10 +121,15 @@ export function registerExchangeAgentWorkRoutes(router: Router, config: AimeatCo
     return res.json(success(config.nodeId, { work: await view(out.work) }));
   });
 
-  /** GET /v1/exchange/work?role=consumer|provider — the caller-owner's agent-work items (default: consumer). */
+  /** GET /v1/exchange/work?role=consumer|provider&work_id= — the caller-owner's agent-work items (default: consumer), or one of them. */
   router.get('/v1/exchange/work', requireAuth(), requireScope('exchange:read'), async (req: Request, res: Response) => {
     const owner = req.auth!.owner;
     const role = req.query.role === 'provider' ? 'provider' : 'consumer';
+    if (typeof req.query.work_id === 'string' && req.query.work_id) {
+      const one = await workOf(storage, owner, role, req.query.work_id);
+      if (!one) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No such work of yours as the ${role}`));
+      return res.json(success(config.nodeId, { work: [await view(one)], count: 1, role }));
+    }
     const items = role === 'provider' ? await listWorkByProvider(storage, owner) : await listWorkByConsumer(storage, owner);
     return res.json(success(config.nodeId, { work: await workViews(storage, config, items), count: items.length, role }));
   });

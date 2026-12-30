@@ -15,6 +15,8 @@
  * @structure ShareDeps · ShareResult · shareMaxBytes · createShare · verifyDepositToken · depositShare ·
  *   sweepExpired · listShares · getShare · revokeShare · shareCard · depositCard
  * @version-history
+ *   2026-12-30 — The deposit link of a personal request is refused while its maker's account is deactivated,
+ *     and says so (internal/access.ts makerDeactivated; security review portion 98).
  *   2026-12-25 — A share is stored only while the accounts of its maker and of the people it names stand
  *     (security review portion 58, C1).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') makes no share in its vault
@@ -35,7 +37,7 @@ import {
   requestDeadline, secretHmac, hmacMatches, DEFAULT_SHARE_MAX_BYTES, SHARE_MAX_BYTES_CEILING, MAX_E2E_KEYS,
   SHARE_ID_RE, MAX_PEOPLE, type ShareRefusal, type ShareContent, type ShareDeps, type ShareResult,
 } from './rules.js';
-import { admittedMemberships, organismRefusal, scopeRefusal, shareRolesOf } from './internal/access.js';
+import { admittedMemberships, makerDeactivated, organismRefusal, scopeRefusal, shareRolesOf } from './internal/access.js';
 import { recipeFor, runCheck } from './internal/check.js';
 import { record } from './internal/events.js';
 import { shareView, publicCard, type ShareView, type ShareCard } from './internal/view.js';
@@ -219,16 +221,24 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
   };
 }
 
-/**
- * The one verifier of a request's deposit token: the route's credential strategy
- * (auth/credential-strategies.ts 'secret-share-deposit'), depositShare and depositCard call it.
- */
-export async function verifyDepositToken(deps: ShareDeps, id: string, token: string): Promise<SecretShareRecord | null> {
-  if (!SHARE_ID_RE.test(id) || !token) return null;
+/** The request a deposit token opens, or why it opens none: a wrong token, or a maker whose account is deactivated. */
+async function openDeposit(deps: ShareDeps, id: string, token: string): Promise<{ ok: true; share: SecretShareRecord } | ShareRefusal> {
+  if (!SHARE_ID_RE.test(id) || !token) return notFound();
   const share = await deps.storage.getSecretShare(id);
   const key = getEncryptionKey(deps.config);
-  if (!share || share.kind !== 'request' || !key || !share.depositTokenHash) return null;
-  return hmacMatches(key, 'deposit', id, token, share.depositTokenHash) ? share : null;
+  if (!share || share.kind !== 'request' || !key || !share.depositTokenHash) return notFound();
+  if (!hmacMatches(key, 'deposit', id, token, share.depositTokenHash)) return notFound();
+  return (await makerDeactivated(deps.storage, share)) ?? { ok: true, share };
+}
+
+/**
+ * The one verifier of a request's deposit token: the route's credential strategy
+ * (auth/credential-strategies.ts 'secret-share-deposit') calls it, and depositShare and depositCard
+ * ask the same check for its reason.
+ */
+export async function verifyDepositToken(deps: ShareDeps, id: string, token: string): Promise<SecretShareRecord | null> {
+  const opened = await openDeposit(deps, id, token);
+  return opened.ok ? opened.share : null;
 }
 
 /**
@@ -242,13 +252,14 @@ export async function depositShare(deps: ShareDeps, caller: CallerContext | null
   const key = getEncryptionKey(deps.config); if (!key) return noKey();
   const members = await deps.storage.listSecretShareMembers(id);
   const token = typeof body.token === 'string' ? body.token : '';
-  let allowed = !!(await verifyDepositToken(deps, id, token));
+  const byToken = await openDeposit(deps, id, token);
+  let allowed = byToken.ok;
   if (!allowed && caller) {
     const denied = scopeRefusal(caller); if (denied) return denied;
     // A named depositor is told the request is filled, rather than that it does not exist.
     allowed = members.some(m => m.role === 'deposit' && m.ghii === caller.ownerGhii);
   }
-  if (!allowed) return notFound();
+  if (!allowed) return byToken.ok ? notFound() : byToken;
   if (share.status !== 'waiting') return refuse(409, 'NOT_WAITING', 'This request has already been filled, or it ended or was withdrawn.');
   if (share.requestExpiresAt && share.requestExpiresAt <= new Date().toISOString()) {
     await deps.storage.closeSecretShare(id, 'ended', new Date().toISOString(), null);
@@ -394,8 +405,8 @@ export interface DepositTerms {
 }
 
 export async function depositCard(deps: ShareDeps, id: string, token: string): Promise<ShareResult<ShareCard & DepositTerms>> {
-  const share = await verifyDepositToken(deps, id, token);
-  if (!share) return notFound();
+  const opened = await openDeposit(deps, id, token); if (!opened.ok) return opened;
+  const { share } = opened;
   const device_keys = share.protectionLevel === 'e2e'
     ? (await Promise.all(share.recipients.people.map(async g => (await deps.storage.listVaultDeviceKeys(g)).map(k => ({ ghii: g, key_id: k.keyId, public_key: k.publicKey }))))).flat()
     : [];

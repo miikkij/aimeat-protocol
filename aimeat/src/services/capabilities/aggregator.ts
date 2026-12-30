@@ -5,6 +5,8 @@
  * @description Background job that scans extensions, actions, and cortex modules
  *   to auto-create/update capability records.
  * @version-history
+ *   2026-12-30 - The tools of a closed app make no capability when its manifest is kept under the name
+ *     without `.html` too (services/app-record/app-ref.ts closedAppsNamed).
  *   v1.10.3 - 2026-12-26 - An app that opens for some people only makes capabilities of the tools it
  *     sells and of no other: anybody reads the registry (services/app-rights/tools-manifest-reach.ts).
  *   v1.10.2 - 2026-12-26 - The tools of an app only its owner opens make no capability, and
@@ -67,6 +69,7 @@ import { cortexLibPath } from '../component-address/address.js';
 import { publicManifestTools } from '../../commerce/app-tool-catalog.js';
 import { isToolForSale, type AppTool } from '../../models/app-tool-schemas.js';
 import { appPairKey, appsKeptFrom } from '../app-rights/tools-manifest-reach.js';
+import { closedAppsNamed } from '../app-record/app-ref.js';
 import { OffersDocSchema, normalizeOfferPacing, TOLL_MORSELS_MAX, type Offer, type OffersDoc } from '../../models/offer-schemas.js';
 
 /**
@@ -517,7 +520,7 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
     }
     // An app the operator hid and an app only its owner opens are on no public list, their tools included
     // (listPublicAppTools has the same rule).
-    const closedApps = new Set((manifests.length ? await storage.findClosedApps(manifests.map(m => ({ ownerName: m.ownerName, filename: m.appId }))) : [])
+    const closedApps = new Set((await closedAppsNamed(storage, manifests.map(m => ({ ownerName: m.ownerName, filename: m.appId }))))
       .map(a => `${a.ownerName}/${a.filename}`));
     const appToolRef = (ownerName: string, appId: string, tool: string) => `app-tool:${ownerName}/${appId}:${tool}`;
     // The registry is a list anybody reads: an app that opens for some puts only the tools it sells here.

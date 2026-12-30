@@ -34,6 +34,9 @@
  * @structure peerPaidAgent · ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-30 -- A message is at most one memory value, the quotes that wait for one agent and for one buyer
+ *     have a limit (-32045) and end after a day, and the daily limit counts without reading any work's content
+ *     (services/exchange/work-quotes.ts; security review portion 98, V8-4).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-27 -- peerPaidAgent: who paid an agent for work before its account closed (consumer accounts phase 5).
  *   2026-12-25 -- Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
@@ -86,9 +89,10 @@ import { fromA2APart } from './internal/projection.js';
 import { findSellableOffering, priceForForeignCaller, A2A_X402_EXTENSION } from './offering.js';
 import { foreignPeerPin, type ForeignPeer } from './foreign.js';
 import {
-  newWorkId, putWork, getWork, isOpenForPayment, claimWorkForPayment, settleWorkPayment, releaseWorkPayment,
-  cancelOpenWork, listWorkByProvider, type AgentWork,
+  newWorkId, getWork, isOpenForPayment, claimWorkForPayment, settleWorkPayment, releaseWorkPayment,
+  cancelOpenWork, QUOTE_HOURS, workValueRefusal, type AgentWork,
 } from '../exchange/work.js';
+import { paidWorkOfBuyer, putQuote } from '../exchange/work-quotes.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
 import { paymentAccounts } from '../../commerce/payment-accounts.js';
 import type { CheckoutSessionRecord, PaymentContext, PaymentHandler } from '../../commerce/types.js';
@@ -98,6 +102,7 @@ import { X402_HANDLER_ID, decodeXPayment } from '../../commerce/x402-facilitator
 import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { commerceFeePercent } from '../morsel/marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';
+import { heldSince } from '../metered/holder.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 
@@ -121,6 +126,8 @@ export const A2A_FOREIGN_CODE = {
   NOT_FOR_STRANGERS: -32043,
   /** This buyer has bought this offer as many times today as its seller allows; try again tomorrow. */
   DAILY_LIMIT: -32044,
+  /** Too many quotes wait for a payment, of this buyer or with this agent. Pay one, or come back when they have ended. */
+  QUOTES_FULL: -32045,
 } as const;
 
 /** Paid purchases of one offer one buyer with no account may make in 24 hours, unless its seller set another. */
@@ -213,9 +220,13 @@ function workIsOf(work: AgentWork, peer: ForeignPeer): boolean {
 
 /** Has this peer paid for work of the agent? Such a buyer still reaches an agent that is hidden from others. */
 export async function peerPaidAgent(storage: Storage, agent: AgentRecord, peer: ForeignPeer): Promise<boolean> {
-  return (await listWorkByProvider(storage, agent.owner)).some(w =>
-    w.agentGaii === agent.gaii && workIsOf(w, peer) && (w.chargedUnits > 0 || w.state === 'paying'));
+  const paid = await paidWorkOfBuyer(storage, buyerOf(peer), { providerOwner: agent.owner, agentGaii: agent.gaii });
+  const since = paid.length > 0 ? await heldSince(storage, agent.owner) : 0;
+  return paid.some(w => Date.parse(w.createdAt) >= since);
 }
+
+/** The buyer a peer is, as its work is found: workIsOf above, asked of the storage. */
+const buyerOf = (peer: ForeignPeer): { gaii: string; pin: string } => ({ gaii: peer.gaii, pin: foreignPeerPin(peer) });
 
 export class ForeignA2AHandler implements A2ARequestHandler {
   constructor(
@@ -291,6 +302,9 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       }
       parts.push(converted);
     }
+    const input = { parts, from: this.peer.gaii };
+    const tooLarge = workValueRefusal(this.config, 'input', input);
+    if (tooLarge) throw new JsonRpcRequestMalformedError({ message: tooLarge.message });
 
     const resource = `${this.config.baseUrl}/v1/a2a/${encodeURIComponent(this.agent.owner)}/${encodeURIComponent(this.agent.name)}`;
     const priced = await priceForForeignCaller(this.storage, this.config, offering, resource);
@@ -315,9 +329,10 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       taskType: surface.taskType,
       ext: offering.ext,
       action: offering.action,
-      input: { parts, from: this.peer.gaii },
+      input,
       output: null,
-      note: `A2A: ${this.peer.displayName}`,
+      // The name is the caller's own text, so it is cut as a consumer's note is (exchange/work-start.ts WORK_NOTE_MAX).
+      note: `A2A: ${this.peer.displayName}`.slice(0, 2000),
       state: 'open',
       unit: offering.unit,
       currency: priced.price.currency,
@@ -325,7 +340,12 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       createdAt: now,
       deliveredAt: null,
     };
-    await putWork(this.storage, work);
+    const full = await putQuote(this.storage, work);
+    if (full) {
+      throw rpcError(A2A_FOREIGN_CODE.QUOTES_FULL, full.of === 'buyer'
+        ? `You have ${full.waiting} unpaid quotes with this agent, which is as many as one buyer may have. Pay for one of them; an unpaid quote ends after ${QUOTE_HOURS} hours.`
+        : `${full.waiting} unpaid quotes wait with this agent, which is as many as it takes. Nothing was written. An unpaid quote ends after ${QUOTE_HOURS} hours; try again later.`);
+    }
 
     return this.continueWork(work, message);
   }
@@ -344,10 +364,9 @@ export class ForeignA2AHandler implements A2ARequestHandler {
    */
   private async refuseOverDailyLimit(offering: { offeringId: string; providerOwner: string; perBuyerDailyLimit?: number | null }, except?: string): Promise<void> {
     const limit = offering.perBuyerDailyLimit ?? A2A_FOREIGN_DAILY_DEFAULT;
-    const since = Date.now() - 86_400_000;
-    const bought = (await listWorkByProvider(this.storage, offering.providerOwner)).filter(w =>
-      w.workId !== except && this.isOwn(w) && w.offeringId === offering.offeringId
-      && (w.chargedUnits > 0 || w.state === 'paying') && w.state !== 'cancelled' && Date.parse(w.createdAt) >= since).length;
+    const since = Math.max(Date.now() - 86_400_000, await heldSince(this.storage, offering.providerOwner));
+    const bought = (await paidWorkOfBuyer(this.storage, buyerOf(this.peer), { providerOwner: offering.providerOwner, offeringId: offering.offeringId }))
+      .filter(w => w.workId !== except && Date.parse(w.createdAt) >= since).length;
     if (bought >= limit) {
       throw rpcError(A2A_FOREIGN_CODE.DAILY_LIMIT, `You have bought this offer ${bought} times in 24 hours, which is as many as its seller allows one buyer. Try again tomorrow.`);
     }
@@ -501,7 +520,8 @@ export class ForeignA2AHandler implements A2ARequestHandler {
         // checkout and the party purchase do (commerce/undelivered-payment.ts).
         return this.collectedNotWritten(ctx, claimed, priced.price.amount, priced.price.currency, collected.trackingCode, handler, psp?.value, message);
       }
-      await releaseWorkPayment(this.storage, claimed).catch(e => logger.warn('a2a: could not release a payment claim', { workId: work.workId, error: String(e) }));
+      await releaseWorkPayment(this.storage, claimed, { unclear: err instanceof PossiblePaymentError })
+        .catch(e => logger.warn('a2a: could not release a payment claim', { workId: work.workId, error: String(e) }));
       logger.warn('a2a: a foreign payment did not settle', { workId: work.workId, peer: this.peer.gaii, error: message });
       // The payment service did not answer, so the money may have moved: the provider and the
       // operator are told and the message says not to pay again yet (commerce/possible-payment.ts).
@@ -537,7 +557,7 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       buyerGhii: this.peer.gaii, amount, trackingCode,
       seller: { ghii: claim.providerGhii, owner: claim.providerOwner, psp },
     });
-    await releaseWorkPayment(this.storage, claim)
+    await releaseWorkPayment(this.storage, claim, { unclear: true })
       .catch(e => logger.warn('a2a: could not release a payment claim', { workId: claim.workId, error: String(e) }));
     let sellerGone = false;
     if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {

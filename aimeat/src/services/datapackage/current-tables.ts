@@ -12,10 +12,12 @@
  * @structure CurrentTables · currentTablesOf · columnHadValue
  * @usage const now = await currentTablesOf(deps, ownerGhii, name);   // null: nothing published
  * @version-history
+ *   2026-12-30 — The descriptor is read by ../datapackage-record/stored-files.ts (security review portion 98, V2-13).
  *   2026-12-29 — The answer has the version's `transformations`, which say whether it holds rows or figures.
  *   v1.0.0 — 2026-12-22 — Initial (the data contract of a data product).
  */
-import type { Descriptor, DescriptorResource } from '../datapackage-record/contract.js';
+import type { DescriptorResource } from '../datapackage-record/contract.js';
+import { parseDescriptor } from '../datapackage-record/stored-files.js';
 import { descriptorKey, resourceKey } from '../datapackage-record/contract.js';
 import type { StoreDeps } from './store.js';
 import { readPointer } from './version-audience.js';
@@ -35,7 +37,9 @@ export async function currentTablesOf(deps: StoreDeps, ownerGhii: string, name: 
     if (!trusted.current || trusted.withdrawnAt) return null;
     const file = await deps.storage.getStorageFile(ownerGhii, descriptorKey(name, trusted.current));
     if (!file) return null;
-    const descriptor = JSON.parse(file.data.toString('utf8')) as Descriptor;
+    const descriptor = parseDescriptor(file.data, descriptorKey(name, trusted.current));
+    // The version stands and its tables cannot be compared with, so the producer does not go on as if there were none.
+    if (!descriptor) throw new Error(`The descriptor of the newest version of "${name}" is not readable, so the new tables cannot be compared with it`);
     const { transformations } = descriptor.aimeat;
     return {
         contentHash: trusted.current, tables: descriptor.resources.map(r => ({ name: r.name, schema: r.schema, rowCount: r.rowCount })),

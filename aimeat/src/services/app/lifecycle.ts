@@ -41,6 +41,9 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   2026-12-30 — deleteOwnedApp: the last version deleted by its number removes what the delete of the whole
+ *     app removes. discardAppDraft: the rights on an app that was only a draft end with it (security
+ *     review portion 98).
  *   2026-12-27 — A fork under the name of an app removed with its package opens that app's tool list again.
  *   2026-12-26 — A fork's result carries `openTo`: who may open it.
  *   2026-12-26 — deleteOwnedApp refuses a version that names none (0, below 1, no number) with 400 and
@@ -157,7 +160,7 @@ import { decideBundledCrews } from './bundled-crews.js';
 import { storeHeldProvenance, type DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { provenanceForCopy } from '../ai/provenance-copy.js';
 import { storeModelTools } from '../app-model-tools/store.js';
-import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
+import { refreshAppDependencies } from '../dependency-map.js';
 import { managedChangeRefusal } from '../managed-install/package-managed.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 
@@ -180,7 +183,8 @@ export function appFilenameRefusal(filename: string): PublishAppRefusal | null {
 import type { AppOwnerScope } from '../app-rights/owner-scope.js';
 import { firstStoreExposure, fileAppPublishAsk, type AppPublishAsked } from './publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
-import { removeAppLeftovers } from './delete-sweep.js';
+import { forgetDeletedBucket, removeAppLeftovers, removeAppRights, sweepAfterLastVersion } from './delete-sweep.js';
+import { appStands } from '../app-record/app-stands.js';
 import { managedIntakeForms } from '../internet-opening/intake-forms.js';
 import { APP_FILENAME_RE, appDisplayName, publishFilename } from '../app-record/app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
@@ -390,8 +394,12 @@ export async function discardAppDraft(
   // that id named goes too, so nothing is left that no app can reach. An id that a version or a newer
   // draft holds stays in the store, and its space with it.
   if (identity && !(await storage.getAppIdentity(identity.appId))) await removeAppSpace(storage, identity.appId);
-  if (gone) emitDraftChange(ownerGhii, filename);
-  return gone;
+  if (!gone) return false;
+  // The draft was all there was of the app: a right somebody holds on it ends (app-record/app-stands.ts).
+  const ownerName = localAccountName(ownerGhii);
+  if (!(await appStands(storage, ownerName, filename))) await removeAppRights(storage, { ownerName, ownerGhii, filename });
+  emitDraftChange(ownerGhii, filename);
+  return true;
 }
 
 /**
@@ -808,10 +816,7 @@ export async function removeWholeApp(
     if (app.ownerName !== ownerName) break;
     await storage.deleteApp(app.ownerGaii, filename);
     buckets.push(app.ownerGaii);
-    await forgetDependencies(storage, 'app', depAppRef(ownerName, filename))
-      .catch(err => logger.warn('deleteOwnedApp: dependency map not cleared', { filename, error: String(err) }));
-    await storage.deleteStorageFile(app.ownerGaii, `apps/screenshots/${filename}`)
-      .catch(err => { logger.warn('deleteOwnedApp: continuing after a suppressed failure', { error: String(err) }); });
+    await forgetDeletedBucket(storage, t, app.ownerGaii);
     sweepCount++;
     if (sweepCount > 10) break; // safety cap, no real owner has >10 buckets
   }
@@ -879,6 +884,8 @@ export async function deleteOwnedApp(
       };
     }
     await storage.deleteApp(effectiveGaii, filename, version);
+    // With no version and no draft left the app is gone, and it leaves what a whole-app delete leaves.
+    await sweepAfterLastVersion(storage, input.config, { ownerName, ownerGhii, filename }, effectiveGaii);
   }
 
   await storage.addSiteChangeLog({

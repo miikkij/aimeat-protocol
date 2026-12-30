@@ -27,6 +27,8 @@
  *   storedCodeRefusal(actions, config) · manifestSchedulesRefusal(schedules, actionIds, config)
  * @usage const bad = actionsBoundRefusal(actions, scripts, config) ?? manifestSchedulesRefusal(manifest.schedules, ids, config);
  * @version-history
+ *   2026-12-30 — A schedule whose action or cron is a map is refused by name, whatever the map holds
+ *     (security review portion 98).
  *   2026-12-23 — A manifest schedule's cron meets the length and search limits of every schedule
  *     (schedule-record/cron-check.ts), its refusal says why, and its input meets schedules.max_input_kb
  *     (security review portion 40, F-bfb4acaaf2, F-5ec6a6c37e).
@@ -50,6 +52,9 @@ export const EXT_MAX_STORED_CODE_FACTOR = 128;
  * PATCH without a version raised its last number with a backtracking pattern (F-9bccd9df15).
  */
 export const EXT_VERSION_MAX_LENGTH = 256;
+
+/** A manifest value for a message. A map may hold a `toString` of its own, which String() then calls. */
+const shown = (v: unknown): string => typeof v === 'object' && v !== null ? (Array.isArray(v) ? 'a list' : 'a map') : String(v);
 
 export interface ManifestBoundRefusal { ok: false; status: number; code: string; message: string }
 
@@ -129,13 +134,13 @@ export function manifestSchedulesRefusal(
             ids.add(s.id);
         }
         if (typeof s.action !== 'string' || !actionIds.has(s.action)) {
-            return bad(`${name} names the action "${String(s.action)}", which this manifest does not declare.`);
+            return bad(`${name} names the action "${shown(s.action)}", which this manifest does not declare.`);
         }
         if (s.timezone !== undefined && typeof s.timezone !== 'string') return bad(`${name}: timezone must be a string such as "Europe/Helsinki"`);
         const tz = typeof s.timezone === 'string' && s.timezone ? s.timezone : undefined;
         const why = typeof s.cron === 'string' ? cronProblem(s.cron, tz) : 'it is missing';
         if (typeof s.cron !== 'string' || why) {
-            return { ok: false, status: 400, code: 'INVALID_CRON', message: `${name}: cron "${String(s.cron).slice(0, CRON_MAX_LENGTH)}" is missing or invalid${tz ? ` in the time zone ${tz.slice(0, 60)}` : ''}: ${why}.` };
+            return { ok: false, status: 400, code: 'INVALID_CRON', message: `${name}: cron "${shown(s.cron).slice(0, CRON_MAX_LENGTH)}" is missing or invalid${tz ? ` in the time zone ${tz.slice(0, 60)}` : ''}: ${why}.` };
         }
         const over = scheduleIntervalRefusal(s.cron, tz, config) ?? scheduleSizeRefusal({ input: s.input as Record<string, unknown> | undefined }, config);
         if (over) return { ok: false, status: over.status, code: over.code, message: `${name}: ${over.message}` };

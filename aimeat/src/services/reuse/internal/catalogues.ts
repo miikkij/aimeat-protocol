@@ -24,6 +24,7 @@
  *   openCatalogueItem(deps, id) · tableFormat(file) · fileNamed(files, wanted)
  * @usage const items = await searchCatalogue('avoindata', ['weather', 'forecast']);
  * @version-history
+ *   2026-12-30 — A description with many opening marks and no closing one is read once (security review portion 98).
  *   2026-12-29 — The kept answers are held to 50 MB together, and one too old to use goes when a new one is
  *     kept (security review portion 90).
  *   v1.2.0 — 2026-12-24 — openCatalogueItem, shared by take, import and look; a file's datastore address;
@@ -149,7 +150,11 @@ function strictest(all: ReuseTerms[]): ReuseTerms {
 }
 
 const day = (v: unknown): string | null => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v) : null);
-const plainText = (s: string): string => cut(s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), REUSE_LIMITS.description);
+/** Text without its tags. After the last `>` no tag closes, so that part is not searched for one. */
+const plainText = (s: string): string => {
+    const tagged = s.lastIndexOf('>') + 1;
+    return cut(`${s.slice(0, tagged).replace(/<[^>]+>/g, ' ')}${s.slice(tagged)}`.replace(/\s+/g, ' ').trim(), REUSE_LIMITS.description);
+};
 
 const CKAN = 'https://avoindata.suomi.fi/data/api/3/action/';
 /** Which table reader a catalogue's file is for, by its stated format and its address; null when it is no table. */

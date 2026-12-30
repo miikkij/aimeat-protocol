@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-30 — A page or per_page that is no number reads the default page; it had answered an empty list
+ *     (security review portion 98).
  *   2026-12-28 — POST /v1/catalogue asks the publish gate, as POST /v1/actions does: where the node asks the
  *     owner, the action is stored private with a request, 202 (services/catalogue/action-ask.ts; Jouni,
  *     2026-12-28). The answer says `visibility`.
@@ -80,7 +82,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { success, error } from '../middleware/envelope.js';
-import { singleQuery } from '../middleware/single-query.js';
+import { singleQuery, wholeQuery } from '../middleware/single-query.js';
 import { callerOf } from '../middleware/caller.js';
 import { seesAction } from '../services/cortex/action-reach.js';
 import { emitChange } from '../services/event-bus.js';
@@ -135,8 +137,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   router.get('/v1/catalogue', singleQuery(config.nodeId, 'search', 'category'), async (req, res) => {
     const search = req.query.search as string | undefined;
     const category = req.query.category as string | undefined;
-    const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
-    const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(50, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     const includeFederated = req.query.include_federated !== 'false'; // default true
     // No filters → the cached node-global list (the common federation/client poll); filtered → fresh.
@@ -173,8 +175,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   // GET /v1/catalogue/actions — actions sub-catalogue (Tier 0)
   router.get('/v1/catalogue/actions', singleQuery(config.nodeId, 'category'), async (req, res) => {
     const category = req.query.category as string | undefined;
-    const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
-    const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(50, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     const includeFederated = req.query.include_federated !== 'false'; // default true
     const actions = await actionsFor(req, { category });
@@ -206,8 +208,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
   // GET /v1/catalogue/agents — agent directory (Tier 0)
   router.get('/v1/catalogue/agents', async (req, res) => {
-    const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
-    const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(50, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     // Hide `unlisted` agents from the public directory (e.g. the per-owner Secretary, which is
     // visible to its owner via /v1/agents but is not a marketplace agent). Generic convention.
@@ -306,8 +308,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     const radiusKm = req.query.radius_km ? parseFloat(req.query.radius_km as string) : undefined;
     const lat = req.query.lat ? parseFloat(req.query.lat as string) : undefined;
     const lon = req.query.lon ? parseFloat(req.query.lon as string) : undefined;
-    const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
-    const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));
+    const page = Math.max(1, wholeQuery(req.query.page, 1));
+    const perPage = Math.min(50, Math.max(1, wholeQuery(req.query.per_page, 20)));
 
     const interests = interestsRaw ? interestsRaw.split(',').map(s => s.trim()).filter(Boolean) : undefined;
 

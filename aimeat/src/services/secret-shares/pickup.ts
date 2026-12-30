@@ -37,6 +37,9 @@
  *   secrets:manage holder replace a secret and set its address as the vault route lets them.
  * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
+ *   2026-12-30 — The code of a personal share is refused while its maker's account is deactivated
+ *     (internal/access.ts makerDeactivated; security review portion 98).
  *   2026-12-24 — A code sent through invoke counts to the caller's account, not to the node's own
  *     address (middleware/rate-limit.ts limitCallerOf; security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The code is checked by utils/guess-delay.ts checkGuessedSecret, the one check every
@@ -63,12 +66,13 @@ import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { putOwnerSecret, SECRET_MAX_BYTES, type SecretSummary } from '../secret/vault.js';
 import { normalizeSecretHost, SECRET_NAME_RE } from '../secret-record/names.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
-import { scopeRefusal, shareRolesOf } from './internal/access.js';
+import { makerDeactivated, scopeRefusal, shareRolesOf } from './internal/access.js';
 import { recipeHost } from './internal/check.js';
 import { record } from './internal/events.js';
 import { tellMaker } from './internal/notices.js';
 import { shareView, publicCard, type ShareView, type ShareCard } from './internal/view.js';
 import type { ShareDeps, ShareResult } from './rules.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 const CODE_WINDOW_MS = 15 * 60 * 1000;
 const CODE_TRIES = 10;
@@ -132,12 +136,12 @@ export async function verifyShareCode(
     }
     return refuse(403, 'WRONG_CODE', 'That code does not open this share.');
   }
-  return { ok: true, share };
+  return (await makerDeactivated(deps.storage, share)) ?? { ok: true, share };
 }
 
 /** A vault name from the share's name: letters, digits, underscore and hyphen, 64 at most. */
 function vaultNameOf(name: string): string {
-  const n = name.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64);
+  const n = trimOf(name.replace(/[^A-Za-z0-9_-]+/g, '_'), '_').slice(0, 64);
   return n || 'SECRET';
 }
 

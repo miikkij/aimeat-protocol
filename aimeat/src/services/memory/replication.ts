@@ -19,6 +19,8 @@
  *     genesis push (services/genesis/sync.ts) uses both
  *
  * @version-history
+ *   2026-12-30 — A record's value is sent as every other read shows it (shownMemoryValue): a workspace
+ *     share without the hash of its password.
  *   2026-12-30 — The queue listener is called only when one is registered as a function (CodeQL #1996).
  *   2026-12-27 — A closed account's record and one a moderator decided against are not eligible, so a round
  *     takes them back from the peers (consumer accounts phase 5).
@@ -80,6 +82,7 @@ import { matchesRecipient } from '../../storage/consent-recipient.js';
 import { REPLICA_RENEW_AFTER_MS } from '../federation/replica-life.js';
 import { contentWithheld } from '../../storage/withheld.js';
 import { recordTarget } from '../known/withheld.js';
+import { shownMemoryValue } from '../secret/records.js';
 
 export interface ReplicationResult {
   peer_node_id: string;
@@ -311,7 +314,7 @@ export async function replicateMemoryToPeer(
       source_node: config.nodeId,
       gaii: ownerGaii,
       key,
-      value: memory.value,
+      value: shownMemoryValue(key, memory.value),
       visibility: memory.visibility,
       version: memory.version,
       timestamp: memory.updatedAt,

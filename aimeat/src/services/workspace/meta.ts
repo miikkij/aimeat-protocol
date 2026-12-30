@@ -15,6 +15,7 @@
  *   additive space union) and writeWorkspaceMetaRecord (the one meta write); the workspace's rule for
  *   its members' changes: MemberChangeRule / normalizeMemberChangeRule / readMemberChangeRule
  * @version-history
+ *   2026-12-30 — A rename writes the registry through registryRecordOf (security review portion 98, V3-4).
  *   2026-12-27 — MAX_INDEX_ON, readWorkspaceManifest moved to place/meta-read.ts (folder boundaries).
  *   v1.0.0 — 2026-06-09 — Initial: in-place name + readme update.
  *   v1.1.0 — 2026-06-09 — Manifest + schemas: one update path for structure (spaces/gate/settings).
@@ -132,7 +133,7 @@ import type { AimeatConfig } from '../../config.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import {
   isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord,
-  workspaceRegistrations, type WorkspaceRegistryEntry, MAX_INDEX_ON,
+  registryRecordOf, workspaceRegistrations, type WorkspaceRegistryEntry, MAX_INDEX_ON,
 } from '../place/meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../place/fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../place/agent-policy-set.js';
@@ -626,9 +627,8 @@ export async function updateWorkspaceMeta(
   // registry's version: written from the copy read at the start, a workspace created or imported under
   // the same holder meanwhile lost its entry, and with it its creator (coherence review 2026-12-13, C5).
   const syncRegistryName = async (newName: string) => {
-    const out = await writeAsHolder(storage, { orgId, ws }, (reg) => reg.record.ownerGaii, (holder) => updateRecord(storage, holder, regKey,
-      (v) => ({ workspaces: (((v as { workspaces?: Array<Record<string, unknown>> } | undefined)?.workspaces) ?? []) }),
-      (reg) => (reg.workspaces.some(w => w.id === ws) ? { workspaces: reg.workspaces.map(w => (w.id === ws ? { ...w, name: newName } : w)) } : UNCHANGED),
+    const out = await writeAsHolder(storage, { orgId, ws }, (reg) => reg.record.ownerGaii, (holder) => updateRecord(storage, holder, regKey, registryRecordOf,
+      (reg) => (reg.workspaces.some(w => w?.id === ws) ? { ...reg, workspaces: reg.workspaces.map(w => (w?.id === ws ? { ...w, name: newName } : w)) } : UNCHANGED),
       { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
     if (!out) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
     updated.push('registry');

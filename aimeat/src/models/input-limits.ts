@@ -30,10 +30,14 @@
  *     is bounded by the request body limit (config.jsonBodyLimitMb / jsonBodyLimitLargeMb), which an
  *     operator sets, so it carries no number of its own here.
  * @structure INPUT_LIMITS · safeText(max) · requiredText(max) · boundedText(max) · documentText() ·
- *   CONTROL_CHAR · hasControlChar(s) · hasLoneSurrogate(s) · isStorableText(s) · TEXT_REASON ·
+ *   isBoundedText(v, max) · CONTROL_CHAR · hasControlChar(s) · hasLoneSurrogate(s) · isStorableText(s) · TEXT_REASON ·
+ *   isShownName(s) · hiddenCharRefusal(field) · shownName(max) ·
  *   JSON_MAX_CHARS · boundedJson(schema) · jsonGrownOverLimit(next, stored)
  * @usage title: requiredText(INPUT_LIMITS.title), note: safeText(INPUT_LIMITS.text).optional()
  * @version-history
+ *   2026-12-30 — shownName: a name a person reads before they decide holds no character that cannot be seen
+ *     (security review portion 98).
+ *   2026-12-30 — secret, signed and prompt; every field of a request body in openapi.yaml has a size (check:openapi-limits).
  *   2026-12-26 — boundedJson and JSON_MAX_CHARS: a free-form value inside a record has a size limit (security review U8).
  *   v1.0.0 — 2026-10-27 — Initial (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
@@ -59,6 +63,12 @@ export const INPUT_LIMITS = Object.freeze({
     description: 10_000,
     /** Free text a person writes: a message, a post, a comment, a prompt, instructions. */
     text: 100_000,
+    /** A password or another secret a person types, where one stored earlier may be long. A new password: 256. */
+    secret: 1024,
+    /** A signature, a public key, a certificate or a signed token. */
+    signed: 16_384,
+    /** A whole prompt for a model, with the material it carries. */
+    prompt: 200_000,
 });
 
 /** Why a text was refused, carried in a Zod custom issue's params and in the error's details. */
@@ -88,6 +98,31 @@ export function hasLoneSurrogate(s: string): boolean {
 /** No NUL and no lone surrogate: what any storage behind this node keeps exactly as it was sent. */
 export function isStorableText(s: string): boolean {
     return !s.includes('\u0000') && !hasLoneSurrogate(s);
+}
+
+/** Is this a text with something in it, of at most `max` characters? For an endpoint that answers in its own protocol's form. */
+export const isBoundedText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
+
+/** The flags of a region (Scotland, Wales): a black flag, the region in tag characters, and the closing tag. */
+const TAG_FLAG = /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
+/**
+ * A character nobody sees: a control character, or a format character (text direction, zero width, soft
+ * hyphen, tag). Not the joiner and the non-joiner, which Persian, Hindi and joined emoji are written
+ * with, and not the Arabic, Syriac and Kaithi number signs, which are format characters that are drawn.
+ */
+const HIDDEN_CHAR = /(?!\u200C|\u200D|[\u0600-\u0605\u06DD\u070F\u0890\u0891\u08E2\u{110BD}\u{110CD}])[\p{Cc}\p{Cf}]/u;
+
+/** Is every character of this name one that a person sees? White space at its ends is not asked. */
+export const isShownName = (s: string): boolean => !HIDDEN_CHAR.test(s.trim().replace(TAG_FLAG, ''));
+
+/** The 400 sentence for a name that isShownName refuses, for an endpoint that checks its body by itself. */
+export const hiddenCharRefusal = (field: string): string =>
+    `${field} holds a character that cannot be seen (a control character, a text direction mark or a zero-width mark). Remove it, or type the name again.`;
+
+/** A name that is shown to a person, up to `max` characters: isShownName. */
+export function shownName(max: number): z.ZodString {
+    return z.string().max(max)
+        .refine(isShownName, { message: 'Contains a character that cannot be seen', params: { reason: TEXT_REASON.controlChar } });
 }
 
 function storable(schema: z.ZodString): z.ZodString {

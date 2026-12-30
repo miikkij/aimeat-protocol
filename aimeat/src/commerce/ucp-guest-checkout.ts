@@ -43,6 +43,8 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-30 — The upkeep reads each account's checkout and waiting webhook in its own types, for the
+ *     account that holds it, and goes on past one it cannot handle (security review portion 98).
  *   2026-12-26 — The fee, the shares, the income and the pending webhook of an order are written only while the
  *     seller's account stands (security review portion U3).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
@@ -101,6 +103,8 @@ import { percentFee } from './money.js';
 import { commerceFeePercent } from '../services/morsel/marketplace-fee.js';
 import { createFulfillmentTask } from './fulfillment.js';
 import { localAccountOf } from '../utils/gaii.js';
+import { dateValue, objectValue, textValue, wholeValue } from '../utils/stored-value.js';
+import { INPUT_LIMITS } from '../models/input-limits.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { recordAccountEvent } from '../services/account/events.js';
@@ -118,7 +122,8 @@ export {
 
 /** Webhook retries: a delivery that fails waits this long before the next try. Then it gives up. */
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000, 12 * 3_600_000, 24 * 3_600_000];
-const pendingKey = (orderId: string): string => `commerce.ucp.pending.${orderId}`;
+const PENDING_PREFIX = 'commerce.ucp.pending.';
+const pendingKey = (orderId: string): string => `${PENDING_PREFIX}${orderId}`;
 
 interface InstrumentInput { id?: unknown; handler_id?: unknown; type?: unknown; selected?: unknown; credential?: { type?: unknown; token?: unknown } }
 
@@ -522,7 +527,12 @@ const RETURN_AFTER_MS = 60 * 60_000;
 export async function sweepStuckCheckouts(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ finished: number; returned: number; reopened: number }> {
   const out = { finished: 0, returned: 0, reopened: 0 };
   const read = async (field: string, value: string): Promise<UcpGuestSession[]> =>
-    (await storage.listAllMemoryByKeyShape(SESSION_PREFIX, '', { valueEquals: { field, value } })).map((r) => r.value as unknown as UcpGuestSession);
+    // A checkout is ended for the account that holds it. The account can write the record too, so one that
+    // names another seller, another key or no time is none of ours.
+    (await storage.listAllMemoryByKeyShape(SESSION_PREFIX, '', { valueEquals: { field, value } })).flatMap((r) => {
+      const s = objectValue(r.value) as unknown as UcpGuestSession | undefined;
+      return s && s.sellerGhii === r.ownerGaii && r.key === `${SESSION_PREFIX}${s.id}` && dateValue(s.updatedAt) ? [s] : [];
+    });
   const waited = (s: UcpGuestSession): number => now - Date.parse(s.updatedAt);
   for (const s of await read('status', 'complete_in_progress')) {
     // A checkout claimed before 2026-12-22 says nothing about its charge, so it is left as it is.
@@ -537,8 +547,12 @@ export async function sweepStuckCheckouts(storage: Storage, config: AimeatConfig
   }
   for (const s of await read('toBook', 'yes')) {
     if (waited(s) <= FINISH_AFTER_MS || !s.orderId) continue;
-    const order = parseOrder((await storage.getMemory(s.sellerGhii, orderKey(s.orderId)))?.value);
-    if (order) { await bookOrder(storage, config, s, order); out.finished++; }
+    try {
+      const order = parseOrder((await storage.getMemory(s.sellerGhii, orderKey(s.orderId)))?.value);
+      if (order) { await bookOrder(storage, config, s, order); out.finished++; }
+    } catch (e) {
+      logger.error('ucp: the sale of a checkout could not be booked; the next upkeep tries again', { checkout: s.id, error: String(e) });
+    }
   }
   for (const s of await read('toBook', 'booking')) {
     if (waited(s) <= FINISH_AFTER_MS) continue;
@@ -646,7 +660,16 @@ interface Pending { orderId: string; attempts: number; nextAt: string; lastStatu
 
 /** How long a delivery holds its claim on the pending record: the send's timeout and some margin. */
 const SEND_CLAIM_MS = 30_000;
-const parsePending = (v: unknown): Pending | null => (v ? { ...(v as Pending) } : null);
+/** A stored pending record with each field in its own type; null when nothing is pending. The account can write it too. */
+const parsePending = (raw: unknown): Pending | null => {
+  const v = objectValue(raw);
+  if (!v) return null;
+  const sendingUntil = dateValue(v.sendingUntil);
+  return {
+    orderId: textValue(v.orderId, INPUT_LIMITS.key) ?? '', attempts: wholeValue(v.attempts) ?? 0,
+    nextAt: dateValue(v.nextAt) ?? '', lastStatus: wholeValue(v.lastStatus) ?? null, ...(sendingUntil ? { sendingUntil } : {}),
+  };
+};
 
 /**
  * Claim the pending webhook for one send, on the record's version (services/record-cas.ts). Of two
@@ -742,12 +765,17 @@ export async function deliverOrderWebhook(storage: Storage, config: AimeatConfig
 export async function runUcpUpkeep(storage: Storage, config: AimeatConfig): Promise<{ tried: number; delivered: number }> {
   let tried = 0;
   let delivered = 0;
-  for (const { ownerGaii, key } of await storage.listMemoryKeysByPrefix('commerce.ucp.pending.')) {
+  for (const { ownerGaii, key } of await storage.listMemoryKeysByPrefix(PENDING_PREFIX)) {
     if (!localAccountOf(ownerGaii)) continue;
-    const pending = (await storage.getMemory(ownerGaii, key))?.value as Pending | undefined;
-    if (!pending || Date.parse(pending.nextAt) > Date.now()) continue;
-    tried++;
-    if (await deliverOrderWebhook(storage, config, ownerGaii, pending.orderId)) delivered++;
+    try {
+      const pending = parsePending((await storage.getMemory(ownerGaii, key))?.value);
+      if (!pending || Date.parse(pending.nextAt) > Date.now()) continue;
+      tried++;
+      // The key names the order: queueOrderWebhook writes both from one id.
+      if (await deliverOrderWebhook(storage, config, ownerGaii, key.slice(PENDING_PREFIX.length))) delivered++;
+    } catch (e) {
+      logger.error('ucp: a waiting order webhook could not be handled; the next upkeep tries again', { seller: ownerGaii, key, error: String(e) });
+    }
   }
   return { tried, delivered };
 }

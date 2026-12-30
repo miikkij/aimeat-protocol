@@ -11,6 +11,7 @@
  *   GET /v1/federation/packages (signed by the calling node) · GET /v1/packages/:groupId/config-needs
  *   · POST /v1/package-entitlements/:nodeId/rebind
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-29 — A listed row's data map names the public data packages only (catalogue-listing.ts; security review portion 90, A-2).
  *   2026-12-04 — The signed listing's private rows carry the catalogue fields and how the node holds
  *     each (`source`), for the node's Get apps (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
@@ -31,6 +32,7 @@
  *     a packages-only peer; the listing serves such a peer only what it holds (install packages, phase 5).
  *   v1.0.0 — 2026-09-28 — Initial (install packages, phase 3).
  */
+import { routeText } from '../utils/uri-decode.js';
 import type { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, PackageRecord } from '../storage/interface.js';
@@ -58,7 +60,7 @@ export function registerPackageEntitlementRoutes(
         ({ owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) });
 
     router.get('/v1/packages/:groupId/entitlements', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-        const out = await listEntitlements(storage, await callerOf(req), decodeURIComponent(req.params.groupId as string), peers);
+        const out = await listEntitlements(storage, await callerOf(req), routeText(req.params.groupId), peers);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { entitlements: out.entitlements, repository_role: config.packageRepository }));
     });
@@ -66,7 +68,7 @@ export function registerPackageEntitlementRoutes(
     router.put('/v1/packages/:groupId/entitlements/:nodeId', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
         const body = (req.body ?? {}) as Record<string, unknown>;
         const out = await grantEntitlement(storage, await callerOf(req), {
-            groupId: decodeURIComponent(req.params.groupId as string),
+            groupId: routeText(req.params.groupId),
             nodeId: req.params.nodeId as string,
             updatesUntil: body.updates_until,
             note: body.note,
@@ -83,7 +85,7 @@ export function registerPackageEntitlementRoutes(
     // What a package or an install bundle needs the customer to give: the questions a shop asks
     // before payment, with the permission it grants with (services/packages/compose/package-config-needs.ts).
     router.get('/v1/packages/:groupId/config-needs', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
-        const out = await packageConfigNeeds(storage, config, await callerOf(req), decodeURIComponent(req.params.groupId as string));
+        const out = await packageConfigNeeds(storage, config, await callerOf(req), routeText(req.params.groupId));
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, {
             group_id: out.group_id, version: out.version, bundle: out.bundle, name: out.name,
@@ -93,7 +95,7 @@ export function registerPackageEntitlementRoutes(
 
     router.delete('/v1/packages/:groupId/entitlements/:nodeId', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
         const out = await revokeEntitlement(storage, await callerOf(req),
-            decodeURIComponent(req.params.groupId as string), req.params.nodeId as string);
+            routeText(req.params.groupId), req.params.nodeId as string);
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
         res.json(success(config.nodeId, { revoked: true }));
     });

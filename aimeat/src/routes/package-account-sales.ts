@@ -18,6 +18,7 @@
  *   the checkout and the payout settings already use. A session from another node is refused.
  * @structure registerPackageAccountSaleRoutes(router, config, storage)
  * @version-history
+ *   2026-12-30 — The group id in the path is read with routeText.
  *   v1.0.0 — 2026-10-31 — Initial (wish-tekij-myy-oman-pakettinsa-toiselle-k-ytt-j-lle-samassa-solmu).
  */
 import type { Router } from 'express';
@@ -28,6 +29,7 @@ import { success, error } from '../middleware/envelope.js';
 import { z } from 'zod';
 import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
+import { routeText } from '../utils/uri-decode.js';
 import { setAccountPrice, saleView, salesOf, refundPurchase, purchasesOf } from '../services/packages/sale/package-account-sale.js';
 
 /** PUT /v1/packages/:groupId/price: the price or null, the state, the preview part ids. */
@@ -38,7 +40,7 @@ const PriceBodySchema = z.object({
 }).strict();
 
 export function registerPackageAccountSaleRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
-    const group = (p: unknown): string => decodeURIComponent(p as string);
+    const group = routeText;
 
     router.put('/v1/packages/:groupId/price', requireAuth(), requireLocalSession(), requireScope('commerce:sell'), validateBody(PriceBodySchema, config.nodeId), async (req, res) => {
         // The shape is checked here; the money rules (a positive amount, EUR or USD) in setAccountPrice.

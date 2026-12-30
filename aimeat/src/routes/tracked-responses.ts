@@ -19,6 +19,8 @@
  *   - POST   /v1/tracked-responses/:id/cancel        -- cancel + deregister
  * @usage app.use(trackedResponsesRouter(config, storage, peers));
  * @version-history
+ *   2026-12-30 — The bodies are read through models/tracked-response-schemas.ts: a field of another type or
+ *     over its limit is 400 INVALID_INPUT (security review portion 98, V3-2).
  *   2026-12-26 — POST /fill asks that the caller reads the workspace it names (consumer accounts phase 3).
  *   2026-12-26 — POST answers the memory limits' refusal (413 QUOTA_EXCEEDED) when a new contract does not
  *     fit in the account's memory (security review portion 65, coherence C3).
@@ -28,7 +30,8 @@
  *   v1.2.0 — 2026-09-29 — TARGET-082 V4: GET /:id/draft passes the draft record through the caller's
  *     ContentReader (presentMemory); a draft the reader may not see reads as null.
  */
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import type { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -41,8 +44,12 @@ import type { DeliveryCtx } from '../services/message-delivery/delivery.js';
 import {
   createTrackedResponse, getTrackedResponse, listTrackedResponses, cancelTrackedResponse,
   markReplied, evaluateOwnerTrackedResponses, evaluateTrackedKey, TRACKED_RESPONSE_SPEC,
-  TrackedResponseRefused, type TrackedResponseState, type CreateTrackedResponseInput,
+  TrackedResponseRefused, type CreateTrackedResponseInput,
 } from '../services/message/tracked-response.js';
+import type { TrackedResponseState } from '../services/message/tracked-contract.js';
+import {
+  TrackedResponseCreateSchema, TrackedResponseClassifySchema, TrackedResponseFillSchema, TrackedResponseRepliedSchema,
+} from '../models/tracked-response-schemas.js';
 import { triageMessage, fillRecord } from '../services/message/tracked-classify.js';
 import { canReadWorkspace } from '../services/place/access.js';
 import { readerFor } from '../services/classification/reader.js';
@@ -53,6 +60,14 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
   const router = Router();
   const ctx: DeliveryCtx = { config, storage, peers };
   const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
+  /** The body in the schema's shape, or null once the refusal is sent. */
+  const bodyOf = <T>(schema: z.ZodType<T>, req: Request, res: Response): T | null => {
+    const parsed = schema.safeParse(req.body ?? {});
+    if (parsed.success) return parsed.data;
+    res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+      parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')));
+    return null;
+  };
 
   // GET /v1/tracked-responses/spec — self-description (open; any honoring system can fetch it).
   router.get('/v1/tracked-responses/spec', (_req, res) => {
@@ -63,11 +78,9 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
   // record (which organism/workspace + record TYPE + title/content + completion condition). Owner-scoped
   // (decrypts the caller's own model key). No AI key → 4xx (the feature is gated on AI).
   router.post('/v1/tracked-responses/classify', requireAuth(), requireRole('owner'), async (req, res) => {
-    const { text } = req.body as { text?: string };
-    if (!text || typeof text !== 'string' || !text.trim()) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'text is required'));
-      return;
-    }
+    const body = bodyOf(TrackedResponseClassifySchema, req, res);
+    if (!body) return;
+    const { text } = body;
     req.setTimeout(600_000);
     res.setTimeout(600_000);
     try {
@@ -84,11 +97,8 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
   // ACTUAL schema (AI-authored per workspace, any shape), plus the schema-correct completion condition
   // + inject field. Validated against the schema before returning. Owner-scoped.
   router.post('/v1/tracked-responses/fill', requireAuth(), requireRole('owner'), async (req, res) => {
-    const b = req.body as { organism_id?: string; ws?: string; namespace?: string; record_id?: string; message?: string; title?: string; content?: string };
-    if (!b.organism_id || !b.ws || !b.namespace || !b.record_id || !b.message) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'organism_id, ws, namespace, record_id and message are required'));
-      return;
-    }
+    const b = bodyOf(TrackedResponseFillSchema, req, res);
+    if (!b) return;
     // The record type's schema is the workspace's content and goes to the caller's own AI provider, so the
     // caller must read the workspace. One they may not read and one that is not there are one answer.
     const caller = callerOf(req, config.nodeId, storage);
@@ -124,23 +134,8 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
   // POST /v1/tracked-responses — create from an inbox message the caller owns.
   router.post('/v1/tracked-responses', requireAuth(), requireRole('owner'), async (req, res) => {
     const ownerGhii = resolve(req);
-    const body = req.body as {
-      message_id?: string;
-      watch?: { key?: string; condition?: { field?: string; equals?: unknown } };
-      references?: Record<string, unknown>;
-      response?: { mode?: string; template?: string; inject?: { from?: string; field?: string } };
-      title?: string;
-      tier?: string;
-    };
-
-    if (!body.message_id || typeof body.message_id !== 'string') {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'message_id is required'));
-      return;
-    }
-    if (!body.watch?.key || !body.watch.condition?.field || body.watch.condition.equals === undefined) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'watch.key and watch.condition.{field,equals} are required'));
-      return;
-    }
+    const body = bodyOf(TrackedResponseCreateSchema, req, res);
+    if (!body) return;
 
     // Authoritatively derive the reply target from the stored message (never trust the client).
     const msg = await storage.getDirectMessage(body.message_id, ownerGhii);
@@ -153,7 +148,7 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
     const mode = body.response?.mode === 'auto' ? 'auto' : 'approve';
     const input: CreateTrackedResponseInput = {
       title: (body.title && body.title.trim()) || messagePreview(msg.body) || 'Tracked response',
-      tier: body.tier,
+      tier: body.tier ?? undefined,
       source: {
         kind: 'message',
         messageId: msg.id,
@@ -168,8 +163,8 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
       response: {
         channel: 'message.reply',
         mode,
-        template: body.response?.template,
-        inject: body.response?.inject?.field ? { from: body.response.inject.from, field: body.response.inject.field } : undefined,
+        template: body.response?.template ?? undefined,
+        inject: body.response?.inject?.field ? { from: body.response.inject.from ?? undefined, field: body.response.inject.field } : undefined,
       },
     };
 
@@ -223,8 +218,9 @@ export function trackedResponsesRouter(config: AimeatConfig, storage: Storage, p
 
   // POST /v1/tracked-responses/:id/replied — mark replied after the owner sent the (edited) draft.
   router.post('/v1/tracked-responses/:id/replied', requireAuth(), requireRole('owner'), async (req, res) => {
-    const sentId = (req.body as { sent_message_id?: string })?.sent_message_id;
-    const c = await markReplied(storage, resolve(req), req.params.id as string, sentId);
+    const body = bodyOf(TrackedResponseRepliedSchema, req, res);
+    if (!body) return;
+    const c = await markReplied(storage, resolve(req), req.params.id as string, body.sent_message_id ?? undefined);
     if (!c) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such tracked response')); return; }
     res.json(success(config.nodeId, { trackedResponse: c }));
   });

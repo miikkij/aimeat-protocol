@@ -14,6 +14,8 @@
  * @structure CalibratorDetailService.overview(reader, projectId, ownerGaii?) → { project, dimensions, versions, currentVersion, batches } | null
  * @usage const detail = await createCalibratorDetailService(storage).overview(readerFor({ storage, config }, req.auth), id, ownerGhii);
  * @version-history
+ *   v1.2.2 — 2026-12-30 — versionSummaries and batchSummaries, which services/calibrator/projects.ts uses too:
+ *     a stored record of another form is left out instead of failing the page (security review portion 98, V3-11).
  *   v1.2.1 — 2026-12-24 — The records given to an operator service's agent are noted for the person's feed
  *     line (services/operator-services/read-log.ts; security review, item 49.5).
  *   v1.2.0 — 2026-11-19 — overview takes the owner whose records it scans (default: the reader's
@@ -25,16 +27,45 @@
  *   v1.0.0 — 2026-07-16 — Phase 4: fold the Calibrator detail mount's 4-read waterfall into one prefix scan.
  */
 import type { Storage } from '../../storage/interface.js';
+import { dateValue, numberValue, objectValue, wholeValue } from '../../utils/stored-value.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
 
-interface BatchModel {
-  modelId?: string;
-  modelLabel?: string;
-  step2_analysis?: { overallScore?: number | null };
-  [key: string]: unknown;
+/** The objects of a stored list; anything else in it is left out. */
+export const objectsOf = (raw: unknown): Array<Record<string, unknown>> => (Array.isArray(raw) ? raw.filter(item => !!objectValue(item)) : []);
+/** When a stored record was made, for sorting: 0 when it does not say. */
+const madeAt = (record: Record<string, unknown>): number => Date.parse(dateValue(record.createdAt) ?? '') || 0;
+/** Newest first. */
+export const byNewest = (a: Record<string, unknown>, b: Record<string, unknown>): number => madeAt(b) - madeAt(a);
+/** The score a model of a stored batch got, or null. */
+export const scoreOf = (model: Record<string, unknown>): number | null => numberValue(objectValue(model.step2_analysis)?.overallScore) ?? null;
+
+/** The versions of a project as the page lists them, oldest first. A record that names no version is left out. */
+export function versionSummaries(records: ReadonlyArray<{ value: unknown }>): CalibratorDetail['versions'] {
+  return records.map(r => objectValue(r.value))
+    .filter((v): v is Record<string, unknown> => wholeValue(v?.version) !== undefined)
+    .map(v => ({ version: v.version, changelog: typeof v.changelog === 'string' ? v.changelog : '', createdAt: dateValue(v.createdAt) }))
+    .sort((a, b) => (a.version as number) - (b.version as number));
+}
+
+/** The batches of a project as the page lists them, newest first. A record that names no batch is left out. */
+export function batchSummaries(records: ReadonlyArray<{ value: unknown }>): Array<Record<string, unknown>> {
+  return records.map(r => objectValue(r.value))
+    .filter((b): b is Record<string, unknown> => typeof b?.batchId === 'string')
+    .sort(byNewest)
+    .map(b => {
+      const models = objectsOf(b.models);
+      return {
+        batchId: b.batchId,
+        createdAt: dateValue(b.createdAt),
+        promptVersion: b.promptVersion,
+        status: b.status,
+        modelCount: models.length,
+        scores: models.map(model => ({ modelId: model.modelId, modelLabel: model.modelLabel, overallScore: scoreOf(model) })),
+      };
+    });
 }
 
 export interface CalibratorDetail {
@@ -60,46 +91,22 @@ export class CalibratorDetailService {
       // An operator service's agent reading here writes the person's feed line (read-log.ts).
       noteServiceRead(reader.principal, all);
 
-      const projectRec = all.find(m => m.key === `${prefix}project`);
-      if (!projectRec) return null;
-      const project = projectRec.value as Record<string, unknown>;
+      const project = objectValue(all.find(m => m.key === `${prefix}project`)?.value);
+      if (!project) return null;
 
-      const dimensions = all.find(m => m.key === `${prefix}dimensions`)?.value ?? [];
+      const dimensions = objectsOf(all.find(m => m.key === `${prefix}dimensions`)?.value);
 
       const versionPrefix = `${prefix}version.`;
       const versionRecs = all.filter(m => m.key.startsWith(versionPrefix));
-      const versions = versionRecs
-        .map(m => {
-          const v = m.value as Record<string, unknown>;
-          return { version: v.version, changelog: v.changelog, createdAt: v.createdAt };
-        })
-        .sort((a, b) => (a.version as number) - (b.version as number));
+      const versions = versionSummaries(versionRecs);
 
-      const cur = (project.currentVersion as number) || 0;
+      const cur = wholeValue(project.currentVersion) ?? 0;
       const currentVersion = cur > 0
         ? (versionRecs.find(m => m.key === `${versionPrefix}${cur}`)?.value ?? null)
         : null;
 
       const batchPrefix = `${prefix}batch.`;
-      const batches = all
-        .filter(m => m.key.startsWith(batchPrefix))
-        .map(m => {
-          const b = m.value as Record<string, unknown>;
-          const models = (b.models as BatchModel[]) || [];
-          return {
-            batchId: b.batchId,
-            createdAt: b.createdAt,
-            promptVersion: b.promptVersion,
-            status: b.status,
-            modelCount: models.length,
-            scores: models.map(model => ({
-              modelId: model.modelId,
-              modelLabel: model.modelLabel,
-              overallScore: model.step2_analysis?.overallScore ?? null,
-            })),
-          };
-        })
-        .sort((a, b) => new Date(b.createdAt as string).getTime() - new Date(a.createdAt as string).getTime());
+      const batches = batchSummaries(all.filter(m => m.key.startsWith(batchPrefix)));
 
       return { project, dimensions, versions, currentVersion, batches };
     });

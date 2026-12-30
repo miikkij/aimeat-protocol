@@ -19,6 +19,7 @@
  *   const out = await startWork({ storage, config }, { offeringId, consumerGaii, consumerOwner, input, note });
  *   if (!out.ok) → answer out.status with out.code and out.message
  * @version-history
+ *   2026-12-30 — An `input` larger than one memory value is refused (security review portion 98, V8-4).
  *   2026-12-27 — A listing that is not shown (./shown.ts) starts work only for who holds a contract
  *     (consumer accounts phase 5).
  *   v1.1.0 — 2026-12-22 — A task is started only when its delivery can be paid: the open tasks count against
@@ -37,7 +38,7 @@ import { readEntitlementForCall, type MeteredEntitlement } from '../metered/enti
 import { tasksFit } from '../metered/meter.js';
 import { getOffering } from './market.js';
 import { offeringShown } from './shown.js';
-import { type AgentWork, newWorkId, putWork } from './work.js';
+import { type AgentWork, newWorkId, putWork, workValueRefusal } from './work.js';
 import { OPEN_WORK_MAX, takeOpenPlace } from './internal/work-open.js';
 import { refuseWorkBetween } from '../work-record/parties.js';
 
@@ -105,6 +106,9 @@ export async function startWork(deps: { storage: Storage; config: AimeatConfig }
   if (!await storage.getAgent(agentGaii)) {
     return refuse(404, 'NOT_FOUND', `The agent ${s.agentName} that does this work is not on this server any more, so no task was started and nothing is charged.`);
   }
+
+  const tooLarge = workValueRefusal(config, 'input', i.input);
+  if (tooLarge) return refuse(tooLarge.status, tooLarge.code, tooLarge.message);
 
   // The task is charged when it is delivered, so everything that delivery would be refused for is asked now,
   // before the seller's agent does the work: the budget with every open task counted, the seller's account,

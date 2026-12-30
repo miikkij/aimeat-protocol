@@ -14,6 +14,8 @@
  *   - removeWorkspaceRegistration(): the entry out of every registry copy that lists it
  * @usage const { ws } = await provisionWorkspace(storage, config, { orgId, ownerName, ownerGhii, name, manifest, schemas });
  * @version-history
+ *   2026-12-30 — The registry is written through registryRecordOf: a workspace could not be registered beside a
+ *     value of another form, and a write dropped the record's other fields (security review portion 98, V3-4).
  *   2026-12-30 — A new workspace with more spaces than one may have active is refused before anything is
  *     written (QUOTA_EXCEEDED; services/place/space-room.ts; Jouni, 2026-12-30).
  *   2026-12-26 — The locks answer to the room of the organism: QUOTA_EXCEEDED, and nothing is written
@@ -71,10 +73,8 @@ import { AccountGoneError, accountsNow } from '../account/late-write.js';
 import { invalidateSchemaLockCache } from '../../storage/schema-lock-cache.js';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
 import { storeOrganismLocks } from '../place/lock-room.js';
+import { registryRecordOf } from '../place/meta-read.js';
 import { activeSpacesRefusal } from '../place/space-room.js';
-
-/** An organism's workspace registry record, as stored. */
-const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
 
 export class WorkspaceProvisionError extends Error {
   constructor(message: string) { super(message); this.name = 'WorkspaceProvisionError'; }
@@ -228,8 +228,8 @@ export async function provisionWorkspace(
     if (registryAppended) {
       const regKey = `organism.${input.orgId}.meta.workspaces`;
       try {
-        await updateRecord(storage, holder, regKey, registryOf,
-          (reg) => ({ workspaces: reg.workspaces.filter((w) => (w as { id?: string } | null)?.id !== wsId) }),
+        await updateRecord(storage, holder, regKey, registryRecordOf,
+          (reg) => ({ ...reg, workspaces: reg.workspaces.filter(w => w?.id !== wsId) }),
           { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
       } catch (err) {
         orphans.push(`${regKey} (${String(err)})`);
@@ -270,8 +270,8 @@ export async function provisionWorkspace(
     //    from here on the erasure finds the workspace and gives it to the organism whole.
     const regKey = `organism.${input.orgId}.meta.workspaces`;
     const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: now, createdBy: input.ownerName };
-    await accounts.write(() => updateRecord(storage, holder, regKey, registryOf,
-      (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+    await accounts.write(() => updateRecord(storage, holder, regKey, registryRecordOf,
+      (reg) => ({ ...reg, workspaces: [...reg.workspaces, entry] }),
       { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' }));
     registryAppended = true;
     // The detection rules written for workspaces read its name and summary (off the request path).
@@ -316,8 +316,8 @@ export async function registerEmptyWorkspace(
 ): Promise<{ ws: string; entry: { id: string; name: string; createdAt: string; createdBy: string } }> {
   const wsId = 'ws-' + Date.now().toString(36) + randomInt(36 ** 3).toString(36).padStart(3, '0');
   const entry = { id: wsId, name: String(input.name || 'Workspace').trim() || 'Workspace', createdAt: new Date().toISOString(), createdBy: input.ownerName };
-  await updateRecord(storage, input.ownerGhii, `organism.${input.orgId}.meta.workspaces`, registryOf,
-    (reg) => ({ workspaces: [...reg.workspaces, entry] }),
+  await updateRecord(storage, input.ownerGhii, `organism.${input.orgId}.meta.workspaces`, registryRecordOf,
+    (reg) => ({ ...reg, workspaces: [...reg.workspaces, entry] }),
     { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
   return { ws: wsId, entry };
 }
@@ -333,9 +333,9 @@ export async function removeWorkspaceRegistration(storage: Storage, orgId: strin
   const { items } = await storage.listAllMemory({ prefix: regKey, limit: 1000, archived: 'include' });
   let changed = 0;
   for (const rec of items) {
-    if (rec.key !== regKey || !registryOf(rec.value).workspaces.some((w) => (w as { id?: string } | null)?.id === wsId)) continue;
-    await updateRecord(storage, rec.ownerGaii, regKey, registryOf,
-      (reg) => ({ workspaces: reg.workspaces.filter((w) => (w as { id?: string } | null)?.id !== wsId) }),
+    if (rec.key !== regKey || !registryRecordOf(rec.value).workspaces.some(w => w?.id === wsId)) continue;
+    await updateRecord(storage, rec.ownerGaii, regKey, registryRecordOf,
+      (reg) => ({ ...reg, workspaces: reg.workspaces.filter(w => w?.id !== wsId) }),
       { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
     changed++;
   }

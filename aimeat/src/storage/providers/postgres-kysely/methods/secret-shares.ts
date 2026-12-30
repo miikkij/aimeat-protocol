@@ -12,12 +12,17 @@
  * @structure secretShareMethods · toShare · toEvent · listLimit · parse helpers
  * @usage Object.assign(PostgresKyselyStorage.prototype, secretShareMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
+ *   2026-12-30 — An erased person leaves the recipients of other people's shares (security review portion 98).
  *   v1.0.0 — 2026-11-14 — Initial
  *   2026-11-14 — record properties secretFormat, protectionLevel, fileType (field-reach vocabulary); columns unchanged.
  *   2026-11-14 — share lists take opts.limit (500, at most 1000); purgeClosedSecretShares.
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
+import { shareWithoutRecipient } from '../../../erased-account-records.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
 import type { DB } from '../db-types.js';
 import type {
   SecretShareRecord, SecretShareEvent, SecretShareMember, VaultDeviceKey, SecretShareRecipients,
@@ -130,7 +135,7 @@ function toEvent(r: Row): SecretShareEvent {
   };
 }
 
-const jsonOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
+const jsonOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : jsonText(v));
 
 /** The row count a share list answers: opts.limit, 500 by default, between 1 and 1000. */
 function listLimit(opts?: SecretShareListOptions): number {
@@ -145,7 +150,7 @@ export const secretShareMethods = {
         id: record.id, ownerGhii: record.ownerGhii, createdBy: record.createdBy, organismId: record.organismId,
         kind: record.kind, name: record.name, note: record.note ?? '', format: record.secretFormat,
         fileName: record.fileName, contentType: record.fileType, ciphertext: record.ciphertext,
-        sizeBytes: record.sizeBytes, protection: record.protectionLevel, recipients: JSON.stringify(record.recipients),
+        sizeBytes: record.sizeBytes, protection: record.protectionLevel, recipients: jsonText(record.recipients),
         codeHash: record.codeHash, codeLogin: record.codeLogin, codeSalt: record.codeSalt,
         retention: record.retention, maxPickups: record.maxPickups, expiresAt: record.expiresAt,
         pickups: record.pickups, status: record.status, depositTokenHash: record.depositTokenHash,
@@ -249,7 +254,7 @@ export const secretShareMethods = {
   async addSecretShareEvent(this: Db, event: SecretShareEvent): Promise<void> {
     await this.db.insertInto('SecretShareEvent').values({
       id: event.id, shareId: event.shareId, at: event.at, kind: event.kind, actor: event.actor,
-      onBehalfOf: event.onBehalfOf, detail: JSON.stringify(event.detail ?? {}),
+      onBehalfOf: event.onBehalfOf, detail: jsonText(event.detail ?? {}),
     }).execute();
   },
 
@@ -259,9 +264,19 @@ export const secretShareMethods = {
     return rows.map(r => toEvent(r as unknown as Row));
   },
 
-  async deleteSecretSharesByOwner(this: Db, ownerGhii: string): Promise<number> {
+  async deleteSecretSharesByOwner(this: Db, ownerGhii: string, pseudonym = erasedPartyPseudonym()): Promise<number> {
     return this.transaction(async () => {
       const db = this.db;
+      // Another person's share stays theirs and stops naming this one. Read before the member rows go, and
+      // locked, so a deposit or a close at the same time writes its keys before or after this and never under it.
+      const named = await db.selectFrom('SecretShare').select(['id', 'recipients', 'e2eKeys'])
+        .where('ownerGhii', '<>', ownerGhii)
+        .where('id', 'in', db.selectFrom('SecretShareMember').select('shareId').where('ghii', '=', ownerGhii))
+        .orderBy('id').forUpdate().execute();
+      for (const row of named) {
+        const next = shareWithoutRecipient(row, ownerGhii, pseudonym);
+        if (next) await db.updateTable('SecretShare').set(next).where('id', '=', row.id).execute();
+      }
       const own = db.selectFrom('SecretShare').select('id').where('ownerGhii', '=', ownerGhii);
       await db.deleteFrom('SecretShareEvent').where('shareId', 'in', own).execute();
       await db.deleteFrom('SecretShareMember')

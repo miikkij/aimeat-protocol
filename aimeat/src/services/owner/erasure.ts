@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-30 — Step secret_shares: another person's share names the pseudonym in its recipients (security
+ *     review portion 98).
  *   2026-12-29 — Step matters runs on a node whose id is one word too, whose accounts have shared matters now
  *     (utils/service-namespace.ts; security review portion 90).
  *   2026-12-27 — Step shared_records also takes the name out of the records other people's extensions
@@ -757,9 +759,10 @@ export async function eraseOwner(
 
     // The secret shares and requests this person made, with their content, events and named people,
     // and this person's place as a recipient or depositor on others' shares. A copy someone already
-    // picked up is theirs and stays where they put it.
+    // picked up is theirs and stays where they put it. What the person did on others' shares names the
+    // pseudonym (storage/erased-account-records.ts, in deleteOwner).
     await step('secret_shares', async () => {
-      const n = await storage.deleteSecretSharesByOwner(ghii);
+      const n = await storage.deleteSecretSharesByOwner(ghii, logPseudonym);
       return n ? `secret_shares:${n}` : null;
     }, deletionLog, storage, failed);
 

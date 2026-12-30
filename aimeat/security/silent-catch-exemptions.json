@@ -1,6 +1,18 @@
 {
   "note": "How many silent-catch findings an eslint-disable directive suppresses in each file under src/ and public/. An exemption is a finding somebody chose to keep, so adding one has to be as visible as adding the finding: the gate refuses a file that holds more than its count, and refuses any directive with no reason after `--`. Counted from ESLint's own suppression record, so a block disable counts every finding it covers. Seeded 2026-10-16 with the developer's approval of the W25 acceptance criterion (\"per-line exemptions counted\"); the reasons are on the directives themselves and were not re-read when this was seeded. Removing one lowers its count; the gate names the gain so it can be locked in. Re-seeding forgives the lot.",
   "files": {
+    "src/services/component/internal/declared-parts.ts": {
+      "count": 1,
+      "reason": "2026-12-30: moved here from the component registrar. Content that is neither YAML nor JSON is kept as raw text, and the YAML error is in the log."
+    },
+    "src/services/exchange/work-quotes.ts": {
+      "count": 1,
+      "reason": "2026-12-30: one quote is stored at a time per agent. The caller of a failed run gets its error; the next one waits only for it to end."
+    },
+    "src/utils/schema-cost.ts": {
+      "count": 1,
+      "reason": "2026-12-30: a schema pointer with a per cent sign that codes nothing names the key as it is written."
+    },
     "src/services/folder-share/internal/scan.ts": {
       "count": 2,
       "reason": "2026-12-24: a place that does not exist has no real path, and a file that went away while its folder was read is not in the list. Both answer null, which the caller handles as absent; a folder of thousands of files would fill the log with files that were deleted in time."
@@ -289,13 +301,9 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/services/component-memory/package-memory-component.ts": {
-      "count": 2,
-      "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
-    },
     "src/services/component/package-skill-component.ts": {
       "count": 2,
-      "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
+      "reason": "2026-12-30: content that is not JSON or not a valid SKILL.md is answered as null, and the check of the file says what is wrong with it."
     },
     "src/services/passkeys/passkeys.ts": {
       "count": 2,

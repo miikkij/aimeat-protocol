@@ -16,12 +16,15 @@
  *   the same validation as a rule written by hand (rules-engine.ts validateRule).
  * @structure toSigma · rulesToSigma · fromSigma
  * @version-history
+ *   2026-12-30 — The text is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { createHash } from 'node:crypto';
-import { parseAllDocuments, stringify } from 'yaml';
+import { stringify } from 'yaml';
 import { validateRule } from './rules-engine.js';
 import { CLASSES, SEVERITIES, type WatchClass, type WatchRule, type WatchSeverity } from '../usage-watch-record/types.js';
+import { readYamlStream } from '../../utils/read-yaml.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 /** A UUID derived from a name, so one rule always exports with the same Sigma id. */
 function uuidOf(name: string): string {
@@ -84,7 +87,7 @@ export type SigmaImport = { ok: true; rule: WatchRule } | { ok: false; message: 
 export function fromSigma(text: string): SigmaImport {
   let docs: Array<Record<string, unknown>>;
   try {
-    docs = parseAllDocuments(text).map(d => d.toJS() as Record<string, unknown>).filter(d => d && typeof d === 'object');
+    docs = readYamlStream(text).map(d => d as Record<string, unknown>).filter(d => d && typeof d === 'object');
   } catch (err) {
     return { ok: false, message: `The Sigma text is not YAML: ${String(err).slice(0, 200)}` };
   }
@@ -94,7 +97,7 @@ export function fromSigma(text: string): SigmaImport {
   if (!det.selection || typeof det.selection !== 'object') return { ok: false, message: 'detection.selection is required; other selection names are not read.' };
   const cond = String(det.condition ?? 'selection').trim();
   if (!['selection', 'selection and not filter'].includes(cond)) return { ok: false, message: `condition "${cond}" is not one the watch reads: "selection" or "selection and not filter".` };
-  const name = String(base.name ?? base.title ?? '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  const name = trimOf(String(base.name ?? base.title ?? '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-'), '-').slice(0, 80);
   const tags = Array.isArray(base.tags) ? base.tags.map(t => String(t).toLowerCase()) : [];
   const pick = (prefix: string, up = true) => tags.filter(t => t.startsWith(prefix)).map(t => t.slice(prefix.length)).map(t => (up ? t.toUpperCase() : t));
   const cls = pick('aimeat.class.', false)[0];

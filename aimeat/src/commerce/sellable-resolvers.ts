@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-30 — An offer is read with models/stored-offers.ts; one with a money price nobody can read is
+ *     sold to nobody (security review portion 98, V2-3).
  *   2026-12-28 — An offer line that is refused answers for an agent hidden from the buyer as for a missing one;
  *     its offer that is for sale is sold as before (security review portion 87).
  *   2026-12-28 — A line whose extension was read already is priced and sold for that record (extensionOfLine;
@@ -89,7 +91,8 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { ExtensionRecord, Storage } from '../storage/interface.js';
-import { normalizeOfferPacing, type Offer } from '../models/offer-schemas.js';
+import { normalizeOfferPacing } from '../models/offer-schemas.js';
+import { storedOffers } from '../models/stored-offers.js';
 import { resolvePacingToll } from '../services/metered/settlement.js';
 import { AppToolsDocSchema, appToolsKey, applyLockedInput, toolMoneyPrices, type AppTool } from '../models/app-tool-schemas.js';
 import type { Sellable } from './types.js';
@@ -224,8 +227,7 @@ export function offerSellableResolver(): SellableResolver {
 
       const agentName = agentGaii.split('#')[0] as string;
       const rec = await storage.getMemory(agentGaii, `agents.${agentName}.offers`);
-      const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
-      const offer = offers.find((o) => o.id === ref.offer_id);
+      const offer = storedOffers(rec?.value).find((o) => o.id === ref.offer_id);
       const isSelf = agent.owner === buyerOwner;
       // Asked where a line is refused and never before: an unlisted agent's offer that is for sale is sold to
       // anybody. A guest's marker (GUEST_BUYER) is an identity with no relation to any agent.

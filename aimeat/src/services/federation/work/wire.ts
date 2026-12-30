@@ -20,6 +20,8 @@
  *   WorkStep · WorkStepBody · withoutWords() · ownPartyErased() · stepAfterErasure() · signWorkStep() · ackFor() ·
  *   refusalFor() · readWorkStep()
  * @version-history
+ *   2026-12-30 — readWorkStep refuses a step with a field of another type, a NUL or half a surrogate pair
+ *     (internal/step-fields.ts; security review portion 98, V3-5).
  *   v1.3.0 — 2026-12-24 — The step `forget`: finished work without the name of an erased person (Jouni, 2026-12-24).
  *   v1.2.0 — 2026-12-23 — The step `refusal`: a refusal carries the answering server's signature, as an ack does
  *     (security review portion 47, F-99db906758). A step is signed without the words of an erased account
@@ -33,6 +35,7 @@ import { ERASED_PARTY_PREFIX } from '../../../storage/erased-party.js';
 import { sign, verify } from '../../../auth/keypair.js';
 import { NONCE_WINDOW_MS } from '../../request/nonce.js';
 import { signedMessageRefusalOnNode } from '../../signed-node-request.js';
+import { stepFieldsProblem } from './internal/step-fields.js';
 
 export const WORK_STEP_KIND = 'aimeat.work-step/v1';
 
@@ -226,6 +229,8 @@ export async function readWorkStep(
     || [step.id, step.tracking_code, step.from_node, step.to_node, step.at].some(v => typeof v !== 'string' || !v || v.length > 512)) {
     return refuse(400, 'VALIDATION_ERROR', `The step is not an ${WORK_STEP_KIND} document with its id, tracking code, nodes and time.`);
   }
+  const problem = stepFieldsProblem(step);
+  if (problem) return refuse(400, 'VALIDATION_ERROR', problem);
   if (step.from_node !== expect.fromNode) return refuse(403, 'SENDER_NOT_OF_PEER', 'The step names another sender than the node that signed it.');
   if (step.to_node !== expect.thisNodeId) return refuse(400, 'WRONG_AUDIENCE', `The step is for ${step.to_node}, not this node.`);
   const now = expect.now ?? Date.now();

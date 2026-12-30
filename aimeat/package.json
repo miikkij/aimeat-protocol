@@ -205,6 +205,7 @@
     "check:process-local": "tsx scripts/check-process-local.ts",
     "check:pooler-safe": "tsx scripts/check-pooler-safe.ts",
     "check:string-bounds": "tsx scripts/check-string-bounds.ts",
+    "check:openapi-limits": "tsx scripts/check-openapi-limits.ts",
     "check:write-validation": "tsx scripts/check-write-validation.ts",
     "check:storage-conformance": "tsx scripts/check-storage-conformance.ts",
     "check:denial-coverage:report": "tsx scripts/check-denial-coverage.ts",

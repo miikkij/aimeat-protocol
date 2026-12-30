@@ -13,6 +13,7 @@
  *   - DELETE /v1/federation/link-invites/:id  — revoke one
  * @usage registerLinkInviteRoutes(router, config, storage) from ../federation-peer.js
  * @version-history
+ *   v1.3.1 — 2026-12-30 — ttl_hours over ten years is refused with the limit (utils/expiry.ts; security review portion 98).
  *   v1.3.0 — 2026-12-13 — The listing shows the network and role of a network code (routes/federation-peer/network.ts).
  *   v1.2.0 — 2026-10-27 — Mint takes an optional `node_id`, the node the invite is for, and the
  *     listing shows it; this node's own id is refused (400 SELF_NODE_ID) (secaudit2026oct26).
@@ -24,6 +25,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { LIFETIME_MAX_HOURS, lifetimeProblem } from '../../utils/expiry.js';
 import { emitChange } from '../../services/event-bus.js';
 import { coerceTier, type PeerTier } from '../../services/federation-record/tiers.js';
 import { mintLinkInvite, listLinkInvites, revokeLinkInvite, DEFAULT_INVITE_TTL_HOURS } from '../../services/federation/link-invites.js';
@@ -43,8 +45,9 @@ export function registerLinkInviteRoutes(router: Router, config: AimeatConfig, s
                 `An invite may name ${INVITABLE.join(' or ')}. Fuller federation is agreed with a node you can already see, not granted in advance by a token.`));
             return;
         }
-        if (ttl_hours !== undefined && (typeof ttl_hours !== 'number' || !Number.isFinite(ttl_hours) || ttl_hours <= 0)) {
-            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ttl_hours must be a positive number of hours'));
+        const wrongTtl = ttl_hours === undefined ? null : lifetimeProblem('ttl_hours', ttl_hours, LIFETIME_MAX_HOURS);
+        if (wrongTtl) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', wrongTtl));
             return;
         }
         // The node this invite is for, optional (secaudit2026oct26). Only an invite that names a node

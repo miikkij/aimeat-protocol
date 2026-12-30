@@ -35,6 +35,8 @@
  *   const code = await keepPendingProof(storage, round, proof, back);
  *   const out = await finishPendingProof(storage, owner, code);
  * @version-history
+ *   2026-12-30 — rekeyIdentityHashesOnce reads the histories the node keeps, in the service namespaces, and
+ *     passes over an entry that is none (security review portion 98).
  *   2026-12-26 — assuranceOfAcr reads the level of a scheme that is not notified to the EU, so the level
  *     the bank named decides and not the operator's setting (security review portion 77).
  *   v1.2.0 — 2026-12-26 — writeIdentityProof stores all of a proof or none of it, and none when the account
@@ -49,6 +51,7 @@ import { ftnProviderLevel } from '../../config/ftn-provider-levels.js';
 import type { GHIIRecord, Storage, VerificationNonceRecord } from '../../storage/interface.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
+import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { recordAdult } from '../account-facts/adult-assurance.js';
 import { pseudonymKey } from '../security/pseudonym-key.js';
 import { getEncryptionKey } from '../encryption.js';
@@ -219,6 +222,11 @@ export function levelOfProof(proof: Pick<IdentityProof, 'assurance' | 'method'>)
 
 const REKEY_STEP = 'identity.credential-hash-keyed';
 const PLAIN = /^[0-9a-f]{64}$/;
+/** An entry of a history whose hash is still a plain one. The list holds whatever was stored in it. */
+const hasPlainHash = (e: unknown): e is { credentialHash: string } => {
+  const hash = (e as { credentialHash?: unknown } | null | undefined)?.credentialHash;
+  return typeof hash === 'string' && PLAIN.test(hash);
+};
 
 /**
  * Turn the plain hashes stored before 2026-12-23 into the keyed form, once: on the account records and in
@@ -235,14 +243,16 @@ export async function rekeyIdentityHashesOnce(storage: Storage, config: AimeatCo
       await storage.updateGHII(g.ghii, { verificationCredentialHash: await keyed(storage, config, g.verificationCredentialHash!) });
       changed++;
     }
-    const { items } = await listAllMemoryPages(storage, { prefix: HISTORY_PREFIX, excludeVersionRows: true });
+    // The histories are in the accounts' service namespaces, which only the node writes. A record of the
+    // same name in an account's own memory is that account's.
+    const { items } = await listAllMemoryPages(storage, { prefix: HISTORY_PREFIX, ownerPrefix: SERVICE_NAMESPACE_PREFIX, excludeVersionRows: true });
     for (const r of items) {
-      await updateRecord(storage, r.ownerGaii, r.key, (v) => v as { entries?: Array<{ credentialHash?: string }> } | null, async (cur) => {
-        if (!cur || !Array.isArray(cur.entries) || !cur.entries.some(e => PLAIN.test(e.credentialHash ?? ''))) return UNCHANGED;
-        const entries = [];
+      await updateRecord(storage, r.ownerGaii, r.key, (v) => v as { entries?: unknown[] } | null, async (cur) => {
+        if (!cur || !Array.isArray(cur.entries) || !cur.entries.some(hasPlainHash)) return UNCHANGED;
+        const entries: unknown[] = [];
         for (const e of cur.entries) {
-          if (!PLAIN.test(e.credentialHash ?? '')) { entries.push(e); continue; }
-          entries.push({ ...e, credentialHash: await keyed(storage, config, e.credentialHash!) });
+          if (!hasPlainHash(e)) { entries.push(e); continue; }
+          entries.push({ ...e, credentialHash: await keyed(storage, config, e.credentialHash) });
           changed++;
         }
         return { ...cur, entries };

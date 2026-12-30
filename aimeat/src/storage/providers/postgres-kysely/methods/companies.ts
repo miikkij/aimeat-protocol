@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-27 — The choice allowUnprotected is written over the server it was made for, in one statement.
  *   2026-12-26 — CompanySmtp carries allowUnprotected (migration 0206); setCompanySmtpUnprotected.
  *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
@@ -22,6 +23,7 @@
  *   v1.1.0 — 2026-10-18 — frontPageAccess (migration 0106): who may open the front page (V3.10).
  *   v1.0.0 — 2026-08-07 — Company registry + co origin.
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Selectable, type Updateable } from 'kysely';
 import type { CompanyRepository } from '../../../repositories/company.repository.js';
 import type {
@@ -173,8 +175,8 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
 
   async setCompanyVerification(this: PostgresKyselyStorage, companyId: string, patch: Partial<CompanyVerificationFields>): Promise<void> {
     const set: { verification?: string | null; signatories?: string | null } = {};
-    if (patch.verification !== undefined) set.verification = patch.verification ? JSON.stringify(patch.verification) : null;
-    if (patch.signatories !== undefined) set.signatories = patch.signatories ? JSON.stringify(patch.signatories) : null;
+    if (patch.verification !== undefined) set.verification = patch.verification ? jsonText(patch.verification) : null;
+    if (patch.signatories !== undefined) set.signatories = patch.signatories ? jsonText(patch.signatories) : null;
     if (!Object.keys(set).length) return;
     await this.db.updateTable('Company').set(set).where('id', '=', companyId).execute();
   },
@@ -185,7 +187,7 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     const r = await this.db.selectFrom('Company').select('signatories').where('id', '=', companyId).executeTakeFirst();
     if (!r || !sameSignatories(r.signatories, expected)) return false;
     // On the text just read: a write another connection commits first leaves this one with no row.
-    const done = await this.db.updateTable('Company').set({ signatories: next ? JSON.stringify(next) : null })
+    const done = await this.db.updateTable('Company').set({ signatories: next ? jsonText(next) : null })
       .where('id', '=', companyId).where('signatories', 'is not distinct from', r.signatories).executeTakeFirst();
     return Number(done.numUpdatedRows) > 0;
   },

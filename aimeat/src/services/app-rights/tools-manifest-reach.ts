@@ -47,6 +47,9 @@
  *   withoutHiddenToolManifests(storage, rows, reader)
  * @usage const shown = await appRecordFor(storage, config, record, { owner, auth }); if (!shown) return notFound();
  * @version-history
+ *   2026-12-30 — A record kept under the app's name without `.html` follows the app that name stands for
+ *     (services/app-record/app-ref.ts): the closure, the audience and the code were asked of the exact
+ *     name, which no app has (security review portion 98).
  *   2026-12-27 — The holder of a contract in force reads the tools it covers, and toolsReadableBy() asks
  *     the same rule for an answer that names a tool's fields.
  *   2026-12-26 — An app for one organism without a code no longer answers a listed person outside it.
@@ -69,6 +72,7 @@ import { appClosedNow, appClosureOf, mayOpenApp } from '../app-access/access.js'
 import { accountAppReader } from '../app-access/read-gate.js';
 import { knowsApp } from './stranger-gate.js';
 import { setToolsReadable } from '../app-record/tools-readable.js';
+import { closedAppsNamed, storedAppFilenames } from '../app-record/app-ref.js';
 import { KEEP_HOT } from '../account/events.js';
 import { appToolsKey, isToolForSale } from '../../models/app-tool-schemas.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -95,7 +99,9 @@ export interface ManifestReader { owner: string | null | undefined; auth: Operat
 /** Is the app closed for this record: hidden by the operator, opened by its owner only, or, for its workspace links, behind a code? */
 async function appClosedFor(storage: Storage, ownerName: string, named: { filename: string; kind: AppRecordKind }): Promise<boolean> {
     if (await appClosedNow(storage, { ownerName, filename: named.filename })) return true;
-    return named.kind === 'workspaces' && !!(await storage.getAppByOwnerName(ownerName, named.filename))?.accessCode;
+    if (named.kind !== 'workspaces') return false;
+    const [filename] = await storedAppFilenames(storage, [{ ownerName, filename: named.filename }]);
+    return !!(await storage.getAppByOwnerName(ownerName, filename!))?.accessCode;
 }
 
 /**
@@ -129,17 +135,18 @@ async function gatedFrom(storage: Storage, app: GatedApp, reader: ManifestReader
 export const appPairKey = (ownerName: string, filename: string): string => `${ownerName}\u0000${filename}`;
 
 /**
- * Which of `apps` keep their tools from the reader because they open for some people only (appPairKey);
- * the reader's own apps never. `reader` null is nobody: a list anyone reads.
+ * Which of `apps` keep their tools from the reader because they open for some people only (appPairKey of
+ * the name asked by); the reader's own apps never. `reader` null is nobody: a list anyone reads.
  */
 export async function appsKeptFrom(
     storage: Storage, apps: Array<{ ownerName: string; filename: string }>, reader: ManifestReader | null,
 ): Promise<Set<string>> {
     const asked = apps.filter(a => !reader?.owner || a.ownerName !== reader.owner);
     if (asked.length === 0) return new Set();
-    const gated = await storage.findGatedApps(asked);
-    const kept = await Promise.all(gated.map(async a => (await gatedFrom(storage, a, reader) ? [appPairKey(a.ownerName, a.filename)] : [])));
-    return new Set(kept.flat());
+    const stored = await storedAppFilenames(storage, asked);
+    const gated = await storage.findGatedApps(asked.map((a, i) => ({ ownerName: a.ownerName, filename: stored[i]! })));
+    const kept = new Set((await Promise.all(gated.map(async a => (await gatedFrom(storage, a, reader) ? [appPairKey(a.ownerName, a.filename)] : [])))).flat());
+    return new Set(asked.flatMap((a, i) => (kept.has(appPairKey(a.ownerName, stored[i]!)) ? [appPairKey(a.ownerName, a.filename)] : [])));
 }
 
 /** Does the reader's account hold a contract or a grant for this tool that has not ended? A paused or used-up one still stands. */
@@ -223,15 +230,16 @@ export async function withoutHiddenToolManifests<T extends { ownerGaii: string; 
         .filter((x): x is { row: T; rec: NonNullable<ReturnType<typeof appRecordOfKey>>; ownerName: string } =>
             !!x.rec && !!x.ownerName && x.ownerName !== reader?.owner);
     if (named.length === 0) return rows;
-    const closed = new Set((await storage.findClosedApps(
+    const closed = new Set((await closedAppsNamed(storage,
         named.map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })),
     )).map(a => appPairKey(a.ownerName, a.filename)));
     const kept = await appsKeptFrom(storage, named.filter(x => x.rec.kind === 'tools').map(x => ({ ownerName: x.ownerName, filename: x.rec.filename })), reader);
     const coded = new Set<string>();
-    const linked = [...new Set(named.filter(x => x.rec.kind === 'workspaces').map(x => appPairKey(x.ownerName, x.rec.filename)))];
-    await Promise.all(linked.map(async k => {
-        const [ownerName, filename] = k.split('\u0000') as [string, string];
-        if ((await storage.getAppByOwnerName(ownerName, filename))?.accessCode) coded.add(k);
+    const linked = [...new Map(named.filter(x => x.rec.kind === 'workspaces')
+        .map(x => [appPairKey(x.ownerName, x.rec.filename), { ownerName: x.ownerName, filename: x.rec.filename }])).values()];
+    const linkedFiles = await storedAppFilenames(storage, linked);
+    await Promise.all(linked.map(async (a, i) => {
+        if ((await storage.getAppByOwnerName(a.ownerName, linkedFiles[i]!))?.accessCode) coded.add(appPairKey(a.ownerName, a.filename));
     }));
     if (closed.size === 0 && coded.size === 0 && kept.size === 0) return rows;
     const drop = new Set(named.filter(x => {

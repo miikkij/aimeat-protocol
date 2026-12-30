@@ -26,11 +26,14 @@
  * @structure AiReadViewer · AiInputHiddenError · aiReadViewerOf(who, note?) · withoutWordRule(viewer) ·
  *   withoutRecordWord(viewer) · hiddenRecordError(key, viewer) · recordWordError(deps, viewer, key, record) ·
  *   fileWordError(storage, viewer, key, file) ·
- *   aiFileRefusal(storage, config, viewer, file)
+ *   aiFileRefusal(storage, config, viewer, file) · noteRecordsReadAsOwner(viewer, records) ·
+ *   noteFileReadAsOwner(storage, config, viewer, file)
  * @usage
  *   const viewer = aiReadViewerOf(job.started_by);
  *   const refusal = await aiFileRefusal(storage, config, viewer, meta);
  * @version-history
+ *   v1.4.0 -- 2026-12-30 -- noteRecordsReadAsOwner and noteFileReadAsOwner: an agent that gives a model what only
+ *     memory:read-as-owner opened to it leaves the owner's feed line, as the memory route's reads do.
  *   v1.3.0 -- 2026-12-24 -- The viewer of an app grant carries memory:read when it lacks it, asked for a record
  *     its owner's space holds (recordWordError; security review portion 33, F-a2e515a103).
  *   v1.2.0 -- 2026-12-22 -- The viewer of an app grant carries the permission it lacks for a stored file of its
@@ -41,9 +44,10 @@
  */
 import type { MemoryRecord, Storage, StorageFileRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
-import { isOwnerInPerson } from '../../utils/gaii.js';
+import { isOwnerInPerson, parseGAII } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE } from '../owner-scope/scope-read.js';
+import { READ_AS_OWNER_NOTE, READ_AS_OWNER_SCOPE, visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
+import { noteStandingUse } from '../ai-standing/use.js';
 import { authorizeRead } from '../access-guard.js';
 import { aiUseMissingWord, aiUseRefusal, madeBySameCaller, wroteTheRecord, type AiUseActor } from './use-reach.js';
 
@@ -176,4 +180,31 @@ export async function aiFileRefusal(
   if (decision.allowed) return null;
   return `The file "${file.key}" is one the owner keeps private, and ${viewer.principal} may not read it. `
     + READ_AS_OWNER_NOTE + (viewer.note ? ` ${viewer.note}` : '');
+}
+
+/**
+ * Whether this viewer is an agent that reads as its owner on memory:read-as-owner, the one a read is
+ * noted for. The owner in person, an app grant and an ecosystem app read without a line, as readsAsOwner has it.
+ */
+function readsOnTheWord(viewer: AiReadViewer | undefined): viewer is AiReadViewer {
+  return !!viewer?.readsAll && !!parseGAII(viewer.principal);
+}
+
+/**
+ * Note on the owner's feed (services/ai-standing/use.ts) that an agent gave a model a record that only
+ * memory:read-as-owner opened to it. Its own records, and those the owner shows to their agents, need
+ * no such permission and leave no line. Called at the read, because a viewer is also built to ask a
+ * question that reads nothing.
+ */
+export function noteRecordsReadAsOwner(viewer: AiReadViewer | undefined, records: ReadonlyArray<Pick<MemoryRecord, 'ownerGaii' | 'visibility'>>): void {
+  if (!readsOnTheWord(viewer)) return;
+  if (records.some(r => !visibleToSameOwnerReader(r, viewer.principal))) noteStandingUse(viewer.principal, [READ_AS_OWNER_SCOPE]);
+}
+
+/** The same line for a stored file: only when the agent would be refused it without the permission. */
+export async function noteFileReadAsOwner(
+  storage: Storage, config: AimeatConfig, viewer: AiReadViewer | undefined, file: Parameters<typeof aiFileRefusal>[3],
+): Promise<void> {
+  if (!readsOnTheWord(viewer)) return;
+  if (await aiFileRefusal(storage, config, { ...viewer, readsAll: false }, file, { noAudit: true })) noteStandingUse(viewer.principal, [READ_AS_OWNER_SCOPE]);
 }

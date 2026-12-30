@@ -28,6 +28,8 @@
  *   const verdict = await packageFileVerdict(storage, gaii, key, req.auth);
  *   if (verdict.kind === 'open' && file.visibility !== 'public') { ...serve... }
  * @version-history
+ *   2026-12-30 — The pointer and the descriptor are read by ../datapackage-record/stored-files.ts (security
+ *     review portion 98, V2-13).
  *   v1.4.0 — 2026-12-24 — The files of a shared collection's works (services/reuse/share.ts).
  *   2026-12-14 — PACKAGE_FILE_RE is exported, so the contract read of a package file at GET /v1/pub
  *     (./contract-read.ts contractReadOfFile) names the same files as this verdict (decision 2 of
@@ -45,8 +47,8 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D0.4).
  */
 import type { Storage } from '../../storage/interface.js';
-import { logger } from '../../utils/logger.js';
-import { descriptorKey, latestKey, resourceKey, type Descriptor, type LatestPointer } from '../datapackage-record/contract.js';
+import { descriptorKey, latestKey, resourceKey, type Descriptor } from '../datapackage-record/contract.js';
+import { parseDescriptor, parsePointer } from '../datapackage-record/stored-files.js';
 import { datapackageReadable, versionOpenTo, type DatapackageReader } from '../datapackage-record/audience.js';
 import { withdrawalOf } from './withdraw.js';
 import { trustedAudienceOf } from '../datapackage-record/audience-record.js';
@@ -68,16 +70,6 @@ const isWorkFile = (d: Descriptor, rest: string): boolean => {
     return /^files\/[a-f0-9]{64}\.[a-z0-9]{1,5}$/.test(rest) && Array.isArray(named) && named.includes(rest);
 };
 
-function parseJson<T>(data: Buffer, what: string): T | null {
-    try {
-        return JSON.parse(data.toString('utf8')) as T;
-    } catch (err) {
-        // An unreadable pointer or descriptor makes no package of the key; the ordinary rules decide.
-        logger.warn('datapackage: a stored file is not readable JSON', { what, error: String(err) });
-        return null;
-    }
-}
-
 /**
  * May `reader` read the stored file `key` of `ownerGhii` as part of a data package? 'not-package' when
  * the key is no file the package published; otherwise the package's audience and, for a version's
@@ -91,16 +83,17 @@ export async function packageFileVerdict(
     if (!m) return { kind: 'not-package' };
     const [, name, hash, rest] = m;
     const pointerFile = await storage.getStorageFile(ownerGhii, latestKey(name));
-    const pointer = pointerFile ? parseJson<LatestPointer>(pointerFile.data, latestKey(name)) : null;
+    // An unreadable pointer or descriptor makes no package of the key; the ordinary rules decide.
+    const pointer = pointerFile ? parsePointer(pointerFile.data, latestKey(name)) : null;
     if (!pointer) return { kind: 'not-package' };
 
     let versionFile: { visibility?: string; tags?: readonly string[] } | null = null;
     if (hash) {
         const dFile = await storage.getStorageFile(ownerGhii, descriptorKey(name, hash));
-        const descriptor = dFile ? parseJson<Descriptor>(dFile.data, descriptorKey(name, hash)) : null;
+        const descriptor = dFile ? parseDescriptor(dFile.data, descriptorKey(name, hash)) : null;
         if (!dFile || !descriptor) return { kind: 'not-package' };
         const ownFile = rest === 'datapackage.json'
-            || (descriptor.resources ?? []).some(r => resourceKey(name, hash, r.name) === key)
+            || descriptor.resources.some(r => resourceKey(name, hash, r.name) === key)
             || isWorkFile(descriptor, rest!);
         if (!ownFile) return { kind: 'not-package' };
         versionFile = dFile;

@@ -13,28 +13,25 @@
  * @structure helloRefusal(body) · helloMayWait(storage, ask) · the limits
  * @usage const refusal = helloRefusal(req.body);
  * @version-history
+ *   v1.0.1 — 2026-12-30 — The limits of what is asked live in services/agent/sign-in-text.ts, for agents too.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 54, F-7bb79d155f).
  */
 import type { Storage } from '../../storage/interface.js';
-import { signInTextRefusal } from '../agent/sign-in-text.js';
+import { ASKED_LIST_MAX, ASKED_SCOPES_REFUSAL, ASKED_TEXT_MAX, isAskedTextList, signInTextRefusal } from '../agent/sign-in-text.js';
 import { windowCounter } from '../ephemeral-claims.js';
 
 /** An Ed25519 key is 44 characters in base64; the room is for a PEM form. */
 export const PUBLIC_KEY_MAX = 1000;
 export const BOUND_REF_MAX = 2000;
-/** The most permission words, and the most data areas, one hello may ask for. */
-export const ASKED_LIST_MAX = 500;
-const ASKED_TEXT_MAX = 500;
 /** The manifest in bytes: a hundred capabilities with their schemas and a setup guide fit in it. */
 export const MANIFEST_MAX_BYTES = 256 * 1024;
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
-const isTextList = (v: unknown, max: number): boolean => Array.isArray(v) && v.length <= max && v.every(s => isText(s, ASKED_TEXT_MAX));
 
 /** Is this one data area as the owner reads it and the access check asks it? */
 function isDataArea(v: unknown): boolean {
   const a = v as { area?: unknown; pattern?: unknown; rights?: unknown } | null;
-  return !!a && typeof a === 'object' && isText(a.area, ASKED_TEXT_MAX) && isText(a.pattern, ASKED_TEXT_MAX) && isTextList(a.rights, 20);
+  return !!a && typeof a === 'object' && isText(a.area, ASKED_TEXT_MAX) && isText(a.pattern, ASKED_TEXT_MAX) && isAskedTextList(a.rights, 20);
 }
 
 /**
@@ -46,9 +43,7 @@ export function helloRefusal(body: Record<string, unknown>): string | null {
   if (!isText(public_key, PUBLIC_KEY_MAX)) return `public_key must be text of at most ${PUBLIC_KEY_MAX} characters: the app's Ed25519 key in base64.`;
   const texts = signInTextRefusal(body);
   if (texts) return texts;
-  if (Array.isArray(scopes) && !isTextList(scopes, ASKED_LIST_MAX)) {
-    return `scopes must be a list of at most ${ASKED_LIST_MAX} permission words, each a text of at most ${ASKED_TEXT_MAX} characters.`;
-  }
+  if (Array.isArray(scopes) && !isAskedTextList(scopes, ASKED_LIST_MAX)) return ASKED_SCOPES_REFUSAL;
   if (Array.isArray(data_areas) && !(data_areas.length <= ASKED_LIST_MAX && data_areas.every(isDataArea))) {
     return `data_areas must be a list of at most ${ASKED_LIST_MAX} entries, each { area, pattern, rights } with texts of at most ${ASKED_TEXT_MAX} characters.`;
   }

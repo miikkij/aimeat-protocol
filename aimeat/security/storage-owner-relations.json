@@ -207,7 +207,7 @@
     },
     "SecretShare.ownerGhii": {
       "role": "ownership",
-      "current": "eraseOwner calls deleteSecretSharesByOwner (step secret_shares): the person's shares and requests go with their content, events and member rows, and the person's member rows on others' shares go too.",
+      "current": "eraseOwner calls deleteSecretSharesByOwner (step secret_shares): the person's shares and requests go with their content, events and member rows, and the person's member rows on others' shares go too. Another person's share stays and names the pseudonym: its recipients in this step, and depositedBy, revokedBy and the log's actor and onBehalfOf in deleteOwner (src/storage/erased-account-records.ts).",
       "reason": "A share holds one person's secret and terms; it cannot pass to a new registrant of the same name.",
       "evidence": [
         "src/services/owner/erasure.ts",

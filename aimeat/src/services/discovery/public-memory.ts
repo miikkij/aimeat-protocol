@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
+ *   2026-12-30 — A stored tag that is no text is left out of the comparison and of the row (security review portion 98).
  *   2026-12-27 — A closed account's records and those decided against are left out (consumer accounts phase 5).
  *   2026-12-26 — What the node keeps in public about an agent it hides is left out (known/agent-records.ts;
  *     consumer accounts phase 3).
@@ -25,6 +26,12 @@ import { withoutHiddenToolManifests, type ManifestReader } from '../app-rights/t
 import { withoutHiddenAgents } from '../known/agent-records.js';
 import { withoutWithheldRecords } from '../known/withheld.js';
 
+/** The row with the tags that are text: a package install before 2026-12-30 stored a tag of any type. */
+function withTextTags<T extends { tags: string[] }>(row: T): T {
+  if (Array.isArray(row.tags) && row.tags.every(t => typeof t === 'string')) return row;
+  return { ...row, tags: Array.isArray(row.tags) ? row.tags.filter(t => typeof t === 'string') : [] };
+}
+
 export async function discoverMemory(storage: Storage, config: AimeatConfig, caller: string, opts: {
   prefix?: string; owner?: string; q?: string; limit: number; offset: number;
   /** The caller's account and session, and whether it passes the operator check: the records of an app
@@ -36,7 +43,7 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
   const result = await storage.listAllMemoryMeta({ prefix: opts.prefix, ownerPrefix: opts.owner,
     visibility: 'public' });
   const query = opts.q?.toLowerCase();
-  const matching = result.items.filter(row => row.ownerGaii !== caller && (!query ||
+  const matching = result.items.map(withTextTags).filter(row => row.ownerGaii !== caller && (!query ||
     row.key.toLowerCase().includes(query) || row.ownerGaii.toLowerCase().includes(query) ||
     row.tags.some(tag => tag.toLowerCase().includes(query))));
   // Before paging, so a page never comes back short because of what it may not show.

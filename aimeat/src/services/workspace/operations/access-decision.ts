@@ -19,6 +19,8 @@
  * @usage
  *   await decideAccessRequest({ storage, config }, { orgId, ws, wsName, creator, requester, decision: 'approve', role, decidedBy });
  * @version-history
+ *   2026-12-30 — recordRequestDecision finds the requester's rows by their key and holder, however many other
+ *     accounts hold a row at that key (place/access-request-record.ts; security review portion 98, V1-11).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-12 — recordRequestDecision writes the decision on every row of the requester (the person's
  *     and their agents'), not the first one found, so no row of a decided request stays pending.
@@ -31,7 +33,8 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { grantWorkspaceRole, revokeWorkspaceRole, type WsRole } from '../../place/roles.js';
-import { localAccountName } from '../../../utils/gaii.js';
+import { accessRequestRows } from '../../place/access-request-record.js';
+import { objectValue } from '../../../utils/stored-value.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { organismLink } from '../../notifications/links.js';
@@ -61,19 +64,17 @@ export async function recordRequestDecision(
     storage: Storage, orgId: string, ws: string, requester: string,
     status: 'approved' | 'denied' | 'withdrawn', decidedBy: string,
 ): Promise<boolean> {
-    const key = `organism.${orgId}.w.${ws}.access.request.${requester}`;
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
     // The request is the requester's own rows: another account's copy of the key is not decided. A
     // person and their agent each write a row of their own under the same key, and the decision is on
     // the person, so it is written on every one of them: a row left pending kept the request listed as
     // waiting and kept a later request from notifying (F-1906e6efa9).
-    const rows = items.filter(r => r.key === key && localAccountName(r.ownerGaii) === requester);
+    const rows = await accessRequestRows(storage, orgId, ws, requester);
     if (!rows.length) return false;
     const now = new Date().toISOString();
     for (const rec of rows) {
         await storage.setMemory({
             ...rec,
-            value: { ...(rec.value as Record<string, unknown>), status, decidedBy, decidedAt: now },
+            value: { ...objectValue(rec.value), status, decidedBy, decidedAt: now },
             updatedAt: now,
         });
     }

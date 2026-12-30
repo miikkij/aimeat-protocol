@@ -22,19 +22,26 @@
  *   const allowed = await roleCallsFor(storage, nodeId, homeNode);
  *   if (allowed && !allowed.includes(tool)) refuse(...)
  * @version-history
+ *   2026-12-30 — Stored rules of another form are read as rules that do not parse (security review portion 98, V3-6).
  *   2026-12-26 — A membership or link that ran out keeps its role's list (security review portion 77).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase D.2).
  */
 import type { Storage } from '../../../storage/interface.js';
 import { listHubNetworks, listMemberships } from './store.js';
+import type { NetworkRole, NetworkRules } from './documents.js';
+import { networkRulesProblem } from './internal/document-forms.js';
 import { logger } from '../../../utils/logger.js';
+import { objectValue } from '../../../utils/stored-value.js';
 
 /** A tool a role may name: an AIMEAT tool name. */
 export const ROLE_CALL_RE = /^aimeat_[a-z0-9_]{1,80}$/;
 
-const rolesOfText = (text: string): Array<{ id: string; calls?: unknown }> => {
-  const roles = (JSON.parse(text) as { roles?: unknown }).roles;
-  return Array.isArray(roles) ? roles as Array<{ id: string; calls?: unknown }> : [];
+/** The roles of a stored rules text. Throws when the text is no rules document (one stored before their form was checked). */
+const rolesOfText = (text: string): NetworkRole[] => {
+  const doc = objectValue(JSON.parse(text));
+  const problem = doc ? networkRulesProblem(doc) : 'The stored rules are no document.';
+  if (problem) throw new Error(problem);
+  return (doc as unknown as NetworkRules).roles;
 };
 
 /** The tools the people of `homeNode` may call here, or null when no role of theirs restricts them. */
@@ -50,17 +57,17 @@ export async function roleCallsFor(storage: Storage, thisNode: string, homeNode:
   for (const m of await listMemberships(storage)) {
     const conn = (m.connections ?? []).find(c => c.nodeId === homeNode && !c.droppedAt);
     if (!conn) continue;
-    let roles: Array<{ id: string; calls?: unknown }>;
+    let roles: NetworkRole[];
     try {
       roles = rolesOfText(m.rules.text);
     } catch (err) {
-      // A rules text this node stored after verifying it: one that does not parse restricts to nothing.
-      logger.warn('role-calls: a stored rules text does not parse', { network: m.network, error: (err as Error).message });
+      // A rules text this node stored after verifying it: one that cannot be read lets nothing be called.
+      logger.warn('role-calls: a stored rules text cannot be read', { network: m.network, error: (err as Error).message });
       lists.push([]);
       continue;
     }
     const calls = roles.find(r => r.id === conn.role)?.calls;
-    if (Array.isArray(calls)) lists.push(calls.filter((t): t is string => typeof t === 'string'));
+    if (calls) lists.push(calls);
   }
   if (lists.length === 0) return null;
   return lists.reduce((a, b) => a.filter(t => b.includes(t)));

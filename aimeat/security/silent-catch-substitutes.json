@@ -1,6 +1,18 @@
 {
   "note": "How many substitute-answering catch handlers each file is allowed to hold. A catch that returns a value saying nothing failed hands the caller a confident wrong answer; the rule's own header carries the case that found the shape. Seeded 2026-09-13 from the state of that day and NOT REVIEWED: an entry here is a question, not a clearance. Keyed by file and count because a catch handler has no stable name and a line number stops covering the code it was written for as soon as anything above it moves. Fixing one lowers its count; the gate names the gain so it can be locked in. Re-seeding forgives the lot.",
   "files": {
+    "src/services/component-memory/package-memory-component.ts": {
+      "count": 1,
+      "reason": "2026-12-30: a memory part whose content is not JSON is stored as the text it is."
+    },
+    "src/services/component/package-skill-component.ts": {
+      "count": 1,
+      "reason": "2026-12-30: a SKILL.md that is not valid is given back unchanged, and the check of the file says what is wrong with it."
+    },
+    "src/services/workspace/internal/storage-url.ts": {
+      "count": 1,
+      "reason": "2026-12-30: an address with a per cent sign that codes nothing names the key as it is written."
+    },
     "src/services/docsign/internal/revocation.ts": {
       "count": 4,
       "reason": "WRITTEN 2026-10-09 and right. Three answer an OCSP response or a CRL from the network that will not parse with { result: null, note } — the note is the failure, shown in the signature report, and the revocation status stays 'unknown', which makes the verdict indeterminate rather than valid. The fourth turns an address that will not parse into a label for that same note. None of them says nothing failed. [written 2026-10-09]"

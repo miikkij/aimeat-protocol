@@ -12,10 +12,13 @@
  * @structure trackKey / untrackKey / isTracked / rebuildTrackRegistry
  * @usage import { isTracked, trackKey } from './track-registry.js';
  * @version-history
+ *   2026-12-30 — The watched key is read through contractOf (tracked-contract.ts), the reader the
+ *     evaluation uses (security review portion 98, V3-1).
  *   v1.0.0 — 2026-06-21 — Initial registry (first consumer: Tracked Response).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { contractOf } from './tracked-contract.js';
 
 /** watchedKey → count of active contracts watching it (refcount so one key can back several contracts). */
 const watched = new Map<string, number>();
@@ -23,14 +26,11 @@ const watched = new Map<string, number>();
 /** Prefixes of memory namespaces that hold reactive contracts, scanned at boot to rebuild the set. */
 const CONTRACT_PREFIXES = ['tracked-response.'];
 
-/** Pull the watched memory key out of a contract record value, if it is an active reactive contract. */
-function watchedKeyOf(value: unknown): string | null {
-  const v = value as { type?: string; state?: string; watch?: { key?: string } } | null;
-  if (!v || typeof v !== 'object') return null;
-  if (v.type !== 'tracked-response') return null;
-  if (v.state === 'replied' || v.state === 'cancelled') return null;   // terminal → not watching
-  const key = v.watch?.key;
-  return typeof key === 'string' && key ? key : null;
+/** The watched memory key of a contract record, if it is an active reactive contract. */
+function watchedKeyOf(rec: Pick<MemoryRecord, 'key' | 'value'>): string | null {
+  const c = contractOf(rec);
+  if (!c || c.state === 'replied' || c.state === 'cancelled') return null;   // terminal → not watching
+  return c.watch.key || null;
 }
 
 /** Register a watched key (idempotent refcount). */
@@ -66,7 +66,7 @@ export async function rebuildTrackRegistry(storage: Storage): Promise<void> {
     try {
       const { items } = await storage.listAllMemory({ prefix, limit: 10_000 });
       for (const rec of items) {
-        const key = watchedKeyOf(rec.value);
+        const key = watchedKeyOf(rec);
         if (key) trackKey(key);
       }
     } catch (err) {

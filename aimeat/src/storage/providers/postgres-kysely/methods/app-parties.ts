@@ -16,12 +16,14 @@
  * @structure appPartyMethods · toParty · toData · partyColumns · staleWhere · listLimit
  * @usage Object.assign(PostgresKyselyStorage.prototype, appPartyMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-25 — putAppPartyData stores nothing for a person who is removed, and the removals take what a
  *     save beside them stored; the clean-up of old signups leaves one renewed meanwhile (security review
  *     portion 60, F-cefa210cd7, F-a7adefeac3).
  *   v1.1.0 — 2026-11-26 — countAppPartiesByApp().
  *   v1.0.0 — 2026-11-15 — Initial
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely, type ExpressionBuilder } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { DB } from '../db-types.js';
@@ -76,7 +78,7 @@ function partyColumns(p: AppPartyRow) {
   return {
     ownerGhii: p.ownerGhii, appId: p.appId, name: p.name, emailHash: p.emailHash, status: p.status,
     linkHash: p.linkHash, linkExpiresAt: p.linkExpiresAt, verifiedAt: p.verifiedAt, pendingSince: p.pendingSince,
-    epoch: p.epoch, record: JSON.stringify(p.record ?? {}), createdAt: p.createdAt, updatedAt: p.updatedAt,
+    epoch: p.epoch, record: jsonText(p.record ?? {}), createdAt: p.createdAt, updatedAt: p.updatedAt,
   };
 }
 
@@ -229,7 +231,7 @@ export const appPartyMethods = {
       }
       const cur = await db.selectFrom('AppPartyData').select('version')
         .where('appId', '=', row.appId).where('partyUid', '=', row.partyUid).where('key', '=', row.key).executeTakeFirst();
-      const value = JSON.stringify(row.value ?? null);
+      const value = jsonText(row.value ?? null);
       if (cur) {
         const version = Number(cur.version) + 1;
         await db.updateTable('AppPartyData').set({ value, bytes: row.bytes, version, updatedAt: row.updatedAt })

@@ -29,6 +29,7 @@
  *   const read = await readAgreement(signed, { network, hub, hubKey });
  *   const mine = sideOf(read.document, hub); mine.map[theirRole] // the role a partner member gets here
  * @version-history
+ *   2026-12-30 — readAgreement checks the form of both sides before it reads them (security review portion 98).
  *   2026-12-23 — `ask_handover`: a handover of the partner waits for this network's decider (handover-ask.ts), and
  *     the list says who waits, how many servers would join and in which roles (security review portion 47).
  *   2026-12-23 — A proposal from another hub waits PROPOSAL_WAITS_DAYS at most (proposalWaits), the record says
@@ -43,6 +44,7 @@
 import { sign, verify } from '../../../auth/keypair.js';
 import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
 import type { Storage } from '../../../storage/interface.js';
+import { objectValue } from '../../../utils/stored-value.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { NETWORK_GAII } from './store.js';
 
@@ -194,6 +196,14 @@ async function sideSigned(side: AgreementSide, text: string, sig: { signature?: 
   return true;
 }
 
+/** Whether one side of an agreement's text has the form AgreementSide says; other fields are left alone. */
+function isSide(raw: unknown): raw is AgreementSide {
+  const x = objectValue(raw);
+  const map = objectValue(x?.map);
+  return !!x && !!map && [x.network, x.hub, x.hub_url, x.hub_key].every(v => typeof v === 'string')
+    && (x.hub_pq_key == null || typeof x.hub_pq_key === 'string') && Object.values(map).every(v => typeof v === 'string');
+}
+
 /**
  * Read a signed agreement: both hubs signed its text, each with the key the text names for it, and
  * the side `ours` names is in it under the key this node holds for that hub. Answers the document,
@@ -209,6 +219,7 @@ export async function readAgreement(
   let doc: NetworkAgreement;
   try { doc = JSON.parse(s.text) as NetworkAgreement; } catch (e) { return refuse(400, 'VALIDATION_ERROR', `The agreement is not JSON (${(e as Error).message}).`); }
   if (doc?.kind !== AGREEMENT_KIND || !Array.isArray(doc.sides) || doc.sides.length !== 2) return refuse(400, 'VALIDATION_ERROR', 'This is not a network agreement.');
+  if (!doc.sides.every(isSide)) return refuse(400, 'VALIDATION_ERROR', 'A side of the agreement names its network, hub, address, key and role map as texts.');
   const mine = doc.sides.find(x => x.network === ours.network && x.hub === ours.hub);
   const theirs = doc.sides.find(x => x !== mine);
   if (!mine || !theirs) return refuse(403, 'NOT_OUR_AGREEMENT', 'The agreement is not one of this network.');

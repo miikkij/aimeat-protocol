@@ -89,6 +89,7 @@ import { isSealed, sealRefusal } from '../config/sealing.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { THEME_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { THEME_NAMES, STYLE_NAMES, type ThemeNames } from './internal/names.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 export const THEME_KEY_PREFIX = 'ui.theme.';
 export const THEME_CHOICE_KEY = 'settings.theme';
@@ -185,7 +186,7 @@ function builtinTheme(): Theme {
 }
 
 const slug = (name: string, fallback: string) => {
-    const s = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+    const s = trimOf(name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 30);
     return s.length >= 2 ? s : fallback;
 };
 

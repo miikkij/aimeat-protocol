@@ -33,6 +33,8 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
+ *   2026-12-30 — In a frame an AI asked for, a file whose personal details an AI gets only replaced or removed
+ *     is not served (security review portion 98).
  *   2026-12-28 — A picture of an app that does not open for the page's readers is shown on a page of the
  *     app's owner only (security review portion 87).
  *   2026-12-28 — A page shared to the public shows no file of a closed account, and no page shows a file a
@@ -170,13 +172,17 @@ async function mappedByFamily(storage: Storage, c: PageFrameClaims, name: string
  * reader is the anonymous one, and a shared page's file must also be allowed to leave the organism,
  * as the share's own content is (services/workspace/operations/public-collectors.ts). A file it keeps back answers as
  * absent.
+ *
+ * The bytes go as they are stored. In a frame an AI asked for (the token's `ai`), a file of a regulated data
+ * domain whose details an AI gets only replaced or removed is therefore kept back; a member's own frame
+ * shows it as before.
  */
 async function passesClassification(
     deps: { storage: Storage; config: AimeatConfig }, file: StorageFileRecord, owner: string, key: string, c: PageFrameClaims,
 ): Promise<StorageFileRecord | null> {
     const reader = readerFor(deps, null);
     const target = () => fileTarget(owner, key, file.workspaceRef);
-    const shown = await reader.show([file], target);
+    const shown = await reader.show([file], target, { whole: !!c.ai });
     if (!shown.length) return null;
     if (c.k !== 'pub') return file;
     const { kept } = await reader.leave(shown, target, { kind: 'share', organismId: c.org, ws: c.ws });

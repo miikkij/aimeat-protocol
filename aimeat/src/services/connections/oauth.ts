@@ -27,6 +27,7 @@
  * @structure startAuthorization · completeAuthorization · resolveClient · ownClientAdmits · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-12-30 — The provider's expires_in is read by expiryFrom, ten years at most (security review portion 98).
  *   2026-12-25 — A round started by an account that is gone stores nothing, also when somebody else has the
  *     name now (security review portion 58, C1).
  *   2026-12-25 — The callback accepts only the answer of the server the round was started with: at the
@@ -83,6 +84,8 @@ import { CONNECT_CALLBACK_PATH, callbackAt, issuerIsNot, issuerTagOf } from './i
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConnectionMode, ConnectionRecord } from '../../models/connection-schemas.js';
+import { trimEndOf } from '../../utils/trim-end.js';
+import { expiryFrom } from '../../utils/expiry.js';
 
 /** How long an unfinished authorization stays valid. Long enough to read a consent screen. */
 const STATE_TTL_MS = 10 * 60 * 1000;
@@ -133,7 +136,7 @@ export type CompleteResult =
 
 /** base64url without padding — what PKCE and OAuth2 expect. */
 function b64url(buf: Buffer): string {
-  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return trimEndOf(buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_'), '=');
 }
 
 /**
@@ -601,11 +604,9 @@ export async function completeAuthorization(
   let accessToken = typeof token.access_token === 'string' ? token.access_token : '';
   if (!accessToken) return { ok: false, code: 'EXCHANGE_FAILED', reason: 'the provider returned no access token' };
   let refreshToken = typeof token.refresh_token === 'string' ? token.refresh_token : undefined;
-  let expiresAt = typeof token.expires_in === 'number'
-    ? new Date(Date.now() + token.expires_in * 1000).toISOString()
-    // NOT an error and NOT zero: some providers issue tokens that never expire, and treating the
-    // absence as "expired" would park a working connection on its first refresh check.
-    : null;
+  // No expiry is NOT an error and NOT zero: some providers issue tokens that never expire, and treating
+  // the absence as "expired" would park a working connection on its first refresh check.
+  let expiresAt = expiryFrom(token.expires_in);
   const scopes = typeof token.scope === 'string'
     ? token.scope.split(/[\s,]+/).filter(Boolean)
     : typeof (token as { permissions?: unknown }).permissions === 'string'

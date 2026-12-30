@@ -23,6 +23,8 @@
  * @structure Reply · RepliesOutcome · readReplies · REPLY_READERS_FOR_TEST
  * @usage const out = await readReplies({ provider, connection, credential, externalRef });
  * @version-history
+ *   2026-12-30 — A Reddit comment whose time no date can hold has no time, and the list still opens
+ *     (dateOfSeconds, utils/expiry.ts; security review portion 98).
  *   2026-12-23 — htmlToText takes the tags out with stripTags (utils/html-blocks.ts), in one pass: a reply
  *     of openers that nothing closes took quadratic time (security review portion 42, F-b495286978).
  *   v1.0.1 — 2026-10-15 — htmlToText strips tags to a fixed point and decodes entities in one pass
@@ -35,6 +37,7 @@ import { safeFetch } from '../../../utils/url-validator.js';
 import { stripTags } from '../../../utils/html-blocks.js';
 import { readJson } from '../../../utils/read-capped.js';
 import { logger } from '../../../utils/logger.js';
+import { dateOfSeconds } from '../../../utils/expiry.js';
 import type { ConnectionCredential, ConnectionRecord } from '../../../models/connection-schemas.js';
 import type { OutboundProvider } from '../providers.js';
 import { FACEBOOK_GRAPH, INSTAGRAM_GRAPH, REDDIT_USER_AGENT } from './providers-social.js';
@@ -391,7 +394,7 @@ const redditReplies: Reader = async ({ credential, externalRef, limit }) => {
         author: s(d.author) || '[deleted]',
         authorHandle: s(d.author) ? `u/${s(d.author)}` : null,
         text: s(d.body),
-        createdAt: typeof d.created_utc === 'number' ? new Date(d.created_utc * 1000).toISOString() : null,
+        createdAt: dateOfSeconds(d.created_utc),
         url: s(d.permalink) ? `https://www.reddit.com${s(d.permalink)}` : null,
         parentId: parent.startsWith('t1_') ? parent : null,
         likes: num(d.score),

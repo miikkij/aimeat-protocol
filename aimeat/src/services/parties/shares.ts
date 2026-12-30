@@ -45,6 +45,7 @@
  *   revokeShares · noteSharesEnded · onSharesEnded · sharesEnded · setShareMeta · connectionFileOf · shareView
  * @usage const n = await normalizePartyShare(deps, caller, input); if (!n.ok) return n;
  * @version-history
+ *   2026-12-30 — descriptorFor reads through datapackage-record/stored-files.ts (security review portion 98, V2-6).
  *   2026-12-29 — `sharedFrom` (node-written) and sharedFromOf: a share without a pin records when it was made and
  *     the version the package stood on, with whether it had figures, which decide the earlier versions it opens
  *     (Jouni, 2026-12-29).
@@ -78,6 +79,7 @@ import { callerFromAuth } from '../caller-context.js';
 import { logger } from '../../utils/logger.js';
 import { auditDataAccess } from '../consent-audit/audit.js';
 import { descriptorKey, PACKAGE_NAME_RE, bare, type Descriptor } from '../datapackage-record/contract.js';
+import { parseDescriptor } from '../datapackage-record/stored-files.js';
 import { trustedPackageOf } from '../datapackage-record/audience-record.js';
 import { sharedFromVersion, type SharedFrom } from '../datapackage-record/share-versions.js';
 import { edmName } from '../datapackage-record/odata.js';
@@ -459,18 +461,8 @@ export async function noteSharesEnded(storage: Storage, ownerGhii: string, ended
 export async function descriptorFor(storage: Storage, ownerGhii: string, name: string, pinned?: string): Promise<Descriptor | null> {
     const hash = pinned ?? (await trustedPackageOf(storage, currentNodeId() ?? '', ownerGhii, name))?.trusted.current;
     if (!hash) return null;
-    return storedJson<Descriptor>((await storage.getStorageFile(ownerGhii, descriptorKey(name, hash)))?.data, descriptorKey(name, hash));
-}
-
-/** A stored JSON file of a package, or null when there is none; a file that is not JSON is logged and read as none. */
-function storedJson<T>(data: Buffer | undefined, what: string): T | null {
-    if (!data) return null;
-    try {
-        return JSON.parse(data.toString('utf8')) as T;
-    } catch (err) {
-        logger.warn('parties: a stored package file is not readable JSON', { what, error: String(err) });
-        return null;
-    }
+    const file = await storage.getStorageFile(ownerGhii, descriptorKey(name, hash));
+    return file ? parseDescriptor(file.data, `${ownerGhii}/${descriptorKey(name, hash)}`) : null;
 }
 
 /**

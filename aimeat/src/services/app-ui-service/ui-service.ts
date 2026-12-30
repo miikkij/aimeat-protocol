@@ -21,6 +21,8 @@
  *   const svc = new AppUiService(storage, config);
  *   const { layout } = await svc.read(app.ownerGaii, filename);
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A save answers the version storage gave it and the one it archived, so two saves
+ *     at the same moment each answer their own.
  *   v1.2.0 — 2026-12-27 — The layout of a closed app is stored private (security review U4, decision 8).
  *     mosaicKey moved unchanged to keys.ts.
  *   v1.1.0 — 2026-09-28 — write, restore and remove refuse the layout of an app a managed package
@@ -128,7 +130,10 @@ export class AppUiService {
     const key = mosaicKey(filename);
     const now = new Date().toISOString();
     const existing = await this.storage.getMemory(ownerGaii, key);
-    await this.storage.setMemory({
+    // A removed layout is no replaced one, but its version number goes on.
+    const versionBefore = existing?.version
+      ?? (await this.storage.listDeletedMemory(ownerGaii)).find(r => r.key === key)?.version ?? 0;
+    const stored = await this.storage.setMemory({
       key,
       ownerGaii,
       value: JSON.stringify(layout),
@@ -142,12 +147,15 @@ export class AppUiService {
       trackable: true,
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
+    // The answer names the version this write got and the one it archived, not the one read above: another
+    // save may have come between, and storage counts and archives each save of a trackable key by itself.
+    const replaced = existing?.version || stored.version > versionBefore + 1 ? stored.version - 1 : null;
     if (visibility === 'public') {
       // An app that was closed since its row was read above closes this record too.
       const now = await this.storage.getApp(ownerGaii, filename);
       if (now) await closeLayoutWithApp(this.storage, now);
     }
-    return { version: existing ? existing.version + 1 : 1, replaced_version: existing?.version ?? null };
+    return { version: stored.version, replaced_version: replaced };
   }
 
   /** The layout's history, newest first — what restore() picks from. */

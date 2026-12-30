@@ -20,9 +20,14 @@
  *   reach another person's entry, so each writes the operator-access trail before it answers
  *   (services/operator-record/access-audit.ts): a usage row naming the account inspected, and a line on
  *   that account's feed. The listing and the bin carry no values and write none.
+ *
+ *   CUSTOMER DUE DILIGENCE (services/kyc/staff-view.ts). The records of other people's organisms are a number
+ *   here (`kyc_records`), never a record, a key or part of a total; the operator's own cards stay in every read.
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-30 — The search, the list, the bin and the one-record read leave out the customer due diligence
+ *     records of other people's organisms and give their number (security review portion 98).
  *   2026-12-28 — The delete is operatorDeleteRecord (services/memory-bin/operator-delete.ts), which
  *     DELETE /v1/memory/:key?owner= calls too; the answers are unchanged (security review portion 85, H-4).
  *   2026-12-28 — The one-record read asks memoryForStaff (services/handover/staff-read.ts), which the content
@@ -74,6 +79,9 @@ import { readerFor } from '../../services/classification/reader.js';
 import { recordOperatorAccess, type OperatorAccess } from '../../services/operator-record/access-audit.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { memoryForStaff, othersTopic } from '../../services/handover/staff-read.js';
+import { kycForStaff, type KycForStaff } from '../../services/kyc/staff-view.js';
+import { isKycKey } from '../../services/kyc/store.js';
+import { callerOf } from '../../middleware/caller.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { noteOperatorSpaceRead } from '../../services/app-space/audit.js';
 
@@ -139,6 +147,12 @@ function metaOut(m: MemoryMetaRow) {
     };
 }
 
+/** How many customer cards the operator is not shown; no field when there are none. */
+async function kycNumbers(kyc: KycForStaff) {
+    const left = await kyc.leftOut();
+    return left.customer_cards ? { kyc_records: left } : {};
+}
+
 export function adminMemoryRouter(
     config: AimeatConfig,
     storage: Storage,
@@ -167,6 +181,7 @@ export function adminMemoryRouter(
         const owner = req.query.owner as string | undefined;
         const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
         const maxFlagsRaw = req.query.max_flags;
+        const kyc = await kycForStaff({ storage, config }, callerOf(req, config.nodeId, storage));
 
         const found = await storage.searchText(q, {
             ownerGaiis: owner ? [owner] : undefined,
@@ -174,6 +189,7 @@ export function adminMemoryRouter(
             visibility: (req.query.visibility as string) || undefined,
             maxFlags: maxFlagsRaw ? wholeQuery(maxFlagsRaw, 0) : undefined,
             archived: archiveFilter(req.query.archived),
+            leaveOutKeys: kyc.leaveOut,
             limit,
         });
         // The one presentation of memory values (classification reader + credential mask, TARGET-082).
@@ -224,6 +240,7 @@ export function adminMemoryRouter(
                 excerpt: excerpt(h.record.value, q),
             })),
             limit,
+            ...await kycNumbers(kyc),
         }));
     });
 
@@ -234,6 +251,7 @@ export function adminMemoryRouter(
         const owner = req.query.owner as string | undefined;
         const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
         const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
+        const kyc = await kycForStaff({ storage, config }, callerOf(req, config.nodeId, storage));
 
         // The bin is its own read, here as in storage: every other memory read hides deleted rows on
         // purpose, through one filter that appends `deletedAt IS NULL` on every branch, and teaching
@@ -245,6 +263,7 @@ export function adminMemoryRouter(
             const binned = await storage.listAllDeletedMemory({
                 ownerPrefix: owner || undefined,
                 prefix: (req.query.prefix as string) || undefined,
+                leaveOutKeys: kyc.leaveOut,
                 limit,
                 offset,
             });
@@ -274,6 +293,7 @@ export function adminMemoryRouter(
             prefix: (req.query.prefix as string) || undefined,
             ownerPrefix: owner || undefined,
             archived: archiveFilter(req.query.archived),
+            leaveOutKeys: kyc.leaveOut,
         };
         const result = await storage.listAllMemoryMeta({
             ...base,
@@ -305,6 +325,8 @@ export function adminMemoryRouter(
             limit,
             offset,
             ...(counts ? { counts } : {}),
+            // Once per listing: the number does not follow the page.
+            ...(offset === 0 ? await kycNumbers(kyc) : {}),
             // The ceiling the owner filter is read against, so the page never hardcodes it.
             max_keys_per_principal: config.memoryMaxKeysPerAgent,
             grace_days: config.memoryDeleteGraceDays,
@@ -317,6 +339,12 @@ export function adminMemoryRouter(
     router.get('/v1/admin/memory/:owner/:key', ...operator, async (req, res) => {
         const ownerGaii = req.params.owner as string;
         const key = req.params.key as string;
+
+        // Asked before the read, so the answer does not say whether the record exists.
+        if (isKycKey(key) && !(await kycForStaff({ storage, config }, callerOf(req, config.nodeId, storage))).shows(ownerGaii, key)) {
+            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'This is a customer due diligence record of an organism. Only the people who do its due diligence read it; an operator sees how many customer cards there are, on GET /v1/admin/memory, and the cards by status and risk on GET /v1/admin/kyc.'));
+            return;
+        }
 
         // The one presentation of a memory value to an operator or a moderator (services/handover/staff-read.ts):
         // another person's handover topic is not opened, and the operator reads the counts on GET /v1/admin/handover.

@@ -29,6 +29,8 @@
  *   const refs = await listVersionRefs(storage, base);
  *   const n = maxVersionOf(refs) + 1;
  * @version-history
+ *   2026-12-30 — compactWorkspaceVersions: a manifest of another form declares no space and ends no pass, and
+ *     a copy in an extension's namespace counts for nothing (place/manifest-copies.ts; security review portion 98).
  *   2026-12-13 — versionRefsToPrune keeps the newest `window` version numbers that exist instead of
  *     every number above the newest minus the window: one forged row of a far higher number pruned
  *     every member's history; now it costs one snapshot at most. An unbroken history prunes exactly
@@ -52,7 +54,9 @@ import { parseWorkspaceRecordKey } from '../place/write-guards.js';
 import { declaredNamespaceOf } from '../place/record-key.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId } from '../../utils/gaii.js';
+import { objectValue } from '../../utils/stored-value.js';
 import { workspaceMetaReader } from '../place/meta-read.js';
+import { isManifestCopy, manifestSpaces } from '../place/manifest-copies.js';
 
 /** The address of one `.version.N` history row — no value loaded. */
 export interface VersionRef {
@@ -204,7 +208,7 @@ export async function compactWorkspaceVersions(
   for (const refs of byBase.values()) result.versionRowsScanned += refs.length;
 
   // Manifest cache: ONE read per (org, ws). null = missing/unreadable → skip that workspace.
-  type Manifest = { objectTypes?: Array<RetentionObjType & { namespace?: unknown }> };
+  type Manifest = Array<RetentionObjType & { namespace?: unknown }>;
   const manifests = new Map<string, Manifest | null>();
   const skippedWs = new Set<string>();
   const readManifest = async (orgId: string, ws: string): Promise<Manifest | null> => {
@@ -213,15 +217,17 @@ export async function compactWorkspaceVersions(
     let man: Manifest | null;
     try {
       const mkey = `organism.${orgId}.w.${ws}.meta.manifest`;
-      const { items } = await storage.listAllMemory({ prefix: mkey, limit: 10 });
-      const copies = items.filter(r => r.key === mkey);
+      const copies = (await storage.listAllMemory({ prefix: mkey })).items.filter(r => isManifestCopy(r, mkey));
       // More than one copy: the one that counts decides the retention window (workspaceMetaReader),
       // never the first the store returned, which could be a member's copy declaring its own rules.
       const nodeId = config.nodeId ?? currentNodeId();
       const counting = copies.length > 1 && nodeId
         ? await workspaceMetaReader(storage, orgId, nodeId).pick(ws, 'meta.manifest', copies)
         : copies[0] ?? null;
-      man = (counting?.value as Manifest | undefined) ?? null;
+      // A value that is no manifest at all is an unreadable one: that workspace is skipped, never pruned.
+      const value = objectValue(counting?.value);
+      man = value && (value.objectTypes === undefined || Array.isArray(value.objectTypes))
+        ? manifestSpaces<RetentionObjType & { namespace?: unknown }>(value) : null;
     } catch (err) {
       // Caching the null is deliberate (see above: unreadable == skip this workspace), but the read
       // failure itself must be visible — otherwise a transient error is indistinguishable from a
@@ -244,8 +250,8 @@ export async function compactWorkspaceVersions(
     // The record's space: the declared namespace the key continues. The parser takes an id's last
     // part as the id, so a dotted id's history was matched to no space and pruned to the default
     // window, an append-only space's too (secaudit2026oct31w2 round 10b).
-    const space = declaredNamespaceOf(parts.namespace, (man.objectTypes ?? []).flatMap(o => (typeof o?.namespace === 'string' && o.namespace ? [o.namespace] : [])));
-    const ot = space ? (man.objectTypes ?? []).find(o => o?.namespace === space) ?? null : null;
+    const space = declaredNamespaceOf(parts.namespace, man.flatMap(o => (typeof o.namespace === 'string' && o.namespace ? [o.namespace] : [])));
+    const ot = space ? man.find(o => o.namespace === space) ?? null : null;
     const window = effectiveMaxVersions(config, ot);
     if (window <= 0) continue;   // keep-all (or append-only)
     const cut = versionRefsToPrune(refs, maxVersionOf(refs), window);

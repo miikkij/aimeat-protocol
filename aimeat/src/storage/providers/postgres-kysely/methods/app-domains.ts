@@ -15,9 +15,11 @@
  * @structure appDomainMethods · toDomain · domainColumns · listLimit
  * @usage Object.assign(PostgresKyselyStorage.prototype, appDomainMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   v1.1.0 — 2026-12-22 — insertAppDomainCapped; deleteAppDomain on a version; listAppDomains `after`.
  *   v1.0.0 — 2026-12-01 — Initial
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { DB } from '../db-types.js';
@@ -48,7 +50,7 @@ function toDomain(r: Row): AppDomainRow {
 
 function domainColumns(row: AppDomainRow) {
   return {
-    ownerGhii: row.ownerGhii, appId: row.appId, state: row.state, record: JSON.stringify(row.record ?? {}),
+    ownerGhii: row.ownerGhii, appId: row.appId, state: row.state, record: jsonText(row.record ?? {}),
     createdAt: row.createdAt, updatedAt: row.updatedAt,
   };
 }
@@ -116,7 +118,7 @@ export const appDomainMethods = {
   async updateAppDomain(this: Db, row: AppDomainRow, expectedVersion: number): Promise<boolean> {
     // The domain, its owner, its app and its creation time never change.
     const res = await this.db.updateTable('AppDomain')
-      .set({ state: row.state, record: JSON.stringify(row.record ?? {}), updatedAt: row.updatedAt, version: expectedVersion + 1 })
+      .set({ state: row.state, record: jsonText(row.record ?? {}), updatedAt: row.updatedAt, version: expectedVersion + 1 })
       .where('domain', '=', row.domain).where('version', '=', expectedVersion)
       .executeTakeFirst();
     return Number(res.numUpdatedRows) === 1;

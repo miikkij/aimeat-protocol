@@ -27,6 +27,7 @@
  *   holdsEd25519Key · agentKeyAsBase64Url · checkedAtSentence · IdentityDeps · IdentityOutcome · VerifyOutcome
  * @usage const out = await reportIdentities({ storage }, gaii, body.identities, 'agent');
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-25 — removeIdentityFor: the agent itself and another agent of the owner holding agent:write
  *     remove an entry too (security review, item E1.1).
  *   2026-12-16 — A passed check stores `verifiedHost`, the host the document came from, and the answer
@@ -47,6 +48,7 @@ import { agentGaiiFromIdentifier, mayActOnAgent, parseGAII } from '../../utils/g
 import type { OwnerActRefusal } from '../permission/acts-for-owner.js';
 import { siblingActRefusal } from './sibling-act.js';
 import { recordAgentAct } from '../agent-record/act-feed.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 export interface IdentityDeps {
     storage: Storage;
@@ -232,7 +234,7 @@ export function holdsEd25519Key(doc: unknown, x: string, depth = 0): boolean {
     if (depth > MAX_DEPTH || doc === null || typeof doc !== 'object') return false;
     if (Array.isArray(doc)) return doc.some(item => holdsEd25519Key(item, x, depth + 1));
     const o = doc as Record<string, unknown>;
-    if (o.kty === 'OKP' && o.crv === 'Ed25519' && typeof o.x === 'string' && o.x.replace(/=+$/, '') === x) return true;
+    if (o.kty === 'OKP' && o.crv === 'Ed25519' && typeof o.x === 'string' && trimEndOf(o.x, '=') === x) return true;
     return Object.values(o).some(v => holdsEd25519Key(v, x, depth + 1));
 }
 

@@ -15,6 +15,7 @@
  * @structure shownOfferings · offeringShown · shownListings · needShown · shownNeeds · shownBids
  * @usage const rows = await shownListings(storage);   // what is for sale, as the public sees it
  * @version-history
+ *   2026-12-30 — A listing that names its app without `.html` follows the app that name stands for.
  *   v1.0.0 — 2026-12-27 — Initial (consumer accounts phase 5). A hidden app's tools were on EXCHANGE for
  *     everybody, and a new contract for one was made.
  */
@@ -22,9 +23,10 @@ import type { Storage } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { closedContentHidden } from '../../storage/withheld-state.js';
 import { contentWithheld, ownerWithheld } from '../../storage/withheld.js';
+import { closedAppsNamed } from '../app-record/app-ref.js';
 import { getNeed, listBids, listNeeds, listOfferings, type Bid, type Need, type Offering } from './market.js';
 
-type Reads = Pick<Storage, 'findClosedApps'>;
+type Reads = Pick<Storage, 'findClosedApps' | 'appFilenamesAmong'>;
 
 /** The app whose tool a listing sells, or null for another kind of product. */
 function appOf(o: Offering): { ownerName: string; filename: string } | null {
@@ -55,7 +57,7 @@ export async function shownOfferings(storage: Reads, offerings: Offering[], read
     return app ? [[keyOf(app), app] as const] : [];
   }));
   if (apps.size === 0) return open;
-  const hidden = new Set((await storage.findClosedApps([...apps.values()])).filter(a => a.operatorHidden).map(keyOf));
+  const hidden = new Set((await closedAppsNamed(storage, [...apps.values()])).filter(a => a.operatorHidden).map(keyOf));
   if (hidden.size === 0) return open;
   return open.filter((o) => {
     const app = appOf(o);

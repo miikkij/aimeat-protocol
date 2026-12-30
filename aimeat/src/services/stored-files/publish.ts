@@ -16,12 +16,15 @@
  *   write to the key (both providers upsert it), so `created_at` and `size` in the request's target
  *   say which bytes the owner was asked about.
  * @structure StoragePublishGate · FileRaise · fileRaiseAsk · fileCapRefusal · closedFileLevel · keptFileLevel ·
- *   mintPublishCarry · fileFilePublishRequest · publicFileUpdateAsker · requesterFromMeta
+ *   mintPublishCarry · fileFilePublishRequest · fileUpdateRequester · publicFileUpdateAsker · requesterFromMeta
  * @usage
  *   const closed = await closedFileLevel(ctx, ownerGaii, key, visibility);
  *   const raise = await fileRaiseAsk(ctx, ownerGaii, key, closed.visibility, gate);
  *   if (raise.kind === 'ask') { ...store at keptFileLevel(raise.existing)..., then fileFilePublishRequest(...) }
  * @version-history
+ *   2026-12-30 — fileCapRefusal is asked for a presigned upload no publish gate is asked about too
+ *     ('upload'). fileUpdateRequester: publicFileUpdateAsker's question about the writer alone, which the write
+ *     asks for a file that is not public yet.
  *   2026-12-26 — requesterFromMeta keeps the app a presigned token names (security review portion 76).
  *   v1.4.0 — 2026-12-13 — publicFileUpdateAsker: new bytes for a file that is public already wait for
  *     the owner when the gate asks the writer (publish-requests/public-update.ts).
@@ -82,17 +85,19 @@ export async function fileRaiseAsk(
  * given `visibility`, or the 409 to answer. Asked at the doors that ask the publish gate, before it and
  * before anything is stored. The file's label address follows its workspace binding (labels.ts
  * fileTarget), so a file shared into a classified workspace is held to that workspace's label.
+ * `gate` is 'upload' for a presigned upload whose writer the publish gate does not ask about: the cap is
+ * asked all the same. With no gate the file is one the node writes itself, and nothing is asked.
  */
 export async function fileCapRefusal(
     ctx: PublishStoreCtx, ownerGaii: string, key: string, visibility: unknown, workspaceRef: string | undefined,
-    gate: StoragePublishGate | undefined,
+    gate: StoragePublishGate | 'upload' | undefined,
 ): Promise<{ ok: false; status: 409; code: typeof LABEL_CAPS_AUDIENCE; message: string } | null> {
     const level = audienceOfVisibility(visibility);
     if (!gate || level === 'private') return null;
     const existing = await ctx.storage.getStorageFileMeta(ownerGaii, key);
     return capRefusalOf(await audienceCapOf(ctx, fileTarget(ownerGaii, key, workspaceRef ?? existing?.workspaceRef), level, {
         from: existing ? audienceOfVisibility(existing.visibility) : null,
-        ...('caller' in gate ? { by: capByOf(gate.caller) } : {}), where: 'stored file',
+        ...(gate !== 'upload' && 'caller' in gate ? { by: capByOf(gate.caller) } : {}), where: 'stored file',
     }));
 }
 
@@ -141,6 +146,16 @@ export async function mintPublishCarry(
 }
 
 /**
+ * Whether new bytes for a public file wait for the owner with this writer: the requester a presigned mint
+ * carried, or the caller when the gate asks the owner about it. Null when the gate allows the writer, and
+ * without a gate.
+ */
+export function fileUpdateRequester(ctx: PublishStoreCtx, gate: StoragePublishGate | undefined): PublishRequester | null {
+    if (!gate) return null;
+    return 'requester' in gate ? gate.requester : publicUpdateAsker(ctx, gate.caller, gate.app);
+}
+
+/**
  * Who waits for the owner when new bytes land on a file that is public already
  * (services/publish-requests/public-update.ts): the requester a presigned mint carried, or the caller
  * when the gate asks the owner about it. Null when the file is not public, the gate allows the writer,
@@ -150,11 +165,10 @@ export async function publicFileUpdateAsker(
     ctx: PublishStoreCtx, ownerGaii: string,
     input: { key: string; data?: Buffer; mimeType?: string; publishGate?: StoragePublishGate }, size: number,
 ): Promise<{ requester: PublishRequester; existing: StorageFileRecord } | null> {
-    const gate = input.publishGate;
-    if (!gate) return null;
+    if (!input.publishGate) return null;
     const existing = await ctx.storage.getStorageFileMeta(ownerGaii, input.key);
     if (existing?.visibility !== 'public') return null;
-    const requester = 'requester' in gate ? gate.requester : publicUpdateAsker(ctx, gate.caller, gate.app);
+    const requester = fileUpdateRequester(ctx, input.publishGate);
     if (!requester) return null;
     if (input.data && existing.size === size && existing.mimeType === (input.mimeType ?? 'application/octet-stream')) {
         const current = await ctx.storage.getStorageFile(ownerGaii, input.key);

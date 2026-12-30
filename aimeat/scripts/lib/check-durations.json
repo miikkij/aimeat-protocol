@@ -49,6 +49,7 @@
         "check:locale-keys-used": 4,
         "check:load-dependent-timing": 3,
         "check:string-bounds": 3,
+        "check:openapi-limits": 3,
         "check:verb-parity": 3,
         "check:copied-logic": 3,
         "check:doc-links": 3,

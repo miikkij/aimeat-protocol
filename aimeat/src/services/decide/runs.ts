@@ -46,6 +46,8 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   2026-12-30 — A stored run is read by its form (runOf), so one of another form does not stop the list
+ *     (security review portion 98, V3-11).
  *   2026-12-28 — A record is read for the decision model that will be asked, and the decision is held to it
  *     (call-models.ts; security review portion 89).
  *   v1.9.1 — 2026-12-24 — The records a run reads as the owner are noted for the person's feed line (security review, item 49.5).
@@ -92,6 +94,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { dateValue, numberValue, objectValue, oneOfValue, wholeValue } from '../../utils/stored-value.js';
 import { watchAccount } from '../ai/account-watch.js';
 import { aiUseMissingWord, aiUseRefusal } from '../ai/use-reach.js';
 import { WORK_ENDED } from '../ai/budget-hold.js';
@@ -453,14 +456,49 @@ export async function startDecideRun(
   return run;
 }
 
+const textsOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : []);
+const textOrNull = (raw: unknown): string | null => (typeof raw === 'string' ? raw : null);
+const COUNTS = ['total', 'done', 'failed', 'pending'] as const;
+
+/**
+ * A stored run, or null when the value is none. The record is in the owner's own memory, so an item or a
+ * result of another form is left out and a field of another type reads as a missing one. Two of them
+ * decide what a resumed run may send, and read as the narrower choice: a source nobody can tell is
+ * memory records, and a list of fields that is no list names none.
+ */
+function runOf(raw: unknown): DecideRun | null {
+  const run = objectValue(raw);
+  if (!run || typeof run.id !== 'string') return null;
+  const counts = objectValue(run.counts);
+  return {
+    ...run,
+    id: run.id,
+    state: oneOfValue(run.state, ['running', 'done', 'stopped', 'interrupted'] as const) ?? 'interrupted',
+    questions: (objectValue(run.questions) ?? {}) as DecideRun['questions'],
+    items: (Array.isArray(run.items) ? run.items : []).filter((i): i is RunItem => typeof objectValue(i)?.subject === 'string'),
+    source: oneOfValue(run.source, ['items', 'keys', 'prefix'] as const) ?? 'keys',
+    fields: run.fields === null || run.fields === undefined ? null : textsOf(run.fields),
+    gates: textOrNull(run.gates),
+    thresholds: objectValue(run.thresholds) ?? null,
+    names: textsOf(run.names),
+    results: Object.fromEntries(Object.entries(objectValue(run.results) ?? {}).filter(([, r]) => !!objectValue(r))) as DecideRun['results'],
+    counts: Object.fromEntries(COUNTS.map(c => [c, wholeValue(counts?.[c]) ?? 0])) as DecideRun['counts'],
+    cost_usd: numberValue(run.cost_usd, 0) ?? 0,
+    principal: typeof run.principal === 'string' ? run.principal : '',
+    app_id: textOrNull(run.app_id),
+    created_at: dateValue(run.created_at) ?? '',
+    updated_at: dateValue(run.updated_at) ?? '',
+  };
+}
+
 /**
  * One run as stored. A `running` run this process is not working on reads as `interrupted`. With a
  * viewer, a run it may not see reads as absent. The REST routes and the MCP tool always pass one.
  */
 export async function getDecideRun(storage: Storage, owner: string, id: string, viewer?: RunViewer): Promise<DecideRun | null> {
   const rec = await storage.getMemory(owner, decideRunKey(id));
-  const run = rec?.value as DecideRun | undefined;
-  if (!run || typeof run !== 'object') return null;
+  const run = runOf(rec?.value);
+  if (!run) return null;
   // A run another same-owner principal started is a private owner record: hidden as the memory route hides it.
   if (!viewerSees(viewer, run)) return null;
   if (run.state === 'running' && !active.has(id)) run.state = 'interrupted';
@@ -482,8 +520,8 @@ export function runSummary(run: DecideRun): RunSummary {
 export async function listDecideRuns(storage: Storage, owner: string, viewer?: RunViewer): Promise<{ runs: RunSummary[]; omitted: number }> {
   const recs = await storage.listMemory(owner, { prefix: RUN_PREFIX });
   const all = recs
-    .map(r => r.value as DecideRun)
-    .filter(r => r && typeof r === 'object' && typeof r.id === 'string');
+    .map(r => runOf(r.value))
+    .filter((r): r is DecideRun => !!r);
   const shown = all.filter(r => viewerSees(viewer, r));
   return {
     runs: shown

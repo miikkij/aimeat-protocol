@@ -29,6 +29,8 @@
  *   await noteSubscriptionCharge(storage, sellerGhii, 'pi_…', { buyer, ext, plan });
  *   for (const hit of await notedCharges(storage, sellerGhii, ['pi_…', 'ch_…'])) …
  * @version-history
+ *   v1.1.1 — 2026-12-30 — An entry that is no note is left out, so one seller's record cannot stop the
+ *     erasure of another account (security review portion 98).
  *   v1.1.0 — 2026-12-23 — noteReturnedPayments, wasReturned (security review portion 43).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, F-a095120cdf).
  */
@@ -37,6 +39,7 @@ import type { Storage } from '../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { windowCounter } from '../services/ephemeral-claims.js';
+import { objectValue } from '../utils/stored-value.js';
 
 export const CHARGE_INDEX_PREFIX = 'commerce.charge-index.';
 /** Where the mark lies that says the subscriptions from before the index were read. */
@@ -47,10 +50,14 @@ const BUILT_KEY = 'built';
 export interface NotedCharge { buyer: string; ext: string; plan: string }
 type Bucket = { charges: Record<string, NotedCharge> };
 
-const parse = (v: unknown): Bucket => {
-  const c = (v as Partial<Bucket> | null | undefined)?.charges;
-  return { charges: c && typeof c === 'object' && !Array.isArray(c) ? c : {} };
-};
+/** A stored bucket. The seller's account can write it too, so an entry that is no note is left out. */
+const parse = (v: unknown): Bucket => ({
+  charges: Object.fromEntries(Object.entries(objectValue(objectValue(v)?.charges) ?? {}).flatMap(([reference, raw]) => {
+    const c = objectValue(raw);
+    return c && typeof c.buyer === 'string' && typeof c.ext === 'string' && typeof c.plan === 'string'
+      ? [[reference, c as unknown as NotedCharge]] : [];
+  })),
+});
 const keyOf = (reference: string): string => `${CHARGE_INDEX_PREFIX}${createHash('sha256').update(reference).digest('hex')[0]}`;
 
 /** Note that the payment `reference` to `sellerGhii` paid for this subscription. Storage calls only. */

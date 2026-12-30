@@ -30,6 +30,7 @@ import type { SubdomainSiteRecord, SubdomainSiteOrigin } from '../../storage/int
 import { ERASED_PARTY_PREFIX } from '../../storage/erased-party.js';
 import { isNodeApexLabel } from './node-labels.js';
 import { appDisplayName } from '../app-record/app-ref.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /**
  * The labels ensureAppSubdomain tries for an app, in order: the filename's base, the owner-prefixed
@@ -38,7 +39,7 @@ import { appDisplayName } from '../app-record/app-ref.js';
  */
 export function autoLabelCandidates(ownerBare: string, filename: string): string[] {
   let base = trimDashes(appDisplayName(filename).toLowerCase().replace(/[^a-z0-9-]+/g, '-')).slice(0, 50);
-  if (base.length < 2) base = `app-${base}`.replace(/-+$/g, '').slice(0, 50);
+  if (base.length < 2) base = trimEndOf(`app-${base}`, '-').slice(0, 50);
   return [base, trimDashes(`${ownerBare}-${base}`).slice(0, 63), ...Array.from({ length: 50 }, (_, i) => `${base}-${i + 2}`)];
 }
 

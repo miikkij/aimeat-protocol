@@ -62,6 +62,8 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.16.0 — 2026-12-30 — What useForAi() answers says which items go only protected, and protects the names
+ *     of a record in a text taken out of it (security review portion 98).
  *   v2.15.0 — 2026-12-29 — show() takes `opts.asking`: which items this reader may see, with no audit row, exception
  *     use or warning, for a delete that tells the owner what an agent removed unread (unread-delete.ts).
  *   v2.14.0 — 2026-12-28 — useForAi() takes `models`, the models that may answer the call (ai-record/models-of-call.ts):
@@ -230,8 +232,13 @@ export interface LeaveOptions<T> {
 
 /** What an accepted AI call may do with each item's value before it goes to the model. */
 export interface AiUse {
-  /** The value as it may go: identifying details replaced under a regulated domain's protect mode, else unchanged. */
-  protect<V>(target: ContentLabelTarget, value: V): V;
+  /**
+   * The value as it may go: identifying details replaced under a regulated domain's protect mode, else unchanged.
+   * `takenFrom`: the record a text was taken out of, whose names are protected in the text too.
+   */
+  protect<V>(target: ContentLabelTarget, value: V, takenFrom?: unknown): V;
+  /** Whether this item goes only with its identifying details replaced or removed. */
+  protects(target: ContentLabelTarget): boolean;
 }
 
 interface ReaderDeps {
@@ -589,7 +596,7 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       for (const d of decided) if (d) noteAiContentRank(d.label.rank);
       if (unattended) for (const t of targets) accepted.set(exceptionKey(t), { local: isLocalModelRef(use.model) });
       // Nothing to protect answers nothing, as useForAi always did.
-      return reg.protects ? { protect: reg.protect } : undefined;
+      return reg.protects ? { protect: reg.protect, protects: reg.protectsItem } : undefined;
     },
 
     async leave(items, targetOf, where, opts) {

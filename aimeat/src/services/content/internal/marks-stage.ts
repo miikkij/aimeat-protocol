@@ -12,10 +12,12 @@
  *   reason. Marks of other bytes do not describe the item any more and go, as they always did.
  *
  *   THE SAME WORDS ARE ASKED ONCE. With rules+ai in force, words this stage already gave to the model
- *   under the same rules are not given to it again unless `force` says so (`with` on the stage).
+ *   under the same rules are not given to it again unless `force` says so (`with` on the stage). Everyone who
+ *   may inspect the item may force it, and the model's part is then paid by the one who asks.
  * @structure RiskStageInput · RiskStageResult · runRiskStage · openMarksNow
  * @usage const r = await runRiskStage(deps, { source, hash, text, facts, ... });
  * @version-history
+ *   2026-12-30 — A forced check is paid by the account that asks for it (risk-core.ts askedAgainBy).
  *   2026-12-23 — openMarksNow leaves out the marks of an earlier item at the same key (security review
  *     portion 41).
  *   v1.0.0 — 2026-12-23 — Initial: moved from pipeline.ts, with the marks of an item whose words cannot
@@ -100,6 +102,7 @@ export async function runRiskStage(deps: Deps, i: RiskStageInput): Promise<RiskS
   let modelRead = false;
   const marks = await markText(deps, {
     subject, text, ...(memory ? {} : { hash: i.hash }), point: i.point, measure: i.measure, resolved,
+    ...(i.force && i.point === 'request' ? { askedAgainBy: i.ownerGhii } : {}),
     onModel: (skipped) => { modelRead = !skipped; },
   });
   const state: StageState = { at: i.now, ok: true, ...(marks ? {} : { note: 'nothing marked, or the point is off' }),

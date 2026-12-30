@@ -15,6 +15,8 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-30 — A memory part with an entry that does not fit is refused, naming it, before the first
+ *     write; a CSM, MSM or cortex part's own fields are read in internal/declared-parts.ts (security review portion 98).
  *   2026-12-29 — The merge of an extension's config is told the installed app names (H-1, portion 92).
  *   2026-12-28 — `replacedPart`: the part an update puts in the place of the installed one keeps what its owner
  *     set: an app's audience, a CSM's visibility, a closed record, an extension or cortex switched off
@@ -137,7 +139,6 @@ import type { AimeatConfig } from '../../config.js';
 import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../extension/manifest.js';
 import { extensionPartsOf } from '../extension/component-content.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
-import YAML from 'yaml';
 import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts, CortexExtensionRecord, ExtensionRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
@@ -161,7 +162,8 @@ import { recordLevel, switchedOff, type ReplacedPart } from './internal/replaced
 import { shelfRefusal } from '../cortex-record/library.js';
 import { holdAppLabels } from '../subdomain/held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
-import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessage } from '../component-memory/package-memory-component.js';
+import { appPartTags, cortexComponentOf, cortexPartOf, csmPartOf, msmPartOf } from './internal/declared-parts.js';
+import { memoryComponentEntries, memoryComponentProblem, unfitComponentRefusal, reservedKeysInComponent, reservedComponentMessage } from '../component-memory/package-memory-component.js';
 import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
 import { mergeExtensionConfig } from './extension-config.js';
 import { registerSkillComponent, deleteSkillComponent } from './package-skill-component.js';
@@ -347,18 +349,7 @@ export async function registerComponent(
   try {
     switch (type) {
       case 'csm': {
-        let definition: Record<string, unknown>;
-        try {
-          definition = YAML.parse(content) as Record<string, unknown>;
-        } catch (err) {
-          logger.warn('component-registrar: suppressed failure, continuing', { error: String(err) });
-          // Content might be JSON
-          try { definition = JSON.parse(content) as Record<string, unknown>; }
-          // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-          catch { definition = { raw: content }; }
-        }
-        const serviceObj = definition.service as Record<string, unknown> | undefined;
-        const serviceType = (serviceObj?.type as string) ?? 'other';
+        const { definition, serviceType } = csmPartOf(content);
         if (input.dryRun) break;
         // csm.default_visibility, as POST /v1/csm without one, or what the replaced CSM had; the name has the installer's prefix (registeredNameFor).
         await accounts.write(() => storage.createCsm({
@@ -465,17 +456,12 @@ export async function registerComponent(
         // them at the top, and is read when `spec` has none (package-component-collisions.ts).
         const { manifestStr, meta, libs, components: componentsRaw } = cortexComponentsOf(content);
 
-        const metadata = (meta.metadata ?? meta) as Record<string, unknown>;
-        originalShortName = (metadata.name as string) || undefined;
+        const declared = cortexPartOf(meta);
+        originalShortName = declared.name || undefined;
 
         // Each component keeps what its author wrote (a schema's JSON Schema, a prompt's variables),
         // with `content` kept as the string it has always been stored as.
-        const cortexComponents: Record<string, unknown>[] = componentsRaw.map(c => ({
-          ...c,
-          type: (c.type as string) ?? 'lib',
-          name: (c.name as string) ?? '',
-          content: typeof c.content === 'string' ? c.content : JSON.stringify(c.content ?? ''),
-        }));
+        const cortexComponents: Record<string, unknown>[] = componentsRaw.map(cortexComponentOf);
         // What this registration writes, recorded as an activation records it, so the uninstall and
         // every teardown find it (services/cortex/lifecycle.ts removeCortex).
         const artifacts: CortexActivationArtifacts = {
@@ -525,12 +511,12 @@ export async function registerComponent(
         await accounts.write(() => storage.createCortexExtension({
           name: registeredAs,
           namespace: owner,
-          shortName: (metadata.name as string) ?? label,
-          apiVersion: (metadata.api_version as string) ?? 'v1',
-          version: (metadata.version as string) ?? '1.0.0',
-          description: (metadata.description as string) ?? label,
-          author: (metadata.author as string) ?? owner,
-          tags: (metadata.tags as string[]) ?? [],
+          shortName: declared.name ?? label,
+          apiVersion: declared.apiVersion ?? 'v1',
+          version: declared.version ?? '1.0.0',
+          description: declared.description ?? label,
+          author: declared.author ?? owner,
+          tags: declared.tags ?? [],
           labels: {},
           status: off ? 'inactive' : 'active',
           visibility,
@@ -644,7 +630,7 @@ export async function registerComponent(
             descriptions: app.descriptions as Record<string, string> | undefined,
             version: (app.version as string) || '1.0.0',
             category: (app.category as string) || input.packageCategory || 'utility',
-            tags: [...((app.tags as string[]) ?? input.packageTags ?? []), 'package-installed'],
+            tags: [...appPartTags(app.tags, input.packageTags), 'package-installed'],
             icon: app.icon as string | undefined,
             // The rewritten source is what the dependency map reads; a stale declared list from the
             // author's node would name cortexes under names this instance does not use.
@@ -701,23 +687,11 @@ export async function registerComponent(
       }
 
       case 'msm': {
-        let definition: Record<string, unknown>;
-        try { definition = YAML.parse(content) as Record<string, unknown>; }
-        catch (err) {
-          logger.warn('component-registrar: suppressed failure, continuing', { error: String(err) });
-          try { definition = JSON.parse(content) as Record<string, unknown>; }
-          // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer here: the input is not of that shape
-          catch { definition = { raw: content }; }
-        }
-        const auth = definition.auth as Record<string, unknown> | undefined;
-        const actionsArr = (definition.actions ?? []) as unknown[];
+        const part = msmPartOf(content);
         if (input.dryRun) break;
         await accounts.write(() => storage.createMsm({
           name: registeredAs,
-          definition,
-          category: (definition.category as string) ?? 'utility',
-          authType: (auth?.type as string) ?? 'none',
-          actionsCount: actionsArr.length,
+          ...part,
           registeredBy: owner,
           registeredAt: now,
           updatedAt: now,
@@ -727,7 +701,12 @@ export async function registerComponent(
 
       case 'memory': {
         // Content: JSON { entries: [{ key, value, visibility?, tags? }] } or simple object; the
-        // author's keys are used as-is (package-memory-component.ts reads them).
+        // author's keys are used as-is (package-memory-component.ts checks and reads them).
+        const unfit = memoryComponentProblem(type, content, registeredAs, config.memoryMaxValueSizeKb);
+        if (unfit) {
+          const refusal = unfitComponentRefusal(componentId, unfit);
+          return { success: false, componentId, registeredAs, error: `${refusal.code}: ${refusal.message}`, refusal };
+        }
         const entries = memoryComponentEntries(content, registeredAs);
         // The keys land in the INSTALLER's namespace, and a package is somebody else's content: none
         // may be a key the node reads and trusts, nor one in the skill registry or an organism's

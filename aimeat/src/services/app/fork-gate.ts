@@ -25,6 +25,8 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   2026-12-30 — A version that is no whole number of a version is a missing app; it failed in the database
+ *     (security review portion 98).
  *   2026-12-27 — With moderation.hide_closed_content the owner of a hidden app does not fork it: the copy was
  *     not hidden (consumer accounts phase 5).
  *   2026-12-26 — An app only its owner opens is a missing one to another account (stranger-gate.ts).
@@ -45,6 +47,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
+import { wholeValue } from '../../utils/stored-value.js';
 import { closedContentHidden } from '../../storage/withheld-state.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
@@ -84,7 +87,8 @@ export async function forkSourceFor(
     caller: { owner: string; gaii: string; auth: OperatorAuth | null | undefined; accessCode?: string | undefined; address?: string | undefined },
     src: { owner: string; filename: string; version?: number | undefined },
 ): Promise<ForkGate> {
-    const source = await storage.getAppByOwnerName(src.owner, src.filename, src.version);
+    const asked = src.version === undefined || wholeValue(src.version, 1, 2_147_483_647) !== undefined;
+    const source = asked ? await storage.getAppByOwnerName(src.owner, src.filename, src.version) : null;
     if (!source) return { ok: false, refusal: { gate: 'missing' } };
 
     const sameOwner = caller.owner === source.ownerName;

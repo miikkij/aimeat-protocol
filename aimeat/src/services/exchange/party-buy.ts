@@ -146,6 +146,7 @@ import type { PartyContext } from '../parties/verify.js';
 import { emitChange } from '../event-bus.js';
 import { deactivatedSince } from '../account/deactivated.js';
 import { logger } from '../../utils/logger.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 /** How long an open purchase waits for its payment. */
 export const PURCHASE_TTL_MS = 60 * 60 * 1000;
@@ -265,7 +266,7 @@ function purchaseView(p: PartyPurchase): Record<string, unknown> {
 /** A party name from a display name: a slug and a short random tail, so two buyers named alike do not collide. */
 function partyNameFor(asked: unknown, displayName: string): string | null {
     if (typeof asked === 'string' && asked.trim()) return PARTY_NAME_RE.test(asked.trim()) ? asked.trim() : null;
-    const slug = displayName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'buyer';
+    const slug = trimOf(displayName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 30) || 'buyer';
     return `${slug}-${randomBytes(3).toString('hex')}`;
 }
 

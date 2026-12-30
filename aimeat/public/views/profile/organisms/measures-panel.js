@@ -11,6 +11,7 @@
  * @structure MeasuresPanel({ org })
  * @usage html`<${MeasuresPanel} org=${org} />`
  * @version-history
+ *   2026-12-30 — A number that leaves out rows the reader may not see says so (`left_out`).
  *   v1.1.1 — 2026-11-28 — The prompt copies under PromptCard's default words, common.copyForAi ("Copy the
  *     prompt for your AI"); it read organisms.measures.copy ("Copy").
  *   v1.1.0 — 2026-11-20 — "Per member": while a creator has turned it on, each active member's numbers
@@ -81,7 +82,7 @@ export function MeasuresPanel({ org }) {
           ${(measures || []).map((m) => html`
             <${Row} key=${m.id} faded=${!!m.problem}>
               <${Name} meta=${m.ws_id ? x('where', { ws: m.ws_name || m.ws_id }) : undefined}>${m.name}<//>
-              <${Desc}>${latestWords(m)}<//>
+              <${Desc}>${latestWords(m)}${m.left_out ? ` ${x('leftOut')}` : ''}<//>
               <${Cell}>${valueWords(m)}<//>
               <${Doors} />
             <//>`)}

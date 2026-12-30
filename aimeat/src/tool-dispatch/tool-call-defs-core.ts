@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-30 -- aimeat_consent_grant refuses the ttl_hours the node MCP tool refuses, in the same words (security review portion 98).
  *   2026-12-29 -- aimeat_memory_restore takes `preview`: GET /v1/memory/deleted/:key, answered as the node MCP tool does.
  *   2026-12-28 -- aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
  *     wrote, for the connector MCP's others' text notice (security review portion 87).
@@ -122,6 +123,7 @@ import { surfaceLayoutCliTools } from './tool-call-defs-surface-layout.js';
 import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
 import { appFeedbackCliTools } from './tool-call-defs-app-feedback.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
+import { LIFETIME_MAX_HOURS, lifetimeProblem } from '../utils/expiry.js';
 import { withReceiverRecords } from '../mcp/others-text-writers.js';
 import { complianceCliTools } from './tool-call-defs-compliance.js';
 
@@ -732,6 +734,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 purpose: requiredString(input, 'purpose'),
             };
             const ttlHours = optionalNumber(input, 'ttl_hours');
+            const wrongTtl = ttlHours == null ? null : lifetimeProblem('ttl_hours', ttlHours, LIFETIME_MAX_HOURS);
+            if (wrongTtl) throw inputError(wrongTtl);
             if (ttlHours != null) body.expires = new Date(Date.now() + ttlHours * 3_600_000).toISOString();
             // A party recipient's share terms travel as the metadata POST /v1/consent reads them from.
             const terms = Object.fromEntries(['pinned_version', 'allow_url_key', 'terms_required']

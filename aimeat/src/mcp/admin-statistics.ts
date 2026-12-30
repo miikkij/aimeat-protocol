@@ -26,6 +26,7 @@
  * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-30 — aimeat_admin_usage passes the config, which the value report asks a workspace's read gate with.
  *   2026-12-29 — aimeat_admin_statistics with installations: what the installed AIMEATs report to this
  *     node, the read GET /v1/admin/installations makes (services/node/install-tally.ts).
  *   2026-12-25 — The check of the period moved to utils/stats-period.ts, which the CLI dispatch asks too.
@@ -131,7 +132,7 @@ export function registerAdminStatisticsTools(
         if (ask_provider === true) {
           return toolError('INVALID_INPUT', 'ask_provider reads the cost page; leave out report, owner, grain, series and limit to use it.');
         }
-        const result = await readUsageSummary(storage, config.nodeId, agentGaii, { report, owner, from, to, grain, series, limit });
+        const result = await readUsageSummary(storage, config, agentGaii, { report, owner, from, to, grain, series, limit });
         return result.ok ? text(result.data) : toolError(result.code, result.message);
       }
 

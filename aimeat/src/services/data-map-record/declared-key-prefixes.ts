@@ -21,12 +21,17 @@
  *   const hit = await appPrefixOfKey(storage, 'alice@node', 'scores.round1');
  *   if (hit) warnings.push(appPrefixWarning(key, landedIn, hit));
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
+ *   2026-12-30 — The rows are read as map-read.ts reads them, so a map whose rows are of another form no
+ *     longer refuses the agent's memory write (security review portion 98, V1-13).
  *   2026-11-21 — Initial: the agent write under an app's key prefix, and the bound skill's owner_scope check.
  */
 import type { Storage } from '../../storage/interface.js';
 import { cached, invalidateKey } from '../cache.js';
 import { appDataMapKey, DATA_MAP_SPEC, type DataMap } from './data-map-types.js';
+import { heldRows, textOf } from './map-read.js';
 import { appDataMapId } from '../app-record/app-ref.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** One prefix and the app that reads it. `app` is the app's file name. */
 export interface AppKeyPrefix { app: string; prefix: string }
@@ -49,7 +54,7 @@ export function rowKeyPrefix(what: string): string | null {
   const cut = text.search(/[<{[*\s(`'"]/);
   const literal = cut === -1 ? text : text.slice(0, cut);
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(literal)) return null;
-  if (literal.replace(/\.+$/, '').length < 3) return null;
+  if (trimEndOf(literal, '.').length < 3) return null;
   // A sentence ("the notes the person writes") is not a key family: a word cut at a space counts
   // only when it already has a dot in it.
   if (cut !== -1 && /[\s(`'"]/.test(text[cut]) && !literal.includes('.')) return null;
@@ -65,9 +70,9 @@ export function keyUnderPrefix(key: string, prefix: string): boolean {
 /** One app's prefixes from its data map (null: the app has none). */
 export function prefixesOfMap(appId: string, map: DataMap | null): string[] {
   const out = new Set<string>([`apps.${appId}.`]);
-  for (const row of map?.held ?? []) {
-    if (!row || !OWNER_MEMORY.has(String(row.where)) || row.agent) continue;
-    const prefix = rowKeyPrefix(row.what);
+  for (const row of heldRows(map)) {
+    if (!OWNER_MEMORY.has(textOf(row.where)) || row.agent) continue;
+    const prefix = rowKeyPrefix(textOf(row.what));
     if (prefix) out.add(prefix);
   }
   return [...out];

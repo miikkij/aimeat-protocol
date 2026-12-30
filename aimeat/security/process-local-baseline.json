@@ -1804,6 +1804,9 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/exchange/work-quotes.ts :: map :: storing": {"count": 1, "reason": "The unpaid quotes of one agent are counted and stored one after the other in this process. A second process may let a few more in than the limit; each still ends after 24 hours (2026-12-30)."},
+    "src/services/schema-validator.ts :: let :: turnResetQueued": {"count": 1, "reason": "Whether this thread's reset of turnSpent is queued; per thread by design (2026-12-30)."},
+    "src/services/schema-validator.ts :: let :: turnSpent": {"count": 1, "reason": "The time spent bounds this process's own main thread; a second process has its own thread and its own count (2026-12-30)."},
     "src/services/schema-validator.ts :: map :: firstErrorCache": {
       "count": 1,
       "reason": "DEBT"

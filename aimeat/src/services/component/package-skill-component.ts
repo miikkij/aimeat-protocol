@@ -42,6 +42,9 @@
  *   const comps = await boundSkillComponents(storage, ownerGhii, `app:${owner}/${filename}`, filename);
  *   const out = await registerSkillComponent(storage, { config, owner, ownerGaii, ... });
  * @version-history
+ *   2026-12-30 — rebindSkillMd reads the frontmatter with utils/read-yaml.ts, within its limits, and leaves
+ *     a file whose frontmatter does not parse as it is: the check after it names the fault (it threw; V8-1).
+ *   2026-12-30 — A stored manifest is read through readSkillManifest (security review portion 98).
  *   2026-12-28 — Comment only: where an update restores the skill's visibility (security review portion 87).
  *   v1.3.1 — 2026-12-27 — The publish names who installs (`writer`), so a person's own install makes room in
  *     their bin as their other writes do (security review portion 72, item 10; change-prover).
@@ -58,17 +61,20 @@
  *     `fromPackage` tag names the package's author and origin node (package sale design, T5).
  *   v1.0.0 — 2026-09-30 — Initial (wish-a-package-carries-the-skills-bound-to-its-apps).
  */
-import YAML from 'yaml';
+import { isMap } from 'yaml';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, ContentLabelTarget } from '../../storage/interface.js';
 import { validateSkillFiles, parseSkillMd } from '../skill/md.js';
 import { SkillValidationError } from '../skill-record/errors.js';
 import { manifestKey, fileKey, MANIFEST_KEY_RE, scopeOwnerGhii } from '../skill/refs.js';
-import { publishSkill, deleteSkill, SkillAccessError, type SkillManifestValue, type SkillPackageTag } from '../skills.js';
+import { publishSkill, deleteSkill, SkillAccessError, type SkillPackageTag } from '../skills.js';
+import { readSkillManifest } from '../skill/types.js';
 import { skillFileBytes, skillFileEncodings, type SkillFileEncoding } from '../skill/files.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { RoomWriter } from '../quota/room.js';
+import { YAML_FRONT_MATTER_MAX_BYTES, readYamlDocument } from '../../utils/read-yaml.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** A skill component's id in its package. The name is unique in the composer's registry. */
 export const skillComponentId = (name: string): string => `skill-${name}`;
@@ -141,16 +147,22 @@ export function skillOrganismRequestOf(meta: unknown): { organism: string | null
 /**
  * SKILL.md with `metadata.binding` set to `binding`, everything else in the frontmatter as written.
  * The binding travels in the file (skills.ts copies it to the manifest), so the file is what changes.
+ * A file whose frontmatter does not parse is given back as it is; validateSkillFiles, which both callers
+ * run next, refuses it with the reason.
  */
 export function rebindSkillMd(skillMd: string, binding: string): string {
     const text = skillMd.charCodeAt(0) === 0xfeff ? skillMd.slice(1) : skillMd;
     const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
     if (!m) return skillMd;
-    const doc = YAML.parseDocument(m[1]);
-    if (YAML.isMap(doc.get('metadata'))) doc.setIn(['metadata', 'binding'], binding);
+    let doc: ReturnType<typeof readYamlDocument>;
+    try { doc = readYamlDocument(m[1], YAML_FRONT_MATTER_MAX_BYTES); }
+    // The exception is the answer here: not a valid SKILL.md, and the check of the file says why.
+    catch { return skillMd; }
+    if (!isMap(doc.contents)) return skillMd;
+    if (isMap(doc.get('metadata'))) doc.setIn(['metadata', 'binding'], binding);
     else doc.set('metadata', { binding });
     // lineWidth 0: a long description stays on the line its author wrote it on.
-    return `---\n${doc.toString({ lineWidth: 0 }).replace(/\n+$/, '')}\n---\n${m[2]}`;
+    return `---\n${trimEndOf(doc.toString({ lineWidth: 0 }), '\n')}\n---\n${m[2]}`;
 }
 
 /** One skill as it goes into a package, before createPackageGroup computes its hash. */
@@ -171,8 +183,8 @@ export async function boundSkillComponents(
     const records = await storage.listMemory(ownerGhii, { prefix: 'skills.', tags: ['skill'] });
     const manifests = records
         .filter(r => MANIFEST_KEY_RE.test(r.key))
-        .map(r => r.value as SkillManifestValue)
-        .filter(v => v?.binding === binding)
+        .flatMap(r => readSkillManifest(r) ?? [])
+        .filter(v => v.binding === binding)
         .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const components: SkillComponentDraft[] = [];
     const unreadable: string[] = [];
@@ -228,7 +240,7 @@ export async function registerSkillComponent(
         // The fix in the refusal: which field binds it and which ids would do (appdev pitfall
         // publish/hand-written-package-component-shapes).
         const ids = [...ctx.appNames.keys()];
-        return { ok: false, error: `SKILL_UNBOUND: the skill binds to "${String(bindsTo)}", which is not an app this package installs. `
+        return { ok: false, error: `SKILL_UNBOUND: the skill binds to "${typeof bindsTo === 'object' && bindsTo !== null ? 'an object' : String(bindsTo)}", which is not an app this package installs. `
             + 'A skill component names its app in meta.skill.bindsTo, and the value is the id of an app component of the same package '
             + `(an app component's id is its file name, such as "shop.html"). This package's app components: ${ids.length ? ids.map(i => `"${i}"`).join(', ') : 'none'}.` };
     }
@@ -252,7 +264,7 @@ export async function registerSkillComponent(
         };
     }
     const existing = await storage.getMemory(input.ownerGaii, manifestKey(name));
-    const tag = (existing?.value as SkillManifestValue | undefined)?.fromPackage;
+    const tag = existing ? readSkillManifest(existing)?.fromPackage : undefined;
     if (existing && tag?.groupId !== ctx.groupId) {
         return {
             ok: true,
@@ -288,27 +300,28 @@ export async function deleteSkillComponent(
     storage: Storage, config: AimeatConfig, name: string, ownerGaii: string, tag: SkillPackageTag,
 ): Promise<boolean> {
     const existing = await storage.getMemory(ownerGaii, manifestKey(name));
-    const own = (existing?.value as SkillManifestValue | undefined)?.fromPackage;
+    const own = existing ? readSkillManifest(existing)?.fromPackage : undefined;
     if (!own || own.groupId !== tag.groupId || own.instanceId !== tag.instanceId) return false;
     return deleteSkill(storage, config, 'user', name, { owner: localAccountName(ownerGaii) });
 }
 
 /** The installed skill as a component's content, for the hash that tells an owner's edit apart. */
 export async function fetchSkillComponentContent(storage: Storage, name: string, ownerGaii: string): Promise<string | null> {
-    const manifest = await storage.getMemory(ownerGaii, manifestKey(name));
+    const record = await storage.getMemory(ownerGaii, manifestKey(name));
+    const manifest = record ? readSkillManifest(record) : null;
     if (!manifest) return null;
     const files: Record<string, string> = {};
-    for (const f of (manifest.value as SkillManifestValue).files ?? []) {
+    for (const f of manifest.files) {
         const rec = await storage.getMemory(ownerGaii, fileKey(name, f.path));
         if (rec) files[f.path] = String(rec.value);
     }
-    return skillComponentContent(files, skillFileEncodings((manifest.value as SkillManifestValue).files ?? []));
+    return skillComponentContent(files, skillFileEncodings(manifest.files));
 }
 
 /** The label addresses of the records an installed skill is made of: its manifest and its files. */
 export async function skillFileTargets(storage: Storage, name: string, ownerGaii: string): Promise<ContentLabelTarget[]> {
     const manifest = await storage.getMemory(ownerGaii, manifestKey(name));
     if (!manifest) return [];
-    return [manifestKey(name), ...((manifest.value as SkillManifestValue).files ?? []).map(f => fileKey(name, f.path))]
+    return [manifestKey(name), ...(readSkillManifest(manifest)?.files ?? []).map(f => fileKey(name, f.path))]
         .map(k => memoryTarget(ownerGaii, k));
 }

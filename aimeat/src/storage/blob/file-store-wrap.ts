@@ -27,6 +27,8 @@
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   2026-12-30 — `notIfPublic` on replaceStorageFile and adoptStorageObject: new content that must not land on
+ *     a file opened to everyone meanwhile is not stored.
  *   2026-12-30 — replaceStorageFile is wrapped as createStorageFile is, and the row of both, and of a direct
  *     upload, is written while the file's accounts stand. When it is not written the new object is removed
  *     through the store it went to (directObjectRemover for a direct upload, once discardStorageObject), so
@@ -123,7 +125,7 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
 
   const create = storage.createStorageFile.bind(storage);
   const providerReplace = storage.replaceStorageFile;
-  const replace: Storage['replaceStorageFile'] = (file, whileStanding) => providerReplace.call(storage, file, whileStanding);
+  const replace: Storage['replaceStorageFile'] = (file, whileStanding, opts) => providerReplace.call(storage, file, whileStanding, opts);
   const get = storage.getStorageFile.bind(storage);
   const meta = storage.getStorageFileMeta.bind(storage);
   const range = storage.readStorageFileRange.bind(storage);
@@ -160,7 +162,7 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
   s[RAW] = { create, replace, meta, range, resolver, discard };
 
   /** One file write: its bytes go where the resolver says, and `write` makes the row. Null when `write`
-   *  found no row to replace; the object made for it is removed. */
+   *  found no row it may replace; the object made for it is removed. */
   async function storeFile<T extends StorageFileRecord | null>(incoming: StorageFileRecord, write: (row: StorageFileRecord) => Promise<T>): Promise<T> {
     // A reference is never taken from the caller. A caller that copies a file it read (an attachment
     // duplicated to its recipient) passes the original's reference along with the bytes, and two rows
@@ -193,7 +195,7 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
       throw err;
     }
     if (!written) {
-      await removeNewObject(target, objectKey, 'the file it was made for is gone');
+      await removeNewObject(target, objectKey, 'the file it was made for is gone or was opened to everyone');
       return written;
     }
     if (previous?.blobRef) await discard(previous.blobRef, 'replaced by a new upload');
@@ -201,7 +203,8 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
   }
 
   storage.createStorageFile = (file: StorageFileRecord, whileStanding?: WriteWhileStanding) => storeFile(file, row => create(row, whileStanding));
-  storage.replaceStorageFile = (file: StorageFileRecord, whileStanding?: WriteWhileStanding) => storeFile(file, row => replace(row, whileStanding));
+  storage.replaceStorageFile = (file: StorageFileRecord, whileStanding?: WriteWhileStanding, opts?: { notIfPublic?: boolean }) =>
+    storeFile(file, row => replace(row, whileStanding, opts));
 
   storage.getStorageFile = async (ownerGaii: string, key: string): Promise<StorageFileRecord | null> => {
     const row = await get(ownerGaii, key);
@@ -319,7 +322,8 @@ async function rowMayName(storage: Storage, blobRef: string, why: string): Promi
  * A file the store does not take moves to the database unless it is over `opts.maxDatabaseBytes`
  * (the per-file database ceiling); then it stays in the store, where its bytes already are.
  * With `opts.keepLevel` it replaces the file under the key and leaves its readers alone (replaceStorageFile):
- * null when there is no such file, and the object stays for the caller, who still has it to record.
+ * null when there is no such file, or with `opts.notIfPublic` when the file is public; the object stays for
+ * the caller, who still has it to record.
  */
 export async function adoptStorageObject(storage: Storage, file: StorageFileRecord, blobRef: string, opts?: AdoptOptions & { keepLevel?: false }): Promise<StorageFileRecord>;
 export async function adoptStorageObject(storage: Storage, file: StorageFileRecord, blobRef: string, opts: AdoptOptions): Promise<StorageFileRecord | null>;
@@ -338,7 +342,8 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
   const row = { ...file };
   delete row.storeChoice;
   delete row.blobRef;
-  const written = await (opts.keepLevel ? raw.replace : raw.create)({ ...row, data: Buffer.alloc(0), blobRef, utf8Verified }, opts.whileStanding);
+  const made = { ...row, data: Buffer.alloc(0), blobRef, utf8Verified };
+  const written = await (opts.keepLevel ? raw.replace(made, opts.whileStanding, { notIfPublic: opts.notIfPublic }) : raw.create(made, opts.whileStanding));
   if (!written) return null;
   if (previous?.blobRef && previous.blobRef !== blobRef) await raw.discard(previous.blobRef, 'replaced by a new upload');
   // The address was made before the size was known. A file the store does not take after all (a small
@@ -438,6 +443,8 @@ export interface RelocateOptions {
 export interface AdoptOptions extends RelocateOptions {
   /** Replace the file under the key without writing who may read it (Storage.replaceStorageFile). */
   keepLevel?: boolean;
+  /** With `keepLevel`: write nothing while the file is public. */
+  notIfPublic?: boolean;
   /** The condition on the file's accounts, around the row write (storage/account-hold.ts). */
   whileStanding?: WriteWhileStanding;
 }

@@ -21,6 +21,8 @@
  * @structure finishSocialToken · renewInstagram · SocialFinished
  * @usage const out = await finishSocialToken(provider, client, token, hint);
  * @version-history
+ *   v1.0.2 — 2026-12-30 — Instagram's expires_in is ten years at most, and 60 days when it gives none
+ *     (instagramExpiry, utils/expiry.ts; security review portion 98).
  *   v1.0.1 — 2026-12-23 — A refusal the person can put right carries a code (SocialRefusal), so the
  *     callback page says in the reader's language what to do.
  *   v1.0.0 — 2026-10-15 — Facebook Page, Instagram, Reddit.
@@ -29,6 +31,7 @@
 import { safeFetch } from '../../../utils/url-validator.js';
 import { readJson } from '../../../utils/read-capped.js';
 import { logger } from '../../../utils/logger.js';
+import { expiryFrom } from '../../../utils/expiry.js';
 import type { OutboundProvider } from '../providers.js';
 import { FACEBOOK_GRAPH, INSTAGRAM_GRAPH, REDDIT_USER_AGENT } from './providers-social.js';
 
@@ -132,6 +135,10 @@ async function finishFacebook(
   };
 }
 
+/** When a long Instagram token ends: what Meta says, or the 60 days its documentation gives. */
+const instagramExpiry = (body: Record<string, unknown>): string =>
+  expiryFrom(body.expires_in) ?? new Date(Date.now() + 60 * 86_400_000).toISOString();
+
 async function finishInstagram(
   client: { clientId: string; clientSecret: string }, shortToken: string, userIdFromExchange: string,
 ): Promise<SocialFinished | SocialError> {
@@ -145,7 +152,6 @@ async function finishInstagram(
   if (ex.status !== 200 || !longToken) {
     return { error: `Instagram would not extend the sign-in (HTTP ${ex.status}) ${metaSaid(ex.body)}`.trim() };
   }
-  const expiresIn = typeof ex.body.expires_in === 'number' ? ex.body.expires_in : 60 * 24 * 60 * 60;
 
   const me = await getJson(`${INSTAGRAM_GRAPH}/me?fields=user_id,username,account_type`, {
     Authorization: `Bearer ${longToken}`,
@@ -164,7 +170,7 @@ async function finishInstagram(
   const username = str(me.body.username);
   return {
     accessToken: longToken,
-    expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString(),
+    expiresAt: instagramExpiry(ex.body),
     externalId: igUserId,
     accountLabel: username ? `@${username}` : igUserId,
     extra: { igUserId },
@@ -226,6 +232,5 @@ export async function renewInstagram(accessToken: string): Promise<
   if (r.status !== 200 || !next) {
     return { ok: false, status: r.status, reason: `Instagram would not renew the sign-in (HTTP ${r.status}) ${metaSaid(r.body)}`.trim() };
   }
-  const expiresIn = typeof r.body.expires_in === 'number' ? r.body.expires_in : 60 * 24 * 60 * 60;
-  return { ok: true, accessToken: next, expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString() };
+  return { ok: true, accessToken: next, expiresAt: instagramExpiry(r.body) };
 }

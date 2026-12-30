@@ -7,11 +7,13 @@
  *   listAgentV2Principals
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentV2TasksMethods)
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-13 — clearAgentV2RowsOf (methods/agent-v2-erasure.ts, in one transaction) and listAgentV2Principals.
  *   v1.1.0 — 2026-10-08 — aiProvenanceId reads back and settles with the patch (migration 0098,
  *     aiprov D8).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Selectable, type UpdateObject } from 'kysely';
 import type { AgentV2TaskRecord, AgentV2TaskStatus } from '../../../interface.js';
 import type { AgentV2TaskQuery, AgentV2TaskPatch } from '../../../repositories/agent-v2-tasks.repository.js';
@@ -49,13 +51,13 @@ export const agentV2TasksMethods = {
       await this.db.insertInto('AgentV2Task').values({
         taskId: t.taskId, status: t.status, statusMessage: t.statusMessage ?? null,
         contextId: t.contextId, owner: t.owner, createdBy: t.createdBy, assignedTo: t.assignedTo,
-        input: JSON.stringify(t.input) as never,
-        result: (t.result ? JSON.stringify(t.result) : null) as never,
-        error: (t.error ? JSON.stringify(t.error) : null) as never,
+        input: jsonText(t.input) as never,
+        result: (t.result ? jsonText(t.result) : null) as never,
+        error: (t.error ? jsonText(t.error) : null) as never,
         createdAt: t.createdAt, lastUpdatedAt: t.lastUpdatedAt,
         startedAt: t.startedAt ?? null, completedAt: t.completedAt ?? null,
         ttlMs: t.ttlMs ?? null, pollIntervalMs: t.pollIntervalMs ?? null,
-        metadata: (t.metadata ? JSON.stringify(t.metadata) : null) as never,
+        metadata: (t.metadata ? jsonText(t.metadata) : null) as never,
       }).execute();
     } catch (err) { throw dbError('createAgentV2Task', err); }
   },
@@ -89,8 +91,8 @@ export const agentV2TasksMethods = {
     const set: UpdateObject<DB, 'AgentV2Task'> = { lastUpdatedAt: at };
     if (patch.status !== undefined) set.status = patch.status;
     if (patch.statusMessage !== undefined) set.statusMessage = patch.statusMessage ?? null;
-    if (patch.result !== undefined) set.result = (patch.result ? JSON.stringify(patch.result) : null) as never;
-    if (patch.error !== undefined) set.error = (patch.error ? JSON.stringify(patch.error) : null) as never;
+    if (patch.result !== undefined) set.result = (patch.result ? jsonText(patch.result) : null) as never;
+    if (patch.error !== undefined) set.error = (patch.error ? jsonText(patch.error) : null) as never;
     if (patch.startedAt !== undefined) set.startedAt = patch.startedAt ?? null;
     if (patch.completedAt !== undefined) set.completedAt = patch.completedAt ?? null;
     if (patch.ttlMs !== undefined) set.ttlMs = patch.ttlMs ?? null;

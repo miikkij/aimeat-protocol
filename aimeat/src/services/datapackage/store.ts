@@ -28,6 +28,8 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-30 — The pointer and the descriptor are read by ../datapackage-record/stored-files.ts, so a wrong
+ *     optional field reads as absent and a descriptor that is none opens nothing (security review portion 98, V2-13).
  *   2026-12-29 — The record of returns is read from ../datapackage-record/version-returns.ts, where the versions a
  *     named share opens are decided too (security review portion 90, A-1).
  *   2026-12-29 — The provenance block is built from the fields a publisher may state
@@ -149,7 +151,8 @@ import {
     bare, bytesHash, contentHashOf, descriptorKey, latestKey, packageId, packageKeyRoot,
     publicUrl, resourceKey, resourcePath, validateName, RESOURCE_NAME_RE,
 } from '../datapackage-record/contract.js';
-import { inferSchema, toCsv, fromCsv, validateRows, type ValidationIssue } from './table.js';
+import { parseDescriptor, parsePointer } from '../datapackage-record/stored-files.js';
+import { inferSchema, toCsv, fromCsv, schemaProblem, validateRows, type ValidationIssue } from './table.js';
 import { checkContent, periodOf, readContent, timeColumnOf } from '../datapackage-record/content.js';
 import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from '../datapackage-record/version-returns.js';
@@ -318,10 +321,8 @@ export async function publishPackage(
         }
         const inferred = res.schema === 'infer';
         const schema = inferred ? inferSchema(res.rows) : (res.schema as TableSchema);
-        if (!schema?.fields?.length) {
-            return { ok: false, code: 'INVALID_INPUT', issues: [],
-                message: `resource "${res.name}" has no fields — an empty schema describes nothing` };
-        }
+        const unusable = schemaProblem(res.name, schema);
+        if (unusable) return { ok: false, code: 'INVALID_INPUT', issues: [], message: unusable };
         issues.push(...validateRows(res.name, res.rows, schema));
         prepared.push({ name: res.name, schema, inferred, rows: res.rows, title: res.title, description: res.description });
     }
@@ -604,16 +605,12 @@ export async function publishPackage(
 async function readLatestPointer(deps: StoreDeps, ownerGhii: string, name: string): Promise<LatestPointer | null> {
     const file = await deps.storage.getStorageFile(ownerGhii, latestKey(name));
     if (!file) return null;
-    try {
-        const pointer = JSON.parse(file.data.toString('utf8')) as LatestPointer;
-        return pointer.contentHash ? pointer : null;
-    } catch (err) {
-        // A pointer we cannot read is a broken pointer, and it must not silently become "no previous
-        // version" — that would publish a version claiming to supersede nothing and quietly break
-        // the chain. Refusing the publish is louder and correct.
-        throw new Error(`latest.json for "${name}" is not readable JSON, so the version chain cannot be `
-            + 'continued honestly', { cause: err });
-    }
+    const pointer = parsePointer(file.data, latestKey(name));
+    // A pointer we cannot read is a broken pointer, and it must not silently become "no previous
+    // version" — that would publish a version claiming to supersede nothing and quietly break
+    // the chain. Refusing the publish is louder and correct.
+    if (!pointer) throw new Error(`latest.json for "${name}" is not readable JSON, so the version chain cannot be continued honestly`);
+    return pointer.contentHash ? pointer : null;
 }
 
 /**
@@ -639,7 +636,10 @@ export async function recordFailure(
     const existing = await deps.storage.getStorageFile(ownerGhii, key);
     let pointer: LatestPointer;
     if (existing) {
-        pointer = JSON.parse(existing.data.toString('utf8')) as LatestPointer;
+        const stored = parsePointer(existing.data, key);
+        // Written over, a pointer that is not readable would lose the version the package stands on.
+        if (!stored) throw new Error(`latest.json for "${name}" is not readable JSON, so the failure is not recorded on it`);
+        pointer = stored;
     } else {
         pointer = {
             packageId: packageId(localAccountName(ownerGhii), name),
@@ -711,10 +711,13 @@ export async function openPackage(
     // version's labels keep out of the file at GET /v1/pub gets it here neither (C1). Metadata, as a list
     // reads it (whole: false).
     if (!(await storedFileShownTo(deps, readerFor(deps, classificationReaderOf(reader)), ownerGhii, descriptorKey(name, hash), file, { whole: false }))) return null;
+    // A file at the version's address that is no descriptor opens nothing, as a missing one does.
+    const descriptor = parseDescriptor(file.data, descriptorKey(name, hash));
+    if (!descriptor) return null;
     const openToAnyone = await datapackageReadable(deps.storage, ownerGhii, trusted.visibility, null, name)
         && await versionOpenTo(deps.storage, ownerGhii, null, trusted.pointer, hash, versionFile);
     return {
-        descriptor: JSON.parse(file.data.toString('utf8')) as Descriptor,
+        descriptor,
         descriptorUrl: publicUrl(deps.config.baseUrl, ownerGhii, descriptorKey(name, hash)),
         ...(latest ? { latest } : {}),
         openToAnyone,
@@ -866,17 +869,12 @@ export async function listVersions(
         if (!(await storedFileShownTo(deps, content, ownerGhii, f.key, f, { whole: false }))) continue;
         const body = await deps.storage.getStorageFile(ownerGhii, f.key);
         if (!body) continue;
-        let descriptor: Descriptor;
-        try {
-            descriptor = JSON.parse(body.data.toString('utf8')) as Descriptor;
-        } catch (err) {
-            // A descriptor that will not parse is not skipped quietly: a history with a hole in it
-            // reads as a history, and a consumer counting versions would be counting wrong. The
-            // caller gets the failure and can say which version is unreadable.
-            throw new Error(`datapackage "${name}": the descriptor at ${f.key} is not readable JSON, so the `
-                + 'version history cannot be listed honestly', { cause: err });
-        }
-        const resources = descriptor.resources ?? [];
+        const descriptor = parseDescriptor(body.data, f.key);
+        // A descriptor that will not parse is not skipped quietly: a history with a hole in it
+        // reads as a history, and a consumer counting versions would be counting wrong. The
+        // caller gets the failure and can say which version is unreadable.
+        if (!descriptor) throw new Error(`datapackage "${name}": the descriptor at ${f.key} is not readable JSON, so the version history cannot be listed honestly`);
+        const resources = descriptor.resources;
         const a = descriptor.aimeat;
         out.push({
             contentHash: a.contentHash,

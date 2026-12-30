@@ -9,10 +9,12 @@
  * @structure quoteMethods · toQuote
  * @usage Object.assign(PostgresKyselyStorage.prototype, quoteMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   v1.1.0 — 2026-12-23 — QuoteQuery.books, deleteQuote on a version, highestQuoteNumber (security review
  *     portion 44).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #10).
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { booksWhere, quoteSeller } from './finance-books.js';
@@ -31,7 +33,7 @@ export const quoteMethods = {
   async createQuote(this: Db, row: QuoteRecord): Promise<void> {
     await this.db.insertInto('FinanceQuote').values({
       id: row.id, ownerGhii: row.ownerGhii, organismId: row.organismId, status: row.status, validUntil: row.validUntil,
-      record: JSON.stringify(row), createdAt: row.createdAt, updatedAt: row.updatedAt, version: row.version || 1,
+      record: jsonText(row), createdAt: row.createdAt, updatedAt: row.updatedAt, version: row.version || 1,
     }).execute();
   },
 
@@ -64,7 +66,7 @@ export const quoteMethods = {
     const res = await this.db.updateTable('FinanceQuote')
       .set({
         organismId: row.organismId, status: row.status, validUntil: row.validUntil,
-        record: JSON.stringify({ ...row, version: expectedVersion + 1 }), updatedAt: row.updatedAt, version: expectedVersion + 1,
+        record: jsonText({ ...row, version: expectedVersion + 1 }), updatedAt: row.updatedAt, version: expectedVersion + 1,
       })
       .where('id', '=', row.id).where('version', '=', expectedVersion)
       .executeTakeFirst();

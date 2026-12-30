@@ -1,5 +1,6 @@
 {
   "routes": {
+    "POST /v1/living/derive": { "class": "elsewhere", "suite": "e2e-living-pulse.ts", "why": "It needs a living document with a gathered source; the suite asks for that document as another owner, as an agent, signed out and for a section that is not there." },
     "DELETE /v1/actions/{id}": {
       "class": "own",
       "why": "The action is deleted under the caller's own identity or one of their agents'; another provider in the query is refused before any action is looked up."

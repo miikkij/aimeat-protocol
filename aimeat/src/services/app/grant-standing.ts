@@ -17,6 +17,7 @@
  * @structure closedToGrantee(storage, app, grantee) · CodeApproval · approvalNow(storage, code, live)
  * @usage const scopes = await approvalNow(storage, code, live); if (!scopes) refuse('INVALID_GRANT');
  * @version-history
+ *   2026-12-30 — closedToGrantee takes the reads appClosureOf asks (app-access/access.ts ClosureReads).
  *   2026-12-28 — A member of the organism an app is opened to goes on signing in to it when its owner's account
  *     closes (security review portion 85, C-4).
  *   2026-12-26 — closedToGrantee is true for an app only its owner opens too.
@@ -27,13 +28,13 @@
 import type { AppGrantRecord, Storage } from '../../storage/interface.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
-import { appClosureOf, keptForCaller } from '../app-access/access.js';
+import { appClosureOf, keptForCaller, type ClosureReads } from '../app-access/access.js';
 
 /** Is the app at this grant target (`owner/filename`) closed to this account, because an operator hid it, its
  *  owner's account is closed or only its owner opens it (../app-access/access.ts appClosureOf)? Never to its
  *  owner, nor, for an app that only the closed account closes, to a member of the organism it is opened to. */
 export async function closedToGrantee(
-  storage: Pick<Storage, 'findClosedApps' | 'getOrganism' | 'getMembership'>, app: string, grantee: string,
+  storage: ClosureReads & Pick<Storage, 'getOrganism' | 'getMembership'>, app: string, grantee: string,
 ): Promise<boolean> {
   const slash = app.indexOf('/');
   if (slash <= 0) return false; // a portfolio target: no app record to hide

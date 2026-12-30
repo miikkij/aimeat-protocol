@@ -12,12 +12,16 @@
  *   request body limit bounds it (models/input-limits.ts, documentText). Any other name that is not
  *   listed is free text, the widest class with a number. A field that needs a different limit says
  *   so with its own `zod` schema, which always wins over this table.
- * @structure coarseStringSchema(key) · limitClassFor(key)
+ *   A list with no schema of its own takes at most LIST_MAX entries, and a number is one that JavaScript
+ *   keeps exactly; the service behind the tool sets the narrower range. Without them the only bound on
+ *   the node's own MCP surface was the size of the request.
+ * @structure coarseStringSchema(key) · coarseNumberSchema() · LIST_MAX · limitClassFor(key)
  * @usage case 'string': return coarseStringSchema(key);
  * @version-history
+ *   v1.1.0 — 2026-12-30 — coarseNumberSchema and LIST_MAX (security review portion 98).
  *   v1.0.0 — 2026-10-27 — Initial (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
-import type { z } from 'zod';
+import { z } from 'zod';
 import { INPUT_LIMITS, boundedText, documentText } from '../models/input-limits.js';
 
 type LimitClass = keyof typeof INPUT_LIMITS | 'document';
@@ -41,6 +45,14 @@ const EXACT: Record<string, LimitClass> = {
     description: 'description', summary: 'description', purpose: 'description', about: 'description', bio: 'description',
     q: 'line', search: 'line', query: 'line', reason: 'line', note: 'line', justification: 'line', status_message: 'line',
 };
+
+/** The most entries of a list: ten times what any tool pages by, and what one append of rows may bring. */
+export const LIST_MAX = 10_000;
+
+/** A coarse number: one a double keeps exactly. A refinement, so that no schema grows by two long numbers a model has no use for. */
+export function coarseNumberSchema(): z.ZodNumber {
+    return z.number().refine(n => Math.abs(n) <= Number.MAX_SAFE_INTEGER, { message: `A number between -${Number.MAX_SAFE_INTEGER} and ${Number.MAX_SAFE_INTEGER}` });
+}
 
 /** The class a coarse string field's name puts it in. */
 export function limitClassFor(key: string): LimitClass {

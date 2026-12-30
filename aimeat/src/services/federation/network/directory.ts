@@ -23,6 +23,8 @@
  *   await keepMemberDirectory(storage, network, member, items);   // the hub, POST .../directory
  *   const entries = await directoryFor(storage, config, network, member);   // the hub, GET .../directory
  * @version-history
+ *   2026-12-30 — networkDirectory reads each entry of a hub's answer with clean() and leaves out one that
+ *     does not fit; a summary that is no text reads as none (security review portion 98, V3-7).
  *   2026-12-27 — The list for the network leaves out what the node withholds (consumer accounts phase 5).
  *   2026-12-23 — The requests to the hub are signed whole (member-request.ts; security review portion 47).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase C.3).
@@ -33,6 +35,8 @@ import { updateRecord } from '../../record-cas.js';
 import { signMemberRequest } from './member-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { logger } from '../../../utils/logger.js';
+import { cutText, dateValue, objectValue, textValue } from '../../../utils/stored-value.js';
+import { INPUT_LIMITS } from '../../../models/input-limits.js';
 import { relationBetween, type NetworkRules } from './documents.js';
 import { NETWORK_GAII, isLiveMember, listMemberships, type HubMember, type HubNetwork } from './store.js';
 import { hubSideFlags } from './admission.js';
@@ -48,10 +52,11 @@ interface KeptList { at: string; items: DirectoryItem[] }
 
 const keyOf = (network: string, member: string) => `dir.${network}.${member}`;
 
+/** The entries that fit, of a member's list at the hub and of a hub's answer at a member. */
 const clean = (raw: unknown): DirectoryItem[] => (Array.isArray(raw) ? raw : []).slice(0, DIRECTORY_MAX).flatMap(x => {
-  const i = x as Partial<DirectoryItem> | null;
+  const i = objectValue(x);
   if (!i || typeof i.id !== 'string' || typeof i.name !== 'string' || !isNetworkVisibility(i.visibility)) return [];
-  return [{ id: i.id.slice(0, 200), name: i.name.slice(0, 200), summary: String(i.summary ?? '').slice(0, 500), visibility: String(i.visibility) }];
+  return [{ id: cutText(i.id, 200), name: cutText(i.name, 200), summary: cutText(i.summary, 500) ?? '', visibility: String(i.visibility) }];
 });
 
 /** This node's active capabilities for a network or a tag, as a directory lists them. */
@@ -127,9 +132,11 @@ export async function networkDirectory(
     networks.push({ network: m.network, hub: m.hub, ok: Array.isArray(list) });
     if (!Array.isArray(list)) continue;
     for (const e of list.slice(0, 1000)) {
-      const x = e as Record<string, unknown>;
-      if (typeof x.node !== 'string' || x.node === deps.config.nodeId) continue;
-      entries.push({ network: m.network, hub: m.hub, node: x.node, id: x.id, name: x.name, summary: x.summary, visibility: x.visibility, seen_at: x.seen_at, live: true });
+      const [item] = clean([e]);
+      const from = objectValue(e);
+      const node = textValue(from?.node, INPUT_LIMITS.id);
+      if (!item || !node || node === deps.config.nodeId) continue;
+      entries.push({ network: m.network, hub: m.hub, node, ...item, seen_at: dateValue(from?.seen_at), live: true });
     }
   }
   return { entries, networks };

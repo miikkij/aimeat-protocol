@@ -30,6 +30,9 @@
  *   const asked = await askOperatorsForEmailPolicy({ storage, config }, ext, requesterOf(ctx, caller), 'asked');
  *   const grant = await emailGrantAfterWrite(ctx, { written, before, manifestYaml, isOperator, requester });
  * @version-history
+ *   2026-12-30 — The manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
+ *   2026-12-30 — The question names the version it is about, and an approval that names an earlier one's
+ *     revision is refused (publish-requests/revision.ts; security review portion 98, F1).
  *   2026-12-29 — A question is about the code stored when it is asked, an operator's update moves a
  *     waiting one too, and "held it before" is read from the record the write replaced (change proof).
  *   2026-12-29 — A question that still waits moves to every later version of the code, whoever of the
@@ -42,7 +45,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, leads 294 and 354 reworked; the approval standard).
  */
 import { createHash } from 'node:crypto';
-import { parse as parseYaml } from 'yaml';
+import { readYaml } from '../../utils/read-yaml.js';
 import type { ExtensionRecord } from '../../storage/interface.js';
 import { accountGhii, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import {
@@ -79,7 +82,7 @@ export function actionCodeDigest(actions: ExtensionRecord['actions'] | undefined
 function manifestEmailPolicy(manifestYaml: unknown): unknown {
   if (typeof manifestYaml !== 'string' || !manifestYaml.includes(EMAIL_POLICY_KEY)) return undefined;
   try {
-    const cfg = (parseYaml(manifestYaml) as { config?: Record<string, unknown> } | null)?.config;
+    const cfg = (readYaml(manifestYaml) as { config?: Record<string, unknown> } | null)?.config;
     const raw = cfg?.[EMAIL_POLICY_KEY];
     return (raw && typeof raw === 'object' && 'default' in raw ? (raw as { default: unknown }).default : raw) ?? undefined;
   } catch (err) {
@@ -103,9 +106,10 @@ export async function askOperatorsForEmailPolicy(
   ctx: PublishStoreCtx, ext: ExtensionRecord, requester: PublishRequester, reason: 'asked' | 'code-changed',
 ): Promise<EmailPolicyAsk> {
   const why = reason === 'code-changed'
-    ? `The code of ${ext.name} changed, and the permission to email any address belonged to its earlier code. `
+    ? `The code of ${ext.name} changed, it is now version ${ext.version}, and the permission to email any address belonged to its earlier code. `
       + 'Until an operator confirms it for the new code, the extension emails only the addresses the normal rules allow.'
-    : 'Emailing any address goes out under this node\'s own mail identity, so an operator of the node decides it. '
+    : `The question is about version ${ext.version} of ${ext.name}. `
+      + 'Emailing any address goes out under this node\'s own mail identity, so an operator of the node decides it. '
       + 'Until then the extension emails only the addresses the normal rules allow.';
   try {
     const filed = await fileAsk(ctx, ext.installedBy, requester, {
@@ -122,7 +126,7 @@ export async function askOperatorsForEmailPolicy(
         why,
         // The answered notice says where an operator changes it later: the extensions page of administration.
         change: { link: '/v1/admin?tab=extensions', key: 'approval_change.extensions' },
-        i18n: { key: reason === 'code-changed' ? CODE_CHANGED_WORDS : 'approval_email_policy', vars: { extension: ext.name, account: ext.installedBy } },
+        i18n: { key: reason === 'code-changed' ? CODE_CHANGED_WORDS : 'approval_email_policy', vars: { extension: ext.name, account: ext.installedBy, version: ext.version } },
       },
     });
     if (filed.ok) return { approval_request: publishRequestedBody(ctx, filed) };

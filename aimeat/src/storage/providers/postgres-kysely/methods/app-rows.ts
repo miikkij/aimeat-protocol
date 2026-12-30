@@ -9,9 +9,11 @@
  * @structure appRowMethods · toRow
  * @usage Object.assign(PostgresKyselyStorage.prototype, appRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-13 — listAppRowsByAuthor: the rows one person wrote in any app, by id pages (data export).
  *   v1.0.0 — 2026-12-08 — Initial
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppRowFilter, AppRowPage, AppRowRecord, AppRowStats } from '../../../types/app-rows.js';
@@ -45,7 +47,7 @@ export const appRowMethods = {
         id: r.id, appId: r.appId, side: r.side, space: r.space, rowId: r.rowId, author: r.author,
         writtenBy: r.writtenBy, k1: r.k1, k2: r.k2, k3: r.k3, rank: r.rank,
         occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt,
-        body: JSON.stringify(r.body), bytes: r.bytes,
+        body: jsonText(r.body), bytes: r.bytes,
       })))
       .onConflict(oc => oc.columns(['appId', 'side', 'space', 'rowId']).doUpdateSet({
         writtenBy: () => sql`excluded."writtenBy"`,

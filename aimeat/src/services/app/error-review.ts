@@ -16,6 +16,8 @@
  * @structure reviewAppErrors · sweepOldAppErrors
  * @usage const out = await reviewAppErrors(storage, config, { owner: 'alice', app: 'shop.html', until });
  * @version-history
+ *   2026-12-30 — A record the daily run cannot read is left out alone; the other accounts' old errors go
+ *     (security review portion 98, V2-7).
  *   2026-12-25 — The daily run pages by the last row read (security review portion 59, F-bc9dc1a667).
  *   v1.0.0 — 2026-12-23 — Initial (wish-appivirheiden-kuittaus-yll-pit-j-n-listalta).
  */
@@ -64,8 +66,12 @@ export async function sweepOldAppErrors(storage: Storage, nowMs = Date.now()): P
   for (let after: { key: string; ownerGaii: string } | undefined; ;) {
     const { items } = await storage.listAllMemory({ prefix: APP_ERRORS_PREFIX, limit: PAGE, after });
     for (const r of items) {
-      const rec = parseRecord(r.key.slice(APP_ERRORS_PREFIX.length))(r.value);
-      if (dropOld(rec, nowMs) !== rec) due.push({ owner: r.ownerGaii, key: r.key });
+      try {
+        const rec = parseRecord(r.key.slice(APP_ERRORS_PREFIX.length))(r.value);
+        if (dropOld(rec, nowMs) !== rec) due.push({ owner: r.ownerGaii, key: r.key });
+      } catch (err) {
+        logger.warn('[app-error-retention] a record could not be read; the run goes on with the others', { key: r.key, error: String(err) });
+      }
     }
     if (items.length < PAGE) break;
     after = items.at(-1);

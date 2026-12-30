@@ -31,6 +31,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-30 — organismReadableRecords asks a connected outside app's data areas first (ecoListedRecords),
+ *     so a search finds none of its organism records after the owner takes the area away.
  *   2026-12-25 — A key of a private organism the caller has no relation to answers NOT_FOUND, as a key of
  *     a missing one does (services/place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 — The place stop's refusal names a lead's agent too as one that starts it again (security
@@ -139,6 +141,7 @@ import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
 import { readDraftBinding } from './draft-binding.js';
 import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
 import { placeStopOf } from '../agent-record/stop-rules.js';
+import { ecoListedRecords } from '../ecosystem-record/access.js';
 
 /** The session asking, in the terms this rule decides on. */
 export interface OrganismAccessCaller {
@@ -512,6 +515,8 @@ export async function organismReadableRecords<T extends { key: string }>(
     records: readonly T[],
 ): Promise<T[]> {
     if (caller.inPerson || caller.kind === 'app') return [...records];
+    // A connected outside app is asked its data areas first, also for an organism that is gone.
+    if (caller.kind === 'ecosystem') records = await ecoListedRecords(deps.storage, caller.principalView.principal, records);
     if (!records.some(r => r.key.startsWith('organism.'))) return [...records];
     deps = { ...deps, storage: listingReads(deps.storage) };
     const organisms = new Map<string, 'gone' | 'barred' | 'open'>();

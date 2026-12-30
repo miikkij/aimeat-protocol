@@ -7,6 +7,7 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-25 — A new admin is stored only while their account stands (security review portion 58, C1).
  *   2026-12-25 — GET /:id/members gives each agent `mcp_connected`, and its mcp_last_seen only as its
  *     owner shows their presence to the caller (services/contact/presence.ts hiddenAgents).
@@ -83,6 +84,7 @@
  *     POST /members (direct add), PATCH + DELETE /invitations/:ghii (edit/cancel pending).
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/organisms.ts (max-file-lines)
  */
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router, Request, Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -216,8 +218,8 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     const id = req.params.id as string;
     const { target_ghii } = req.body ?? {};
 
-    if (!target_ghii) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_ghii is required'));
+    if (typeof target_ghii !== 'string' || !target_ghii) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_ghii is required, as one account name'));
       return;
     }
 
@@ -232,7 +234,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
 
-    const accounts = await accountsNow(storage, null, [String(target_ghii)]);
+    const accounts = await accountsNow(storage, null, [target_ghii]);
     const membership = await storage.getMembership(id, target_ghii);
     if (!membership || membership.status !== 'active') {
       res.status(404).json(error(config.nodeId, 'NOT_MEMBER', 'Target is not an active member'));
@@ -303,7 +305,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
   router.delete('/v1/organisms/:id/members/:ghii', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), async (req, res) => {
     const callerGhii = req.auth!.owner as string;
     const id = req.params.id as string;
-    const targetGhii = decodeURIComponent(req.params.ghii as string);
+    const targetGhii = routeText(req.params.ghii);
 
     const organism = await storage.getOrganism(id);
     if (!organism) {
@@ -336,7 +338,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
   router.post('/v1/organisms/:id/members/:ghii/unban', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), async (req, res) => {
     const callerGhii = req.auth!.owner as string;
     const id = req.params.id as string;
-    const targetGhii = decodeURIComponent(req.params.ghii as string);
+    const targetGhii = routeText(req.params.ghii);
 
     const organism = await storage.getOrganism(id);
     if (!organism) {
@@ -651,7 +653,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
     try {
       const out = await detachOrganismAgent(storage, {
         organismId: req.params.id as string, callerOwner: req.auth!.owner as string,
-        agentGaii: decodeURIComponent(req.params.gaii as string),
+        agentGaii: routeText(req.params.gaii),
       });
       res.json(success(config.nodeId, out));
     } catch (e) {

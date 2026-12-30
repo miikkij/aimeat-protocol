@@ -10,6 +10,7 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-30 — The upload address of aimeat_cortex_install carries the publish gate's answer for the session.
  *   2026-12-29 — aimeat_cortex_activate on an active cortex answers as REST does (services/cortex/already-active.ts):
  *     code_loaded false and how new code is shipped.
  *   2026-12-27 — Switching a cortex on asks the moderator's decision, and an operator's act against somebody's cortex asks a reason (consumer accounts phase 5).
@@ -94,6 +95,7 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
+import { publishAskOf } from '../services/publish-requests/ask.js';
 import { cortexAskedFields } from '../services/cortex/visibility.js';
 import { cortexActGate } from '../services/content-review/cortex-acts.js';
 import { alreadyActiveAnswer } from '../services/cortex/already-active.js';
@@ -245,7 +247,9 @@ export function registerCortexTools(
             if (!manifest) {
                 const off = featureOff(config, 'cortex');
                 if (off) return { content: [{ type: 'text' as const, text: refusalText(off) }], isError: true };
-                return { content: [{ type: 'text' as const, text: JSON.stringify(await cortexUploadOffer(config, agentGaii, undefined, (await resolveOperatorAgentName(storage, agentGaii, scopes)) !== null)) }] };
+                // The gate's answer for this session travels in the token, as POST /v1/cortex carries it.
+                const ask = publishAskOf({ storage, config }, publishGate().caller, undefined, { quiet: true });
+                return { content: [{ type: 'text' as const, text: JSON.stringify(await cortexUploadOffer(config, agentGaii, ask, (await resolveOperatorAgentName(storage, agentGaii, scopes)) !== null)) }] };
             }
 
             // --- INLINE MODE: manifest provided, process immediately ---

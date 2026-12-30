@@ -24,6 +24,10 @@
  * @structure PitfallReportInput · PitfallReportResult · reportLearnedPitfall()
  * @usage import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
  * @version-history
+ *   v1.3.2 — 2026-12-30 — The one-app check is asked when the entry the report changes is known, so an
+ *     entry named by `supersedes` or found under its fixed category is read for this node's names too.
+ *     A stored entry is read through readLearnedValue, and the comparison lets other requests run
+ *     between two batches (security review portion 98).
  *   v1.3.1 — 2026-12-30 — The one-app check reads the names of the apps the reporter may list, and the
  *     answer to a report under an entry it reads as absent holds no way out of that entry.
  *   v1.3.0 — 2026-12-29 — `way_out { kind, ref }` (fix, kit, check, skill, keep): a wrong shape is refused
@@ -59,8 +63,9 @@ import { logger } from '../../utils/logger.js';
 import {
     PITFALL_PREFIX, PITFALL_SLUG_RE, slugifyKb, pitfallEntryKey, findEntryToChange,
     ownPitfallRecords, sharedPitfallRecords, upsertPitfallManifest, verificationStamp, nodeNamesFor,
-    type LearnedPitfallValue, type OwnerScopeViewer,
+    type OwnerScopeViewer,
 } from './kb.js';
+import { readLearnedValue, type LearnedPitfallValue } from './internal/learned-value.js';
 import {
     PITFALL_CATEGORIES, isPitfallCategory, nearestPitfallCategory, similarityTo, SIMILARITY_THRESHOLD, aboutOneApp,
     APP_NOTES_POINTER, SHARED_NAMES_NO_APP, platformDefectWish, readWayOut, WAY_OUT_ASK, type PitfallWayOut,
@@ -128,6 +133,9 @@ export type PitfallReportResult =
     /** `scopeNeeded` is the permission a refusal asks for. */
     | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; scopeNeeded?: typeof READ_AS_OWNER_SCOPE };
 
+/** How many entries a report is compared with before other requests get their turn. */
+const COMPARED_AT_ONCE = 20;
+
 /** The texts of an entry the similarity check reads; a curated entry carries its title and symptom only. */
 type Comparable = { symptom?: string; resolution?: string; evidence?: string };
 
@@ -140,20 +148,20 @@ async function candidates(
     // that hands entries to a caller does, because the refusal lists what it found.
     // A learned entry is compared on its resolution and evidence too (kb-quality.ts similarityTo).
     for (const r of await ownPitfallRecords(storage, config, reader, view)) {
-        const v = r.value as Partial<LearnedPitfallValue> | null;
+        const v = readLearnedValue(r.value);
         out.push({
-            ref: r.key, source: 'own', title: v?.title ?? r.key, symptom: v?.symptom, resolution: v?.resolution, evidence: v?.evidence,
-            score: 0, status: v?.status ?? 'active',
-            ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
+            ref: r.key, source: 'own', title: v.title ?? r.key, symptom: v.symptom, resolution: v.resolution, evidence: v.evidence,
+            score: 0, status: v.status ?? 'active',
+            ...(v.retired_by ? { retired_by: v.retired_by } : {}),
             open: `aimeat_memory_read ${JSON.stringify({ key: r.key, owner_scope: true })}`,
         });
     }
     for (const r of await sharedPitfallRecords(storage, config, reader)) {
-        const v = r.value as Partial<LearnedPitfallValue> | null;
+        const v = readLearnedValue(r.value);
         out.push({
-            ref: r.key, source: 'shared', title: v?.title ?? r.key, symptom: v?.symptom, resolution: v?.resolution, evidence: v?.evidence,
-            score: 0, status: v?.status ?? 'active',
-            ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
+            ref: r.key, source: 'shared', title: v.title ?? r.key, symptom: v.symptom, resolution: v.resolution, evidence: v.evidence,
+            score: 0, status: v.status ?? 'active',
+            ...(v.retired_by ? { retired_by: v.retired_by } : {}),
             open: `aimeat_memory_read_public ${JSON.stringify({ gaii: r.ownerGaii, key: r.key })}`,
         });
     }
@@ -257,9 +265,9 @@ export async function reportLearnedPitfall(
 
     // An entry that would be public is also read for this node's own names: an account address, or
     // an app the reporter may list, named in plain words (kb-quality.ts namesThisNode).
-    const wouldBePublic = input.share === true || (input.share === undefined && existing?.visibility === 'public');
-    const oneApp = aboutOneApp(input, wouldBePublic ? await nodeNamesFor(storage, config, opts.reader, opts.curator) : undefined);
-    if (oneApp && input.share === true) {
+    const namesOne = async (wouldBePublic: boolean) =>
+        aboutOneApp(input, wouldBePublic ? await nodeNamesFor(storage, config, opts.reader, opts.curator) : undefined);
+    if (input.share === true && await namesOne(true)) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: SHARED_NAMES_NO_APP };
     }
 
@@ -280,10 +288,10 @@ export async function reportLearnedPitfall(
         if (ownRecord) {
             existing = ownRecord;
             key = ownRecord.key;
-            const v = ownRecord.value as Partial<LearnedPitfallValue> | null;
+            const v = readLearnedValue(ownRecord.value);
             const parts = key.slice(PITFALL_PREFIX.length).split('/');
-            cat = v?.category ?? parts[0];
-            slg = v?.slug ?? parts.slice(1).join('/');
+            cat = v.category ?? parts[0];
+            slg = v.slug ?? parts.slice(1).join('/');
         } else {
             supersededRef = target.ref;
             notes.push(target.source === 'curated'
@@ -305,14 +313,24 @@ export async function reportLearnedPitfall(
         existing = await findEntryToChange(storage, config, who.principal, key, view);
     }
 
+    // Asked here, when the entry this report changes is known: `supersedes` and the category above
+    // both choose it, and a public entry stays public when the call says nothing. A call with share
+    // true that names an app was refused above.
+    const oneApp = input.share !== true && await namesOne(input.share === undefined && existing?.visibility === 'public');
+
     // A new entry is compared with everything the reporter can read. An update of an own entry by its
     // own {category, slug} is not: the reporter named the entry.
     if (!existing && !input.confirm_new && !input.supersedes?.trim()) {
         pool ??= await candidates(storage, config, opts.reader, view);
         const scoreOf = similarityTo({ title: input.title, symptom: input.symptom, resolution: input.resolution, evidence: input.evidence });
-        const matches: PitfallMatch[] = pool
-            .map(c => ({ ...c, score: scoreOf(c) }))
-            .filter(c => c.score >= SIMILARITY_THRESHOLD)
+        const close: typeof pool = [];
+        for (const [i, c] of pool.entries()) {
+            // Other requests are answered between two batches: the pool grows with what accounts share.
+            if (i > 0 && i % COMPARED_AT_ONCE === 0) await new Promise(resolve => setImmediate(resolve));
+            const score = scoreOf(c);
+            if (score >= SIMILARITY_THRESHOLD) close.push({ ...c, score });
+        }
+        const matches: PitfallMatch[] = close
             .sort((a, b) => b.score - a.score)
             .slice(0, 5)
             .map(c => ({
@@ -339,7 +357,7 @@ export async function reportLearnedPitfall(
         : hiddenRecordRelabel(existing, view.principal, view.readsAll, input.share ? 'public' : 'owner');
     if (refused) return { ok: false, status: 403, code: 'SCOPE_DENIED', message: refused, scopeNeeded: READ_AS_OWNER_SCOPE };
 
-    const prior = existing?.value as Partial<LearnedPitfallValue> | null | undefined;
+    const prior = existing ? readLearnedValue(existing.value) : undefined;
     const status = input.status ?? 'active';
     let reactivated: LearnedPitfallValue['reactivated'];
     if (prior?.status === 'outdated' && status === 'active') {

@@ -15,6 +15,8 @@
  *   - planNote() — resolve model → build context → prompt → chokepoint → parse → validated plan
  * @usage const result = await planNote(storage, config, { gaii, ownerName, viewerGaii, text });
  * @version-history
+ *   2026-12-30 — The prompt names the example titles the call's models may read (classify.ts placementForCall;
+ *     security review portion 98).
  *   2026-12-26 — `withoutPlaces`, as classifyNote takes it (place-names-scope.ts; security review U4-4).
  *   v1.4.0 — 2026-12-26 — A delegate step asks the person first whatever the model answered: the
  *     automatic run read the model's word, and the model reads names and titles that other people
@@ -33,7 +35,7 @@ import type { AimeatConfig } from '../../config.js';
 import { stripCodeblock } from '../ai/llm-strip.js';
 import { NotebookAiError, resolveOwnerModel, completeOwner } from './ai.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
-import { buildPlacementContext, type PlacementOrganism } from './classify.js';
+import { placementForCall, type PlacementOrganism } from './classify.js';
 import { NOTEBOOK_PLAN_SYSTEM, NOTEBOOK_PLAN_TEMPLATE } from './plan-prompt.js';
 import { logger } from '../../utils/logger.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -167,12 +169,12 @@ export async function planNote(
   if (!text) throw new NotebookAiError('INVALID_INPUT', 'text is required');
 
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:plan', opts.who);
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
+  const { context, forPrompt, models } = await placementForCall(owner, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
   const catalogue = normaliseCatalogue(opts.catalogue);
-  const prompt = fillPrompt(await loadPlanTemplate(storage), context, catalogue, text);
+  const prompt = fillPrompt(await loadPlanTemplate(storage), forPrompt, catalogue, text);
 
   // Slightly higher temperature than classify: planning benefits from a little exploration.
-  const result = await completeOwner(owner, prompt, NOTEBOOK_PLAN_SYSTEM, { temperature: 0.4 });
+  const result = await completeOwner(owner, prompt, NOTEBOOK_PLAN_SYSTEM, { temperature: 0.4 }, models);
 
   let parsed: Record<string, unknown>;
   try {

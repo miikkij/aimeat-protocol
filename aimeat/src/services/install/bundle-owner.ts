@@ -92,6 +92,7 @@ import { emitChange } from '../event-bus.js';
 import { claimRun, finishRun } from './internal/set-run.js';
 import { defaultRepository } from '../packages/catalogue/default-repository.js';
 import { createHash } from 'node:crypto';
+import { trimOf } from '../../utils/trim-end.js';
 
 export interface SetInstallInput {
     groupId: string;
@@ -138,7 +139,7 @@ export async function bundleInstallOf(deps: ApplyDeps, groupId: string, owner: s
 export function setInstallKeyOf(owner: string, groupId: string, name: string | null): string {
     const base = appliedRecordKey(owner, groupId);
     if (name === null) return base;
-    const slug = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const slug = trimOf(name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-'), '-').slice(0, 40);
     return `${base}.${slug || createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
 }
 

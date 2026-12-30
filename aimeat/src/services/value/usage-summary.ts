@@ -6,11 +6,12 @@
  *   /v1/admin/usage/summary and the MCP tool aimeat_admin_usage both call readUsageSummary(), so a
  *   report name, a day, a default window or an owner name is read the same way whichever interface
  *   asked. The caller gates on the operator role before it calls this; nothing here checks it.
- * @structure UsageSummaryInput · UsageSummaryResult · readUsageSummary(storage, nodeId, actor, input)
+ * @structure UsageSummaryInput · UsageSummaryResult · readUsageSummary(storage, config, actor, input)
  * @usage
- *   const r = await readUsageSummary(storage, config.nodeId, principal, { report: 'tool', from, to });
+ *   const r = await readUsageSummary(storage, config, principal, { report: 'tool', from, to });
  *   if (!r.ok) return res.status(400).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — Takes the config in place of the node id: the value report asks the workspace gate with it.
  *   2026-12-23 — A report about one person writes the operator's audit row, on REST and MCP alike
  *     (security review portion 45, F-1639105c76).
  *   2026-11-20 — report value (the node's value report) and rhythm (use per feature and its rhythm); both node-wide only.
@@ -21,6 +22,7 @@ import { readValueReport, type ValueReport } from './report.js';
 import { readUsageRhythm, type UsageRhythm } from './usage-rhythm.js';
 import { readDataReport, type DataReport } from './data-report.js';
 import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
 import { readUsageReport, UnknownReportError, dayNDaysAgo, type UsageReport } from '../usage/usage-read.js';
 import { recordOperatorSummaryRead } from '../usage/calls-read.js';
 
@@ -52,8 +54,9 @@ export type UsageSummaryResult =
  * exact principal that asked: a report about one person writes the audit row the raw calls write.
  */
 export async function readUsageSummary(
-  storage: Storage, nodeId: string, actor: string, input: UsageSummaryInput,
+  storage: Storage, config: AimeatConfig, actor: string, input: UsageSummaryInput,
 ): Promise<UsageSummaryResult> {
+  const { nodeId } = config;
   const report = input.report ?? 'day';
   const owner = input.owner ? input.owner : null;
   const from = input.from ?? dayNDaysAgo(30);
@@ -69,7 +72,7 @@ export async function readUsageSummary(
     if (owner) return { ok: false, code: 'INVALID_INPUT', message: `The ${report} report is node-wide here; a person reads their own with aimeat_usage_report.` };
     if (report === 'rhythm') return { ok: true, data: await readUsageRhythm(storage, { from, to }) };
     if (report === 'data') return { ok: true, data: await readDataReport(storage, nodeId, { kind: 'node' }, { from, to }) };
-    return { ok: true, data: await readValueReport({ storage }, { kind: 'node' }, { from, to }) };
+    return { ok: true, data: await readValueReport({ storage, config }, { kind: 'node' }, { from, to }) };
   }
 
   // A bare owner name and a full GHII both work; the operator types whichever they have.

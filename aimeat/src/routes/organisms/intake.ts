@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-30 — Every submitted value has a kind and a size, not text alone (submitted-value.ts; security
+ *     review portion 98, V7-C and V8-6).
  *   2026-12-30 — A form whose opening waits for the owner is answered 202 with `publish_request`, and
  *     deleting a form settles the request that waits on it.
  *   2026-12-30 — Deleting a form removes every stored copy that counts, not only the first (security
@@ -123,16 +125,10 @@ import {
   defineIntakeForm, intakeFormKey, intakeFormManager, readIntakeForm, readIntakeFormRecord, type IntakeFormConfig,
 } from '../../services/intake/form-define.js';
 import { listIntakeForms } from '../../services/intake/form-list.js';
+import { formFields, recordTooLarge, submittedValue, SUBMITTED_VALUE_MAX } from '../../services/intake/submitted-value.js';
 import { settleFormRequests } from '../../services/publish-requests/intake-form-ask.js';
 
-/** Take the C0 control characters out of a submitted value, keeping tab, newline and return.
- *  A NUL in particular cannot be stored by Postgres at all, so without this it becomes a 500. */
-function stripControls(s: string): string {
-    // eslint-disable-next-line no-control-regex
-    return s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
-}
 const MAX_BODY_FIELDS = 60;
-const MAX_VALUE_LEN = 8000;
 /** How many stored copies of one form a delete removes: one per identity that ever managed it. */
 const MAX_FORM_COPIES = 50;
 
@@ -228,11 +224,11 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       form_id: cfg.formId, title: cfg.title,
       // The form as a renderer needs it: the choices of a select or radio, the length limit, and a
       // field listed only in required_fields marked required, which the submit enforces anyway.
-      fields: (cfg.fields || []).map(f => ({
+      fields: formFields(cfg.fields).map(f => ({
         key: f.key, label: f.label ?? f.key, type: f.type ?? 'text',
         required: !!f.required || (cfg.requiredFields || []).includes(f.key),
-        ...(Array.isArray(f.options) ? { options: f.options.slice(0, 200) } : {}),
-        ...(typeof f.maxLength === 'number' && f.maxLength > 0 ? { maxLength: Math.min(8000, Math.floor(f.maxLength)) } : {}),
+        ...(f.options ? { options: f.options } : {}),
+        ...(f.maxLength ? { maxLength: Math.min(SUBMITTED_VALUE_MAX, Math.floor(f.maxLength)) } : {}),
       })),
       honeypot_field: cfg.honeypotField, success_message: cfg.successMessage, redirect_url: cfg.redirectUrl,
       // A form that takes a conversation says so, with the two limits a page needs before it sends.
@@ -262,7 +258,8 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       const body = (req.body ?? {}) as Record<string, unknown>;
 
       // Honeypot: a filled hidden field is a bot → accept silently but write nothing.
-      if (cfg.honeypotField && String(body[cfg.honeypotField] ?? '').trim() !== '') {
+      const trap = cfg.honeypotField ? body[cfg.honeypotField] ?? '' : '';
+      if (typeof trap !== 'string' || trap.trim() !== '') {
         res.json(success(config.nodeId, { ok: true, id: null })); return;
       }
       if (Object.keys(body).length > MAX_BODY_FIELDS) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Too many fields')); return; }
@@ -284,19 +281,21 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       // Build the record from the ALLOW-LIST only (defaults first — with server tokens resolved — then
       // the permitted submitter values).
       const record: Record<string, unknown> = { ...resolveDefaultTokens(cfg.defaults) };
+      const drawn = new Map(formFields(cfg.fields).map(f => [f.key, f]));
       for (const f of cfg.allowedFields) {
         if (Object.prototype.hasOwnProperty.call(body, f) && body[f] != null) {
-          const val = body[f];
-          if (typeof val === 'string' && val.length > MAX_VALUE_LEN) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Field '${f}' is too long`)); return; }
+          const got = submittedValue(body[f], drawn.get(f));
+          if (!got.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Field '${f}' ${got.problem}`)); return; }
           // A NUL byte cannot be stored in a Postgres text/jsonb value, so it reached the write and
           // came back as a 500 to an anonymous caller — measured against the live form. Nothing was
           // ever written, but a public endpoint answering "unexpected error" to crafted input is a
           // gap in its own right: the caller cannot tell a bug from a rejection, and the log fills
           // with noise anyone can generate. The other C0 controls go with it: none of them belong
           // in a form field, and stripping is friendlier than refusing a paste that carried one.
-          record[f] = typeof val === 'string' ? stripControls(val) : val;
+          record[f] = got.value;
         }
       }
+      if (recordTooLarge(record)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'The answers are too long together')); return; }
       for (const rf of cfg.requiredFields) {
         if (record[rf] == null || record[rf] === '') { res.status(400).json(error(config.nodeId, 'MISSING_FIELD', `Missing required field: ${rf}`)); return; }
       }

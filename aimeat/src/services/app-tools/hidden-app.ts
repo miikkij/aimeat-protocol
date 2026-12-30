@@ -13,12 +13,15 @@
  * @structure appToolClosedByHide(deps, args)
  * @usage if (await appToolClosedByHide({ storage, config }, { ownerName, filename, toolName, caller })) return absent();
  * @version-history
+ *   2026-12-30 — The members of an app whose manifest is kept under its name without `.html` keep its tools
+ *     when the operator hides the app; ctx.buy asks this too (security review portion 98).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 62, F-6f5f7b3ddc).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';
 import { getMember } from '../app-members/members.js';
+import { storedAppFilenames } from '../app-record/app-ref.js';
 import { toolsManifestHiddenFrom } from '../app-rights/tools-manifest-reach.js';
 import { readEntitlementForCall } from '../metered/entitlements.js';
 import type { OperatorAuth } from '../operator/override.js';
@@ -42,7 +45,8 @@ export async function appToolClosedByHide(
     { owner: caller?.auth.owner, auth: caller?.auth });
   if (!hidden) return false;
   if (!caller) return true;
-  const appRef = `${ownerName}/${filename}`;
-  if (await readEntitlementForCall(storage, caller.meteredAs, `apptool:${appRef}`, toolName, ownerName)) return false;
-  return !(await getMember(storage, appRef, caller.identity));
+  // A contract names the manifest's own id; a member is a member of the app that id stands for.
+  if (await readEntitlementForCall(storage, caller.meteredAs, `apptool:${ownerName}/${filename}`, toolName, ownerName)) return false;
+  const [stored] = await storedAppFilenames(storage, [{ ownerName, filename }]);
+  return !(await getMember(storage, `${ownerName}/${stored}`, caller.identity));
 }

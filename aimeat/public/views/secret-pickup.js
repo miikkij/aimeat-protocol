@@ -18,6 +18,7 @@
  * @structure default export SecretPickup() — loading · gone · not ready · done · named · code · sign in
  * @usage routed at /v1/secret-pickup by spa.html (and SPA_PAGE_PATHS in src/data/spa-page-paths.ts)
  * @version-history
+ *   2026-12-30 — The code field's example says that an end-to-end code goes on (security review portion 98).
  *   v1.0.1 — 2026-12-14 — The code field's example has four words, the shape of a new code.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
@@ -203,7 +204,7 @@ export default function SecretPickup() {
           <${Note} kind="lead">${needLogin ? x('pickup.codeLogin') : e2e ? x('pickup.codeE2e') : x('pickup.code')}<//>
           ${needLogin ? null : html`
             <${Fields}>
-              <${TextField} label=${x('pickup.codeLabel')} code value=${code} autoComplete="off" spellCheck=${false} placeholder="KARHU-7215-SUMU-VALO-KIVI"
+              <${TextField} label=${x('pickup.codeLabel')} code value=${code} autoComplete="off" spellCheck=${false} placeholder=${`KARHU-7215-SUMU-VALO-KIVI${e2e ? '-…' : ''}`}
                 onInput=${setCode} onEnter=${() => code.trim() && !busy && pick('reveal')} />
             <//>
             ${vaultFields}`}

@@ -35,6 +35,7 @@
  *   const out = await attachContributionProof({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out.message);
  * @version-history
+ *   2026-12-30 -- A stored ledger or proposal of another shape is appended to without an error (security review portion 98).
  *   2026-12-27 -- A closed account's pack answers as a missing one (consumer accounts phase 5).
  *   v1.1.0 -- 2026-10-25 -- A community pack is named by its stored `<owner>/<name>` or, by its owner, by its short name; the ledger key and the answer carry the stored name (secaudit2026oct22).
  *   v1.0.0 -- 2026-08-11 -- Initial (August 2026 audit step 8): extracted from
@@ -54,6 +55,7 @@ import { writeMemoryRecord, type MemoryWriteResult } from '../memory/write.js';
 import { getTemplateProposal, templateProposalKey } from '../app/template-proposals.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { contentWithheld } from '../../storage/withheld.js';
+import { objectValue } from '../../utils/stored-value.js';
 
 /** The community pack's append-only proof ledger: one public record per pack, under its owner. */
 export const packProofsKey = (packId: string): string => `libpack.proofs.${packId}`;
@@ -136,8 +138,9 @@ export async function attachContributionProof(
         date: now.slice(0, 10),
         selfReported: true,
     };
-    const isDuplicate = (list: ContributionProof[]): boolean =>
-        list.some(p => p.model === proof.model && (p.testSet ?? '') === (proof.testSet ?? '') && p.date === proof.date);
+    // The stored list is appended to as it is, and a client can have written an entry that is no proof.
+    const isDuplicate = (list: Array<ContributionProof | null>): boolean =>
+        list.some(p => p?.model === proof.model && (p.testSet ?? '') === (proof.testSet ?? '') && p.date === proof.date);
 
     if (input.subjectType === 'library_pack') {
         // Owner gate: the community pack is the caller's own ACTIVE + PUBLIC cortex with a lib.
@@ -160,8 +163,8 @@ export async function attachContributionProof(
         const key = packProofsKey(packId);
         for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
             const existing = await storage.getMemory(who.ownerGhii, key);
-            const value = (existing?.value ?? { packId, proofs: [] }) as { packId: string; proofs: ContributionProof[] };
-            const proofs = Array.isArray(value.proofs) ? value.proofs : [];
+            const stored = objectValue(existing?.value)?.proofs;
+            const proofs = Array.isArray(stored) ? stored as ContributionProof[] : [];
             if (isDuplicate(proofs)) {
                 return { ok: false, status: 409, code: 'DUPLICATE_PROOF', message: DUPLICATE_MESSAGE };
             }
@@ -196,8 +199,9 @@ export async function attachContributionProof(
         if (!found) {
             return { ok: false, status: 404, code: 'NOT_FOUND', message: `Template proposal not found: ${input.subjectId}` };
         }
-        const manifest = found.manifest;
-        const proofs = Array.isArray(manifest.proofs) ? manifest.proofs : [];
+        // The stored value, not what the reader makes of it: this write adds a proof and changes nothing else.
+        const manifest = objectValue(found.record.value) ?? {};
+        const proofs = Array.isArray(manifest.proofs) ? manifest.proofs as ContributionProof[] : [];
         if (isDuplicate(proofs)) {
             return { ok: false, status: 409, code: 'DUPLICATE_PROOF', message: DUPLICATE_MESSAGE };
         }

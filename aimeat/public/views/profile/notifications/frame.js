@@ -9,6 +9,8 @@
  * @structure c · rel · firstLine · bodyLines · Switch · inboxRows · inboxHead · hasOwnPush · senderRows · crumb · pageLinks
  * @usage import { c, inboxRows, senderRows, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   v1.16.0 -- 2026-12-30 -- A question whose input is long opens the whole of it under its row
+ *     (WholeInput; security review portion 98).
  *   v1.15.0 -- 2026-11-27 -- A notice's primary answer is the row's own action (Action small row), not a
  *     Loud: a list of questions drew one dark button per row. needsAnswer says which notice still asks
  *     the person to decide, for the cover's figure, its order and its filter (usability pass).
@@ -43,7 +45,8 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { date as fmtDate, time as fmtTime } from '/js/format.js';
 import { formatRelativeTime } from '/views/profile/memory-tab/helpers.js';
-import { titleOf, bodyOf, sourceName, kindWord, groupWord, actionTextOf, answerTextOf, answerChangeOf, helpTermOf } from '/js/services/notifications.js';
+import { titleOf, bodyOf, sourceName, kindWord, groupWord, actionTextOf, answerTextOf, answerChangeOf, helpTermOf, wholeInputOf } from '/js/services/notifications.js';
+import { WholeInput } from '/components/NotificationBell.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Switch } from '/components/Switch.js';
 import { List, Row, When, Who, Name, Lead, Desc, Doors } from '/components/List.js';
@@ -93,8 +96,9 @@ export function inboxRows(ctx, rows) {
       // Open only when it leads somewhere other than this page, and not beside the way to change a decided one.
       const opens = !!n.link && !/^\/v1\/profile\?tab=notifications$/.test(n.link) && !change;
       const help = helpTermOf(n);
+      const whole = wholeInputOf(n);
       return html`
-      <${Row} key=${n.id}>
+      <${Row} key=${n.id} below=${whole ? html`<${WholeInput} whole=${whole} />` : undefined}>
         <${When} at=${clock(n.createdAt)}>${rel(n.createdAt)}<//>
         <${Who} sub=${n.source?.kind === 'aimeat' ? groupWord(n.group) : kindWord(n.source?.kind)}>${sourceName(n)}<//>
         <${Name} unread=${!n.read} desc=${bodyLines(bodyOf(n))} note=${decided || (res ? res.msg : null)} noteTone=${(decided ? n.answered.outcome === 'allowed' : res?.ok) ? 'fine' : undefined}>${titleOf(n)}<//>

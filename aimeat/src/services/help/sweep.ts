@@ -15,6 +15,8 @@
  *     asked whether to keep it.
  * @structure runHelpSweep
  * @version-history
+ *   2026-12-30 — The question of an asker whose account is deactivated or read only is not sent on; the round
+ *     goes on with it when the account is active again.
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   v1.0.2 — 2026-12-25 — A kept answer whose helper's account was erased is marked out of date too, and nobody is
  *     asked (security review portion 59, F-241e9b60f7).
@@ -22,6 +24,7 @@
  *     stays (security review portion 59, F-7ec191378d).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
+import { accountPauseOf } from '../account/paused.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
 import { sendStatusLine } from './internal/delivery.js';
@@ -44,6 +47,8 @@ export async function runHelpSweep(deps: HelpDeps, nowDate: Date = new Date()): 
       await storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now }, r);
       continue;
     }
+    // The asker's account is deactivated or read only: the question waits where it is until the account is active.
+    if (await accountPauseOf(storage, q.ownerGhii)) continue;
     // Not written when the helper answered, passed or referred since the list was read: nobody else is asked then.
     if (!(await storage.updateHelpRoute({ ...r, outcome: 'timeout', outcomeAt: now }, r))) continue;
     if (q.state === 'answered') continue;

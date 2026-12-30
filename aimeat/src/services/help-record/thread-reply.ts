@@ -7,8 +7,10 @@
  *   has answered it. Its own file, reaching nothing that sends a message, because
  *   services/message/send.ts imports it and services/help/internal/delivery.ts sends through that file:
  *   the two in one file made an import cycle (check:import-cycles).
- * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
+ * @structure updateQuestion · recordAnswer · holdAsDraft · isQuestionThreadBetween · noteThreadReply
  * @version-history
+ *   2026-12-30 — isQuestionThreadBetween: the question's own thread is open to its two accounts, so the
+ *     question no longer accepts either as a contact of the other (message/send.ts).
  *   2026-12-26 — A notice names whose words it repeats (notify.ts wordsBy; security review portion 80).
  *   2026-12-26 — message/send.ts imports this file at its top; it loaded it on use.
  *   v1.1.2 — 2026-12-25 — An answer names its helper on the question only while the route still does, so the name
@@ -73,6 +75,19 @@ export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: 
   });
   emitHelpChange(route.helperGhii);
   return true;
+}
+
+/**
+ * Is `conversationId` the thread of a question between these two, the asker and the helper it was sent
+ * to, in either order? Such a thread is open to both without a contact acceptance: the asker opened it,
+ * and the helper chose to receive questions. It stays open as long as the question is kept
+ * (rules.ts CLOSED_RETENTION_DAYS after it closed).
+ */
+export async function isQuestionThreadBetween(storage: HelpDeps['storage'], conversationId: string, a: string, b: string): Promise<boolean> {
+  const route = await storage.getHelpRouteByConversation(conversationId);
+  if (!route || (route.helperGhii !== a && route.helperGhii !== b)) return false;
+  const asker = (await storage.getHelpQuestion(route.questionId))?.ownerGhii;
+  return !!asker && asker === (route.helperGhii === a ? b : a);
 }
 
 /**

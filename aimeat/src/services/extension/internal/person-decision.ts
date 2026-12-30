@@ -29,6 +29,8 @@
  * @usage
  *   if (isPersonDecision(action) && waitsForPerson(caller.kind)) return askPersonToDecide(ctx, { ... });
  * @version-history
+ *   2026-12-30 — A question whose input is longer than its preview says so, names where the whole input is,
+ *     and is decided where the person can open it (`read_first`; security review portion 98).
  *   v1.0.0 — 2026-11-21 — Initial (incident mwqdmtk8, extension actions that are the person's decision).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -43,7 +45,7 @@ export const EXTENSION_DECISION_KIND = 'extension-decision' as const;
 
 /** The most characters of input one prepared decision carries; a larger one is refused before filing. */
 const INPUT_MAX_CHARS = 16_000;
-/** How much of the input the person reads in the notice. */
+/** How much of the input the notice's own text shows; the page opens the whole of a longer one. */
 const INPUT_PREVIEW_CHARS = 300;
 
 type ExtensionAction = ExtensionRecord['actions'][number];
@@ -78,7 +80,10 @@ export async function askPersonToDecide(
     return { ok: false, status: 413, code: PERSON_DECIDES,
       message: personDecidesText(ext.name, action.id, where, `its input is ${input.length} characters, more than the ${INPUT_MAX_CHARS} a request for the person's approval can hold`) };
   }
-  const preview = input.length > INPUT_PREVIEW_CHARS ? `${input.slice(0, INPUT_PREVIEW_CHARS)}…` : input;
+  // An approval runs all of the input, so a question that shows only its start says so, and says where
+  // the whole of it is: the request record, which the bell, the Notifications page and an AI read.
+  const cut = input.length > INPUT_PREVIEW_CHARS;
+  const preview = cut ? `${input.slice(0, INPUT_PREVIEW_CHARS)}…` : input;
   const requester = caller.kind === 'ecosystem'
     ? { principal: caller.gaii, kind: 'app' as const, sub: caller.gaii }
     : { principal: caller.gaii, kind: 'agent' as const, sub: caller.gaii };
@@ -97,13 +102,17 @@ export async function askPersonToDecide(
     change: { field: 'decision', from: null, to: input },
     approval: {
       approver: 'owner',
-      asks: `run the action "${action.id}" of the extension ${ext.name} as your own decision, with the input ${preview}`,
-      why: `The extension marks this action as the person's own decision, so an AI does not make it alone. If you allow it, the node runs it now as your act, with exactly this input. You can also make the decision yourself at ${where}.`,
+      asks: `run the action "${action.id}" of the extension ${ext.name} as your own decision, with the input ${preview}`
+        + (cut ? ` (the first ${INPUT_PREVIEW_CHARS} of ${input.length} characters; the whole input is target.input of this request)` : ''),
+      why: `${cut ? `The input has ${input.length} characters and the question shows only its start, so the whole of it is read before the decision. ` : ''}The extension marks this action as the person's own decision, so an AI does not make it alone. If you allow it, the node runs it now as your act, with exactly this input. You can also make the decision yourself at ${where}.`,
       // The decision is the person's own: only they, signed in themselves, allow it; never an agent or an app.
       in_person: true,
+      ...(cut ? { read_first: true } : {}),
       labels: { allow: 'Run as my decision', deny: 'Do not run', key: 'approval_extension_decision' },
       change: { link: '/v1/profile?tab=extensions', key: 'approval_change.extensions' },
-      i18n: { key: 'approval_extension_decision', vars: { extension: ext.name, action: action.id, input: preview } },
+      i18n: cut
+        ? { key: 'approval_extension_decision_long', vars: { extension: ext.name, action: action.id, input: preview, chars: String(input.length) } }
+        : { key: 'approval_extension_decision', vars: { extension: ext.name, action: action.id, input: preview } },
     },
   });
   if (!filed.ok) return { ok: false, status: filed.status, code: filed.code, message: filed.message };

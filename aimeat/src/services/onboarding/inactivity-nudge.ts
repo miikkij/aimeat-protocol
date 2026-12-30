@@ -30,6 +30,8 @@
  *   // Registered as core handler 'inactivity-nudge' in services/core-jobs/core-jobs.ts.
  *   await runInactivityNudgeJob(config, storage);
  * @version-history
+ *   2026-12-30 — The marker is read by the type of each field, and an account whose records cannot be read
+ *     is logged and left out, so every other quiet account still gets its mail (security review portion 98).
  *   2026-12-26 — The account is read again before its mail, and the marker and the mail log are written
  *     only while it stands: an account erased, made anew under the name or deactivated during the pass
  *     gets no mail and no record (security review portion 64, F-422e67b79e).
@@ -64,6 +66,7 @@ import { ONBOARDING_KEYS, whileHere } from './markers.js';
 import { buildWelcomeMatPrompt } from '../welcome/mat-prompt.js';
 import { logger } from '../../utils/logger.js';
 import { escapeHtml } from '../../utils/html-escape.js';
+import { dateValue, objectValue, wholeValue } from '../../utils/stored-value.js';
 
 /** How long a silence has to last before it is worth a message. */
 export const INACTIVITY_DAYS = 14;
@@ -221,36 +224,39 @@ export async function runInactivityNudgeJob(
     let sent = 0;
     let considered = 0;
 
-    for (const g of ghiis) {
+    const nudgeOne = async (g: GHIIRecord): Promise<void> => {
         // Proven address only: an unproven notificationEmail can be somebody else's address, and the
         // account's level stays when the address changes (owner-mail-address.ts).
         const to = provenOwnerAddress(g);
-        if (!to) continue;
-        if (g.username.startsWith('uxtest-')) continue;   // measurement accounts stay out of this
+        if (!to) return;
+        if (g.username.startsWith('uxtest-')) return;   // measurement accounts stay out of this
 
         const seen = await lastSeenAt(storage, g);
-        if (!seen) continue;                              // nothing known: not evidence of absence
+        if (!seen) return;                              // nothing known: not evidence of absence
         // Epoch compared on the SILENCE, not on account age: an old account that went quiet
         // yesterday is exactly who this is for; one that went quiet last spring is not.
-        if (seen < epoch) continue;
+        if (seen < epoch) return;
         // Compare epoch millis, never formatted dates — core jobs run in server-local time and a
         // calendar-date comparison in a nightly job is how a pipeline goes quietly dead.
-        if (now - seen < INACTIVITY_DAYS * DAY_MS) continue;
+        if (now - seen < INACTIVITY_DAYS * DAY_MS) return;
         considered++;
 
+        // The marker is a memory record the account can write itself, so each field is read by its type;
+        // a time of another form counts as no earlier mail.
         const marker = await storage.getMemory(g.ghii, ONBOARDING_KEYS.inactivityNudge);
-        const prev = (marker?.value as { sentAt?: string } | undefined)?.sentAt;
+        const held = objectValue(marker?.value);
+        const prev = dateValue(held?.sentAt);
         const prevAt = prev ? Date.parse(prev) : 0;
-        if (prevAt && now - prevAt < NUDGE_COOLDOWN_DAYS * DAY_MS) continue;
+        if (prevAt && now - prevAt < NUDGE_COOLDOWN_DAYS * DAY_MS) return;
 
-        if (!await mayEmailOwner(storage, g.ghii)) continue;
+        if (!await mayEmailOwner(storage, g.ghii)) return;
 
         // The list was read when the pass began, and the pass can run for minutes. The account is
         // read once more here: one erased, made anew under the same name or deactivated since then
         // gets nothing, and the mail goes to the address the account has now.
         const accounts = await accountsNow(storage, g.ghii, [], { startedAt });
         const account = await storage.getGHII(g.ghii);
-        if (!account || !provenOwnerAddress(account) || await deactivatedSince(storage, g.ghii)) continue;
+        if (!account || !provenOwnerAddress(account) || await deactivatedSince(storage, g.ghii)) return;
 
         const locale = emailTemplateLang(account.locale);
         const displayName = account.displayName || account.username;
@@ -268,7 +274,7 @@ export async function runInactivityNudgeJob(
         // written on the version read above, so of two passes at once (a manual run beside a
         // scheduled one) only the one whose marker landed sends.
         const at = new Date(now).toISOString();
-        const history = (marker?.value as { count?: number } | undefined)?.count ?? 0;
+        const history = wholeValue(held?.count) ?? 0;
         const value = { sentAt: at, delivered: false, count: history + 1, quietSince: new Date(seen).toISOString() };
         const claim = {
             key: ONBOARDING_KEYS.inactivityNudge,
@@ -284,7 +290,7 @@ export async function runInactivityNudgeJob(
         const landed = await whileHere(accounts, async () => (!marker
             ? !!await storage.createMemoryIfAbsent(claim)
             : !!await storage.setMemoryIfVersion(claim, marker.version)));
-        if (!landed) continue;
+        if (!landed) return;
 
         const ok = await sendMail(email, { kind: 'owner', account }, { form: 'html', subject: c.subject, html, text }).then(r => r === 'sent', err => {
             logger.warn('inactivity-nudge: send failed', { owner: g.ownerName, error: String(err) });
@@ -296,6 +302,15 @@ export async function runInactivityNudgeJob(
             // After the marker, on purpose: the marker is the record the cooldown reads, and the
             // owner's mail log (the Email page's "last email from here") is the second write.
             await whileHere(accounts, () => appendMailLog(storage, g.ghii, { kind: 'nudge', subject: c.subject }));
+        }
+    };
+
+    for (const g of ghiis) {
+        try {
+            await nudgeOne(g);
+        } catch (err) {
+            // One account's failed read or write is that account's alone; the pass goes on to the next.
+            logger.warn('inactivity-nudge: account skipped', { owner: g.ownerName, error: String(err) });
         }
     }
 

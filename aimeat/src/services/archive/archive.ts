@@ -20,6 +20,7 @@
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from './archive.js';
  * @version-history
+ *   2026-12-30 — setRegistryWorkspaceArchived reads the registry through registryRecordOf (portion 98, V3-4).
  *   2026-12-28 — archiveRecordsBatchOp: a private organism answers a caller with no relation to it as a missing
  *     one (security review portion 87).
  *   2026-12-27 — ArchiveLevel, ArchiveTarget, isWorkspaceArchived, ArchivedState, isKeyArchived,
@@ -54,7 +55,9 @@ import { archiveWithinCeiling } from '../memory/ceilings.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { notifyDirectoryChange } from '../catalogue/directory.js';
-import { type ArchiveLevel, type ArchiveTarget, type ArchiveCaller, archiveRoleOf } from '../archive-record/state.js';
+import { type ArchiveCaller, archiveRoleOf } from '../archive-record/state.js';
+import type { ArchiveLevel, ArchiveTarget } from '../place/archive-target.js';
+import { registryRecordOf } from '../place/meta-read.js';
 import { knownOrganism, ORGANISM_NOT_FOUND } from '../place/known-to.js';
 
 export class ArchiveError extends Error {
@@ -94,15 +97,16 @@ export async function setRegistryWorkspaceArchived(
     // (coherence review 2026-12-13, C5).
     let rec: MemoryRecord | null = first;
     for (let attempt = 0; rec && attempt < CAS_ATTEMPTS; attempt++) {
-      const list = [...(((rec.value as { workspaces?: Array<Record<string, unknown>> } | null)?.workspaces) ?? [])];
-      const idx = list.findIndex(w => w.id === ws);
+      const registry = registryRecordOf(rec.value);
+      const list: unknown[] = [...registry.workspaces];
+      const idx = registry.workspaces.findIndex(w => w?.id === ws);
       if (idx === -1) break;
-      const entry = list[idx];
+      const entry = registry.workspaces[idx]!;
       list[idx] = archived
         ? { ...entry, archived: true, archivedAt: at, archivedBy: actor }
         : { ...entry, archived: false, archivedAt: undefined, archivedBy: undefined };
       const written = await storage.setMemoryIfVersion({
-        key: regKey, ownerGaii: rec.ownerGaii, value: { ...(rec.value as object), workspaces: list },
+        key: regKey, ownerGaii: rec.ownerGaii, value: { ...registry, workspaces: list },
         visibility: rec.visibility, tags: rec.tags, ttlHours: rec.ttlHours,
         version: rec.version + 1, createdAt: rec.createdAt, updatedAt: at,
       }, rec.version);

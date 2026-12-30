@@ -16,6 +16,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
+import { trimEndOf } from '../../utils/trim-end.js';
 
 export const PROGRAM_ID_MAX = 64;
 export const PROGRAM_NAME_MAX = 80;
@@ -26,11 +27,10 @@ export const PROGRAM_ID_RE = /^[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/;
 /** The id of a stated program name, or '' when the name holds no letter or digit. */
 export function programIdOf(name: unknown): string {
     if (typeof name !== 'string') return '';
-    return name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    return trimEndOf(name.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
         .replace(/[^a-z0-9.]+/g, '-')
         .replace(/^[-.]+/, '')
-        .slice(0, PROGRAM_ID_MAX)
-        .replace(/[-.]+$/, '');
+        .slice(0, PROGRAM_ID_MAX), '-.');
 }
 
 /** The name as it is shown: one line, trimmed, at most PROGRAM_NAME_MAX characters, no control characters. */

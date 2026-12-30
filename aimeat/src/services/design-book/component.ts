@@ -36,6 +36,7 @@
  *   componentAsRead(body, bench, proposer) · componentPreviewHtml(body) · componentSnippet(body)
  * @usage const body = validateComponentBody(raw);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.18.1 — 2026-11-20 — The from_app refusal names the app without `.html` (services/app-record/app-ref.ts).
  *   v1.18.0 — 2026-09-26 — Beside a <ul>, <ol> or <menu>, every counter-reset names list-item and `all` is revert or
  *     revert-layer (component-lists.ts listResetRefusal); there list-item in a counter-reset passes.
@@ -139,6 +140,7 @@ import {
   carriesList, countsListItemZero, displayRefusal, listItemMarkupRefusal, listResetRefusal, resetsListItem, summaryCounterRefusal,
 } from './internal/component-lists.js';
 import { escapeHtml } from '../site/site-tags.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 export const COMPONENT_LIMITS = { html: 12_000, css: 12_000, use: 600, why: 400, whyMin: 20 } as const;
 
@@ -351,7 +353,7 @@ function ownDefinition(d: NameDefinition, prefix: string): boolean {
 /** Why the name an at-rule defines is refused, with the same name under the component's prefix. */
 function definitionRefusal(d: NameDefinition, prefix: string): string {
   const def = DEFINED[d.kind];
-  const stem = (d.name ?? '').replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || def.stem;
+  const stem = trimOf((d.name ?? '').replace(/[^a-z0-9-]+/g, '-'), '-').slice(0, 30) || def.stem;
   const own = `${def.dashes}${prefix}-${stem}`;
   const name = d.name?.slice(0, 40);
   const found = name === undefined
@@ -394,7 +396,7 @@ function pageNameRefusal(d: DeclarationRead, prefix: string, lists: boolean): st
   const p = NAME_PROPERTIES[d.property];
   if (!p) return null;
   const own = (name: string) => ownClass(name.startsWith('--') ? name.slice(2) : name, prefix);
-  const ownFor = (name: string) => `${p.dashes}${prefix}-${name.replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || p.stem}`;
+  const ownFor = (name: string) => `${p.dashes}${prefix}-${trimOf(name.replace(/[^a-z0-9-]+/g, '-'), '-').slice(0, 30) || p.stem}`;
   const pageName = (name: string) => `The declaration "${text}" names the ${p.noun} "${name.slice(0, 40)}", a name the whole page shares, so the page's own ${p.noun} of that name would change. `
     + `A component defines and changes names of its own only: start the name with its prefix, "${d.property}: ${ownFor(name)}", and use it as "${p.use(ownFor(name))}". The page's own ${p.noun}s are still used by their names.`;
   // A value the parser kept raw is one part the bench cannot read.

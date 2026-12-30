@@ -26,6 +26,7 @@
  * @usage
  *   import { parseSkillMd, validateSkillFiles, SkillValidationError } from './md.js';
  * @version-history
+ *   2026-12-30 — The frontmatter is read by utils/read-yaml.ts, at most 64 kB of it (security review portion 98, V8-1).
  *   2026-12-27 — SkillValidationCode moved to skill-record/errors.ts (folder boundaries).
  *   2026-12-27 — SkillValidationError moved to skill-record/errors.ts (folder boundaries).
  *   2026-12-27 -- QUOTA_EXCEEDED: a publish past the holder's memory quota (room.ts; security review
@@ -40,8 +41,8 @@
  *   v1.0.0 -- 2026-07-05 -- Initial: shared-contract parser/validator (Skills feature Phase 2a).
  */
 import { isUtf8 } from 'node:buffer';
-import { parse as parseYaml } from 'yaml';
 import { SkillValidationError } from '../skill-record/errors.js';
+import { YAML_FRONT_MATTER_MAX_BYTES, readYaml } from '../../utils/read-yaml.js';
 
 /** Contract: 1-64 chars, lowercase alphanumeric + hyphens, no leading/trailing hyphen. */
 export const SKILL_NAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
@@ -174,7 +175,7 @@ export function parseSkillMd(content: string): ParsedSkillMd {
 
   let raw: unknown;
   try {
-    raw = parseYaml(m[1]);
+    raw = readYaml(m[1], YAML_FRONT_MATTER_MAX_BYTES);
   } catch (err) {
     throw new SkillValidationError('BAD_YAML', `SKILL.md frontmatter is not valid YAML: ${(err as Error).message}`);
   }

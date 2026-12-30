@@ -3,16 +3,18 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The hashes of the versions that a data package contract names.
- * @structure contractVersionHashes
+ * @structure contractVersionHashes · packageSchemaDef · storedDescriptor
  * @usage import { contractVersionHashes } from '../datapackage-record/contract-hashes.js';
  * @version-history
+ *   2026-12-30 — storedDescriptor takes the place of storedJson: the descriptor is read by ./stored-files.ts
+ *     (security review portion 98, V2-5).
  *   v1.0.0 — 2026-12-27 — Moved from exchange/datapackage.ts unchanged (folder boundaries, phase 4).
  */
 import type { Storage } from '../../storage/interface.js';
 import { descriptorKey, type Descriptor } from './contract.js';
 import { hashDef, getInterfaceVersion, type InterfaceDef } from '../app-record/tool-interfaces.js';
 import { packageVersionTable, forgetPackageVersions } from './package-versions.js';
-import { logger } from '../../utils/logger.js';
+import { parseDescriptor } from './stored-files.js';
 
 /**
  * THE PINNED VERSION RANGE of a contract on interface `ifaceVersion`: the stored versions of the package
@@ -24,7 +26,7 @@ export async function contractVersionHashes(storage: Storage, ownerGhii: string,
     const iface = await getInterfaceVersion(storage, ownerGhii, packageIfaceApp(name), DATAPACKAGE_ACTION, ifaceVersion);
     if (!iface) return [];
     const covered = async (): Promise<string[]> => (await packageVersionTable(storage, ownerGhii, name, async hash => {
-        const d = await storedJson<Descriptor>(storage, ownerGhii, descriptorKey(name, hash));
+        const d = await storedDescriptor(storage, ownerGhii, name, hash);
         return d ? hashDef(packageSchemaDef(d)) : null;
     })).filter(v => v.schemaHash === iface.schemaHash).map(v => `sha256:${v.hash}`);
     const versions = await covered();
@@ -48,12 +50,9 @@ export function packageSchemaDef(d: Pick<Descriptor, 'resources'>): InterfaceDef
     };
 }
 
-/** A stored JSON file of the owner, or null. */
-export async function storedJson<T>(storage: Storage, ownerGhii: string, key: string): Promise<T | null> {
+/** The descriptor of one stored version of the owner's package, or null. */
+export async function storedDescriptor(storage: Storage, ownerGhii: string, name: string, hash: string): Promise<Descriptor | null> {
+    const key = descriptorKey(name, hash);
     const file = await storage.getStorageFile(ownerGhii, key);
-    if (!file) return null;
-    try { return JSON.parse(file.data.toString('utf8')) as T; } catch (err) {
-        logger.warn('exchange-datapackage: a stored package file is not readable JSON', { key, error: String(err) });
-        return null;
-    }
+    return file ? parseDescriptor(file.data, `${ownerGhii}/${key}`) : null;
 }

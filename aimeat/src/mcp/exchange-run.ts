@@ -21,6 +21,7 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2026-12-30 — aimeat_exchange_work_list takes `work_id`: one item whole (security review portion 98, V8-4).
  *   2026-12-27 — A refused input names the fields of an app that opens for some only to a caller who may read them.
  *   2026-12-26 — aimeat_app_tool_invoke answers APP_TOOLS_NOT_FOUND for an app the operator hid, except to
  *     its own account, the operator, a member and a contract holder (security review portion 62, F-6f5f7b3ddc).
@@ -126,7 +127,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import {
-    type AgentWork, listWorkByConsumer, listWorkByProvider, workView, workViews,
+    type AgentWork, listWorkByConsumer, listWorkByProvider, workOf, workView, workViews,
 } from '../services/exchange/work.js';
 import { deliverWork } from '../services/exchange/work-deliver.js';
 import { startWork } from '../services/exchange/work-start.js';
@@ -339,7 +340,12 @@ export function registerExchangeRunTools(
             inputSchema: zodShapeFor('aimeat_exchange_work_list'),
             annotations: annotationsFor('aimeat_exchange_work_list'),
         },
-        async ({ role }) => {
+        async ({ role, work_id }) => {
+            if (work_id) {
+                const one = await workOf(storage, owner, role ?? 'consumer', work_id);
+                if (!one) return fail(`NOT_FOUND: No such work of yours as the ${role ?? 'consumer'}`);
+                return ok({ work: [await view(one)], count: 1, role: role ?? 'consumer' });
+            }
             const items = role === 'provider' ? await listWorkByProvider(storage, owner) : await listWorkByConsumer(storage, owner);
             return ok({ work: await workViews(storage, config, items), count: items.length, role: role ?? 'consumer' });
         },

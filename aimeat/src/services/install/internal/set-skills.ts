@@ -23,13 +23,14 @@
  *   plan.skills_for_members = skillsForMembers(groupId, components, bundle, names);
  *   await shareSetSkills(deps, owner, bundle, record);   // after createOrganisms
  * @version-history
+ *   2026-12-30 — A stored manifest is read through readSkillManifest (security review portion 98).
  *   v1.0.0 — 2026-12-14 — Initial (fourth chat walk C5; wish-fourth-walk-platform-findings-memory-owner-scope-app-without).
  */
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, PackageComponent } from '../../../storage/interface.js';
 import type { InstallBundle } from '../../install-set/set-spec.js';
 import type { CreatedOrganisms } from './set-people.js';
-import type { SkillManifestValue } from '../../skill/types.js';
+import { readSkillManifest } from '../../skill/types.js';
 import { SkillAccessError } from '../../skill-record/errors.js';
 import { skillOrganismRequestOf, skillComponentName } from '../../component/package-skill-component.js';
 import { setSkillVisibility } from '../../skills.js';
@@ -110,7 +111,7 @@ export async function shareSetSkills(
             const base = { group_id: step.group_id, skill: name, organism: key ?? request.organism ?? '' };
             if (!key || !orgId) { put(id, { ...base, result: 'kept', detail: notInSet(request.organism) }); continue; }
             const manifest = await storage.getMemory(ownerGaii, manifestKey(name));
-            if (!manifest || (manifest.value as SkillManifestValue).fromPackage?.instanceId !== instance.id) {
+            if (!manifest || readSkillManifest(manifest)?.fromPackage?.instanceId !== instance.id) {
                 put(id, { ...base, organism_id: orgId, result: 'kept', detail: 'This install did not publish the skill of that name, so it is left as it is.' });
                 continue;
             }

@@ -8,16 +8,18 @@
  *   author reads about a schema that does not compile are the same.
  * @usage cd aimeat && pnpm exec vitest run test/unit/cortex-manifest-own-schema.test.ts
  * @version-history
+ *   2026-12-30 — The parser it watches is utils/read-yaml.ts, which the manifest is read with now; every
+ *     assertion is as it was (security review portion 98).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 65).
  */
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as yaml from 'yaml';
+import * as yaml from '../../src/utils/read-yaml.js';
 
-vi.mock('yaml', async (importOriginal) => {
-  const real = await importOriginal<typeof import('yaml')>();
-  return { ...real, parse: vi.fn(real.parse) };
+vi.mock('../../src/utils/read-yaml.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/utils/read-yaml.js')>();
+  return { ...real, readYaml: vi.fn(real.readYaml) };
 });
 import { parseCortexManifest } from '../../src/services/cortex-record/manifest.js';
 
@@ -76,20 +78,20 @@ describe('what an author reads', () => {
 });
 
 describe('memory', () => {
-  afterEach(() => { vi.mocked(yaml.parse).mockClear(); });
+  afterEach(() => { vi.mocked(yaml.readYaml).mockClear(); });
   it('a manifest\'s schemas are released when nothing uses them', async () => {
     setFlagsFromString('--expose_gc');
     const gc = runInNewContext('gc') as () => void;
     const held: Array<WeakRef<object>> = [];
-    const real = vi.mocked(yaml.parse).getMockImplementation() as (text: string) => ReturnType<typeof yaml.parse>;
-    vi.mocked(yaml.parse).mockImplementation(((text: string) => {
+    const real = vi.mocked(yaml.readYaml).getMockImplementation() as (text: string) => { spec: { components: Array<{ schema: object }> } };
+    vi.mocked(yaml.readYaml).mockImplementation(((text: string) => {
       const doc = real(text);
       held.push(new WeakRef(doc.spec.components[0].schema));
       return doc;
     }) as never);
     for (let i = 0; i < 40; i++) {
       expect(warningsOf({ $id: `https://bob.example/${i}`, type: 'object', description: `n${i}` })).toEqual([]);
-      vi.mocked(yaml.parse).mockClear();
+      vi.mocked(yaml.readYaml).mockClear();
     }
     for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 5)); gc(); }
     expect(held).toHaveLength(40);

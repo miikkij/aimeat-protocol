@@ -8,10 +8,12 @@
  * @structure packageDistributionMethods · toGroup · toMember · toPackage · listLimit · holdGroup · removeGroup
  * @usage Object.assign(PostgresKyselyStorage.prototype, packageDistributionMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-25 — deleteDistributionGroupIfEmpty; a package or a member is not added to a group that is
  *     gone, and a delete takes what was added beside it (security review portion 60, F-e980852a78).
  *   v1.0.0 — 2026-12-04 — Initial
  */
+import { jsonText } from '../json-text.js';
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { logger } from '../../../../utils/logger.js';
@@ -173,7 +175,7 @@ export const packageDistributionMethods = {
   },
 
   async putDistributionPackage(this: Db, row: DistributionPackageRow): Promise<boolean> {
-    const terms = row.terms ? JSON.stringify(row.terms) : null;
+    const terms = row.terms ? jsonText(row.terms) : null;
     return this.transaction(async () => {
       if (!(await holdGroup(this.db, row.groupId))) return false;
       await this.db.insertInto('PackageDistributionPackage').values({

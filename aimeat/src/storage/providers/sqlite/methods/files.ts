@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — replaceStorageFile takes `notIfPublic`: nothing is written while the file is public.
  *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
  *     one statement. Both row writes take the condition on the file's accounts.
  *   2026-12-26 — storageFileMaxBytes: the largest value the driver takes.
@@ -139,14 +140,14 @@ export const fileMethods = {
     return { ...file, rowVersion, utf8Verified: utf8Verified ?? undefined };
   },
 
-  async replaceStorageFile(this: SqliteStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding): Promise<StorageFileRecord | null> {
+  async replaceStorageFile(this: SqliteStorage, file: StorageFileRecord, whileStanding?: WriteWhileStanding, opts?: { notIfPublic?: boolean }): Promise<StorageFileRecord | null> {
     // One statement that does not name visibility, groupId or workspaceRef: whatever they are when it
     // runs, they stay, and it answers them. The rest is written as createStorageFile writes it.
     const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
     const rowVersion = randomUUID();
     const row = await held(() => this.db.prepare(
       `UPDATE storage_files SET mimeType = ?, size = ?, data = ?, tags = ?, createdAt = ?, federate = ?, utf8Verified = ?, aiProvenanceId = ?, blobRef = ?, rowVersion = ?
-       WHERE ownerGaii = ? AND key = ? RETURNING visibility, groupId, workspaceRef`,
+       WHERE ownerGaii = ? AND key = ?${opts?.notIfPublic ? " AND visibility <> 'public'" : ''} RETURNING visibility, groupId, workspaceRef`,
     ).get(
       file.mimeType, file.size, file.data, JSON.stringify(file.tags || []), file.createdAt, file.federate ? 1 : 0,
       utf8Verified === null ? null : (utf8Verified ? 1 : 0), file.aiProvenanceId ?? null, file.blobRef ?? null, rowVersion,

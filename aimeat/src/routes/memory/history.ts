@@ -11,8 +11,10 @@
  * @usage mounted from src/routes/memory.ts BEFORE registerKeyRoutes, whose /v1/memory/:gaii/:key
  *   capture would otherwise take the literal `history` as an identity.
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   v1.0.0 — 2026-11-09 — Initial (wish-oma-konteksti-muoto-syntyy-k-yt-ss-n-kym-pyynn-st).
  */
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router } from 'express';
 import { requireAuth, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -31,7 +33,7 @@ export function registerHistoryRoutes(router: Router, ctx: MemoryRouteCtx): void
     const { config, storage } = ctx;
 
     router.get('/v1/memory/history/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), async (req, res) => {
-        const key = decodeURIComponent(req.params.key as string);
+        const key = routeText(req.params.key);
         const version = intParam(req.query.version);
         const limit = intParam(req.query.limit);
         if (version === null || limit === null) {

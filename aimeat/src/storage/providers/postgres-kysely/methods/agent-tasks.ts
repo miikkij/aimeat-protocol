@@ -10,6 +10,7 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-30 — getAgentTasksByIds: many tasks in one query (security review portion 98, V3-3).
  *   2026-12-25 — updateAgentTask writes only the fields it is given: it wrote every column from its
  *     read, so a start or a completion made in between was undone (security review portion 61a,
  *     F-a68f42a8de).
@@ -151,6 +152,13 @@ export const agentTaskMethods = {
   async getAgentTask(this: PostgresKyselyStorage, id: string): Promise<AgentTaskRecord | null> {
     const r = await this.db.selectFrom('AgentTask').selectAll().where('id', '=', id).executeTakeFirst();
     return r ? toTask(r) : null;
+  },
+
+  async getAgentTasksByIds(this: PostgresKyselyStorage, ids: string[]): Promise<AgentTaskRecord[]> {
+    if (ids.length === 0) return [];
+    // One array parameter: a list of parameters has a limit in the protocol.
+    const rows = await this.db.selectFrom('AgentTask').selectAll().where(sql<boolean>`"id" = ANY(${ids}::text[])`).execute();
+    return rows.map(toTask);
   },
 
   async findLiveTaskByDedupeKey(this: PostgresKyselyStorage, agentGaii: string, dedupeKey: string): Promise<AgentTaskRecord | null> {

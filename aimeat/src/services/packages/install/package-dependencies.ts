@@ -45,6 +45,7 @@
  *   const deps = await resolveDependencies({ storage, config, peers }, caller, pkg,
  *       { dryRun, chain: [], install: (groupId, o) => installPackage(d, caller, { groupId, dryRun: o.dryRun }, { chain: o.chain }) });
  * @version-history
+ *   2026-12-30 — A manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   2026-12-17 — Security review portion 28: a dry run's entry for a package it would install carries
  *     that package's `capabilities` and `capabilities_hash`, and dependencyItems names them for a
  *     request, so the person approves what the dependencies bring (F-9f48e42bc9). One install installs
@@ -55,7 +56,7 @@
  *     owner's oldest copy is no longer the default.
  *   v1.0.0 — 2026-12-05 — Initial. shortNameOf moved here from package-migrate.ts, unchanged.
  */
-import YAML from 'yaml';
+import { readYaml } from '../../../utils/read-yaml.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { PeerInfo } from '../../federation.js';
 import type {
@@ -184,7 +185,7 @@ export function shortNameOf(installed: InstalledComponent, comp: PackageComponen
     try {
         const parsed = JSON.parse(comp.content) as { manifest?: string };
         const manifestStr = parsed.manifest ?? comp.content;
-        const meta = (YAML.parse(manifestStr) ?? {}) as Record<string, unknown>;
+        const meta = (readYaml(manifestStr) ?? {}) as Record<string, unknown>;
         const metadata = (meta.metadata ?? meta) as Record<string, unknown>;
         return (metadata.name as string) || null;
     } catch (err) {

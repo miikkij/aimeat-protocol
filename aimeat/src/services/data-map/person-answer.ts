@@ -29,6 +29,7 @@ import { createT, type Locale } from '../../i18n.js';
 import { appAiSignals } from '../data-map-record/app-signals.js';
 import type { DataMap, DataMapRow } from '../data-map-record/data-map-types.js';
 import { heldRows, textOf } from '../data-map-record/map-read.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** One of the four rows. `stated` is false when neither the maker nor the node has anything to say. */
 export interface PersonAnswerRow {
@@ -95,11 +96,10 @@ const LINES_MAX = 8;
  * cut at a word. Markup stays as the characters it is; whoever shows the text shows it as text.
  */
 export function makerText(value: unknown, max = TEXT_MAX): string {
-  const line = textOf(value).slice(0, max * 8)
+  const line = trimEndOf(textOf(value).slice(0, max * 8)
     .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ')
     .replace(/["“”„‟«»〝〞＂]/gu, "'")
-    .replace(/\s+/gu, ' ').trim()
-    .replace(/[.,;:]+$/u, '');
+    .replace(/\s+/gu, ' ').trim(), '.,;:');
   const chars = Array.from(line);
   if (chars.length <= max) return line;
   const cut = chars.slice(0, max).join('');

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Connector provenance checks extracted unchanged from the disclosure gate.
  * @version-history
+ *   v1.6.0 -- 2026-12-30 -- ENVELOPE_PROVENANCE_ROUTES names src/routes/living.ts (one section of a living document).
  *   v1.5.0 -- 2026-12-05 -- ENVELOPE_PROVENANCE_ROUTES names src/routes/company/public.ts (a company's public facts).
  *   v1.4.0 -- 2026-10-16 -- ENVELOPE_PROVENANCE_ROUTES names src/routes/designbook.ts (one part's record).
  *   v1.3.0 -- 2026-10-08 -- ENVELOPE_PROVENANCE_ROUTES names src/routes/ai-voice.ts (the ?json=1 voice result).
@@ -192,6 +193,9 @@ const ENVELOPE_PROVENANCE_ROUTES: Record<string, string> = {
   'src/routes/ai.ts':
     'POST /v1/ai/complete — no connector tool wraps it; apps read it via the browser SDK, which '
     + 'reads r.meta.provenance directly (sdk-libs/ai/index.js).',
+  'src/routes/living.ts':
+    'POST /v1/living/derive, one section of a living document for the page\'s "Pulse now" — no connector '
+    + 'tool wraps it; it answers an owner session, and the page saves the text through the document write.',
   'src/routes/openrouter.ts':
     'POST /v1/openrouter/complete — owner-facing, same as ai.ts: no connector tool.',
   'src/routes/organisms/workspace-ops.ts':

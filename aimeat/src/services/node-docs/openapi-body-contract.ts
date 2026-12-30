@@ -30,6 +30,8 @@
  *   const op = contract?.match('POST', '/v1/memory/notes');
  *   const check = op?.validator();  // null when the schema could not be compiled
  * @version-history
+ *   2026-12-30 — A number JSON cannot hold (1e999, which parses to Infinity) is refused as a number, and an
+ *     operation says whether it also takes a form (security review portion 98).
  *   2026-12-21 — The contract is read with openApiDocument() (services/node-docs/openapi-file.ts), which parses
  *     the YAML once per version of the file and keeps its JSON on disk, instead of a yaml parse of its
  *     own at every node start.
@@ -63,6 +65,8 @@ export interface BodyOperation {
     readonly key: string;
     /** The contract says a body must be sent. */
     readonly bodyRequired: boolean;
+    /** The contract declares a form body (application/x-www-form-urlencoded) beside the JSON one. */
+    readonly takesForm: boolean;
     /** The compiled validator, or null when ajv could not compile the schema. */
     validator(): ValidateFunction | null;
 }
@@ -176,6 +180,7 @@ export function buildBodyContract(doc: RawDoc): BodyContract {
     const ajv = new Ajv2020({
         allErrors: false,
         strict: false,
+        strictNumbers: true,
         validateFormats: true,
         coerceTypes: false,
         useDefaults: false,
@@ -208,6 +213,7 @@ export function buildBodyContract(doc: RawDoc): BodyContract {
                 route,
                 key,
                 bodyRequired: body?.required === true,
+                takesForm: body?.content?.['application/x-www-form-urlencoded'] !== undefined,
                 validator(): ValidateFunction | null {
                     if (compiled === undefined) {
                         try { compiled = ajv.compile(own); }

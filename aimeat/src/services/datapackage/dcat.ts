@@ -31,6 +31,7 @@
  *   const graph = buildDcatGraph({ config, facts: page, total, page: 1, pageSize: 100, format: 'jsonld' });
  *   res.type('application/ld+json').send(JSON.stringify(dcatToJsonLd(graph)));
  * @version-history
+ *   v1.2.1 — 2026-12-30 — A property with many values is built in one pass (security review portion 98, V2-4).
  *   v1.2.0 — 2026-11-01 — dct:title and dct:description once per language the package carries, with
  *     @language tags; dct:license is the EU licence vocabulary IRI for CC BY 4.0 and CC0 (WP10e A2, A3).
  *   v1.1.0 — 2026-11-01 — The producer schedule `on-change` is the frequency IRREG (WP9c).
@@ -270,8 +271,10 @@ function jsonNode(n: RdfNode): Record<string, unknown> {
   for (const [p, v] of n.props) {
     const value = jsonValue(v);
     if (p in out) {
+      // jsonValue answers no list, so a list here is this function's own and takes the next value in place.
       const prev = out[p];
-      out[p] = Array.isArray(prev) ? [...prev, value] : [prev, value];
+      if (Array.isArray(prev)) prev.push(value);
+      else out[p] = [prev, value];
     } else {
       out[p] = value;
     }

@@ -2447,6 +2447,7 @@
     "src/routes/libs.ts:GET:/v1/libs/test-harness": [],
     "src/routes/living.ts:GET:/v1/living-docs": [],
     "src/routes/living.ts:POST:/v1/living/author": [],
+    "src/routes/living.ts:POST:/v1/living/derive": [],
     "src/routes/living.ts:POST:/v1/living/pulse-due": [],
     "src/routes/llm-proxy.ts:GET:/v1/llm/models": ["ai:use"],
     "src/routes/llm-proxy.ts:POST:/v1/llm/chat/completions": ["ai:use"],

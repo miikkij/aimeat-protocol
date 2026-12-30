@@ -24,6 +24,7 @@
  * @version-history
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.2).
  */
+import { trimEndOf } from '../../../utils/trim-end.js';
 
 /** How many reads one per-read purchase over DSP buys: the block the compensate duty prices. */
 export const PER_READ_BLOCK = 1000;
@@ -47,7 +48,7 @@ export interface PolicyTerms {
 export function decimalOf(micros: number): string {
     const abs = Math.abs(Math.round(micros));
     const whole = Math.floor(abs / 1_000_000);
-    const frac = String(abs % 1_000_000).padStart(6, '0').replace(/0+$/, '').padEnd(2, '0');
+    const frac = trimEndOf(String(abs % 1_000_000).padStart(6, '0'), '0').padEnd(2, '0');
     return `${micros < 0 ? '-' : ''}${whole}.${frac}`;
 }
 

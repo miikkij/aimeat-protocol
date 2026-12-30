@@ -28,6 +28,8 @@
  *   readReports (several streams of one owner in batched reads)
  * @usage await recordHit(storage, { ownerGhii, streamId, event: 'open', userAgent });
  * @version-history
+ *   2026-12-30 — A stream and a month are read through stored-records.ts, so a stored field of another type
+ *     stops no hit and no report, and a hit is added to a number only (security review portion 98, V3-11).
  *   2026-12-24 — readReports: the reports of many streams of one owner in batched reads, for the
  *     statistics of all the owner's apps. Both readers sum through sumMonths.
  *   2026-12-22 — Security review portion 37. Every list read names the owner in the query, so another
@@ -62,9 +64,11 @@ import {
   type SignalSubjectRoll,
 } from '../../models/signal-schemas.js';
 import { forgetFull, markFull, noteRefused, waitingFor, written } from './full-days.js';
+import { FORBIDDEN_KEYS, monthRecordOf, streamOf } from './stored-records.js';
 import { isSubjectCode, normalSubject } from './subject-code.js';
 import { classifyVisitor } from './visitor-class.js';
 import { logger } from '../../utils/logger.js';
+import { objectValue } from '../../utils/stored-value.js';
 
 export class SignalError extends Error {
   constructor(public code: string, public statusCode: number, message: string) {
@@ -91,14 +95,6 @@ function bump<K extends string>(obj: Partial<Record<K, number>>, key: K): void {
   obj[key] = (obj[key] ?? 0) + 1;
 }
 
-/**
- * Keys that are not data: assigning to one reaches an object's prototype rather than adding an entry.
- * `subject` is the one map key here a stranger controls (it rides in on the public hit), so it is
- * checked against this set before it is ever used to index rec.subjects. The other dynamic keys are
- * an allowlisted event/channel, a fixed visitor class, or an aiAgent name from a closed table.
- */
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
 // ── Streams ───────────────────────────────────────────────────────────────────────────────────
 
 export interface StreamInput {
@@ -114,10 +110,10 @@ export interface StreamInput {
 
 async function readStreamRecord(
   storage: Storage, ownerGhii: string, streamId: string,
-): Promise<{ cfg: SignalStreamConfig; version: number } | null> {
+): Promise<{ cfg: SignalStreamConfig | null; version: number } | null> {
   const row = await storage.getMemory(ownerGhii, streamKey(streamId));
   if (!row) return null;
-  return { cfg: row.value as unknown as SignalStreamConfig, version: row.version ?? 1 };
+  return { cfg: streamOf(row.value), version: row.version ?? 1 };
 }
 
 export async function getStream(
@@ -129,8 +125,8 @@ export async function getStream(
 export async function listStreams(storage: Storage, ownerGhii: string): Promise<SignalStreamConfig[]> {
   const rows = await storage.listMemory(ownerGhii, { prefix: STREAM_KEY_PREFIX });
   return rows
-    .map((r) => r.value as unknown as SignalStreamConfig)
-    .filter((c): c is SignalStreamConfig => !!c && typeof c.streamId === 'string')
+    .map((r) => streamOf(r.value))
+    .filter((c): c is SignalStreamConfig => !!c)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -178,13 +174,13 @@ export async function saveStream(
       const cfg: SignalStreamConfig = {
         streamId,
         ownerGhii,
-        label: label || existing?.cfg.label || streamId,
+        label: label || existing?.cfg?.label || streamId,
         channel,
-        perSubject: input.perSubject ?? existing?.cfg.perSubject ?? true,
-        enabled: input.enabled ?? existing?.cfg.enabled ?? true,
-        group: group ?? existing?.cfg.group ?? null,
-        geo: (input.geo as SignalGeoLevel | undefined) ?? existing?.cfg.geo ?? 'off',
-        createdAt: existing?.cfg.createdAt ?? now,
+        perSubject: input.perSubject ?? existing?.cfg?.perSubject ?? true,
+        enabled: input.enabled ?? existing?.cfg?.enabled ?? true,
+        group: group ?? existing?.cfg?.group ?? null,
+        geo: (input.geo as SignalGeoLevel | undefined) ?? existing?.cfg?.geo ?? 'off',
+        createdAt: existing?.cfg?.createdAt || now,
         updatedAt: now,
       };
       const record = {
@@ -424,9 +420,7 @@ export async function recordHit(storage: Storage, input: HitInput): Promise<HitO
       // A new month is written only while the stream exists, read again here in the queue: without it
       // a hit that read the stream before its deletion would leave a record behind that nothing lists.
       if (!row && !(await getStream(storage, ownerGhii, streamId))) return { counted: false, reason: 'unknown-stream' };
-      const rec: SignalMonthRecord = row
-        ? (row.value as unknown as SignalMonthRecord)
-        : emptyMonth(streamId, month, now);
+      const rec: SignalMonthRecord = monthRecordOf(row?.value, emptyMonth(streamId, month, now));
 
       const dayCounts = rec.days[day] ?? emptyDay();
       if (dayCounts.total >= MAX_HITS_PER_STREAM_PER_DAY) {
@@ -680,8 +674,9 @@ function sumMonths(
   const streamId = stream.streamId;
   const prefix = monthKeyPrefix(streamId);
   const records = rows
-    .map((r) => r?.value as unknown as SignalMonthRecord | undefined)
-    .filter((m): m is SignalMonthRecord => !!m && typeof m.month === 'string')
+    .filter((r): r is MemoryRecord => !!objectValue(r?.value))
+    // The month is the key's: the rows were read by it.
+    .map((r) => monthRecordOf(r.value, emptyMonth(streamId, r.key.slice(prefix.length), '')))
     .sort((a, b) => a.month.localeCompare(b.month));
 
   const totals: SignalReport['totals'] = {

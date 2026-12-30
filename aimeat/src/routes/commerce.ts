@@ -19,6 +19,9 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
+ *   2026-12-30 — An app grant lists, reads, changes, cancels and removes only the checkouts it opened
+ *     (commerce/checkout-opener.ts).
  *   2026-12-28 — Node 5.0.0: the buyer's side of a hold refuses commerce:sell alone.
  *   2026-12-26 — Opening and completing a checkout take an optional idempotency_key (commerce/checkout-key.ts;
  *     security review portion U4).
@@ -98,6 +101,7 @@
  *   v1.1.0 — 2026-07-13 — List endpoints, commerceEnabled gate, config TTL (phase 2)
  *   v1.0.0 — 2026-07-13 — Initial native checkout adapter (TARGET-033 phase 1)
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router } from 'express';
 import type { Request, RequestHandler, Response } from 'express';
 import { z } from 'zod';
@@ -113,8 +117,9 @@ import { callerOf } from '../middleware/caller.js';
 import { isEvmAddressShape, toChecksumAddress, checksumIsWrong, settlementAssetMatch, probeIsContract } from '../commerce/evm-address.js';
 import {
   createSession, getSession, updateSessionItems, cancelSession, completeSession, CommerceError,
-  listSessions, listOrders, removeSession,
+  listReachedSessions, listOrders, removeSession,
 } from '../commerce/session-service.js';
+import { openerReaches, openingApp } from '../commerce/checkout-opener.js';
 import { CHECKOUT_KEY_MAX } from '../commerce/checkout-key.js';
 import { createHold, getHold, listHolds, captureHold, releaseHold } from '../commerce/hold-book.js';
 import type { CheckoutSessionRecord } from '../commerce/types.js';
@@ -257,9 +262,19 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   /** Buyer-owner guard: load the caller's session or 404/403 (a foreign id is indistinguishable from missing). */
   async function loadOwnSession(req: Request): Promise<CheckoutSessionRecord> {
     const buyerGhii = `${req.auth!.owner}@${config.nodeId}`;
-    const id = decodeURIComponent(req.params.id as string);
+    const id = routeText(req.params.id);
     const session = await getSession(storage, buyerGhii, id, config);
     if (!session) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${id}`);
+    return session;
+  }
+
+  /**
+   * loadOwnSession for a read, a change and a removal: an app grant finds only the checkouts it opened
+   * (commerce/checkout-opener.ts). The card page and the completion ask the app's permission to spend.
+   */
+  async function loadReachedSession(req: Request): Promise<CheckoutSessionRecord> {
+    const session = await loadOwnSession(req);
+    if (!openerReaches(session, req.auth!)) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${session.id}`);
     return session;
   }
 
@@ -533,6 +548,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
         attribution,
         writer: callerOf(req, config.nodeId, storage).auth,
         idempotencyKey: parsed.data.idempotency_key,
+        openedBy: openingApp(req.auth!),
       });
       res.status(201).json(success(config.nodeId, { session }, [
         { description: 'Complete checkout', method: 'POST', url: `/v1/commerce/checkout-sessions/${session.id}/complete` },
@@ -541,11 +557,11 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     } catch (err) { sendCommerceError(res, config, err); }
   });
 
-  // GET /v1/commerce/checkout-sessions — the buyer's sessions (purchases), newest first.
+  // GET /v1/commerce/checkout-sessions — the buyer's sessions (purchases), newest first; an app's own ones for an app.
   router.get('/v1/commerce/checkout-sessions', requireAuth(), requireAnyScope(...CHECKOUT_SCOPES), async (req, res) => {
     const buyerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit ?? '50'), 10) || 50));
-    const sessions = await listSessions(storage, buyerGhii, limit);
+    const sessions = await listReachedSessions(storage, buyerGhii, req.auth!, limit);
     res.json(success(config.nodeId, { sessions, total: sessions.length }));
   });
 
@@ -560,7 +576,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   // GET /v1/commerce/checkout-sessions/:id — buyer reads their session (lazy expiry applies).
   router.get('/v1/commerce/checkout-sessions/:id', requireAuth(), checkoutGate(config, storage, requireAnyScope(...CHECKOUT_SCOPES),storedCart), async (req, res) => {
     try {
-      const session = await loadOwnSession(req);
+      const session = await loadReachedSession(req);
       res.json(success(config.nodeId, { session }));
     } catch (err) { sendCommerceError(res, config, err); }
   });
@@ -570,7 +586,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     const parsed = PatchSchema.safeParse(req.body);
     if (!parsed.success) { res.status(400).json(error(config.nodeId, 'INVALID_CHECKOUT', parsed.error.message)); return; }
     try {
-      let session = await loadOwnSession(req);
+      let session = await loadReachedSession(req);
       session = parsed.data.cancel === true
         ? await cancelSession(storage, session, config)
         : await updateSessionItems(storage, config, session, await cartAsMeant(deps, req, parsed.data.items!), callerOf(req, config.nodeId, storage).auth);
@@ -584,7 +600,7 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
   // (commerce/session-record.ts).
   router.delete('/v1/commerce/checkout-sessions/:id', requireAuth(), checkoutGate(config, storage, requireAnyScope(...CHECKOUT_SCOPES), storedCart), async (req, res) => {
     try {
-      const session = await loadOwnSession(req);
+      const session = await loadReachedSession(req);
       const removed = await removeSession(storage, session.buyerGhii, session.id, resolveIdentity(req.auth!, config.nodeId));
       if (!removed) throw new CommerceError('SESSION_NOT_FOUND', 404, `Checkout session not found: ${session.id}`);
       res.json(success(config.nodeId, { removed: true, id: session.id }));

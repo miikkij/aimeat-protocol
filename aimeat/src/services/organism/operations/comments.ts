@@ -12,9 +12,12 @@
  * @structure
  *   - canAccessWorkspaceComments(...) -- membership + workspace-read gate
  *   - addComment(...) / listComments(storage, reader, ...) -- create + read a target's thread
+ *   - storedComment(row) / byCommentTime -- one stored comment, field by field, and the order of a thread
  *   - deleteComment(...) -- author or creator/admin removes one comment
  *   The key prefix and the removal of a row or a whole thread are ./comment-thread.ts.
  * @version-history
+ *   2026-12-30 -- The text is cut between characters (cutText). A stored comment is read field by
+ *     field, so one of another form no longer ends the list (security review portion 98, V1-15).
  *   2026-12-27 -- addComment() asks the writer's storage limits before it stores, and throws CommentRefused
  *     when the comment does not fit (security review portion 72, item 10).
  *   2026-12-25 -- commentPrefix, removeCommentRow and removeDocumentThread moved unchanged to
@@ -53,7 +56,9 @@ import { memoryCeilings } from '../../memory/ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom, type RoomWriter } from '../../quota/room.js';
 import { checkMemoryQuotaAlarm } from '../../quota/alarm.js';
 import { storeHeldProvenance } from '../../ai-provenance/provenance.js';
-import type { AiProvenanceRecordRow } from '../../../storage/interface.js';
+import { cutText, objectValue } from '../../../utils/stored-value.js';
+import { textOfValue } from '../../../utils/value-text.js';
+import type { AiProvenanceRecordRow, MemoryRecord } from '../../../storage/interface.js';
 
 /** A comment its writer's storage limit does not take: nothing was stored. */
 export class CommentRefused extends Error {
@@ -113,7 +118,7 @@ export async function addComment(
   const now = new Date().toISOString();
   const comment: WorkspaceComment = {
     id: commentId, ws: input.ws, space: input.space, instanceId: input.instanceId,
-    anchor: normaliseAnchor(input.anchor), author, body: input.body.slice(0, 10000),
+    anchor: normaliseAnchor(input.anchor), author, body: cutText(input.body, 10000),
     parentId: typeof input.parentId === 'string' ? input.parentId : null, createdAt: now,
   };
   const key = `${commentPrefix(organismId, input.ws, input.space, input.instanceId)}${commentId}`;
@@ -172,19 +177,38 @@ export async function deleteComment(
   return { ok: true };
 }
 
+/**
+ * A comment as its row holds it, or null when the value is no comment at all. The row is a memory record,
+ * so its values can be of another form than addComment() stores: an id, an author or a time that is no
+ * text is the row's own, a target that is no text names none, and a body that is no text is read as its
+ * words.
+ */
+export function storedComment(row: MemoryRecord): WorkspaceComment | null {
+  const c = objectValue(row.value);
+  if (!c) return null;
+  const text = (raw: unknown, otherwise: string) => (typeof raw === 'string' ? raw : otherwise);
+  return {
+    ...(c as unknown as WorkspaceComment),
+    id: text(c.id, row.key.slice(row.key.lastIndexOf('.') + 1)), author: text(c.author, row.ownerGaii),
+    space: text(c.space, ''), instanceId: text(c.instanceId, ''),
+    body: textOfValue(c.body), createdAt: text(c.createdAt, row.createdAt),
+  };
+}
+
+/** The order of a thread: oldest first. */
+export const byCommentTime = (a: WorkspaceComment, b: WorkspaceComment): number => a.createdAt.localeCompare(b.createdAt);
+
 export async function listComments(
   storage: Storage, reader: ContentReader, organismId: string, ws: string, space: string, instanceId: string,
 ): Promise<WorkspaceComment[]> {
   const { items } = await storage.listAllMemory({ prefix: commentPrefix(organismId, ws, space, instanceId), limit: 2000 });
   return (await reader.show(items, r => memoryTarget(r.ownerGaii, r.key)))
-    .map(r => {
+    .flatMap(r => {
       // An AI shown a warning-classified comment gets the warning on the comment itself.
       const w = classificationWarningOf(r);
-      const c = r.value as unknown as WorkspaceComment;
-      if (!c || typeof c !== 'object') return c;
+      const c = storedComment(r);
       // The record of how the body was made lives on the row, so a reader can resolve its label.
-      return { ...c, aiProvenanceId: r.aiProvenanceId ?? null, ...(w ? { classificationWarning: w } : {}) };
+      return c ? [{ ...c, aiProvenanceId: r.aiProvenanceId ?? null, ...(w ? { classificationWarning: w } : {}) }] : [];
     })
-    .filter(v => v && typeof v === 'object')
-    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    .sort(byCommentTime);
 }

@@ -12,6 +12,7 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-26 — GET /v1/schemas reads the locks without their schemas (security review portion 72).
  *   2026-12-26 — GET /v1/schemas answers without a sign-in, as it did, with the node's and its operator's
  *     locks (Jouni, 2026-12-25).
@@ -56,6 +57,7 @@
  *     and pointed at nothing.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
+import { routeText } from '../utils/uri-decode.js';
 import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -74,7 +76,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
 
   // PUT /v1/memory/:key/schema — set a schema for a memory key
   router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
     const out = await writeSchemaLock(deps, callerOf(req, config.nodeId, storage), key, req.body);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
@@ -91,7 +93,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
   // the node-wide one). Another account's lock, and the lock a CSM owns to a caller the CSM's
   // visibility refuses, answer as no lock.
   router.get('/v1/memory/:key/schema', async (req, res) => {
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
     const out = await readSchemaLock(deps, readerOf(req), key, req.query.account);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
@@ -102,7 +104,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
 
   // DELETE /v1/memory/:key/schema — delete schema for a memory key
   router.delete('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
     const out = await removeSchemaLock(deps, callerOf(req, config.nodeId, storage), key, req.query.apply_to, req.query.account);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));

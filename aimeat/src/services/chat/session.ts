@@ -33,6 +33,7 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   2026-12-30 — withoutToolMarkers takes the parameter pieces out in one pass (internal/tool-markers.ts; security review portion 98).
  *   v1.23.0 -- 2026-12-29 -- A file that only a model of this server (or a named one) may read reaches a chat that
  *     has such a model: the person's process is held to it from then on (./model-holds.ts). A file no model of
  *     the chat may read is named to the agent, and the turn goes on without it.
@@ -149,6 +150,7 @@ import { displayPrefsFor } from '../display-prefs.js';
 import { rememberPersonZone } from '../account-facts/person-zone.js';
 import { logger } from '../../utils/logger.js';
 import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './internal/agent-health.js';
+import { withoutToolParameters } from './internal/tool-markers.js';
 
 export interface ChatDeps { storage: Storage; config: AimeatConfig }
 
@@ -179,10 +181,9 @@ function paragraphBreak(answer: string): string {
  * removed with the rest of its line, which is the call's argument and never words for the person.
  */
 export function withoutToolMarkers(text: string): string {
-    return text
+    return withoutToolParameters(text
         .replace(/^[ \t]*\[Calling: [^\]\n]*\][ \t]*(\r?\n)?/gm, '')
-        .replace(/<\/?｜?DSML｜[^>\n]*>?/g, '')
-        .replace(/(?:[^\s"]*="[^"\n]*"|[^\s"]+")\s+string="[^\n]*/g, '')
+        .replace(/<\/?｜?DSML｜[^>\n]*>?/g, ''))
         .replace(/\n{3,}/g, '\n\n');
 }
 

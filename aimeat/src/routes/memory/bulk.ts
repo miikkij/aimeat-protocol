@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — The import refuses an agent that is not text.
  *   2026-12-29 — A bulk delete by an agent tells the owner when it removed what the agent may not read
  *     (classification/unread-delete.ts). fullMemory and otherReason moved unchanged to batch-quota.ts.
  *   2026-12-29 — The memory-write event names the writer.
@@ -506,7 +507,11 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     // Resolve target identity (owner sessions may target one of their agents via ?agent / body.agent)
     let gaii = resolve(req);
-    const agentParam = body.agent as string | undefined;
+    const agentParam: unknown = body.agent ?? undefined;
+    if (agentParam !== undefined && typeof agentParam !== 'string') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', "agent is the agent's identity as text"));
+      return;
+    }
     if (agentParam && agentParam !== gaii) {
       const isOwnerSession = isOwnerInPerson(req.auth);
       if (!isOwnerSession) {

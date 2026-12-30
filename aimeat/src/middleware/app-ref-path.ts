@@ -16,7 +16,9 @@
  *   exactly, and a name that matches nothing (the route answers its own 404 with the name sent). The
  *   static routes that share the `/v1/apps/<a>/<b>` shape (`/v1/apps/ui/catalogue`,
  *   `/v1/apps/backup/inspect`, ...) are listed in RESERVED_APP_OWNER_SEGMENTS and never rewritten;
- *   test/unit/app-ref.test.ts fails when a new static route of that shape is not in the list.
+ *   test/unit/app-ref.test.ts fails when a new static route of that shape is not in the list. A static
+ *   route of that shape under another prefix is in STATIC_APP_ROUTES, by its method and its whole path
+ *   (test/unit/app-ref-operator-routes.test.ts).
  *
  *   `me` IS THE CALLER. `/v1/apps/me/<name>/...` names the signed-in caller's own app. optionalAuth()
  *   runs before this middleware (server.ts), so the caller is known here: the name is looked up among
@@ -30,9 +32,10 @@
  *   which is not parsed into a lookup here, so those two handlers resolve the name themselves
  *   (routes/apps/fork-manage.ts). test/unit/app-ref-coverage.test.ts lists every route that names an
  *   app in its path and fails on one that neither this middleware nor that list covers.
- * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · CALLER_OWNER_SEGMENT · appRefPathMiddleware
+ * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · STATIC_APP_ROUTES · CALLER_OWNER_SEGMENT · appRefPathMiddleware
  * @usage app.use(appRefPathMiddleware(storage)); // before the routers, in mountRoutes()
  * @version-history
+ *   2026-12-30 — STATIC_APP_ROUTES: the operator's watermark decoding answers whatever an account names itself.
  *   2026-12-26 — A 404 behind a rewritten name repeats the name as the caller sent it, so it does not say
  *     that an app closed to them exists (nameAsSent; consumer accounts phase 3).
  *   2026-12-12 — /v1/feedback/<owner>/<name>: an app's feedback page resolves the name without `.html`.
@@ -69,6 +72,18 @@ export const APP_OWNER_FILENAME_PATHS: readonly string[] = [
  * account; CALLER_OWNER_SEGMENT says what it names instead.
  */
 export const RESERVED_APP_OWNER_SEGMENTS: ReadonlySet<string> = new Set(['backup', 'ui', 'visitors', 'cost', 'me']);
+
+/**
+ * The static routes with the `<a>/<b>` shape under the other prefixes, as `METHOD path`. Only that request
+ * is passed on as sent: an account may carry the first segment as its name, so its apps keep resolving
+ * under every other path and method, and the operator's route answers whatever that account publishes.
+ */
+export const STATIC_APP_ROUTES: ReadonlySet<string> = new Set(['POST /v1/admin/apps/watermark/decode']);
+
+/** Whether this request is one of STATIC_APP_ROUTES, compared as Express matches a path: any case, one `/` at the end. */
+function isStaticAppRoute(req: Request): boolean {
+  return STATIC_APP_ROUTES.has(`${req.method} ${req.path.toLowerCase().replace(/\/$/, '')}`);
+}
 
 /** The owner segment under `/v1/apps/` that names the signed-in caller's own account. */
 export const CALLER_OWNER_SEGMENT = 'me';
@@ -114,7 +129,7 @@ function answerWithNameSent(res: Response, stored: string, sent: string): void {
 export function appRefPathMiddleware(storage: Pick<Storage, 'appFilenamesAmong'>): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     const prefix = APP_OWNER_FILENAME_PATHS.find(p => req.path.startsWith(p));
-    if (!prefix) return next();
+    if (!prefix || isStaticAppRoute(req)) return next();
     const rest = req.path.slice(prefix.length);
     const parts = rest.split('/');
     if (parts.length < 2 || !parts[0] || !parts[1]) return next();

@@ -39,13 +39,14 @@
  *   const limitKb = libFileLimitKb(config, caller.isOperator && shelfAsked(manifest) === 'node');
  *   if (await isNodeShelfLibrary(storage, record)) { ... }
  * @version-history
+ *   2026-12-30 — The manifest is read by utils/read-yaml.ts, within its limits (security review portion 98, V8-1).
  *   v1.0.0 — 2026-12-19 — Initial (wish-kirjastojen-hallinta-operaattorin-valikosta).
  */
-import { parse as parseYaml } from 'yaml';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexLibComponent } from '../../storage/interface.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { logger } from '../../utils/logger.js';
+import { readYaml } from '../../utils/read-yaml.js';
 
 /** How one file of a library is served, by its extension. */
 export interface LibFileType { contentType: string; binary: boolean }
@@ -132,7 +133,7 @@ const httpUrl = (v: unknown): string | null => {
 /** The `spec` block of a manifest text, or null when the text is not a manifest. */
 function specOf(manifest: string): Record<string, unknown> | null {
   try {
-    const doc = parseYaml(manifest) as { spec?: unknown } | null;
+    const doc = readYaml(manifest) as { spec?: unknown } | null;
     const spec = doc && typeof doc === 'object' ? doc.spec : null;
     return spec && typeof spec === 'object' && !Array.isArray(spec) ? spec as Record<string, unknown> : null;
   } catch (err) {

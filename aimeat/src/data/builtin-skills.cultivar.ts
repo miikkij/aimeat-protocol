@@ -100,7 +100,8 @@ what it means for their app:
 The code alone does not say why something was built or how it failed. Gather all of this:
 
 1. The app's live version and its earlier versions (\`aimeat_app_get\`, and
-   \`aimeat_app_manage\` with action "versions"; the node keeps every version).
+   \`aimeat_app_manage\` with action "versions"; the node keeps the live version, the first one and
+   the newest ones: 50, unless its operator chose another number).
 2. Its changelog, its design spec (\`aimeat_app_manage\` with action "spec"), its data map
    (\`aimeat_datamap_get\`), its build notes and the skill bound to it (\`aimeat_skill_list\`).
 3. How much it is used (\`aimeat_app_manage\` with action "visitors"), and what the owner says

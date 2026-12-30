@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-30 -- A session cookie that is no percent-encoding reads as none (utils/cookies.ts), where the page answered 500.
  *   2026-12-29 -- Mounts admin/account-restore.ts: one account's content from a backup (consumer accounts phase 7).
  *   2026-12-29 -- Mounts admin/hosted-computers.ts: the computers the operator runs for the accounts (consumer accounts phase 9);
  *     an account's agents leave out the holder of a computer's connection.
@@ -164,6 +165,7 @@ import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { sumCheckoutSales, sumOperatorFees, type MoneySales } from '../commerce/money-totals.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
 import { withoutAnchors } from '../services/agent-record/anchor.js';
+import { cookieValue } from '../utils/cookies.js';
 
 /** The body of POST /v1/admin/owners/:name/disable: none, or the choice about its paid contracts. */
 const OwnerDisableSchema = z.object({ stop_paid_contracts: z.boolean().optional() }).optional();
@@ -210,10 +212,7 @@ export function adminRouter(
 
     /** Parse a named cookie from the raw Cookie header */
     function getCookie(req: import('express').Request, name: string): string | undefined {
-        const header = req.headers.cookie;
-        if (!header) return undefined;
-        const match = header.split(';').map(c => c.trim()).find(c => c.startsWith(name + '='));
-        return match ? decodeURIComponent(match.slice(name.length + 1)) : undefined;
+        return cookieValue(req.headers.cookie, name) ?? undefined;
     }
 
     /** Inject CSP nonce attributes into all <script> and <style> tags in an HTML string */

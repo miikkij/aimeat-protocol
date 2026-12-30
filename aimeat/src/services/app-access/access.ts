@@ -24,6 +24,8 @@
  * @usage
  *   if (appNeedsSignIn(config, app) && !(await mayOpenApp(storage, config, app, req.auth))) → refuse
  * @version-history
+ *   2026-12-30 — appClosureOf and ownerOnlyAppsAmong ask about the app a name without `.html` stands for
+ *     (services/app-record/app-ref.ts closedAppsNamed; security review portion 98).
  *   2026-12-28 — screenshotFollowsSignIn and screenshotFollowsAccess moved here unchanged from routes/apps/open.ts:
  *     the file address of a screenshot asks them too (security review portion 87).
  *   2026-12-28 — keptForCaller: the members of the organism an app is opened to keep it when its owner's
@@ -53,6 +55,7 @@ import { signedInOnly, type ContentAccess } from '../../config/visibility.js';
 import { parseAudience, audienceAllows, isOrganismMember, type Audience, type AudienceAuth } from '../audience.js';
 import { isAppOpenToInternet } from '../internet-opening/opening-registry.js';
 import { appAccessOf, appNeedsCodeOrPayment, resolveAppTarget, type AppAccess } from '../app-record/access-facts.js';
+import { closedAppsNamed } from '../app-record/app-ref.js';
 
 export const APP_ACCESS_VALUES = ['anyone', 'signed-in', 'organism:<id>', 'owner'] as const;
 
@@ -156,6 +159,9 @@ export async function resolveServableApp(storage: Storage, target: string): Prom
   return app && !app.operatorHidden ? app : null;
 }
 
+/** What the closure of an app is read from: the closed apps, and the filename a name without `.html` stands for. */
+export type ClosureReads = Pick<Storage, 'findClosedApps' | 'appFilenamesAmong'>;
+
 /**
  * Why this app is closed to everyone but its owner and an operator, from its latest version's row (the
  * row the page's own gates read, services/app-access/read-gate.ts), or null when it is not: an operator hid it,
@@ -173,9 +179,9 @@ export async function resolveServableApp(storage: Storage, target: string): Prom
  * one of such an account or one a moderator decided against.
  */
 export async function appClosureOf(
-  storage: Pick<Storage, 'findClosedApps'>, app: Pick<AppRecord, 'ownerName' | 'filename'>,
+  storage: ClosureReads, app: Pick<AppRecord, 'ownerName' | 'filename'>,
 ): Promise<Pick<ClosedApp, 'operatorHidden' | 'ownerOnly' | 'keptFor'> | null> {
-  return (await storage.findClosedApps([{ ownerName: app.ownerName, filename: app.filename }]))[0] ?? null;
+  return (await closedAppsNamed(storage, [{ ownerName: app.ownerName, filename: app.filename }]))[0] ?? null;
 }
 
 /**
@@ -191,16 +197,15 @@ export async function keptForCaller(
 
 /** Which of one owner's named apps only the owner opens, in one read. */
 export async function ownerOnlyAppsAmong(
-  storage: Pick<Storage, 'findClosedApps'>, ownerName: string, filenames: readonly string[],
+  storage: ClosureReads, ownerName: string, filenames: readonly string[],
 ): Promise<Set<string>> {
-  if (!filenames.length) return new Set();
-  const closed = await storage.findClosedApps([...new Set(filenames)].map(filename => ({ ownerName, filename })));
+  const closed = await closedAppsNamed(storage, [...new Set(filenames)].map(filename => ({ ownerName, filename })));
   return new Set(closed.filter(a => a.ownerOnly).map(a => a.filename));
 }
 
 /** Whether this app is closed to everyone but its owner and an operator (appClosureOf). */
 export async function appClosedNow(
-  storage: Pick<Storage, 'findClosedApps'>, app: Pick<AppRecord, 'ownerName' | 'filename'>,
+  storage: ClosureReads, app: Pick<AppRecord, 'ownerName' | 'filename'>,
 ): Promise<boolean> {
   return (await appClosureOf(storage, app)) !== null;
 }

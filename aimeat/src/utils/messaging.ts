@@ -8,6 +8,7 @@
  * @structure conversationIdFor(a, b), throughServer(message), messagePreview(body)
  * @usage import { conversationIdFor, messagePreview } from '../utils/messaging.js';
  * @version-history
+ *   2026-12-30 -- messagePreview cuts between characters, never inside an emoji (cutText).
  *   2026-12-23 -- throughServer(): the server that brought a message in another server's person's name (security review portion 46).
  *   2026-12-22 -- LOCAL_TICKET_PREFIX (security review portion 32, F-d621a6466d).
  *   v1.0.0 -- 2026-06-16 -- Initial creation for user-to-user messaging (layer 2: local messaging).
@@ -15,6 +16,7 @@
 
 import { createHash } from 'node:crypto';
 import { parseGaiiLoose } from './gaii.js';
+import { cutText } from './stored-value.js';
 
 /** The human GHII a DM to `recipientGhii` is actually delivered to. An agent (`agent#owner@node`) or
  *  ecosystem app (`eco:app#owner@node`) has no inbox of its own — a reply addressed to one lands in the
@@ -71,7 +73,7 @@ export function throughServer(m: { origin?: string; originNodeId?: string; sende
 /** Short single-line preview of a (markdown) message body for notifications + thread lists. */
 export function messagePreview(body: string, max = 140): string {
   const flat = body.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+  return flat.length > max ? `${cutText(flat, max - 1)}…` : flat;
 }
 
 /**

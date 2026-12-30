@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-30 — device_code is read as short text (security review portion 98, V7-E).
  *   2026-12-29 — An automation names no holder of a computer's connection: it does no work.
  *   2026-12-26 — POST /:userCode/approve answers 404 for a request that waits for another account, as for
  *     one that does not exist.
@@ -139,6 +140,7 @@ import { approvableDataAreas } from '../services/ecosystem-record/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
 import { endEcosystemAppCredentials } from '../services/agent/credential-cut.js';
 import { sealAppCredentials, openAppCredentials } from '../services/agent-messages/outbound-secrets.js';
+import { INPUT_LIMITS, isBoundedText } from '../models/input-limits.js';
 import { helloMayWait, helloRefusal } from '../services/ecosystem/hello-request.js';
 import { clearRemovalNote, earlierDataChoice, earlierDataOf, EARLIER_DATA_CHOICES, REMOVED_NOTE_KEY } from '../services/ecosystem/earlier-data.js';
 import { limitCallerKey } from '../middleware/rate-limit.js';
@@ -316,8 +318,8 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       res.status(400).json({ error: 'unsupported_grant_type', error_description: 'Only device_code grant type is supported.' });
       return;
     }
-    if (!device_code) {
-      res.status(400).json({ error: 'invalid_request', error_description: 'device_code is required.' });
+    if (!isBoundedText(device_code, INPUT_LIMITS.secret)) {
+      res.status(400).json({ error: 'invalid_request', error_description: 'device_code is required, as text.' });
       return;
     }
 

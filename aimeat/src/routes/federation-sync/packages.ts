@@ -12,6 +12,7 @@
  * @structure registerFederationPackageRoutes(router, config, storage, peers)
  * @usage import { registerFederationPackageRoutes } from './federation-sync/packages.js';
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-24 — The attestation answers a repeated `version` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-12-03 — POST /v1/federation/packages/pull takes `repository: true`: the package repository the node's
  *     settings name, the Apps view's install (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B4).
@@ -26,6 +27,7 @@
  *     GHII from the node. wish-identity-gate-sees-resolveghii.
  *   v1.0.0 — 2026-09-05 — Initial.
  */
+import { routeText } from '../../utils/uri-decode.js';
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -52,7 +54,7 @@ export function registerFederationPackageRoutes(
     // anyone and a private one answers 404 to everyone but its author. It carries no component
     // CONTENT, only the digests, so it says what a package is without handing it over.
     router.get('/v1/federation/packages/:groupId/attestation', optionalAuth(), singleQuery(config.nodeId, 'version'), async (req, res) => {
-        const groupId = decodeURIComponent(req.params.groupId as string);
+        const groupId = routeText(req.params.groupId);
         const version = req.query.version as string | undefined;
 
         // An entitled peer's signed read of a private package, on the repository's terms

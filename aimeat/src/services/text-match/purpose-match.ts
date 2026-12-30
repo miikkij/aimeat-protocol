@@ -34,10 +34,13 @@
  * @usage
  *   const apps = pickByPurpose(all, ctx.filters.q, a => ({ name: a.manifest.name, lead: a.manifest.description }), limit);
  * @version-history
+ *   2026-12-30 — The name, the tags and the description of a candidate are read up to a length, as its body was, and a
+ *     field that is no text meets no word: a stored record of 1 MB took 250 ms of every search (security review portion 98).
  *   v1.0.2 — 2026-12-29 — wordsOf, stem and likeness are exported for ./asked-words.ts and the file names of shared folders (security review portion 90).
  *   v1.0.1 — 2026-12-24 — isCommonWord is exported for the comparison of apps (services/app/similar.ts).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 
 /** What a candidate is matched on, most telling first. */
 export interface PurposeText {
@@ -70,6 +73,12 @@ const LEAD_WEIGHT = 1.5;
 const BODY_WEIGHT = 0.5;
 /** How much of a long text is read: enough for its opening, and a bound on the work per candidate. */
 const BODY_CHARS = 2000;
+/** A name here is a title and an id or a key: the longest of each together. */
+const NAME_CHARS = INPUT_LIMITS.title + INPUT_LIMITS.key;
+/** Three times the 20 tags of 64 characters that a memory write gives a record. */
+const TAG_CHARS = 4000;
+/** A whole description of the longest kind, so a thing is found by its last word too. */
+const LEAD_CHARS = INPUT_LIMITS.description;
 /** A query longer than this says nothing more about the job, and each word costs a pass over the text. */
 const MAX_WORDS = 24;
 
@@ -105,15 +114,30 @@ export function purposeQuery(q: string | undefined): PurposeQuery | null {
   return { words: (telling.length ? telling : all).slice(0, MAX_WORDS), phrase: (q ?? '').toLowerCase().replace(/\s+/g, ' ').trim() };
 }
 
+/** The start of a text, and nothing for a value that is no text: a stored record can hold any type. */
+const start = (raw: unknown, max: number): string => (typeof raw === 'string' ? raw.slice(0, max) : '');
+
+/** The tags one after another, up to TAG_CHARS; the rest of a longer list is not read. */
+function tagText(tags: unknown): string {
+  if (!Array.isArray(tags)) return '';
+  let out = '';
+  for (const tag of tags) {
+    if (out.length >= TAG_CHARS) break;
+    if (typeof tag === 'string') out += `${tag.slice(0, TAG_CHARS)} `;
+  }
+  return out.slice(0, TAG_CHARS);
+}
+
 /** The words of one candidate. A source whose list never changes keeps the answer. */
 export function prepareText(text: PurposeText): PreparedText {
+  const name = start(text.name, NAME_CHARS);
   return {
-    nameText: text.name.toLowerCase().replace(/\s+/g, ' '),
+    nameText: name.toLowerCase().replace(/\s+/g, ' '),
     fields: [
-      { weight: NAME_WEIGHT, words: new Set(wordsOf(text.name)) },
-      { weight: TAG_WEIGHT, words: new Set(wordsOf((text.tags ?? []).join(' '))) },
-      { weight: LEAD_WEIGHT, words: new Set(wordsOf(text.lead ?? '')) },
-      { weight: BODY_WEIGHT, words: new Set(wordsOf((text.body ?? '').slice(0, BODY_CHARS))) },
+      { weight: NAME_WEIGHT, words: new Set(wordsOf(name)) },
+      { weight: TAG_WEIGHT, words: new Set(wordsOf(tagText(text.tags))) },
+      { weight: LEAD_WEIGHT, words: new Set(wordsOf(start(text.lead, LEAD_CHARS))) },
+      { weight: BODY_WEIGHT, words: new Set(wordsOf(start(text.body, BODY_CHARS))) },
     ],
   };
 }

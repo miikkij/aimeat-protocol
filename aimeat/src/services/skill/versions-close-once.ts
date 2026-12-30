@@ -17,6 +17,7 @@
  * @usage
  *   await closeVersionsOfNarrowedSkillsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   2026-12-30 — A skill that fails is logged and the rest are still closed (security review portion 98, V4-5).
  *   v1.0.0 — 2026-12-26 — security review portion 62 (F-07a9bb4b80).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -35,25 +36,34 @@ const wider = (a: string, b: string): boolean => (RECORD_RANK[a] ?? 0) > (RECORD
 
 /**
  * Close the version copies and files that are open to more people than their skill, once on this node. Throws when
- * a write fails, and then leaves no finished record, so the next start tries again.
+ * a write fails, after the other skills are done, and then leaves no finished record, so the next start tries again.
  * @returns how many skills had one, or null on a node that ran the step before
  */
 export async function closeVersionsOfNarrowedSkillsOnce(storage: Storage, config: AimeatConfig): Promise<{ skills: number } | null> {
   const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, CLOSED_SKILL_VERSIONS_KEY);
   if (!claim) return null;
   let skills = 0;
+  const failed: unknown[] = [];
   try {
-    for (const manifest of await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE)) {
+    // As stored: a record that is no manifest still has version copies to close.
+    for (const manifest of await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE, { asStored: true })) {
       if (manifest.visibility === 'public') continue;
       const name = MANIFEST_KEY_RE.exec(manifest.key)![1];
-      const parts = [
-        ...await storage.listMemoryMeta(manifest.ownerGaii, { prefix: versionPrefix(name) }),
-        ...await storage.listMemoryMeta(manifest.ownerGaii, { prefix: filePrefix(name) }),
-      ];
-      if (!parts.some(p => wider(p.visibility, manifest.visibility))) continue;
-      await settleSkillLevels(storage, manifest.ownerGaii, name);
-      skills++;
+      // One account's records never keep another account's versions open.
+      try {
+        const parts = [
+          ...await storage.listMemoryMeta(manifest.ownerGaii, { prefix: versionPrefix(name) }),
+          ...await storage.listMemoryMeta(manifest.ownerGaii, { prefix: filePrefix(name) }),
+        ];
+        if (!parts.some(p => wider(p.visibility, manifest.visibility))) continue;
+        await settleSkillLevels(storage, manifest.ownerGaii, name);
+        skills++;
+      } catch (err) {
+        logger.warn('skills: the older versions of this skill were not closed; the next start tries again', { ownerGaii: manifest.ownerGaii, name, error: String(err) });
+        failed.push(err);
+      }
     }
+    if (failed.length) throw failed[0];
     await claim.finish({ at: new Date().toISOString(), skills });
   } catch (err) {
     await claim.release();

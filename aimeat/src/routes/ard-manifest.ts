@@ -20,6 +20,7 @@
  *   import { aiCatalogRouter } from './ard-manifest.js';
  *   router.use(aiCatalogRouter(config, storage));  // inside wellknownRouter (routes/wellknown.ts)
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.1.0 — 2026-11-01 — An entry for the data catalogue: the DCAT-AP feed of the public data packages
  *     at /v1/catalogue/dcat (plan doc-mvwxcas3dom3, D1.5).
  *   v1.0.1 — 2026-10-27 — The MCP entry names the SEP-2127 card at /v1/mcp/server-card.
@@ -34,6 +35,7 @@ import { agentSkillsIndex } from './agent-skills-discovery.js';
 import { publishedAgentOfferings } from '../services/a2a/offering.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { logger } from '../utils/logger.js';
+import { trimOf } from '../utils/trim-end.js';
 
 /** The ai-catalog data model version. The schema's enum has one value; ARD ignores the field. */
 const AI_CATALOG_SPEC_VERSION = '1.0';
@@ -67,7 +69,7 @@ export interface AiCatalog {
 
 /** One URN segment: the spec's pattern allows [a-zA-Z0-9._-]; anything else becomes a hyphen. */
 function segment(s: string): string {
-  return s.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
+  return trimOf(s.replace(/[^a-zA-Z0-9._-]+/g, '-'), '-') || 'x';
 }
 
 /** urn:air:<publisher>:<namespace...>:<name>. The publisher is the node's host name (an FQDN in production). */

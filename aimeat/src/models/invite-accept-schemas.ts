@@ -9,14 +9,15 @@
  * @structure InviteAcceptSchema
  * @usage router.post('/v1/invitations/:token/accept', ..., validateBody(InviteAcceptSchema, config.nodeId), handler)
  * @version-history
+ *   v1.0.1 — 2026-12-30 — display_name is shownName (security review portion 98).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 37).
  */
 import { z } from 'zod';
-import { INPUT_LIMITS } from './input-limits.js';
+import { INPUT_LIMITS, shownName } from './input-limits.js';
 
 export const InviteAcceptSchema = z.object({
     username: z.string().max(INPUT_LIMITS.id).nullish(),
-    display_name: z.string().max(INPUT_LIMITS.name).nullish(),
+    display_name: shownName(INPUT_LIMITS.name).nullish(),
     password: z.string().max(256).nullish(),
     code: z.string().max(64).nullish(),
     request_code: z.boolean().nullish(),

@@ -14,6 +14,7 @@
  *   - the approval door's applyPlaceDefault adds nothing to an agent the step gave the default.
  * @usage cd aimeat && pnpm exec vitest run test/unit/place-agent-default-step.test.ts
  * @version-history
+ *   2026-12-30 — The holder of a computer's connection is narrowed off a store place too.
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -24,6 +25,8 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
+import { ANCHOR_SCOPES } from '../../src/services/agent-record/anchor.js';
+import { ANCHOR_TAG } from '../../src/utils/anchor-tag.js';
 import { givePlaceDefaultToEveryAgent, applyPlaceDefault, placeAgentScopes } from '../../src/services/agent/place-agent-scopes.js';
 
 const NODE_ID = 'place-node';
@@ -64,6 +67,15 @@ describe('the store place default step', () => {
         expect(r).toEqual({ ran: false, agents: [], failed: [] });
         expect(await snapshot(storage)).toBe(before);
         expect(await storage.getMemory(`system@${NODE_ID}`, 'place.agent-default-applied')).toBeNull();
+    });
+
+    it('narrows the holder of a computer\'s connection where the plan was taken away, and no other agent', async () => {
+        const holder = await agent(storage, 'holder', 'alice', [...ANCHOR_SCOPES, 'memory:read', 'files:read']);
+        await storage.updateAgent(holder, { tags: [ANCHOR_TAG] });
+        const worker = await agent(storage, 'worker', 'alice', ['memory:read', 'files:read']);
+        expect(await givePlaceDefaultToEveryAgent(storage, unsold)).toEqual({ ran: false, agents: [], failed: [] });
+        expect(await scopesOf(storage, holder)).toEqual([...ANCHOR_SCOPES]);
+        expect(await scopesOf(storage, worker)).toEqual(['memory:read', 'files:read']);
     });
 
     it('adds the place\'s words to every agent, gives `*` nothing, and leaves the shared anonymous agent alone', async () => {

@@ -15,11 +15,13 @@
  *   a payment taken and not returned is recorded for the seller (undelivered-payment.ts). Sessions are memory records — `commerce.session.{id}`
  *   under the buyer owner's GHII, `commerce.order.{id}` under the seller owner's GHII — no
  *   storage-schema changes.
- * @structure CommerceError (re-export) · createSession · getSession · listSessions · listOrders ·
+ * @structure CommerceError (re-export) · createSession · getSession · listSessions · listReachedSessions · listOrders ·
  *   updateSessionItems · cancelSession · removeSession · completeSession (re-export) ·
  *   bookSessionlessSale · settleSessionlessSale
  * @usage import { createSession, completeSession } from '../commerce/session-service.js';
  * @version-history
+ *   2026-12-30 -- A checkout names the app that opened it, and listReachedSessions gives an app its own
+ *     checkouts (checkout-opener.ts).
  *   2026-12-26 -- createSession takes idempotencyKey: the same content under it answers the same checkout
  *     (checkout-key.ts; security review portion U4).
  *   2026-12-26 -- The income of a sale without a session is written in the transaction of its fee, and only
@@ -115,10 +117,12 @@ import { saleTotalOfFee } from './platform-fee.js';
 import { emitChange, emitRecordChange } from '../services/event-bus.js';
 import type { RoomWriter } from '../services/quota/room.js';
 import {
-  sessionRecordKey as sessionKey, sessionRecordTtlHours, sessionLineInputRefusal, writeSessionWithinCeilings, takeCheckoutOpenTurn, prepareSessionRemoval,
+  SESSION_KEY_PREFIX, sessionRecordKey as sessionKey, sessionRecordTtlHours, sessionLineInputRefusal, writeSessionWithinCeilings, takeCheckoutOpenTurn, prepareSessionRemoval,
 } from './session-record.js';
 import { expireOverdueSession, changeOpenSession } from './session-claim.js';
 import { openUnderKey } from './checkout-key.js';
+import { openerReaches, openingApp, type CheckoutOpener, type OpenerAuth } from './checkout-opener.js';
+import { listAllMemoryPages } from '../storage/memory-pages.js';
 import { readStoredSession, resolveOne, agentStage, legacyMorselSessionRefusal, requireOpen } from './session-shared.js';
 
 export { CommerceError } from './errors.js';
@@ -216,12 +220,14 @@ export async function createSession(
     writer?: RoomWriter;
     /** The buyer's own name for this checkout: the same content under it answers the same checkout (checkout-key.ts). */
     idempotencyKey?: string;
+    /** The app that opens it, for a caller that is an app grant (checkout-opener.ts openingApp). */
+    openedBy?: CheckoutOpener;
   },
 ): Promise<CheckoutSessionRecord> {
   if (!args.idempotencyKey) return openSession(storage, config, args, `cs_${randomUUID()}`);
   const buyerGhii = `${args.buyerOwner}@${config.nodeId}`;
   return openUnderKey({
-    buyerGhii, key: args.idempotencyKey,
+    buyerGhii, app: args.openedBy?.app, key: args.idempotencyKey,
     content: { items: args.items, note: args.note ?? null, currency: args.currency ?? null },
   }, id => getSession(storage, buyerGhii, id, config), id => openSession(storage, config, args, id));
 }
@@ -249,6 +255,7 @@ async function openSession(
     buyerOwner: args.buyerOwner,
     buyerGhii: `${args.buyerOwner}@${config.nodeId}`,
     buyerIdentity: args.buyerIdentity,
+    ...(args.openedBy ? { openedBy: args.openedBy } : {}),
     sellerOwner, sellerGhii,
     items, currency, total,
     ...(pacing > 0 ? { pacingMorsels: pacing } : {}),
@@ -298,6 +305,20 @@ export async function listSessions(storage: Storage, buyerGhii: string, limit = 
     .map((r) => r.value as unknown as CheckoutSessionRecord)
     .filter((s) => s && s.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/**
+ * The buyer's sessions this caller reaches, newest first: every one, or an app's own (checkout-opener.ts).
+ * An app's are chosen before the limit is applied, so checkouts it may not see never take a place in it.
+ */
+export async function listReachedSessions(storage: Storage, buyerGhii: string, auth: OpenerAuth, limit = 50): Promise<CheckoutSessionRecord[]> {
+  if (!openingApp(auth)) return listSessions(storage, buyerGhii, limit);
+  const { items } = await listAllMemoryPages(storage, { prefix: SESSION_KEY_PREFIX, ownerPrefix: buyerGhii });
+  return items
+    .map((r) => r.value as unknown as CheckoutSessionRecord)
+    .filter((s) => s && s.id && openerReaches(s, auth))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
 }
 
 /** The seller's received orders (completed sessions mirrored under their GHII), newest first. */

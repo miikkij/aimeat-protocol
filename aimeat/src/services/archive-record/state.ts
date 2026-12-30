@@ -4,34 +4,25 @@
  * SPDX-License-Identifier: MIT
  * @description What is archived: the levels, the read of a key's, a record's and a workspace's
  *     archived state, and the role that may archive. The writes are in services/archive/archive.ts.
- * @structure ArchiveLevel · ArchiveTarget · isWorkspaceArchived · ArchivedState · isKeyArchived · RECOR
- * @usage import { ArchiveLevel } from '../archive-record/state.js';
+ * @structure isWorkspaceArchived · ArchivedState · isKeyArchived · RECORD_ARCHIVED · recordBaseOf ·
+ *   archivedRecords · isRecordArchived · ArchiveCaller · archiveRoleOf
+ * @usage import { isKeyArchived } from '../archive-record/state.js';
  * @version-history
+ *   2026-12-30 — isWorkspaceArchived reads the registry through registryEntriesOf: an entry of another form
+ *     refused every write into the organism's workspaces. ArchiveLevel and ArchiveTarget moved to
+ *     place/archive-target.ts (security review portion 98, V3-4).
  *   v1.0.0 — 2026-12-27 — Moved from archive/archive.ts unchanged (folder boundaries, phase 4).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-
-/** What level a target sits at. The level fixes the key prefix archived and the `archivedRoot` stamp. */
-export type ArchiveLevel = 'organism' | 'workspace' | 'space' | 'record';
-
-export interface ArchiveTarget {
-  level: ArchiveLevel;
-  orgId: string;
-  /** workspace id — required for `workspace`, `space`, `record`. */
-  ws?: string;
-  /** objectType namespace — required for `space`. */
-  namespace?: string;
-  /** the record/instance base key — required for `record` (absolute memory key). */
-  key?: string;
-}
+import type { ArchiveLevel } from '../place/archive-target.js';
+import { registryEntriesOf } from '../place/meta-read.js';
 
 /** Read a workspace's archived state from the registry (the marker, not the row scan). */
 export async function isWorkspaceArchived(storage: Storage, orgId: string, ws: string): Promise<boolean> {
   const regKey = `organism.${orgId}.meta.workspaces`;
   const regItems = (await storage.listAllMemory({ prefix: regKey, limit: 1000, archived: 'include' })).items.filter(r => r.key === regKey);
   for (const rec of regItems) {
-    const list = ((rec.value as { workspaces?: Array<{ id: string; archived?: boolean }> } | null)?.workspaces) ?? [];
-    const e = list.find(w => w.id === ws);
+    const e = registryEntriesOf(rec.value).find(w => w.id === ws);
     if (e) return e.archived === true;
   }
   return false;

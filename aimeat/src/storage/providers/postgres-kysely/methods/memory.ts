@@ -9,6 +9,8 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-30 — Every value goes to jsonb through jsonb() (helpers.ts).
+ *   2026-12-30 — listAllMemoryMeta, listAllDeletedMemory and searchText take leaveOutKeys (../memory-rows.ts withoutKeys).
  *   2026-12-27 — A listing without a page has the page's order: a row written again moved in the list.
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-27 — searchText and listAllMemory take leaveOutWithheld (consumer accounts phase 5).
@@ -80,12 +82,12 @@
  */
 import { sql } from 'kysely';
 import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
-import type { BinPosition, KeyActivityRow, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../../repositories/memory.repository.js';
+import type { BinPosition, KeyActivityRow, MemoryKeysLeftOut, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
-import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord } from '../memory-rows.js';
+import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord, withoutKeys } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
 import { withheldForSql } from '../../../withheld-state.js';
@@ -151,7 +153,7 @@ function applyPage(q: any, opts?: ListOpts) {
   return opts.limit === undefined ? q : q.limit(Math.max(0, Math.floor(opts.limit)));
 }
 
-type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean };
+type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition; leaveOutWithheld?: boolean; leaveOutKeys?: MemoryKeysLeftOut };
 
 /** The records of no closed account (../../../withheld-state.ts); no clause while nobody is withheld. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -183,7 +185,7 @@ function applyAll(q: any, opts: AllOpts | undefined, now: Date) {
   // Drop `.version.N` workspace history rows in SQL (hot read paths always discard them).
   if (opts?.excludeVersionRows) q = q.where('key', 'not like', '%.version.%');
   if (opts?.leaveOutWithheld) q = withoutWithheldOwners(q);
-  return liveSql(applyArchive(q, opts?.archived), now);
+  return liveSql(applyArchive(withoutKeys(q, opts?.leaveOutKeys), opts?.archived), now);
 }
 
 /**
@@ -461,7 +463,7 @@ export const memoryMethods = {
     const fresh = [...first.values()];
     for (let i = 0; i < fresh.length; i += 1000) {
       const chunk = fresh.slice(i, i + 1000);
-      const values = chunk.map(r => sql`(${r.ownerGaii}, ${r.key}, ${JSON.stringify(r.value ?? null)}::jsonb, ${r.visibility},
+      const values = chunk.map(r => sql`(${r.ownerGaii}, ${r.key}, ${jsonb(r.value)}, ${r.visibility},
         ${sql.val(r.tags ?? [])}, ${r.ttlHours ?? null}, ${r.version}, ${r.flagCount ?? 0}, ${r.allowedOrigins ?? null},
         ${r.groupId ?? null}, ${r.workspaceRef ?? null}, ${byteSize(r.value)}, ${buildSearchBlob(r)}, ${r.trackable ?? false},
         ${new Date(r.createdAt)}, ${new Date(r.updatedAt)}, ${r.aiProvenanceId ?? null}, ${r.writtenByApp ?? null})`);
@@ -540,9 +542,9 @@ export const memoryMethods = {
 
   /** The whole bin, across every owner — the operator's read. Names `deletedAt` itself rather than
    *  going through the archive filter, which hides the bin on every branch and must keep doing so. */
-  async listAllDeletedMemory(this: PostgresKyselyStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition }): Promise<{ items: MemoryRecord[]; total: number }> {
+  async listAllDeletedMemory(this: PostgresKyselyStorage, opts?: { prefix?: string; ownerPrefix?: string; limit?: number; offset?: number; after?: BinPosition; leaveOutKeys?: MemoryKeysLeftOut }): Promise<{ items: MemoryRecord[]; total: number }> {
     const base = () => {
-      let q = this.db.selectFrom('Memory').where('deletedAt', 'is not', null);
+      let q = withoutKeys(this.db.selectFrom('Memory').where('deletedAt', 'is not', null), opts?.leaveOutKeys);
       if (opts?.ownerPrefix) q = q.where('ownerGaii', 'like', likePrefix(opts.ownerPrefix));
       if (opts?.prefix) q = q.where('key', 'like', likePrefix(opts.prefix));
       return q;
@@ -755,7 +757,7 @@ export const memoryMethods = {
     if (opts?.visibility) q = q.where('visibility', '=', opts.visibility);
     if (typeof opts?.maxFlags === 'number') q = q.where('flagCount', '<=', opts.maxFlags);
     if (opts?.leaveOutWithheld) q = withoutWithheldOwners(q);
-    q = applyArchive(q, opts?.archived);
+    q = applyArchive(withoutKeys(q, opts?.leaveOutKeys), opts?.archived);
     const rows = await q.orderBy('score', 'desc').limit(opts?.limit ?? 50).execute();
     return rows.filter(isLive).map(r => ({ record: rowToRecord(r), score: Number((r as { score: number }).score) }));
   },

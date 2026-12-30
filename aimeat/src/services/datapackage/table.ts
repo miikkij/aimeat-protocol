@@ -21,12 +21,14 @@
  *   integers and numbers without locale separators, booleans as `true`/`false`, dates as ISO 8601.
  *   Field ORDER follows the schema, not the first row's key order, so an object whose keys arrived
  *   in a different order cannot change the file.
- * @structure inferSchema · validateRows · toCsv · fromCsv · ValidationIssue
+ * @structure inferSchema · schemaProblem · validateRows · toCsv · fromCsv · ValidationIssue
  * @usage
  *   const schema = inferSchema(rows);
  *   const issues = validateRows(rows, schema);
  *   const bytes = toCsv(rows, schema);
  * @version-history
+ *   2026-12-30 -- schemaProblem: a schema without columns, or of a wrong type, is refused with the reason
+ *     instead of an exception (security review portion 98).
  *   2026-12-22 -- fits() is exported: a data product asks whether new values still fit a published type.
  *   2026-12-14 -- cell() records why a cell that starts with a formula character is written unchanged,
  *     and where a spreadsheet reader is sent instead (decision 3 of 2026-12-14). No code change.
@@ -133,9 +135,28 @@ export function inferSchema(rows: Array<Record<string, unknown>>): TableSchema {
 }
 
 /**
- * Check rows against a schema and return every coordinate that is wrong. Never throws and never
- * stops at the first problem: a publisher fixing one column wants the whole list, not one round trip
- * per cell. Capped so a wholly-wrong table cannot produce a million-entry response.
+ * What stops a declared or inferred schema from being used on the rows at all, as one sentence that names
+ * the resource, or null when it can be used. Asked before validateRows: a schema arrives as its sender
+ * wrote it, and the publish and the check without a write answer the same sentence.
+ */
+export function schemaProblem(resource: string, schema: unknown): string | null {
+    const { fields, primaryKey } = (schema ?? {}) as { fields?: unknown; primaryKey?: unknown };
+    if (fields === undefined || fields === null || (Array.isArray(fields) && fields.length === 0)) {
+        return `resource "${resource}" has no fields — an empty schema describes nothing`;
+    }
+    if (!Array.isArray(fields)) return `resource "${resource}": the schema's fields must be a list of { name, type }`;
+    const unnamed = fields.findIndex(f => typeof (f as { name?: unknown } | null)?.name !== 'string');
+    if (unnamed >= 0) return `resource "${resource}": field ${unnamed + 1} of the schema has no name`;
+    if (primaryKey !== undefined && primaryKey !== null && !Array.isArray(primaryKey) && typeof primaryKey !== 'string') {
+        return `resource "${resource}": the schema's primaryKey must be a list of field names`;
+    }
+    return null;
+}
+
+/**
+ * Check rows against a schema and return every coordinate that is wrong. Never throws on a schema that
+ * schemaProblem passed, and never stops at the first problem: a publisher fixing one column wants the whole
+ * list, not one round trip per cell. Capped so a wholly-wrong table cannot produce a million-entry response.
  */
 export function validateRows(
     resource: string, rows: Array<Record<string, unknown>>, schema: TableSchema, cap = 200,

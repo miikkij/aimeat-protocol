@@ -36,6 +36,8 @@
  *   const out = await addKnowledgePackageEntry({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-30 — A manifest line without a text key is passed over, and a manifest whose entries are no list
+ *     is told as `manifestWarning` (security review portion 98, V1-14).
  *   2026-12-29 — A manifest stored with sharing.morsel_price takes the new entry's line (node 5.0.0).
  *   2026-12-23 — The manifest's own record id is marked as the node's (declaredProvenanceIdFromNode), so it stays
  *     when the contributor may not declare provenance (security review portion 38).
@@ -61,6 +63,7 @@ import { CAS_ATTEMPTS } from '../record-cas.js';
 import { ownerScopeView } from '../owner-scope/scope-read.js';
 import { hasWriteAsOwner } from '../record/write-target.js';
 import { serviceAsk } from '../permission-ask.js';
+import { manifestLines } from '../knowledge-record/manifest-read.js';
 import { manifestWithTollName } from '../morsel/toll-morsels-names.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
@@ -248,7 +251,8 @@ export async function addKnowledgePackageEntry(
         if (!current) return refused(`NOT_FOUND: Package not found: ${input.packageId}`);
         const manifestValue = manifestWithTollName(structuredClone(current.value ?? {}) as KnowledgeManifestValue);
         const manifestEntries: KnowledgeEntryRef[] = manifestValue.entries ?? [];
-        const alreadyIndexed = manifestEntries.some(
+        if (!Array.isArray(manifestEntries)) return refused('INVALID_INPUT: the entries of this package\'s manifest are not a list, so the new entry has no line there; write the manifest again with a list of entries');
+        const alreadyIndexed = manifestLines(manifestValue).some(
             e => e.key === fullEntryKey || e.key === input.entryKey,
         );
         if (alreadyIndexed) return { ok: true, entryKey: fullEntryKey, record: written.record, manifestUpdated: false };

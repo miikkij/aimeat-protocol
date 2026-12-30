@@ -43,6 +43,7 @@
  *   const r = await createTask({ storage, config, webhook }, { agent, agentGaii, agentName, creator, body, actor });
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-30 — An `idempotency_key` counts for the caller that sent it (commission-dedupe.ts).
  *   2026-12-30 — taskWakeId comes from services/agent-record/task-wake.ts.
  *   2026-12-26 — A proposed plan has at most 200 steps, as a task's plan has on create and update.
  *   2026-12-23 — recordTaskEvent asks whether the named record is held from the agent, and then gives
@@ -226,7 +227,7 @@ export async function createTask(deps: TaskWriteDeps, args: CreateTaskArgs): Pro
     // orderable again tomorrow.
     const dedupeKey = body.allow_duplicate
         ? undefined
-        : commissionFingerprint(args.agentGaii, body.idempotency_key, body.title, body.description);
+        : commissionFingerprint(args.agentGaii, args.creator.gaii, body.idempotency_key, body.title, body.description);
     if (dedupeKey) {
         const live = await storage.findLiveTaskByDedupeKey(args.agentGaii, dedupeKey);
         if (live) return { ok: true, deduplicated: true, task: live, ...ignoredOf };

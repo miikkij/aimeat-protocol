@@ -24,6 +24,9 @@
  *   await appendTurn(storage, gaii, thread.id, { role: 'user', text: 'build me pong' }, { maxKb: config.memoryMaxValueSizeKb });
  *   const shown = await showThreads(storage, readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.4.3 — 2026-12-30 — A conversation is read through threadOf: a field of another type reads as a
+ *     missing one, so the list and a new turn work beside an odd record, and a roll-over archives the
+ *     record as it was stored (security review portion 98, V3-11).
  *   v1.4.2 — 2026-12-26 — The comment of chatToolCopy says when goose's copy goes on the shared key: a
  *     delete or an erasure ends that process after its turns (security review U5 decision 6,
  *     F-33a6bbc058). The two notes stay true as they are; no code change.
@@ -48,6 +51,7 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { dateValue, objectValue, textValue } from '../../utils/stored-value.js';
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories, presentMemory } from '../classification/present-memory.js';
 import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
@@ -128,10 +132,10 @@ async function changeThread(
     storage: Storage, gaii: string, id: string, change: (thread: ChatThread) => ChatThread,
 ): Promise<ChatThread | null> {
     const written = await updateMemoryRecord(storage, gaii, liveKey(id), (rec) => {
-        const thread = (rec?.value as ChatThread | undefined) ?? null;
+        const thread = threadOf(rec?.value, id);
         return thread ? { ...LIVE_RECORD, value: change(thread) } : UNCHANGED;
     });
-    return (written?.value as ChatThread | undefined) ?? null;
+    return threadOf(written?.value, id);
 }
 
 /**
@@ -141,8 +145,46 @@ async function changeThread(
 export async function readThread(
     storage: Storage, gaii: string, id: string,
 ): Promise<ChatThread | null> {
-    const rec = await threadRecord(storage, gaii, id);
-    return (rec?.value as ChatThread | undefined) ?? null;
+    return threadOf((await threadRecord(storage, gaii, id))?.value, id);
+}
+
+const isObject = (raw: unknown): boolean => !!objectValue(raw);
+const isText = (raw: unknown): boolean => typeof raw === 'string';
+/** The parts of a turn that are lists, and what each holds. */
+const TURN_LISTS = [['tools', isObject], ['cards', isObject], ['attachments', isText], ['images', isText]] as const;
+
+/** One turn as stored, or undefined when it says nothing: a part of it that is no list is left out. */
+function turnOf(raw: unknown): ChatTurn | undefined {
+    const stored = objectValue(raw);
+    if (!stored || typeof stored.text !== 'string') return undefined;
+    const turn: Record<string, unknown> = { ...stored };
+    for (const [part, fits] of TURN_LISTS) {
+        const list = stored[part];
+        if (Array.isArray(list)) turn[part] = list.filter(fits);
+        else delete turn[part];
+    }
+    return turn as unknown as ChatTurn;
+}
+
+/**
+ * A stored conversation, or null when the value is none. The record is in the person's own memory, where
+ * their agents write too, so a field of another type reads as a missing one and the list of
+ * conversations still opens. `id` is the key's own, for a record that does not name itself.
+ */
+function threadOf(raw: unknown, id?: string): ChatThread | null {
+    const thread = objectValue(raw);
+    const own = textValue(thread?.id, 200) ?? id;
+    if (!thread || !own) return null;
+    const createdAt = dateValue(thread.createdAt) ?? dateValue(thread.updatedAt) ?? '';
+    return {
+        ...thread,
+        id: own,
+        title: typeof thread.title === 'string' ? thread.title : 'New chat',
+        createdAt,
+        updatedAt: dateValue(thread.updatedAt) ?? createdAt,
+        ...(thread.gooseSessionId === undefined ? {} : { gooseSessionId: textValue(thread.gooseSessionId, 1000) }),
+        turns: Array.isArray(thread.turns) ? thread.turns.map(turnOf).filter((t): t is ChatTurn => !!t) : [],
+    };
 }
 
 /** The stored record of one live conversation; the one read readThread and showThread share. */
@@ -150,10 +192,12 @@ const threadRecord = (storage: Storage, gaii: string, id: string) => storage.get
 /** The stored records of every live conversation; the one read listThreads and showThreads share. */
 const threadRecords = (storage: Storage, gaii: string) => storage.listMemory(gaii, { prefix: LIVE_PREFIX });
 
-const threadsOf = (records: ReadonlyArray<{ value: unknown }>): ChatThread[] => records
-    .map((r) => r.value as ChatThread)
-    .filter((t): t is ChatThread => !!t && typeof t.id === 'string')
-    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+type StoredRow = { key: string; value: unknown };
+/** Each conversation that can be read, newest first, with its key and the value it was stored as. */
+const readRows = (records: ReadonlyArray<StoredRow>): Array<{ key: string; thread: ChatThread; stored: unknown }> => records
+    .flatMap((r) => { const thread = threadOf(r.value); return thread ? [{ key: r.key, thread, stored: r.value }] : []; })
+    .sort((a, b) => b.thread.updatedAt.localeCompare(a.thread.updatedAt));
+const threadsOf = (records: ReadonlyArray<StoredRow>): ChatThread[] => readRows(records).map((r) => r.thread);
 
 /** Every live conversation, newest first, as stored: for the node's own archive roll-over. */
 export async function listThreads(storage: Storage, gaii: string): Promise<ChatThread[]> {
@@ -164,7 +208,7 @@ export async function listThreads(storage: Storage, gaii: string): Promise<ChatT
 export async function showThread(storage: Storage, reader: ContentReader, id: string): Promise<ChatThread | null> {
     const rec = await threadRecord(storage, reader.identity, id);
     const shown = rec ? await presentMemory(reader, rec) : null;
-    return (shown?.value as ChatThread | undefined) ?? null;
+    return threadOf(shown?.value, id);
 }
 
 /** The reader's live conversations it may see, newest first. */
@@ -258,7 +302,7 @@ const COPY_LOG_LINE = 'chat_tool_copy:kept';
 /** That line, when the account has a conversation the chat tool has seen; read before the erasure deletes them. */
 export async function accountChatToolCopy(storage: Storage, gaii: string): Promise<string | null> {
     if ((await storage.listMemory(gaii, { prefix: ARCHIVE_PREFIX })).length) return COPY_LOG_LINE;
-    return (await listThreads(storage, gaii)).some((t) => chatToolCopy({ ...t, turns: t.turns ?? [] }) === 'kept') ? COPY_LOG_LINE : null;
+    return (await listThreads(storage, gaii)).some((t) => chatToolCopy(t) === 'kept') ? COPY_LOG_LINE : null;
 }
 
 /** The `note` of an erasure's answer when the chat tool keeps its copy, else nothing. */
@@ -268,22 +312,29 @@ export function erasedChatNote(deletionLog: readonly string[]): { note?: string 
         : {};
 }
 
-/** Put one conversation into the first record of its month that has room for it, unless one holds it already. */
-async function archiveThread(storage: Storage, gaii: string, thread: ChatThread, maxBytes: number): Promise<void> {
-    const month = monthOf(thread.updatedAt ?? thread.createdAt ?? new Date().toISOString());
-    const size = bytesOf(thread);
+/**
+ * Put one conversation into the first record of its month that has room for it, unless one holds it
+ * already. It goes in as it was `stored`, so what this node cannot read of it is kept too. A record of
+ * that month whose conversations are no list is somebody else's value: it stays, and the next one is taken.
+ */
+async function archiveThread(storage: Storage, gaii: string, thread: ChatThread, stored: unknown, maxBytes: number): Promise<void> {
+    const month = monthOf((thread.updatedAt ? new Date(thread.updatedAt) : new Date()).toISOString());
+    const size = bytesOf(stored);
     for (let part = 1; ; part++) {
         let full = false;
         // On the month record's version: a conversation another roll-over archived into the same
         // month meanwhile stays, and one it already archived is not added twice.
         await updateRecord(storage, gaii, archiveKey(month, part),
-            (v) => ({ threads: (v as { threads?: ChatThread[] } | undefined)?.threads ?? [] }),
+            (v): { threads: unknown[] | null } => {
+                const threads = v === undefined || v === null ? [] : objectValue(v)?.threads ?? (objectValue(v) ? [] : null);
+                return { threads: Array.isArray(threads) ? threads : null };
+            },
             (bundle) => {
-                full = false;
-                if (bundle.threads.some((t) => t?.id === thread.id)) return UNCHANGED;
+                full = !bundle.threads;
+                if (!bundle.threads || bundle.threads.some((t) => objectValue(t)?.id === thread.id)) return UNCHANGED;
                 // A record that holds nothing yet takes the conversation whatever its size.
                 full = bundle.threads.length > 0 && bytesOf(bundle) + size + 1 > maxBytes;
-                return full ? UNCHANGED : { threads: [...bundle.threads, thread] };
+                return full ? UNCHANGED : { threads: [...bundle.threads, stored] };
             },
             { tag: 'chat', tags: ['chat', 'archive'], visibility: 'private' });
         if (!full) return;
@@ -302,14 +353,14 @@ export async function archiveOverflow(
     storage: Storage, config: AimeatConfig, gaii: string,
 ): Promise<number> {
     const max = Math.max(1, config.chatMaxLiveThreads);
-    const threads = await listThreads(storage, gaii);
-    if (threads.length <= max) return 0;
+    const rows = readRows(await threadRecords(storage, gaii));
+    if (rows.length <= max) return 0;
 
-    const overflow = threads.slice(max);
+    const overflow = rows.slice(max);
     let archived = 0;
-    for (const thread of overflow) {
-        await archiveThread(storage, gaii, thread, (config.memoryMaxValueSizeKb || DEFAULT_VALUE_KB) * 1024);
-        await storage.deleteMemory(gaii, liveKey(thread.id));
+    for (const { key, thread, stored } of overflow) {
+        await archiveThread(storage, gaii, thread, stored, (config.memoryMaxValueSizeKb || DEFAULT_VALUE_KB) * 1024);
+        await storage.deleteMemory(gaii, key);
         archived++;
     }
     if (archived > 0) logger.info(`[chat] archived ${archived} conversation(s) for ${gaii}`);

@@ -22,6 +22,7 @@
  *   const agent = await ensureChatAgent(storage, config, ownerName);
  *   const { token } = await mintChatAgentToken(storage, config, agent);
  * @version-history
+ *   2026-12-30 — Two first requests at once give one chat agent; the later one no longer fails (security review portion 98).
  *   2026-12-25 — CHAT_AGENT_NAME moved to agent-name.ts, which ends an import cycle.
  *   2026-12-25 — A new chat agent is stored while its account stands (account/late-write.ts; security
  *     review portion 58, F-041e263869).
@@ -150,7 +151,14 @@ export async function ensureChatAgent(
         ...agentListingTags(config),
         ...newAgentClearance(config),
     } as AgentRecord;
-    await account.write(() => storage.createAgent(record));
+    try {
+        await account.write(() => storage.createAgent(record));
+    } catch (err) {
+        // Two requests of one person arrive together, and the other one made the agent first.
+        const made = await storage.getAgent(gaii);
+        if (!made) throw err;
+        return { gaii, ownerName, scopes: await repairChatScopes(storage, config, made), created: false };
+    }
     emitChange('agents', `${ownerName}@${config.nodeId}`);
     logger.info(`[chat] created ${gaii} with ${scopes.length} scope(s)`);
 

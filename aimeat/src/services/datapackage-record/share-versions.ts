@@ -30,11 +30,12 @@
  * @structure SharedFrom · madeFigures · sharedFromVersion · sharedVersionOpens
  * @usage if (!(await sharedVersionOpens(storage, ownerGhii, name, from, currentHash, hash))) refuse();
  * @version-history
+ *   2026-12-30 — The descriptor is read by ./stored-files.ts (security review portion 98, V2-5).
  *   v1.0.0 — 2026-12-29 — Initial (security review portion 90, A-1).
  */
 import type { Storage } from '../../storage/interface.js';
-import { logger } from '../../utils/logger.js';
-import { bare, descriptorKey, type Descriptor } from './contract.js';
+import { bare, descriptorKey } from './contract.js';
+import { parseDescriptor } from './stored-files.js';
 import { readVersionReturns, type VersionReturn } from './version-returns.js';
 
 /**
@@ -70,19 +71,15 @@ async function storedVersion(storage: Storage, ownerGhii: string, name: string, 
     const key = descriptorKey(name, hash);
     const file = await storage.getStorageFile(ownerGhii, key);
     if (!file) return undefined;
-    try {
-        const d = JSON.parse(file.data.toString('utf8')) as Descriptor;
-        const before = d.aimeat?.supersedes?.split('@').pop();
-        return {
-            shape: new Map((d.resources ?? []).map(r => [r.name, new Set((r.schema?.fields ?? []).map(f => f.name))])),
-            figures: madeFigures(d.aimeat?.transformations),
-            created: Date.parse(d.created),
-            ...(before ? { supersedes: bare(before) } : {}),
-        };
-    } catch (err) {
-        logger.warn('datapackage: a version descriptor is not readable JSON', { key, error: String(err) });
-        return null;
-    }
+    const d = parseDescriptor(file.data, key);
+    if (!d) return null;
+    const before = d.aimeat.supersedes?.split('@').pop();
+    return {
+        shape: new Map(d.resources.map(r => [r.name, new Set(r.schema.fields.map(f => f.name))])),
+        figures: madeFigures(d.aimeat.transformations),
+        created: Date.parse(d.created),
+        ...(before ? { supersedes: bare(before) } : {}),
+    };
 }
 
 /** Has `of` a table or a column that `shape` lacks? */

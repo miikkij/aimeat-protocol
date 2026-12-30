@@ -14,6 +14,10 @@
  *   upsertPitfallManifest · pitfallEntryKey · PITFALL_* constants
  * @usage import { listLearnedPitfalls, setPitfallFlags } from './kb.js';
  * @version-history
+ *   2026-12-30 -- Every list reads a stored entry through readLearnedValue (internal/learned-value.ts,
+ *     where LearnedPitfallValue moved), so one record with a field of another type no longer stops the
+ *     list for everybody, and an index row carries no text longer than a label. Another owner's entry is
+ *     listed as critical only from an operator's account (security review portion 98).
  *   2026-12-30 -- nodeNamesFor reads the apps the caller may list and their own account's, so the one-app
  *     check confirms no app the catalogue does not show them.
  *   2026-12-29 -- filterPitfalls leaves out what a check enforces or a served text says
@@ -105,6 +109,8 @@ import { getSoftwareVersion } from '../../utils/version.js';
 import { logger } from '../../utils/logger.js';
 import { needsRecheck, aboutOneApp, SHARED_NAMES_NO_APP, type PitfallWayOut, type NodeNames } from './internal/kb-quality.js';
 import { heldBack, type HeldBack } from './internal/pitfall-covers.js';
+import { readLearnedValue, sharedSeverity, type LearnedPitfallValue } from './internal/learned-value.js';
+import { listOperatorGhiis } from '../operators.js';
 
 /** Who reads an owner-scope listing, for ownerScopeView: the principal and whether it reads as the owner. */
 export interface OwnerScopeViewer {
@@ -121,44 +127,6 @@ export const PITFALL_PACKAGE_ID = 'appdev-pitfalls';
 export const PITFALL_PREFIX = `packages/${PITFALL_PACKAGE_ID}/`;
 export const PITFALL_MANIFEST_KEY = `packages/${PITFALL_PACKAGE_ID}/manifest`;
 export const PITFALL_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-export interface LearnedPitfallValue {
-    title: string;
-    symptom: string;
-    resolution: string;
-    model: string;
-    category: string;
-    slug: string;
-    applies_to: string[];
-    severity: 'info' | 'warn' | 'critical';
-    status: 'active' | 'outdated';
-    app_ref?: string;
-    reported_by: string;
-    created: string;
-    updated: string;
-    /** When this entry was last checked against the platform, and the node version it was checked on. */
-    verified_at?: string;
-    verified_version?: string;
-    /** A file:line, a doc URL or a reproduction that shows the claim, and the node version it was seen on. */
-    evidence?: string;
-    seen_version?: string;
-    /** Free topic words; the category is one of PITFALL_CATEGORIES (kb-quality.ts). */
-    tags?: string[];
-    /** pitfall (default) or platform-defect: the platform could prevent this. */
-    kind?: 'pitfall' | 'platform-defect';
-    /** The severity the reporter asked for when it was more than a learned entry is stored with. */
-    requested_severity?: 'critical';
-    /** Set when a curator (a node operator) raised the entry to critical. */
-    severity_raised_by?: string;
-    /** What retired an outdated entry: a commit hash, a lint rule id or an SDK/library version. */
-    retired_by?: string;
-    /** Set when a report brought a retired entry back: when, on which version, and what had retired it. */
-    reactivated?: { at: string; version: string; retired_by?: string };
-    /** The curated id or another owner's entry this one replaces (an own entry is updated in place). */
-    supersedes?: string;
-    /** What will retire the entry (kb-quality.ts WAY_OUT_KINDS); `pending` while it is not known or its wish is not written. */
-    way_out?: PitfallWayOut;
-}
 
 /** The stamp a report or an explicit re-check writes: now, on this node's software version. */
 export function verificationStamp(version: string, at: Date = new Date()): { verified_at: string; verified_version: string } {
@@ -313,33 +281,34 @@ export interface LearnedPitfallEntry extends Partial<LearnedPitfallValue> {
     classificationWarning?: { label: string; name: string; says: string };
 }
 
-function toEntry(rec: MemoryRecord, source: 'own' | 'shared'): LearnedPitfallEntry {
-    const v = rec.value as Partial<LearnedPitfallValue> | null;
+/** `operators`: the operators' accounts, whose shared entries keep `critical` (sharedSeverity). */
+function toEntry(rec: MemoryRecord, source: 'own' | 'shared', operators?: ReadonlySet<string>): LearnedPitfallEntry {
+    const v = readLearnedValue(rec.value);
     const warning = classificationWarningOf(rec);
     return {
         key: rec.key,
         source,
         shared: rec.visibility === 'public',
         ...(source === 'shared' ? { owner: rec.ownerGaii } : {}),
-        title: v?.title ?? rec.key,
-        symptom: v?.symptom,
-        resolution: v?.resolution,
-        model: v?.model,
-        category: v?.category,
-        slug: v?.slug,
-        applies_to: v?.applies_to ?? [],
-        severity: v?.severity ?? 'warn',
-        status: v?.status ?? 'active',
-        app_ref: v?.app_ref,
-        updated: v?.updated ?? rec.updatedAt,
-        verified_at: v?.verified_at,
-        verified_version: v?.verified_version,
-        created: v?.created,
-        ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
-        ...(v?.requested_severity ? { requested_severity: v.requested_severity } : {}),
-        ...(v?.tags?.length ? { tags: v.tags } : {}),
-        ...(v?.way_out ? { way_out: v.way_out } : {}),
-        ...(source === 'own' && v && aboutOneApp(v) ? { names_app: true as const } : {}),
+        title: v.title ?? rec.key,
+        symptom: v.symptom,
+        resolution: v.resolution,
+        model: v.model,
+        category: v.category,
+        slug: v.slug,
+        applies_to: v.applies_to ?? [],
+        severity: source === 'own' ? v.severity ?? 'warn' : sharedSeverity(v.severity, !!operators?.has(ownerGhiiOf(rec.ownerGaii))),
+        status: v.status ?? 'active',
+        app_ref: v.app_ref,
+        updated: v.updated ?? rec.updatedAt,
+        verified_at: v.verified_at,
+        verified_version: v.verified_version,
+        created: v.created,
+        ...(v.retired_by ? { retired_by: v.retired_by } : {}),
+        ...(v.requested_severity ? { requested_severity: v.requested_severity } : {}),
+        ...(v.tags?.length ? { tags: v.tags } : {}),
+        ...(v.way_out ? { way_out: v.way_out } : {}),
+        ...(source === 'own' && aboutOneApp(v) ? { names_app: true as const } : {}),
         ...(warning ? { classificationWarning: warning } : {}),
     };
 }
@@ -371,7 +340,8 @@ export async function sharedPitfallRecords(
 async function listSharedByOthers(
     storage: Storage, config: AimeatConfig, reader: ContentReader,
 ): Promise<LearnedPitfallEntry[]> {
-    return (await sharedPitfallRecords(storage, config, reader)).map(rec => toEntry(rec, 'shared'));
+    const operators = new Set(await listOperatorGhiis(storage, config));
+    return (await sharedPitfallRecords(storage, config, reader)).map(rec => toEntry(rec, 'shared', operators));
 }
 
 /**
@@ -603,26 +573,26 @@ export async function queryLearnedPitfalls(
 }
 
 /** One row of the merged index: no bodies, enough to choose which entry to open. */
-function asIndexEntry(source: 'learned' | 'learned-shared', rec: MemoryRecord): PitfallLike & Record<string, unknown> {
-    const v = rec.value as Partial<LearnedPitfallValue> | null;
+function asIndexEntry(source: 'learned' | 'learned-shared', rec: MemoryRecord, operators?: ReadonlySet<string>): PitfallLike & Record<string, unknown> {
+    const v = readLearnedValue(rec.value);
     const warning = classificationWarningOf(rec);
     return {
         source,
         key: rec.key,
-        title: v?.title ?? rec.key,
-        category: v?.category ?? null,
-        slug: v?.slug ?? null,
-        model: v?.model ?? null,
-        applies_to: v?.applies_to ?? [],
-        severity: v?.severity ?? 'warn',
-        status: v?.status ?? 'active',
-        updated: v?.updated ?? rec.updatedAt,
-        verified_at: v?.verified_at ?? null,
-        verified_version: v?.verified_version ?? null,
+        title: v.title ?? rec.key,
+        category: v.category ?? null,
+        slug: v.slug ?? null,
+        model: v.model ?? null,
+        applies_to: v.applies_to ?? [],
+        severity: source === 'learned' ? v.severity ?? 'warn' : sharedSeverity(v.severity, !!operators?.has(ownerGhiiOf(rec.ownerGaii))),
+        status: v.status ?? 'active',
+        updated: v.updated ?? rec.updatedAt,
+        verified_at: v.verified_at ?? null,
+        verified_version: v.verified_version ?? null,
         // Too far behind the node's version to trust without a look (kb-quality.ts STALE_MINOR_WINDOW).
-        ...(needsRecheck({ verified_version: v?.verified_version, created: v?.created ?? rec.createdAt }, getSoftwareVersion()) ? { needs_recheck: true } : {}),
-        ...(v?.retired_by ? { retired_by: v.retired_by } : {}),
-        ...(v?.way_out ? { way_out: v.way_out } : {}),
+        ...(needsRecheck({ verified_version: v.verified_version, created: v.created ?? rec.createdAt }, getSoftwareVersion()) ? { needs_recheck: true } : {}),
+        ...(v.retired_by ? { retired_by: v.retired_by } : {}),
+        ...(v.way_out ? { way_out: v.way_out } : {}),
         shared: rec.visibility === 'public',
         // Another owner's entry is read by naming its holder (aimeat_memory_read_public {gaii, key}).
         ...(source === 'learned-shared' ? { owner: rec.ownerGaii } : {}),
@@ -681,7 +651,8 @@ export async function pitfallIndex(
                 open: `GET ${config.baseUrl.replace(/\/+$/, '')}/v1/appdev/pitfalls/${p.id}`,
             } as PitfallLike);
         }
-        for (const rec of await sharedPitfallRecords(storage, config, reader)) entries.push(asIndexEntry('learned-shared', rec));
+        const operators = new Set(await listOperatorGhiis(storage, config));
+        for (const rec of await sharedPitfallRecords(storage, config, reader)) entries.push(asIndexEntry('learned-shared', rec, operators));
     }
     // Facets count what the filter left, as the MCP tool always did.
     const page = filterPitfalls(entries, {
@@ -821,7 +792,7 @@ export async function setPitfallFlags(
     const readable = view.readsAll || visibleToSameOwnerReader(written, view.principal);
     const shown = readable ? await presentMemory(reader, written) : null;
     if (shown) return { ok: true, entry: toEntry(shown, 'own') };
-    const v = written.value as LearnedPitfallValue;
+    const v = readLearnedValue(written.value);
     return {
         ok: true,
         entry: {

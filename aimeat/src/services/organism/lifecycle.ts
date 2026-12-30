@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-30 — Creating an organism refuses a max_members the update refuses, in the same words
+ *     (memberLimitInput, organism-seat/member-limit.ts; security review portion 98).
  *   2026-12-29 — A deleted organism, and a member who leaves, end the follows there (services/workspace-follow/store.ts).
  *   2026-12-28 — An outsider does not join an open organism without an invitation, EXTERNAL_ACCOUNT (Core FED-57).
  *   2026-12-28 — A shape's level stays private where the node's organism default is private, and a create
@@ -168,6 +170,7 @@ import { forgetAiPermission } from '../ai-permission-record/record.js';
 import { dropFollowsOfMember, dropFollowsUnder } from '../workspace-follow/store.js';
 import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { isExternalAccount } from '../account/external.js';
+import { MEMBER_LIMIT_DEFAULT, MEMBER_LIMIT_REFUSAL, memberLimitInput } from '../organism-seat/member-limit.js';
 
 export interface OrganismDeps {
   storage: Storage;
@@ -384,6 +387,8 @@ export async function createOrganismRecord(
   // Anything but a list has always meant no interests here; a list is held to its limits.
   const interestsRefused = Array.isArray(input.interests) && !input.restoredInterests ? interestsRefusal(input.interests) : null;
   if (interestsRefused) return interestsRefused;
+  const maxMembers = input.maxMembers == null || input.maxMembers === '' ? MEMBER_LIMIT_DEFAULT : memberLimitInput(input.maxMembers);
+  if (maxMembers === null) return refuse(400, 'INVALID_INPUT', MEMBER_LIMIT_REFUSAL);
 
   const description = typeof input.description === 'string' ? input.description : '';
   // The type is the owner's own word (the presets are suggestions the UI translates); empty means
@@ -414,7 +419,6 @@ export async function createOrganismRecord(
   const roster = await rosterRaise(deps, input.publishGate, id, undefined, memberVisibility);
   if (roster && !roster.ok) return roster;
   if (roster) memberVisibility = undefined;
-  const maxMembers = Number(input.maxMembers) > 0 ? Number(input.maxMembers) : 500;
 
   const now = new Date().toISOString();
   const boardId = `org-${id}`;
@@ -617,9 +621,9 @@ export async function updateOrganismRecord(
     updates.joinApps = apps.joinApps;
   }
   if (input.maxMembers !== undefined) {
-    const n = Number(input.maxMembers);
-    if (!Number.isFinite(n) || n < 1) return refuse(400, 'INVALID_INPUT', 'max_members must be a positive number');
-    updates.maxMembers = Math.floor(n);
+    const limit = memberLimitInput(input.maxMembers);
+    if (limit === null) return refuse(400, 'INVALID_INPUT', MEMBER_LIMIT_REFUSAL);
+    updates.maxMembers = limit;
   }
   if (input.readme !== undefined && typeof input.readme !== 'string') {
     return refuse(400, 'INVALID_INPUT', 'readme must be a string');

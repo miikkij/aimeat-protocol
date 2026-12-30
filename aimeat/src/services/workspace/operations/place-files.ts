@@ -39,6 +39,7 @@
  * @structure keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym }) · filesSharedPlacesUse(storage, who)
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-27 — The rewrite of a row in place moved to ../row-rewrite.ts, which services/team imports too; no
  *     behaviour change.
  *   2026-12-27 — rewriteBinnedRow: the same for a record in the bin, which stays there (security review portion 80).
@@ -67,6 +68,7 @@ import type { NodeWrite } from '../../content/risk-node-write.js';
 import { fileTarget } from '../../classification/labels.js';
 import { nodeTarget } from '../../file-store/file-store-resolver.js';
 import { keepDecisions, rewriteRowOnVersion } from '../row-rewrite.js';
+import { trimEndOf } from '../../../utils/trim-end.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Who { name: string; ghii: string; identities: string[] }
@@ -107,7 +109,7 @@ export async function filesSharedPlacesUse(storage: Storage, who: Who): Promise<
       for (const rec of items) {
         for (const m of JSON.stringify(rec.value ?? null).matchAll(PUB_URL_RE)) {
           const holder = decodePath(m[1]!);
-          if (mine.has(holder) || holder === who.name) used.add(fileId(holder === who.name ? who.ghii : holder, decodePath(m[2]!.replace(/\\+$/, ''))));
+          if (mine.has(holder) || holder === who.name) used.add(fileId(holder === who.name ? who.ghii : holder, decodePath(trimEndOf(m[2]!, '\\'))));
         }
         const files = (rec.value as { files?: unknown } | null)?.files;
         if (!mine.has(rec.ownerGaii) || !files || typeof files !== 'object') continue;
@@ -188,7 +190,7 @@ export async function keepPlaceFiles(
         const holder = decodePath(m[1]!);
         if (!namesPerson(holder)) continue;
         // A JSON string escapes nothing a file key holds but the backslash and the quote, which end the match.
-        note(asIdentity(holder), decodePath(m[2]!.replace(/\\+$/, '')), rec, own);
+        note(asIdentity(holder), decodePath(trimEndOf(m[2]!, '\\')), rec, own);
         hit = true;
       }
       // An HTML page's `files` map names a file by its `/v1/pub/` address (read above) or by a bare

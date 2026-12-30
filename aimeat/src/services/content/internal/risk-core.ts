@@ -27,6 +27,8 @@
  *   behaviourAt · placeOf · markText (hashText, openMarks and marksKnownTo from risk-entry.ts)
  * @usage const marks = await markText(deps, { subject, text, point: 'intake', writer });
  * @version-history
+ *   2026-12-30 — A check somebody asks for again is paid by the one who asks (askedAgainBy), and one that could
+ *     not ask the model keeps what a model found in the same words before.
  *   2026-12-28 — The model check asks the permission to use AI and the regulated domains with the classification
  *     off too, and is held to the models they allow (security review portion 89).
  *   2026-12-23 — A read or a request that marks new words does not give them the release of the earlier ones
@@ -265,6 +267,11 @@ export interface MarkInput {
   resolved?: ResolvedRisk;
   /** When the content itself expires (a board post). */
   expiresAt?: string;
+  /**
+   * The person (GHII) who asked for the same words to be checked again: the model's part of that check is
+   * paid from their AI allowance, not by the person who chose rules+ai for the place.
+   */
+  askedAgainBy?: string;
   /** Told once a rules+ai check has asked its model, or not: why not, or undefined when the model read the words. */
   onModel?: (skipped: string | undefined) => void;
 }
@@ -311,7 +318,7 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   let model: string | undefined;
   let modelSkipped: string | undefined;
   if (r.detect === 'rules+ai') {
-    const pays = await payerNow(deps, home, r);
+    const pays = input.askedAgainBy ? { payer: input.askedAgainBy } : await payerNow(deps, home, r);
     if ('skipped' in pays) {
       modelSkipped = pays.skipped;
       if (pays.gone && home.kind === 'workspace') await tellPayerGone(deps, home);
@@ -338,6 +345,12 @@ export async function markText(deps: Deps, input: MarkInput): Promise<RiskMarks 
   // What is kept about this item: not what was kept about another one that had its key (risk-entry.ts).
   const written = input.point === 'intake' || input.point === 'shared-write';
   const before = await entryFor(deps, input.subject, stored, { text: input.text, hash }, r.kinds, { written });
+  // The one who asked again could not pay for the model (no allowance, an item their AI may not read): what
+  // a model found in the same words before stays, so asking again never takes a mark away.
+  if (input.askedAgainBy && modelSkipped && before?.contentHash === hash) {
+    marks.push(...before.marks.filter((m) => m.by === 'model' && !marks.some((x) => x.kind === m.kind && x.start === m.start && x.end === m.end)));
+    marks.sort((a, b) => a.start - b.start || a.end - b.end);
+  }
   // An acceptance names phrases, not a hash: it stays with the item across edits (openMarks).
   const accepted = before?.accepted;
   const now = new Date().toISOString();

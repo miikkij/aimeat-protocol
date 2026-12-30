@@ -9,6 +9,8 @@
  *   writtenByWsWriters(deps, org, ws, records)
  * @usage const freshest = freshestByKey(await listAcrossOwners(storage, mKey)).get(mKey);
  * @version-history
+ *   2026-12-30 — manifestsAcrossOwners reads each value through readSkillManifests and leaves out a record
+ *     that is no manifest (security review portion 98, V4-6).
  *   v1.2.0 — 2026-12-03 — No 2000-row window: listAcrossOwners reads every row under the prefix, and
  *     the reads of a whole registry (an app's bound skills, a workspace's or an organism's skills)
  *     read the manifests alone by key shape (manifestsAcrossOwners), the binding compared in SQL.
@@ -27,6 +29,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { readSkillManifests } from './types.js';
 
 /**
  * All owners' copies of the records under a key prefix (workspace records may be published by
@@ -56,15 +59,20 @@ export async function listMetaAcrossOwners(storage: Storage, prefix: string): Pr
  * Until 2026-12-03 these reads took the first 2000 rows under the prefix, every file and version row
  * included, and filtered in JavaScript, so on a node with more rows than that a skill whose key
  * sorted late was missing from an app's bound skills, from a workspace's list and from the library.
+ *
+ * Each value is as readSkillManifest (services/skill/types.ts) reads it, and a record that is no manifest is left out:
+ * an account writes its own records, and one of another shape ended the list of everybody reading them.
+ * `asStored` answers every record of the key shape as it is, for a step that is about the records.
  */
 export async function manifestsAcrossOwners(
-  storage: Storage, prefix: string, re: RegExp, opts: { infix?: string; binding?: string } = {},
+  storage: Storage, prefix: string, re: RegExp, opts: { infix?: string; binding?: string; asStored?: boolean } = {},
 ): Promise<MemoryRecord[]> {
   const rows = await storage.listAllMemoryByKeyShape(prefix, '.manifest', {
     ...(opts.infix ? { infix: opts.infix } : {}),
     ...(opts.binding !== undefined ? { valueEquals: { field: 'binding', value: opts.binding } } : {}),
   });
-  return rows.filter(r => re.test(r.key));
+  const manifests = rows.filter(r => re.test(r.key));
+  return opts.asStored ? manifests : readSkillManifests(manifests);
 }
 
 /**

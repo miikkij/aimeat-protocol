@@ -22,6 +22,7 @@
  *   const uses = parseUsesSecrets(manifest.uses_secrets);   // { ok, uses } | { ok: false, message }
  *   const use = declaredUse(ext.config, 'STRIPE_KEY');       // { name, hosts, why } | null
  * @version-history
+ *   2026-12-30 — A host that is a map is refused by name, whatever the map holds (security review portion 98).
  *   2026-10-25 — declaredHostsFor leaves out the value of an unvetted host field (secaudit2026oct22).
  *   v1.1.0 — 2026-10-21 — A declared host without a port covers every port of that host; the
  *     manifest's `network:` hosts count as declared for every secret (declaredHostsFor).
@@ -64,9 +65,10 @@ export function parseUsesSecrets(raw: unknown): { ok: true; uses: SecretUse[] } 
         }
         const hosts: string[] = [];
         for (const h of e.hosts) {
-            const host = normalizeSecretHost(h);
+            // A map may hold a `toString` of its own, so only a plain value is put in the message.
+            const host = typeof h === 'object' ? '' : normalizeSecretHost(h);
             if (!host) {
-                return { ok: false, message: `${at}.hosts: "${String(h)}" is not a host. Write it as api.example.com or api.example.com:8443, with no https:// and no path` };
+                return { ok: false, message: `${at}.hosts: "${typeof h === 'object' ? 'a list or a map' : String(h)}" is not a host. Write it as api.example.com or api.example.com:8443, with no https:// and no path` };
             }
             if (!hosts.includes(host)) hosts.push(host);
         }

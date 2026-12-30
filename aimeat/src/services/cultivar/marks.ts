@@ -30,6 +30,7 @@
  *   const blocks = blocksIn(html);            // every copied part in one source
  *   const name = hashOf(partText);            // the version's name
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-26 — blocksIn finds every closing mark in one pass: it searched the rest of the source once
  *     per name of an unclosed opening mark, up to 2000 times (security review portion 71, F-ed7e23b51a).
  *   v1.2.0 — 2026-12-04 — jobsIn and the `cultivar:wrote` mark are gone with the pair mechanism.
@@ -37,6 +38,7 @@
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { createHash } from 'node:crypto';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** A part's name: lower-case letters, digits and hyphens. */
 export const PART_NAME_RE = /^[a-z0-9][a-z0-9-]{1,60}$/;
@@ -50,7 +52,7 @@ export const MAX_OPENING_MARKS = 2000;
 
 /** The text a hash is taken from: LF line ends, no shared indentation, no trailing spaces. */
 export function normalise(text: string): string {
-  const lines = text.replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/[ \t]+$/, ''));
+  const lines = text.replace(/\r\n/g, '\n').split('\n').map((l) => trimEndOf(l, ' \t'));
   while (lines.length && !lines[0]) lines.shift();
   while (lines.length && !lines[lines.length - 1]) lines.pop();
   let indent = Infinity;

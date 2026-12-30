@@ -22,6 +22,9 @@
  *   import { scanOrganismDanglingRefs } from './dangling-refs.js';
  *   const { findings } = await scanOrganismDanglingRefs(storage, config, organism, readerFor({ storage, config }, req.auth), ws);
  * @version-history
+ *   2026-12-30 -- A title is a text or a number (place/record-title.ts) and a space is read by its types, so
+ *     one record of another form no longer ends the scan (security review portion 98, V1-8).
+ *   2026-12-30 -- The registry is read through registryEntriesOf (security review portion 98, V3-4).
  *   2026-12-23 -- A record held from an AI reader for its content risk marks gives no finding: the
  *     title and the references of a finding are words of it (security review portion 41).
  *   2026-12-05 -- The read gate asks readsAsWorkspaceCreator, so the creator of a workspace the
@@ -44,8 +47,9 @@
 import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { authorizeRead } from '../access-guard.js';
-import { workspaceMetaReader } from '../place/meta-read.js';
-import { readsAsWorkspaceCreator } from '../place/meta-read.js';
+import { readsAsWorkspaceCreator, registryEntriesOf, workspaceMetaReader } from '../place/meta-read.js';
+import { manifestSpaces } from '../place/manifest-copies.js';
+import { recordTitle } from '../place/record-title.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { recordRowAt } from '../place/record-key.js';
@@ -86,10 +90,9 @@ function parseWsKey(key: string, orgId: string): { ws: string; rest: string } | 
 
 /** Objecttypes → [{ name, ns }] sorted longest-namespace-first so nested namespaces match first. */
 function manifestTypes(manRec: MemoryRecord): Array<{ name: string; ns: string; mode: string }> {
-  const manifest = manRec.value as { objectTypes?: Array<Record<string, unknown>> } | undefined;
-  return (manifest?.objectTypes ?? [])
-    .map(ot => ({ name: String(ot.name ?? ''), ns: String(ot.namespace ?? ''), mode: String(ot.mode ?? 'records') }))
-    .filter(t => t.name && t.ns)
+  return manifestSpaces(manRec.value)
+    .flatMap(({ name, namespace, mode }) => (typeof name === 'string' && name && typeof namespace === 'string' && namespace
+      ? [{ name, ns: namespace, mode: typeof mode === 'string' ? mode : 'records' }] : []))
     .sort((a, b) => b.ns.length - a.ns.length);
 }
 
@@ -106,15 +109,6 @@ function resolveRecord(
   if (!row) return null;
   const role = row.copy === 'bare' ? '' : row.copy === 'version' ? 'version.' : row.copy;
   return { space: ot.name, namespace: ot.ns, instance: row.id, role, mode: ot.mode };
-}
-
-/** The human title of a source record value. */
-function titleOf(value: unknown, fallback: string): string {
-  if (value && typeof value === 'object') {
-    const o = value as Record<string, unknown>;
-    return String(o.title ?? o.name ?? o.label ?? o.summary ?? fallback);
-  }
-  return fallback;
 }
 
 /** Pull the structured id refs out of one record value → [{ field, refId }]. */
@@ -246,7 +240,7 @@ async function scanWorkspace(
   for (const src of sources) {
     if (budget.left <= 0) break;
     const value = src.rec.value;
-    const title = titleOf(value, src.instance);
+    const title = recordTitle(value, src.instance);
     // Structured refs on records; prose mentions on document bodies ({title, markdown}).
     const md = (value && typeof value === 'object' && typeof (value as Record<string, unknown>).markdown === 'string')
       ? (value as Record<string, unknown>).markdown as string
@@ -286,8 +280,8 @@ export async function scanOrganismDanglingRefs(
   const registered: string[] = [];
   for (const rec of regScan.items) {
     if (rec.key !== regKey) continue;
-    for (const w of ((rec.value as { workspaces?: Array<{ id: string; name?: string }> } | undefined)?.workspaces ?? [])) {
-      if (w?.id && !wsName.has(w.id)) { registered.push(w.id); if (w.name) wsName.set(w.id, w.name); }
+    for (const w of registryEntriesOf(rec.value)) {
+      if (!wsName.has(w.id)) { registered.push(w.id); if (w.name) wsName.set(w.id, w.name); }
     }
   }
 

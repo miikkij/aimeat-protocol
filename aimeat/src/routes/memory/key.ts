@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-29 — GET /v1/memory/deleted with `owner_scope=true`: what the person and all their agents deleted,
  *     a page at a time, each with whose record it is; GET /v1/memory/deleted/:key: what one of them holds
  *     (Jouni, 2026-12-29).
@@ -115,6 +116,7 @@
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/memory.ts (max-file-lines)
  */
 
+import { routeText } from '../../utils/uri-decode.js';
 import { recordValueRead } from '../../services/value/signal-buffer.js';
 import { noteServiceRead } from '../../services/operator-services/read-log.js';
 import type { Request, Response, Router } from 'express';
@@ -240,7 +242,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const named = await namedAgent(req, res);
     if (!named) return;
     const out = await readBinnedRecord({ storage, config }, callerOf(req, config.nodeId, storage), readerFor({ storage, config }, req.auth), {
-      key: decodeURIComponent(req.params.key as string), ...(named.gaii ? { holder: named.gaii } : {}),
+      key: routeText(req.params.key), ...(named.gaii ? { holder: named.gaii } : {}),
       ownerScope: req.query.owner_scope === 'true',
     });
     if (!out.ok) {
@@ -252,7 +254,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
   router.get('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:read'), workspaceAccess, singleQuery(config.nodeId, 'agent'), async (req, res) => {
     let gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
 
     // Owner may target one of their own agents' keyspace via ?agent= (mirrors list/search).
     const agentParam = req.query.agent as string | undefined;
@@ -404,7 +406,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // DELETE /v1/memory/:key — delete a memory entry
   router.delete('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:delete'), workspaceAccess, async (req, res) => {
     const gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
 
     // Anonymous namespace enforcement
     if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) {
@@ -501,7 +503,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // is a write there, so the caller must still be allowed to write it (A6-12).
   router.post('/v1/memory/:key/restore', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, async (req, res) => {
     const gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
     const named = await namedAgent(req, res);
     if (!named) return;
     const out = await restoreMemoryRecord({ storage, config }, {
@@ -542,7 +544,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // PUT /v1/memory/:key — update memory with optimistic locking
   router.put('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, validateBody(MemoryUpdateBodySchema, config.nodeId), async (req, res) => {
     const gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
     const { value, visibility, tags, ttl_hours, version, group_id, ai_provenance_id } = req.body ?? {};
 
     // Anonymous namespace enforcement
@@ -709,7 +711,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // GET /v1/memory/cors/:key — Get memory key CORS allowed origins
   router.get('/v1/memory/cors/:key', requireAuth(), requireRole('agent'), requireScope('memory:read'), async (req, res) => {
     const gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
 
     const record = await storage.getMemory(gaii, key);
     if (!record) {
@@ -747,7 +749,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // PUT /v1/memory/cors/:key — Set memory key CORS allowed origins
   router.put('/v1/memory/cors/:key', requireAuth(), requireRole('agent'), requireScope('memory:write'), async (req, res) => {
     const gaii = resolve(req);
-    const key = decodeURIComponent(req.params.key as string);
+    const key = routeText(req.params.key);
 
     // The one read of the record, again after a conflicting write below.
     const readRecord = () => storage.getMemory(gaii, key);

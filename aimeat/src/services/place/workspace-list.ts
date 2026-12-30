@@ -8,10 +8,12 @@
  * @structure listWorkspaces(storage, orgId)
  * @usage for (const { id, name, archived } of await listWorkspaces(storage, orgId)) { … }
  * @version-history
+ *   2026-12-30 — The registry is read through registryEntriesOf (security review portion 98, V3-4).
  *   v1.0.0 — 2026-12-23 — Moved here from overview.ts unchanged: overview.ts asks the content risk hold,
  *     and services/agent/ties.ts closed an import cycle through it (security review portion 41).
  */
 import type { Storage } from '../../storage/interface.js';
+import { registryEntriesOf } from './meta-read.js';
 
 /** Read the organism's workspace registry, aggregated across every member's record (a workspace is
  *  registered under its creator's own GHII), deduped by id. */
@@ -22,8 +24,7 @@ export async function listWorkspaces(storage: Storage, orgId: string): Promise<A
   const seen = new Map<string, { id: string; name?: string; archived: boolean }>();
   for (const rec of items) {
     if (rec.key !== regKey) continue;
-    const list = (rec.value as { workspaces?: Array<{ id?: string; name?: string; archived?: boolean }> } | null)?.workspaces ?? [];
-    for (const w of list) if (typeof w?.id === 'string' && !seen.has(w.id)) seen.set(w.id, { id: w.id, name: w.name, archived: w.archived === true });
+    for (const w of registryEntriesOf(rec.value)) if (!seen.has(w.id)) seen.set(w.id, { id: w.id, name: w.name, archived: w.archived === true });
   }
   return [...seen.values()];
 }

@@ -33,6 +33,7 @@
  *   dropLostConnections(pool);
  *   new Kysely({ dialect: withReadRetry(new PostgresDialect({ pool }), info => logger.warn(...)) });
  * @version-history
+ *   v1.2.0 — 2026-12-30 — A statement's parameters are sent without a NUL (json-text.ts storableParams).
  *   v1.1.1 — 2026-12-25 — ETIMEDOUT is a lost connection: the pool has TCP keepalive now, and that is how it ends one.
  *   v1.1.0 — 2026-12-22 — lostDeadlock, for a transaction that may run again (security review portion 32).
  *   v1.0.1 — 2026-11-07 — release(false) destroys a lost client too. Kysely 0.29.8 gives every
@@ -45,6 +46,7 @@ import type {
   QueryCompiler, QueryResult, TransactionSettings,
 } from 'kysely';
 import type pg from 'pg';
+import { storableParams } from './json-text.js';
 
 /** SQLSTATEs of a session the server ended (class 08 is matched by its prefix). */
 const LOST_SESSION_CODES: ReadonlySet<string> = new Set(['57P01', '57P02', '57P03']);
@@ -143,8 +145,11 @@ class ReadRetryConnection implements DatabaseConnection {
     return c;
   }
 
-  async executeQuery<R>(compiledQuery: CompiledQuery, options?: Parameters<DatabaseConnection['executeQuery']>[1]): Promise<QueryResult<R>> {
+  async executeQuery<R>(asked: CompiledQuery, options?: Parameters<DatabaseConnection['executeQuery']>[1]): Promise<QueryResult<R>> {
     const conn = this.current();
+    // The one place every statement passes: a parameter with a NUL would fail it (json-text.ts).
+    const parameters = storableParams(asked.parameters);
+    const compiledQuery = parameters === asked.parameters ? asked : { ...asked, parameters };
     try {
       return await conn.executeQuery<R>(compiledQuery, options);
     } catch (err) {

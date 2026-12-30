@@ -35,6 +35,8 @@
  * @usage
  *   const out = await applyInstallSet({ storage, config, peers }, { installSet, secrets, dryRun: true });
  * @version-history
+ *   2026-12-30 — A repeated apply reports a crew agent its owner approved and leaves it as it is: it started a
+ *     stopped one and could publish a newer definition to it. deployAgents is exported for its test.
  *   2026-12-27 — A bundle on this node need not be public: the operator who applies the set may read it
  *     (consumer accounts phase 7).
  *   2026-12-26 — No set is planned or applied while the operator has packages turned off
@@ -838,7 +840,8 @@ export async function linkAppsToWorkspaces(deps: ApplyDeps, owner: string, bundl
     }
 }
 
-async function deployAgents(deps: ApplyDeps, bundle: InstallBundle, record: AppliedRecord): Promise<void> {
+/** The bundle's crew agents, each step written on the record. Exported for the test of a repeated apply. */
+export async function deployAgents(deps: ApplyDeps, bundle: InstallBundle, record: AppliedRecord): Promise<void> {
     const { storage, config } = deps;
     for (const a of bundle.agents) {
         const id = `${a.groupId}/${a.app}/${a.agent}`;
@@ -859,6 +862,8 @@ async function deployAgents(deps: ApplyDeps, bundle: InstallBundle, record: Appl
             callerOwner: record.owner, appOwner: record.owner, filename: app.registeredAs, agentName: a.agent,
             organismId: a.organism ? record.organisms[a.organism]?.id : undefined, undeploy: false,
             principal: { sub: record.owner, owner: record.owner, roles: ['owner'], scopes: [] },
+            // This entry has been applied before: the agent the owner approved since is reported, not changed.
+            reportOnly: !!prior,
         });
         const base = { group_id: a.groupId, app: a.app, agent: a.agent };
         if (!out.ok && out.code === 'NAME_TAKEN' && prior?.result === 'proposed') {

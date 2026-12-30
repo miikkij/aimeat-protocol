@@ -28,6 +28,8 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   2026-12-30 — syncMemberships goes over every network also when the links withdrawn while the node was
+ *     down cannot be read (security review portion 98, V3-6).
  *   2026-12-24 — A join and a connect go through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — A join the hub keeps waiting says when to join again with the same code (security review portion 47).
  *   2026-12-23 — An operator's own link stays theirs while it is down too, a withdrawal reaches a link
@@ -579,10 +581,15 @@ export async function leaveNetwork(deps: MemberDeps, network: string, hub?: stri
 
 /** One round over every network this node belongs to. A hub that does not answer is asked next round. */
 export async function syncMemberships(deps: MemberDeps): Promise<void> {
-  const parked = await parkWithdrawnWhileDown(deps);
-  if (parked.length) {
-    logger.warn('Links a network withdrew while the node was down are parked now', { nodes: parked });
-    emitChange('federation');
+  try {
+    const parked = await parkWithdrawnWhileDown(deps);
+    if (parked.length) {
+      logger.warn('Links a network withdrew while the node was down are parked now', { nodes: parked });
+      emitChange('federation');
+    }
+  } catch (err) {
+    // Not noted as done, so the next round does it; the networks' own rounds go on meanwhile.
+    logger.warn('The links withdrawn while the node was down could not be read', { error: (err as Error).message });
   }
   for (const m of await listMemberships(deps.storage)) {
     try {

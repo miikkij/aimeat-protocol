@@ -19,6 +19,7 @@
  *   - Record / Reach: imported from memory-tab.record.js
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   2026-12-30 — Other organisms' customer cards are told as a number under the figures (`kyc_records`).
  *   v2.2.0 — 2026-09-27 — On the library components (page group G5): the head is the Verdict with its
  *     label and lead, the audience strip the FigureStrip (the public figure in coral) with the reach
  *     door after it, the search the search field in its form (Enter asks, the ranked note beside it,
@@ -153,6 +154,7 @@ export default function MemoryTab() {
   const [rows, setRows]     = useState([]);
   const [total, setTotal]   = useState(0);
   const [counts, setCounts] = useState(null);
+  const [customerCards, setCustomerCards] = useState(0);
   const [grace, setGrace]   = useState(7);
   const [loading, setLoad]  = useState(false);
 
@@ -194,6 +196,7 @@ export default function MemoryTab() {
       setRows(items);
       setTotal(d.total ?? items.length);
       if (d.counts) setCounts(d.counts);
+      setCustomerCards(d.kyc_records?.customer_cards ?? 0);
       if (d.grace_days) setGrace(d.grace_days);
       setOffset(off);
     } catch (e) {
@@ -319,6 +322,7 @@ export default function MemoryTab() {
       { key: 'private', n: counts?.private ?? 0, label: S('stripPrivate') },
       { key: 'archived', n: counts?.archived ?? 0, label: S('stripArchived') },
     ]} />
+    ${customerCards > 0 && html`<${Note} kind="quiet">${S('kycNumbers', { cards: customerCards })}<//>`}
     <${Actions}>
       <${Action} small onClick=${openReach}>${S('reachDoor')}<//>
     <//>

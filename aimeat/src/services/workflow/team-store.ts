@@ -14,6 +14,8 @@
  *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   2026-12-30 — declaredNamespaces reads the manifest copies people and agents hold (place/manifest-copies.ts;
+ *     security review portion 98).
  *   2026-12-26 — saveTeamDraft refuses a new signal over SIGNAL_LIMITS (utils/signal-limits.ts); `storedDefinition` keeps a stored one.
  *   2026-12-25 — A publish's warnings no longer read SaveResult.warnings, which is gone (store.ts).
  *   2026-12-24 -- A publish hands the consent request the step as it was installed until now (team-consent-details.ts).
@@ -44,6 +46,7 @@ import type { Storage, MemoryRecord, OrganismRecord } from '../../storage/interf
 import type { CallerContext } from '../caller-context.js';
 import { decideWorkspaceRead } from '../access-guard.js';
 import { checkOrganismNamespaceAccess } from '../place/namespace-access.js';
+import { manifestCopies, manifestSpaces } from '../place/manifest-copies.js';
 import { workspaceCallerOf, type WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import { writeWorkspaceDraftsOp, publishWorkspaceOp } from '../workspace/tool-ops.js';
 import { deleteRecordsBatchOp } from '../workspace/records-delete-op.js';
@@ -123,16 +126,8 @@ export async function mayWriteWorkspace(deps: TeamDeps, who: CallerContext, wher
 }
 
 async function declaredNamespaces(storage: Storage, where: TeamWhere): Promise<Set<string>> {
-  const key = `${wsKeyRoot(where)}meta.manifest`;
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 100 });
-  const out = new Set<string>();
-  for (const r of items) {
-    if (r.key !== key) continue;
-    for (const ot of (r.value as { objectTypes?: Array<{ namespace?: unknown }> } | null)?.objectTypes ?? []) {
-      if (typeof ot.namespace === 'string') out.add(ot.namespace);
-    }
-  }
-  return out;
+  const spaces = (await manifestCopies(storage, `${wsKeyRoot(where)}meta.manifest`)).flatMap(r => manifestSpaces(r.value));
+  return new Set(spaces.flatMap(ot => (typeof ot.namespace === 'string' ? [ot.namespace] : [])));
 }
 
 /**

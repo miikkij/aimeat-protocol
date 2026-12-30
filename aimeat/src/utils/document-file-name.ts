@@ -14,6 +14,7 @@
  *   v1.0.0 — 2026-12-05 — Initial: the invoice and quote PDFs were saved as "lasku-<n>.pdf" and
  *     "tarjous.pdf".
  */
+import { trimEndOf } from './trim-end.js';
 
 /**
  * The parts are joined with a space; an empty part is left out. The characters a file system
@@ -22,7 +23,7 @@
  * whole name stays under what any file system takes.
  */
 export function documentFileName(parts: Array<string | null | undefined>, extension: string): string {
-    const stem = parts
+    const stem = trimEndOf(parts
         .map(p => String(p ?? '')
             // eslint-disable-next-line no-control-regex -- control characters cannot be part of a file name
             .replace(/[\\/:*?"<>|\x00-\x1F\x7F]/g, ' ')
@@ -30,7 +31,6 @@ export function documentFileName(parts: Array<string | null | undefined>, extens
             .trim())
         .filter(Boolean)
         .join(' ')
-        .slice(0, 120)
-        .replace(/[. ]+$/, '');
+        .slice(0, 120), '. ');
     return `${stem || 'document'}.${extension}`;
 }

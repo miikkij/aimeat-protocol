@@ -33,6 +33,7 @@ import { memoryCeilings } from '../../src/services/memory/ceilings.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { endAppGrant } from '../../src/services/app-access/grant-end.js';
 import { loadConfig } from '../../src/config.js';
+import { cpuNow } from '../helpers/cpu-time.js';
 
 const SQLITE_PATH = `./test/.skill-versions-quota-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
@@ -218,6 +219,27 @@ describe('the other column of migration 0202', () => {
       expect(read.other.endedByOwnerAt ?? null, name).toBeNull();
       await s.deleteOwner(who, `${who}@${config.nodeId}`);
     }
+  });
+});
+
+describe('the question about one key', () => {
+  it('a long key of dots is answered at once', () => {
+    const base = 'organism.a.w.b.skills.c.versions';
+    const start = cpuNow();
+    for (const key of [`${base}${'.'.repeat(990)}`, `skills${'.versions'.repeat(110)}`, `organism${'.w.skills.versions'.repeat(60)}x`]) isSkillVersionKey(key);
+    expect(cpuNow() - start).toBeLessThan(200);
+  });
+
+  it('answers as the SQL condition does, a line end and a wildcard character in the key included', () => {
+    const db = new Database(':memory:');
+    const ask = db.prepare(`SELECT ${skillVersionKeySql('k', 'GLOB')} AS yes FROM (SELECT ? AS k)`);
+    const keys = [
+      versionKey('guide', '1.0.0'), versionKey('guide', '1.0\n.0'), versionKey('gu\nide', '1'), 'skills..versions.', 'skills.*.versions.*', 'skills.a.b.versions.c',
+      'skills.a.versions.b.versions.c', wsVersionKey('org-1', 'ws-1', 'guide', '1.0.0'), 'organism.a.w.b.skills.c.d.versions.1', 'organism.....skills..versions.',
+      fileKey('guide', 'references/api.versions.md'), 'skills.guide.versions', 'Skills.guide.versions.1', '', '.', '技能.versions.1', 'skills.技能.versions.1',
+    ];
+    for (const key of keys) expect(isSkillVersionKey(key), JSON.stringify(key)).toBe((ask.get(key) as { yes: number }).yes === 1);
+    db.close();
   });
 });
 

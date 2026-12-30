@@ -2,13 +2,24 @@
  * @file src/services/skill/types.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The skills registry's stored and returned shapes, and its access error. Moved out of
- *   services/skills.ts (max-file-lines), which re-exports every one of them, so its importers are
- *   unchanged.
- * @structure SkillVersionSnapshot · SkillPackageTag · SkillManifestValue · SkillSummary · ResolvedSkill ·
- *   SkillAccessor · SkillAccessError
- * @usage import { type SkillSummary, SkillAccessError } from '../skills.js';   // through the re-export
+ * @description The skills registry's stored and returned shapes, and the one reader of a stored
+ *   manifest. Moved out of services/skills.ts (max-file-lines), which re-exports every one of the
+ *   shapes, so its importers are unchanged.
+ *
+ *   WHY A READER. A manifest is an ordinary memory record (`skills.<name>.manifest`, and
+ *   `organism.<org>.w.<ws>.skills.<name>.manifest` in a workspace), so a client can write one without
+ *   publishSkill. The registry lists read the manifests of every member of an organism, and the start
+ *   steps those of every account, so a field of another type in one record stopped the answer for all.
+ *   Each known field is taken in its own type and size. A required one that does not fit reads as empty,
+ *   an optional one as absent, and a field this version does not know is kept. The name is the key's:
+ *   the files and the versions of a skill are stored under it. A read never writes the record.
+ * @structure SkillVersionSnapshot · SkillPackageTag · SkillManifestValue · readSkillManifest(record) ·
+ *   readSkillManifests(records) · SkillSummary · ResolvedSkill · SkillAccessor · skillFeatureOff
+ * @usage import { type SkillSummary } from '../skills.js';   // through the re-export
+ *   const m = readSkillManifest(record); if (!m) continue;   // the record is no skill
  * @version-history
+ *   2026-12-30 — readSkillManifest(), readSkillManifests(): a stored manifest is read field by field
+ *     (security review portion 98, V4-6).
  *   2026-12-27 — SkillAccessError moved to skill-record/errors.ts (folder boundaries).
  *   2026-12-26 — A skill's versions carry the level each is read at, and the answer of a level change
  *     names them (version-levels.ts; security review portion 62).
@@ -27,6 +38,9 @@
  *     BAD_VISIBILITY and NOT_ORGANISM_MEMBER codes (plan doc-mvcn6c7e4e5q, V3.9).
  */
 import type { MemoryRecord } from '../../storage/interface.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { deeperThan } from '../../utils/json-depth.js';
+import { cutText, dateValue, listValue, objectValue, textValue, wholeValue } from '../../utils/stored-value.js';
 import type { ContentReader } from '../classification/reader.js';
 import type { SkillScope } from './refs.js';
 import type { SkillVisibility } from './audience.js';
@@ -83,6 +97,62 @@ export interface SkillManifestValue {
   publishedBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** The name in a manifest key of either scope. */
+const NAME_IN_KEY_RE = /(?:^|\.)skills\.([a-z0-9-]+)\.manifest$/;
+/** More entries than a record of the largest size holds: the list is read whole, whatever its length. */
+const FILES_MAX = 50_000;
+
+function fileEntry(raw: unknown): SkillFileEntry | undefined {
+  const f = objectValue(raw);
+  const path = textValue(f?.path, INPUT_LIMITS.key);
+  return path === undefined ? undefined : { path, size: wholeValue(f?.size) ?? 0, ...(f?.encoding === 'base64' ? { encoding: 'base64' as const } : {}) };
+}
+
+function packageTag(raw: unknown): SkillPackageTag | undefined {
+  const t = objectValue(raw);
+  const groupId = textValue(t?.groupId, INPUT_LIMITS.id * 2);
+  const instanceId = textValue(t?.instanceId, INPUT_LIMITS.id);
+  if (!groupId || !instanceId) return undefined;
+  const author = textValue(t?.author, INPUT_LIMITS.id);
+  const originNode = textValue(t?.originNode, INPUT_LIMITS.id);
+  return { groupId, instanceId, ...(author ? { author } : {}), ...(originNode ? { originNode } : {}) };
+}
+
+/** What a stored record says as a skill manifest, or null when its value is no object. */
+export function readSkillManifest(record: Pick<MemoryRecord, 'key' | 'value' | 'createdAt' | 'updatedAt'>): SkillManifestValue | null {
+  const v = objectValue(record.value);
+  if (!v) return null;
+  const metadata = objectValue(v.metadata);
+  const out: Record<string, unknown> = {
+    ...v,
+    type: 'skill',
+    name: NAME_IN_KEY_RE.exec(record.key)?.[1] ?? textValue(v.name, INPUT_LIMITS.name) ?? '',
+    description: cutText(v.description, INPUT_LIMITS.description) ?? '',
+    version: textValue(v.version, INPUT_LIMITS.name) ?? '',
+    license: cutText(v.license, INPUT_LIMITS.line),
+    compatibility: cutText(v.compatibility, INPUT_LIMITS.line),
+    metadata: metadata && !deeperThan(metadata) ? metadata : undefined,
+    binding: textValue(v.binding, INPUT_LIMITS.key),
+    supersededBy: textValue(v.supersededBy, INPUT_LIMITS.key),
+    fromPackage: packageTag(v.fromPackage),
+    audience: textValue(v.audience, INPUT_LIMITS.id),
+    files: listValue(v.files, FILES_MAX, fileEntry) ?? [],
+    publishedBy: textValue(v.publishedBy, INPUT_LIMITS.id) ?? '',
+    createdAt: dateValue(v.createdAt) ?? record.createdAt,
+    updatedAt: dateValue(v.updatedAt) ?? record.updatedAt,
+  };
+  for (const [field, value] of Object.entries(out)) if (value === undefined) delete out[field];
+  return out as unknown as SkillManifestValue;
+}
+
+/** The manifests among `records`, each with its value as read. A record whose value is no manifest is left out. */
+export function readSkillManifests(records: readonly MemoryRecord[]): MemoryRecord[] {
+  return records.flatMap(r => {
+    const value = readSkillManifest(r);
+    return value ? [{ ...r, value }] : [];
+  });
 }
 
 export interface SkillSummary {

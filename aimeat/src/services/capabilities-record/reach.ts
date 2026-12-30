@@ -26,6 +26,7 @@
  * @usage
  *   if (capabilityHiddenFrom(cap, identity) && !operatorPasses) return notFound();
  * @version-history
+ *   2026-12-30 — A visibility that is an object is refused by name, whatever the object holds (security review portion 98).
  *   2026-12-28 — capabilityOnlyWithheld(), so a buyer with a running right can be told from a stranger (security review portions 85 and 86, C-2).
  *   2026-12-27 — A capability the node withholds is open to nobody outside the owner's side (consumer accounts phase 5).
  *   2026-12-22 — isPublishedStatus() for the list without an account (security review portion 33, F-317f51c6c5).
@@ -62,7 +63,9 @@ export const isPublishedStatus = (status: string): boolean => PUBLISHED_STATUSES
 /** Null when `word` is a visibility word the node knows, else the sentence a 400 answers with. */
 export function capabilityVisibilityRefusal(word: unknown): string | null {
     if (isKnownCapabilityVisibility(word)) return null;
-    return `The visibility "${String(word)}" is not one this node knows. Use one of: ${CAPABILITY_VISIBILITIES.join(', ')}, or tag:<tag> (lowercase letters, digits and hyphens).`;
+    // An object may hold a `toString` of its own, so only a plain value is quoted.
+    const shown = typeof word === 'object' && word !== null ? 'an object' : String(word);
+    return `The visibility "${shown}" is not one this node knows. Use one of: ${CAPABILITY_VISIBILITIES.join(', ')}, or tag:<tag> (lowercase letters, digits and hyphens).`;
 }
 
 /**

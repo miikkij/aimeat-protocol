@@ -14,6 +14,9 @@
  *   - exportWorkspace(storage, config, { orgId, ws, exporterGaii, callerSub, exportedAt }) -> { buffer, filename }
  * @usage import { exportWorkspace } from './export.js';
  * @version-history
+ *   2026-12-30 -- A picture address with a per cent sign that codes nothing is read as written and no longer
+ *     ends the export (internal/storage-url.ts; security review portion 98, V1-7). Neither does a comment
+ *     whose body is no text, nor a record nested deeper than a record may be, which is named in `leftOut`.
  *   2026-12-28 -- The permission to use AI that held for the workspace leaves with it, and the number of
  *     its items that had a classification label (security review portion 88).
  *   2026-12-23 -- The hold question gets each record with its words, so an item not checked yet and the
@@ -87,6 +90,9 @@ import { labelsOf, type ExportLabels } from '../internal/transfer-labels.js';
 import { permissionToCarry, type CarriedPermission } from '../../ai-permission/carry.js';
 import { recordRiskItem } from '../../content/risk-read.js';
 import { listAllMemoryPages } from '../../../storage/memory-pages.js';
+import { STORAGE_URL_RE, storageKeyOfUrl } from '../internal/storage-url.js';
+import { deeperThan, JSON_MAX_DEPTH } from '../../../utils/json-depth.js';
+import { textOfValue } from '../../../utils/value-text.js';
 
 export type { ExportRow, ExportTruncation } from '../internal/transfer-rows.js';
 
@@ -136,9 +142,6 @@ export interface WorkspaceExportJson {
 export const EXPORT_RECORD_LIMIT = 200_000;
 /** Rows per page of that read. */
 export const EXPORT_PAGE_SIZE = 5000;
-
-/** Pull storage keys out of an image URL: /v1/storage/<key> or /v1/pub/<ghii>/<key>. */
-const STORAGE_URL_RE = /\/v1\/(?:storage|pub\/[^/)\s]+)\/([^\s)\]"'>]+)/g;
 
 /** Collect a workspace's full data + image binaries WITHOUT zipping — the reusable core shared by
  *  the single-workspace export and the organism bundle export. Image file names are relative
@@ -221,7 +224,7 @@ export async function collectWorkspace(
     r => {
       if (!r.key.startsWith(commentRoot)) return recordRiskItem({ ...r, value: shownMemoryValue(r.key, r.value) });
       const c = (r.value ?? {}) as { body?: unknown; author?: unknown };
-      return { subject: { kind: 'comment', org: orgId, ws, key: r.key }, text: String(c.body ?? ''), from: typeof c.author === 'string' ? c.author : null };
+      return { subject: { kind: 'comment', org: orgId, ws, key: r.key }, text: textOfValue(c.body), from: typeof c.author === 'string' ? c.author : null };
     }, r => r.key);
   leftOut.push(...held);
   // A record that holds a credential leaves with the credential replaced, exactly as every other
@@ -229,7 +232,11 @@ export async function collectWorkspace(
   // hash of its password, and the bundle handed it to every member who could read the workspace
   // (secaudit 2026-10, collectWorkspace:share-password-hash-unmasked). A restore of the masked
   // record is a share no password opens, which is closed and not open.
-  const readable = kept.map(r => ({ ...r, value: shownMemoryValue(r.key, r.value) }));
+  // A record stored before a value had a limit of nesting can be deeper than JSON.stringify reads, and one
+  // such record ended the whole export. No import takes it either (operations/import.ts).
+  const tooDeep = new Set(kept.filter(r => deeperThan(r.value)));
+  for (const r of tooDeep) leftOut.push({ key: r.key, label: 'too-deep', from: 'own', reason: `nested more than ${JSON_MAX_DEPTH} levels, which a workspace file cannot carry` });
+  const readable = kept.filter(r => !tooDeep.has(r)).map(r => ({ ...r, value: shownMemoryValue(r.key, r.value) }));
 
   const out: WorkspaceExportJson = {
     aimeatWorkspaceExport: WS_EXPORT_VERSION, exportedAt,
@@ -245,8 +252,8 @@ export async function collectWorkspace(
 
   const countedValue = async (rel: string) => (await metaReader.pick(ws, rel, readable))?.value ?? null;
   out.manifest = await countedValue('meta.manifest');
-  const manifestName = (out.manifest as { name?: string } | null)?.name;
-  if (manifestName) out.name = manifestName;
+  const manifestName = (out.manifest as { name?: unknown } | null)?.name;
+  if (typeof manifestName === 'string' && manifestName) out.name = manifestName;
   out.readme = await countedValue('meta.readme');
   out.sources = await countedValue('meta.sources');
   out.config = await countedValue('meta.config');
@@ -291,7 +298,7 @@ export async function collectWorkspace(
     namespaces.add(namespace);
     out.objects.push({ namespace, id, role, value: r.value, visibility: r.visibility, createdAt: r.createdAt, updatedAt: r.updatedAt, version: r.version });
     const md = (r.value && typeof r.value === 'object') ? (r.value as { markdown?: unknown }).markdown : undefined;
-    if (typeof md === 'string') for (const m of md.matchAll(STORAGE_URL_RE)) namedKeys.add(decodeURIComponent(m[1]));
+    if (typeof md === 'string') for (const m of md.matchAll(STORAGE_URL_RE)) namedKeys.add(storageKeyOfUrl(m[1]));
   }
 
   // The row spaces live in their own table, so the memory scan above never meets them: their rows

@@ -14,6 +14,9 @@
  * @structure buildRecordContext() · triageMessage() · groundFill() · fillRecord()
  * @usage const r = await triageMessage(storage, config, { gaii, ownerName, viewerGaii, text });
  * @version-history
+ *   2026-12-30 — A model's answer that is no object is PARSE_ERROR and not a 500, its texts are held to the
+ *     limits of the create request, a prompt is filled in one pass, and the registry is read through
+ *     registryEntriesOf (security review portion 98, V3-4 and V3-10).
  *   v1.3.0 — 2026-12-23 — fillRecord accepts the condition and the field to send back only when the
  *     schema declares the field and allows the value, and names the fields a person may choose; both
  *     prompts say that the message is data (security review portion 51, F-924490a2ea).
@@ -31,6 +34,9 @@ import { collectWorkspaceSummary } from '../structure/overview.js';
 import type { ContentReader } from '../classification/reader.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { NotebookAiError, resolveOwnerModel, completeOwner } from '../notebook/ai.js';
+import { registryEntriesOf } from '../place/meta-read.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText, objectValue, textValue } from '../../utils/stored-value.js';
 
 export interface TriageRecordType { namespace: string; name: string }
 export interface TriageWorkspace { id: string; name: string; recordTypes: TriageRecordType[] }
@@ -100,8 +106,7 @@ export async function buildRecordContext(
     const wsSeen = new Map<string, { id: string; name?: string }>();
     for (const rec of regItems) {
       if (rec.key !== regKey) continue;
-      const list = (rec.value as { workspaces?: Array<{ id?: string; name?: string }> } | null)?.workspaces ?? [];
-      for (const w of list) if (typeof w?.id === 'string' && !wsSeen.has(w.id)) wsSeen.set(w.id, { id: w.id, name: w.name });
+      for (const w of registryEntriesOf(rec.value)) if (!wsSeen.has(w.id)) wsSeen.set(w.id, { id: w.id, name: w.name });
     }
     const workspaces: TriageWorkspace[] = [];
     for (const w of [...wsSeen.values()].slice(0, MAX_WS_PER_ORG)) {
@@ -115,30 +120,46 @@ export async function buildRecordContext(
   return organisms;
 }
 
-interface RawTriage {
-  organismId?: unknown; workspaceId?: unknown; namespace?: unknown; title?: unknown; markdown?: unknown;
-  condition?: { field?: unknown; equals?: unknown }; inject?: { field?: unknown } | null;
-  confidence?: unknown; reason?: unknown;
+/** The object the model answered with, or the refusal that asks for another try: `null`, a list or a text is no answer. */
+function answerOf(content: string): Record<string, unknown> {
+  const refused = () => new NotebookAiError('PARSE_ERROR', 'The model did not return valid JSON. Try again.', 502);
+  let parsed: unknown;
+  try { parsed = JSON.parse(stripCodeblock(content).trim()); }
+  catch { throw refused(); }
+  const answer = objectValue(parsed);
+  if (!answer) throw refused();
+  return answer;
+}
+
+/**
+ * Each `{{name}}` of the template with its value, in one pass. A value is people's text: a placeholder
+ * inside it stays text, so a message of placeholders does not multiply the other values.
+ */
+function fillTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (all, name: string) => (Object.hasOwn(values, name) ? values[name]! : all));
 }
 
 /** Resolve the model's choice against the real context: drop ids/namespaces that don't exist. */
-function resolveTriage(context: TriageOrganism[], raw: RawTriage, fallbackText: string): TriageSuggestion {
+function resolveTriage(context: TriageOrganism[], raw: Record<string, unknown>, fallbackText: string): TriageSuggestion {
+  const condition = objectValue(raw.condition);
+  const inject = objectValue(raw.inject);
   const org = typeof raw.organismId === 'string' ? context.find(o => o.id === raw.organismId) : undefined;
   const ws = org && typeof raw.workspaceId === 'string' ? org.workspaces.find(w => w.id === raw.workspaceId) : undefined;
   const rt = ws && typeof raw.namespace === 'string' ? ws.recordTypes.find(r => r.namespace === raw.namespace) : undefined;
-  const field = typeof raw.condition?.field === 'string' && raw.condition.field.trim() ? raw.condition.field.trim() : 'status';
-  const equals = typeof raw.condition?.equals === 'string' && raw.condition.equals.trim() ? raw.condition.equals.trim() : 'done';
-  const injectField = typeof raw.inject?.field === 'string' && raw.inject.field.trim() ? raw.inject.field.trim() : null;
+  // The texts are what the create request takes at most, so a suggestion can be sent as it stands.
+  const field = textValue(condition?.field, INPUT_LIMITS.id)?.trim() || 'status';
+  const equals = textValue(condition?.equals, INPUT_LIMITS.line)?.trim() || 'done';
+  const injectField = textValue(inject?.field, INPUT_LIMITS.id)?.trim() || null;
   return {
     organismId: org ? org.id : null, organismName: org?.name,
     workspaceId: ws ? ws.id : null, workspaceName: ws?.name,
     namespace: rt ? rt.namespace : null, recordTypeName: rt?.name,
-    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Untitled',
-    markdown: typeof raw.markdown === 'string' && raw.markdown.trim() ? raw.markdown : fallbackText,
+    title: typeof raw.title === 'string' && raw.title.trim() ? cutText(raw.title.trim(), INPUT_LIMITS.title)! : 'Untitled',
+    markdown: cutText(typeof raw.markdown === 'string' && raw.markdown.trim() ? raw.markdown : fallbackText, INPUT_LIMITS.text)!,
     condition: { field, equals },
     inject: injectField ? { field: injectField } : null,
     confidence: typeof raw.confidence === 'number' ? Math.max(0, Math.min(1, raw.confidence)) : 0.5,
-    reason: typeof raw.reason === 'string' ? raw.reason : undefined,
+    reason: cutText(raw.reason, INPUT_LIMITS.line),
   };
 }
 
@@ -150,16 +171,10 @@ export async function triageMessage(
 
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'tracked:triage');   // throws NO_OPENROUTER_KEY when missing
   const context = await buildRecordContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader });
-  const prompt = TRIAGE_TEMPLATE
-    .split('{{structure}}').join(JSON.stringify({ organisms: context }, null, 2))
-    .split('{{message}}').join(text);
+  const prompt = fillTemplate(TRIAGE_TEMPLATE, { structure: JSON.stringify({ organisms: context }, null, 2), message: text });
 
   const result = await completeOwner(owner, prompt, TRIAGE_SYSTEM, { temperature: 0.2 });
-  let parsed: Record<string, unknown>;
-  try { parsed = JSON.parse(stripCodeblock(result.content).trim()); }
-  catch { throw new NotebookAiError('PARSE_ERROR', 'The model did not return valid JSON. Try again.', 502); }
-
-  const suggestion = resolveTriage(context, (parsed.suggestion as RawTriage) ?? {}, text);
+  const suggestion = resolveTriage(context, objectValue(answerOf(result.content).suggestion) ?? {}, text);
   return { suggestion, context: { organisms: context }, model: result.model };
 }
 
@@ -210,16 +225,13 @@ Rules:
 const DEFAULT_CONDITION: { field: string; equals: unknown } = { field: 'status', equals: 'done' };
 
 function parseFill(content: string): { value: Record<string, unknown>; condition: { field: string; equals: unknown }; inject: { field: string } | null } {
-  let parsed: Record<string, unknown>;
-  try { parsed = JSON.parse(stripCodeblock(content).trim()); }
-  catch { throw new NotebookAiError('PARSE_ERROR', 'The model did not return valid JSON. Try again.', 502); }
-  const value = (parsed.value && typeof parsed.value === 'object') ? parsed.value as Record<string, unknown> : {};
-  const c = (parsed.condition as { field?: unknown; equals?: unknown }) || {};
-  const field = typeof c.field === 'string' && c.field.trim() ? c.field.trim() : DEFAULT_CONDITION.field;
-  const equals = c.equals !== undefined ? c.equals : DEFAULT_CONDITION.equals;
-  const inj = parsed.inject as { field?: unknown } | null;
-  const inject = inj && typeof inj.field === 'string' && inj.field.trim() ? { field: inj.field.trim() } : null;
-  return { value, condition: { field, equals }, inject };
+  const parsed = answerOf(content);
+  const value = objectValue(parsed.value) ?? {};
+  const c = objectValue(parsed.condition);
+  const field = textValue(c?.field, INPUT_LIMITS.id)?.trim() || DEFAULT_CONDITION.field;
+  const equals = c?.equals !== undefined ? c.equals : DEFAULT_CONDITION.equals;
+  const injected = textValue(objectValue(parsed.inject)?.field, INPUT_LIMITS.id)?.trim();
+  return { value, condition: { field, equals }, inject: injected ? { field: injected } : null };
 }
 
 /** True when a field with this schema can hold the value, by its enum, const and type. */
@@ -272,11 +284,9 @@ export async function fillRecord(
   const schemaRec = await storage.findApplicableSchema(probeKey);
   const schemaJson = schemaRec?.schemaJson ?? { type: 'object', required: ['id', 'title'], properties: { id: { type: 'string' }, title: { type: 'string' } } };
 
-  const fillPrompt = (extraNote = '') => FILL_TEMPLATE
-    .split('{{schema}}').join(JSON.stringify(schemaJson, null, 2))
-    .split('{{message}}').join(opts.message)
-    .split('{{title}}').join(opts.title || '')
-    .split('{{content}}').join(opts.content || '') + extraNote;
+  const fillPrompt = (extraNote = '') => fillTemplate(FILL_TEMPLATE, {
+    schema: JSON.stringify(schemaJson, null, 2), message: opts.message, title: opts.title || '', content: opts.content || '',
+  }) + extraNote;
 
   let lastErrors = '';
   // A first answer whose value conforms and whose condition does not: used when the second is no better.

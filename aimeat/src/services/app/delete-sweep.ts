@@ -58,10 +58,16 @@
  *   - AppSweepTarget, AppSweepResult
  *   - APP_SWEEP_STEPS — the ordered list of what goes, one entry per store
  *   - removeAppLeftovers(storage, config, target) — run every step
+ *   - removeAppRights(storage, target) — the five steps that end a right on the app
+ *   - sweepAfterLastVersion(storage, config, target, bucket) — one version was deleted: when none is left, sweep
+ *   - forgetDeletedBucket(storage, target, bucket) — the dependency record and the screenshot
  *   - removeAppDataMap(storage, ownerGhii, filename) — the data map alone, for a removed package's app
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-30 — sweepAfterLastVersion: the last version deleted by its number leaves nothing either.
+ *     removeAppRights: the rights end when the last draft of an app with no version is discarded, and for
+ *     the apps of older deletes (gone-app-rights-once.ts). Security review portion 98.
  *   2026-12-27 — Step 'market listing' also ends a listing made by hand and makes the records of the sale
  *     readable by the owner's side only (Jouni, 2026-12-27).
  *   2026-12-27 — removeAppDataMap: a removed package's app loses its data map by the same rule (Jouni, 2026-12-27).
@@ -128,7 +134,8 @@ import { appPlanKey } from './plan.js';
 import { appProductsKey } from '../app-record/products.js';
 import { deleteProductPurchasesOfApp } from '../../commerce/product-sale.js';
 import { appKeySegment, equalAppId } from '../app-record/record-keys.js';
-import { APP_PLATFORM_RECORDS, legacyRowsOf } from './internal/platform-records.js';
+import { forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
+import { APP_PLATFORM_RECORDS, APP_RIGHT_RECORDS, legacyRowsOf } from './internal/platform-records.js';
 import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
 import { appIconKey } from './seo.js';
@@ -156,6 +163,7 @@ import { removeAppSpace } from '../app-space-record/remove.js';
 import { deleteAppFeedback } from './feedback.js';
 import { removeMscRoles } from '../app-record/msc-roles-records.js';
 import { forgetAppUse } from '../team-record/tools-store.js';
+import { trimOf } from '../../utils/trim-end.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -237,8 +245,61 @@ export async function removeAppDataMap(storage: Storage, ownerGhii: string, file
 
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), written in one place there. */
 function catalogSlug(owner: string, filename: string): string {
-  return `${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 80);
+  return trimOf(`${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-'), '-').toLowerCase().slice(0, 80);
 }
+
+/** What a step that ends a right on the app reads: the app, and whether its other records stay. */
+type RightsCtx = Pick<SweepCtx, 'storage' | 't' | 'appId' | 'nodeId'> & { rightsOnly?: boolean };
+type RightsStep = { name: string; run: (c: RightsCtx) => Promise<unknown> };
+
+// The people who registered to it: their rows and addresses, what they kept, their roster rows and
+// the signup setting. Their e-mail addresses are the owner's personal data about them.
+const registeredPeople: RightsStep = {
+  name: 'registered people', run: c => removeAppPartiesOfApp(c.storage, c.nodeId, c.t.ownerName, c.t.ownerGhii, c.t.filename),
+};
+
+/**
+ * The platform's records of the app: the scope allowance, the roster (members, their build rights,
+ * requests, visits, the carry plan) and the roster invitations. The design spec and the roadmap stay (see
+ * the header, WHAT STAYS), and the plan stays when only the rights end: it is the owner's document. The
+ * pending mail links of those invitations are cancelled first, while the invitations still name the addresses.
+ */
+const platformRecords: RightsStep = {
+  name: 'platform records', run: async c => {
+    const { storage, appId } = c;
+    const seg = appKeySegment(appId);
+    const invites = await refsOf(storage, null, `${INVITE_PREFIX}${seg}`, true);
+    for (const r of invites) {
+      const hash = r.key.slice(`${INVITE_PREFIX}${seg}.`.length);
+      if (hash) await cancelAppInviteLinks(storage, appId, hash);
+    }
+    const refs: Ref[] = [...invites];
+    for (const k of [appScopeAllowanceKey(appId), `appmemplan.${seg}`]) refs.push(...await refsOf(storage, null, k));
+    for (const p of ['appmember.', 'appmemreq.', 'appmemseen.']) refs.push(...await refsOf(storage, null, `${p}${seg}`, true));
+    // Records written before the v2 segment, which a read would migrate on sight: every namespace of
+    // the shared list the delete removes, the roster's included (platform-records.ts).
+    for (const { ns, prefix } of c.rightsOnly ? APP_RIGHT_RECORDS : APP_PLATFORM_RECORDS.filter(r => r.deletedWithApp)) {
+      refs.push(...(await legacyRowsOf(storage, ns, prefix, appId)).rows.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
+    }
+    await dropRefs(storage, refs);
+  },
+};
+
+// The operator opened this app to the internet: the opening goes with the app, so a later app of
+// the same name is never open without the operator's own look.
+const internetOpening: RightsStep = {
+  name: 'internet opening', run: async c => {
+    await dropRefs(c.storage, await refsOf(c.storage, openingOwner(c.nodeId), openingKey(c.t.ownerName, c.t.filename)));
+    await refreshOpenings({ storage: c.storage, config: { nodeId: c.nodeId } });
+  },
+};
+
+// Every live grant people gave the app is revoked; a later app of the same name asks again.
+// One statement in storage, which reads no other app's grants.
+const grants: RightsStep = { name: 'grants', run: async c => { await c.storage.revokeAppGrantsForApp(c.appId); } };
+
+// Devices that subscribed to notifications from the app's own origin.
+const pushDevices: RightsStep = { name: 'push devices', run: async c => { await c.storage.deletePushSubscriptionsForApp(c.appId); } };
 
 /**
  * Every store a whole-app delete reaches, in order. One entry per store: a later store is one more
@@ -268,9 +329,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   { name: 'team use', run: async c => { if (c.stableId) await forgetAppUse(c.storage, c.stableId); } },
   { name: 'products', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appProductsKey(c.appId))) },
   { name: 'product purchases', run: c => deleteProductPurchasesOfApp(c.storage, c.appId) },
-  // The people who registered to it: their rows and addresses, what they kept, their roster rows and
-  // the signup setting. Their e-mail addresses are the owner's personal data about them.
-  { name: 'registered people', run: c => removeAppPartiesOfApp(c.storage, c.nodeId, c.t.ownerName, c.t.ownerGhii, c.t.filename) },
+  registeredPeople,
   // The Design Book's reasons: a part must not look favoured by apps that no longer exist. Before the
   // build notes go, because the notes say which part records the app wrote into.
   { name: 'Design Book reasons', run: c => new DesignBookReasons(c.storage, { nodeId: c.nodeId }).forget(c.t.ownerGhii, c.t.ownerName, c.t.filename) },
@@ -331,44 +390,14 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       if (!remaining.some(f => appSlug(f) === appSlug(t.filename))) await storage.deleteContentLabel({ ...appTarget(t.ownerName, t.filename), scope: t.ownerGhii });
     },
   },
-  {
-    // The platform's records of the app: the scope allowance, the roster (members, requests, visits,
-    // the carry plan) and the roster invitations. The design spec and the roadmap stay (see the
-    // header, WHAT STAYS). The pending mail
-    // links of those invitations are cancelled first, while the invitations still name the addresses.
-    name: 'platform records', run: async c => {
-      const { storage, appId } = c;
-      const seg = appKeySegment(appId);
-      const invites = await refsOf(storage, null, `${INVITE_PREFIX}${seg}`, true);
-      for (const r of invites) {
-        const hash = r.key.slice(`${INVITE_PREFIX}${seg}.`.length);
-        if (hash) await cancelAppInviteLinks(storage, appId, hash);
-      }
-      const refs: Ref[] = [...invites];
-      for (const k of [appScopeAllowanceKey(appId), `appmemplan.${seg}`]) refs.push(...await refsOf(storage, null, k));
-      for (const p of ['appmember.', 'appmemreq.', 'appmemseen.']) refs.push(...await refsOf(storage, null, `${p}${seg}`, true));
-      // Records written before the v2 segment, which a read would migrate on sight: every namespace of
-      // the shared list the delete removes, the roster's included (platform-records.ts).
-      for (const { ns, prefix } of APP_PLATFORM_RECORDS.filter(r => r.deletedWithApp)) {
-        refs.push(...(await legacyRowsOf(storage, ns, prefix, appId)).rows.map(r => ({ ownerGaii: r.ownerGaii, key: r.key })));
-      }
-      await dropRefs(storage, refs);
-    },
-  },
+  platformRecords,
   {
     // The feedback people gave on the app (services/app/feedback.ts). Unlike the roadmap it does not
     // wait for a republish: it was about the app that is gone. The Messages threads stay with the
     // people in them, the giver's own words included.
     name: 'feedback', run: c => deleteAppFeedback(c.storage, c.appId),
   },
-  {
-    // The operator opened this app to the internet: the opening goes with the app, so a later app of
-    // the same name is never open without the operator's own look.
-    name: 'internet opening', run: async c => {
-      await dropRefs(c.storage, await refsOf(c.storage, openingOwner(c.nodeId), openingKey(c.t.ownerName, c.t.filename)));
-      await refreshOpenings({ storage: c.storage, config: c.config });
-    },
-  },
+  internetOpening,
   // Its own addresses (services/app-domains/): the rows go, and the server's certificate task removes
   // their certificates. A later app of the same name gets no address it did not ask for.
   { name: 'own addresses', run: c => removeDomainsOfApp({ storage: c.storage, config: c.config }, c.t.ownerName, c.t.filename) },
@@ -400,15 +429,8 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       }
     },
   },
-  {
-    // Every live grant people gave the app is revoked; a later app of the same name asks again.
-    // One statement in storage, which reads no other app's grants.
-    name: 'grants', run: async c => { await c.storage.revokeAppGrantsForApp(c.appId); },
-  },
-  {
-    // Devices that subscribed to notifications from the app's own origin.
-    name: 'push devices', run: async c => { await c.storage.deletePushSubscriptionsForApp(c.appId); },
-  },
+  grants,
+  pushDevices,
   {
     // People's AI settings that name the app (services/app/internal/ai-settings-names.ts holds the list).
     name: 'AI settings', run: async c => forgetAppInAiSettings(c.storage, { ownerGhii: c.t.ownerGhii, filename: c.t.filename, appId: c.appId }),
@@ -452,8 +474,15 @@ export async function removeAppLeftovers(storage: Storage, config: AimeatConfig,
   }
   const stableId = (await storage.getAppIdentityByApp(t.ownerGhii, t.filename))?.appId ?? null;
   const c: SweepCtx = { storage, config, t, appId: `${t.ownerName}/${t.filename}`, nodeId, remaining, stableId };
+  return runSteps(storage, APP_SWEEP_STEPS, c, 'removeAppLeftovers');
+}
+
+/** Run every step, each on its own: one that fails is logged and named, and the next one runs. */
+async function runSteps<C extends { t: AppSweepTarget }>(
+  storage: Storage, steps: ReadonlyArray<{ name: string; run: (c: C) => Promise<unknown> }>, c: C, by: string,
+): Promise<AppSweepResult> {
   const failed: string[] = [];
-  for (const step of APP_SWEEP_STEPS) {
+  for (const step of steps) {
     try {
       // Its own savepoint inside an open transaction (the account erasure runs this in one): on
       // PostgreSQL a statement the database refuses would otherwise fail every step after it. Outside
@@ -461,8 +490,41 @@ export async function removeAppLeftovers(storage: Storage, config: AimeatConfig,
       await inSavepoint(storage, () => step.run(c));
     } catch (err) {
       failed.push(step.name);
-      logger.warn('removeAppLeftovers: a store was not cleared; the next one runs', { step: step.name, filename: t.filename, error: String(err) });
+      logger.warn(`${by}: a store was not cleared; the next one runs`, { step: step.name, filename: c.t.filename, error: String(err) });
     }
   }
   return { failed };
+}
+
+/**
+ * End the rights on an app that is gone, and nothing else: what people and the operator gave it or got on
+ * it. The owner's own records of it stay (settings, plan, build notes). For an app whose last draft was
+ * discarded, and for what deletes before the sweep left (gone-app-rights-once.ts). The caller has asked
+ * that the app is gone.
+ */
+export async function removeAppRights(storage: Storage, t: AppSweepTarget): Promise<AppSweepResult> {
+  const nodeId = t.ownerGhii.slice(t.ownerGhii.indexOf('@') + 1);
+  return runSteps(storage, [registeredPeople, platformRecords, internetOpening, grants, pushDevices],
+    { storage, t, appId: `${t.ownerName}/${t.filename}`, nodeId, rightsOnly: true }, 'removeAppRights');
+}
+
+/**
+ * After one version was deleted by its number from `bucket`: when no version and no draft is left, the app
+ * is gone, and what a whole-app delete removes goes too.
+ */
+export async function sweepAfterLastVersion(
+  storage: Storage, config: AimeatConfig, t: Omit<AppSweepTarget, 'buckets'>, bucket: string,
+): Promise<void> {
+  if ((await storage.appFilenamesAmong({ ownerName: t.ownerName }, [t.filename])).length) return;
+  await forgetDeletedBucket(storage, t, bucket);
+  await removeAppLeftovers(storage, config, { ...t, buckets: [bucket] });
+}
+
+/** The dependency record and the screenshot of an app deleted from one bucket. A failure is logged. */
+export async function forgetDeletedBucket(storage: Storage, t: Pick<AppSweepTarget, 'ownerName' | 'filename'>, bucket: string): Promise<void> {
+  const { ownerName, filename } = t;
+  await forgetDependencies(storage, 'app', depAppRef(ownerName, filename))
+    .catch(err => logger.warn('deleteOwnedApp: dependency map not cleared', { filename, error: String(err) }));
+  await storage.deleteStorageFile(bucket, `apps/screenshots/${filename}`)
+    .catch(err => { logger.warn('deleteOwnedApp: continuing after a suppressed failure', { error: String(err) }); });
 }

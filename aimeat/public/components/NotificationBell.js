@@ -12,7 +12,11 @@
  *   - openNotificationLink(link, onNavigate) — deep-link a bell/push notification target
  *   - NotificationBell({ t, onNavigate }) — t = i18n fn, onNavigate(path) = SPA navigate.
  * @usage import { NotificationBell } from '/components/NotificationBell.js';  html`<${NotificationBell} t=${t} onNavigate=${navigate} />`
+ *   - WholeInput({ whole }) — the whole input of an action that waits for the person, opened under the
+ *     notice that shows only its start (the bell and the Notifications page).
  * @version-history
+ *   v1.15.0 — 2026-12-30 — A question whose input is long opens the whole of it (WholeInput; security
+ *     review portion 98).
  *   v1.14.1 — 2026-12-20 — The bell's spoken name holds the count it shows ("Notifications: 3"), so
  *     the words a person sees are in the name a screen reader says (WCAG 2.5.3).
  *   v1.14.0 — 2026-12-12 — A link to one conversation (/v1/profile?tab=messages&conversation=<id>) pressed
@@ -69,7 +73,10 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { getJwt } from '/js/services/auth.js';
 import { apiGet } from '/js/api.js';
-import { titleOf, bodyOf, sourceName, isRunnableActionEndpoint, actionTextOf, markAnswered, alreadyDecided, answerTextOf, answerChangeOf, helpTermOf } from '/js/services/notifications.js';
+import { titleOf, bodyOf, sourceName, isRunnableActionEndpoint, actionTextOf, markAnswered, alreadyDecided, answerTextOf, answerChangeOf, helpTermOf, wholeInputOf, readWholeInput } from '/js/services/notifications.js';
+import { t as say } from '/js/i18n.js';
+import { FoldButton } from '/components/FoldButton.js';
+import { Note } from '/components/Note.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { Tooltip } from '/components/Tooltip.js';
 import { Glyph } from '/components/Action.js';
@@ -209,6 +216,35 @@ function openProfileLink(url, rawTab, hashMatch, onNavigate) {
     setTimeout(() => window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId } })), 60);
   }
   if (item) setTimeout(() => openItem(tabId, item), 60);
+}
+
+/**
+ * The whole input of an action that waits for the person, for a notice that shows only its start: a
+ * press opens it in a box that scrolls, read from the approval request itself, so what is shown is
+ * what an approval runs. The bell and the Notifications page draw it under the notice's text.
+ * @param {{ whole: { id: string, chars: string } }} props what wholeInputOf(notice) answered
+ */
+export function WholeInput({ whole }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(/** @type {string | null} */ (null));
+  const [failed, setFailed] = useState(false);
+  const toggle = async () => {
+    setOpen(!open);
+    if (open || text !== null) return;
+    setFailed(false);
+    try { setText(await readWholeInput(whole.id)); }
+    catch (err) { swallowed('NotificationBell: whole input', err); setFailed(true); }
+  };
+  const label = open ? say('notiftext.approval_extension_decision_long.hide')
+    : whole.chars ? say('notiftext.approval_extension_decision_long.show', { chars: whole.chars })
+    : say('notiftext.approval_extension_decision_long.show_plain');
+  return html`<div>
+    <${FoldButton} expanded=${open} onClick=${toggle}>${label}<//>
+    ${!open ? null
+      : failed ? html`<${Note} kind="message" error>${say('notiftext.approval_extension_decision_long.failed')}<//>`
+      : text === null ? html`<${Note} kind="loading">${say('common.loading')}<//>`
+      : html`<pre class="code-block code-block--tall">${text}</pre>`}
+  </div>`;
 }
 
 export function NotificationBell({ t, onNavigate }) {
@@ -352,6 +388,7 @@ export function NotificationBell({ t, onNavigate }) {
     const replyAction = actions.find(a => a.kind === 'reply');
     // The question mark stands outside the item's button: a button inside a button is not a control.
     const help = helpTermOf(n);
+    const whole = wholeInputOf(n);
     return html`
       <div class="notif-item ${n.read ? '' : 'unread'}" key=${n.id}>
         <div class="notif-item-main ${n.link ? 'notif-item-main--link' : ''}" onClick=${() => clickNotifText(n)}>
@@ -361,6 +398,7 @@ export function NotificationBell({ t, onNavigate }) {
           ${bodyOf(n) ? html`<div class="notif-item-body">${bodyOf(n)}</div>` : null}
           <div class="notif-item-time">${sourceName(n)} · ${relTime(n.createdAt)}</div>
         </div>
+        ${whole ? html`<div class="notif-actions"><${WholeInput} whole=${whole} /></div>` : null}
         ${help ? html`<div class="notif-actions"><${HelpTip} term=${help} label=${titleOf(n)} /></div>` : null}
         ${decided ? html`<div class="notif-result ok">${decided}</div>` : null}
         ${change ? html`<div class="notif-actions"><button class="notif-action-btn poster-menu-row" onClick=${(e) => { e.stopPropagation(); setOpen(false); openNotificationLink(change.link, onNavigate); }}>${change.label}</button></div>` : null}

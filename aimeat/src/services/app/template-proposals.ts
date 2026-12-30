@@ -10,10 +10,12 @@
  *   The tier/packs/composes fields reuse the curated AppTemplate vocabulary so promotion into
  *   src/data/app-templates.ts is a copy, not a mapping. Model attribution is MANDATORY and
  *   indicative. Read by the appdev overview and the `templates` discovery source.
- * @structure TemplateProposalManifest; proposeTemplate/setTemplateRecipe/listTemplateProposals/
- *   getTemplateProposal/deleteTemplateProposal; templateProposalKey()
+ * @structure TemplateProposalManifest; readTemplateProposal(); proposeTemplate/setTemplateRecipe/
+ *   listTemplateProposals/getTemplateProposal/deleteTemplateProposal; templateProposalKey()
  * @usage import { proposeTemplate, listTemplateProposals } from './template-proposals.js';
  * @version-history
+ *   2026-12-30 — readTemplateProposal is the one reader of a stored proposal, each field in its own type
+ *     and size (security review portion 98).
  *   2026-12-22 — A proposal takes its room before it is stored (services/quota/room.ts), and the session
  *     that asks is named: the account holder in person makes room in the bin with it.
  *   v1.2.0 — 2026-11-27 — A template carries an optional `recipe` (models/template-recipe.ts): an upsert
@@ -39,9 +41,11 @@ import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom, type RoomWriter } from '../quota/room.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
-import type { ContributionProof } from '../../models/contribution-proof.js';
+import { isValidContributionProof, type ContributionProof } from '../../models/contribution-proof.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { cutText, dateValue, listValue, objectValue, oneOfValue, textList, textValue, wholeValue } from '../../utils/stored-value.js';
 import { resolveAppFilename } from '../app-record/app-ref.js';
-import type { TemplateRecipe } from '../../models/template-recipe.js';
+import { TemplateRecipeSchema, type TemplateRecipe } from '../../models/template-recipe.js';
 
 const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -81,6 +85,66 @@ export interface TemplateProposalManifest {
 
 export const templateProposalKey = (id: string): string => `template.catalog.${id}.manifest`;
 export const TEMPLATE_PROPOSAL_KEY_RE = /^template\.catalog\.([a-z0-9]+(?:-[a-z0-9]+)*)\.manifest$/;
+
+/** The most entries read of one list. A proposal through the tool has at most 20 in any of them. */
+const LIST_MAX = 100;
+/** The most proofs read: more than a record of the largest size holds. */
+const PROOFS_MAX = 20_000;
+
+/** A stored recipe with the fields a newer version added, or none when a known field has another type. */
+const StoredRecipe = TemplateRecipeSchema.loose();
+
+/**
+ * What a stored record says as a template proposal, or null when its value is no object. The one reader
+ * of these records: they are ordinary memory records, so a client can write one without proposeTemplate,
+ * and the directory reads those of every account.
+ *
+ * Each known field is taken in its own type and size. A required one that does not fit reads as empty,
+ * an optional one as absent, and a field this version does not know is kept. The id is the key's.
+ */
+export function readTemplateProposal(record: Pick<MemoryRecord, 'key' | 'value' | 'createdAt' | 'updatedAt'>): TemplateProposalManifest | null {
+    const v = objectValue(record.value);
+    if (!v) return null;
+    const from = objectValue(v.derivedFrom);
+    const recipe = v.recipe === undefined ? undefined : StoredRecipe.safeParse(v.recipe).data as TemplateRecipe | undefined;
+    const words = (raw: unknown): string[] | undefined => textList(raw, LIST_MAX, INPUT_LIMITS.name);
+    const out: Record<string, unknown> = {
+        ...v,
+        id: record.key.replace(/^template\.catalog\./, '').replace(/\.manifest$/, ''),
+        title: cutText(v.title, INPUT_LIMITS.title) ?? '',
+        description: cutText(v.description, INPUT_LIMITS.description) ?? '',
+        derivedFrom: {
+            owner: textValue(from?.owner, INPUT_LIMITS.id) ?? '',
+            filename: textValue(from?.filename, INPUT_LIMITS.id) ?? '',
+            version: wholeValue(from?.version) ?? 0,
+            node: textValue(from?.node, INPUT_LIMITS.id) ?? '',
+        },
+        tier: oneOfValue(v.tier, ['T1', 'T2', 'T3']),
+        tags: words(v.tags) ?? [],
+        reuseNotes: cutText(v.reuseNotes, INPUT_LIMITS.text) ?? '',
+        startMode: oneOfValue(v.startMode, ['fork', 'scaffold', 'either']) ?? 'either',
+        startModeRationale: cutText(v.startModeRationale, INPUT_LIMITS.description),
+        model: textValue(v.model, INPUT_LIMITS.name) ?? '',
+        modelNotes: listValue(v.modelNotes, LIST_MAX, storedModelNote),
+        proofs: listValue(v.proofs, PROOFS_MAX, p => (isValidContributionProof(p) ? p : undefined)),
+        packs: words(v.packs),
+        composes: words(v.composes),
+        recipe,
+        proposedBy: textValue(v.proposedBy, INPUT_LIMITS.id) ?? '',
+        createdAt: dateValue(v.createdAt) ?? record.createdAt,
+        updatedAt: dateValue(v.updatedAt) ?? record.updatedAt,
+    };
+    for (const [field, value] of Object.entries(out)) if (value === undefined) delete out[field];
+    return out as unknown as TemplateProposalManifest;
+}
+
+function storedModelNote(raw: unknown): { model: string; notes: string; evidence?: string } | undefined {
+    const n = objectValue(raw);
+    const model = textValue(n?.model, INPUT_LIMITS.name);
+    const notes = cutText(n?.notes, INPUT_LIMITS.description);
+    const evidence = cutText(n?.evidence, INPUT_LIMITS.description);
+    return model === undefined || notes === undefined ? undefined : { model, notes, ...(evidence === undefined ? {} : { evidence }) };
+}
 
 export interface ProposeTemplateInput {
     id: string;
@@ -135,7 +199,10 @@ export async function proposeTemplate(
     let refusal = null as { error: string; status?: number; code?: string } | null;
     const room = proposalRoom({ storage, config }, who.ownerGhii, key, writer);
     const written = await updateMemoryRecord(storage, who.ownerGhii, key, async (existing) => {
-        const existingValue = existing?.value as TemplateProposalManifest | null;
+        // What is carried over is carried as it is stored: a write does not drop what a read leaves out.
+        const stored = objectValue(existing?.value);
+        const proofs = Array.isArray(stored?.proofs) ? stored.proofs as ContributionProof[] : undefined;
+        const recipe = input.recipe ?? objectValue(stored?.recipe) as TemplateRecipe | undefined;
         const now = new Date().toISOString();
 
         const manifest: TemplateProposalManifest = {
@@ -156,13 +223,13 @@ export async function proposeTemplate(
             model: input.model.trim().toLowerCase(),
             ...(input.model_notes ? { modelNotes: input.model_notes } : {}),
             // Proofs survive an upsert — they attach to the proposal id, not one wording of it.
-            ...(existingValue?.proofs ? { proofs: existingValue.proofs } : {}),
+            ...(proofs ? { proofs } : {}),
             ...(input.packs ? { packs: input.packs } : {}),
             ...(input.composes ? { composes: input.composes } : {}),
             // A recipe given replaces the stored one; a proposal without one keeps it, as proofs survive.
-            ...(input.recipe ? { recipe: input.recipe } : existingValue?.recipe ? { recipe: existingValue.recipe } : {}),
+            ...(recipe ? { recipe } : {}),
             proposedBy: callerGaii,
-            createdAt: existingValue?.createdAt ?? now,
+            createdAt: dateValue(stored?.createdAt) ?? now,
             updatedAt: now,
         };
 
@@ -221,7 +288,7 @@ export async function setTemplateRecipe(
     let refusal: Refusal | null = null;
     const room = proposalRoom({ storage, config }, who.ownerGhii, key, writer);
     const written = await updateMemoryRecord(storage, who.ownerGhii, key, async (existing) => {
-        const current = existing?.value as TemplateProposalManifest | null | undefined;
+        const current = objectValue(existing?.value) as TemplateProposalManifest | undefined;
         if (!current) {
             refusal = { error: 'No such template proposal', status: 404, code: 'NOT_FOUND' };
             return UNCHANGED;
@@ -245,8 +312,8 @@ export async function listTemplateProposals(
     const records = await storage.listMemory(who.ownerGhii, { prefix: 'template.catalog.', tags: ['template'] });
     return records
         .filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key))
-        .map(r => r.value as TemplateProposalManifest)
-        .filter(Boolean);
+        .map(readTemplateProposal)
+        .filter(m => m !== null);
 }
 
 export async function getTemplateProposal(
@@ -255,8 +322,8 @@ export async function getTemplateProposal(
     const who = ownerGhiiOf(callerGaii, config);
     if (!who || !ID_RE.test(id)) return null;
     const record = await storage.getMemory(who.ownerGhii, templateProposalKey(id));
-    if (!record) return null;
-    return { record, manifest: record.value as TemplateProposalManifest };
+    const manifest = record && readTemplateProposal(record);
+    return manifest ? { record: record!, manifest } : null;
 }
 
 export async function deleteTemplateProposal(

@@ -15,12 +15,14 @@
  * @structure workflowRunMethods · toRun · toEvent · runColumns · listLimit · ACTIVE
  * @usage Object.assign(PostgresKyselyStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   v1.2.0 — 2026-12-21 — deleteWorkflowRunsByOwner takes writtenUpTo (the erasure's sweep after the commit).
  *   v1.1.0 — 2026-12-08 — Run log lines are their holder's: every append, read and delete names ownerGhii
  *     (migration 0155; security review of L2, F1). getWorkflowRunHolder and listWorkflowRunsByStatus.
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
+import { jsonText } from '../json-text.js';
 import { sql, type Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
 import type { DB } from '../db-types.js';
@@ -77,7 +79,7 @@ function runColumns(w: WorkflowRunRow) {
   return {
     defVersion: w.defVersion, organismId: w.organismId, ws: w.ws, parentRunId: w.parentRunId, parentStep: w.parentStep,
     mode: w.mode, status: w.status, startedAt: w.startedAt, endedAt: w.endedAt, version: w.version,
-    value: JSON.stringify(w.value ?? {}), updatedAt: w.updatedAt,
+    value: jsonText(w.value ?? {}), updatedAt: w.updatedAt,
   };
 }
 
@@ -168,7 +170,7 @@ export const workflowRunMethods = {
     const res = await this.db.insertInto('WorkflowRunEvent').values({
       ownerGhii: e.ownerGhii, runId: e.runId, seq: e.seq, at: e.at, kind: e.kind, stepId: e.stepId, round: e.round, actor: e.actor,
       onBehalfOf: e.onBehalfOf, model: e.model, provider: e.provider, provenanceId: e.provenanceId,
-      outputHash: e.outputHash, prevHash: e.prevHash, hash: e.hash, detail: e.detail === null ? null : JSON.stringify(e.detail),
+      outputHash: e.outputHash, prevHash: e.prevHash, hash: e.hash, detail: e.detail === null ? null : jsonText(e.detail),
     }).onConflict(oc => oc.columns(['ownerGhii', 'runId', 'seq']).doNothing()).executeTakeFirst();
     return Number(res.numInsertedOrUpdatedRows ?? 0) === 1;
   },

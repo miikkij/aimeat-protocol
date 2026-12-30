@@ -19,6 +19,8 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-30 — The member tools are registered without bareOwner: the access request list reads its records
+ *     through services/organism-read/workspace-access-requests.ts (security review portion 98).
  *   2026-12-29 — aimeat_workspace_object_delete tells the owner when the agent deletes a record it may not read
  *     (services/classification/unread-delete.ts).
  *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows (./workspace-follow.ts).
@@ -716,7 +718,7 @@ export function registerWorkspaceTools(
     // concern the grant tools serve. Registered here to preserve tool order.
 
     registerWorkspaceMemberTools(mcp, storage, config, { ownerName, ownerGhii, ok, fail, denyReason,
-        wsManager, setWsRole, revokeWsRole, findWsEntry, roleOf, agentGaii, bareOwner });
+        wsManager, setWsRole, revokeWsRole, findWsEntry, roleOf, agentGaii });
 
     // ── aimeat_workspace_space_add / _sections_set / _suggestions ── a member's change to a
     // workspace, and a manager's decision on a member's suggestion. ./workspace-member-changes.ts,

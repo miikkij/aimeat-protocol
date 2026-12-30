@@ -13,9 +13,10 @@
  *   such a record under the former name, and the next app of that name, which has the same app id,
  *   takes it over on its first read: a former member, builder or plan of another app (u007 open item,
  *   coherence remark 8). legacyRowsOf finds those rows, each verified by the app id it stores.
- * @structure AppPlatformRecords · APP_PLATFORM_RECORDS · legacyRowsOf
+ * @structure AppPlatformRecords · APP_PLATFORM_RECORDS · APP_RIGHT_RECORDS · legacyRowsOf
  * @usage for (const { ns, prefix } of APP_PLATFORM_RECORDS) rows.push(...await legacyRowsOf(storage, ns, prefix, appId));
  * @version-history
+ *   2026-12-30 — APP_RIGHT_RECORDS: the records that end when the app is gone but its owner's documents stay.
  *   2026-12-17 — Initial: the list transfer/steps.ts kept as PLATFORM_RECORDS, with what the delete
  *     removes, and the legacy reach both use (security review portion 25, remark 8).
  */
@@ -46,6 +47,9 @@ export const APP_PLATFORM_RECORDS: ReadonlyArray<AppPlatformRecords> = [
   { ns: 'app-member-seen', prefix: 'appmemseen.', deletedWithApp: true },
   { ns: 'app-member-plan', prefix: 'appmemplan.', deletedWithApp: true },
 ];
+
+/** The ones that hold a right on the app: every one the delete removes but the plan, which is the owner's document. */
+export const APP_RIGHT_RECORDS: ReadonlyArray<AppPlatformRecords> = APP_PLATFORM_RECORDS.filter(r => r.deletedWithApp && r.ns !== 'app-plan');
 
 /**
  * The records of `appId` in `ns` under the legacy segment: the key `<prefix><legacy>` and its children

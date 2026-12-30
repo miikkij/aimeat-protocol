@@ -35,6 +35,8 @@
  * @usage
  *   const doc = isClientIdUrl(clientId) ? await resolveClientIdMetadata(clientId) : null;
  * @version-history
+ *   v1.0.3 — 2026-12-30 — A client_name with a character that cannot be seen is not shown: the client's
+ *     address stands in its place (isShownName; security review portion 98).
  *   v1.0.2 — 2026-12-24 — A redirect is not followed and only a 200 is read (security review portion 53,
  *     F-5c4d855d73).
  *   v1.0.1 — 2026-09-26 — The document is read with its 32 KB cap while it arrives
@@ -46,6 +48,7 @@ import { safeFetch } from '../../utils/url-validator.js';
 import { readBodyCapped } from '../../utils/read-capped.js';
 import { cached, TTL } from '../cache.js';
 import { logger } from '../../utils/logger.js';
+import { isShownName } from '../../models/input-limits.js';
 
 /** A client metadata document, in the fields this node acts on. */
 export interface ClientIdMetadata {
@@ -119,10 +122,11 @@ export function parseClientDocument(clientId: string, body: string): ClientIdMet
 
   return {
     clientId,
-    clientName: typeof doc.client_name === 'string' && doc.client_name.trim() !== ''
+    clientName: typeof doc.client_name === 'string' && doc.client_name.trim() !== '' && isShownName(doc.client_name)
       ? doc.client_name
-      // The URL, never a blank. This name is what the OWNER reads on the approval screen, and an
-      // empty one there is a consent dialog asking them to trust nobody in particular.
+      // The URL, never a blank and never a name with a character nobody sees. This name is what the
+      // OWNER reads on the approval screen, and an empty one there is a consent dialog asking them to
+      // trust nobody in particular.
       : clientId,
     redirectUris: uris,
   };

@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — The three reads take the stored document through models/stored-offers.ts; a document of a
+ *     wrong shape answered 500. The invoke refuses another owner an offer priced only in `pricesMoney`, as
+ *     it refuses one priced in `priceMoney` (security review portion 98, V2-12).
  *   2026-12-26 — GET /v1/agents/:name/offers answers `record_version`; PUT takes an optional
  *     `expected_record_version` and answers 409 VERSION_CONFLICT when the stored record moved, so a
  *     read-change-write caller (aimeat_offer_price_set on the CLI) no longer overwrites a change stored in
@@ -64,7 +67,10 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { callAuthority } from '../../auth/effective-scopes.js';
 import { success, error } from '../../middleware/envelope.js';
 import { agentGaiiFromIdentifier, resolveIdentity, localAccountName } from '../../utils/gaii.js';
-import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
+import { OffersDocSchema, normalizeOfferPacing } from '../../models/offer-schemas.js';
+import { storedOffers } from '../../models/stored-offers.js';
+import { objectValue } from '../../utils/stored-value.js';
+import { moneyPricesOf } from '../../commerce/money.js';
 import { evaluateOfferPrereqs, offerHasPrereqs } from '../../services/workflow/offer-prereqs.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { chargePacing, pacingReceipt, resolvePacingToll } from '../../services/metered/settlement.js';
@@ -161,8 +167,8 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const isOwnerOfAgent = !!agent && agent.owner === localAccountName(owner);
     const withheld = !isOwnerOfAgent && contentWithheld(agentGaii, 'agent', agentGaii);
     const rec = withheld ? null : await storage.getMemory(agentGaii, `agents.${name}.offers`);
-    const doc = (rec?.value as { version?: number; updatedAt?: string; offers?: Offer[] } | undefined) ?? {};
-    const offers = (doc.offers ?? []).map(o => normalizeOfferPacing(o));
+    const doc = objectValue(rec?.value) ?? {};
+    const offers = storedOffers(doc).map(o => normalizeOfferPacing(o));
     res.json(success(config.nodeId, {
       ...doc,
       // The memory record's version (0 when none is stored), which a PUT sends back as
@@ -196,7 +202,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     let total = 0;
     for (const a of agents) {
       const rec = offerByGaiiKey.get(`${a.gaii}\0agents.${a.name}.offers`);
-      const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
+      const offers = storedOffers(rec?.value);
       if (!offers.length) continue;
       const online = !!(a.lastSeen && (now - new Date(a.lastSeen).getTime()) < 10 * 60 * 1000);
 
@@ -245,8 +251,7 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
 
     const offerName = providerGaii.split('#')[0];
     const rec = await storage.getMemory(providerGaii, `agents.${offerName}.offers`);
-    const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
-    const offer = offers.find((o) => o.id === offerId);
+    const offer = storedOffers(rec?.value).find((o) => o.id === offerId);
     const isSelf = agent.owner === callerOwner;
     // A private offer answers another owner what an offer that is not there answers.
     if (!offer || (!isSelf && ((offer.visibility as string) ?? 'private') === 'private')) {
@@ -266,10 +271,12 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
 
     const callerGhii = resolveIdentity(req.auth!, config.nodeId);
     // A money price is paid through the checkout, never here: this route moves no money, so an offer
-    // with one is refused to another owner rather than handed over for nothing.
-    if (!isSelf && offer.priceMoney) {
+    // with one is refused to another owner rather than handed over for nothing. Every price the offer
+    // declares counts, `pricesMoney` too, as the checkout sells it.
+    const [price] = moneyPricesOf(offer.priceMoney, offer.pricesMoney);
+    if (!isSelf && price) {
       res.status(402).json(error(config.nodeId, 'PAYMENT_REQUIRED',
-        `This offer costs ${offer.priceMoney.amount / 1_000_000} ${offer.priceMoney.currency}. Buy it with a checkout `
+        `This offer costs ${price.amount / 1_000_000} ${price.currency}. Buy it with a checkout `
         + `(POST /v1/commerce/checkout-sessions with { items: [{ agent: "${providerGaii}", offer_id: "${offerId}" }] }).`));
       return;
     }

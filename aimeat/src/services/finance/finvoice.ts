@@ -40,6 +40,7 @@ import { xmlText as esc } from '../../utils/xml-text.js';
 import { FinanceError } from './errors.js';
 import { sellerLang } from './seller-language.js';
 import { outsideVatRegister, NO_VAT_NOTE } from './seller-vat.js';
+import { trimEndOf } from '../../utils/trim-end.js';
 
 /** Cents → "1234,56" (comma decimal, exactly two decimals). */
 function money(minor: number): string {
@@ -64,7 +65,7 @@ function quantity(quantityMilli: number): string {
   const whole = Math.floor(abs / 1000);
   const frac = abs % 1000;
   if (frac === 0) return `${sign}${whole}`;
-  return `${sign}${whole},${String(frac).padStart(3, '0').replace(/0+$/, '')}`;
+  return `${sign}${whole},${trimEndOf(String(frac).padStart(3, '0'), '0')}`;
 }
 
 /** "2026-08-06" → "20260806". */

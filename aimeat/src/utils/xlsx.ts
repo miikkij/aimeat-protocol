@@ -11,11 +11,13 @@
  * @structure XlsxCell · XlsxSheet · renderXlsx()
  * @usage const file = await renderXlsx([{ name: 'Open items', widths: [40, 80], rows: [[{ text: 'Kind', bold: true }, 'Detail']] }]);
  * @version-history
+ *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   v1.0.0 — 2026-12-23 — Taken out of services/compliance/lia-render.ts, which wrote one sheet; now
  *     any number of sheets.
  */
 import { ZipArchive } from 'archiver';
 import { escapeHtml } from './html-escape.js';
+import { trimOf } from './trim-end.js';
 
 /** One cell: its text, or its text in bold. An empty text writes no cell. */
 export type XlsxCell = string | { text: string; bold?: boolean };
@@ -63,7 +65,7 @@ function sheetXml(sheet: XlsxSheet): string {
 function tabNames(sheets: readonly XlsxSheet[]): string[] {
   const used = new Set<string>();
   return sheets.map((s, i) => {
-    const base = s.name.replace(/[[\]:*?/\\]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31).trim() || `Sheet ${i + 1}`;
+    const base = trimOf(s.name.replace(/[[\]:*?/\\]/g, ' '), "'").trim().slice(0, 31).trim() || `Sheet ${i + 1}`;
     let name = base;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 27).trim()} ${n}`;
     used.add(name.toLowerCase());

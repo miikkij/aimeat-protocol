@@ -28,6 +28,8 @@
  *   const recs = await readAiRecords(deps, reader, ownerGhii, [{ key }], { capability: 'text' }, viewer);
  *   const file = await readAiFile({ storage, config }, reader, ownerGhii, key, { capability: 'text' });
  * @version-history
+ *   v1.8.1 -- 2026-12-30 -- A record or file that only memory:read-as-owner opened to an agent leaves the
+ *     owner's feed line of an act done without asking (ai/read-viewer.ts noteRecordsReadAsOwner).
  *   v1.8.0 -- 2026-12-28 -- `use` takes `models`, the models that may answer the call, so a rule that depends on the
  *     model lets the content go to those it names. A named record or file that a rule about the reading AI
  *     leaves out refuses the call with that reason; it read as "there is nothing" (security review portion 89).
@@ -66,7 +68,7 @@ import type { ContentReader } from '../classification/reader.js';
 import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import { visibleToSameOwnerReader } from '../owner-scope/scope-read.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
-import { aiFileRefusal, fileWordError, hiddenRecordError, recordWordError, AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
+import { aiFileRefusal, fileWordError, hiddenRecordError, noteFileReadAsOwner, noteRecordsReadAsOwner, recordWordError, AiInputHiddenError, type AiReadViewer } from '../ai/read-viewer.js';
 import { storedFileShownTo } from '../datapackage-record/source-labels.js';
 import { heldRecords } from '../content/risk-titles.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -150,6 +152,7 @@ export async function readAiRecords(
   }
   // Read as the owner for a model: an operator service's agent writes the person's feed line.
   if (viewer?.readsAll) noteServiceRead(viewer.principal, shown);
+  noteRecordsReadAsOwner(viewer, shown);
   const byId = new Map(shown.map(r => [`${r.ownerGaii}\u0000${r.key}`,
     aiUse ? aiUse.protect(memoryTarget(r.ownerGaii, r.key), r.value) : r.value]));
   return keys.map((k, i) => {
@@ -218,5 +221,6 @@ export async function readAiFile(
   const shown = config ? await storedFileShownTo({ storage, config }, reader, ownerGaii, storageKey, file) : (await reader.show([file], () => target))[0];
   const kept = shown ? null : keptInputError(reader, target, storageKey);
   if (kept) throw kept;
+  if (shown && fence) await noteFileReadAsOwner(storage, fence.config, fence.viewer, file);
   return shown ?? null;
 }

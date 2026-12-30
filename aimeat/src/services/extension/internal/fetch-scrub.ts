@@ -30,6 +30,7 @@
  *     `responseType: 'base64'` (jussil riistakartta, support thread 1ac0a199).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, item 10).
  */
+import { trimEndOf } from '../../../utils/trim-end.js';
 
 /** What a removed value reads as in the answer the script receives. */
 export const SCRUB_PLACEHOLDER = '[redacted]';
@@ -44,7 +45,7 @@ const MIN_BASE64_FRAGMENT = 8;
  *  them when they start `shift` bytes into a longer buffer. */
 function alignedBase64(bytes: Buffer, shift: number, url: boolean): string {
   const padded = Buffer.concat([Buffer.alloc(shift), bytes]);
-  let text = padded.toString(url ? 'base64url' : 'base64').replace(/=+$/, '');
+  let text = trimEndOf(padded.toString(url ? 'base64url' : 'base64'), '=');
   // The leading characters carry bits of the prefix; the trailing ones of whatever follows.
   const lead = shift === 0 ? 0 : Math.ceil((shift * 8) / 6);
   const tailBits = (padded.length * 8) % 6;

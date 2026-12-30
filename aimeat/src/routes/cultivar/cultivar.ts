@@ -27,9 +27,11 @@
  * @structure cultivarRouter(config, storage)
  * @usage app.use(cultivarRouter(config, storage));
  * @version-history
+ *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   v1.1.0 — 2026-12-04 — view "mine": the caller's own parts and who uses them (cultivar/mine.ts).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
+import { routeText } from '../../utils/uri-decode.js';
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -52,7 +54,7 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
   };
   const who = (req: Request) => callerOf(req, config.nodeId, storage);
   const word = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-  const name = (req: Request): string => decodeURIComponent(String(req.params.name ?? ''));
+  const name = (req: Request): string => routeText(req.params.name);
 
   router.get('/v1/cultivar/parts', requireAuth(), requireScope('memory:read'), async (req, res) => {
     // `view` answers one of the two lists over many apps in place of the parts, as the search tool does.
@@ -98,7 +100,7 @@ export function cultivarRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   router.get('/v1/cultivar/apps/:owner/:app', requireAuth(), requireScope('memory:read'), async (req, res) => {
-    send(res, await appParts(deps, who(req), decodeURIComponent(String(req.params.owner ?? '')), decodeURIComponent(String(req.params.app ?? ''))));
+    send(res, await appParts(deps, who(req), routeText(req.params.owner), routeText(req.params.app)));
   });
 
   router.get('/v1/cultivar/queue', requireAuth(), requireScope('memory:read'), async (req, res) => {

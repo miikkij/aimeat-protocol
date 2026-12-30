@@ -30,6 +30,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-30 — A memory part with an entry that does not fit is 400 INVALID_MEMORY_ENTRY before anything
+ *     moves, for a part the update adds too (security review portion 98, V4-4).
  *   2026-12-28 — What the owner set on a part since the install stays through its update: who may open or read
  *     it, and that it is switched off (component/replace-part.ts; security review portion 87).
  *   2026-12-28 — A part whose new version could not be registered is put back as it was, and a cortex part is
@@ -135,7 +137,7 @@ import {
 } from '../../../component/registrar.js';
 import { partInTurn, replacePart } from '../../../component/replace-part.js';
 import { registeredNameFor, codeWriterOf } from '../package-install.js';
-import { reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
+import { memoryComponentProblem, unfitComponentRefusal, reservedKeysInComponent, reservedComponentMessage, memoryComponentWriteRefusal } from '../../../component-memory/package-memory-component.js';
 import { operatorServiceWholeRefusal } from '../../../operator-services/write-fence.js';
 import { planInstanceUpdate } from '../package-update-plan.js';
 import { forkedUpdateRefusal } from '../../../managed-install/package-managed.js';
@@ -492,6 +494,8 @@ async function migrateNow(
                     message: `${reservedComponentMessage(compId, reserved)} Nothing was changed.`,
                 };
             }
+            const unfit = memoryComponentProblem(type, content, nameFor(compId, type), config.memoryMaxValueSizeKb);
+            if (unfit) return { ok: false, ...unfitComponentRefusal(compId, unfit) };
             // The component writes into the owner's memory, so the caller answers for that write.
             const fenced = type === 'memory' || type === 'skill'
                 ? await operatorServiceWholeRefusal(storage, config, caller.sub, 'a package component that writes into the person\'s memory') : null;

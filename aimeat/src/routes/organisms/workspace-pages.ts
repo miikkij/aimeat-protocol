@@ -15,6 +15,8 @@
  * @structure registerOrganismWorkspacePageRoutes(router, config, storage, H)
  * @usage registerOrganismWorkspacePageRoutes(router, config, storage, H) in routes/organisms.ts
  * @version-history
+ *   2026-12-30 - No frame address for an AI to a page whose personal details an AI gets only replaced or
+ *     removed, 403 CLASSIFIED; the token says that an AI asked (security review portion 98).
  *   2026-12-23 - No frame address of a page held from the AI caller, 409 CONTENT_HELD (security review portion 41).
  *   2026-12-11 - The frame answer says app_frame: true when an app of this node may frame frame_url
  *     (the node has a page host and an app host), so an app can tell a node that allows it.
@@ -34,6 +36,7 @@ import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { findWorkspaceRecord } from '../../services/place/find-record.js';
 import { readerFor } from '../../services/classification/reader.js';
+import { externalAiFor } from '../../services/classification/external-ai.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { isHtmlPageValue, pageAppAncestor } from '../../services/page/html-page.js';
 import { frameUrlFor } from '../../services/page/frame.js';
@@ -47,8 +50,8 @@ import type { OrganismHelpers } from './shared.js';
 export function registerOrganismWorkspacePageRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
     const { readWsManifestValue } = H;
 
-    /** The page a member may read, with its space's namespace; or the error already sent. */
-    const memberPage = async (req: Request, res: Response, role: 'latest' | 'draft'): Promise<{ ws: string; namespace: string; rec: MemoryRecord | null } | null> => {
+    /** The page a member may read, with its space's namespace; or the error already sent. `framed`: it is shown as it is stored. */
+    const memberPage = async (req: Request, res: Response, role: 'latest' | 'draft', framed: boolean): Promise<{ ws: string; namespace: string; rec: MemoryRecord | null } | null> => {
         const id = req.params.id as string;
         const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
         if (!ws) { res.status(400).json(error(config.nodeId, 'WS_REQUIRED', 'Name the workspace with ?ws=<workspace id>.')); return null; }
@@ -65,7 +68,17 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
         if (!ot) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `This workspace has no document space "${space}".`)); return null; }
         const namespace = ot.namespace as string;
         const found = await findWorkspaceRecord(storage, `organism.${id}.w.${ws}.${namespace}.${req.params.docId as string}.${role}`);
-        const shown = found ? (await readerFor({ storage, config }, req.auth).show([found], r => memoryTarget(r.ownerGaii, r.key)))[0] ?? null : null;
+        const reader = readerFor({ storage, config }, req.auth);
+        const target = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
+        const shown = found ? (await reader.show([found], target, { whole: framed }))[0] ?? null : null;
+        // The frame shows the page as it is stored. A page an AI may read only with its personal details
+        // replaced or removed has no frame for it, and it is told where it reads the text it may have.
+        if (framed && found && !shown && (await reader.show([found], target, { asking: true })).length) {
+            res.status(403).json(error(config.nodeId, 'CLASSIFIED',
+                'Read this page with the workspace read, which gives the text an AI may have; a person opens the page in the browser. '
+                + 'The page is in a regulated data domain. The setting of that domain replaces or removes personal details before an AI reads them, and a frame would show the page as it is.'));
+            return null;
+        }
         return { ws, namespace, rec: shown };
     };
 
@@ -75,7 +88,7 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
         rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 2 })),
         async (req: Request, res: Response) => {
             const role = req.body?.version === 'draft' ? 'draft' : 'latest';
-            const page = await memberPage(req, res, role);
+            const page = await memberPage(req, res, role, true);
             if (!page) return;
             if (!page.rec || !isHtmlPageValue(page.rec.value)) {
                 res.status(404).json(error(config.nodeId, 'NOT_AN_HTML_PAGE', `There is no HTML page here as a ${role === 'draft' ? 'draft' : 'published page'}.`));
@@ -90,7 +103,10 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
                 return;
             }
             const orgId = req.params.id as string, space = req.params.space as string, docId = req.params.docId as string;
-            const frame_url = await frameUrlFor(config, { org: orgId, ws: page.ws, sp: space, ns: page.namespace, id: docId, r: role, k: 'mem' });
+            // The page host serves the page's files with no session, so the address says that a model outside
+            // this server asked for it.
+            const outsideAi = await externalAiFor({ storage }, readerFor({ storage, config }, req.auth)).isOutside();
+            const frame_url = await frameUrlFor(config, { org: orgId, ws: page.ws, sp: space, ns: page.namespace, id: docId, r: role, k: 'mem', ...(outsideAi ? { ai: true as const } : {}) });
             void markPageOpened(storage, config, orgId, page.ws, space, docId);
             res.json(success(config.nodeId, {
                 frame_url, version: role, expires_in: PAGE_FRAME_TTL_SECONDS,
@@ -107,7 +123,7 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
         requireAuth(), requireScope('organism:read'),
         rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 2 })),
         async (req: Request, res: Response) => {
-            const page = await memberPage(req, res, 'latest');
+            const page = await memberPage(req, res, 'latest', false);
             if (!page) return;
             const orgId = req.params.id as string, space = req.params.space as string, docId = req.params.docId as string;
             const rec = page.rec ?? await findWorkspaceRecord(storage, `organism.${orgId}.w.${page.ws}.${page.namespace}.${docId}.draft`);

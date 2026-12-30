@@ -12,16 +12,31 @@
  *   still raises them to admin. The company's own directory (services/sso/membership.ts) decides who
  *   works there, and the operator's repair of an ownerless organism (ownership.ts seatNonMember) puts an
  *   owner where there is none. A limit lowered under the present number removes nobody: it stops the next.
- * @structure MemberLimit · memberLimitReached(storage, organism) · organismFullSentence(name, limit)
+ * @structure MemberLimit · memberLimitReached(storage, organism) · organismFullSentence(name, limit) ·
+ *   MEMBER_LIMIT_DEFAULT · memberLimitInput(raw) · MEMBER_LIMIT_REFUSAL
  * @usage
  *   const full = await memberLimitReached(storage, organism);
  *   if (full) return refuse(409, 'CAPACITY_FULL', organismFullSentence(organism.name, full));
  * @version-history
+ *   v1.1.0 — 2026-12-30 — memberLimitInput: creating and changing an organism read max_members by one check
+ *     (security review portion 98).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 
 export interface MemberLimit { members: number; limit: number }
+
+/** The limit of an organism whose creator named none. */
+export const MEMBER_LIMIT_DEFAULT = 500;
+/** The largest whole number the database's column holds. */
+const MEMBER_LIMIT_MAX = 2_147_483_647;
+export const MEMBER_LIMIT_REFUSAL = 'max_members must be a positive number';
+
+/** A member limit as the caller gave it, as a whole number, or null when it is none (MEMBER_LIMIT_REFUSAL). */
+export function memberLimitInput(raw: unknown): number | null {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 && n <= MEMBER_LIMIT_MAX ? Math.floor(n) : null;
+}
 
 /** The numbers when the organism has no place for one more member, or null while it has. */
 export async function memberLimitReached(

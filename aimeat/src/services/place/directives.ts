@@ -25,6 +25,8 @@
  * @structure DIRECTIVE_REL · ANSWER_PREFIX · REVIEW_DAYS · RULE · parseDirective · directivesFor ·
  *   directiveFields · directiveSummary
  * @version-history
+ *   2026-12-30 — directiveSummary() reads the answers to the end; it stopped at 1000 rows, and rows of
+ *     accounts outside the organism took the place of the members' (security review portion 98, V1-11).
  *   v1.1.0 — 2026-12-11 — The organism's directive falls back to the copy the organism holds, and a
  *     workspace's directive counts only while its writer is an active member or the organism holds it
  *     (secaudit2026nov23, item 9).
@@ -32,6 +34,7 @@
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { isOrgManager } from '../access-guard.js';
 import { readWorkspaceMetaRecord } from './meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -152,7 +155,8 @@ export async function directiveSummary(
   const directive = directiveOf(await organismDirectiveRecord(storage, orgId), 'organism');
   if (!directive) return null;
   const key = `${ANSWER_PREFIX}${orgId}`;
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 1000 });
+  // To the end: any account can hold a row at such a key, and only the members' are counted below.
+  const { items } = await listAllMemoryPages(storage, { prefix: key });
   const answers = { scheduled: 0, 'every-use': 0, declined: 0 };
   let last: string | null = null;
   const members = new Set((await storage.listMembers(orgId, { status: 'active' })).map(m => localAccountName(m.ghii)));

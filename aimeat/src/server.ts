@@ -13,6 +13,8 @@
  *   - buildServer: builds and wires the Express app and its background managers
  *
  * @version-history
+ *   2026-12-30 — A packed JSON body is unpacked to at most 20 times its size, and parseQuery()
+ *     brings a count in the query that no list holds to the largest one (security review portion 98).
  *   2026-12-29 — POST /v1/releases/check is parsed at 128 kB.
  *   2026-12-27 — Mounts the read-only account guard after the usage watch (consumer accounts phase 7).
  *   2026-12-23 — The raw body is kept beside a relay claim too, whose digest covers it (security review portion 46).
@@ -104,6 +106,8 @@ import { hasSession, optionalAuth } from './auth/middleware.js';
 import { rateLimit } from './middleware/rate-limit.js';
 import { idempotency } from './middleware/idempotency.js';
 import { inputJunkGuard } from './middleware/input-junk.js';
+import { packedBodyLimit } from './middleware/packed-body-limit.js';
+import { parseQuery } from './middleware/single-query.js';
 import { openapiBodyGuard } from './middleware/openapi-body-guard.js';
 import { cookieConsentMiddleware } from './middleware/cookie-consent.js';
 import { requestIdMiddleware } from './middleware/request-id.js';
@@ -197,6 +201,8 @@ export async function createServer(config: AimeatConfig, configSources?: ConfigS
 
 async function buildServer(config: AimeatConfig, configSources?: ConfigSources): Promise<ServerResult> {
   const app = express();
+  // A count in the query (limit, offset, page, days) that no list and no date holds is read as the largest one.
+  app.set('query parser', parseQuery);
   // The node's requests to itself (aimeat_invoke, the capability invoke, the connector tunnel's
   // forward) reach this app in process, with no socket (services/request/injector.ts).
   registerInProcessApp(config.port, app);
@@ -279,10 +285,10 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
     const needsLargeBody = req.path.startsWith('/v1/secret-shares') || req.path.startsWith('/v1/apps') || req.path.startsWith('/v1/extensions') || req.path.startsWith('/v1/cortex') || req.path.startsWith('/v1/storage') || req.path.startsWith('/v1/memory/files') || req.path.startsWith('/v1/mcp') || req.path === '/v1/ai/image' || req.path === '/v1/ai/transcribe';
     // POST /v1/mcp/register (open client registration) carries a name and a few addresses, and needs
     // no credential: it is parsed at 64 kB, not at the /v1/mcp file-call size (secaudit2026oct22).
-    const limit = req.path === '/v1/mcp/register' ? '64kb'
+    const limit = packedBodyLimit(req.headers, req.path === '/v1/mcp/register' ? 64 * 1024
       // A report names each of AIMEAT's own tools twice at most.
-      : req.path === '/v1/releases/check' ? '128kb'
-      : needsLargeBody ? `${config.jsonBodyLimitLargeMb}mb` : `${config.jsonBodyLimitMb}mb`;
+      : req.path === '/v1/releases/check' ? 128 * 1024
+      : (needsLargeBody ? config.jsonBodyLimitLargeMb : config.jsonBodyLimitMb) * 1024 * 1024);
     // A UCP request may be signed (RFC 9421), and its Content-Digest is over the exact bytes, so the
     // UCP paths keep the raw body beside the parsed one (routes/ucp-checkout.ts). So does a request
     // from another node that carries an ML-DSA-65 signature, a network member's signature of its whole

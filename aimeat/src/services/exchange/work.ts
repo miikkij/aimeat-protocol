@@ -12,12 +12,16 @@
  * @structure AgentWork · newWorkId · putWork · isOpenForDelivery · claimWorkForDelivery · changeClaimedWork ·
  *   releaseWorkClaim · WorkClaimLost · isOpenForPayment ·
  *   claimWorkForPayment · settleWorkPayment · releaseWorkPayment · cancelOpenWork · getWork ·
- *   listWorkByConsumer / ByProvider · workView / workViews
+ *   workValueRefusal · listWorkByConsumer / ByProvider · workOf · workView / workViews
  * @usage
  *   const w = await putWork(storage, { workId: newWorkId(), offeringId, consumerGaii, ... });
  *   // on delivery the exchange route settles via settleMeteredCoordinate against the consumer.
  *   res.json(success(nodeId, { work: await workView(storage, config, w) }));
  * @version-history
+ *   2026-12-30 — Each record carries tags of its parties, so a list reads the party's rows only
+ *     (./internal/work-index.ts). `input` and `output` have the limit of a memory value (workValueRefusal), a
+ *     quote nobody paid ends after QUOTE_HOURS, and a list over LIST_BYTES leaves out the values of its oldest
+ *     items, which workOf reads one at a time (security review portion 98, V8-4).
  *   2026-12-23 — A delivery names its task to the charge, so a charge left by another task's stopped delivery
  *     does not pay for it (change-prover on portion 36).
  *   2026-12-22 — A delivery's claim has an id and a time: it is changed and released on the stored version while
@@ -49,17 +53,12 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { EntitlementUnit } from '../metered/entitlements.js';
 import { heldSince } from '../metered/holder.js';
 import { loadServedProvenanceMany, provenanceItemBlock, type AiProvenanceItemBlock } from '../ai/provenance-marks.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
-
-/** The service namespace of the work items and of the count of open ones (./work-open.ts). */
-export const WORK_NS = 'exchange-work';
-const NS = WORK_NS;
-const keyOf = (id: string): string => `xwork.${id}`;
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { findWork, forgetUntagged, isUnpaidQuote, readWorkRows, workKey, workTags, WORK_NS, WORK_TAG } from './internal/work-index.js';
 
 /** One unit of agent work under a contract: started by the consumer, delivered + settled by the provider. */
 export interface AgentWork {
@@ -88,6 +87,10 @@ export interface AgentWork {
   state: 'open' | 'paying' | 'delivering' | 'delivered' | 'cancelled';
   /** The paid turn holding the `paying` claim: its own id and when it took the claim. */
   payingClaim?: { id: string; at: string };
+  /** A payment for this work may have moved money without an answer that says so: the record stays, whatever its age. */
+  paymentUnclear?: boolean;
+  /** Set on an item of a list whose input and output were left out (LIST_BYTES); never stored. */
+  valuesLeftOut?: boolean;
   /**
    * The delivery holding the `delivering` claim. `settled` says that the price is settled (`chargedUnits`). It
    * stays when a delivery stops, so the next one stores the answer and does not charge again (./work-deliver.ts).
@@ -119,13 +122,47 @@ export function newWorkId(): string { return `work-${randomUUID().slice(0, 12)}`
 // where they read them, before a value is passed in; the callers fence each record to its two
 // parties (consumerOwner, providerOwner, consumerGaii).
 
+/**
+ * How long a quote for a caller with no account waits for its payment. The x402 payment follows the quote in
+ * the caller's next message, and the seller's daily limit counts a day; paid work has no end.
+ */
+export const QUOTE_HOURS = 24;
+
+/** The life of the record: only a quote that nobody has paid ends by itself. */
+const lifeOf = (w: AgentWork): number | null => (isUnpaidQuote(w) ? QUOTE_HOURS : null);
+
+/** The refusal of an `input` or `output` larger than one memory value, or null. It is kept as one, and both parties read it. */
+export function workValueRefusal(
+  config: Pick<AimeatConfig, 'memoryMaxValueSizeKb'>, name: 'input' | 'output', value: unknown,
+): { status: 413; code: 'QUOTA_EXCEEDED'; message: string } | null {
+  const size = Buffer.byteLength(JSON.stringify(value ?? null) ?? '', 'utf8');
+  if (!(size > config.memoryMaxValueSizeKb * 1024)) return null;
+  return {
+    status: 413, code: 'QUOTA_EXCEEDED',
+    message: `The ${name} of the work is ${Math.ceil(size / 1024)} kB and may be ${config.memoryMaxValueSizeKb} kB at most. Store the large part as a file and send its address in the ${name}.`,
+  };
+}
+
 export async function putWork(storage: Storage, w: AgentWork): Promise<AgentWork> {
   const now = new Date().toISOString();
   await storage.setMemory({
-    key: keyOf(w.workId), ownerGaii: NS, value: w, visibility: 'private', tags: ['exchange-work'],
-    ttlHours: null, version: 1, createdAt: w.createdAt || now, updatedAt: now,
+    key: workKey(w.workId), ownerGaii: WORK_NS, value: w, visibility: 'private', tags: workTags(w),
+    ttlHours: lifeOf(w), version: 1, createdAt: w.createdAt || now, updatedAt: now,
   });
   return w;
+}
+
+/**
+ * Change a stored work item on its version. `change` gets the item (null when there is none) and answers the
+ * item to store, or UNCHANGED. The record's tags and life follow from the item each time it is written.
+ */
+async function updateWork(storage: Storage, id: string, change: (cur: AgentWork | null) => AgentWork | typeof UNCHANGED): Promise<AgentWork | null> {
+  const rec = await updateMemoryRecord(storage, WORK_NS, workKey(id), stored => {
+    const next = change((stored?.value ?? null) as AgentWork | null);
+    return next === UNCHANGED ? UNCHANGED : { value: next, tags: workTags(next), ttlHours: lifeOf(next) };
+  });
+  if (rec) forgetUntagged(storage, id);
+  return rec ? rec.value as AgentWork : null;
 }
 
 /**
@@ -149,11 +186,11 @@ export function isOpenForDelivery(w: AgentWork, nowMs = Date.now()): boolean {
  */
 export async function claimWorkForDelivery(storage: Storage, id: string): Promise<AgentWork | null> {
   const out: { claimed: AgentWork | null } = { claimed: null };
-  await updateRecord(storage, NS, keyOf(id), v => (v ?? null) as AgentWork | null, cur => {
+  await updateWork(storage, id, cur => {
     out.claimed = cur && cur.workId && isOpenForDelivery(cur)
       ? { ...cur, state: 'delivering', deliveryClaim: { ...cur.deliveryClaim, id: randomUUID(), at: new Date().toISOString() } } : null;
     return out.claimed ?? UNCHANGED;
-  }, { tag: 'exchange-work' });
+  });
   return out.claimed;
 }
 
@@ -162,12 +199,12 @@ export class WorkClaimLost extends Error {}
 
 /** Change a claimed work item on its stored version, while this delivery holds it. Throws WorkClaimLost when it does not. */
 export async function changeClaimedWork(storage: Storage, claim: AgentWork, change: (w: AgentWork) => AgentWork): Promise<AgentWork> {
-  return updateRecord(storage, NS, keyOf(claim.workId), v => (v ?? null) as AgentWork | null, (cur): AgentWork => {
+  return updateWork(storage, claim.workId, (cur): AgentWork => {
     if (!cur || cur.state !== 'delivering' || cur.deliveryClaim?.id !== claim.deliveryClaim?.id) {
       throw new WorkClaimLost(`Work ${claim.workId} is delivered by another call by now.`);
     }
     return change(cur);
-  }, { tag: 'exchange-work' }) as Promise<AgentWork>;
+  }) as Promise<AgentWork>;
 }
 
 /** The work item without a delivery's claim on it. */
@@ -219,13 +256,13 @@ export function isOpenForPayment(w: AgentWork, nowMs = Date.now()): boolean {
  */
 export async function claimWorkForPayment(storage: Storage, id: string): Promise<{ claimed: AgentWork | null; current: AgentWork | null }> {
   const out: { claimed: AgentWork | null; current: AgentWork | null } = { claimed: null, current: null };
-  await updateRecord(storage, NS, keyOf(id), v => (v ?? null) as AgentWork | null, cur => {
+  await updateWork(storage, id, cur => {
     out.current = cur && cur.workId ? cur : null;
     out.claimed = out.current && isOpenForPayment(out.current)
       ? { ...out.current, state: 'paying', payingClaim: { id: randomUUID(), at: new Date().toISOString() } }
       : null;
     return out.claimed ?? UNCHANGED;
-  }, { tag: 'exchange-work' });
+  });
   return out;
 }
 
@@ -235,20 +272,23 @@ export async function claimWorkForPayment(storage: Storage, id: string): Promise
  * and the collected payment is handled as undelivered.
  */
 export async function settleWorkPayment(storage: Storage, claim: AgentWork, change: (w: AgentWork) => AgentWork): Promise<AgentWork> {
-  return updateRecord(storage, NS, keyOf(claim.workId), v => (v ?? null) as AgentWork | null, (cur): AgentWork => {
+  return updateWork(storage, claim.workId, (cur): AgentWork => {
     if (!cur || cur.state !== 'paying' || cur.payingClaim?.id !== claim.payingClaim?.id) {
       throw new Error(`Work ${claim.workId} changed while its payment was settled.`);
     }
     return { ...withoutPayingClaim(change(cur)), state: 'open' };
-  }, { tag: 'exchange-work' }) as Promise<AgentWork>;
+  }) as Promise<AgentWork>;
 }
 
-/** Put a work item this turn claimed back to `open`, after a payment that moved no money. */
-export async function releaseWorkPayment(storage: Storage, claim: AgentWork): Promise<void> {
-  await updateRecord(storage, NS, keyOf(claim.workId), v => (v ?? null) as AgentWork | null, (cur): AgentWork | typeof UNCHANGED => {
+/**
+ * Put a work item this turn claimed back to `open`, after a payment that moved no money. `unclear`: the money
+ * may have moved, so the record does not end with the quotes that nobody paid.
+ */
+export async function releaseWorkPayment(storage: Storage, claim: AgentWork, opts: { unclear?: boolean } = {}): Promise<void> {
+  await updateWork(storage, claim.workId, (cur): AgentWork | typeof UNCHANGED => {
     if (!cur || cur.state !== 'paying' || cur.payingClaim?.id !== claim.payingClaim?.id) return UNCHANGED;
-    return { ...withoutPayingClaim(cur), state: 'open' };
-  }, { tag: 'exchange-work' });
+    return { ...withoutPayingClaim(cur), state: 'open', ...(opts.unclear ? { paymentUnclear: true } : {}) };
+  });
 }
 
 /**
@@ -257,51 +297,86 @@ export async function releaseWorkPayment(storage: Storage, claim: AgentWork): Pr
  */
 export async function cancelOpenWork(storage: Storage, id: string): Promise<{ cancelled: boolean; current: AgentWork | null }> {
   const out: { cancelled: boolean; current: AgentWork | null } = { cancelled: false, current: null };
-  await updateRecord(storage, NS, keyOf(id), v => (v ?? null) as AgentWork | null, cur => {
+  await updateWork(storage, id, cur => {
     out.current = cur && cur.workId ? cur : null;
     out.cancelled = !!out.current && isOpenForPayment(out.current);
     if (!out.cancelled) return UNCHANGED;
     out.current = { ...withoutPayingClaim(out.current!), state: 'cancelled' };
     return out.current;
-  }, { tag: 'exchange-work' });
+  });
   return out;
 }
 
 export async function getWork(storage: Storage, id: string): Promise<AgentWork | null> {
-  const rec = await storage.getMemory(NS, keyOf(id));
+  const rec = await storage.getMemory(WORK_NS, workKey(id));
   return rec ? (rec.value as AgentWork) : null;
 }
 
-/** Every work item the service wrote: only its own namespace holds one. A record under the same key in
- *  an account's namespace, written through the memory routes, is not a work item (secaudit2026oct26). */
-async function listAllWork(storage: Storage): Promise<AgentWork[]> {
-  // Every row, in pages: past the first 5000 of the node a party missed part of its work, and the daily
-  // limit of a buyer with no account counted too little (security review portion 36, F-76770e102e).
-  const { items } = await listAllMemoryPages(storage, { prefix: 'xwork.', ownerPrefix: NS });
-  return items.filter(r => r.ownerGaii === NS).map(r => r.value as AgentWork).filter(v => v && v.workId);
-}
+// The lists read the service's own namespace only: a record under the same key in an account's namespace,
+// written through the memory routes, is not a work item (secaudit2026oct26). They read every row of the
+// party, in pages (security review portion 36, F-76770e102e).
 
 /** The work a buyer's account has open under its contract at one coordinate, for the count kept in ./work-open.ts. */
-export async function listOpenWorkOf(storage: Storage, slot: { consumerGaii: string; ext: string; action: string }): Promise<AgentWork[]> {
+export async function listOpenWorkOf(storage: Storage, slot: { consumerGaii: string; ext: string; action: string }): Promise<Array<Pick<AgentWork, 'workId' | 'createdAt'>>> {
   const owner = localAccountName(slot.consumerGaii);
-  return (await listAllWork(storage)).filter(w => w.consumerOwner === owner && w.ext === slot.ext && w.action === slot.action
-    && (w.state === 'open' || w.state === 'delivering'));
+  const out: Array<Pick<AgentWork, 'workId' | 'createdAt'>> = [];
+  for await (const items of readWorkRows(storage, [WORK_TAG.consumer(owner)])) {
+    for (const w of items) {
+      if (w.consumerOwner === owner && w.ext === slot.ext && w.action === slot.action && (w.state === 'open' || w.state === 'delivering')) {
+        out.push({ workId: w.workId, createdAt: w.createdAt });
+      }
+    }
+  }
+  return out;
 }
+
+/**
+ * How many bytes of inputs and outputs one list answers. A party's list grows with what others send it, and
+ * at a memory value each, a few hundred items would take the memory of the whole process.
+ */
+export const LIST_BYTES = 32 * 1024 * 1024;
+
+type Party = 'consumerOwner' | 'providerOwner';
+const partyTag = (owner: string, party: Party): string => (party === 'providerOwner' ? WORK_TAG.provider(owner) : WORK_TAG.consumer(owner));
 
 /**
  * A party's work, newest first. A work item names its parties by account name, and an erased name is free for
  * the next person: what was started before the present account was made is the earlier holder's, with their
  * inputs and answers in it (services/metered/holder.ts, the rule the contracts and the proposals follow).
+ * Every item is listed. Past LIST_BYTES the older ones come without their input and output (`valuesLeftOut`).
  */
-async function listWorkOf(storage: Storage, owner: string, party: 'consumerOwner' | 'providerOwner'): Promise<AgentWork[]> {
+async function listWorkOf(storage: Storage, owner: string, party: Party, listBytes: number): Promise<AgentWork[]> {
   const since = await heldSince(storage, owner);
-  return (await listAllWork(storage)).filter(v => v[party] === owner && new Date(v.createdAt).getTime() >= since)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  const tag = partyTag(owner, party);
+  const whole = new Set<string>();
+  let bytes = 0;
+  for (const row of (await findWork(storage, [tag])).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))) {
+    bytes += row.byteSize;
+    if (bytes > listBytes) break;
+    whole.add(row.key);
+  }
+  const out: AgentWork[] = [];
+  for await (const items of readWorkRows(storage, [tag])) {
+    for (const w of items) {
+      if (w[party] !== owner || new Date(w.createdAt).getTime() < since) continue;
+      out.push(whole.has(workKey(w.workId)) ? w : { ...w, input: null, output: null, valuesLeftOut: true });
+    }
+  }
+  return out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
-export const listWorkByConsumer = (storage: Storage, owner: string): Promise<AgentWork[]> => listWorkOf(storage, owner, 'consumerOwner');
+/** One work item of a party, whole, or null when there is none of that id that is the party's. */
+export async function workOf(storage: Storage, owner: string, party: 'consumer' | 'provider', id: string): Promise<AgentWork | null> {
+  const w = await getWork(storage, id);
+  if (!w || !w.workId || w[party === 'provider' ? 'providerOwner' : 'consumerOwner'] !== owner) return null;
+  return new Date(w.createdAt).getTime() >= await heldSince(storage, owner) ? w : null;
+}
 
-export const listWorkByProvider = (storage: Storage, owner: string): Promise<AgentWork[]> => listWorkOf(storage, owner, 'providerOwner');
+export const listWorkByConsumer = (storage: Storage, owner: string, listBytes = LIST_BYTES): Promise<AgentWork[]> =>
+  listWorkOf(storage, owner, 'consumerOwner', listBytes);
+
+export const listWorkByProvider = (storage: Storage, owner: string, listBytes = LIST_BYTES): Promise<AgentWork[]> =>
+  listWorkOf(storage, owner, 'providerOwner', listBytes);
 
 /**
  * The wire shape of one work item, for POST /v1/exchange/work*, GET /v1/exchange/work and the
@@ -324,6 +399,8 @@ function workViewOf(w: AgentWork, prov: AiProvenanceItemBlock | Record<string, n
     ...(w.aiProvenanceId ? { ai_provenance_id: w.aiProvenanceId } : {}),
     ...prov,
     created_at: w.createdAt, delivered_at: w.deliveredAt,
+    // The list was too large for every value; the item alone is read with its `work_id`.
+    ...(w.valuesLeftOut ? { values_left_out: true } : {}),
   };
 }
 

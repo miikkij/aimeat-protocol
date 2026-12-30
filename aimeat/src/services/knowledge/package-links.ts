@@ -32,6 +32,8 @@
  *   linkSourceCopies(storage, config, rows) · isCloneRow(row, source, targetKey)
  * @usage const out = await packageLinksFor(storage, config, { caller, auth: req.auth }, id, { direction: 'both' });
  * @version-history
+ *   2026-12-30 — A record of the caller's own at the key of another account's private package lists none of
+ *     the rows others wrote about that package (security review portion 98).
  *   2026-12-27 — An incoming row from a package kept from the public is left out (consumer accounts phase 5).
  *   2026-12-25 — The caller's own copy of the package comes before another account's older public one.
  *   v1.3.1 — 2026-12-24 — A source package read as the owner is noted for the person's feed line (security review, item 49.5).
@@ -59,7 +61,7 @@ import type { AudienceAuth } from '../audience.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
-import { readablePackageCopy, packageAudienceAdmits, packageWithheld } from '../knowledge-record/package-copy.js';
+import { firstPackageCopies, readablePackageCopy, packageAudienceAdmits, packageWithheld } from '../knowledge-record/package-copy.js';
 
 type Link = Awaited<ReturnType<Storage['listLinks']>>[number];
 /** An incoming row from a package the reader may not read: no source package id and no linker. */
@@ -101,7 +103,18 @@ export async function packageLinksFor(
         ...(opts.relation ? { relation: opts.relation } : {}),
         sourceOwner: shown.ownerGaii,
     });
-    return { found: true, manifest: shown, links: await incomingOnSourceTerms(storage, config, reader, key, rows) };
+    return { found: true, manifest: shown, links: await incomingOnSourceTerms(storage, config, reader, key, rows, shown) };
+}
+
+/**
+ * Whether the package others link to is the reader's to read. A link names a key, and the package at a key
+ * is its first copy on this node (package-copy.ts ANOTHER ACCOUNT'S COPY IS NOT THE PACKAGE). `held` is the
+ * copy the reader was given: their own account's can be a later record at the key of another account's
+ * package, and what others say of that package is for its readers.
+ */
+async function readsLinkedPackage(storage: Storage, config: AimeatConfig, auth: AudienceAuth | null | undefined, key: string, held: MemoryRecord): Promise<boolean> {
+    const first = (await firstPackageCopies(storage, config.nodeId, [key])).get(key);
+    return !first || localAccountOf(first.ownerGaii) === localAccountOf(held.ownerGaii) || packageAudienceAdmits(storage, auth, first);
 }
 
 /** A public copy, or one whose members or organism audience admits `auth` (a node account): package-copy.ts. */
@@ -146,14 +159,18 @@ export function isCloneRow(row: Link, source: MemoryRecord | null | undefined, t
  * linker (`source_hidden: true`): a package shows that something builds on it, and a reader learned
  * the id and the account of a private package that links to it (F-827956277e, security review
  * 2026-12-13). Outgoing rows are the package's own and stay whole.
+ *
+ * A reader who holds a record of their own at the key of another account's package, and may not read that
+ * package (readsLinkedPackage), gets the rows of the sources they may read, and no other row.
  */
 async function incomingOnSourceTerms(
     storage: Storage, config: AimeatConfig,
     reader: { caller: CallerContext | null; auth: (ReaderAuth & AudienceAuth) | null | undefined },
-    key: string, rows: Link[],
+    key: string, rows: Link[], held: MemoryRecord,
 ): Promise<PackageLink[]> {
     const incoming = rows.filter(r => r.source !== key && r.target === key);
     if (incoming.length === 0) return rows;
+    const readsPackage = await readsLinkedPackage(storage, config, reader.auth, key, held);
     const sources = await linkSourceCopies(storage, config, incoming);
     const { caller } = reader;
     const ownAccount = (copy: MemoryRecord) => {
@@ -170,7 +187,8 @@ async function incomingOnSourceTerms(
         const copy = sources.get(row) ?? null;
         // A package kept from the public is in no list, not even as a row without its source.
         if (copy && packageWithheld(copy) && !ownAccount(copy)) continue;
-        const whole = !!copy && (isCloneRow(row, copy, key) || ownAccount(copy) || await audienceAdmits(storage, reader.auth, copy));
+        const whole = !!copy && ((readsPackage && isCloneRow(row, copy, key)) || ownAccount(copy) || await audienceAdmits(storage, reader.auth, copy));
+        if (!whole && !readsPackage) continue;
         out.push(whole ? row : { target: row.target, relation: row.relation, description: row.description, linked_at: row.linked_at, source_hidden: true });
     }
     return out;

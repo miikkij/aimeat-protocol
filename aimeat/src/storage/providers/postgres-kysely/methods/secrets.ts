@@ -14,6 +14,7 @@
  *   bindSecretHost · setSecretHosts · swapSecretApprovals · deleteSecret · noteSecretUse ·
  *   deleteSecretsByOwner
  * @version-history
+ *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   v1.3.1 — 2026-10-21 — An approvals column that does not parse is logged before it reads as none.
  *   v1.3.0 — 2026-10-21 — approvals column (migration 0110); setSecretHosts and swapSecretApprovals
  *     (secaudit 2026-10, v58 and v59 follow-up).
@@ -23,6 +24,7 @@
  *   v1.1.0 — 2026-09-16 — hosts column (migration 0078) and bindSecretHost; setSecret clears the hosts.
  *   v1.0.0 — 2026-09-06 — Initial.
  */
+import { jsonText } from '../json-text.js';
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { logger } from '../../../../utils/logger.js';
@@ -102,8 +104,8 @@ function toRecord(r: Record<string, unknown>): SecretRecord {
   };
 }
 
-const bindingText = (b: SecretBinding | null | undefined): string | null => (b ? JSON.stringify(b) : null);
-const approvalsText = (a: SecretApproval[] | undefined): string => JSON.stringify(a ?? []);
+const bindingText = (b: SecretBinding | null | undefined): string | null => (b ? jsonText(b) : null);
+const approvalsText = (a: SecretApproval[] | undefined): string => jsonText(a ?? []);
 
 export const secretMethods = {
   async listSecrets(this: Db, ownerGaii: string): Promise<SecretRecord[]> {
@@ -135,7 +137,7 @@ export const secretMethods = {
       // …and the extensions it was allowed to go to: they were allowed for the old value.
       approvals: record.approvals ?? [],
     };
-    const hosts = JSON.stringify(stored.hosts);
+    const hosts = jsonText(stored.hosts);
     if (prior) {
       await this.db.updateTable('Secret')
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,10 +146,15 @@ export const secretMethods = {
     } else {
       await this.db.insertInto('Secret').values({
         ownerGaii: stored.ownerGaii, name: stored.name, ciphertext: stored.ciphertext,
-        setAt: stored.setAt, updatedAt: stored.updatedAt, usedBy: JSON.stringify(stored.usedBy ?? {}),
+        setAt: stored.setAt, updatedAt: stored.updatedAt, usedBy: jsonText(stored.usedBy ?? {}),
         hosts, hostBinding: bindingText(stored.hostBinding), approvals: approvalsText(stored.approvals),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any).execute();
+      } as any)
+        // The same name saved by another request since the read above: this value replaces that one, as a rotation does.
+        .onConflict(oc => oc.columns(['ownerGaii', 'name'])
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .doUpdateSet({ ciphertext: stored.ciphertext, updatedAt: stored.updatedAt, hosts, hostBinding: bindingText(stored.hostBinding), approvals: approvalsText(stored.approvals) } as any))
+        .execute();
     }
     return stored;
   },
@@ -155,8 +162,8 @@ export const secretMethods = {
   async createSecretIfAbsent(this: Db, record: SecretRecord): Promise<boolean> {
     const r = await this.db.insertInto('Secret').values({
       ownerGaii: record.ownerGaii, name: record.name, ciphertext: record.ciphertext,
-      setAt: record.setAt, updatedAt: record.updatedAt, usedBy: JSON.stringify(record.usedBy ?? {}),
-      hosts: JSON.stringify(record.hosts ?? []), hostBinding: bindingText(record.hostBinding),
+      setAt: record.setAt, updatedAt: record.updatedAt, usedBy: jsonText(record.usedBy ?? {}),
+      hosts: jsonText(record.hosts ?? []), hostBinding: bindingText(record.hostBinding),
       approvals: approvalsText(record.approvals),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).onConflict(oc => oc.columns(['ownerGaii', 'name']).doNothing()).executeTakeFirst();
@@ -166,7 +173,7 @@ export const secretMethods = {
   async setSecretHosts(this: Db, ownerGaii: string, name: string, hosts: string[], binding: SecretBinding | null): Promise<SecretRecord | null> {
     await this.db.updateTable('Secret')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set({ hosts: JSON.stringify(hosts), hostBinding: bindingText(binding) } as any)
+      .set({ hosts: jsonText(hosts), hostBinding: bindingText(binding) } as any)
       .where('ownerGaii', '=', ownerGaii).where('name', '=', name).execute();
     const r = await this.db.selectFrom('Secret').selectAll()
       .where('ownerGaii', '=', ownerGaii).where('name', '=', name).executeTakeFirst();
@@ -187,7 +194,7 @@ export const secretMethods = {
     // Conditional on the list being empty, so a second first use cannot add a second host.
     await this.db.updateTable('Secret')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set({ hosts: JSON.stringify([host]), hostBinding: bindingText(binding) } as any)
+      .set({ hosts: jsonText([host]), hostBinding: bindingText(binding) } as any)
       .where('ownerGaii', '=', ownerGaii).where('name', '=', name).where('hosts', '=', '[]').execute();
     const r = await this.db.selectFrom('Secret').select(['hosts'])
       .where('ownerGaii', '=', ownerGaii).where('name', '=', name).executeTakeFirst();
@@ -210,7 +217,7 @@ export const secretMethods = {
     await this.db.updateTable('Secret')
       // `updatedAt` is untouched on purpose: it means "the value changed", and a use is not that.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set({ usedBy: JSON.stringify(usedBy) } as any)
+      .set({ usedBy: jsonText(usedBy) } as any)
       .where('ownerGaii', '=', ownerGaii).where('name', '=', name).execute();
   },
 

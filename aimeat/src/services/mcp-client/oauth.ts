@@ -38,6 +38,7 @@
  *   McpOAuthProvider
  * @usage const r = await startMcpOAuth({ storage, config, server, ownerGhii });
  * @version-history
+ *   2026-12-30 — The server's expires_in is read by expiryFrom, ten years at most (security review portion 98).
  *   2026-12-25 — A person's own sign-in on a shared server is stored only while the account that started
  *     it stands (accountsNow), so a sign-in finished beside an account erasure leaves no token for the
  *     next holder of the name (security review portion 58, C1).
@@ -92,6 +93,7 @@ import { sealMcpCredential, openMcpCredential, requireEncryptionKey } from './cr
 import { guardedFetch } from './transport.js';
 import { mcpClientPool } from './internal/pool.js';
 import { logger } from '../../utils/logger.js';
+import { expiryFrom } from '../../utils/expiry.js';
 import { roundBindingHeld, roundApprovalUrl, sealRoundSecret, openRoundSecret, type RoundBindCookie } from '../oauth/round-secrets.js';
 import { describeUpstreamError } from './internal/upstream-error.js';
 import { registryOnlyCallRefusal } from './internal/registry-only.js';
@@ -542,9 +544,7 @@ async function sealAndStore(
   }
 
   // null is a legitimate expiry: some servers issue tokens that do not expire.
-  const expiresAt = typeof tokens.expires_in === 'number'
-    ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
-    : null;
+  const expiresAt = expiryFrom(tokens.expires_in);
 
   const sealed = sealMcpCredential(credential, key);
   let stored = true;

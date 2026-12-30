@@ -13,7 +13,11 @@
  *   - buildPlacementContext() — compact {organisms:[{id,name,workspaces:[{id,name,documentSpaces}]}]}
  *   - classifyNote() — resolve model → build context → prompt → chokepoint → parse → suggestion
  * @usage const result = await classifyNote(storage, config, { gaii, ownerName, text });
+ *   - placementForCall() — the same context, its prompt with the titles the call's models may read
  * @version-history
+ *   2026-12-30 — The registry is read through registryEntriesOf (security review portion 98, V3-4).
+ *   2026-12-30 — The example titles of the prompt pass the question what a model may read; the places and the
+ *     answer stay as they were (internal/titles-for-model.ts; security review portion 98).
  *   2026-12-26 — `withoutPlaces`: the call works on the note alone, for a caller that may not list the person's
  *     organisms (place-names-scope.ts; security review U4-4).
  *   2026-12-26 — The placement context leaves out the organisms that do not admit the asking agent, as the
@@ -33,13 +37,16 @@
  *   v1.4.0 — 2026-09-29 — classify and distribute take the caller's classification reader, which the
  *     placement context's workspace summaries pass (TARGET-082).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { stripCodeblock } from '../ai/llm-strip.js';
 import { collectWorkspaceSummary } from '../structure/overview.js';
 import { organismsAdmitting } from '../place/agent-access.js';
+import { registryEntriesOf } from '../place/meta-read.js';
 import type { ContentReader } from '../classification/reader.js';
-import { NotebookAiError, resolveOwnerModel, completeOwner } from './ai.js';
+import { NotebookAiError, resolveOwnerModel, completeOwner, type OwnerModel } from './ai.js';
+import { titlesForModel, type ExampleTitle } from './internal/titles-for-model.js';
+import type { ModelsOfCall } from '../ai-record/models-of-call.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { NOTEBOOK_CLASSIFY_SYSTEM, NOTEBOOK_CLASSIFY_TEMPLATE } from './classify-prompt.js';
 import { NOTEBOOK_DISTRIBUTE_SYSTEM, NOTEBOOK_DISTRIBUTE_TEMPLATE } from './distribute-prompt.js';
@@ -84,6 +91,8 @@ export async function buildPlacementContext(
   storage: Storage,
   config: AimeatConfig,
   opts: { ownerName: string; viewerGaii: string; reader: ContentReader; withoutPlaces?: boolean },
+  /** Filled with the record of each example, per space, for the question what may go to a model. */
+  examplesOf?: Map<PlacementSpace, ExampleTitle[]>,
 ): Promise<PlacementOrganism[]> {
   // The caller may use the AI and not list the person's organisms (place-names-scope.ts): the note alone.
   if (opts.withoutPlaces) return [];
@@ -97,13 +106,17 @@ export async function buildPlacementContext(
     const wsSeen = new Map<string, { id: string; name?: string }>();
     for (const rec of regItems) {
       if (rec.key !== regKey) continue;
-      const list = (rec.value as { workspaces?: Array<{ id?: string; name?: string }> } | null)?.workspaces ?? [];
-      for (const w of list) if (typeof w?.id === 'string' && !wsSeen.has(w.id)) wsSeen.set(w.id, { id: w.id, name: w.name });
+      for (const w of registryEntriesOf(rec.value)) if (!wsSeen.has(w.id)) wsSeen.set(w.id, { id: w.id, name: w.name });
     }
 
     const workspaces: PlacementWorkspace[] = [];
     for (const w of [...wsSeen.values()].slice(0, MAX_WS_PER_ORG)) {
-      const summary = await collectWorkspaceSummary(storage, config, { orgId: org.id, ws: w.id, name: w.name, viewerGaii: opts.viewerGaii, reader: opts.reader });
+      const records = new Map<string, MemoryRecord>();
+      const summary = await collectWorkspaceSummary(storage, config, {
+        orgId: org.id, ws: w.id, name: w.name, viewerGaii: opts.viewerGaii, reader: opts.reader,
+        // The copy the summary takes its title from: a published one, else the bare one.
+        ...(examplesOf ? { onItems: items => { for (const r of items) if (r.key.endsWith('.latest') || !records.has(r.key)) records.set(r.key, r); } } : {}),
+      });
       if (!summary.readable) continue;
       // B2 (placement bias): carry a few recent document titles per space as "examples" so the
       // classifier can prefer the space where the SAME TYPE of material already lives, rather than
@@ -111,14 +124,45 @@ export async function buildPlacementContext(
       const documentSpaces = summary.spaces
         .filter(s => s.mode === 'document')
         .map(s => {
-          const examples = s.recent.slice(0, 3).map(e => e.title).filter((t): t is string => !!t);
-          return examples.length ? { namespace: s.namespace, name: s.name, examples } : { namespace: s.namespace, name: s.name };
+          const shown = s.recent.slice(0, 3).filter((e): e is typeof e & { title: string } => !!e.title);
+          const space: PlacementSpace = { namespace: s.namespace, name: s.name, ...(shown.length ? { examples: shown.map(e => e.title) } : {}) };
+          examplesOf?.set(space, shown.flatMap(e => {
+            const key = `organism.${org.id}.w.${w.id}.${s.namespace}.${e.id}`;
+            const record = records.get(`${key}.latest`) ?? records.get(key);
+            return record ? [{ title: e.title, record }] : [];
+          }));
+          return space;
         });
       workspaces.push({ id: w.id, name: summary.name, documentSpaces });
     }
     organisms.push({ id: org.id, name: org.name, description: org.description || '', workspaces });
   }
   return organisms;
+}
+
+/**
+ * The placement context of one AI call: `context` as the caller reads it, for the answer; `forPrompt` the
+ * same places with the example titles the call's models may read (internal/titles-for-model.ts); `models`
+ * for the call itself. The planner asks here too.
+ */
+export async function placementForCall(
+  owner: OwnerModel, opts: { ownerName: string; viewerGaii: string; reader: ContentReader; withoutPlaces?: boolean },
+): Promise<{ context: PlacementOrganism[]; forPrompt: PlacementOrganism[]; models: ModelsOfCall }> {
+  const examplesOf = new Map<PlacementSpace, ExampleTitle[]>();
+  const context = await buildPlacementContext(owner.storage, owner.config, opts, examplesOf);
+  const groups = context.flatMap(o => o.workspaces.map(w => w.documentSpaces.flatMap(s => examplesOf.get(s) ?? [])));
+  const { titles, models } = await titlesForModel(owner, opts.reader, groups);
+  const forPrompt = context.map(o => ({
+    ...o,
+    workspaces: o.workspaces.map(w => ({
+      ...w,
+      documentSpaces: w.documentSpaces.map(s => {
+        const examples = (examplesOf.get(s) ?? []).flatMap(e => titles.get(e.record) ?? []);
+        return { namespace: s.namespace, name: s.name, ...(examples.length ? { examples } : {}) };
+      }),
+    })),
+  }));
+  return { context, forPrompt, models };
 }
 
 /** The classify prompt template — the operator-managed `notebook-classify` system prompt if present
@@ -168,10 +212,10 @@ export async function classifyNote(
   // Owner's own model (shared resolution; throws NO_OPENROUTER_KEY when no key is configured).
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:classify', opts.who);
 
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
-  const prompt = fillPrompt(await loadClassifyTemplate(storage), context, text);
+  const { context, forPrompt, models } = await placementForCall(owner, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
+  const prompt = fillPrompt(await loadClassifyTemplate(storage), forPrompt, text);
 
-  const result = await completeOwner(owner, prompt, NOTEBOOK_CLASSIFY_SYSTEM, { temperature: 0.2 });
+  const result = await completeOwner(owner, prompt, NOTEBOOK_CLASSIFY_SYSTEM, { temperature: 0.2 }, models);
 
   let parsed: Record<string, unknown>;
   try {
@@ -242,12 +286,10 @@ export async function distributeNote(
   if (!text) throw new ClassifyError('INVALID_INPUT', 'text is required');
 
   const owner = await resolveOwnerModel(storage, config, opts.gaii, 'notebook:distribute', opts.who);
-  const context = await buildPlacementContext(storage, config, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
-  const prompt = (await loadDistributeTemplate(storage))
-    .split('{{structure}}').join(JSON.stringify({ organisms: context }, null, 2))
-    .split('{{note}}').join(text);
+  const { context, forPrompt, models } = await placementForCall(owner, { ownerName: opts.ownerName, viewerGaii: opts.viewerGaii, reader: opts.reader, withoutPlaces: opts.withoutPlaces });
+  const prompt = fillPrompt(await loadDistributeTemplate(storage), forPrompt, text);
 
-  const result = await completeOwner(owner, prompt, NOTEBOOK_DISTRIBUTE_SYSTEM, { temperature: 0.2 });
+  const result = await completeOwner(owner, prompt, NOTEBOOK_DISTRIBUTE_SYSTEM, { temperature: 0.2 }, models);
 
   let parsed: Record<string, unknown>;
   try {

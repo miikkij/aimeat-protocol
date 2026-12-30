@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-30 — GET /v1/memory, its count and GET /v1/memory/search leave a connected outside app's
+ *     organism records out when no data area of the app covers them, as GET /v1/memory/:key refuses them.
  *   2026-12-29 — GET /v1/memory?count=true&newest=true adds `newest_updated_at`, the newest change among the
  *     rows counted, on every count path (services/memory/count-newest.ts). Without newest the answer is { count }.
  *   2026-12-27 — The quota a list answers is the account's own when the operator gave it one (consumer accounts phase 6).
@@ -118,7 +120,7 @@ import { MemoryWriteBodySchema, validateBody } from '../../models/schemas.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { cached, TTL } from '../../services/cache.js';
 import { writeMemoryRecord } from '../../services/memory/write.js';
-import { ecoMayWriteKey } from '../../services/ecosystem-record/access.js';
+import { ecoListedRecords, ecoMayWriteKey } from '../../services/ecosystem-record/access.js';
 import { appMayWriteKey, isServerWrittenKey, reservedKeyRefusalText, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { namedAgentTarget, resolveWriteTarget } from '../../services/record/write-target.js';
 import { resolveIdentity, isForeignPrincipal, isOwnerInPerson, localAccountName } from '../../utils/gaii.js';
@@ -389,8 +391,11 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // grant are exempt inside organismReadableRecords.
     const listCaller = callerOf(req, config.nodeId, storage);
     const organismRuled = (ownerScope || !!agentParam) && !listCaller.inPerson && listCaller.kind !== 'app';
-    const organismView = <T extends { key: string }>(rows: T[]): Promise<T[]> =>
-      organismRuled ? organismReadableRecords({ storage, config }, listCaller, rows) : Promise.resolve(rows);
+    // A connected outside app lists its own namespace, and of its organism records those its data areas cover.
+    const areaRuled = listCaller.kind === 'ecosystem' && !organismRuled;
+    const organismView = <T extends { key: string; ownerGaii?: string }>(rows: T[]): Promise<T[]> =>
+      organismRuled ? organismReadableRecords({ storage, config }, listCaller, rows)
+        : areaRuled ? ecoListedRecords(storage, listCaller.principal, rows) : Promise.resolve(rows);
     // The owner-scope view, keeping the records only their visibility left out, so the answer says how
     // many and which permission shows them (readAsOwnerOmitted), as aimeat_memory_list does. They are
     // counted after the organism rule and the classification reader (omittedAsOwner below), which would
@@ -442,7 +447,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // server-side (no record values loaded or transferred) for the common no-filter case (e.g. a
     // profile stats bar "🧠 N Muistit"). Tag/maxFlags filters fall through to the list-based count
     // below (countMemory supports prefix + visibility only).
-    if (req.query.count === 'true' && !tags?.length && maxFlags === undefined && !restricted && !organismRuled) {
+    if (req.query.count === 'true' && !tags?.length && maxFlags === undefined && !restricted && !organismRuled && !areaRuled) {
       // Cached per identity-set + filter (60s, dashboard TTL): the profile stats bar polls this on
       // every load / live-update; a COUNT(DISTINCT key) is cheap but recurs constantly. Invalidated
       // by the `domain:memory` tag (memory writes broadcast `emitChange('memory')`) so a write drops
@@ -741,7 +746,9 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const searchesAsOwner = !agentParam || readsAsOwner(searchCaller);
     const visible: MemoryRecord[] = ownerScopeView(found, resolveIdentity(req.auth!, config.nodeId), searchesAsOwner, 'caller');
     // A sibling's organism records pass the organism read rule too, as on the listing (v57).
-    const all = agentParam ? await organismReadableRecords({ storage, config }, searchCaller, visible) : visible;
+    // A connected outside app's own organism records pass its data areas, as on the listing.
+    const all = agentParam ? await organismReadableRecords({ storage, config }, searchCaller, visible)
+      : searchCaller.kind === 'ecosystem' ? await ecoListedRecords(storage, searchCaller.principal, visible) : visible;
     const kept = includeVersions ? all : all.filter(r => !isVersionKey(r.key));
     // Typed against the stored value, then presented: the classification reader plus the credential
     // mask (TARGET-082). A hit this reader may not see is not in the answer or the total.

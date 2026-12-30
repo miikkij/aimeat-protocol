@@ -28,6 +28,8 @@
  *   import { recordUsageCall } from '../services/usage/usage-buffer.js';
  *   recordUsageCall({ ownerGhii, surface: 'mcp', coordinate: toolName, outcome: 'ok', durationMs });
  * @version-history
+ *   2026-12-30 — The reason of a call is kept as text a database stores, at most 2048 characters: one row
+ *     it refuses lost the whole window (security review portion 98, V3-5).
  *   2026-12-26 — A call recorded while its seller's erasure runs names the pseudonym in its product and app
  *     too (Jouni; security review U3-4).
  *   2026-12-23 — readWithWaitingCalls(): a read beside a write in progress missed the calls being
@@ -50,7 +52,9 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Storage, UsageCallRecord, UsageCallInput, UsageCallFilter } from '../../storage/interface.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { logger } from '../../utils/logger.js';
+import { cutText } from '../../utils/stored-value.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { usageWithoutSeller, type SellerSide } from '../../storage/erased-seller-names.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
@@ -95,6 +99,14 @@ export function onUsageRecorded(listener: (call: UsageCallRecord) => void): () =
 }
 
 /**
+ * The reason of a call as text a database stores: another server's or a model's words arrive here, and
+ * one row the database refuses fails the insert of the whole window, every account's rows with it.
+ */
+function reasonText(raw: unknown): string {
+  return (cutText(raw, INPUT_LIMITS.line) ?? '').replaceAll('\u0000', '').replace(/\p{Surrogate}/gu, '');
+}
+
+/**
  * Buffer one call. Never throws and never blocks: a door records what happened and gets on with
  * answering the request.
  */
@@ -123,7 +135,7 @@ export function recordUsageCall(input: UsageCallInput): void {
       appId: named.appId,
       counterpartyGhii: erasing.covers(side.counterpartyGhii) ? pseudonym : side.counterpartyGhii,
       outcome: input.outcome ?? 'ok',
-      reason: input.reason ?? '',
+      reason: reasonText(input.reason),
       durationMs: Math.max(0, Math.round(input.durationMs ?? 0)),
       answerChars: Math.max(0, Math.round(input.answerChars ?? 0)),
       chargedUnits: Math.max(0, Math.round(input.chargedUnits ?? 0)),

@@ -20,6 +20,7 @@
  *   const answer = await appCodeMatches(app, code, limitCallerOf(req));
  *   if (answer === 'too-many') return res.status(429).json(error(nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY));
  * @version-history
+ *   2026-12-30 — The code is compared in its composed Unicode form (security review portion 98).
  *   2026-12-24 — A guess made through invoke counts to the caller's account (middleware/rate-limit.ts
  *     limitCallerOf; security review portion 53, F-b5e77c3180).
  *   2026-12-16 — Initial (security review portion 22, F-b23b94a075).
@@ -43,7 +44,8 @@ export type AppCodeGuesser = LimitCaller;
 /** `none`: no code was sent; `match`: the right one; `wrong`: counted; `too-many`: the caller is past its limit. */
 export type AppCodeAnswer = 'none' | 'match' | 'wrong' | 'too-many';
 
-const digest = (s: string): Buffer => createHash('sha256').update(s, 'utf8').digest();
+/** Of the composed Unicode form: two devices need not write a letter with a mark the same way. */
+const digest = (s: string): Buffer => createHash('sha256').update(s.normalize('NFC'), 'utf8').digest();
 
 /**
  * Whether `offered` is the access code of `app`, counted as the file header says. An app with no

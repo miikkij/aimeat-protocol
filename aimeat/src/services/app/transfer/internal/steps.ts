@@ -121,12 +121,13 @@ import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../../metered/entitlements.js';
 import { ownerGhiiOf } from '../../../../utils/gaii.js';
 import { tellPaidProductEnded } from '../../../exchange/product-ended.js';
+import { trimOf } from '../../../../utils/trim-end.js';
 
 const INVITE_NS = 'app-member-invite';
 const INVITE_PREFIX = 'appmeminv.';
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), as delete-sweep.ts writes it. */
 const catalogSlug = (owner: string, filename: string): string =>
-  `${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 80);
+  trimOf(`${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-'), '-').toLowerCase().slice(0, 80);
 
 export interface MoveCtx {
   storage: Storage;

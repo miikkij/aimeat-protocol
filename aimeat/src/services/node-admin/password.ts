@@ -28,6 +28,9 @@
  *   if (pw.kind === 'limited') { res.setHeader('Retry-After', String(pw.retryAfterSec)); ... 429 }
  *   if (pw.kind !== 'ok') { ... 401 }
  * @version-history
+ *   v1.2.3 — 2026-12-30 — The password is compared in its composed Unicode form (security review portion 98).
+ *   v1.2.2 — 2026-12-30 — A password of another length gets the same constant-time compare: the two
+ *     are compared as digests of one length.
  *   v1.2.1 — 2026-12-23 — The count is kept under ipRateKey, one count per IPv6 network (security
  *     review portion 45, F-0d0348377e).
  *   v1.2.0 — 2026-11-08 — checkAdminPasswordOnNode reserves the count before it compares, so wrong
@@ -37,7 +40,7 @@
  *   v1.0.0 — 2026-11-04 — Initial: the three compares and two counters moved here (codebase analysis
  *     2026-11-03, item A12).
  */
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import { getStats } from '../stats.js';
 import { getPromMetrics } from '../telemetry/prometheus.js';
@@ -62,10 +65,17 @@ const misses = windowCounter('admin-password-miss');
 
 type AdminPasswordConfig = Pick<AimeatConfig, 'adminPassword' | 'adminAuthRateLimitMax' | 'adminAuthRateLimitWindowMs'>;
 
+/** A key of this process only: the two digests below are compared and thrown away, never stored. */
+const compareKey = randomBytes(32);
+
+/**
+ * The compare takes the same time whether or not the two have one length: both sides become a digest
+ * of 32 bytes first. This is no way to store a password; the configured one is held in plain text.
+ * Both are read in their composed Unicode form, which a keyboard and a settings file need not share.
+ */
 function matches(input: string, expected: string): boolean {
-  const a = Buffer.from(input);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  const digest = (text: string): Buffer => createHmac('sha256', compareKey).update(text.normalize('NFC')).digest();
+  return timingSafeEqual(digest(input), digest(expected));
 }
 
 /** The answer before a wrong password is counted: missing, limited, ok, or null for a wrong one. */

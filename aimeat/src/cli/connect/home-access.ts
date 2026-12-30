@@ -19,12 +19,14 @@
  *   files, and every usual install has it, so a warning for it would be one people learn to ignore.
  *
  *   A check that cannot read the permissions returns null, and the daemon starts as usual.
- * @structure ConnectorHomeWarning · checkConnectorHome() · readersInDacl() · windowsFinding() ·
- *   unixFinding() · secretFiles()
+ * @structure ConnectorHomeWarning · checkConnectorHome() · windowsFolderReaders() · readersInDacl() ·
+ *   windowsFinding() · unixFinding() · secretFiles()
  * @usage
  *   const warning = checkConnectorHome(getConfigDir());
  *   if (warning) console.error(warning.message);
  * @version-history
+ *   v1.2.0 -- 2026-12-30 -- windowsFolderReaders(): the same check of a folder's access list for the Dify
+ *     bridge's enrolment script, which keeps a token and a key in a folder of its own.
  *   v1.1.0 -- 2026-09-26 -- On Unix only the modes of serve.json, the tokens and the keys count;
  *     the folder's own read bit shows other accounts the names in it, not the contents.
  *   v1.0.0 -- 2026-09-26 -- Created: the serve daemon warns at start when other accounts on the
@@ -175,6 +177,27 @@ function inWords(items: string[]): string {
   return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
+/** What `look` finds. Null when the permissions cannot be read: no icacls, a file system without access
+ *  lists, a folder that is gone. There is no warning then, and the caller goes on as usual. */
+function findingOf(folder: string, look: (folder: string) => Finding | null): Finding | null {
+  try {
+    return look(folder);
+  } catch (err) {
+    logger.debug('connector home: its permissions could not be read, so no warning is given', { home: folder, error: String(err) });
+    return null;
+  }
+}
+
+/**
+ * Who besides its owner a folder's access list lets read the files in it, and the command that makes the
+ * folder private, for a program that keeps a credential in a folder of its own. Windows only: on Unix
+ * such a program gives its files a mode of their own. Null when only the owner reads it.
+ */
+export function windowsFolderReaders(folder: string): { readers: string; command: string } | null {
+  const finding = process.platform === 'win32' ? findingOf(folder, windowsFinding) : null;
+  return finding && { readers: inWords(finding.readers), command: finding.shown };
+}
+
 /**
  * The warning the serve daemon prints at start when other accounts on this computer can read the
  * daemon secret or the agent keys in the connector home: on Windows the home's access list says
@@ -182,15 +205,7 @@ function inWords(items: string[]): string {
  * cannot be read.
  */
 export function checkConnectorHome(home: string): ConnectorHomeWarning | null {
-  let finding: Finding | null;
-  try {
-    finding = process.platform === 'win32' ? windowsFinding(home) : unixFinding(home);
-  } catch (err) {
-    // No icacls, a file system without access lists, a folder that is gone: no warning, and the
-    // daemon starts as usual.
-    logger.debug('connector home: its permissions could not be read, so no warning is given', { home, error: String(err) });
-    return null;
-  }
+  const finding = findingOf(home, process.platform === 'win32' ? windowsFinding : unixFinding);
   if (!finding) return null;
   const message = `[serve] Other accounts on this computer can read the connector folder ${home}: ${inWords(finding.readers)}. `
     + 'It holds the daemon secret and the agent keys, and anyone who can read them can act as every agent in it. '

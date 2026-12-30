@@ -18,6 +18,7 @@
  * @structure zodShapeFor(name) · fieldSchema(field)
  * @usage mcp.tool('aimeat_board_post', descriptionFor('aimeat_board_post'), zodShapeFor('aimeat_board_post'), annotationsFor('aimeat_board_post'), handler)
  * @version-history
+ *   v1.3.0 — 2026-12-30 — A coarse list has a maximum of entries and a coarse number the exact range (field-limits.ts).
  *   v1.2.0 — 2026-10-27 — A coarse string field is bounded by its name's class (field-limits.ts), so
  *     both MCP surfaces refuse a longer value and publish maxLength; it was an unbounded z.string().
  *   v1.1.0 — 2026-10-20 — A tool's shape is built once and frozen, because a 2026-07-28 request
@@ -31,7 +32,7 @@ import { z } from 'zod';
 import { getAimeatToolDefinition, type CatalogTool } from './definitions.js';
 import type { ToolInputField } from './definitions/types.js';
 import { responseFormatSchema, type ResponseFormat } from './shape.js';
-import { coarseStringSchema } from './field-limits.js';
+import { LIST_MAX, coarseNumberSchema, coarseStringSchema } from './field-limits.js';
 
 // ── Types: a handler's arguments, read from the catalog entry ──
 // A group file declared `as const satisfies readonly AimeatToolDefinition[]` keeps each entry's
@@ -68,9 +69,9 @@ function coarseSchema(field: ToolInputField, key: string): z.ZodType {
     switch (field.type) {
         // Bounded by what the field's name says it holds (tool-catalog/field-limits.ts).
         case 'string': return coarseStringSchema(key);
-        case 'number': return z.number();
+        case 'number': return coarseNumberSchema();
         case 'boolean': return z.boolean();
-        case 'array': return z.array(z.unknown());
+        case 'array': return z.array(z.unknown()).max(LIST_MAX);
         case 'object': return z.record(z.string(), z.unknown());
         default: return z.unknown();
     }
@@ -79,6 +80,8 @@ function coarseSchema(field: ToolInputField, key: string): z.ZodType {
 /** One field's schema: its exact or coarse type, optional unless required, with its description. */
 export function fieldSchema(field: ToolInputField, key: string): z.ZodType {
     let schema = field.zod ?? coarseSchema(field, key);
+    // A list whose own schema states no maximum has the coarse one. A refinement: the published schema stays as written.
+    if (field.zod && field.type === 'array') schema = schema.refine(v => !Array.isArray(v) || v.length <= LIST_MAX, { message: `At most ${LIST_MAX} entries` });
     // Optional unless required, or unless the schema is optional already on input (a default):
     // `z.unknown()` takes undefined too, but a JSON Schema reader lists it as required without this.
     if (!field.required && (schema as { _zod?: { optin?: string } })._zod?.optin !== 'optional') schema = schema.optional();

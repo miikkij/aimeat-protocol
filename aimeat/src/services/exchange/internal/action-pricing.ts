@@ -12,9 +12,13 @@
  *   import { resolveExtActionPricing } from '../market.js';   // or from this file
  *   const priced = resolveExtActionPricing(act, planId);
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A price is held to the limits a listing by hand has (market-limits.ts): a currency no
+ *     sale settles in is PRICE_INVALID, and a plan whose numbers are none is PLAN_INVALID (portion 98, V2-8).
  *   v1.0.0 — 2026-10-13 — Pure extraction from services/exchange-market.ts (v1.12.1).
  */
 import type { EntitlementUnit, PricingSpec } from '../../metered/entitlements.js';
+import { MARKET_PRICE_MAX, listingMoney } from '../market-limits.js';
+import { readPlan } from './market-records.js';
 
 /** The action `commercial` block an offering/contract prices against. */
 export interface ActionCommercial {
@@ -47,16 +51,21 @@ export function resolveActionPricing(
   // `perCall` is the money price on the money rail and the pacing amount on the morsel rail.
   let unit: EntitlementUnit; let perCall: number; let currency: string | null = null;
   if (money && typeof money.amount === 'number' && Number.isInteger(money.amount) && money.amount > 0) {
-    unit = 'money'; perCall = money.amount; currency = money.currency;
-  } else if (typeof pacing === 'number' && Number.isInteger(pacing) && pacing > 0) {
+    const read = listingMoney({ amount: money.amount, currency: money.currency ?? 'EUR' });
+    // Not NOT_PRICED: a price that is stated wrong must not read as none, which an action with a pacing amount is free at.
+    if (!read.ok || !read.money) return { ok: false, code: 'PRICE_INVALID', message: `The money price is none this node sells at, so no contract is made on it. ${read.ok ? '' : read.message}`.trim() };
+    unit = 'money'; perCall = read.money.amount; currency = read.money.currency;
+  } else if (typeof pacing === 'number' && Number.isInteger(pacing) && pacing > 0 && pacing <= MARKET_PRICE_MAX) {
     unit = 'morsels'; perCall = pacing;
   } else {
     return { ok: false, code: 'NOT_PRICED', message: 'Neither a money price nor a pacing amount is set, so this is not offered to other owners' };
   }
   let pricing: PricingSpec | null = null;
   if (planId) {
-    const plan = (comm?.plans ?? []).find(p => p.id === planId);
-    if (!plan) return { ok: false, code: 'PLAN_NOT_FOUND', message: `No plan "${planId}" on this action` };
+    const stored = Array.isArray(comm?.plans) ? comm.plans.find(p => p?.id === planId) : undefined;
+    if (!stored) return { ok: false, code: 'PLAN_NOT_FOUND', message: `No plan "${planId}" on this action` };
+    const plan = readPlan(stored);
+    if (!plan) return { ok: false, code: 'PLAN_INVALID', message: `The plan "${planId}" of this action has a price, a size or a period that is no whole number in its limits, so no contract is made on it. Choose another plan, or ask the seller to correct it.` };
     if (plan.model === 'bundle') {
       pricing = { model: 'bundle', blockSize: plan.blockSize, blockPrice: plan.blockPrice, callsRemaining: 0 };
     } else if (plan.model === 'subscription') {
