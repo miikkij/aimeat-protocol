@@ -320,7 +320,7 @@
       "digest": "sha256:1ce683f33dcb732a3b9b456d"
     },
     "16. Public presence and discovery": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/sitemaps.ts",
         "aimeat/src/routes/site.ts",
@@ -1358,7 +1358,7 @@
       "aimeat/src/services/portfolio/members.ts": "606cf00ab8e12aa0",
       "aimeat/src/services/portfolio/memory-gate.ts": "177db3203ac7b32b",
       "aimeat/src/services/portfolio/one-page.ts": "e93a96687a2d42eb",
-      "aimeat/src/services/portfolio/page-write.ts": "6e2dd71b7c2ea734",
+      "aimeat/src/services/portfolio/page-write.ts": "c39b81393668896a",
       "aimeat/src/services/portfolio/publish-gate.ts": "bf83cb45dbb658b4",
       "aimeat/src/services/portfolio/read-hold-keep.ts": "59d25b41d8b17a47",
       "aimeat/src/services/portfolio/read-hold.ts": "c9bba071c4c6e8a1",

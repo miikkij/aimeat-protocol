@@ -10,6 +10,8 @@
  *   (both in services/portfolio-record/config.ts, re-exported here)
  * @version-history
  *   2026-12-29 — The holder of a computer's connection is left out (security reading of consumer accounts phase 9).
+ *   2026-12-30 — PUT /v1/portfolio/upload with a raw body asks the sign-in and the permission again when the
+ *     page has arrived, and stores it only while the accounts it is for stand.
  *   2026-12-27 — The data and open routes name the reader, so an owner still opens a page a moderator
  *     decided against (consumer accounts phase 5).
  *   2026-12-26 — GET /v1/portfolio/data/:username says the same for a page switched off and for an account
@@ -103,7 +105,9 @@
 import { Router, type Request, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { requireAuth, optionalAuth, requireScope, requireRole } from '../auth/middleware.js';
+import { requireAuth, optionalAuth, requireScope, requireRole, askSignInAgain, stillAdmitted } from '../auth/middleware.js';
+import { accountReadOnlyGuard } from '../middleware/account-read-only-guard.js';
+import { fileAccountsNow } from '../services/stored-files/accounts.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal, refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
@@ -371,6 +375,9 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     emitChange('portfolio');
   });
 
+  /** What PUT /v1/portfolio/upload asks of its caller before a raw body, asked again after it. */
+  const stillMayUpload = [askSignInAgain(), accountReadOnlyGuard(config.nodeId, () => storage), refuseAnonymousPrincipal(), requireScope('storage:write')];
+
   /**
    * PUT /v1/portfolio/upload
    * Upload portfolio HTML file (owner auth, stores under agent's storage).
@@ -379,10 +386,8 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
    */
   router.put('/v1/portfolio/upload', requireAuth(), refuseAnonymousPrincipal(), requireScope('storage:write'), async (req, res) => {
     const ownerName = req.auth!.owner;
-    // The NO_AGENT refusal that used to stand here is gone (11-avoimet-kysymykset.md): under the
-    // remake the welcome mat IS the portfolio and it comes BEFORE the first agent, so the check
-    // would have blocked the whole path. An owner who has an agent still writes under it.
-    const target = await portfolioWriteGaii(storage, ownerName, config.nodeId);
+    // Read before a raw body: the page is stored only while the accounts it is for stand.
+    const accounts = await fileAccountsNow(storage, `${ownerName}@${config.nodeId}`, resolveIdentity(req.auth!, config.nodeId));
 
     const contentType = req.headers['content-type'] ?? '';
     const isJson = contentType.includes('application/json');
@@ -422,6 +427,14 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
       res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', `File exceeds ${config.portfolioMaxSizeKb ?? 512}KB limit`));
       return;
     }
+    // What was asked before a raw body is asked again now that it is here, with the same answers. JSON was
+    // read before the sign-in was asked.
+    if (!isJson && !(await stillAdmitted(req, res, stillMayUpload))) return;
+    // The NO_AGENT refusal that used to stand here is gone (11-avoimet-kysymykset.md): under the
+    // remake the welcome mat IS the portfolio and it comes BEFORE the first agent, so the check
+    // would have blocked the whole path. An owner who has an agent still writes under it. Asked after the
+    // body, so the page does not go under an agent removed while it arrived.
+    const target = await portfolioWriteGaii(storage, ownerName, config.nodeId);
 
     // The JSON body is the agent's road (the connector's aimeat_portfolio_publish). `enable: true`
     // switches the page on, as the node's MCP tool does; without it the file and the switch stay two
@@ -447,7 +460,7 @@ export function portfolioRouter(config: AimeatConfig, storage: Storage): Router 
     const enable = asksOn && !(gate.kind === 'ask' && gate.change.field === 'enabled');
 
     const stored = await writePortfolioHtml({ storage, config }, target, fileData,
-      { principal: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.portfolio.upload' });
+      { principal: resolveIdentity(req.auth!, config.nodeId), pipeline: 'rest.portfolio.upload' }, accounts);
     if (!stored.ok) {
       res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', stored.reason));
       return;

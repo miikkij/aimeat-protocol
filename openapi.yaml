@@ -113290,6 +113290,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410': { $ref: '#/components/responses/AccountGone' }
         '413':
           description: >-
             QUOTA_EXCEEDED. The page is larger than the configured portfolio size limit, or it does not fit in the

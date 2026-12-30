@@ -10,6 +10,7 @@
  * @structure writePortfolioHtml
  * @usage const stored = await writePortfolioHtml({ storage, config }, target, data, { principal, pipeline }); if (!stored.ok) refuse;
  * @version-history
+ *   v1.3.0 — 2026-12-30 — The page is stored only while the accounts it is for stand (410 ACCOUNT_GONE).
  *   v1.2.0 — 2026-12-26 — A new page removes the account's earlier ones (one-page.ts; security review U9).
  *   v1.1.0 — 2026-12-26 — The page takes room of the account's file quota (security review U9).
  *   v1.0.0 — 2026-11-13 — Moved out of routes/portfolio.ts unchanged (structure programme unit 2).
@@ -21,6 +22,8 @@ import { staysInDatabase } from '../app-space-record/file-write.js';
 import { checkStorageQuota } from '../quota/quota.js';
 import { fileRoom, writeInRoom } from '../quota/room.js';
 import { PORTFOLIO_HTML_KEY } from '../portfolio-record/config.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { dropEarlierPages } from './one-page.js';
 import { logger } from '../../utils/logger.js';
 
@@ -47,8 +50,13 @@ export async function writePortfolioHtml(
   target: string,
   data: Buffer,
   writer?: { principal: string; pipeline: string },
+  /** The accounts the page is for, when the caller read them before it waited for the page's bytes. */
+  readAtStart?: AccountsNow,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const { storage, config } = deps;
+  // The page and its provenance record are stored only while these stand; one erased meanwhile throws
+  // AccountGoneError (410), and nothing stays under its freed name, in an object store neither.
+  const accounts = readAtStart ?? await accountsNow(storage, null, [ownerGhiiOf(target), ...(writer ? [writer.principal] : [])]);
   const fits = (others = 0) => checkStorageQuota(config, storage, target, data.length, undefined, 'text/html', others, PORTFOLIO_HTML_KEY);
   const measuredAt = performance.now();
   const quota = await fits();
@@ -75,12 +83,12 @@ export async function writePortfolioHtml(
   const room = fileRoom(deps, target, quota.addedBytes ?? 0, fits, { bytes: quota.currentBytes, at: measuredAt });
   const landed = await writeInRoom(deps, room, async () => {
     await storage.deleteStorageFile(target, PORTFOLIO_HTML_KEY);
-    return storage.createStorageFile(page);
+    return storage.createStorageFile(page, write => accounts.write(write));
   }, () => staysInDatabase(storage, page));
   if (!landed.ok) return landed;
   // The new page is stored and served. An earlier one that could not be removed is served by nobody, and
   // the next publish or the agent's removal takes it away.
   await dropEarlierPages(deps, target).catch(err => logger.warn('portfolio: an earlier page was not removed', { target, error: String(err) }));
-  await storeHeldProvenance(storage, held);
+  if (held.length) await accounts.write(() => storeHeldProvenance(storage, held));
   return { ok: true };
 }
