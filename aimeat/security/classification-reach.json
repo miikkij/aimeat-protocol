@@ -595,12 +595,6 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The organisms.ui preferences record."
     },
-    "src/routes/organisms/intake.ts": {
-      "reads": {
-        "listAllMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Intake form configuration records."
-    },
     "src/routes/organisms/workspace-access.ts": {
       "reads": {
         "listAllMemory": 2
@@ -3511,6 +3505,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's IndexNow run log."
+    },
+    "src/services/intake/form-list.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "The node's own read: intake form configuration records, answered to a manager of the workspace (moved from src/routes/organisms/intake.ts on 2026-12-30, reviewed there 2026-09-29, TARGET-082 V4)."
     },
     "src/services/install/bundle-owner.ts": {
       "reads": {
