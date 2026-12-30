@@ -4,6 +4,7 @@ description: "Where a lesson learned while developing the AIMEAT platform or an 
 license: MIT
 metadata:
   audience: agent
+  mcp_list: "false"
 ---
 
 # One lesson, one home

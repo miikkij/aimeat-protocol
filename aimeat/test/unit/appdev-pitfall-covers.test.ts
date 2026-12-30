@@ -12,6 +12,7 @@
  *   curated entries a publish check enforces beside the traps.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appdev-pitfall-covers.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-30 — The aimeat-auth and aimeat-agents guides cover one learned entry each.
  *   v1.0.1 — 2026-12-29 — The not-shipped curated example is team-data-in-personal-memory: namespace-rule now
  *     carries enforcedBy (decision-the-appdev-pitfall-research-list-has-no-floor-of-twenty-cura).
  *   v1.0.0 — 2026-12-29 — Initial (pitfall registry round, G0 and E2).
@@ -87,6 +88,8 @@ const SAYS: Record<string, string> = {
     'app/bundle-three-addons-app-plane': 'module.exports = window.THREE',
     'app/living-machine-chips-and-number-format': 'give the machine no block',
     'realtime/microphone-level-against-a-fixed-threshold': 'microphone\'s own noise',
+    'app/createtask-has-no-tags-field': 'carry an app marker in the title',
+    'app/getlang-navigator-overrides-app-default-language': '<meta name="aimeat-default-lang" content="fi">',
 };
 
 describe('a cover names a learned entry its text really says', () => {
