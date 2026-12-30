@@ -49,6 +49,10 @@ Works with the nodes 0.45.3 worked with, and with AIMEAT 5.0.0.
   `next_cursor`. Call `decisions(**page["next_cursor"])` with the same filters for the next page;
   after the last page it is `None`. The other fields are the same, and paging with `before` and
   `before_id` works as before.
+- **An agent can store a file as its owner's.** `upload_file(..., owner_scope=True)` stores the file
+  under the owner's name, and replaces the owner's file under the same key. Without a `visibility`, a
+  replaced file keeps the one it has. This needs AIMEAT 5.0.0 and the permission
+  `storage:write-as-owner`, which the owner gives separately: "Full access" does not include it.
 
 ## 0.45.3 - 2026-12-21
 
