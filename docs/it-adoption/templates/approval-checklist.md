@@ -1,6 +1,6 @@
 # Template: approval checklist before production
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.0 (commit 3d5b936ee) on 2026-12-30. Maintained with the code: see the README for how.
 
 ## How to use
 

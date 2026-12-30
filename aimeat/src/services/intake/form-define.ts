@@ -15,11 +15,15 @@
  * @structure
  *   IntakeFormConfig · intakeFormKey() · readIntakeFormRecord() · readIntakeForm()
  *   intakeFormManager(deps, gate, caller, org, ws) — the caller's identity, or the refusal
+ *   mayDefineAgain(stored, org, callerIdentity)    — may this manager replace the stored form
  *   defineIntakeForm(deps, gate, caller, body)    — store a form or answer why not
  * @usage
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The answer names the settings that went back to their default, and a manager
+ *     defines a form again that the organism holds, one manager at a time. A form whose id the node made
+ *     can be defined again (security review portion 97).
  *   v1.0.3 — 2026-12-30 — IntakeGate is declared here, not taken from workspace/operations (check:deps).
  *   v1.0.2 — 2026-12-29 — The CONFLICT of a taken form id says who defines that form again.
  *   v1.0.1 — 2026-12-29 — A form id is checked as a slug and a length; the same ids pass (check:single-entry).
@@ -41,6 +45,8 @@ import { logger } from '../../utils/logger.js';
 import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
 import { knownOrganism, ORGANISM_NOT_FOUND } from '../place/known-to.js';
 import { formConfigOfRecord } from './form-owner.js';
+import { settingsLeftOut } from './internal/form-settings.js';
+import { isOrganismNamespace } from '../place/own-namespace.js';
 
 /** Server-trusted intake-form config, stored at organism.{org}.w.{ws}.meta.intake.{formId}. */
 export interface IntakeFormConfig {
@@ -66,6 +72,10 @@ export interface IntakeRefusal { ok: false; status: number; code: string; messag
 
 /** A form id an author gives: a slug of 2 to 64 characters. */
 const isFormId = (id: string): boolean => id.length >= 2 && id.length <= 64 && /^[a-z0-9][a-z0-9-]*$/.test(id);
+
+const MINTED_PREFIX = 'frm_';
+/** A form id the node made for a form whose author named none: 12 random bytes after the prefix. */
+const isMintedFormId = (id: string): boolean => /^frm_[a-z0-9_-]{16}$/.test(id);
 
 export const intakeFormKey = (org: string, ws: string, formId: string) => `organism.${org}.w.${ws}.meta.intake.${formId}`;
 
@@ -143,11 +153,32 @@ async function namesTheSchemaRefuses(storage: Storage, org: string, ws: string, 
 export interface DefinedIntakeForm {
   form_id: string; submit_url: string; discoverable: boolean; enabled: boolean; mode: 'publish' | 'draft';
   thread: boolean; thread_url?: string;
+  /** The settings the form had before this call and the call did not name: each is at its default now. */
+  reset_to_default?: string[];
+}
+
+/**
+ * May this caller, who manages the workspace's forms, define the stored form again? The identity that
+ * stored it may. So may any manager when the organism itself holds the form: its definer was removed
+ * or left (services/workspace/place-held.ts), and no identity could change the form after that.
+ */
+export function mayDefineAgain(stored: Pick<IntakeFormConfig, 'ownerGhii'>, org: string, callerIdentity: string): boolean {
+  return stored.ownerGhii === callerIdentity || isOrganismNamespace(stored.ownerGhii, org);
+}
+
+const definedByAnother = (): IntakeRefusal => refuse(409, 'CONFLICT',
+  'A form with this id already exists. Another identity defined it (a person in the page, or another agent), '
+  + 'and only that identity defines it again: change it where it was defined, or use another form_id.');
+
+/** Does a copy that another identity stored count as this form when the caller's own is left out? */
+async function anotherDefines(deps: Deps, org: string, ws: string, formId: string, callerIdentity: string): Promise<boolean> {
+  return !!await readWorkspaceMetaRecord(deps.storage, org, ws, `meta.intake.${formId}`, deps.config.nodeId, { without: callerIdentity });
 }
 
 /**
  * Define a form, or define it again under the same `form_id` (the whole config is replaced; the
  * creation time stays). `body` is the request body of POST /v1/intake/forms, in its snake_case names.
+ * A setting the body leaves out goes to its default, and `reset_to_default` names those the form had.
  */
 export async function defineIntakeForm(
   deps: Deps, gate: IntakeGate, caller: CallerContext, body: unknown,
@@ -169,9 +200,12 @@ export async function defineIntakeForm(
 
   let formId = typeof b.form_id === 'string' ? b.form_id.trim().toLowerCase() : '';
   if (formId) {
-    if (!isFormId(formId)) return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars');
+    // An id the node made is no slug. It names a form that exists, so that form can be defined again,
+    // and never a new one: a new form gets such an id from the node only.
+    const known = isFormId(formId) || (isMintedFormId(formId) && !!await readIntakeForm(deps, org, ws, formId));
+    if (!known) return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars, or the id of a form the node named (frm_…) in this workspace');
   } else {
-    formId = 'frm_' + randomBytes(12).toString('base64url').toLowerCase();
+    formId = MINTED_PREFIX + randomBytes(12).toString('base64url').toLowerCase();
   }
   // A form that takes a conversation (`thread`): the node writes the thread record's own fields,
   // so the form names no field list, and its two other spaces are checked as the destination is.
@@ -226,10 +260,8 @@ export async function defineIntakeForm(
 
   const now = new Date().toISOString();
   const existing = await readIntakeForm(deps, org, ws, formId);
-  if (existing && existing.ownerGhii !== ownerGhii) {
-    return refuse(409, 'CONFLICT', 'A form with this id already exists. Another identity defined it (a person in the page, or another agent), '
-      + 'and only that identity defines it again: change it where it was defined, or use another form_id.');
-  }
+  if (existing && !mayDefineAgain(existing, org, ownerGhii)) return definedByAnother();
+  const leftOut = existing ? settingsLeftOut(existing, b) : [];
   const cfg: IntakeFormConfig = {
     formId, orgId: org, ws, namespace, ownerGhii, allowedFields,
     requiredFields: strList(b.required_fields),
@@ -237,7 +269,7 @@ export async function defineIntakeForm(
     mode: b.mode === 'draft' ? 'draft' : 'publish',
     honeypotField: typeof b.honeypot_field === 'string' ? b.honeypot_field : null,
     enabled: b.enabled !== false,
-    discoverable: !formId.startsWith('frm_'),
+    discoverable: !formId.startsWith(MINTED_PREFIX),
     maxPerDay: typeof b.max_per_day === 'number' && b.max_per_day > 0 ? Math.floor(b.max_per_day) : null,
     title: typeof b.title === 'string' ? b.title : '',
     fields: Array.isArray(b.fields) ? (b.fields as IntakeFormConfig['fields']) : allowedFields.map(k => ({ key: k })),
@@ -251,6 +283,15 @@ export async function defineIntakeForm(
     visibility: 'owner', tags: ['intake-form'], ttlHours: null,
     version: 1, createdAt: cfg.createdAt, updatedAt: now,
   } as MemoryRecord);
+  // The caller's copy is stored, so the one the organism held goes: two copies would leave the older
+  // one to answer at the public address after this one is deleted. Of two managers at the same moment
+  // the one whose delete removes that copy has the form; the other takes its own copy back.
+  if (existing && isOrganismNamespace(existing.ownerGhii, org)
+    && !await storage.deleteMemory(existing.ownerGhii, intakeFormKey(org, ws, formId))
+    && await anotherDefines(deps, org, ws, formId, ownerGhii)) {
+    await storage.deleteMemory(ownerGhii, intakeFormKey(org, ws, formId));
+    return definedByAnother();
+  }
   // A conversation form is registered for the scheduled retention job, which deletes its
   // conversations by date even after the form is switched off or deleted (feature-list audit #64).
   const retention = entryOfFormConfig(org, ws, cfg);
@@ -261,5 +302,6 @@ export async function defineIntakeForm(
     discoverable: cfg.discoverable, enabled: cfg.enabled, mode: cfg.mode,
     // A conversation form: a visitor writes to `thread_url`, never to `submit_url`.
     thread: !!cfg.thread, ...(cfg.thread ? { thread_url: `/v1/intake/${org}/${ws}/${formId}/thread` } : {}),
+    ...(leftOut.length ? { reset_to_default: leftOut } : {}),
   } };
 }

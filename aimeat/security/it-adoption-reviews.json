@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/node/setup-code.ts",
@@ -25,7 +25,7 @@
       "digest": "sha256:90a60d359c5a3937e192422c"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/storage/storage-factory.ts",
@@ -163,7 +163,7 @@
       "digest": "sha256:b55a70dc352ed84b671695e6"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -177,7 +177,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:8499e074f119b2745511eb69"
+      "digest": "sha256:9aaca813bd77df4fcbf434b9"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-29",
@@ -194,14 +194,14 @@
       "digest": "sha256:5826387c0aaa04e8707f149f"
     },
     "09-hardening-guide.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/utils/env-validator.ts",
         "aimeat/src/config/runtime.ts",
         "aimeat/src/services/sign-in/sign-in-policy.ts"
       ],
-      "digest": "sha256:dea586872c914bd8a4999a3d"
+      "digest": "sha256:94cfb19e95cbc860f8e0c15d"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2026-12-29",
@@ -234,7 +234,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:d4a57e55be619a665584534f"
+      "digest": "sha256:27325734b0dc83d262009a3b"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2026-12-29",
@@ -343,7 +343,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:a29274bce6ebabfa08bb5553"
+      "digest": "sha256:91376d522da759737b612510"
     },
     "README.md": {
       "reviewedOn": "2026-12-29",
@@ -361,12 +361,12 @@
       "digest": "sha256:9ca2a39b3dc17dc4b0e4829a"
     },
     "templates/approval-checklist.md": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/services/sign-in/sign-in-policy.ts",
         "aimeat/src/services/node/update-check.ts"
       ],
-      "digest": "sha256:d2c4d5178b765ac7fcd35595"
+      "digest": "sha256:7f77fc8192fc254ff91fa3e0"
     },
     "templates/organization-profile.md": {
       "reviewedOn": "2026-12-29",
@@ -555,7 +555,7 @@
     "07-security.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/middleware/cors.ts": "10f88854daaf3782",
-      "aimeat/src/utils/env-validator.ts": "5d30994809a5ba4a",
+      "aimeat/src/utils/env-validator.ts": "6cf7a360d71d26a7",
       "docs/security/verification-matrix.md": "18cf33074089ba74",
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
       "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",
@@ -577,7 +577,7 @@
     },
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
-      "aimeat/src/utils/env-validator.ts": "5d30994809a5ba4a",
+      "aimeat/src/utils/env-validator.ts": "6cf7a360d71d26a7",
       "aimeat/src/config/runtime.ts": "3c81c95df67b94a7",
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a"
     },
@@ -611,7 +611,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "e45a1c275acd63d1"
+      "docs/operations/upgrading.md": "61e5ea3e282477d3"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
@@ -677,7 +677,7 @@
     },
     "templates/approval-checklist.md": {
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
-      "aimeat/src/services/node/update-check.ts": "417f75178d844019"
+      "aimeat/src/services/node/update-check.ts": "9206a11834b2888c"
     },
     "templates/organization-profile.md": {
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61"
@@ -708,7 +708,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "3eb15f569f0eb10f",
       "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
-      "aimeat/security/process-local-baseline.json": "8237eba7f917685b",
+      "aimeat/security/process-local-baseline.json": "ee22aed06ed1fac6",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

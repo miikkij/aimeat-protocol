@@ -18,6 +18,8 @@
  * @structure FollowCaller · FollowTarget · followTargetOf · FollowView · FollowOutcome · followDocument · stopFollowing · listFollows
  * @usage const r = await followDocument({ storage, config }, caller, reader, { organismId, ws, space, instanceId });
  * @version-history
+ *   v1.0.2 — 2026-12-30 — An agent's page and cursor hold only what it is shown, and it hears whether a follow
+ *     ended only of a document it may read (security reading of the change).
  *   v1.0.1 — 2026-12-29 — followTargetOf, moved from the REST route, so the MCP tool reads the ids alike.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
@@ -30,6 +32,7 @@ import { fresherRec } from '../place/record-helpers.js';
 import { refuse, type WorkspaceOpRefusal } from '../place/op-refusal.js';
 import { readerForCaller, type ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
+import { withoutDecidedRecords } from '../classification/decided.js';
 import { heldRecords, nameOfHeld } from '../content/risk-titles.js';
 import { titleOf } from '../discovery/librarian.js';
 import { documentLink, organismLink } from '../notifications/links.js';
@@ -107,14 +110,14 @@ function declaredSpaces(manifest: WorkspaceManifest | null): DeclaredSpace[] {
 }
 
 /**
- * The namespaces of a workspace whose items can be followed, or null when the caller or the person may
- * not read it. A follow whose space the workspace no longer declares is looked up nowhere.
+ * The spaces of a workspace whose items can be followed, namespace → name, or null when the caller or the
+ * person may not read it. A follow whose space the workspace no longer declares is looked up nowhere.
  */
-async function readableSpaces(deps: Deps, caller: FollowCaller, organismId: string, ws: string): Promise<Set<string> | null> {
+async function readableSpaces(deps: Deps, caller: FollowCaller, organismId: string, ws: string): Promise<Map<string, unknown> | null> {
   const organism = await deps.storage.getOrganism(organismId);
   if (!organism || !await bothMayRead(deps, caller, organism, ws)) return null;
   const manifest = await readWorkspaceManifest(deps.storage, organismId, ws, deps.config.nodeId);
-  return new Set(declaredSpaces(manifest).filter(isMemoryBackedSpace).map((o) => o.namespace));
+  return new Map(declaredSpaces(manifest).filter(isMemoryBackedSpace).map((o) => [o.namespace, o.name]));
 }
 
 /** The copy of each document that counts now: the published one, else the draft. */
@@ -189,13 +192,14 @@ async function storeWithinLimits(
 
 /**
  * Stop following. The space may be named by its name or its namespace, as when it was followed. Whether
- * there was a follow is told to the person, and to an agent or app only of a place it may read: to another
- * one the answer would say what the person follows where it is not admitted.
+ * there was a follow is told to the person, and to an agent or app only of a document it may read: of
+ * another one the answer would say what the person follows and that the document exists.
  */
 export async function stopFollowing(
-  deps: Deps, caller: FollowCaller, at: FollowTarget,
+  deps: Deps, caller: FollowCaller, reader: ContentReader, at: FollowTarget,
 ): Promise<FollowOutcome<{ following: false; was_following?: boolean }>> {
   if (!keepsFollows(caller)) return { ok: true, data: { following: false, was_following: false } };
+  const tells = isPerson(caller) || await showsDocument(deps, caller, reader, at);
   const key = followKeyOf(at.organismId, at.ws);
   const items = await followsOf(deps.storage, caller.ownerGhii, key);
   let was = false;
@@ -203,8 +207,36 @@ export async function stopFollowing(
     if (f.id !== at.instanceId || (f.space !== at.space && f.namespace !== at.space)) continue;
     was = await removeFollow(deps.storage, caller.ownerGhii, key, rest) || was;
   }
-  const tells = isPerson(caller) || !!(await readableSpaces(deps, caller, at.organismId, at.ws));
   return { ok: true, data: { following: false, ...(tells ? { was_following: was } : {}) } };
+}
+
+/** Does the reader see the document this target names, in a workspace the caller may read? */
+async function showsDocument(deps: Deps, caller: FollowCaller, reader: ContentReader, at: FollowTarget): Promise<boolean> {
+  const spaces = await readableSpaces(deps, caller, at.organismId, at.ws);
+  const bases = [...spaces ?? []].filter(([namespace, name]) => namespace === at.space || name === at.space)
+    .map(([namespace]) => `organism.${at.organismId}.w.${at.ws}.${namespace}.${at.instanceId}`);
+  const targetOf = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
+  // A question is about the labels alone (ShowPath.asking), so a moderator's decision is asked here.
+  const open = await withoutDecidedRecords(deps.storage, [...(await copiesOf(deps, bases)).values()], targetOf, caller);
+  return (await reader.show(open, targetOf, { asking: true })).length > 0;
+}
+
+/** The copy of each of these documents that counts now, read in one go. */
+const copiesOf = async (deps: Deps, bases: readonly string[]): Promise<Map<string, MemoryRecord>> =>
+  currentCopies(bases.length ? await deps.storage.getMemoryByKeysAnyOwner(bases.flatMap(copyKeysOf)) : [], bases);
+
+/** The name of each of these documents that the reader sees; one that is missing or kept from it is not in the map. */
+async function titlesOf(deps: Deps, caller: FollowCaller, reader: ContentReader, bases: readonly string[]): Promise<Map<string, string>> {
+  const copies = await copiesOf(deps, bases);
+  const shown = await reader.show([...copies.values()], (r) => memoryTarget(r.ownerGaii, r.key));
+  const held = await heldRecords(deps, caller, shown);
+  const byKey = new Map(shown.map((r) => [r.key, held.has(r) ? nameOfHeld(r.key) : titleOf(r.value, r.key)]));
+  const out = new Map<string, string>();
+  for (const [base, copy] of copies) {
+    const title = byKey.get(copy.key);
+    if (title !== undefined) out.set(base, title);
+  }
+  return out;
 }
 
 const viewOf = (config: AimeatConfig, organismId: string, ws: string, f: Follow): Omit<FollowView, 'readable' | 'title'> => ({
@@ -249,7 +281,7 @@ export async function listFollows(
 
   // Each workspace is asked once: those of the page for the person, and every one for an agent or an app,
   // whose list leaves out what it may not read.
-  const spaces = new Map<string, Set<string> | null>();
+  const spaces = new Map<string, Map<string, unknown> | null>();
   const isOpen = async (e: (typeof all)[number]): Promise<boolean> => {
     const id = `${e.organismId}/${e.ws}`;
     if (!spaces.has(id)) spaces.set(id, await readableSpaces(deps, caller, e.organismId, e.ws));
@@ -259,26 +291,39 @@ export async function listFollows(
   const listed: typeof all = [];
   for (const e of all) if (person || await isOpen(e)) listed.push(e);
   const left = from ? listed.filter((e) => placeAfter(e.at, from) > 0) : listed;
-  const page = left.slice(0, limit);
 
-  // The documents of the page are read in one go.
-  const open: string[] = [];
-  for (const e of page) if (await isOpen(e)) open.push(e.base);
-  const copies = currentCopies(open.length ? await storage.getMemoryByKeysAnyOwner(open.flatMap(copyKeysOf)) : [], open);
-  const shown = await reader.show([...copies.values()], (r) => memoryTarget(r.ownerGaii, r.key));
-  const held = await heldRecords(deps, caller, shown);
-  const titles = new Map(shown.map((r) => [r.key, held.has(r) ? nameOfHeld(r.key) : titleOf(r.value, r.key)]));
+  if (person) {
+    // The documents of the page are read in one go. One a classification keeps from the person and one
+    // that is deleted get the same answer.
+    const page = left.slice(0, limit);
+    const open: string[] = [];
+    for (const e of page) if (await isOpen(e)) open.push(e.base);
+    const titles = await titlesOf(deps, caller, reader, open);
+    const last = page.at(-1);
+    return { ok: true, data: {
+      follows: page.map((e): FollowView => {
+        const title = titles.get(e.base);
+        return { ...viewOf(config, e.organismId, e.ws, e.f), readable: title !== undefined, ...(title !== undefined ? { title } : {}) };
+      }),
+      total: listed.length,
+      ...(last && left.length > page.length ? { next_cursor: cursorText(last.at) } : {}),
+    } };
+  }
 
-  // One a classification keeps from this reader and one that is deleted get the same answer.
-  const follows = page.flatMap((e): FollowView[] => {
-    const view = viewOf(config, e.organismId, e.ws, e.f);
-    const title = titles.get(copies.get(e.base)?.key ?? '');
-    if (title !== undefined) return [{ ...view, readable: true, title }];
-    return person ? [{ ...view, readable: false }] : [];
-  });
-  const last = page.at(-1);
+  // An agent's or an app's page is filled with what it is shown, and the cursor is the place of the last of
+  // them: the place of one that is left out would name it. One more is looked for, which says there is more.
+  const shown: { at: Place; view: FollowView }[] = [];
+  for (let i = 0; i < left.length && shown.length <= limit; i += limit + 1) {
+    const part = left.slice(i, i + limit + 1);
+    const titles = await titlesOf(deps, caller, reader, part.map((e) => e.base));
+    for (const e of part) {
+      const title = titles.get(e.base);
+      if (title !== undefined) shown.push({ at: e.at, view: { ...viewOf(config, e.organismId, e.ws, e.f), readable: true, title } });
+    }
+  }
+  const last = shown[limit - 1];
   return { ok: true, data: {
-    follows, ...(person ? { total: listed.length } : {}),
-    ...(last && left.length > page.length ? { next_cursor: cursorText(last.at) } : {}),
+    follows: shown.slice(0, limit).map((s) => s.view),
+    ...(last && shown.length > limit ? { next_cursor: cursorText(last.at) } : {}),
   } };
 }

@@ -21,6 +21,7 @@
  *   The operator (the suite's first account) turns classification on for every owner and off at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification-containers
  * @version-history
+ *   v1.0.2 — 2026-12-30 — What the person follows in a workspace hidden from AI stays out of their agent's list.
  *   v1.0.1 — 2026-10-18 — The setup takes the default audience caps off, which a new node carries from
  *     plan doc-mvdipuyqraas L5.1; the suite tests the containers' labels, not the caps.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L1.1-L1.6).
@@ -224,6 +225,32 @@ await test('READER: a workspace labelled hidden from AI with an audience of alic
     assert(!(await recordsOf(bot.token, ws2)).includes('r2'), 'the agent still reads r2');
     assert(!(await recordsOf(bob.token, ws2)).includes('r2'), 'bob, outside the audience, still reads r2');
     assert((await recordsOf(alice.token, ws2)).includes('r2'), 'alice, in the audience, does not read r2');
+});
+
+await test('FOLLOWS: what alice follows in the hidden workspace is in no page, no cursor and no stop answer of her agent; she reads it', async () => {
+    const at = (ws: string, id: string) => ({ organism_id: orgId, ws, space: 'item', instance_id: id });
+    // Newest first: r2, hidden from the agent, stands before r1.
+    for (const [ws, id] of [[ws1, 'r1'], [ws2, 'r2']] as const) {
+        const f = await call('POST', '/v1/workspace-follows', alice.token, at(ws, id));
+        assert(f.status === 201, `alice follows ${id}: ${f.status} ${JSON.stringify(f.body?.error)}`);
+        await sleep(5);
+    }
+    const list = await call('GET', '/v1/workspace-follows?limit=1', bot.token);
+    const ids = (list.body?.data?.follows as Body[] | undefined)?.map(f => f.instance_id);
+    assert(list.status === 200 && ids?.join() === 'r1', `the agent's first page: ${list.status} ${JSON.stringify(list.body?.data ?? list.body?.error)}`);
+    assert(list.body.data.next_cursor === undefined, `a cursor with nothing more to show: ${Buffer.from(String(list.body.data.next_cursor), 'base64url').toString()}`);
+    const mcp = await callTool(botMcp, 'aimeat_workspace_follows', { limit: 1 });
+    assert(!mcp.isError && (mcp.data.follows as Body[]).length === 1 && !mcp.text.includes('r2') && mcp.data.next_cursor === undefined, `node MCP: ${mcp.text.slice(0, 400)}`);
+
+    const mine = await call('GET', '/v1/workspace-follows?limit=1', alice.token);
+    assert((mine.body.data.follows as Body[])[0].instance_id === 'r2' && mine.body.data.total === 2 && !!mine.body.data.next_cursor, `alice's first page: ${JSON.stringify(mine.body.data)}`);
+
+    const stopHidden = await callTool(botMcp, 'aimeat_workspace_follow', { ...at(ws2, 'r2'), follow: false });
+    assert(!stopHidden.isError && stopHidden.data.following === false && stopHidden.data.was_following === undefined, `the agent stops the hidden one: ${stopHidden.text}`);
+    const stopOpen = await callTool(botMcp, 'aimeat_workspace_follow', { ...at(ws1, 'r1'), follow: false });
+    assert(!stopOpen.isError && stopOpen.data.was_following === true, `the agent stops the open one: ${stopOpen.text}`);
+    const after = await call('GET', '/v1/workspace-follows', alice.token);
+    assert(after.body.data.total === 0, `both ended: ${JSON.stringify(after.body.data)}`);
 });
 
 // ─── 5. A board and an app ───

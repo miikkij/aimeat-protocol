@@ -232,7 +232,7 @@
  */
 import { valueBytes } from '../value/signal-buffer.js';
 import type { MemoryRecord, AiProvenanceRecordRow } from '../../storage/interface.js';
-import { validateMemoryWrite } from '../schema-validator.js';
+import { schemaUrlOf, validateMemoryWrite } from '../schema-validator.js';
 import { writerAudienceAuth } from '../csm/readers.js';
 import { memoryCeilings } from './ceilings.js';
 import { heldWhenMeasured, memoryRoom, writeInRoom } from '../quota/room.js';
@@ -485,7 +485,7 @@ async function writeOnVersionRead(
             details: {
                 key: input.key,
                 violations: validation.errors,
-                schema_url: `/v1/memory/${encodeURIComponent(validation.schemaKey!)}/schema`,
+                ...schemaUrlOf(validation),
             },
         };
     }

@@ -117,7 +117,7 @@ import { countsTogether, keysTogetherWords, memoryTotalsOf } from '../quota-reco
 import { limitsFor } from '../quota-record/own-limits.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { checkMemoryQuotaAlarm, PUBLISHED_RECORDS_COUNT } from '../quota/alarm.js';
-import { validateMemoryWrite } from '../schema-validator.js';
+import { schemaUrlOf, validateMemoryWrite } from '../schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import { enqueueMemoryReplication } from '../memory/replication.js';
 import { logger } from '../../utils/logger.js';
@@ -451,7 +451,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         const validation = await validateMemoryWrite(key, merged, storage, undefined, who.auth ?? null, gaii);
         if (!validation.valid) {
             return fail(422, 'SCHEMA_VALIDATION_FAILED', 'Merged value does not match the schema for this key', {
-                key, violations: validation.errors, schema_url: `/v1/memory/${encodeURIComponent(validation.schemaKey!)}/schema`,
+                key, violations: validation.errors, ...schemaUrlOf(validation),
             });
         }
         const odps = odpsWriteRefusal(key, merged, existing?.value);

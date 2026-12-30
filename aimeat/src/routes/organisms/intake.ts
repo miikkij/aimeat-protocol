@@ -19,6 +19,8 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-30 — Deleting a form removes every stored copy that counts, not only the first (security
+ *     review portion 97).
  *   2026-12-30 — The list handler moved to services/intake/form-list.ts, which the MCP tool
  *     aimeat_intake_form_list calls too; each form says whether the caller may define it again.
  *   2026-12-29 — The define handler, the form config and the manager check moved unchanged to
@@ -128,6 +130,8 @@ function stripControls(s: string): string {
 }
 const MAX_BODY_FIELDS = 60;
 const MAX_VALUE_LEN = 8000;
+/** How many stored copies of one form a delete removes: one per identity that ever managed it. */
+const MAX_FORM_COPIES = 50;
 
 /** Interpolate server-computed tokens in a form's `defaults` at submission time, so a form can stamp a
  *  created-at / id per submission without the node knowing any field names: `{{now}}` → ISO timestamp,
@@ -189,19 +193,25 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
     const ownerGhii = await requireWsOwner(req, res, org, ws);
     if (!ownerGhii) return;
     const key = cfgKey(org, ws, formId);
-    // The copy the public door reads is the one removed, so the link really stops working.
-    const rec = await readFormRecord(org, ws, formId);
-    // The conversations of a deleted conversation form stay until their date, and the scheduled
-    // retention job deletes them then: its registry entry is written before the config goes, so a
-    // form defined before the registry existed is covered too (feature-list audit #64).
-    const retention = rec ? entryOfFormConfig(org, ws, rec.value as unknown as IntakeFormConfig) : null;
-    if (retention) await registerThreadForm(storage, config.nodeId, retention);
-    if (rec) await storage.deleteMemory(rec.ownerGaii, key);
-    if (rec) await forgetDailyCount(storage, config.nodeId, { org, ws, formId });
+    // The copy the public address reads is removed, and then each copy that would count after it (a
+    // form stored under two identities), so the address really stops answering.
+    let deleted = false;
+    for (let i = 0; i < MAX_FORM_COPIES; i++) {
+      const rec = await readFormRecord(org, ws, formId);
+      if (!rec) break;
+      // The conversations of a deleted conversation form stay until their date, and the scheduled
+      // retention job deletes them then: its registry entry is written before the config goes, so a
+      // form defined before the registry existed is covered too (feature-list audit #64).
+      const retention = entryOfFormConfig(org, ws, rec.value as unknown as IntakeFormConfig);
+      if (retention) await registerThreadForm(storage, config.nodeId, retention);
+      await storage.deleteMemory(rec.ownerGaii, key);
+      deleted = true;
+    }
+    if (deleted) await forgetDailyCount(storage, config.nodeId, { org, ws, formId });
     // A conversation form also counts the turns that wake an agent (routes/organisms/intake-thread.ts).
-    if (rec) await forgetDailyCount(storage, config.nodeId, { org, ws, formId: `${formId}.turns` });
+    if (deleted) await forgetDailyCount(storage, config.nodeId, { org, ws, formId: `${formId}.turns` });
     emitChange('organisms');
-    res.json(success(config.nodeId, { deleted: !!rec }));
+    res.json(success(config.nodeId, { deleted }));
   });
 
   /* ── GET /v1/intake/:org/:ws/:formId — PUBLIC descriptor: what a renderer needs to draw the form.

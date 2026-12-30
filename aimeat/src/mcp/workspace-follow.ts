@@ -38,7 +38,7 @@ export function registerWorkspaceFollowTools(
     async ({ organism_id, ws, space, instance_id, follow }): Promise<TextResult> => {
       const c = caller();
       const at = followTargetOf({ organism_id, ws, space, instance_id });
-      const r = follow === false ? await stopFollowing(deps, c, at) : await followDocument(deps, c, readerFor(deps, c.auth), at);
+      const r = await (follow === false ? stopFollowing : followDocument)(deps, c, readerFor(deps, c.auth), at);
       return r.ok ? ok(r.data) : toolError(r.code, r.message);
     });
 

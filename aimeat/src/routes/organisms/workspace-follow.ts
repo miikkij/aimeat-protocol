@@ -69,7 +69,7 @@ export function registerWorkspaceFollowRoutes(router: Router, config: AimeatConf
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Name the document with organism_id, ws, space and instance_id, each once.'));
       return;
     }
-    const r = await stopFollowing(deps, callerOf(req, config.nodeId, storage), followTargetOf(named.data));
+    const r = await stopFollowing(deps, callerOf(req, config.nodeId, storage), readerFor(deps, req.auth), followTargetOf(named.data));
     if (!r.ok) { refuse(res, r); return; }
     res.json(success(config.nodeId, r.data));
   });

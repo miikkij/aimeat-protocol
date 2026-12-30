@@ -78,16 +78,30 @@ is read under the new one.
 
 **The version check asks aimeat.io, at start and once a day, and says which AIMEAT runs here.** Until 4.9.0
 the node asked the npm registry when an operator opened a page, and sent nothing about itself. The check
-now sends two things. With every check, how the node is set up: its version, mode, type, security
-profile, database kind, federation role, installation method, operating system and Node.js major version.
-Once a day also what it is used for: size classes of the accounts and agents, which optional features are
-on, and which of AIMEAT's own tools were called and which failed (size classes). It sends no name, address, node id, installation id, setting text, app or extension name, or
+now sends three things:
+
+- With every check, how the node is set up: its version, mode, type, security profile, database kind,
+  federation role, installation method, operating system and Node.js major version. Of a version text of
+  your own (`5.0.0-yourname.2`) only the three numbers go out, and that there is a pre-release part.
+- Once a day, that this is the node's first report of the day, and of the week, of the month or ever
+  when it is (`first`), and the version it ran at its last report when that was another one
+  (`updated_from`).
+- Once a day, what the node is used for: size classes of the accounts and agents, which optional features
+  are on, and which of AIMEAT's own tools were called and which failed (size classes).
+
+It sends no name, address, node id, installation id, setting text, app or extension name, or
 content (`aimeat/src/services/node/install-report.ts` is the whole list). aimeat.io adds the report to
 daily counts and stores neither the report nor the IP address with them. The operator reads the last
-report word for word in `aimeat_admin_node_update`, and in the update notice when there is one. To
-change it: `AIMEAT_UPDATE_CHECK_REPORT=basic` sends only the set-up, `off` sends nothing, and
-`AIMEAT_UPDATE_CHECK=false` makes no request. A node behind a mirror (`AIMEAT_UPDATE_CHECK_SOURCE`)
-tells nobody anything.
+report word for word in `aimeat_admin_node_update`, and in the update notice when there is one.
+
+To change it: `AIMEAT_UPDATE_CHECK_REPORT=basic` sends the first two and never the third, `off` sends
+nothing, and `AIMEAT_UPDATE_CHECK=false` makes no request. A node behind a mirror
+(`AIMEAT_UPDATE_CHECK_SOURCE`) tells nobody anything. A level the node does not know (`false`, `none`)
+runs as `off`, unlike other settings, which start on their default. When `AIMEAT_UPDATE_CHECK_SOURCE` or
+`AIMEAT_UPDATE_CHECK_NODE` starts with a value that is no `http` or `https` address, the check asks
+without it and tells nobody anything. When `AIMEAT_UPDATE_CHECK` itself starts with a value that is neither
+true nor false (`disabled`, `none`), the check asks and tells nobody anything; write `false` to stop it. The
+Security page lists such a value until it is corrected.
 
 **An app no longer signs people in with a form of its own.** Sign-in and registration requests from an
 app's own address are refused with 403 `APP_ORIGIN_SIGN_IN`, so an app never holds a person's whole

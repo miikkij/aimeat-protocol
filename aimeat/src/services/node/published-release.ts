@@ -6,7 +6,7 @@
  *   log. Read by the node other nodes ask (aimeat.io, for GET /v1/releases/latest) and by a node
  *   behind a package mirror. Every other node asks that node instead (update-check.ts).
  *
- *   THREE READS, none of which says anything about this node:
+ *   FOUR READS, none of which says anything about this node:
  *     1. `<registry>/aimeat/latest`, a few kB: the newest version.
  *     2. The release date: npm's search endpoint answers it in a few hundred bytes. Its index can lag
  *        a fresh publish, and then the full package document is read once instead (1.5 MB in
@@ -14,13 +14,18 @@
  *     3. `<files>/aimeat@<version>/dist/public/changelog.json`, that version's own change log, about
  *        140 kB, read only when somebody asks for it. jsDelivr refuses this package (it holds more
  *        files than jsDelivr serves), so the default is unpkg.
+ *     4. `<registry>/aimeat`, the full package document: every version there is, read only by the node
+ *        that counts the others' reports (known-releases.ts).
  *
  *   A STRANGER'S REQUEST CANNOT REPEAT THEM. GET /v1/releases/latest needs no sign-in, so the version
- *   is kept for an hour, a version's change log until the version changes, a failure for thirty
- *   minutes, and calls side by side share one read.
- * @structure SEMVER_RE · getJson(url, maxBytes, body?) · PublishedRelease · publishedRelease(source, opts) · publishedChangelog(source, version) · asChangelog(v)
+ *   is kept for an hour, a version's change log and the list of versions until the newest version
+ *   changes, a failure for thirty minutes, and calls side by side share one read.
+ * @structure SEMVER_RE · askJson(url, maxBytes, body?) · getJson(url, maxBytes) · PublishedRelease · publishedRelease(source, opts) ·
+ *   publishedVersions(source, newest) · publishedChangelog(source, version) · asChangelog(v)
  * @usage const { release, error } = await publishedRelease(config.updateCheckSource);
  * @version-history
+ *   v1.1.0 — 2026-12-30 — publishedVersions(): the versions on the registry, for the counts; askJson() gives
+ *     the answer's status too (security review portion 97).
  *   v1.0.0 — 2026-12-29 — Initial: the registry reads moved here from update-check.ts, with a cache of
  *     their own, because a node now serves them to other nodes.
  */
@@ -65,13 +70,15 @@ let releaseInflight: { key: string; read: Promise<PublishedAnswer> } | null = nu
 let changelog: Kept<ChangelogEntry[] | null> | null = null;
 // process-local: each process shares one read of its own.
 let changelogInflight: { key: string; read: Promise<ChangelogEntry[] | null> } | null = null;
+// process-local: each process keeps its own copy of a public answer. `source`: the registry it came from.
+let versions: (Kept<string[]> & { source: string }) | null = null;
 
 const base = (url: string): string => url.replace(/\/+$/, '');
 const isFresh = (kept: Kept<unknown> | null, key: string, okTtl: number): boolean =>
   !!kept && kept.key === key && Date.now() - kept.at < (kept.ok ? okTtl : FAIL_TTL_MS);
 
-/** GET a URL as JSON with a size cap, or POST `body` to it. Null on a non-200 or a body past the cap; throws on no connection. */
-export async function getJson<T>(url: string, maxBytes: number, body?: unknown): Promise<T | null> {
+/** GET a URL as JSON with a size cap, or POST `body` to it. `doc` is null on a non-200 or a body past the cap; throws on no connection. */
+export async function askJson<T>(url: string, maxBytes: number, body?: unknown): Promise<{ status: number; doc: T | null }> {
   const resp = await safeFetch(url, {
     ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
     headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -82,11 +89,14 @@ export async function getJson<T>(url: string, maxBytes: number, body?: unknown):
   if (!resp.ok) {
     // The status is the answer; a body that fails to close changes nothing about it.
     await resp.body?.cancel().catch((err: unknown) => logger.debug('node-update-check: cancel after a refusal failed', { error: String(err) }));
-    return null;
+    return { status: resp.status, doc: null };
   }
   const buf = await readBodyCapped(resp, maxBytes);
-  return buf ? JSON.parse(buf.toString('utf-8')) as T : null;
+  return { status: resp.status, doc: buf ? JSON.parse(buf.toString('utf-8')) as T : null };
 }
+
+/** askJson for a caller that needs only the document. */
+export const getJson = async <T>(url: string, maxBytes: number): Promise<T | null> => (await askJson<T>(url, maxBytes)).doc;
 
 const majorOf = (range: unknown): number | null =>
   (typeof range === 'string' ? Number(/^\s*(?:>=|\^|~)?\s*(\d{1,2})(?:\.|\s|$)/.exec(range)?.[1]) || null : null);
@@ -140,6 +150,26 @@ export async function publishedRelease(source: string, opts: { refresh?: boolean
     releaseInflight = { key: source, read };
   }
   return releaseInflight.read;
+}
+
+/**
+ * Every version on the registry `source` names, read again when the newest one is another. A failed read, or
+ * an unknown newest version (null), gives the list that was read before, empty when there is none. Its one
+ * caller is the writer of the counts, which runs once at a time, so no two reads run side by side.
+ */
+export async function publishedVersions(source: string, newest: string | null): Promise<string[]> {
+  const before = versions?.source === source ? versions.value : [];
+  const key = `${source}|${newest}`;
+  if (!newest || isFresh(versions, key, Infinity)) return before;
+  const doc = await getJson<{ versions?: object; time?: object }>(`${base(source || DEFAULT_REGISTRY)}/${PACKAGE}`, 16 * 1024 * 1024)
+    .catch((err: unknown) => {
+      logger.warn('node-update-check: the list of versions is unavailable', { error: String(err) });
+      return null;
+    });
+  // `time` names the versions that were taken back too, and two dates of the package itself.
+  const read = Object.keys({ ...doc?.time, ...doc?.versions }).filter(v => SEMVER_RE.test(v));
+  versions = { source, key, at: Date.now(), ok: read.length > 0, value: read.length > 0 ? read : before };
+  return versions.value;
 }
 
 const LANGUAGE_RE = /^[a-z]{2}(-[A-Z]{2})?$/;

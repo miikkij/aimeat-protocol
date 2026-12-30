@@ -1643,7 +1643,7 @@
     "src/services/node/published-release.ts :: let :: releaseInflight": { "count": 1, "reason": "The registry read this process makes now, shared by its own callers; a second process makes its own." },
     "src/services/node/published-release.ts :: let :: changelog": { "count": 1, "reason": "This process's copy of a published version's change log, which never changes; a second process reads its own." },
     "src/services/node/published-release.ts :: let :: changelogInflight": { "count": 1, "reason": "The change log read this process makes now, shared by its own callers; a second process makes its own." },
-    "src/services/node/update-view.ts :: let :: counting": { "count": 1, "reason": "How many reports this process counts now, so a burst does not fill it; a second process limits its own work, and the day record's version decides every write." },
+    "src/services/node/published-release.ts :: let :: versions": { "count": 1, "reason": "This process's copy of a public answer (the versions on the package registry), kept until the newest one changes; a second process reads its own." },
     "src/services/node/update-check.ts :: let :: cached": {
       "count": 1,
       "reason": "DEBT"

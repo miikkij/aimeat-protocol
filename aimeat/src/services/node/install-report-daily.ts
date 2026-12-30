@@ -14,6 +14,7 @@
  * @structure claimDailyReport(storage, config, install) · lastReport(storage, config)
  * @usage const daily = await claimDailyReport(storage, config, detectInstall().method);
  * @version-history
+ *   v1.0.1 — 2026-12-30 — `updated_from` says the version as reportedVersion does (security review portion 97).
  *   v1.0.0 — 2026-12-29 — Initial (Jouni, 2026-12-29; node 5.0.0).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -21,7 +22,7 @@ import type { Storage } from '../../storage/interface.js';
 import { getSoftwareVersion } from '../../utils/version.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { readUsageRollup } from '../usage/usage-read.js';
-import { basicReport, FEATURES, isOwnTool, sizeClass, type First, type InstallReport, type InstallUse } from './install-report.js';
+import { basicReport, FEATURES, isOwnTool, reportedVersion, sizeClass, type First, type InstallReport, type InstallUse } from './install-report.js';
 
 const KEY = 'node.install-report';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -77,9 +78,11 @@ export async function claimDailyReport(
   if (before?.week !== week) first.push('week');
   if (before?.month !== month) first.push('month');
   if (!before) first.push('ever');
+  const setup = basicReport(config, install);
+  const from = before ? reportedVersion(before.version) : null;
   const report: InstallReport = {
-    ...basicReport(config, install), first,
-    ...(before && before.version !== version ? { updated_from: before.version } : {}),
+    ...setup, first,
+    ...(from && from !== setup.version ? { updated_from: from } : {}),
     ...(config.updateCheckReport === 'usage' ? { use: await useSince(storage, config, before?.day ?? null, now) } : {}),
   };
   const mine: Sent = { day, week, month, version, at: new Date(now).toISOString(), report };

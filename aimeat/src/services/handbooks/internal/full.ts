@@ -175,7 +175,8 @@ waits for an operator, as \`aimeat_app_internet_opening_get\` says; it closes it
 **When the person wants a form that anyone may fill in** (a contact, wish or survey form on a page), call
 \`aimeat_intake_form_define\` with the workspace space it writes to and its \`allowed_fields\`. When the
 page gains a question, call it again with the same \`form_id\` and the new field in \`allowed_fields\`.
-\`aimeat_intake_form_list\` lists the forms the workspace has already.
+\`aimeat_intake_form_list\` lists the forms the workspace has already, with their settings: send them all
+when you define a form again, because one you leave out goes to its default.
 
 **When the person wants their app at a domain they hold** (calendar.example.com), call
 \`aimeat_app_domain_add\` and give them the DNS records it answers. Say each domain's \`turn\` in their

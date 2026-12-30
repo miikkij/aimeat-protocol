@@ -27,13 +27,13 @@
  *   MAX_FOLLOWED_WORKSPACES · followItemsOf · followsOf · followsUnder · followersOf · addFollow · changeFollows · removeFollow · dropFollowsUnder · dropFollowsOfMember · dropFollowsOfPurgedDocuments
  * @usage await dropFollowsUnder(storage, organismId, ws);
  * @version-history
+ *   v1.0.1 — 2026-12-30 — The follows of a member who leaves end on a node whose id is one word too.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { isValidGHII } from '../../utils/gaii.js';
-import { ownerOfServiceNamespace, serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { hasServiceNamespace, ownerOfServiceNamespace, serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { UNCHANGED,updateMemoryRecord } from '../record-cas.js';
 import { anyCopyLeft, type PurgedDocument } from '../place/document-purge.js';
 
@@ -177,7 +177,7 @@ export function dropFollowsUnder(storage: Storage, organismId: string, ws?: stri
 /** A person left the organism or was removed: their follows there end with the membership. */
 export async function dropFollowsOfMember(storage: Storage, nodeId: string, organismId: string, accountName: string): Promise<void> {
   const ghii = `${accountName}@${nodeId}`;
-  if (accountName.includes('@') || !isValidGHII(ghii)) return; // an identity of another node keeps no follows here
+  if (accountName.includes('@') || !hasServiceNamespace(ghii)) return; // an identity of another node keeps no follows here
   const holder = serviceNamespaceOf(ghii);
   const rows = await storage.listMemoryMeta(holder, { prefix: followPrefixOf(organismId), archived: 'include' });
   if (rows.length) await storage.bulkDeleteMemory(rows.map((r) => ({ ownerGaii: holder, key: r.key })));

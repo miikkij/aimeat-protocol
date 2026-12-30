@@ -9,6 +9,7 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-30 — The plain-text part of the operator's group mail is the body's text, without its HTML tags.
  *   2026-12-26 — A `$` in an organisation's or an inviter's name is written as it is, never as a pattern.
  *   2026-12-23 — The approved wording in en, fi and es; the code and sign-in subjects are in the string table.
  *   2026-12-21 — The key mail calls its code an invitation code (kutsukoodi, código de invitación), the
@@ -54,7 +55,7 @@
  *     (username + freshly issued password) emailed on a provisioned-code account's first sign-in (TARGET-011).
  */
 import { escapeHtml as esc } from '../../utils/html-escape.js';
-import { linkedTextHtml, linkedTextPlain } from './internal/text-links.js';
+import { htmlBodyPlain, linkedTextHtml, linkedTextPlain } from './internal/text-links.js';
 
 // ── i18n strings ─────────────────────────────────────────
 
@@ -766,9 +767,10 @@ export function keyCredentialsEmailHtml(args: KeyCredentialsEmailArgs, locale?: 
 }
 
 /**
- * The notification template with `subject` and `body` written as given into the HTML. Only for text
- * the operator wrote (the group mail on the admin Email page) and the node's own fixed samples;
- * text from anyone else goes through textNotificationEmailHtml.
+ * The notification template with `subject` and `body` written as given into the HTML; the plain-text
+ * part is the body's text, with each link's address (htmlBodyPlain). Only for text the operator wrote
+ * (the group mail on the admin Email page) and the node's own fixed samples; text from anyone else goes
+ * through textNotificationEmailHtml.
  */
 export function notificationEmailHtml(subject: string, body: string, locale?: string): { html: string; text: string } {
   const html = wrapHtml(subject, `
@@ -778,7 +780,7 @@ export function notificationEmailHtml(subject: string, body: string, locale?: st
   const text = [
     subject,
     '',
-    body,
+    htmlBodyPlain(body),
     '',
     `-- ${t(locale, 'footer')}`,
   ].join('\n');

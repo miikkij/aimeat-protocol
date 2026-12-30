@@ -5,9 +5,10 @@
  * @description What an installed AIMEAT tells the node it asks for a new version, how that node reads
  *   it, and what it recommends back. Both sides are here, so the list of fields is one list.
  *
- *   EVERY FIELD THERE IS. How the node is set up: its version, mode, type, security profile, storage,
- *   federation role, installation method, operating system and Node.js major version. With level
- *   `usage`, once a day also: size classes of the accounts and agents, which optional features are on,
+ *   EVERY FIELD THERE IS. How the node is set up: its version (reportedVersion), mode, type, security
+ *   profile, storage, federation role, installation method, operating system and Node.js major version.
+ *   Once a day also `first`, and `updated_from` when the version is another one than at the last report.
+ *   With level `usage`, once a day also: size classes of the accounts and agents, which optional features are on,
  *   and which of AIMEAT's own tools were called and which of them failed (size classes).
  *
  *   WHAT IS NEVER IN IT: a name, an address, a node id, an installation id, a key, a setting's text, the
@@ -16,9 +17,10 @@
  *
  *   NO ID, AND STILL COUNTED ONCE. The node itself says that this is its first report of the day, the
  *   week, the month or ever (`first`), so the receiver adds to a count and stores nothing about one node.
- * @structure InstallReport · sizeClass(n) · basicReport(config, install) · parseReport(body) · recommendationFor(config, report, release)
+ * @structure InstallReport · sizeClass(n) · reportedVersion(version) · basicReport(config, install) · parseReport(body) · recommendationFor(config, report, release)
  * @usage const report = parseReport(req.body); if (!report) refuse();
  * @version-history
+ *   v1.0.1 — 2026-12-30 — reportedVersion(): a build's own version text is not sent (security review portion 97).
  *   v1.0.0 — 2026-12-29 — Initial (Jouni, 2026-12-29; node 5.0.0).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -86,10 +88,22 @@ export const isOwnTool = (name: string): boolean => getAimeatToolDefinition(name
 
 const OS: Partial<Record<NodeJS.Platform, string>> = { win32: 'windows', darwin: 'macos', linux: 'linux' };
 
-/** How this node is set up. Level `basic` sends this and nothing more. */
+/**
+ * A version as a report says it: the three numbers, and `-pre` when a pre-release part follows them. Whoever
+ * builds a version of their own writes that part and the `+build` part, and either can hold their name.
+ */
+export function reportedVersion(version: string): string {
+  const m = /^(\d{1,6}\.\d{1,6}\.\d{1,6})(?!\d)(-)?/.exec(version);
+  return m ? `${m[1]}${m[2] ? '-pre' : ''}` : '0.0.0';
+}
+
+/**
+ * How this node is set up. Level `basic` sends this with every check, and in the day's first report
+ * `first` and `updated_from` with it (install-report-daily.ts).
+ */
 export function basicReport(config: AimeatConfig, install: string): InstallReport {
   return {
-    version: getSoftwareVersion(),
+    version: reportedVersion(getSoftwareVersion()),
     node_js: Number(process.versions.node.split('.')[0]) || null,
     mode: config.nodeMode, type: config.nodeType, profile: config.securityProfile, storage: config.storageProvider,
     federation: config.federationRole, install, os: OS[process.platform] ?? 'other',

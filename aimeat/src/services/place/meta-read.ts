@@ -22,6 +22,7 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   2026-12-30 — `without`: which copy counts when one identity's own is left out (security review portion 97).
  *   2026-12-27 — MAX_INDEX_ON, readWorkspaceManifest moved here from workspace/meta.ts, unchanged.
  *   2026-12-26 — workspaceRegistrations reads past a registry record whose `workspaces` is no list and a creator
  *     that is no text (security review portion 59, change-prover).
@@ -261,8 +262,11 @@ export interface WorkspaceMetaReader {
   /** The copy of `organism.{org}.w.{ws}.{rel}` that counts, among records the caller already read. */
   pick(wsId: string, rel: string, records: MemoryRecord[]): Promise<MemoryRecord | null>;
   /** Read `organism.{org}.w.{ws}.{rel}` and pick the copy that counts. */
-  read(wsId: string, rel: string, opts?: { archived?: ArchiveFilter }): Promise<MemoryRecord | null>;
+  read(wsId: string, rel: string, opts?: MetaReadOptions): Promise<MemoryRecord | null>;
 }
+
+/** `without`: the copy that would count if this identity had stored none. */
+export interface MetaReadOptions { archived?: ArchiveFilter; without?: string }
 
 export function workspaceMetaReader(storage: Storage, orgId: string, nodeId: string): WorkspaceMetaReader {
   let registrations: Promise<Map<string, WorkspaceRegistration>> | undefined;
@@ -279,15 +283,14 @@ export function workspaceMetaReader(storage: Storage, orgId: string, nodeId: str
     async read(wsId, rel, opts) {
       const key = `organism.${orgId}.w.${wsId}.${rel}`;
       const { items } = await storage.listAllMemory({ prefix: key, limit: 100, ...(opts?.archived ? { archived: opts.archived } : {}) });
-      return pick(wsId, rel, items);
+      return pick(wsId, rel, opts?.without ? items.filter(r => r.ownerGaii !== opts.without) : items);
     },
   };
 }
 
 /** One meta record of one workspace (`rel` such as 'meta.manifest'): the copy that counts, or null. */
 export function readWorkspaceMetaRecord(
-  storage: Storage, orgId: string, wsId: string, rel: string, nodeId: string,
-  opts?: { archived?: ArchiveFilter },
+  storage: Storage, orgId: string, wsId: string, rel: string, nodeId: string, opts?: MetaReadOptions,
 ): Promise<MemoryRecord | null> {
   return workspaceMetaReader(storage, orgId, nodeId).read(wsId, rel, opts);
 }

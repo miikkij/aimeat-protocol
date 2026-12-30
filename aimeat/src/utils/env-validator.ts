@@ -5,7 +5,8 @@
  * @description CLI config validator — checks environment, file configs, and DB for
  *   errors, warnings, and info. Usage: aimeat validate (or aimeat check).
  *   Exit 0 = pass (warnings/info only), Exit 1 = errors found.
- * @version-history v1.8.0 -- 2026-12-26 -- A number setting is judged by the start's own check alone, a
+ * @version-history v1.8.1 -- 2026-12-30 -- Names the value a row's `refusedAs` starts on (security review portion 97).
+ *   v1.8.0 -- 2026-12-26 -- A number setting is judged by the start's own check alone, a
  *   private or local base address over http is no public one, and a database address that does not parse is
  *   printed through maskDbUrl (security review portion 77, F-72b1a689a0 and C11).
  *   v1.7.1 -- 2026-12-26 -- The example admin password is named as insecure: its entry in
@@ -427,7 +428,7 @@ export function validateEnv(): ValidationResult[] {
   for (const p of setAside) {
     const effect = REFUSE_ON_INVALID[p.variable]
       ? `The node does not start until it is corrected: ${REFUSE_ON_INVALID[p.variable]}.`
-      : `The node starts on ${p.kept !== undefined ? `the part it accepts, ${p.kept},` : 'the default'} and lists the setting on the Security page until it is corrected.`;
+      : `The node starts on ${p.instead ? `${p.instead.value} (${p.instead.why})` : p.kept !== undefined ? `the part it accepts, ${p.kept},` : 'the default'} and lists the setting on the Security page until it is corrected.`;
     results.push({ level: 'error', variable: p.variable, message: `"${p.value}" is not a value this setting takes: it ${p.takes}. ${effect}` });
   }
 

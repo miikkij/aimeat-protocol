@@ -11,13 +11,17 @@
  *   The address must be https, parse as a URL, and hold no space, quote, angle bracket or
  *   parenthesis; anything else stays text. Nothing here lets a sender do what it could not already
  *   do by putting the address in the body.
- * @structure linkedTextHtml(body) · linkedTextPlain(body)
+ *   htmlBodyPlain is the other direction, for the operator's own mail, whose body is HTML: the
+ *   plain-text part a mail program without HTML shows.
+ * @structure linkedTextHtml(body) · linkedTextPlain(body) · htmlBodyPlain(body)
  * @usage import { linkedTextHtml, linkedTextPlain } from './text-links.js';
  * @version-history
+ *   v1.1.0 — 2026-12-30 — htmlBodyPlain: the operator's group mail showed its tags in the plain-text part.
  *   v1.0.0 — 2026-11-01 — Initial: the store's ready mail showed its 200-character sign-in link as
  *     text (aimeat-commercial-1c, test lane).
  */
 import { escapeHtml as esc } from '../../../utils/html-escape.js';
+import { replaceElements, stripTags } from '../../../utils/html-blocks.js';
 
 const ADDRESS = String.raw`https:\/\/[^\s"'<>()]+`;
 const BUTTON_LINE = new RegExp(String.raw`^\[([^\]\r\n]{1,80})\]\((${ADDRESS})\)$`);
@@ -63,4 +67,34 @@ export function linkedTextPlain(body: string): string {
     const button = BUTTON_LINE.exec(line.trim());
     return button && httpsUrl(button[2]) ? `${button[1].trim()}: ${button[2]}` : line;
   }).join('\n');
+}
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", nbsp: ' ' };
+const ENTITY = /&(amp|lt|gt|quot|apos|#39|nbsp);/;
+const HREF =/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/**
+ * An HTML body as the plain text of the same mail: a link reads `label: address`, a line break or the
+ * end of a block is a line break, every other tag is left out, and the entities are decoded in one
+ * pass. A body with no tag and no entity is returned as written, and a `<` that opens no tag is text.
+ */
+export function htmlBodyPlain(body: string): string {
+  if (!/<[a-z/!]/i.test(body) && !ENTITY.test(body)) return body;
+  const linked = replaceElements(body, ['a'], (_name, attrs, label) => {
+    const href = HREF.exec(attrs);
+    const address = (href?.[1] ?? href?.[2] ?? href?.[3] ?? '').trim();
+    if (!/^(?:https?:\/\/|mailto:)/i.test(address)) return label;
+    const shown = address.replace(/^mailto:/i, '');
+    const words = stripTags(label, '').trim();
+    return !words || words === shown ? shown : `${words}: ${shown}`;
+  });
+  const lines = linked
+    .replace(/<(?![a-z/!])/gi, '&lt;')
+    .replace(/<br\s*\/?>(?:\r?\n)?/gi, '\n')
+    .replace(/<li\b/gi, '\n- <li')
+    .replace(/<\/(?:p|h[1-6]|ul|ol|table|blockquote)>/gi, '\n\n')
+    .replace(/<\/(?:div|tr)>/gi, '\n');
+  return stripTags(lines, '')
+    .replaceAll(new RegExp(ENTITY, 'g'), (_whole, name: string) => ENTITIES[name])
+    .replace(/\n{3,}/g, '\n\n').trim();
 }

@@ -10,6 +10,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-follow-store.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-30 — A member who leaves on a node whose id is one word.
  *   v1.0.0 — 2026-12-29 — Initial (following a workspace document on the server).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -22,6 +23,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { sweepMemoryBin } from '../../src/services/memory-bin/sweep.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
+import { runAsNode } from '../../src/utils/gaii.js';
 import { serviceNamespaceOf } from '../../src/utils/service-namespace.js';
 import {
     addFollow, dropFollowsOfMember, dropFollowsUnder, followItemsOf, followKeyOf, followsOf, MAX_FOLLOWED_WORKSPACES, MAX_FOLLOWS_PER_WORKSPACE,
@@ -146,6 +148,20 @@ describe('the end of a follow', () => {
             expect(await recordOf(s, ALICE, followKeyOf(org, 'ws-1')), name).toBeNull();
             expect(await itemsOf(s, ALICE, followKeyOf(other, 'ws-1')), name).toEqual(['shared.notes.a']);
             expect(await itemsOf(s, BOB, followKeyOf(org, 'ws-1')), name).toEqual(['shared.notes.a']);
+        }
+    });
+
+    it('a member who leaves loses their follows on a node whose id is one word, and an identity of another node touches none', async () => {
+        for (const { name, storage: s } of provs) {
+            const org = id('org');
+            const key = followKeyOf(org, 'ws-1');
+            await runAsNode('localhost', async () => {
+                await addFollow(s, 'alice@localhost', key, aFollow('a'));
+                await dropFollowsOfMember(s, 'localhost', org, 'alice@other-node');
+                expect(await itemsOf(s, 'alice@localhost', key), name).toEqual(['shared.notes.a']);
+                await dropFollowsOfMember(s, 'localhost', org, 'alice');
+                expect(await recordOf(s, 'alice@localhost', key), name).toBeNull();
+            });
         }
     });
 

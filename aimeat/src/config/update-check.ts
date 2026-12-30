@@ -15,17 +15,26 @@
  *   `/aimeat/latest` like the npm registry and `/aimeat@<version>/dist/public/changelog.json` like
  *   unpkg. A mirror is told nothing.
  *
- *   WHAT IS TOLD (AIMEAT_UPDATE_CHECK_REPORT). `usage`, the default: how the node is set up, and once a
- *   day which AIMEAT tools were used, in size classes. `basic`: how the node is set up. `off`: nothing.
+ *   WHAT IS TOLD (AIMEAT_UPDATE_CHECK_REPORT). `basic`: how the node is set up, and once a day that this
+ *   is its first report of the day, week, month or ever, and the version it ran before. `usage`, the
+ *   default: the same, and once a day which AIMEAT tools were used, in size classes. `off`: nothing.
  *   No level sends a name, an address, an identifier or any content (install-report.ts lists the fields).
+ *
+ *   A VALUE THE START SET ASIDE (config/start-check.ts) TELLS NOTHING. A level that is no level runs as
+ *   `off`. With an address that is no address the check asks the default node, and that node is not the
+ *   one the operator chose. With a switch that is neither true nor false the check runs, and the operator
+ *   may have meant to turn it off. In both cases nothing is told until the value is corrected
+ *   (updateCheckSettingRefused).
  *
  *   WHAT IS RECOMMENDED BACK (AIMEAT_RELEASE_ADVICE). Set on the node the others ask: a sentence for the
  *   nodes of given versions and modes. A node that is behind sees it beside the new version.
- * @structure UpdateCheckConfig · REPORT_LEVELS · ReleaseAdvice · releaseAdviceProblem(v) · updateCheckDefaults()
+ * @structure UpdateCheckConfig · REPORT_LEVELS · ReleaseAdvice · releaseAdviceProblem(v) · updateCheckDefaults(setAside)
  * @usage
  *   import { updateCheckDefaults } from './update-check.js';
- *   const config = { ...updateCheckDefaults(), ... };
+ *   const config = { ...updateCheckDefaults(setAside), ... };
  * @version-history
+ *   v2.0.1 — 2026-12-30 — updateCheckSettingRefused: with an address or a switch the start set aside,
+ *     nothing is told (security review portion 97).
  *   v2.0.0 — 2026-12-29 — AIMEAT_UPDATE_CHECK_NODE, AIMEAT_UPDATE_CHECK_REPORT and AIMEAT_RELEASE_ADVICE:
  *     the check asks aimeat.io and tells it which AIMEAT runs here (Jouni, 2026-12-29; node 5.0.0).
  *   v1.0.0 — 2026-09-30 — Initial: AIMEAT_UPDATE_CHECK and AIMEAT_UPDATE_CHECK_SOURCE.
@@ -80,6 +89,8 @@ export interface UpdateCheckConfig {
   updateCheckSource: string;
   /** What this node tells the node it asks. Default `usage`. */
   updateCheckReport: ReportLevel;
+  /** True when the start set aside the switch or one of the two addresses: the check then tells nobody. Not a setting. */
+  updateCheckSettingRefused: boolean;
   /** What this node recommends to the nodes that ask it. Default none. */
   releaseAdvice: ReleaseAdvice[];
 }
@@ -97,7 +108,8 @@ function adviceFromEnv(raw: string | undefined): ReleaseAdvice[] {
   return [];
 }
 
-export function updateCheckDefaults(): UpdateCheckConfig {
+/** `setAside`: the settings the start did not accept (config/start-check.ts), which it removed from the environment. */
+export function updateCheckDefaults(setAside: ReadonlyArray<{ variable: string }> = []): UpdateCheckConfig {
   const level = process.env.AIMEAT_UPDATE_CHECK_REPORT?.trim() as ReportLevel | undefined;
   return {
     updateCheck: process.env.AIMEAT_UPDATE_CHECK !== 'false',
@@ -105,6 +117,7 @@ export function updateCheckDefaults(): UpdateCheckConfig {
     updateCheckSource: (process.env.AIMEAT_UPDATE_CHECK_SOURCE ?? '').trim(),
     // A value that is not a level sends the least, never the most.
     updateCheckReport: !level ? 'usage' : REPORT_LEVELS.includes(level) ? level : 'off',
+    updateCheckSettingRefused: setAside.some(p => ['AIMEAT_UPDATE_CHECK', 'AIMEAT_UPDATE_CHECK_NODE', 'AIMEAT_UPDATE_CHECK_SOURCE'].includes(p.variable)),
     releaseAdvice: adviceFromEnv(process.env.AIMEAT_RELEASE_ADVICE),
   };
 }

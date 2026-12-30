@@ -19,6 +19,9 @@
  *   reads nothing, and a workspace without forms answers an empty list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=intake-form-define
  * @version-history
+ *   v1.2.0 -- 2026-12-30 -- A form defined again from the list's answer keeps every setting, a left-out
+ *     one is named, a manager takes over the form of a removed agent, and one delete closes the address
+ *     (security review portion 97).
  *   v1.1.0 -- 2026-12-30 -- aimeat_intake_form_list, and may_define_again on GET /v1/intake/forms.
  *   v1.0.1 -- 2026-12-30 -- Each call names the tool itself, so check:mcp-test-calls reads the result it proves.
  *   v1.0.0 -- 2026-12-29 -- Initial.
@@ -26,6 +29,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { sameJson } from './helpers/same-json.js';
 
 const stamp = Date.now() % 100000;
 const alice = `ifda${stamp}`;
@@ -216,6 +220,135 @@ async function main() {
         assert(narrow.isError && !narrow.text.includes('owner-form'), `an agent without organism:read read the list: ${narrow.text}`);
         const rest = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(narrowAgent!.token) });
         assert(rest.status === 403, `the route for an agent without organism:read: ${rest.status}`);
+    });
+
+    // ── Defining a form again from what the list answers (security review portion 97) ──
+    /** The settings of a list entry that a define call takes; the rest say something about the form. */
+    const settingsOf = (listed: Record<string, unknown>): Record<string, unknown> => {
+        const says = ['submit_url', 'discoverable', 'may_define_again', 'thread', 'thread_settings'];
+        const settings = Object.fromEntries(Object.entries(listed).filter(([name]) => !says.includes(name)));
+        return listed.thread_settings ? { ...settings, thread: listed.thread_settings } : settings;
+    };
+    const listedForm = async (s: McpSession, formId: string): Promise<Record<string, unknown>> => {
+        const r = await callTool(s, 'aimeat_intake_form_list', { organism_id: org, ws });
+        const found = (r.data.forms as Array<Record<string, unknown>>).find(f => f.form_id === formId);
+        assert(!!found, `${formId} is in the list: ${r.text}`);
+        return found!;
+    };
+    const REVIEWED = {
+        namespace: 'pub.wishes', form_id: 'reviewed', allowed_fields: ['nimi', 'toive'], required_fields: ['nimi'], defaults: { lahde: 'web' },
+        mode: 'draft', honeypot_field: 'website', max_per_day: 5, title: 'Reviewed', success_message: 'Thank you', redirect_url: 'https://example.org/thanks',
+        fields: [{ key: 'nimi', label: 'Name' }, { key: 'toive', label: 'Wish' }],
+    };
+
+    await test('usage: a form defined again from the list\'s answer with one more field keeps its review, its limit, its spam field and its texts', async () => {
+        const made = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, ...REVIEWED });
+        assert(!made.isError && made.data.reset_to_default === undefined, `define: ${made.text}`);
+        const before = await listedForm(reader!, 'reviewed');
+        const again = await callTool(reader!, 'aimeat_intake_form_define', {
+            organism_id: org, ws, ...settingsOf(before), allowed_fields: ['nimi', 'toive', 'ikä'], fields: [...REVIEWED.fields, { key: 'ikä', label: 'Age' }],
+        });
+        assert(!again.isError, `define again from the list: ${again.text}`);
+        assert(again.data.mode === 'draft' && again.data.reset_to_default === undefined, `the answer: ${again.text}`);
+        const after = await listedForm(reader!, 'reviewed');
+        assert(sameJson({ ...after, allowed_fields: 0, fields: 0 }, { ...before, allowed_fields: 0, fields: 0 }), `a setting changed: ${JSON.stringify(before)} | ${JSON.stringify(after)}`);
+        assert((after.allowed_fields as string[]).join() === 'nimi,toive,ikä' && (after.fields as unknown[]).length === 3, `the new field: ${JSON.stringify(after)}`);
+
+        const kept = await submit(org, ws, 'reviewed', { nimi: 'Frank', ikä: '8' });
+        const id = (kept.body.data as { id: string }).id;
+        assert(kept.status === 200, `submit: ${kept.status} ${JSON.stringify(kept.body.error)}`);
+        const published = await json(`/v1/memory/${encodeURIComponent(wishKey(org, ws, id))}`, { headers: bearer(aliceToken) });
+        assert(published.status === 404, `a submission to a reviewed form was published: ${published.status}`);
+        const draft = await json(`/v1/memory/${encodeURIComponent(wishKey(org, ws, id).replace(/\.latest$/, '.draft'))}`, { headers: bearer(aliceToken) });
+        assert(draft.status === 200 && (draft.body.data as { value: Record<string, unknown> }).value.nimi === 'Frank', `the submission waits as a draft: ${draft.status} ${JSON.stringify(draft.body.error)}`);
+        const noName = await submit(org, ws, 'reviewed', { toive: 'A pond' });
+        assert(noName.status === 400 && noName.body.error?.code === 'MISSING_FIELD', `a submission without its required field: ${noName.status}`);
+        const waiting = await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { headers: bearer(aliceToken) });
+        const drafts = JSON.stringify((waiting.body.data as { drafts: unknown }).drafts);
+        assert(drafts.includes('Frank') && !drafts.includes('A pond'), `the drafts after the refusal: ${waiting.status} ${drafts}`);
+    });
+
+    await test('edge: a call that leaves settings out is told which of them went to their default', async () => {
+        const r = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reviewed', allowed_fields: ['nimi'], title: 'Reviewed', max_per_day: 5 });
+        assert(!r.isError, `define with fewer settings: ${r.text}`);
+        const reset = [...(r.data.reset_to_default as string[] ?? [])].sort().join();
+        assert(reset === 'defaults,fields,honeypot_field,mode,redirect_url,required_fields,success_message', `reset_to_default: ${r.text}`);
+        const again = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reviewed', allowed_fields: ['nimi'], title: 'Reviewed', max_per_day: 5, enabled: false });
+        assert(!again.isError && again.data.reset_to_default === undefined, `nothing was left out: ${again.text}`);
+        const opened = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reviewed', allowed_fields: ['nimi'], title: 'Reviewed', max_per_day: 5 });
+        assert(opened.data.enabled === true && (opened.data.reset_to_default as string[]).join() === 'enabled', `a form that was off: ${opened.text}`);
+    });
+
+    await test('usage: a conversation form defined again from the list keeps how long its conversations stay', async () => {
+        const turn = { type: 'object', additionalProperties: false, required: ['text', 'at'], properties: { text: { type: 'string' }, at: { type: 'string' }, role: { type: 'string' } } };
+        const str = { type: 'string' };
+        const space = (name: string) => ({ name, namespace: `chat.${name}s`, mode: 'records', backing: 'memory', writeRole: 'member', versioned: false, schemaRef: `schema:${name}@1` });
+        const w = await json(`/v1/organisms/${org}/workspaces`, {
+            method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({
+                name: 'Chat', manifest: { manifestVersion: '1', name: 'Chat', kind: 'project', objectTypes: ['thread', 'reply', 'signal'].map(space) },
+                schemas: {
+                    'chat.threads': { type: 'object', additionalProperties: false, required: ['id'], properties: { id: str, form_id: str, started_at: str, updated_at: str, signalled_turn: { type: 'number' }, turns: { type: 'array', items: turn } } },
+                    'chat.replys': { type: 'object', additionalProperties: false, required: ['id'], properties: { id: str, handler: str, closed: { type: 'boolean' }, replies: { type: 'array', items: turn } } },
+                    'chat.signals': { type: 'object', additionalProperties: false, required: ['id'], properties: { id: str, thread: str, turn: { type: 'number' }, at: str } },
+                },
+            }),
+        });
+        assert(w.status === 201, `the chat workspace: ${w.status} ${JSON.stringify(w.body.error)}`);
+        const chatWs = (w.body.data as { ws: string }).ws;
+        const shorter = { reply_namespace: 'chat.replys', signal_namespace: 'chat.signals' };
+        const thread = { ...shorter, ttl_days: 365 };
+        const place = { organism_id: org, ws: chatWs, namespace: 'chat.threads', form_id: 'chat' };
+        const made = await callTool(reader!, 'aimeat_intake_form_define', { ...place, thread });
+        assert(!made.isError && made.data.thread === true, `define: ${made.text}`);
+        const listed = async () => ((await callTool(reader!, 'aimeat_intake_form_list', { organism_id: org, ws: chatWs })).data.forms as Array<Record<string, unknown>>)[0];
+        const again = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws: chatWs, ...settingsOf(await listed()), title: 'Ask us' });
+        assert(!again.isError && again.data.reset_to_default === undefined, `define again: ${again.text}`);
+        const kept = await listed();
+        assert((kept.thread_settings as { ttl_days: number }).ttl_days === 365 && kept.title === 'Ask us', `the conversations' days: ${JSON.stringify(kept)}`);
+        const reset = await callTool(reader!, 'aimeat_intake_form_define', { ...place, thread: shorter, title: 'Ask us' });
+        assert((reset.data.reset_to_default as string[] ?? []).join() === 'thread.ttl_days', `the days went to their default unsaid: ${reset.text}`);
+    });
+
+    await test('usage: when the agent that defined a form is removed, its owner defines the form again at the same address', async () => {
+        const a = await makeAgent(BASE, { name: alice, token: aliceToken }, ['organism:read', 'organism:write']);
+        const leaving = await openSession(BASE, a.token);
+        const made = await callTool(leaving, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'left-behind', allowed_fields: ['nimi'], title: 'Left behind' });
+        assert(!made.isError, `define: ${made.text}`);
+        const byOwner = () => json('/v1/intake/forms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ organism_id: org, ws, namespace: 'pub.wishes', form_id: 'left-behind', allowed_fields: ['nimi', 'toive'], title: 'Taken over' }) });
+        const early = await byOwner();
+        assert(early.status === 409 && early.body.error?.code === 'CONFLICT', `while the agent is there: ${early.status} ${JSON.stringify(early.body.error)}`);
+
+        const gone = await json(`/v1/agents/${a.name}`, { method: 'DELETE', headers: bearer(aliceToken) });
+        assert(gone.status === 200, `remove the agent: ${gone.status} ${JSON.stringify(gone.body.error)}`);
+        const still = await json(`/v1/intake/${org}/${ws}/left-behind`);
+        assert(still.status === 200, `the form of a removed agent stays open: ${still.status}`);
+        assert((await listedForm(reader!, 'left-behind')).may_define_again === true, 'the list says a manager may define it again');
+
+        const taken = await byOwner();
+        assert(taken.status === 200 && (taken.body.data as { submit_url: string }).submit_url === `/v1/intake/${org}/${ws}/left-behind`, `define again: ${taken.status} ${JSON.stringify(taken.body.error)}`);
+        const now = await json(`/v1/intake/${org}/${ws}/left-behind`);
+        assert((now.body.data as { title: string }).title === 'Taken over', `the public form: ${JSON.stringify(now.body.data)}`);
+        assert((await listedForm(reader!, 'left-behind')).may_define_again === false, 'the form is the owner\'s own now');
+
+        const del = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}&form_id=left-behind`, { method: 'DELETE', headers: bearer(aliceToken) });
+        assert(del.status === 200, `delete: ${del.status}`);
+        const after = await json(`/v1/intake/${org}/${ws}/left-behind`);
+        assert(after.status === 404, `the deleted form still answers, from the copy the organism held: ${after.status}`);
+    });
+
+    await test('refused: a form stored under two identities stops answering when it is deleted once', async () => {
+        const key = `organism.${org}.w.${ws}.meta.intake.owner-form`;
+        const mine = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(aliceToken) });
+        assert(mine.status === 200, `alice's form record: ${mine.status} ${JSON.stringify(mine.body.error)}`);
+        const second = await makeAgent(BASE, { name: alice, token: aliceToken }, ['memory:read', 'memory:write', 'organism:write']);
+        const copy = await json('/v1/memory', { method: 'POST', headers: bearer(second.token), body: JSON.stringify({ key, value: (mine.body.data as { value: unknown }).value, visibility: 'owner' }) });
+        assert(copy.status === 201, `the second copy: ${copy.status} ${JSON.stringify(copy.body.error)}`);
+        const held = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(second.token) });
+        assert(held.status === 200 && (held.body.data as { value: { formId: string } }).value.formId === 'owner-form', `the agent holds its copy: ${held.status}`);
+        const del = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}&form_id=owner-form`, { method: 'DELETE', headers: bearer(aliceToken) });
+        assert(del.status === 200 && (del.body.data as { deleted: boolean }).deleted === true, `delete: ${del.status} ${JSON.stringify(del.body.error)}`);
+        const after = await json(`/v1/intake/${org}/${ws}/owner-form`);
+        assert(after.status === 404, `the deleted form still answers from its other copy: ${after.status}`);
     });
 
     finish();

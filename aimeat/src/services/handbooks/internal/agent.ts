@@ -352,6 +352,8 @@ your owner manages: people who are not signed in leave one record each in its sp
 \`allowed_fields\` only. When the page gains a question, call it again with the same \`form_id\` and the new
 field, or the field is dropped on every submission. \`aimeat_intake_form_list\` lists the forms a workspace
 has: read it before you define one, and \`may_define_again\` says which of them you may define again.
+Defining again replaces the whole form, so send every setting the list answered: one you leave out goes
+to its default, and \`reset_to_default\` names it. Ask your owner before you open a new form.
 
 **An app on its own domain.** When your owner wants their app at a domain they hold (calendar.example.com),
 \`aimeat_app_domain_add\` adds it and answers the DNS records they add where they bought the domain:

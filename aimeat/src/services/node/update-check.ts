@@ -14,7 +14,9 @@
  *
  *   WHAT IS TOLD. The check says which AIMEAT runs here, so the answer can recommend something to a node
  *   like this one: POST /v1/releases/check with a report (install-report.ts, every field there is). With
- *   node.update_check_report off it is a plain GET that tells nothing.
+ *   node.update_check_report off it is a plain GET that tells nothing. When the report is refused because
+ *   its address has sent too many (429), the same check asks with that GET, so a server that shares its
+ *   address with many others still learns of a new version.
  *
  *   WHO ASKS THE PACKAGE REGISTRY (published-release.ts): the node the others ask, which knows itself
  *   by its own address; a node behind a package mirror (AIMEAT_UPDATE_CHECK_SOURCE); and a node whose
@@ -34,6 +36,8 @@
  * @structure getNodeUpdateStatus(config, opts) · latestReleaseView(config, opts) · asksRegistry(config) · tellsWhom(config) · detectInstall() · whatsNew() · NodeUpdateStatus
  * @usage const status = await getNodeUpdateStatus(config, { refresh: false });
  * @version-history
+ *   v2.0.1 — 2026-12-30 — A report refused with 429 is followed by the plain request, and nobody is told
+ *     while an address the start set aside is in force (security review portion 97).
  *   v2.0.0 — 2026-12-29 — The check asks aimeat.io, at start and once a day, and gives the version
  *     aimeat.io runs (sourceRunning). The registry reads moved to published-release.ts (node 5.0.0).
  *   v1.1.1 — 2026-12-24 — The release date is taken only when it is a date (asReleaseDate); otherwise the
@@ -52,7 +56,7 @@ import { compareVersions } from './compare-versions.js';
 import { readChangelog, type ChangelogEntry } from '../portfolio/body-live.js';
 import { releaseAdviceProblem } from '../../config/update-check.js';
 import { asReleaseDate, buildNodeUpdatePrompt, type InstallMethod } from './internal/update-prompt.js';
-import { asChangelog, getJson, publishedChangelog, publishedRelease, SEMVER_RE } from './published-release.js';
+import { asChangelog, askJson, getJson, publishedChangelog, publishedRelease, SEMVER_RE } from './published-release.js';
 import { basicReport, recommendationFor, type InstallReport, type Recommendation } from './install-report.js';
 import { runningBuild } from '../../utils/build-stamp.js';
 
@@ -144,9 +148,13 @@ export function asksRegistry(config: Pick<AimeatConfig, 'updateCheckSource' | 'u
     && new URL(config.updateCheckNode).host === new URL(config.baseUrl).host;
 }
 
-/** The node that is told which AIMEAT runs here, or null: a package registry, the setting off, or a test node. */
+/**
+ * The node that is told which AIMEAT runs here, or null: a package registry, the setting off, a test node, or
+ * a node asked only because the start set aside the address or the switch the operator wrote.
+ */
 export const tellsWhom = (config: AimeatConfig): string | null =>
-  (config.updateCheck && config.updateCheckReport !== 'off' && !config.testMode && !asksRegistry(config) ? trimmed(config.updateCheckNode) : null);
+  (config.updateCheck && config.updateCheckReport !== 'off' && !config.updateCheckSettingRefused && !config.testMode && !asksRegistry(config)
+    ? trimmed(config.updateCheckNode) : null);
 
 type Source = { registry: true; at: string } | { registry: false; at: string };
 const sourceOf = (config: AimeatConfig): Source => asksRegistry(config)
@@ -169,12 +177,20 @@ function asRecommended(v: unknown): NodeUpdateStatus['recommended'] {
   return need || notes.length ? { needs_node_js: need, notes } : null;
 }
 
-/** Ask the node that tells the others. Its words are taken only in the form they must have. */
-async function askNode(node: string, report: InstallReport | null): Promise<Answer> {
+interface NodeAnswer { data?: { published?: { version?: unknown; released_at?: unknown } | null; running?: { version?: unknown }; recommended?: unknown } }
+const ANSWER_MAX = 64 * 1024;
+
+/**
+ * Ask the node that tells the others. Its words are taken only in the form they must have. `onRefused` is
+ * called when the report was refused because its address has sent too many; the version is then asked without it.
+ */
+async function askNode(node: string, report: InstallReport | null, onRefused?: () => void): Promise<Answer> {
   const none = { release: null, running: null, recommended: null };
   try {
-    const doc = await getJson<{ data?: { published?: { version?: unknown; released_at?: unknown } | null; running?: { version?: unknown }; recommended?: unknown } }>(
-      `${node}/v1/releases/${report ? 'check' : 'latest'}`, 64 * 1024, report ?? undefined);
+    const answer = report ? await askJson<NodeAnswer>(`${node}/v1/releases/check`, ANSWER_MAX, report) : null;
+    const refused = answer?.status === 429;
+    if (refused) onRefused?.();
+    const doc = answer && !refused ? answer.doc : await getJson<NodeAnswer>(`${node}/v1/releases/latest`, ANSWER_MAX);
     const said = doc?.data;
     const running = typeof said?.running?.version === 'string' && SEMVER_RE.test(said.running.version) ? said.running.version : null;
     const version = said?.published?.version;
@@ -199,11 +215,11 @@ async function nodeChangelog(node: string, version: string): Promise<ChangelogEn
   }
 }
 
-async function check(source: Source, key: string, refresh: boolean, report: InstallReport | null): Promise<Checked> {
+async function check(source: Source, key: string, refresh: boolean, report: InstallReport | null, onRefused?: () => void): Promise<Checked> {
   const at = Date.now();
   const said: Answer = source.registry
     ? { running: null, recommended: null, ...await publishedRelease(source.at, { refresh }) }
-    : await askNode(source.at, report);
+    : await askNode(source.at, report, onRefused);
   const latest = said.release?.version ?? null;
   const newer = !!latest && compareVersions(getSoftwareVersion(), latest) < 0;
   // The change log is an extra: when it fails the version answer stands.
@@ -264,7 +280,10 @@ export function whatsNew(remote: ChangelogEntry[], local: ChangelogEntry[]): Cha
   return remote.filter(e => e && typeof e.date === 'string' && !have.has(entryKey(e))).slice(0, WHATS_NEW_MAX);
 }
 
-export async function getNodeUpdateStatus(config: AimeatConfig, opts: { refresh?: boolean; report?: InstallReport } = {}): Promise<NodeUpdateStatus> {
+/** `report`: the day's own report, sent with this check; `onRefused` is called when it was not taken (askNode). */
+export async function getNodeUpdateStatus(
+  config: AimeatConfig, opts: { refresh?: boolean; report?: InstallReport; onRefused?: () => void } = {},
+): Promise<NodeUpdateStatus> {
   const current = getSoftwareVersion();
   const install = detectInstall();
   const base: NodeUpdateStatus = {
@@ -281,7 +300,7 @@ export async function getNodeUpdateStatus(config: AimeatConfig, opts: { refresh?
     // A daily report is a request of its own: joining one that is on its way would lose it.
     if (inflight?.key !== key || opts.report) {
       const report = tellsWhom(config) ? opts.report ?? basicReport(config, install.method) : null;
-      const read = check(source, key, !!opts.refresh, report).finally(() => { if (inflight?.read === read) inflight = null; });
+      const read = check(source, key, !!opts.refresh, report, opts.onRefused).finally(() => { if (inflight?.read === read) inflight = null; });
       inflight = { key, read };
     }
     cached = await inflight.read;

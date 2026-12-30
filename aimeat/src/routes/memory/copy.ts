@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-30 — A copy a write guard refused names no schema address (it read `undefined`).
  *   2026-12-29 — A stored package manifest with the old pacing name is copied (node 5.0.0).
  *   2026-12-27 — A copy never writes a package's record list for an agent (security review portion 73).
  *   2026-12-26 — A copy onto a company's public facts asks company:write (F-625e24d7b2).
@@ -89,7 +90,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { recordMemoryTouch } from '../../services/value/write-tally-buffer.js';
 import { checkMemoryQuota, heldBytesFor } from '../../services/quota/quota.js';
 import { memoryRoom, writeInRoom } from '../../services/quota/room.js';
-import { validateMemoryWrite } from '../../services/schema-validator.js';
+import { schemaUrlOf, validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
 import { emitRecordChange } from '../../services/event-bus.js';
 import { appMayWriteKey, isReservedInEveryNamespace, reservedKeyRefusalText, writtenKeyRefusal } from '../../utils/reserved-keys.js';
@@ -240,10 +241,12 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const copyValidation = await validateMemoryWrite(key, sourceRecord.value, storage, undefined, req.auth ?? null, callerGaii);
     if (!copyValidation.valid) {
       res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED',
-        'The copied value does not match the schema locked on this key. Read the schema at schema_url; the copy is stored only when the value matches it.', 422, {
+        copyValidation.schemaKey
+          ? 'The copied value does not match the schema locked on this key. Read the schema at schema_url; the copy is stored only when the value matches it.'
+          : 'The space this key is in does not take a direct write. The violations say why and what to call instead.', 422, {
           key,
           violations: copyValidation.errors,
-          schema_url: `/v1/memory/${encodeURIComponent(copyValidation.schemaKey!)}/schema`,
+          ...schemaUrlOf(copyValidation),
         }));
       return;
     }

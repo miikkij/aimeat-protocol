@@ -8,6 +8,7 @@
  *   also checked against the workspace manifest's write guards (services/place/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-30 — schemaUrlOf: a refusal by a write guard names no schema address (it read `undefined`).
  *   2026-12-26 — The validator that lists every violation is called in one place, after the size of the value
  *     is asked. Under a stored schema that is too wide it read a value of any size (code scanning #1975).
  *   2026-12-26 — Whether a schema is too wide is counted (TOO_MANY_FIELDS). It was read from a stack overflow
@@ -532,7 +533,13 @@ export function explainStrictClose<V extends { path?: string; message: string; s
 export interface ValidationResult {
   valid: boolean;
   errors?: SchemaViolation[];
+  /** The lock that refused the value. Absent when a write guard refused it: no schema stands behind that. */
   schemaKey?: string;
+}
+
+/** The `schema_url` detail of a refusal: the address of the lock that refused, or nothing when no lock did. */
+export function schemaUrlOf(refused: ValidationResult): { schema_url?: string } {
+  return refused.schemaKey ? { schema_url: `/v1/memory/${encodeURIComponent(refused.schemaKey)}/schema` } : {};
 }
 
 /**

@@ -9,6 +9,7 @@
  * @structure ConfigFieldShape<K> · waitsForRestart(field, value, running)
  * @usage import type { ConfigFieldDef } from './schema.js';
  * @version-history
+ *   2026-12-30 — `refusedAs`: the value the start runs on in place of a refused one (security review portion 97).
  *   2026-12-26 — `applies: 'restart-to-enable'` and waitsForRestart(): turning a feature off is in use at
  *     once, and turning it on waits for the next start (security review portion U8, F-1effbe60ec).
  *   2026-12-24 — `aiMayOnlyTighten` is removed: every setting follows the one permission of settings, for an
@@ -59,6 +60,11 @@ export interface ConfigFieldShape<K extends string> {
    * limits something, where the default would take the whole limit away over one mistyped entry.
    */
   keepValid?: (raw: string) => string | null;
+  /**
+   * The value the start runs on in place of one it does not accept, with the reason, for a setting whose
+   * default does more than an operator who wrote something else may have meant (what the node tells others).
+   */
+  refusedAs?: { value: string; why: string };
   /** What the default means in practice, said beside it when the start falls back to it. */
   defaultMeans?: string;
   /**

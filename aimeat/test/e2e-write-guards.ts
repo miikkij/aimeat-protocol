@@ -6,6 +6,7 @@
  *   backward-compat invariant: an unguarded namespace behaves exactly as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=write-guards
  * @version-history
+ *   2026-12-30 — A guard's refusal names no schema address (it read `/v1/memory/undefined/schema`).
  *   2026-12-15 — Rule 2b: the re-published free record and the records after refused direct .latest writes are read
  *     back, and the layout version history is read before and after each refused layout write.
  *   v1.2.1 — 2026-11-15 — Audit M236: the batch publish route refuses an update without expected_version.
@@ -185,6 +186,23 @@ async function run() {
     assert(JSON.stringify(r.body).includes('write_guard_protected'), `body: ${JSON.stringify(r.body).slice(0, 200)}`);
     const read = await json(`/v1/memory/${encodeURIComponent(`${root()}.rec.r1.latest`)}`, { headers: auth(A.token) });
     assert(read.body?.data?.value?.title === 'second', `the refused .latest write changed the record: ${JSON.stringify(read.body?.data?.value)}`);
+  });
+
+  // No schema is locked on these keys, so the answer has no schema address to give.
+  await test('a refusal by a write guard names no schema address, on a write and on a patch', async () => {
+    const key = `${root()}.rec.r1.latest`;
+    const w = await json('/v1/memory', {
+      method: 'POST', headers: auth(A.token), body: JSON.stringify({ key, value: { id: 'r1', title: 'bypass' }, visibility: 'private' }),
+    });
+    const p = await json(`/v1/memory/${encodeURIComponent(key)}`, {
+      method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ patch: { title: 'bypass' } }),
+    });
+    for (const [who, r] of [['write', w], ['patch', p]] as const) {
+      assert(r.status === 422, `${who}: expected 422, got ${r.status}: ${JSON.stringify(r.body).slice(0, 300)}`);
+      assert(guardRule(r.body) === 'write_guard_protected', `${who}: rule: ${guardRule(r.body)}`);
+      assert(!JSON.stringify(r.body).includes('schema_url') && !JSON.stringify(r.body).includes('undefined'),
+        `${who}: an address of no schema: ${JSON.stringify(r.body).slice(0, 400)}`);
+    }
   });
 
   await test('drafts are never guarded (the edit flow stays free)', async () => {

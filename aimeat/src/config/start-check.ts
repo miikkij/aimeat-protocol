@@ -55,12 +55,17 @@
  *   the default is no limit at all, so one mistyped entry took the whole rule away. The start runs on
  *   the entries it accepts and names the others the same way; with no valid entry it is the default.
  *
+ *   A SETTING WHOSE DEFAULT TELLS OTHERS SOMETHING DOES NOT FALL BACK TO IT. For a row with `refusedAs`
+ *   (node.update_check_report) the start runs on that value: an operator who wrote `false` for `off` meant
+ *   less than the default, so a word the node does not know sends nothing.
+ *
  * @structure REFUSE_ON_INVALID · HIDDEN_VALUE · startValueWords() · dropEmptySettings() · normaliseSwitchSettings() ·
  *   normaliseFixedSetSettings() · startSettingProblems() · applyStartSettings() · startSettingFallbacks() · ConfigStartError
  * @usage
  *   const setAside = applyStartSettings(process.env);           // in loadConfig, before the config is built
  *   const fallbacks = startSettingFallbacks(setAside, config);  // after: one log line per setting
  * @version-history
+ *   2026-12-30 — A row with `refusedAs` runs on that value in place of the default (security review portion 97).
  *   2026-12-26 — AIMEAT_NODE_MODE is in REFUSE_ON_INVALID (consumer accounts phase 4).
  *   v2.3.0 — 2026-12-22 — A row with `keepValid` runs on the valid part of its value instead of the
  *     default (security review portion 31, F-03a779accd).
@@ -109,10 +114,13 @@ export interface StartSettingProblem {
   takes: string;
   /** The part of the value the node accepts and runs on (a row with `keepValid`); absent: the default. */
   kept?: string;
+  /** What the node runs on in place of the default, and why (a row with `refusedAs`). */
+  instead?: { value: string; why: string };
 }
 
 /** What the node runs on in place of a value it does not accept, for the log line and the incident. */
-export function startValueWords(f: Pick<StartSettingFallback, 'used' | 'kept' | 'means'>): string {
+export function startValueWords(f: Pick<StartSettingFallback, 'used' | 'kept' | 'means' | 'instead'>): string {
+  if (f.instead) return `${f.instead.value} (${f.instead.why})`;
   if (f.kept !== undefined) return `the part it accepts, ${f.kept}`;
   return `the default, ${f.used === '' ? 'no value' : f.used}${f.means ? ` (${f.means})` : ''}`;
 }
@@ -196,7 +204,7 @@ export function startSettingProblems(env: NodeJS.ProcessEnv = process.env): Star
     if (ok) continue;
     const kept = field.keepValid?.(raw) ?? null;
     // A secret's value is in no log line, incident or validation report, a refused one included.
-    problems.push({ variable: field.envVar, value: isSecretField(field) ? HIDDEN_VALUE : raw, takes: why ? `is refused: ${why}` : describe(field), ...(kept !== null ? { kept } : {}) });
+    problems.push({ variable: field.envVar, value: isSecretField(field) ? HIDDEN_VALUE : raw, takes: why ? `is refused: ${why}` : describe(field), ...(field.refusedAs ? { instead: field.refusedAs } : kept !== null ? { kept } : {}) });
   }
   return problems;
 }
@@ -238,7 +246,8 @@ export function normaliseFixedSetSettings(env: NodeJS.ProcessEnv = process.env):
 /**
  * Drops the empty settings and normalises the fixed-set words and the booleans. Throws ConfigStartError when a
  * setting in REFUSE_ON_INVALID has a value the node does not accept; removes every other such value
- * from `env`, so the loader uses its default, or leaves the part the node accepts, and returns them.
+ * from `env`, so the loader uses its default, or leaves the part the node accepts or the row's
+ * `refusedAs` value, and returns them.
  */
 export function applyStartSettings(env: NodeJS.ProcessEnv = process.env): StartSettingProblem[] {
   dropEmptySettings(env);
@@ -247,7 +256,8 @@ export function applyStartSettings(env: NodeJS.ProcessEnv = process.env): StartS
   const refused = problems.filter(p => REFUSE_ON_INVALID[p.variable] !== undefined);
   if (refused.length > 0) throw new ConfigStartError(refused);
   for (const p of problems) {
-    if (p.kept !== undefined) env[p.variable] = p.kept;
+    const runsOn = p.instead?.value ?? p.kept;
+    if (runsOn !== undefined) env[p.variable] = runsOn;
     else delete env[p.variable];
   }
   return problems;

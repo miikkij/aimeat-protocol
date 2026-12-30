@@ -9,6 +9,8 @@
  *   without a new case.
  * @usage pnpm exec vitest run test/unit/config-start-check.test.ts
  * @version-history
+ *   2026-12-30 — The version check: a report level the node does not know is `off`, and an address it cannot
+ *     use tells nobody (security review portion 97).
  *   2026-12-26 — The node's mode refuses the start on a word it does not know (config/node-mode.ts).
  *   v2.2.0 -- 2026-11-01 -- aimeat validate accepts the data key alone for two-step sign-in, and names
  *     both keys when neither is set (the source was broken: it demanded the TOTP key and said secrets
@@ -21,12 +23,16 @@
  *     type and the registration mode; `aimeat validate` is asserted to name each value.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-02, P6-03, D6-02).
  */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import { ConfigStartError, REFUSE_ON_INVALID, startSettingProblems } from '../../src/config/start-check.js';
 import { CONFIG_FIELDS, readConfigField } from '../../src/services/config/schema.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { validateEnv } from '../../src/utils/env-validator.js';
+import { asksRegistry, tellsWhom } from '../../src/services/node/update-check.js';
 
 let saved: NodeJS.ProcessEnv;
 let warn: ReturnType<typeof vi.spyOn>;
@@ -52,10 +58,17 @@ function loadWithout(variable: string): Loaded {
     return loadConfig();
 }
 const warned = () => warn.mock.calls.map(c => String(c[0]));
+/** What `aimeat validate` says about one variable set to this value. */
+function validateEnvWith(variable: string, value: string) {
+    process.env[variable] = value;
+    return validateEnv().find(r => r.variable === variable && r.level === 'error');
+}
 
 describe('a setting the node does not accept runs its default', () => {
     const fixedSetRows = CONFIG_FIELDS.filter(f => f.choices && f.choices.length > 0);
-    const setAsideRows = fixedSetRows.filter(f => REFUSE_ON_INVALID[f.envVar] === undefined);
+    // The version check's report level is not here: a privacy level the node does not know sends nothing, so
+    // it does not start on its default. Its own cases: "a version check setting the node cannot use" below.
+    const setAsideRows = fixedSetRows.filter(f => REFUSE_ON_INVALID[f.envVar] === undefined && f.envVar !== 'AIMEAT_UPDATE_CHECK_REPORT');
 
     it('covers the settings the audit named', () => {
         // Every one of them is a schema row since 2026-10-25 (capability publishing, webhooks and the
@@ -122,6 +135,77 @@ describe('a setting the node does not accept runs its default', () => {
     it('reports every problem at once', () => {
         const problems = startSettingProblems({ AIMEAT_METRICS_ACCESS: 'x', AIMEAT_STORAGE: 'y', AIMEAT_PORT: 'z' });
         expect(problems.map(p => p.variable).sort()).toEqual(['AIMEAT_METRICS_ACCESS', 'AIMEAT_PORT', 'AIMEAT_STORAGE']);
+    });
+});
+
+describe('a version check setting the node cannot use', () => {
+    const NODE_ID = 'version-check-test';
+    beforeEach(() => {
+        for (const v of ['AIMEAT_UPDATE_CHECK', 'AIMEAT_UPDATE_CHECK_REPORT', 'AIMEAT_UPDATE_CHECK_NODE', 'AIMEAT_UPDATE_CHECK_SOURCE', 'AIMEAT_TEST_MODE', 'AIMEAT_BASE_URL']) delete process.env[v];
+        process.env.AIMEAT_NODE_ID = NODE_ID;
+    });
+
+    it.each(['false', 'none', 'no', '0', 'disabled', 'true', 'usagee'])('the report set to "%s" sends nothing, and the setting is named', (word) => {
+        const { config, settingFallbacks } = loadWith('AIMEAT_UPDATE_CHECK_REPORT', word).loaded!;
+        expect(config.updateCheckReport).toBe('off');
+        expect(tellsWhom(config)).toBeNull();
+        expect(settingFallbacks).toMatchObject([{ variable: 'AIMEAT_UPDATE_CHECK_REPORT', value: word, dotPath: 'node.update_check_report', used: 'off' }]);
+        expect(warned().filter((l: string) => l.includes('AIMEAT_UPDATE_CHECK_REPORT') && l.includes('The node uses off'))).toHaveLength(1);
+        const said = validateEnvWith('AIMEAT_UPDATE_CHECK_REPORT', word);
+        expect(said?.message).toContain('starts on off');
+    });
+
+    it('the same from a config file', () => {
+        const dir = mkdtempSync(join(tmpdir(), 'aimeat-update-check-'));
+        try {
+            const path = join(dir, 'aimeat.json');
+            writeFileSync(path, JSON.stringify({ node: { update_check_report: false } }));
+            const { config, settingFallbacks } = loadConfig({ configPath: path });
+            expect(config.updateCheckReport).toBe('off');
+            expect(settingFallbacks.map(f => f.variable)).toEqual(['AIMEAT_UPDATE_CHECK_REPORT']);
+            delete process.env.AIMEAT_UPDATE_CHECK_REPORT;
+            writeFileSync(path, JSON.stringify({ node: { update_check_source: 'npm.corp.example' } }));
+            expect(tellsWhom(loadConfig({ configPath: path }).config)).toBeNull();
+        } finally { rmSync(dir, { recursive: true, force: true }); }
+    });
+
+    it('unset, empty and each level work as before', () => {
+        expect(loadWithout('AIMEAT_UPDATE_CHECK_REPORT').config.updateCheckReport).toBe('usage');
+        expect(tellsWhom(loadConfig().config)).toBe('https://aimeat.io');
+        for (const [word, level] of [['', 'usage'], ['usage', 'usage'], ['Basic', 'basic'], ['off', 'off'], ['OFF', 'off']]) {
+            const { config, settingFallbacks } = loadWith('AIMEAT_UPDATE_CHECK_REPORT', word).loaded!;
+            expect(config.updateCheckReport, word).toBe(level);
+            expect(settingFallbacks, word).toEqual([]);
+        }
+    });
+
+    it.each([['AIMEAT_UPDATE_CHECK_SOURCE', 'npm.corp.example'], ['AIMEAT_UPDATE_CHECK_NODE', 'none']])('%s that is no address: nobody is told, and the check still asks', (variable, value) => {
+        const { config, settingFallbacks } = loadWith(variable, value).loaded!;
+        expect(tellsWhom(config)).toBeNull();
+        expect(config.updateCheck).toBe(true);
+        expect(config.updateCheckNode).toBe('https://aimeat.io');
+        expect(asksRegistry(config)).toBe(false);
+        expect(settingFallbacks.map(f => f.variable)).toEqual([variable]);
+        expect(warned().some((l: string) => l.includes(variable) && l.includes('nothing is told'))).toBe(true);
+    });
+
+    it.each(['disabled', 'never', 'none'])('the check itself set to "%s": nobody is told, and the setting is named', (word) => {
+        const { config, settingFallbacks } = loadWith('AIMEAT_UPDATE_CHECK', word).loaded!;
+        expect(tellsWhom(config)).toBeNull();
+        expect(settingFallbacks.map(f => f.variable)).toEqual(['AIMEAT_UPDATE_CHECK']);
+        expect(warned().some((l: string) => l.includes('AIMEAT_UPDATE_CHECK') && l.includes('nothing is told'))).toBe(true);
+    });
+
+    it('the check set to true tells as before, and to false asks nobody', () => {
+        expect(tellsWhom(loadWith('AIMEAT_UPDATE_CHECK', 'true').loaded!.config)).toBe('https://aimeat.io');
+        const { config } = loadWith('AIMEAT_UPDATE_CHECK', 'false').loaded!;
+        expect([config.updateCheck, tellsWhom(config)]).toEqual([false, null]);
+    });
+
+    it('an address the node can use, or an empty one, is no reason to be silent', () => {
+        expect(tellsWhom(loadWith('AIMEAT_UPDATE_CHECK_NODE', 'https://central.example/').loaded!.config)).toBe('https://central.example');
+        delete process.env.AIMEAT_UPDATE_CHECK_NODE;
+        expect(tellsWhom(loadWith('AIMEAT_UPDATE_CHECK_SOURCE', '').loaded!.config)).toBe('https://aimeat.io');
     });
 });
 

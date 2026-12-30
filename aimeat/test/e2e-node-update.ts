@@ -12,6 +12,8 @@
  *   WHAT IS NEW IS A DIFF. The stub's change log carries one entry this node already has (the newest
  *   of its own public/changelog.json) and one it does not; only the second may come back.
  * @version-history
+ *   v2.1.0 — 2026-12-30 — A node with a report level it does not know tells nothing, and a node whose reports
+ *     are refused with 429 still gets the version (security review portion 97).
  *   v2.0.0 — 2026-12-29 — Two nodes of the suite's own: an installed one asks the other when it starts, is
  *     counted once a day, and its operator sees the answer and what was told (node 5.0.0).
  *   v1.2.1 — 2026-10-13 — GET /v1/build from a node started from dist/ (the nightly sweep) is held to
@@ -178,6 +180,7 @@ await test('Cleanup: both settings back to their defaults', async () => {
 
 let central: NodeProcess | undefined;
 let installed: NodeProcess | undefined;
+let silent: NodeProcess | undefined;
 const asOperator = (n: NodeProcess, path: string, init: RequestInit = {}) => n.json(path, { ...init, headers: auth(n.operator.token) });
 const until = async (what: string, ask: () => Promise<boolean>) => {
     for (let i = 0; i < 60; i++) { if (await ask()) return; await new Promise(r => setTimeout(r, 500)); }
@@ -239,6 +242,28 @@ try {
         assert(await reportsToday() === 1, 'the refused reports changed the counts');
     });
 
+    await test('A node started with a report level it does not know asks, tells nothing, and lists the setting on the Security page', async () => {
+        silent = await startNodeProcess({ port: suitePort(31800, BASE), nodeId: `silent-${stamp}`, operatorName: `sop${stamp}`, env: {
+            AIMEAT_TEST_MODE: 'false', AIMEAT_UPDATE_CHECK_NODE: centralUrl, AIMEAT_UPDATE_CHECK_SOURCE: '', AIMEAT_UPDATE_CHECK_REPORT: 'false',
+        } });
+        await until('the check of the start', async () => (await asOperator(silent!, '/v1/admin/node-update')).body.data.checkedAt !== null);
+        const d = (await asOperator(silent, '/v1/admin/node-update')).body.data;
+        assert(d.latest === newer && d.updateAvailable === true, `the check itself: ${short(d)}`);
+        assert(d.report.level === 'off' && d.report.to === null && d.report.last === null, `report: ${short(d.report)}`);
+        assert(await reportsToday() === 1, `reports today: ${await reportsToday()}`);
+        await until('the incident of the setting', async () =>
+            JSON.stringify((await asOperator(silent!, '/v1/admin/security/incidents')).body).includes('AIMEAT_UPDATE_CHECK_REPORT'));
+    });
+
+    await test('A node whose reports are refused as too many still learns of the new version', async () => {
+        // Each "check again" sends one report; the other node takes 60 an hour from one address.
+        let d: any;
+        for (let i = 0; i < 62; i++) d = (await asOperator(installed!, '/v1/admin/node-update?refresh=true')).body.data;
+        assert(d.report.to === centralUrl, `the node still reports: ${short(d.report)}`);
+        assert(d.recommended === null, `the last report was taken, so the limit was not reached: ${short(d.recommended)}`);
+        assert(d.error === null && d.latest === newer && d.updateAvailable === true && d.sourceRunning === current, `status: ${short(d)}`);
+    });
+
     await test('With the report off, the installed node asks and tells nothing', async () => {
         const set = await asOperator(installed!, '/v1/admin/config', { method: 'PUT', body: JSON.stringify({ changes: [{ path: 'node.update_check_report', value: 'off' }] }) });
         assert(set.status === 200, `set: ${set.status} ${short(set.body)}`);
@@ -246,6 +271,7 @@ try {
         assert(d.latest === newer && d.report.level === 'off' && d.report.to === null && d.recommended === null, `status: ${short(d)}`);
     });
 } finally {
+    await stopNodeProcess(silent);
     await stopNodeProcess(installed);
     await stopNodeProcess(central);
 }

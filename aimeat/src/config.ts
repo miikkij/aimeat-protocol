@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-30 — updateCheckDefaults() gets the settings the start set aside (security review portion 97).
  *   2026-12-30 — workspaceActiveSpacesMax (AIMEAT_WORKSPACE_ACTIVE_SPACES_MAX, default 500; Jouni, 2026-12-30).
  *   2026-12-26 — homeViewDefaults(): the view new accounts start with (config/home-view.ts; Jouni, 2026-12-26).
  *   2026-12-27 — accountLimitDefaults(): the message limits and the shared quota of one account (config/account-limits.ts; consumer accounts phase 5).
@@ -547,7 +548,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     federationPartnerTagNetworks: textList(process.env.AIMEAT_FEDERATION_PARTNER_TAG_NETWORKS),
     ...dataAccessDefaults(),
     ...contentClassDefaults(),
-    ...updateCheckDefaults(),
+    ...updateCheckDefaults(setAside),
     // Two-step sign-in, passkeys, and the key that encrypts what they store at rest. The relying
     // party id is derived from the address this node believes it has, which is why baseUrl goes in.
     ...accountSecurityDefaults(resolvedBaseUrl, (process.env.AIMEAT_SEO_SITE_NAME ?? 'AIMEAT').trim()),

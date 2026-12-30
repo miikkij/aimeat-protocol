@@ -7,26 +7,42 @@
  *   day is counted once and given back when it did not arrive, and what the counts and the
  *   recommendation say.
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A build's own version text stays here, a report refused with 429 still gets the
+ *     version, only a known release is counted by name, one writer counts a burst, and the daily round
+ *     has a delay of its own (security review portion 97).
  *   v1.0.0 — 2026-12-29 — Initial.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { releaseAdviceProblem } from '../../src/config/update-check.js';
-import { parseReport, recommendationFor, sizeClass, type InstallReport } from '../../src/services/node/install-report.js';
+import { startUpdateCheckRounds, UPDATE_CHECK_ROUND_MS } from '../../src/server-bootstrap/update-check-round.js';
+import { basicReport, parseReport, recommendationFor, sizeClass, type InstallReport } from '../../src/services/node/install-report.js';
 import { claimDailyReport, lastReport } from '../../src/services/node/install-report-daily.js';
 import { countReport, countsReports, installTally } from '../../src/services/node/install-tally.js';
+import { publishedRelease } from '../../src/services/node/published-release.js';
 import { asksRegistry, tellsWhom } from '../../src/services/node/update-check.js';
-import { checkAndReport, nodeUpdateView } from '../../src/services/node/update-view.js';
+import { answerReport, checkAndReport, nodeUpdateView } from '../../src/services/node/update-view.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { setOutboundRequestSigner } from '../../src/utils/url-validator.js';
 import { getSoftwareVersion } from '../../src/utils/version.js';
 
+/** The version text this node's package.json has; null: the real one. */
+const own = vi.hoisted(() => ({ version: null as string | null }));
+vi.mock('../../src/utils/version.js', async (original) => {
+    const real = await original<typeof import('../../src/utils/version.js')>();
+    return { ...real, getSoftwareVersion: () => own.version ?? real.getSoftwareVersion() };
+});
+
 const DAY = 24 * 60 * 60 * 1000;
 const asked: Array<{ method: string; url: string; body: any }> = [];
 let status = 200;
+/** The status of the answer to a report; null: the same as every other answer. */
+let postStatus: number | null = null;
+/** What the package registry at `<server>/registry-*` holds. */
+const registry = { latest: '5.0.0', versions: ['5.0.0'] };
 let answer: unknown;
 let server: Server;
 let node = '';
@@ -40,8 +56,11 @@ beforeAll(async () => {
         req.on('data', (c: Buffer) => { raw += c.toString(); });
         req.on('end', () => {
             asked.push({ method: req.method!, url: req.url!, body: raw ? JSON.parse(raw) : null });
-            res.writeHead(status, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ ok: true, data: answer }));
+            // No kept connection: one that this server closes between two tests would fail the next request.
+            res.writeHead(req.method === 'POST' ? postStatus ?? status : status, { 'content-type': 'application/json', connection: 'close' });
+            res.end(JSON.stringify(!req.url!.startsWith('/registry-') ? { ok: true, data: answer }
+                : req.url!.endsWith('/aimeat/latest') ? { version: registry.latest }
+                : req.url!.endsWith('/aimeat') ? { time: Object.fromEntries(registry.versions.map(v => [v, '2026-12-28T00:00:00.000Z'])) } : {}));
         });
     });
     await new Promise<void>(ok => server.listen(0, '127.0.0.1', () => ok()));
@@ -54,6 +73,8 @@ afterAll(() => {
 beforeEach(async () => {
     asked.length = 0;
     status = 200;
+    postStatus = null;
+    own.version = null;
     answer = { published: { version: getSoftwareVersion(), released_at: null }, running: { version: getSoftwareVersion() } };
     storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as Storage;
 });
@@ -217,6 +238,137 @@ describe('a report from another node', () => {
         const release = { version: '5.0.0', releasedAt: null, nodeMajor: 24 };
         expect(recommendationFor({ releaseAdvice: advice }, report(), release)).toEqual({ action: 'update', version: '5.0.0', needs_node_js: 24, notes: [{ en: 'For standard.' }] });
         expect(recommendationFor({ releaseAdvice: advice }, report({ version: '5.0.0' }), release)).toEqual({ action: 'none', version: null, needs_node_js: null, notes: [] });
+    });
+});
+
+describe('a build with a version text of its own', () => {
+    it('reports the three numbers and that there is a pre-release part, and a build part not at all', () => {
+        for (const [text, said] of [['5.0.0', '5.0.0'], ['5.0.0-acmebank.2', '5.0.0-pre'], ['5.0.0+acmebank.2', '5.0.0'], ['5.0.0+acme-bank', '5.0.0'], ['5.0.0-acmebank+7', '5.0.0-pre'], ['acmebank', '0.0.0']]) {
+            own.version = text;
+            const sent = basicReport(config(), 'source');
+            expect(sent.version, text).toBe(said);
+            expect(parseReport(sent)?.version, text).toBe(said);
+        }
+    });
+    it('says the earlier version in the same form, and names no update between two builds of one version', async () => {
+        const monday = Date.parse('2026-12-28T09:00:00Z');
+        own.version = '5.0.0-acmebank.2';
+        await claimDailyReport(storage, config(), 'source', monday);
+        own.version = '5.0.0-acmebank.3';
+        expect((await claimDailyReport(storage, config(), 'source', monday + DAY))?.report).not.toHaveProperty('updated_from');
+        own.version = '5.0.1';
+        const next = await claimDailyReport(storage, config(), 'source', monday + 2 * DAY);
+        expect(next?.report).toMatchObject({ version: '5.0.1', updated_from: '5.0.0-pre' });
+        expect(JSON.stringify(next?.report)).not.toContain('acmebank');
+    });
+    it('gets the notice of a newer version, and is counted as a pre-release', async () => {
+        own.version = '5.0.0+acmebank.2';
+        answer = { published: { version: '5.0.1' }, running: { version: '5.0.1' } };
+        expect(await checkAndReport(storage, config())).toMatchObject({ latest: '5.0.1', updateAvailable: true, current: '5.0.0+acmebank.2' });
+        own.version = '5.0.0-acmebank.2';
+        await countReport(storage, config(), { ...parseReport(basicReport(config(), 'source'))!, first: ['day'] });
+        expect((await installTally(storage, config(), undefined, undefined, Date.now() + DAY)).setup.version).toEqual({ '5.0.0 (pre-release)': 1 });
+    });
+});
+
+describe('a report refused because the address has sent too many', () => {
+    it('the same check gets the version without it, and the report goes at the next round, as the first', async () => {
+        postStatus = 429;
+        answer = { published: { version: '999.0.0' }, running: { version: '998.0.0' } };
+        const s = await checkAndReport(storage, config());
+        expect(asked.slice(0, 2).map(a => `${a.method} ${a.url}`)).toEqual(['POST /v1/releases/check', 'GET /v1/releases/latest']);
+        expect(asked[1].body).toBeNull();
+        expect(s).toMatchObject({ latest: '999.0.0', updateAvailable: true, sourceRunning: '998.0.0', error: null });
+        expect(await lastReport(storage, config())).toBeNull();
+        postStatus = null;
+        asked.length = 0;
+        await checkAndReport(storage, config());
+        expect(asked[0]).toMatchObject({ method: 'POST', body: { first: ['day', 'week', 'month', 'ever'] } });
+    });
+});
+
+describe('the daily round', () => {
+    afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+    it('asks at start at once, and each day after a delay of its own, at most half an hour', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] });
+        vi.spyOn(Math, 'random').mockReturnValue(0.99);
+        const reads = vi.spyOn(storage, 'getMemory').mockImplementation(async () => { throw new Error('counted, not read'); });
+        // A round reads the day's record first, so a read is a round; no request leaves with the stand-in down.
+        status = 503;
+        const timer = startUpdateCheckRounds(storage, config());
+        expect(reads).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(UPDATE_CHECK_ROUND_MS);
+        expect(reads).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(30 * 60 * 1000);
+        expect(reads).toHaveBeenCalledTimes(2);
+        vi.advanceTimersByTime(UPDATE_CHECK_ROUND_MS);
+        expect(reads).toHaveBeenCalledTimes(3);
+        clearInterval(timer);
+    });
+});
+
+describe('the counts of the node others ask', () => {
+    const central = (name: string) => config({ updateCheckNode: '', updateCheckSource: `${node}/registry-${name}` });
+    const say = (c: AimeatConfig, over: Record<string, unknown>) => answerReport(storage, c, { version: '5.0.0', node_js: 24, mode: 'standard', first: ['day'], ...over });
+    const counted = async (c: AimeatConfig, n: number) => {
+        await vi.waitFor(async () => expect((await installTally(storage, c)).days[0]?.reports).toBe(n), { timeout: 30_000, interval: 20 });
+        return installTally(storage, c, undefined, undefined, Date.now() + DAY);
+    };
+
+    it('name a release this server knows, and invented versions take no place from it', async () => {
+        const c = central('known');
+        Object.assign(registry, { latest: '5.0.2', versions: ['4.9.0', '5.0.0', '5.0.1', '5.0.2'] });
+        for (let i = 0; i < 230; i++) await say(c, { version: `5.${i + 1}.7`, updated_from: `5.${i + 1}.6` });
+        await say(c, {});
+        await say(c, { version: '5.0.2', updated_from: '5.0.1' });
+        await say(c, { version: '5.0.1-pre' });
+        const t = await counted(c, 233);
+        expect(t.setup.version).toEqual({ other: 230, '5.0.0': 1, '5.0.2': 1, '5.0.1 (pre-release)': 1 });
+        expect(t.updated).toEqual({ 'other → other': 230, '5.0.1 → 5.0.2': 1 });
+        // The list of releases is read once, however many reports there are.
+        expect(asked.filter(a => a.url === '/registry-known/aimeat').length).toBeLessThanOrEqual(2);
+        expect(asked.length).toBeLessThan(10);
+    });
+    it('name a new release once this server has learned of it', async () => {
+        const c = central('new');
+        Object.assign(registry, { latest: '5.0.0', versions: ['5.0.0'] });
+        await say(c, { version: '5.1.0' });
+        expect((await counted(c, 1)).setup.version).toEqual({ other: 1 });
+        Object.assign(registry, { latest: '5.1.1', versions: ['5.0.0', '5.1.0', '5.1.1'] });
+        await publishedRelease(c.updateCheckSource, { refresh: true });
+        await say(c, { version: '5.1.0', updated_from: '5.0.0' });
+        await say(c, { version: '5.1.1' });
+        const t = await counted(c, 3);
+        expect(t.setup.version).toEqual({ other: 1, '5.1.0': 1, '5.1.1': 1 });
+        expect(t.updated).toEqual({ '5.0.0 → 5.1.0': 1 });
+    });
+    it('name the version this server runs when the registry cannot be read', async () => {
+        status = 503;
+        const c = central('down');
+        own.version = '5.3.0';
+        await say(c, { version: '5.3.0' });
+        expect((await counted(c, 1)).setup.version).toEqual({ '5.3.0': 1 });
+    });
+    it('hold every report of a burst, in a few writes', async () => {
+        const c = central('burst');
+        Object.assign(registry, { latest: '5.0.0', versions: ['5.0.0'] });
+        const writes = [vi.spyOn(storage, 'setMemoryIfVersion'), vi.spyOn(storage, 'createMemoryIfAbsent')];
+        const use = { accounts: '1', agents: '1', features: [], tools: { aimeat_memory_write: '2-9' }, failed: {} };
+        await Promise.all([...Array(100).keys()].map(() => say(c, { use })));
+        const t = await counted(c, 100);
+        expect(t.setup.version).toEqual({ '5.0.0': 100 });
+        expect(t.tools).toEqual([{ tool: 'aimeat_memory_write', reports: 100, calls_at_least: 200, failed_reports: 0 }]);
+        expect(writes[0].mock.calls.length + writes[1].mock.calls.length).toBeLessThanOrEqual(5);
+        // The writer starts again for a report that comes later.
+        await say(c, {});
+        await counted(c, 101);
+        vi.restoreAllMocks();
+    });
+    it('take no report that is not the first of the day', async () => {
+        const c = central('burst');
+        await say(c, { version: '5.0.0-pre', first: undefined });
+        await say(c, {});
+        expect((await counted(c, 1)).setup.version).toEqual({ '5.0.0': 1 });
     });
 });
 

@@ -10,16 +10,24 @@
  *   and neither is the address it came from. A day's record goes away after 400 days.
  *
  *   ANYBODY CAN SEND A REPORT, so the numbers are an indication and nothing is decided on them by code.
- *   The route limits the reports of one address, and a day takes a limited number of different versions.
- * @structure countsReports(config) · countReport(storage, config, report) · installTally(storage, config, from?, to?)
- * @usage if (countsReports(config)) await countReport(storage, config, report);
+ *   The route limits the reports of one address. A version is counted by its name only when it is a release
+ *   this node knows (internal/known-releases.ts), so an invented one takes no place among the values of a day.
+ *
+ *   ONE WRITER IN A PROCESS. The reports that arrive while a write runs are counted together in the next one,
+ *   so a burst of them is a few writes of the day's record. A process that stops loses what still waits.
+ * @structure countsReports(config) · queueReport(storage, config, report) · countReport(storage, config, reports) · installTally(storage, config, from?, to?)
+ * @usage if (countsReports(config)) queueReport(storage, config, report);
  * @version-history
+ *   v1.1.0 — 2026-12-30 — queueReport(): one writer counts what has arrived, and a version this node does not
+ *     know as a release is `other` (security review portion 97).
  *   v1.0.0 — 2026-12-29 — Initial (Jouni, 2026-12-29; node 5.0.0).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
 import { updateRecord } from '../record-cas.js';
 import { SETUP_FIELDS, type InstallReport, type SetupField, type Size } from './install-report.js';
+import { releaseNames } from './internal/known-releases.js';
 
 const PREFIX = 'node.installs.';
 const KEEP_HOURS = 400 * 24;
@@ -27,6 +35,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PERIOD_DAYS_MAX = 366;
 /** So many different values of one count a day; a report with another value is counted as `other`. */
 const VALUES_MAX = 200;
+/** So many reports wait for the next write at most; one that comes on top of them is answered and not counted. */
+const WAITING_MAX = 500;
+const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /** One day: a count's name, then its values. */
 type Day = Record<string, Record<string, number>>;
@@ -47,37 +58,82 @@ export function countsReports(config: Pick<AimeatConfig, 'updateCheck' | 'update
     && new URL(config.updateCheckNode).host === new URL(config.baseUrl).host;
 }
 
-/** Add a node's first report of the day to today's counts. Any other report changes nothing. */
-export async function countReport(storage: Storage, config: AimeatConfig, report: InstallReport, now = Date.now()): Promise<void> {
-  if (!report.first?.includes('day')) return;
-  await updateRecord(storage, `system@${config.nodeId}`, `${PREFIX}${new Date(now).toISOString().slice(0, 10)}`, parse, (day) => {
-    const add = (count: string, value: string, by = 1): void => {
-      const values = day[count] ??= {};
-      const name = Object.hasOwn(values, value) || Object.keys(values).length < VALUES_MAX ? value : 'other';
-      plus(values, name, by);
-    };
-    // A tool's name is in AIMEAT's own catalogue already, so its counts need no limit of their own.
-    const addTool = (count: string, tool: string, by: number): void => {
-      const values = day[count] ??= {};
-      plus(values, tool, by);
-    };
-    for (const f of report.first ?? []) add('first', f);
-    add('version', counted(report.version));
-    add('node_js', String(report.node_js ?? 'other'));
-    for (const f of Object.keys(SETUP_FIELDS) as SetupField[]) add(f, report[f]);
-    if (report.updated_from) add('updated', `${counted(report.updated_from)} → ${counted(report.version)}`);
-    if (report.use) {
-      add('accounts', report.use.accounts);
-      add('agents', report.use.agents);
-      for (const f of report.use.features) add('features', f);
-      for (const [tool, size] of Object.entries(report.use.tools)) {
-        addTool('tool_reports', tool, 1);
-        addTool('tool_calls', tool, AT_LEAST[size]);
-      }
-      for (const tool of Object.keys(report.use.failed)) addTool('tool_failed', tool, 1);
+/** Add one report to a day's counts. */
+function addReport(day: Day, report: InstallReport): void {
+  const add = (count: string, value: string, by = 1): void => {
+    const values = day[count] ??= {};
+    const name = Object.hasOwn(values, value) || Object.keys(values).length < VALUES_MAX ? value : 'other';
+    plus(values, name, by);
+  };
+  // A tool's name is in AIMEAT's own catalogue already, so its counts need no limit of their own.
+  const addTool = (count: string, tool: string, by: number): void => {
+    const values = day[count] ??= {};
+    plus(values, tool, by);
+  };
+  for (const f of report.first ?? []) add('first', f);
+  add('version', counted(report.version));
+  add('node_js', String(report.node_js ?? 'other'));
+  for (const f of Object.keys(SETUP_FIELDS) as SetupField[]) add(f, report[f]);
+  if (report.updated_from) add('updated', `${counted(report.updated_from)} → ${counted(report.version)}`);
+  if (report.use) {
+    add('accounts', report.use.accounts);
+    add('agents', report.use.agents);
+    for (const f of report.use.features) add('features', f);
+    for (const [tool, size] of Object.entries(report.use.tools)) {
+      addTool('tool_reports', tool, 1);
+      addTool('tool_calls', tool, AT_LEAST[size]);
     }
+    for (const tool of Object.keys(report.use.failed)) addTool('tool_failed', tool, 1);
+  }
+}
+
+/** Add reports to today's counts in one write, each a node's first of the day. Any other report changes nothing. */
+export async function countReport(storage: Storage, config: AimeatConfig, reports: InstallReport | InstallReport[], now = Date.now()): Promise<void> {
+  const firsts = [reports].flat().filter(r => r.first?.includes('day'));
+  if (firsts.length === 0) return;
+  await updateRecord(storage, `system@${config.nodeId}`, `${PREFIX}${dayOf(now)}`, parse, (day) => {
+    for (const report of firsts) addReport(day, report);
     return day;
   }, { tag: 'system', ttlHours: KEEP_HOURS });
+}
+
+/** What waits to be counted in one storage: the reports with the time each arrived. */
+interface Queue { waiting: Array<{ report: InstallReport; at: number }>; writing: boolean }
+// process-local: each process writes the reports it received; the day record's version decides between two processes.
+const queues = new WeakMap<Storage, Queue>();
+
+/** Count what waits, in one write for each day, until nothing waits. A write that fails loses its reports and says so. */
+async function writeQueue(storage: Storage, config: AimeatConfig, queue: Queue): Promise<void> {
+  queue.writing = true;
+  while (queue.waiting.length > 0) {
+    // Reports that arrive from here on are in the next write.
+    const batch = queue.waiting.splice(0);
+    try {
+      const nameOf = await releaseNames(config);
+      for (const day of new Set(batch.map(w => dayOf(w.at)))) {
+        const named = batch.filter(w => dayOf(w.at) === day).map(({ report }) => ({
+          ...report, version: nameOf(report.version), ...(report.updated_from ? { updated_from: nameOf(report.updated_from) } : {}),
+        }));
+        await countReport(storage, config, named, Date.parse(day));
+      }
+    } catch (err) {
+      logger.warn('node-update-check: reports were not counted', { reports: batch.length, error: String(err) });
+    }
+  }
+  queue.writing = false;
+}
+
+/**
+ * Take a node's first report of the day into the counts. The caller does not wait: one writer in the process
+ * adds every report that has arrived in one write, and what arrives meanwhile goes into the next one.
+ */
+export function queueReport(storage: Storage, config: AimeatConfig, report: InstallReport): void {
+  if (!report.first?.includes('day')) return;
+  let queue = queues.get(storage);
+  if (!queue) queues.set(storage, queue = { waiting: [], writing: false });
+  if (queue.waiting.length >= WAITING_MAX) return;
+  queue.waiting.push({ report, at: Date.now() });
+  if (!queue.writing) void writeQueue(storage, config, queue);
 }
 
 export interface InstallTally {
