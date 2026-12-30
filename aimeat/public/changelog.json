@@ -3,6 +3,31 @@
   "entries": [
     {
       "date": "2026-12-30",
+      "kind": "security",
+      "id": "2026-12-30-saml-sign-in-checks-which-identity-provider-sent-the-answer",
+      "highlight": false,
+      "audience": [
+        "operator"
+      ],
+      "title": {
+        "en": "SAML sign-in checks which identity provider sent the answer",
+        "fi": "SAML-kirjautuminen tarkistaa, mikä tunnistuspalvelu vastauksen lähetti"
+      },
+      "body": {
+        "en": "When people sign in to your server through their organisation with SAML, the server now accepts an answer only from the identity provider stored for the connection. Before you update to 5.0.0, compare the identity provider identifier on the Organisation sign-in page with the one in the identity provider's console. If they differ, import the identity provider's metadata again after the update. The Security page shows the newest refused identifiers. Sign-in with Entra ID or Google over OIDC does not change.",
+        "fi": "Kun ihmiset kirjautuvat palvelimellesi organisaationsa kautta SAML-yhteydellä, palvelin hyväksyy nyt vastauksen vain siltä tunnistuspalvelulta, joka yhteydelle on tallennettu. Ennen kuin päivität versioon 5.0.0, vertaa Organisaatiokirjautuminen-sivulla näkyvää tunnistuspalvelun tunnistetta tunnistuspalvelun omassa hallinnassa näkyvään. Jos ne eroavat, tuo tunnistuspalvelun metatiedot uudelleen päivityksen jälkeen. Tietoturva-sivu näyttää uusimmat hylätyt tunnisteet. Kirjautuminen Entra ID:llä tai Googlella OIDC-yhteyden kautta ei muutu."
+      },
+      "summary": {
+        "en": "SAML sign-in accepts an answer only from the identity provider stored for the connection.",
+        "fi": "SAML-kirjautuminen hyväksyy vastauksen vain yhteydelle tallennetulta tunnistuspalvelulta."
+      },
+      "impact": {
+        "en": "If a SAML connection has the wrong identifier stored, its people cannot sign in after the update until you import the metadata again.",
+        "fi": "Jos SAML-yhteydelle on tallennettu väärä tunniste, sen käyttäjät eivät pääse kirjautumaan päivityksen jälkeen ennen kuin tuot metatiedot uudelleen."
+      }
+    },
+    {
+      "date": "2026-12-30",
       "kind": "notice",
       "id": "2026-12-30-check-the-sender-address-of-your-mail-before-you-update",
       "highlight": false,
