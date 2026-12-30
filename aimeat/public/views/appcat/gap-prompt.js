@@ -10,10 +10,13 @@
  *   map, aimeat_app_publish with the build guide's spec_token, aimeat_app_manage actions `seo` and
  *   `screenshot`, aimeat_skill_publish with metadata.binding. Two conditions are the owner's choice
  *   and not a fault (kept out of search engines, unchanged for 60 days), and their sentences ask
- *   before anything changes. English, as every prompt; no import, so the unit runner loads it.
+ *   before anything changes. Every other fix is made and published without a second question, because
+ *   the person asked for it with the prompt (Jouni, 2026-12-30). English, as every prompt; no import,
+ *   so the unit runner loads it.
  * @structure GAP_FIX · NAMED_APPS · gapPrompt(apps)
  * @usage copy=${gapPrompt([{ name: 'Shop', ref: 'alice/shop.html', gaps: ['noMap', 'noShot'] }])}
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The prompt is the person's yes: the AI fixes and publishes, then says what it changed.
  *   v1.0.0 — 2026-11-23 — Initial.
  */
 
@@ -31,8 +34,8 @@ export const GAP_FIX = {
 /** How many apps a prompt for several names; the rest are counted, and the AI lists them itself. */
 export const NAMED_APPS = 25;
 
-const RULES_ONE = 'Read the app before you change it (aimeat_app_get). Tell me what you will change before you publish a new version or change who can find the app, and wait for my yes. When you are done, tell me in plain words what you changed and what is still open.';
-const RULES_MANY = 'Read each app before you change it (aimeat_app_get). Tell me what you will change before you publish a new version or change who can find an app, and wait for my yes. When you are done, tell me in plain words what you changed and what is still open.';
+const RULES_ONE = 'Read the app before you change it (aimeat_app_get). This prompt is my yes to these fixes: make them and publish them without asking again. Ask me only where a step above says so. When you are done, tell me in plain words what you changed and what is still open.';
+const RULES_MANY = 'Read each app before you change it (aimeat_app_get). This prompt is my yes to these fixes: make them and publish them without asking again. Ask me only where a step above or the list of apps says so. When you are done, tell me in plain words what you changed and what is still open.';
 
 /**
  * The prompt for the apps given. One app: everything it lacks, numbered. Several apps: the

@@ -11,6 +11,7 @@
  *     so a renamed tool fails here and not in a person's chat;
  *   - the prompt names each app by its reference, and a long list is cut and counted.
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The prompt is the yes to its fixes; search visibility is still asked (Jouni, 2026-12-30).
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-11-23 — Initial.
  */
@@ -114,9 +115,19 @@ describe('the prompt', () => {
     expect(p).toContain('and 76 more');
   });
 
-  it('asks before a publish and before a change of who can find an app', () => {
-    const p = gapPrompt([{ name: 'Shop', ref: 'alice/shop.html', gaps: ['specOff'] }]);
-    expect(p).toContain('wait for my yes');
+  it('is the yes to its fixes, for one app and for several, and asks no second time before a publish', () => {
+    const shop = { name: 'Shop', ref: 'alice/shop.html', gaps: ['specOff'] };
+    for (const p of [gapPrompt([shop]), gapPrompt([shop, { ...shop, name: 'Notes', ref: 'alice/notes.html' }])]) {
+      expect(p).toContain('publish them without asking again');
+      expect(p).toContain('tell me in plain words what you changed');
+      expect(p).not.toMatch(/wait for my yes/i);
+    }
+  });
+
+  it('still asks before a change of who can find an app, which can be the state the person wants', () => {
+    const p = gapPrompt([{ name: 'Shop', ref: 'alice/shop.html', gaps: ['seoOff'] }]);
+    expect(p).toContain('ask me first. On my yes, switch it on');
+    expect(p).toContain('Ask me only where a step above says so');
   });
 
   it('is empty when no app has a condition it knows', () => {

@@ -42351,7 +42351,7 @@
     "appGap.specOff.what": "The build guide is the instructions of AIMEAT for an AI that makes an app. The guide changes when AIMEAT is updated. At every publish your AIMEAT records whether the AI had read the guide in force. This row counts the apps where it had not: the AI named no guide when it published, or it named an old one. Such an app can work for a long time, but after an update of AIMEAT it can show an empty page or look wrong.",
     "appGap.specOff.ex1": "You say to your AI: read the current build guide, compare my app Bookings with it, and publish a version that follows the guide.",
     "appGap.specOff.tipLabel": "Fix",
-    "appGap.specOff.tip": "Open the app's row and press Copy fix prompt. Your AI fetches the guide in force, corrects the differences and publishes a new version. The prompt asks it to tell you the changes before it publishes.",
+    "appGap.specOff.tip": "Open the app's row and press Copy fix prompt. Your AI fetches the guide in force, corrects the differences and publishes a new version without asking again. When it is done, it tells you what it changed.",
     "appGap.seoOff.title": "Not shown in search engines",
     "appGap.seoOff.short": "The app is public, but search engines are asked to leave it out. Every app starts like this, and it stays so until you change it.",
     "appGap.seoOff.what": "A published app is not offered to search engines until its owner asks for that. People who have the link can still open the app. This row counts your public apps that search engines leave out. If an app is for your family or your team, search engines do not need to find it, and the row then has nothing to fix.",

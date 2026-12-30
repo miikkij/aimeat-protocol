@@ -43305,7 +43305,7 @@
     "appGap.specOff.what": "Rakennusohje on AIMEATin ohje tekoälylle, joka tekee sovelluksen. Ohje muuttuu, kun AIMEAT päivittyy. Aina kun sovellus julkaistaan, AIMEATisi kirjaa, oliko tekoäly lukenut voimassa olevan ohjeen. Rivi koskee sovelluksia, joiden julkaisussa tekoäly ei kertonut, minkä ohjeen se oli lukenut, tai kertoi lukeneensa vanhan ohjeen. Tällainen sovellus voi toimia pitkään, mutta AIMEATin päivityksen jälkeen sen sivu voi jäädä tyhjäksi tai näkyä väärin.",
     "appGap.specOff.ex1": "Sanot tekoälyllesi: lue voimassa oleva rakennusohje, vertaa Varaukset-sovellustani siihen ja julkaise versio, joka noudattaa ohjetta.",
     "appGap.specOff.tipLabel": "Korjaus",
-    "appGap.specOff.tip": "Avaa sovelluksen rivi ja paina Kopioi korjauskehote. Tekoälysi hakee voimassa olevan ohjeen, korjaa erot ja julkaisee uuden version. Kehote pyytää sitä kertomaan muutokset sinulle ennen julkaisua.",
+    "appGap.specOff.tip": "Avaa sovelluksen rivi ja paina Kopioi korjauskehote. Tekoälysi hakee voimassa olevan ohjeen, korjaa erot ja julkaisee uuden version kysymättä uudelleen. Lopuksi se kertoo, mitä se muutti.",
     "appGap.seoOff.title": "Ei näy hakukoneissa",
     "appGap.seoOff.short": "Sovellus on julkinen, mutta hakukoneita pyydetään jättämään se pois hakutuloksista. Näin on jokaisessa uudessa sovelluksessa, kunnes muutat asetuksen itse.",
     "appGap.seoOff.what": "Julkaistua sovellusta ei näytetä hakukoneille, ennen kuin sen omistaja pyytää sitä erikseen. Linkin saaneet voivat silti avata sovelluksen. Rivi koskee julkisia sovelluksiasi, jotka hakukoneet jättävät pois. Jos sovellus on tarkoitettu perheellesi tai tiimillesi, sen ei tarvitse löytyä hakukoneista, eikä rivillä ole silloin mitään korjattavaa.",
