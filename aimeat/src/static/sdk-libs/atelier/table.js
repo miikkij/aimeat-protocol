@@ -23,6 +23,7 @@
  * @fork searchBar Two elements and a debounce; copy them if the shape is wrong.
  * @use searchBar search
  * @version-history
+ *   v0.88.0 — 2026-12-30 — `labelledBy`: the id of a title drawn above the table, which then names it.
  *   v0.87.0 — 2026-12-29 — Comments only: table()'s JSDoc says when a list with meta is the better block
  *     (a label and its count on a phone; appdev pitfall mobile/atelier-table-scrolls-sideways-on-phone).
  *   v0.83.0 — 2026-12-25 — `wrap` on a column: a long text breaks into lines.
@@ -70,8 +71,9 @@ const RECORD = new WeakMap();
  * @param {{
  *   target?: string|Element, columns: TableColumn[], rows: Array<Record<string, any>>,
  *   caption?: string, onPick?: (row: any) => void, key?: (row: any, index: number) => string,
- *   empty?: { title?: string, hint?: string },
- * }} spec
+ *   empty?: { title?: string, hint?: string }, labelledBy?: string,
+ * }} spec  `caption` is read by a screen reader only. `labelledBy` is the id of a title you drew above
+ *   the table: it names the table, so leave out a `caption` with the same words
  * @returns {{ el: HTMLElement, set: (patch: { rows?: any[] }) => void, destroy: () => void }}
  */
 export function table(spec) {
@@ -90,7 +92,7 @@ export function table(spec) {
 
   const thead = el('thead', { 'data-ak-part': 'head' });
   const tbody = el('tbody', { 'data-ak-part': 'body' });
-  const tableEl = el('table', { class: 'ak-table__table', 'data-ak-part': 'table' }, [
+  const tableEl = el('table', { class: 'ak-table__table', 'data-ak-part': 'table', 'aria-labelledby': spec.labelledBy || null }, [
     spec.caption ? el('caption', { class: 'ak-sr-only', 'data-ak-part': 'caption', text: spec.caption }) : null,
     thead, tbody,
   ]);

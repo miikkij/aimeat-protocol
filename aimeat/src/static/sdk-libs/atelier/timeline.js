@@ -14,6 +14,7 @@
  * @fork timeline Copy .ak-timeline* out of content.css; the rail is one ::before and the dot is one span, and you give up the keyed line so every event re-enters on every change.
  * @use timeline list
  * @version-history
+ *   v0.88.0 — 2026-12-30 — `labelledBy`: the id of a title drawn above the list, which then names it.
  *   v0.70.0 — 2026-11-21 — A date string with no time of day ("3 Mar 1940", "Sun Mar 03 1940") is
  *     printed as a calendar date; it was read as local midnight and printed with "00.00".
  *   v0.53.2 — 2026-09-13 — A MOMENT IS FORMATTED ONLY WHEN IT IS ONE. The kit handed every string
@@ -83,13 +84,13 @@ function fmtTs(ts) {
  * @param {{
  *   target?: string|Element, items: TimelineItem[],
  *   format?: (ts: TimelineItem['ts']) => string,
- *   empty?: { title?: string, hint?: string },
- * }} spec
+ *   empty?: { title?: string, hint?: string }, labelledBy?: string,
+ * }} spec  `labelledBy` is the id of a title you drew above the list: it names the list
  * @returns {{ el: HTMLElement, set: (patch: { items: TimelineItem[] }) => void, destroy: () => void }}
  */
 export function timeline(spec) {
   const fmt = spec.format || fmtTs;
-  const root = el('ol', { class: 'ak-root ak-timeline', 'data-ak-part': 'root' });
+  const root = el('ol', { class: 'ak-root ak-timeline', 'data-ak-part': 'root', 'aria-labelledby': spec.labelledBy || null });
   applyVariant(root, spec, ['dense', 'plain']);
   if (spec.target) resolve(spec.target).appendChild(root);
   let emptyCard = null;

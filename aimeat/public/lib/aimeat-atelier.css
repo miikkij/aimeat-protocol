@@ -56,6 +56,7 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.88.0 — 2026-12-30 — No rule changed: a mosaic block's heading wears the section title's rules.
  *   v0.87.0 — 2026-12-29 — controls.css: .ak-segmented does not shrink in a flex column (a kit dialog's body).
  *   v0.86.1 — 2026-12-28 — No rule changed: the version of the script it is served with.
  *   v0.86.0 — 2026-12-28 — model-parts.css draws the page of an app made from its data model (.ak-page).

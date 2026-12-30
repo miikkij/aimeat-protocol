@@ -57,6 +57,8 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.88.0 — 2026-12-30 — `heading` on a mosaic's table and timeline block draws a title above the block; table() and
+ *     timeline() take `labelledBy`. Additive.
  *   v0.87.0 — 2026-12-29 — workspacePicker({ open }) keeps the workspace the app has open at mount; a mosaic block's
  *     words may be a language map and a bound figure takes `format`; the segmented control keeps its height in a
  *     dialog's body; the table and form JSDoc say when a list or a progress view is the better choice.
@@ -622,7 +624,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.87.0',
+  version: '0.88.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's

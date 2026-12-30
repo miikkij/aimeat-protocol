@@ -34,6 +34,9 @@
  *   });
  *   // later, when the app's data changed:  m.refresh('errands.');
  * @version-history
+ *   v0.88.0 — 2026-12-30 — `heading` on a table and a timeline block draws a title above the block, in the
+ *     section title's part, class and level, and names the table or the list by reference. Without it both
+ *     blocks are as they were.
  *   v0.87.0 — 2026-12-29 — A block's words (title, caption, sub, hint, emptyTitle, emptyHint, intro) may be a
  *     language map { fi, en }: the components get the page's language, and a language change draws the
  *     screen again (mosaic-reader.js). A bound figure takes `format` from its record or its block: a
@@ -106,7 +109,7 @@
  *     by their `span`, and the `rail` projection arrives (desktop left rail, phone strip).
  *   v0.4.0 — 2026-08-27 — Initial (TARGET-074 phase 2, the client renderer).
  */
-import { el, clear, resolve, enter, setMotionDefaults } from './dom.js';
+import { el, clear, resolve, enter, setMotionDefaults, uid } from './dom.js';
 import { t, i18n } from './i18n.js';
 import { inLanguage, hasWords, figureFormat } from './mosaic-reader.js';
 import { section, tabs } from './shell-parts.js';
@@ -167,7 +170,10 @@ export { appRef };
  *   onFilter?: (blockId: string, selection: Record<string, string[]>) => void,
  *   layout?: object|null, fallback?: object|null,
  *   owner?: string, filename?: string,
- * }} spec
+ * }} spec  A table or timeline block draws no title of its own: `title` names it in tabs and tiles, and a
+ *   table's `caption` is read by a screen reader only. `heading` in its props draws one above the block:
+ *   { id: 'orders', component: 'table', props: { source: 'orders', heading: { fi: 'Tilaukset', en: 'Orders' } } }
+ *   (a string or a language map; a stored arrangement takes a string, as for `title`)
  * @returns {{ el: HTMLElement, set: (layout: object|null) => void, reload: () => Promise<void>,
  *   blocks: () => Array<{ id: string, component: string, bound: boolean, source: string|null, el: HTMLElement }>,
  *   setOverlay: (o: { hidden?: string[], order?: string[], nav?: string }|null) => void,
@@ -213,10 +219,21 @@ export function mosaic(spec) {
     const pick = spec.onPick ? function (item) { spec.onPick(block.id, item); } : undefined;
     const empty = { title: p.emptyTitle, hint: p.emptyHint };
 
-    /** Mount a source-bound component: skeleton → resolve → component. */
-    function bound(kind, create) {
+    /** Where a table or a timeline is built. With `heading` in its props, that is the kit's title column
+     *  with the section title above, whose id names the component; without it, the unit itself. */
+    function underHeading() {
+      if (!p.heading) return { into: into, labelledBy: undefined };
+      const id = uid('ak-heading');
+      const column = el('div', { class: 'ak-section__words', 'data-ak-part': 'words' },
+        el('h2', { class: 'ak-section__title', 'data-ak-part': 'title', id: id, text: p.heading }));
+      into.appendChild(column);
+      return { into: column, labelledBy: id };
+    }
+
+    /** Mount a source-bound component: skeleton → resolve → component. `at`: where, default the unit. */
+    function bound(kind, create, at) {
       if (entry) entry.bound = true;
-      const wait = skeleton({ target: into, rows: 2 });
+      const wait = skeleton({ target: at || into, rows: 2 });
       resolveSource(p.source).then(function (data) {
         if (destroyed) return;
         wait.destroy();
@@ -443,16 +460,22 @@ export function mosaic(spec) {
         return bound('reveal', function (data) {
           return reveal({ target: into, items: patchFor('reveal', data).items, mode: p.mode === 'many' ? 'many' : 'one' });
         });
-      case 'table':
+      case 'table': {
+        const at = underHeading();
+        // A caption that repeats the drawn title would be read a second time.
+        const caption = at.labelledBy && p.caption === p.heading ? undefined : p.caption;
         return bound('table', function (data) {
           const rows = patchFor('table', data).rows;
           const columns = (data && !Array.isArray(data) && data.columns) || derivedColumns(rows);
-          return table({ target: into, columns: columns, rows: rows, caption: p.caption, onPick: pick });
-        });
-      case 'timeline':
+          return table({ target: at.into, columns: columns, rows: rows, caption: caption, onPick: pick, labelledBy: at.labelledBy });
+        }, at.into);
+      }
+      case 'timeline': {
+        const at = underHeading();
         return bound('timeline', function (data) {
-          return timeline({ target: into, items: patchFor('timeline', data).items });
-        });
+          return timeline({ target: at.into, items: patchFor('timeline', data).items, labelledBy: at.labelledBy });
+        }, at.into);
+      }
       case 'searchBar': {
         alive.handles.push(searchBar({
           target: into,

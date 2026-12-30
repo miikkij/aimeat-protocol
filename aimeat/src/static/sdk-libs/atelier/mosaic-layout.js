@@ -9,6 +9,7 @@
  * @structure appRef() · loadLayout(owner, filename) · labelOf(block) · applyViewerOverlay(layout, o)
  * @usage  import { appRef, loadLayout, labelOf, applyViewerOverlay } from './mosaic-layout.js';
  * @version-history
+ *   v0.88.0 — 2026-12-30 — labelOf() reads a block's `heading` when it has no `title`.
  *   v0.84.0 — 2026-12-27 — loadLayout() draws the layout the page of a closed app carries, and asks the
  *     address with the session when there is one (security review U4, decision 8). An open app's read is as it was.
  *   v0.53.5 — 2026-10-19 — The layout read goes through _core/public-fetch.js (signed-in-only node).
@@ -74,7 +75,7 @@ export async function loadLayout(owner, filename) {
  *  floor that nudges the layout author to give the block a `title`. */
 export function labelOf(block) {
   const p = block.props || {};
-  return p.title || p.caption || block.component;
+  return p.title || p.heading || p.caption || block.component;
 }
 
 /**

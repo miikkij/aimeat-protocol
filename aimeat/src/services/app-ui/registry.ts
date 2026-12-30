@@ -26,6 +26,7 @@
  *   import { UI_COMPONENTS, componentById } from './registry.js';
  *   import { buildUiCatalogue } from './catalogue.js';   // the catalogue reads this registry
  * @version-history
+ *   v1.28.0 — 2026-12-30 — Append-only: `table` and `timeline` take `heading`, the title drawn above the block.
  *   v1.27.0 — 2026-12-15 — KIT_NAV_MATCH: the kit's AIMEAT.atelier.app({ nav }) values as the app plan
  *     records them; the APP_FRAMES comment says the kit's nav option is not a nav mode.
  *   v1.26.0 — 2026-11-27 — APP_FRAMES and APP_MOMENTS, the closed lists the app plan's `frame` and
@@ -233,6 +234,7 @@ export const UI_COMPONENTS: readonly AppUiComponentDef[] = [
       source: source(),
       title: text('The block\'s name in tabs, decks and canvas tiles.', 80),
       caption: text('The screen-reader caption.', 120),
+      heading: text('A title drawn above the table. Left out, no title is drawn.', 80),
     },
   },
   {
@@ -267,7 +269,11 @@ export const UI_COMPONENTS: readonly AppUiComponentDef[] = [
   {
     id: 'timeline',
     summary: 'Events on the vertical line every history shares.',
-    props: { source: source(), title: text('The block\'s name in tabs, decks and canvas tiles.', 80) },
+    props: {
+      source: source(),
+      title: text('The block\'s name in tabs, decks and canvas tiles.', 80),
+      heading: text('A title drawn above the timeline. Left out, no title is drawn.', 80),
+    },
   },
   {
     id: 'mediaCard',

@@ -241,7 +241,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:274b563261368d1ea3c6d9e3"
+      "digest": "sha256:68caaed50ed214e6b35b1579"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-29",
@@ -1191,7 +1191,7 @@
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "07dbf85a682cc9e9",
       "aimeat/src/data/library-packs/sdk-tour.ts": "3b4c3eed243a31f6",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "d25120740e5e8a87",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "36de94d0a288fd99",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "5878274a6c6a3870",

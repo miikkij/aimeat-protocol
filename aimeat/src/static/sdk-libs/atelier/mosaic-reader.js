@@ -3,7 +3,7 @@
  * @description What a mosaic block shows in the reader's language: its words and a figure's number.
  *
  *   A BLOCK'S WORDS MAY BE A LANGUAGE MAP. A layout the app gives the mosaic (`layout`, `fallback`,
- *   `set()`) may write a block's title, caption, sub, hint, emptyTitle, emptyHint or intro as
+ *   `set()`) may write a block's title, heading, caption, sub, hint, emptyTitle, emptyHint or intro as
  *   `{ fi: 'Tilaukset', en: 'Orders' }`. inLanguage() hands the components the text for the page's
  *   language (i18n.lang()), then its base language, then English, then the first one written, and
  *   mosaic.js draws the screen again when the language changes. A plain string stays exactly as it
@@ -19,13 +19,14 @@
  *   figureFormat(...candidates)
  * @usage  import { inLanguage, hasWords, figureFormat } from './mosaic-reader.js';
  * @version-history
+ *   v0.88.0 — 2026-12-30 — `heading`, the title a table or timeline block draws above itself, is one of the words.
  *   v0.87.0 — 2026-12-29 — Initial.
  */
 import { i18n } from './i18n.js';
 import { num } from '../_core/format.js';
 
 /** The block props that carry words a reader reads. */
-export const WORD_PROPS = ['title', 'caption', 'sub', 'hint', 'emptyTitle', 'emptyHint', 'intro'];
+export const WORD_PROPS = ['title', 'heading', 'caption', 'sub', 'hint', 'emptyTitle', 'emptyHint', 'intro'];
 
 const LANG_CODE = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
 
