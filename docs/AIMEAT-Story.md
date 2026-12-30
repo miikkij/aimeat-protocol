@@ -23,7 +23,13 @@ continuously evolving environment.
 
 This definition (Jouni, 2026-12-30) is also in the README, the feature list, the IT adoption
 package, the API description and the package descriptions, in the same words. The MCP registry
-allows 100 characters, so `server.json` holds a shortened first sentence.
+allows 100 characters, so `server.json` holds a shortened first sentence. The Finnish wording is
+in the Finnish part below (section "Mikä AIMEAT on"), and this is the Spanish one:
+
+AIMEAT es un entorno digital emergente donde las personas y la inteligencia artificial trabajan
+juntas para alcanzar sus metas. Las herramientas, las aplicaciones, el conocimiento, la
+automatización y las formas de trabajar surgen de necesidades reales, se adaptan a las capacidades
+de cada participante y aportan a un entorno compartido que evoluciona continuamente.
 
 ## Where it started
 
@@ -111,6 +117,13 @@ used in a controlled, safe and reliable way, people own their data, and people d
 
 AIMEAT moninkertaistaa tekoälyn kyvyt ja tekee niistä helppoja käyttää, niin että ihmiset ja
 heidän tekoälynsä voivat tehdä yhdessä töitä hallitusti, turvallisesti ja luotettavasti.
+
+## Mikä AIMEAT on
+
+AIMEAT on emergentti digitaalinen ympäristö, jossa ihmiset ja tekoäly tekevät yhdessä töitä
+tavoitteidensa eteen. Työkalut, sovellukset, tieto, automaatio ja toimintatavat syntyvät
+todellisista tarpeista ja mukautuvat siihen, mitä kukin osallistuja osaa. Samalla ne rakentavat
+yhteistä ympäristöä, joka kehittyy koko ajan.
 
 ## Mistä se alkoi
 
