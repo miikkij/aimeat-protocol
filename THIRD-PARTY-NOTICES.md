@@ -115,25 +115,25 @@ Components AIMEAT changed rather than copied verbatim: **world-atlas (Natural Ea
 
 ## Production dependencies
 
-The 453 npm packages that travel inside the `aimeat` package. Build and test
+The 456 npm packages that travel inside the `aimeat` package. Build and test
 tools are not listed: they do not ship, so they put no obligation on you.
 
 | Package | Version | Licence |
 |---|---|---|
 | [@a2a-js/sdk](https://github.com/a2aproject/a2a-js#readme) | 1.3.0 | Apache-2.0 |
-| [@ag-ui/core](https://github.com/ag-ui-protocol/ag-ui#readme) | 1.0.6 | MIT |
-| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk#readme) | 2.15.0 | Apache-2.0 |
-| [@ai-sdk/anthropic](https://ai-sdk.dev/docs) | 4.0.127 | Apache-2.0 |
-| [@ai-sdk/gateway](https://ai-sdk.dev/docs) | 4.0.178 | Apache-2.0 |
-| [@ai-sdk/mistral](https://ai-sdk.dev/docs) | 4.0.106 | Apache-2.0 |
-| [@ai-sdk/openai-compatible](https://ai-sdk.dev/docs) | 3.0.111 | Apache-2.0 |
-| [@ai-sdk/openai](https://ai-sdk.dev/docs) | 4.0.143 | Apache-2.0 |
-| [@ai-sdk/provider-utils](https://ai-sdk.dev/docs) | 5.0.98 | Apache-2.0 |
+| [@ag-ui/core](https://github.com/ag-ui-protocol/ag-ui#readme) | 1.0.9 | MIT |
+| [@agentclientprotocol/sdk](https://github.com/agentclientprotocol/typescript-sdk#readme) | 2.16.1 | Apache-2.0 |
+| [@ai-sdk/anthropic](https://ai-sdk.dev/docs) | 4.0.129 | Apache-2.0 |
+| [@ai-sdk/gateway](https://ai-sdk.dev/docs) | 4.0.183 | Apache-2.0 |
+| [@ai-sdk/mistral](https://ai-sdk.dev/docs) | 4.0.107 | Apache-2.0 |
+| [@ai-sdk/openai-compatible](https://ai-sdk.dev/docs) | 3.0.112 | Apache-2.0 |
+| [@ai-sdk/openai](https://ai-sdk.dev/docs) | 4.0.145 | Apache-2.0 |
+| [@ai-sdk/provider-utils](https://ai-sdk.dev/docs) | 5.0.99 | Apache-2.0 |
 | [@ai-sdk/provider](https://ai-sdk.dev/docs) | 4.0.43 | Apache-2.0 |
-| [@ai-sdk/xai](https://ai-sdk.dev/docs) | 5.0.69 | Apache-2.0 |
-| [@cfworker/json-schema](https://github.com/cfworker/cfworker/tree/master/packages/json-schema/README.md) | 4.1.9 | MIT |
-| [@clack/core](https://github.com/bombshell-dev/clack/tree/main/packages/core#readme) | 1.6.0 | MIT |
-| [@clack/prompts](https://github.com/bombshell-dev/clack/tree/main/packages/prompts#readme) | 1.9.0 | MIT |
+| [@ai-sdk/xai](https://ai-sdk.dev/docs) | 5.0.70 | Apache-2.0 |
+| [@cfworker/json-schema](https://github.com/cfworker/cfworker/tree/master/packages/json-schema/README.md) | 4.2.0 | MIT |
+| [@clack/core](https://github.com/bombshell-dev/clack/tree/main/packages/core#readme) | 1.6.1 | MIT |
+| [@clack/prompts](https://github.com/bombshell-dev/clack/tree/main/packages/prompts#readme) | 1.9.1 | MIT |
 | [@colors/colors](https://github.com/DABH/colors.js) | 1.6.0 | MIT |
 | [@colors/colors](https://github.com/DABH/colors.js) | 1.6.1 | MIT |
 | [@dabh/diagnostics](https://github.com/DABH/diagnostics) | 2.0.9 | MIT |
@@ -145,8 +145,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [@inversifyjs/plugin](https://inversify.io) | 0.2.0 | MIT |
 | [@inversifyjs/prototype-utils](https://inversify.io) | 0.1.3 | MIT |
 | [@inversifyjs/reflect-metadata-utils](https://inversify.io) | 1.4.1 | MIT |
-| [@isaacs/nonrecursive-glob-match](https://github.com/isaacs/nonrecursive-glob-match#readme) | 1.1.0 | BlueOak-1.0.0 |
-| [@isaacs/nonrecursive-glob-match](https://github.com/isaacs/nonrecursive-glob-match#readme) | 1.1.9 | BlueOak-1.0.0 |
+| [@isaacs/nonrecursive-glob-match](https://github.com/isaacs/nonrecursive-glob-match#readme) | 1.1.14 | BlueOak-1.0.0 |
 | [@javascript-obfuscator/escodegen](http://github.com/estools/escodegen) | 2.4.2 | BSD-2-Clause |
 | [@javascript-obfuscator/estraverse](https://github.com/estools/estraverse) | 5.4.0 | BSD-2-Clause |
 | [@jitl/quickjs-ffi-types](https://github.com/justjake/quickjs-emscripten#readme) | 0.32.0 | MIT |
@@ -166,7 +165,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [@noble/hashes](https://paulmillr.com/noble/) | 1.8.0 | MIT |
 | [@noble/hashes](https://paulmillr.com/noble/) | 2.4.0 | MIT |
 | [@noble/hashes](https://paulmillr.com/noble/) | 2.5.1 | MIT |
-| [@node-saml/node-saml](https://github.com/node-saml/node-saml#readme) | 5.2.0 | MIT |
+| [@node-saml/node-saml](https://github.com/node-saml/node-saml#readme) | 5.3.0 | MIT |
 | [@openrouter/ai-sdk-provider](https://github.com/OpenRouterTeam/ai-sdk-provider) | 3.1.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js/tree/main/api) | 1.10.0 | Apache-2.0 |
 | [@opentelemetry/api](https://github.com/open-telemetry/opentelemetry-js/tree/main/api) | 1.9.1 | Apache-2.0 |
@@ -174,24 +173,25 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [@peculiar/asn1-android](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/android#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-asym-key](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/asym-key#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 3.1.1 | MIT |
+| [@peculiar/asn1-cms](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/cms#readme) | 3.3.0 | MIT |
 | [@peculiar/asn1-csr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/csr#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-ecc](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ecc#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-ocsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ocsp#readme) | 3.1.1 | MIT |
+| [@peculiar/asn1-ocsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/ocsp#readme) | 3.3.0 | MIT |
 | [@peculiar/asn1-pfx](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pfx#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-pkcs8](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pkcs8#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-pkcs9](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/pkcs9#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-rsa](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/rsa#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 3.1.1 | MIT |
-| [@peculiar/asn1-tsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/tsp#readme) | 3.1.1 | MIT |
+| [@peculiar/asn1-schema](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/schema#readme) | 3.3.0 | MIT |
+| [@peculiar/asn1-tsp](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/tsp#readme) | 3.3.0 | MIT |
 | [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 3.1.1 | MIT |
+| [@peculiar/asn1-x509-attr](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-attr#readme) | 3.3.0 | MIT |
 | [@peculiar/asn1-x509-post-quantum](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509-post-quantum#readme) | 2.11.1 | MIT |
 | [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 2.11.1 | MIT |
-| [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 3.1.1 | MIT |
+| [@peculiar/asn1-x509](https://github.com/PeculiarVentures/asn1-schema/tree/master/packages/x509#readme) | 3.3.0 | MIT |
 | [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 2.0.3 | MIT |
 | [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 4.1.1 | MIT |
+| [@peculiar/utils](https://github.com/PeculiarVentures/pvtsutils#readme) | 4.2.0 | MIT |
 | [@peculiar/x509](https://github.com/PeculiarVentures/x509#readme) | 2.2.0 | MIT |
 | [@prometheus-io/client](https://github.com/prometheus/client_js) | 0.16.1 | Apache-2.0 |
 | [@sd-jwt/core](https://github.com/openwallet-foundation-labs/identity-common-ts/tree/main/packages/sd-jwt-core) | 0.25.2 | Apache-2.0 |
@@ -207,11 +207,11 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [@types/xml2js](https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/xml2js) | 0.4.14 | MIT |
 | [@vercel/blob](https://vercel.com/storage/blob) | 3.0.1 | Apache-2.0 |
 | [@vercel/cli-config](https://vercel.com/docs/projects/project-configuration/global-configuration) | 0.6.1 | Apache-2.0 |
-| [@vercel/cli-config](https://vercel.com/docs/projects/project-configuration/global-configuration) | 0.6.3 | Apache-2.0 |
+| [@vercel/cli-config](https://vercel.com/docs/projects/project-configuration/global-configuration) | 0.6.5 | Apache-2.0 |
 | [@vercel/cli-exec](https://vercel.com) | 2.0.2 | Apache-2.0 |
 | [@vercel/cli-exec](https://vercel.com) | 2.0.4 | Apache-2.0 |
 | [@vercel/oidc](https://vercel.com) | 6.0.4 | Apache-2.0 |
-| [@vercel/oidc](https://vercel.com) | 6.0.7 | Apache-2.0 |
+| [@vercel/oidc](https://vercel.com) | 6.0.9 | Apache-2.0 |
 | [@workflow/serde](https://github.com/vercel/workflow#readme) | 4.1.0 | Apache-2.0 |
 | [@xmldom/is-dom-node](https://github.com/xmldom/is-dom-node#readme) | 1.0.1 | MIT |
 | [@xmldom/xmldom](https://github.com/xmldom/xmldom) | 0.8.15 | MIT |
@@ -221,9 +221,9 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [acorn-import-attributes](https://github.com/xtuc/acorn-import-attributes#readme) | 1.9.5 | MIT |
 | [acorn](https://github.com/acornjs/acorn) | 8.15.0 | MIT |
 | [agent-base](https://github.com/TooTallNate/proxy-agents#readme) | 7.1.4 | MIT |
-| [ai](https://ai-sdk.dev/docs) | 7.1.17 | Apache-2.0 |
+| [ai](https://ai-sdk.dev/docs) | 7.1.23 | Apache-2.0 |
 | [ajv-formats](https://github.com/ajv-validator/ajv-formats#readme) | 3.0.1 | MIT |
-| [ajv](https://ajv.js.org) | 8.20.0 | MIT |
+| [ajv](https://ajv.js.org) | 8.21.0 | MIT |
 | [ansi-regex](https://github.com/chalk/ansi-regex#readme) | 5.0.1 | MIT |
 | [ansi-styles](https://github.com/chalk/ansi-styles#readme) | 4.3.0 | MIT |
 | [archiver](https://github.com/archiverjs/node-archiver) | 8.0.0 | MIT |
@@ -231,6 +231,8 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [asn1js](https://github.com/PeculiarVentures/ASN1.js#readme) | 3.1.0 | BSD-3-Clause |
 | [asn1js](https://github.com/PeculiarVentures/ASN1.js#readme) | 4.1.0 | BSD-3-Clause |
 | [assert](https://github.com/browserify/commonjs-assert) | 2.1.0 | MIT |
+| [async-function](https://github.com/ljharb/async-function#readme) | 1.0.0 | MIT |
+| [async-generator-function](https://github.com/ljharb/async-generator-function#readme) | 1.0.0 | MIT |
 | [async](https://caolan.github.io/async/) | 3.2.6 | MIT |
 | [available-typed-arrays](https://github.com/inspect-js/available-typed-arrays#readme) | 1.0.7 | MIT |
 | [b4a](https://github.com/holepunchto/b4a#readme) | 1.9.1 | Apache-2.0 |
@@ -246,7 +248,6 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [bintrees](https://github.com/vadimg/js_bintrees#readme) | 1.0.2 | MIT |
 | [bn.js](https://github.com/indutny/bn.js) | 4.12.5 | MIT |
 | [body-parser](https://github.com/expressjs/body-parser#readme) | 2.4.0 | MIT |
-| [brace-expansion](https://github.com/juliangruber/brace-expansion#readme) | 5.1.4 | MIT |
 | [brace-expansion](https://github.com/juliangruber/brace-expansion#readme) | 5.1.6 | MIT |
 | [brotli](https://github.com/devongovett/brotli.js) | 2.2.0 | MIT |
 | [buffer-crc32](https://github.com/brianloveswords/buffer-crc32) | 1.0.0 | MIT |
@@ -283,7 +284,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [core-util-is](https://github.com/isaacs/core-util-is#readme) | 1.0.3 | MIT |
 | [crc-32](https://sheetjs.com/) | 1.2.2 | Apache-2.0 |
 | [crc32-stream](https://github.com/archiverjs/node-crc32-stream) | 7.0.1 | MIT |
-| [croner](https://croner.56k.guru) | 11.2.0 | MIT |
+| [croner](https://croner.56k.guru) | 11.2.1 | MIT |
 | [cross-spawn](https://github.com/moxystudio/node-cross-spawn) | 7.1.2 | MIT |
 | [crypt](https://github.com/pvorb/node-crypt#readme) | 0.0.2 | BSD-3-Clause |
 | [css-tree](https://github.com/csstree/csstree#readme) | 3.2.1 | MIT |
@@ -320,11 +321,13 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [events-universal](https://github.com/holepunchto/events-universal#readme) | 1.0.1 | Apache-2.0 |
 | [events](https://github.com/Gozala/events#readme) | 3.3.0 | MIT |
 | [eventsource-parser](https://github.com/rexxars/eventsource-parser#readme) | 3.1.1 | MIT |
+| [eventsource-parser](https://github.com/rexxars/eventsource-parser#readme) | 3.1.2 | MIT |
 | [eventsource](https://github.com/EventSource/eventsource#readme) | 3.0.7 | MIT |
 | [execa](https://github.com/sindresorhus/execa#readme) | 5.1.1 | MIT |
 | [exifr](https://mutiny.cz/exifr/) | 7.1.3 | MIT |
 | [express](https://expressjs.com/) | 5.3.0 | MIT |
 | [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal#readme) | 3.1.3 | MIT |
+| [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal#readme) | 3.1.5 | MIT |
 | [fast-fifo](https://github.com/mafintosh/fast-fifo) | 1.3.2 | MIT |
 | [fast-levenshtein](https://github.com/hiddentao/fast-levenshtein#readme) | 2.0.6 | MIT |
 | [fast-string-truncated-width](https://github.com/fabiospampinato/fast-string-truncated-width#readme) | 3.0.3 | MIT |
@@ -344,6 +347,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [generator-function](https://github.com/TimothyGu/generator-function#readme) | 2.0.1 | MIT |
 | [get-caller-file](https://github.com/stefanpenner/get-caller-file#readme) | 2.0.5 | ISC |
 | [get-intrinsic](https://github.com/ljharb/get-intrinsic#readme) | 1.3.0 | MIT |
+| [get-intrinsic](https://github.com/ljharb/get-intrinsic#readme) | 1.3.2 | MIT |
 | [get-proto](https://github.com/ljharb/get-proto#readme) | 1.0.1 | MIT |
 | [get-stream](https://github.com/sindresorhus/get-stream#readme) | 6.0.1 | MIT |
 | [gopd](https://github.com/ljharb/gopd#readme) | 1.2.0 | MIT |
@@ -377,11 +381,11 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [is-typed-array](https://github.com/inspect-js/is-typed-array#readme) | 1.1.15 | MIT |
 | [isarray](https://github.com/juliangruber/isarray) | 1.0.0 | MIT |
 | [isexe](https://github.com/isaacs/isexe#readme) | 2.0.0 | ISC |
-| [javascript-obfuscator](https://obfuscator.io/) | 5.12.2 | BSD-2-Clause |
+| [javascript-obfuscator](https://obfuscator.io/) | 5.12.3 | BSD-2-Clause |
 | [jose](https://github.com/panva/jose) | 6.3.1 | MIT |
 | [js-string-escape](https://github.com/joliss/js-string-escape#readme) | 1.0.1 | MIT |
 | [jsbi](https://github.com/GoogleChromeLabs/jsbi#readme) | 4.3.2 | Apache-2.0 |
-| [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse#readme) | 1.0.0 | MIT |
+| [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse#readme) | 1.1.0 | MIT |
 | [json-schema](https://github.com/kriszyp/json-schema#readme) | 0.4.0 | (AFL-2.1 OR BSD-3-Clause) |
 | [jwa](https://github.com/brianloveswords/node-jwa#readme) | 2.0.1 | MIT |
 | [jws](https://github.com/brianloveswords/node-jws#readme) | 4.0.1 | MIT |
@@ -404,15 +408,14 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [mimic-fn](https://github.com/sindresorhus/mimic-fn#readme) | 2.1.0 | MIT |
 | [minidenticons](https://laurentpayot.github.io/minidenticons) | 4.2.1 | MIT |
 | [minimalistic-assert](https://github.com/calvinmetcalf/minimalistic-assert) | 1.0.1 | ISC |
-| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.10 | BlueOak-1.0.0 |
-| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.21 | BlueOak-1.0.0 |
+| [minimatch](https://github.com/isaacs/minimatch#readme) | 11.0.31 | BlueOak-1.0.0 |
 | [minimist](https://github.com/minimistjs/minimist) | 1.2.8 | MIT |
 | [ms](https://github.com/vercel/ms#readme) | 2.0.0 | MIT |
 | [ms](https://github.com/vercel/ms#readme) | 2.1.3 | MIT |
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 0.6.4 | MIT |
 | [negotiator](https://github.com/jshttp/negotiator#readme) | 1.1.0 | MIT |
 | [node-addon-api](https://github.com/nodejs/node-addon-api) | 8.9.2 | MIT |
-| [nodemailer](https://nodemailer.com/) | 10.6.10 | MIT-0 |
+| [nodemailer](https://nodemailer.com/) | 11.4.1 | MIT-0 |
 | [normalize-path](https://github.com/jonschlinkert/normalize-path) | 3.0.0 | MIT |
 | [npm-run-path](https://github.com/sindresorhus/npm-run-path#readme) | 4.0.1 | MIT |
 | [oauth4webapi](https://github.com/panva/oauth4webapi) | 3.8.9 | MIT |
@@ -485,7 +488,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [safe-regex-test](https://github.com/ljharb/safe-regex-test#readme) | 1.1.0 | MIT |
 | [safe-stable-stringify](https://github.com/BridgeAR/safe-stable-stringify#readme) | 2.5.0 | MIT |
 | [safer-buffer](https://github.com/ChALkeR/safer-buffer#readme) | 2.1.2 | MIT |
-| [sax](https://github.com/isaacs/sax-js#readme) | 1.6.1 | BlueOak-1.0.0 |
+| [sax](https://github.com/isaacs/sax-js#readme) | 2.0.1 | BlueOak-1.0.0 |
 | [schema-dts-lib](https://opensource.google/projects/schema-dts) | 1.1.0 | Apache-2.0 |
 | [schema-dts](https://opensource.google/projects/schema-dts) | 2.1.0 | Apache-2.0 |
 | [scimmy-routers](https://github.com/scimmyjs/scimmy-routers#readme) | 1.3.2 | MIT |
@@ -537,7 +540,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 | [undici](https://undici.nodejs.org) | 7.30.5 | MIT |
 | [unicode-properties](https://github.com/devongovett/unicode-properties) | 2.0.2 | MIT |
 | [unicode-trie](https://github.com/devongovett/unicode-trie) | 3.0.0 | MIT |
-| [unpdf](https://github.com/unjs/unpdf#readme) | 3.1.0 | MIT |
+| [unpdf](https://github.com/unjs/unpdf#readme) | 3.1.1 | MIT |
 | [unpipe](https://github.com/stream-utils/unpipe#readme) | 1.0.0 | MIT |
 | [util-deprecate](https://github.com/TooTallNate/util-deprecate) | 1.0.2 | MIT |
 | [util](https://github.com/browserify/node-util) | 0.12.5 | MIT |
@@ -579,7 +582,7 @@ tools are not listed: they do not ship, so they put no obligation on you.
 Each text below is reproduced as the component ships it. Where several components ship
 the identical text, they share one section.
 
-### @ag-ui/core 1.0.6
+### @ag-ui/core 1.0.9
 
 ```text
 MIT License
@@ -605,7 +608,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @agentclientprotocol/sdk 2.15.0
+### @agentclientprotocol/sdk 2.16.1
 
 ```text
 Apache License
@@ -800,7 +803,7 @@ Apache License
    limitations under the License.
 ```
 
-### @ai-sdk/anthropic 4.0.127, @ai-sdk/gateway 4.0.178, @ai-sdk/mistral 4.0.106, @ai-sdk/openai-compatible 3.0.111, @ai-sdk/openai 4.0.143, @ai-sdk/provider 4.0.43, @ai-sdk/xai 5.0.69, ai 7.1.17
+### @ai-sdk/anthropic 4.0.129, @ai-sdk/gateway 4.0.183, @ai-sdk/mistral 4.0.107, @ai-sdk/openai-compatible 3.0.112, @ai-sdk/openai 4.0.145, @ai-sdk/provider 4.0.43, @ai-sdk/xai 5.0.70, ai 7.1.23
 
 ```text
 Copyright 2023 Vercel, Inc.
@@ -818,7 +821,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### @clack/core 1.6.0, @clack/prompts 1.9.0
+### @clack/core 1.6.1, @clack/prompts 1.9.1
 
 ```text
 MIT License
@@ -966,7 +969,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @isaacs/nonrecursive-glob-match 1.1.0, @isaacs/nonrecursive-glob-match 1.1.9, sax 1.6.1
+### @isaacs/nonrecursive-glob-match 1.1.14, sax 2.0.1
 
 ```text
 # Blue Oak Model License
@@ -1052,7 +1055,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### @javascript-obfuscator/estraverse 5.4.0, estraverse 5.3.0, esutils 2.0.3, javascript-obfuscator 5.12.2
+### @javascript-obfuscator/estraverse 5.4.0, estraverse 5.3.0, esutils 2.0.3, javascript-obfuscator 5.12.3
 
 ```text
 Redistribution and use in source and binary forms, with or without
@@ -1498,7 +1501,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @node-saml/node-saml 5.2.0
+### @node-saml/node-saml 5.3.0
 
 ```text
 Copyright (c) 2012 Henri Bergius
@@ -1784,7 +1787,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/asn1-cms 2.11.1, @peculiar/asn1-cms 3.1.1, @peculiar/asn1-csr 2.11.1, @peculiar/asn1-ecc 2.11.1, @peculiar/asn1-ocsp 3.1.1, @peculiar/asn1-pfx 2.11.1, @peculiar/asn1-pkcs8 2.11.1, @peculiar/asn1-rsa 2.11.1, @peculiar/asn1-schema 2.11.1, @peculiar/asn1-schema 3.1.1, @peculiar/asn1-x509-attr 2.11.1, @peculiar/asn1-x509-attr 3.1.1, @peculiar/asn1-x509 2.11.1, @peculiar/asn1-x509 3.1.1
+### @peculiar/asn1-cms 2.11.1, @peculiar/asn1-cms 3.3.0, @peculiar/asn1-csr 2.11.1, @peculiar/asn1-ecc 2.11.1, @peculiar/asn1-ocsp 3.3.0, @peculiar/asn1-pfx 2.11.1, @peculiar/asn1-pkcs8 2.11.1, @peculiar/asn1-rsa 2.11.1, @peculiar/asn1-schema 2.11.1, @peculiar/asn1-schema 3.3.0, @peculiar/asn1-x509-attr 2.11.1, @peculiar/asn1-x509-attr 3.3.0, @peculiar/asn1-x509 2.11.1, @peculiar/asn1-x509 3.3.0
 
 ```text
 MIT License
@@ -1810,7 +1813,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/asn1-tsp 3.1.1
+### @peculiar/asn1-tsp 3.3.0
 
 ```text
 MIT License
@@ -1836,7 +1839,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @peculiar/utils 2.0.3, @peculiar/utils 4.1.1
+### @peculiar/utils 2.0.3, @peculiar/utils 4.1.1, @peculiar/utils 4.2.0
 
 ```text
 MIT License
@@ -2169,7 +2172,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### @vercel/cli-config 0.6.1, @vercel/cli-config 0.6.3, @vercel/cli-exec 2.0.2, @vercel/cli-exec 2.0.4, @vercel/oidc 6.0.4, @vercel/oidc 6.0.7
+### @vercel/cli-config 0.6.1, @vercel/cli-config 0.6.5, @vercel/cli-exec 2.0.2, @vercel/cli-exec 2.0.4, @vercel/oidc 6.0.4, @vercel/oidc 6.0.9
 
 ```text
 Apache License
@@ -2607,7 +2610,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### ajv 8.20.0
+### ajv 8.21.0
 
 ```text
 The MIT License (MIT)
@@ -2978,6 +2981,32 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
 
+### async-function 1.0.0, async-generator-function 1.0.0
+
+```text
+MIT License
+
+Copyright (c) 2016 EduardoRFS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### async 3.2.6
 
 ```text
@@ -3184,7 +3213,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### brace-expansion 5.1.4, brace-expansion 5.1.6
+### brace-expansion 5.1.6
 
 ```text
 MIT License
@@ -3391,7 +3420,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### call-bind 1.0.9, get-intrinsic 1.3.0
+### call-bind 1.0.9, get-intrinsic 1.3.0, get-intrinsic 1.3.2
 
 ```text
 MIT License
@@ -4750,7 +4779,7 @@ Apache License
    limitations under the License.
 ```
 
-### croner 11.2.0
+### croner 11.2.1
 
 ```text
 The MIT License (MIT)
@@ -6425,7 +6454,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### eventsource-parser 3.1.1
+### eventsource-parser 3.1.1, eventsource-parser 3.1.2
 
 ```text
 MIT License
@@ -6533,7 +6562,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### fast-deep-equal 3.1.3, json-schema-traverse 1.0.0
+### fast-deep-equal 3.1.3, fast-deep-equal 3.1.5, json-schema-traverse 1.1.0
 
 ```text
 MIT License
@@ -9517,7 +9546,7 @@ OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
-### minimatch 11.0.10, minimatch 11.0.21
+### minimatch 11.0.31
 
 ```text
 # Blue Oak Model License
@@ -9747,7 +9776,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### nodemailer 10.6.10
+### nodemailer 11.4.1
 
 ```text
 Copyright (c) 2011-2023 Andris Reinman
@@ -12844,7 +12873,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### unpdf 3.1.0
+### unpdf 3.1.1
 
 ```text
 MIT License

@@ -14,6 +14,7 @@
  *   the allowance did not exist.
  * @usage cd aimeat && pnpm exec vitest run test/unit/extension-email.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A `to` that holds no valid address is refused (nodemailer 11's parser).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, lead 325).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -51,6 +52,15 @@ describe('ctx.email names one recipient per message', () => {
         it(`refuses "${to}" with a sentence, and sends nothing`, async () => {
             const { svc, sent } = mailer();
             await expect(email('ops', svc, { unrestricted: true })(to, 'Hello', 'Body')).rejects.toThrow(/one message per recipient/);
+            expect(sent).toEqual([]);
+        });
+    }
+
+    // The mail library reads no address from these, and its parser still answers one entry for each.
+    for (const to of ['a@example.test Alice', 'Alice <a@example.test> Smith a']) {
+        it(`refuses "${to}", which holds no valid address, and sends nothing`, async () => {
+            const { svc, sent } = mailer();
+            await expect(email('ops', svc, { unrestricted: true })(to, 'Hello', 'Body')).rejects.toThrow(/not a valid address/);
             expect(sent).toEqual([]);
         });
     }

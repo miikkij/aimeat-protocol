@@ -201,6 +201,11 @@ quota, the oldest deleted ones go for good (`aimeat/src/services/quota/bin-room.
 app's own space are held to that space's limits, and those of all apps of one owner or one organism together
 to `AIMEAT_APP_SPACE_OWNER_QUOTA_MB` or `AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB`.
 
+**The node's mail needs a sender with an address.** If `AIMEAT_SMTP_FROM` holds no valid e-mail address, for
+example only `AIMEAT`, every mail now fails with `EENVELOPE: Invalid sender`, and the admin Email page shows
+it. A 4.x node sent such mail without a sender. The form is `AIMEAT <noreply@example.org>`. An extension that
+sends mail to a malformed address, such as `alice@example.com Alice`, is refused with `INVALID_INPUT`.
+
 **An app with 500 open feedback items refuses a new one** with 409 `FEEDBACK_FULL`. In 4.x the list grew
 past its limit.
 

@@ -21,6 +21,8 @@
  *   noteMailFailure(err, mail.to);     // in the outbox attempt's catch
  *   const { lastFailure } = mailTransportHealth();
  * @version-history
+ *   v1.1.1 — 2026-12-30 — A recipient the mail library itself refuses (nodemailer 11) counts as a refused
+ *     recipient, not as a transport that fails.
  *   v1.1.0 — 2026-12-23 — mailTransportFails: one recipient its server refuses is not a transport that
  *     fails (security review portion 45, F-8a7c9dd474).
  *   v1.0.1 — 2026-12-22 — The kept message has no e-mail address in it (security review portion 37,
@@ -72,9 +74,14 @@ const REFUSED_RECIPIENTS = 3;
 // process-local: what this process's own transport did since its last sent mail, as `health` above. The refused recipients are digests, so no address is kept.
 let sinceSent: { transportFailed: boolean; refused: Set<string> } = { transportFailed: false, refused: new Set() };
 
-/** The mail server took the connection and the sender, and refused this one recipient. */
-function isRecipientRefusal(e: { command?: unknown; responseCode?: unknown }): boolean {
+/**
+ * This one recipient was refused: by the mail server, which took the connection and the sender, or by
+ * the mail library before any connection (`command: 'API'`), which lists the refused recipients in
+ * `rejected`. The library's refusal of the sender has no such list and is a transport that fails.
+ */
+function isRecipientRefusal(e: { command?: unknown; responseCode?: unknown; rejected?: unknown }): boolean {
   if (e.command === 'RCPT TO') return true;
+  if (e.command === 'API') return Array.isArray(e.rejected) && e.rejected.length > 0;
   return e.command === undefined && typeof e.responseCode === 'number' && e.responseCode >= 550 && e.responseCode <= 553;
 }
 
@@ -83,7 +90,7 @@ function isRecipientRefusal(e: { command?: unknown; responseCode?: unknown }): b
  * recipient, when there was one: a refusal of a single recipient does not say that the transport fails.
  */
 export function noteMailFailure(err: unknown, to?: string): MailTransportFailure {
-  const e = (err ?? {}) as { code?: unknown; message?: unknown; status?: unknown; responseCode?: unknown; command?: unknown };
+  const e = (err ?? {}) as { code?: unknown; message?: unknown; status?: unknown; responseCode?: unknown; command?: unknown; rejected?: unknown };
   if (to !== undefined && isRecipientRefusal(e)) {
     if (sinceSent.refused.size < REFUSED_RECIPIENTS) sinceSent.refused.add(createHash('sha256').update(to.trim().toLowerCase()).digest('hex'));
   } else sinceSent.transportFailed = true;

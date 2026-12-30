@@ -9,6 +9,7 @@
  * @structure buildExtensionEmail() · MULTI_RECIPIENT_REFUSAL · isSingleRecipient() · unavailableEmail()
  * @usage email: buildExtensionEmail({ storage, config, extName, extConfig, ownerName, emailService })
  * @version-history
+ *   2026-12-30 — isSingleRecipient refuses a `to` that nodemailer 11 reads no address from.
  *   2026-12-24 — A mail to somebody else is refused while the usage watch blocks the account's mail sending;
  *     a mail to the owner's own address still goes (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-17 — isSingleRecipient blanks the quoted names with utils/quoted-runs.ts in one pass; the
@@ -105,9 +106,9 @@ export function buildExtensionEmail(deps: {
 const STRANGER_BOUND = 'The operator set emailPolicy unrestricted, or the owner granted this extension an extension_email '
     + 'consent; every send draws on the account\'s hourly extension mail allowance (extensions.email_per_hour, takeExtensionEmail).';
 
-/** What a script is told when its `to` names more than one recipient. */
-export const MULTI_RECIPIENT_REFUSAL = 'INVALID_INPUT: ctx.email sends one message to one recipient, and "to" names several. '
-    + 'Send one message per recipient: call ctx.email once for each address.';
+/** What a script is told when its `to` names more than one recipient, or none that can be read. */
+export const MULTI_RECIPIENT_REFUSAL = 'INVALID_INPUT: ctx.email sends one message to one recipient, and "to" names several or is not a valid address. '
+    + 'Send one message per recipient: call ctx.email once for each address, as alice@example.com or Alice <alice@example.com>.';
 
 /**
  * Whether `to` names exactly one address, the way a mail library splits a recipient list: quoted
@@ -116,7 +117,8 @@ export const MULTI_RECIPIENT_REFUSAL = 'INVALID_INPUT: ctx.email sends one messa
  *
  * The transport's own parser has the last word: `to` passes only when nodemailer's addressparser
  * also reads exactly one recipient from it. The two regexes alone disagreed with that parser on a
- * double quote inside a comment, which it treats as comment text (secaudit2026oct26).
+ * double quote inside a comment, which it treats as comment text (secaudit2026oct26). An entry it
+ * reads no address from (`a@example.com Alice`) has an empty `address`, and the send would fail.
  */
 export function isSingleRecipient(to: unknown): boolean {
     if (typeof to !== 'string') return false;
@@ -124,7 +126,8 @@ export function isSingleRecipient(to: unknown): boolean {
     // every quote of an unclosed run, the square of a `to` the script chose (utils/quoted-runs.ts).
     const bare = blankQuotedRuns(to, { '"': false }).replace(/\([^()]*\)/g, '');
     if (/[,;:\r\n]/.test(bare) || (bare.match(/@/g)?.length ?? 0) !== 1) return false;
-    return addressparser(to, { flatten: true }).length === 1;
+    const read = addressparser(to, { flatten: true });
+    return read.length === 1 && !!read[0].address;
 }
 
 /** One fixed one-hour window per account, the arithmetic every limiter on this node shares. */

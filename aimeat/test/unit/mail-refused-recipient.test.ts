@@ -8,10 +8,11 @@
  *   is told and its recovery too, and a server that refuses every recipient is a failing transport.
  *   The Email page's newest failure holds every one of them.
  * @version-history
+ *   v1.1.0 — 2026-12-30 — The mail library's own refusal of a recipient and of a sender (nodemailer 11).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45, F-8a7c9dd474).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Transporter } from 'nodemailer';
+import { createTransport, type Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
@@ -72,6 +73,23 @@ describe('the mail transport as the operators are told of it', () => {
 
     it('a refused sender is a failing transport', async () => {
         answer = () => refusedSender();
+        await send('alice@mail.example');
+        expect(await mailChange()).toEqual([{ part: 'mail', failing: true }]);
+    });
+
+    // The library's own transport builds these two errors, so a new version that changes them shows here.
+    it('a recipient the mail library itself refuses is no failing transport, and a sender it refuses is one', async () => {
+        const library = createTransport({ jsonTransport: true });
+        const refusal = (from: string, to: string) => library.sendMail({ from, to, text: 't' }).then(() => null, (err: Error) => err);
+        const badRecipient = await refusal('node@node.example', 'nobody@mail.example Nobody');
+        const badSender = await refusal('AIMEAT', 'alice@mail.example');
+        expect([badRecipient, badSender]).toEqual([expect.objectContaining({ code: 'EENVELOPE' }), expect.objectContaining({ code: 'EENVELOPE' })]);
+
+        answer = () => badRecipient;
+        await send('nobody@mail.example Nobody');
+        expect(await mailChange()).toEqual([]);
+        expect(mailTransportHealth().lastFailure).toMatchObject({ code: 'EENVELOPE', status: null });
+        answer = () => badSender;
         await send('alice@mail.example');
         expect(await mailChange()).toEqual([{ part: 'mail', failing: true }]);
     });
