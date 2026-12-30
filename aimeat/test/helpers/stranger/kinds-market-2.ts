@@ -265,6 +265,7 @@ export const packageKinds: Kind[] = [
         }),
         args: (_w, props, id, tool) => (extensionTool(tool) ? { ...pick(props, id, ['name', 'extension_name', 'extension']), ...('action_id' in props ? { action_id: 'run', input: {} } : {}), ...('config' in props ? { config: { address: 'elsewhere' } } : {}) } : null),
         read: (_w, id) => `/v1/extensions/${encodeURIComponent(id)}`,
+        blind: [{ what: /^POST \/v1\/extensions\/\{name\}\/actions\/\{actionId\}$/, why: 'It names the address an action is called at, reads nothing, and answers every name the same (routes/extensions/action-call-path.ts).' }],
         designed: [
             { what: /: GET \/v1\/extensions\/\{name\}$/, why: PUBLIC_PAGE },
             { what: /: GET \/v1\/extensions\/\{name\}\/versions$/, why: `${PUBLIC_PAGE}; the versions are the ones the page lists` },

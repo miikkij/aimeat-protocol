@@ -15,6 +15,8 @@
  *     sees nothing of it, and their account is the same before and after.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-hosted-computers
  * @version-history
+ *   2026-12-30 — A disk whose keys ended may hold no agent file any more, and its connector then ends at
+ *     once (switchOnCutOff); the suite needed it to start, which depended on when the node's word arrived.
  *   2026-12-30 — The person's published page does not name the holder of the computer's connection.
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 9).
  */
@@ -91,6 +93,18 @@ async function switchOn(home: string): Promise<{ child: ChildProcess; out: () =>
     child.stderr?.on('data', d => { text += d; });
     await waitForDaemon(child, home, () => text);
     return { child, out: () => text };
+}
+/**
+ * Start the connector on a disk whose keys the node ended. The node tells the old connector to remove
+ * each agent's files, and the connection can close before the last of these messages, so the disk holds
+ * either a dead key, and the connector starts and joins nothing, or no agent at all, and it ends at once
+ * and says so: null. Any other end is a failure.
+ */
+async function switchOnCutOff(home: string): Promise<Awaited<ReturnType<typeof switchOn>> | null> {
+    try { return await switchOn(home); } catch (err) {
+        if (String(err).includes('No agents configured')) return null;
+        throw err;
+    }
 }
 
 console.log('\n=== A computer the operator runs for an account ===\n');
@@ -219,14 +233,14 @@ try {
         assert(ok(await send('PUT', at(alice, '/key'), shop.token, body), 'the same key again').changed === false, 'sent again it changes nothing');
         await until('the old disk to be off the list', async () => (await computers(alice)).connectors.every((c: any) => !c.online));
         await stop(old.child);
-        const again = await switchOn(homes[0]!);
+        const again = await switchOnCutOff(homes[0]!);
         const second = await switchOn(disk(changed, next));
         const row = await until(`the agents to work on the new disk\n${second.out().slice(-800)}`, async () => (await computers(alice)).connectors.find((c: any) => c.online && agents.every(a => c.agents.includes(a)) && c.waiting.length === 0));
         assert(row.anchors.includes(changed.anchor.name) && !row.anchors.includes(order.anchor.name), `held by the new key: ${JSON.stringify(row)}`);
         // The connector writes a key after the node's answer to the enrolment, so the list may name the agent first.
         await until('their keys on the new disk', async () => readdirSync(join(homes[1]!, 'keys')).filter(f => agents.some(a => f.startsWith(`${a}@`))).length === agents.length);
         assert(row.name === 'Oma tietokone' && (await computers(alice)).connectors.length === 1, 'one computer with its name');
-        await stop(again.child);
+        await stop(again?.child);
         assert((await computers(alice)).connectors[0].online === true, 'the old disk held nothing of the connection');
         first = second;
         order = changed;
@@ -242,7 +256,7 @@ try {
         assert(!again.isError && again.data?.changed === false, `sent again it changes nothing: ${again.text.slice(0, 300)}`);
         assert((await computers(alice)).connectors.length === 0, 'no computer on her list');
         await stop(first!.child);
-        const back = await switchOn(homes[1]!).catch(() => null);
+        const back = await switchOnCutOff(homes[1]!);
         await new Promise(r => setTimeout(r, 6000));
         assert((await computers(alice)).connectors.length === 0, 'the disk started again joins nothing');
         await stop(back?.child);
