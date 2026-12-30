@@ -29,6 +29,7 @@
  *   const ctx = createExposureContext(storage, config);
  *   const items = await source.list(ctx, 'alice', 'alice@node');
  * @version-history
+ *   v1.5.0 — 2026-12-30 — The kind `intake_form`: a public form of a workspace.
  *   v1.4.0 — 2026-11-01 — ExposureItem.close (ExposureClose, closeAs): the instruction to close it as a
  *     code and the identifiers it names, so a page says it in its language (WP9c).
  *   v1.3.0 — 2026-11-01 — ExposureItem.share and .party: a named share's and an outside party's facts as
@@ -59,7 +60,7 @@ export const LEVELS: readonly ExposureLevel[] = ['public', 'link', 'signed-in', 
  * EXPOSURE_SOURCES to it, so a kind added here without a source fails before it ships.
  */
 export const KINDS = [
-  'memory', 'file', 'app', 'workspace_share', 'organism', 'board', 'knowledge', 'package',
+  'memory', 'file', 'app', 'workspace_share', 'intake_form', 'organism', 'board', 'knowledge', 'package',
   'datapackage', 'skill', 'portfolio', 'company', 'exchange', 'agent', 'named_share', 'outside_party',
 ] as const;
 

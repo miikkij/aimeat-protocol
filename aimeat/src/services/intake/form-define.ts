@@ -13,14 +13,17 @@
  *   defined again from the chat, so the new field was dropped on every submission (pitfall review
  *   2026-12-29: intake-forms-not-definable-via-mcp, intake-form-drops-fields-its-list-lacks).
  * @structure
- *   IntakeFormConfig · intakeFormKey() · readIntakeFormRecord() · readIntakeForm()
+ *   IntakeFormConfig · intakeFormKey() · readIntakeFormRecord() · readIntakeForm() · formsOfWorkspace()
  *   intakeFormManager(deps, gate, caller, org, ws) — the caller's identity, or the refusal
- *   mayDefineAgain(stored, org, callerIdentity)    — may this manager replace the stored form
- *   defineIntakeForm(deps, gate, caller, body)    — store a form or answer why not
+ *   mayDefineAgain(stored, org, caller)            — may this manager replace the stored form
+ *   defineIntakeForm(deps, gate, caller, body, app?) — store a form or answer why not
  * @usage
  *   const r = await defineIntakeForm({ storage, config }, H, callerOf(req, config.nodeId, storage), req.body);
  *   if (!r.ok) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   v1.2.0 — 2026-12-30 — One account's person, apps and agents define each other's forms again, and
+ *     opening a form asks the node's publish gate (Jouni, 2026-12-30). A caller the gate asks about
+ *     replaces an open form only while it is open, and any form that exists is defined again by its id.
  *   v1.1.0 — 2026-12-30 — The answer names the settings that went back to their default, and a manager
  *     defines a form again that the organism holds, one manager at a time. A form whose id the node made
  *     can be defined again (security review portion 97).
@@ -36,7 +39,7 @@ import type { CallerContext } from '../caller-context.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { SchemaPatternUndecided, schemaRegExp, type SchemaRegExp } from '../../utils/schema-pattern.js';
 import { readPublishSpace } from '../place/undeclared-space.js';
-import { readWorkspaceMetaRecord } from '../place/meta-read.js';
+import { readWorkspaceMetaRecord, workspaceMetaReader } from '../place/meta-read.js';
 import { fencedFormRefusal } from '../place/fenced-space.js';
 import { parseThreadConfig, THREAD_RECORD_FIELDS, SIGNAL_RECORD_FIELDS, type IntakeThreadConfig } from './thread.js';
 import { entryOfFormConfig, registerThreadForm } from './thread-retention.js';
@@ -47,6 +50,10 @@ import { knownOrganism, ORGANISM_NOT_FOUND } from '../place/known-to.js';
 import { formConfigOfRecord } from './form-owner.js';
 import { settingsLeftOut } from './internal/form-settings.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
+import { fileFormAsk, formOpeningAsk, settleFormRequests } from '../publish-requests/intake-form-ask.js';
+import type { PublishNotAsked, PublishRequestedBody } from '../publish-requests/door.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 
 /** Server-trusted intake-form config, stored at organism.{org}.w.{ws}.meta.intake.{formId}. */
 export interface IntakeFormConfig {
@@ -73,9 +80,8 @@ export interface IntakeRefusal { ok: false; status: number; code: string; messag
 /** A form id an author gives: a slug of 2 to 64 characters. */
 const isFormId = (id: string): boolean => id.length >= 2 && id.length <= 64 && /^[a-z0-9][a-z0-9-]*$/.test(id);
 
+/** Before the 12 random bytes of the id the node makes for a form whose author named none. */
 const MINTED_PREFIX = 'frm_';
-/** A form id the node made for a form whose author named none: 12 random bytes after the prefix. */
-const isMintedFormId = (id: string): boolean => /^frm_[a-z0-9_-]{16}$/.test(id);
 
 export const intakeFormKey = (org: string, ws: string, formId: string) => `organism.${org}.w.${ws}.meta.intake.${formId}`;
 
@@ -87,6 +93,20 @@ export const readIntakeFormRecord = (deps: Deps, org: string, ws: string, formId
 /** The form's owner is the identity that stored the config record (services/intake/form-owner.ts). */
 export async function readIntakeForm(deps: Deps, org: string, ws: string, formId: string): Promise<IntakeFormConfig | null> {
   return formConfigOfRecord<IntakeFormConfig>(await readIntakeFormRecord(deps, org, ws, formId));
+}
+
+/** Every form of a workspace, the copy that counts of each. Its id is the key's, which its address and
+ *  every call use, whatever a form stored as a plain record names. */
+export async function formsOfWorkspace(deps: Deps, org: string, ws: string): Promise<IntakeFormConfig[]> {
+  const prefix = intakeFormKey(org, ws, '');
+  const { items } = await deps.storage.listAllMemory({ prefix, limit: 500 });
+  const reader = workspaceMetaReader(deps.storage, org, deps.config.nodeId);
+  const ids = [...new Set(items.map(r => r.key.slice(prefix.length)).filter(Boolean))];
+  const forms = await Promise.all(ids.map(async (formId) => {
+    const form = formConfigOfRecord<IntakeFormConfig>(await reader.pick(ws, `meta.intake.${formId}`, items));
+    return form && { ...form, formId };
+  }));
+  return forms.filter((f): f is IntakeFormConfig => !!f);
 }
 
 const refuse = (status: number, code: string, message: string, details?: unknown): IntakeRefusal =>
@@ -155,20 +175,33 @@ export interface DefinedIntakeForm {
   thread: boolean; thread_url?: string;
   /** The settings the form had before this call and the call did not name: each is at its default now. */
   reset_to_default?: string[];
+  /** The form is stored switched off, and the owner was asked to open it (publish-requests/intake-form-ask.ts). */
+  publish_request?: PublishRequestedBody;
+  warnings?: PublishNotAsked[];
 }
 
 /**
- * May this caller, who manages the workspace's forms, define the stored form again? The identity that
- * stored it may. So may any manager when the organism itself holds the form: its definer was removed
- * or left (services/workspace/place-held.ts), and no identity could change the form after that.
+ * May this caller, who manages the workspace's forms, define the stored form again?
+ *   - The identity that stored it may.
+ *   - One account's person, hosted apps and agents work on the same forms, so each of them defines
+ *     again what another of them defined (Jouni, 2026-12-30). An ecosystem app does so for its own only.
+ *   - Any manager may when the organism itself holds the form: its definer was removed or left
+ *     (services/workspace/place-held.ts), and no identity could change the form after that.
  */
-export function mayDefineAgain(stored: Pick<IntakeFormConfig, 'ownerGhii'>, org: string, callerIdentity: string): boolean {
-  return stored.ownerGhii === callerIdentity || isOrganismNamespace(stored.ownerGhii, org);
+export function mayDefineAgain(
+  stored: Pick<IntakeFormConfig, 'ownerGhii'>, org: string, caller: Pick<CallerContext, 'principal' | 'ownerGhii' | 'kind'>,
+): boolean {
+  if (stored.ownerGhii === caller.principal || isOrganismNamespace(stored.ownerGhii, org)) return true;
+  return (caller.kind === 'owner' || caller.kind === 'app' || caller.kind === 'agent') && ownerGhiiOf(stored.ownerGhii) === caller.ownerGhii;
 }
 
 const definedByAnother = (): IntakeRefusal => refuse(409, 'CONFLICT',
-  'A form with this id already exists. Another identity defined it (a person in the page, or another agent), '
-  + 'and only that identity defines it again: change it where it was defined, or use another form_id.');
+  'A form with this id already exists, and another account defined it. That account\'s person or one of their agents '
+  + 'defines it again; or use another form_id.');
+
+const definedMeanwhile = (): IntakeRefusal => refuse(409, 'CONFLICT',
+  'Another call defined this form at the same moment, and that definition is stored. Read the form '
+  + '(aimeat_intake_form_list, GET /v1/intake/forms) and define it again with your change.');
 
 /** Does a copy that another identity stored count as this form when the caller's own is left out? */
 async function anotherDefines(deps: Deps, org: string, ws: string, formId: string, callerIdentity: string): Promise<boolean> {
@@ -179,9 +212,10 @@ async function anotherDefines(deps: Deps, org: string, ws: string, formId: strin
  * Define a form, or define it again under the same `form_id` (the whole config is replaced; the
  * creation time stays). `body` is the request body of POST /v1/intake/forms, in its snake_case names.
  * A setting the body leaves out goes to its default, and `reset_to_default` names those the form had.
+ * `app` is the `owner/filename` of an app grant, so a request to the owner names the app that asked.
  */
 export async function defineIntakeForm(
-  deps: Deps, gate: IntakeGate, caller: CallerContext, body: unknown,
+  deps: Deps, gate: IntakeGate, caller: CallerContext, body: unknown, app?: string,
 ): Promise<{ ok: true; data: DefinedIntakeForm } | IntakeRefusal> {
   const { storage, config } = deps;
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
@@ -198,14 +232,18 @@ export async function defineIntakeForm(
   const { refusal } = await readPublishSpace(storage, org, ws, namespace);
   if (refusal) return refuse(refusal.status, refusal.code, refusal.message, refusal.details);
 
-  let formId = typeof b.form_id === 'string' ? b.form_id.trim().toLowerCase() : '';
-  if (formId) {
-    // An id the node made is no slug. It names a form that exists, so that form can be defined again,
-    // and never a new one: a new form gets such an id from the node only.
-    const known = isFormId(formId) || (isMintedFormId(formId) && !!await readIntakeForm(deps, org, ws, formId));
-    if (!known) return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars, or the id of a form the node named (frm_…) in this workspace');
-  } else {
+  const given = typeof b.form_id === 'string' ? b.form_id.trim() : '';
+  let formId = given.toLowerCase();
+  if (!formId) {
     formId = MINTED_PREFIX + randomBytes(12).toString('base64url').toLowerCase();
+  } else if (given !== formId || !isFormId(formId)) {
+    // An id that is no slug (one the node made, one of a form stored as a plain record) names a form
+    // that exists, exactly as it is written, so that form can be defined again and switched off, and
+    // never a new one.
+    if (await readIntakeForm(deps, org, ws, given)) formId = given;
+    else if (!isFormId(formId) && (given === formId || !await readIntakeForm(deps, org, ws, formId))) {
+      return refuse(400, 'INVALID_INPUT', 'form_id must be a slug of [a-z0-9-], 2-64 chars, or the id of a form that exists in this workspace');
+    }
   }
   // A form that takes a conversation (`thread`): the node writes the thread record's own fields,
   // so the form names no field list, and its two other spaces are checked as the destination is.
@@ -259,8 +297,18 @@ export async function defineIntakeForm(
   }
 
   const now = new Date().toISOString();
-  const existing = await readIntakeForm(deps, org, ws, formId);
-  if (existing && !mayDefineAgain(existing, org, ownerGhii)) return definedByAnother();
+  const replaced = await readIntakeFormRecord(deps, org, ws, formId);
+  const existing = formConfigOfRecord<IntakeFormConfig>(replaced);
+  if (existing && !mayDefineAgain(existing, org, caller)) return definedByAnother();
+  // Whether opening the form waits for the owner's answer (publish-requests/intake-form-ask.ts). A
+  // node whose gate is off, the person, and an agent with publish:public open it at once.
+  const publishGate = { caller, ...(app ? { app } : {}) };
+  const opening = formOpeningAsk(deps, publishGate, b.enabled !== false, existing);
+  if (opening.kind === 'refused') return refuse(opening.status, opening.code, opening.message);
+  // Allowed only because the form is open already: the write below then replaces an open form, or
+  // nothing. A form that somebody switched off after the read above stays off.
+  const onlyWhileOpen = opening.kind === 'allowed' && !!existing?.enabled
+    && formOpeningAsk(deps, publishGate, b.enabled !== false, null).kind !== 'allowed';
   const leftOut = existing ? settingsLeftOut(existing, b) : [];
   const cfg: IntakeFormConfig = {
     formId, orgId: org, ws, namespace, ownerGhii, allowedFields,
@@ -268,7 +316,7 @@ export async function defineIntakeForm(
     defaults,
     mode: b.mode === 'draft' ? 'draft' : 'publish',
     honeypotField: typeof b.honeypot_field === 'string' ? b.honeypot_field : null,
-    enabled: b.enabled !== false,
+    enabled: b.enabled !== false && opening.kind === 'allowed',
     discoverable: !formId.startsWith(MINTED_PREFIX),
     maxPerDay: typeof b.max_per_day === 'number' && b.max_per_day > 0 ? Math.floor(b.max_per_day) : null,
     title: typeof b.title === 'string' ? b.title : '',
@@ -278,20 +326,40 @@ export async function defineIntakeForm(
     createdAt: existing?.createdAt ?? now, updatedAt: now,
     ...(thread ? { thread } : {}),
   };
-  await storage.setMemory({
-    key: intakeFormKey(org, ws, formId), ownerGaii: ownerGhii, value: cfg as unknown as Record<string, unknown>,
-    visibility: 'owner', tags: ['intake-form'], ttlHours: null,
-    version: 1, createdAt: cfg.createdAt, updatedAt: now,
-  } as MemoryRecord);
-  // The caller's copy is stored, so the one the organism held goes: two copies would leave the older
-  // one to answer at the public address after this one is deleted. Of two managers at the same moment
-  // the one whose delete removes that copy has the form; the other takes its own copy back.
-  if (existing && isOrganismNamespace(existing.ownerGhii, org)
-    && !await storage.deleteMemory(existing.ownerGhii, intakeFormKey(org, ws, formId))
-    && await anotherDefines(deps, org, ws, formId, ownerGhii)) {
-    await storage.deleteMemory(ownerGhii, intakeFormKey(org, ws, formId));
-    return definedByAnother();
+  const key = intakeFormKey(org, ws, formId);
+  const at = { org, ws, formId };
+  if (existing && existing.ownerGhii === ownerGhii) {
+    // The caller's own form is replaced while it is still the caller's: another identity of the
+    // account that took it over meanwhile keeps it, and no second copy is made beside that one.
+    const kept = await updateMemoryRecord(storage, ownerGhii, key, rec => (rec && !(onlyWhileOpen && !(rec.value as IntakeFormConfig).enabled)
+      ?{ value: cfg, visibility: 'owner', tags: ['intake-form'], ttlHours: null } : UNCHANGED));
+    if (!kept) return definedMeanwhile();
+  } else {
+    await storage.setMemory({
+      key, ownerGaii: ownerGhii, value: cfg as unknown as Record<string, unknown>,
+      visibility: 'owner', tags: ['intake-form'], ttlHours: null,
+      version: 1, createdAt: cfg.createdAt, updatedAt: now,
+    } as MemoryRecord);
+    // The caller's copy is stored, so the one it replaces goes: two copies would leave the older one
+    // to answer at the public address after this one is deleted. Of two callers at the same moment the
+    // one whose delete removes that copy has the form; the other takes its own copy back. A caller that
+    // may only replace an open form deletes the version it read, which was open.
+    const gone = !replaced || (onlyWhileOpen
+      ? await storage.deleteMemoryIfVersion(replaced.ownerGaii, key, replaced.version)
+      : await storage.deleteMemory(replaced.ownerGaii, key) || !await anotherDefines(deps, org, ws, formId, ownerGhii));
+    if (!gone) {
+      await storage.deleteMemory(ownerGhii, key);
+      return definedMeanwhile();
+    }
   }
+  // A definition that asks nothing, or that another identity made, leaves an earlier request about this
+  // form with nothing to decide. The request that is filed names the form as it is stored, which is
+  // what the approval reads; the same caller's next one goes under the request that waits already.
+  if (existing && !existing.enabled && (opening.kind === 'allowed' || existing.ownerGhii !== ownerGhii)) {
+    await settleFormRequests(deps, existing.ownerGhii, at, `the earlier definition of the form ${formId}`);
+  }
+  const asked = opening.kind === 'ask'
+    ? await fileFormAsk(deps, publishGate, opening.requester, at, (await storage.getMemory(ownerGhii, key))?.value ?? cfg) : {};
   // A conversation form is registered for the scheduled retention job, which deletes its
   // conversations by date even after the form is switched off or deleted (feature-list audit #64).
   const retention = entryOfFormConfig(org, ws, cfg);
@@ -303,5 +371,7 @@ export async function defineIntakeForm(
     // A conversation form: a visitor writes to `thread_url`, never to `submit_url`.
     thread: !!cfg.thread, ...(cfg.thread ? { thread_url: `/v1/intake/${org}/${ws}/${formId}/thread` } : {}),
     ...(leftOut.length ? { reset_to_default: leftOut } : {}),
+    ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
+    ...(asked.warnings ? { warnings: asked.warnings } : {}),
   } };
 }

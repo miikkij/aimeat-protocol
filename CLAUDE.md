@@ -10,7 +10,7 @@ Read this before proposing anything. When a design question is genuinely open, t
 
 **The data is refined knowledge the user brought and owns.** Ownership is the product. That is why identity, consent and provenance are load-bearing rather than compliance overhead, and why a feature that erodes ownership is wrong even when it is convenient.
 
-**Agents are first-class users.** They arrive through device authorization, the hello-integration flow and the `aimeat-crewai` liaison package, and an agent can do all a person can, unattended: a human in the loop is the person's choice, never forced. An agent-only entry point added after the fact is a symptom that the feature was designed for a screen.
+**Agents are first-class users.** They arrive through device authorization, the hello-integration flow and the `aimeat-crewai` liaison package, and an agent can do all a person can, unattended: a human in the loop is the person's choice, never forced. An agent-only entry point added after the fact is a symptom that the feature was designed for a screen. **AI first: an agent that has the permission acts and asks nothing.** An approval step exists only where the person or the operator turned it on and the agent lacks the permission; no tool text, handbook, skill or fix adds "ask your owner first" (Jouni, 2026-12-30).
 
 **People's intelligences come from different vendors and arrive from different directions.** The system's job is to let them share what they know without a migration and without a lock-in. Organisms, workspaces and skills exist for that.
 

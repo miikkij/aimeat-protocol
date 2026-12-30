@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-30 — A form anyone may fill in: an agent opens one when its task needs it, and defines the forms
+ *     of its owner and of their other agents again (Jouni, 2026-12-30).
  *   2026-12-30 — A form anyone may fill in: aimeat_intake_form_list reads which forms a workspace has.
  *   2026-12-30 — Storage: a file replaced with owner_scope keeps who may read it.
  *   2026-12-29 — A form anyone may fill in: aimeat_intake_form_define, and defining it again when the page gains a field.
@@ -351,9 +353,10 @@ whether it is open now or waits, and until when.
 your owner manages: people who are not signed in leave one record each in its space, from the fields in
 \`allowed_fields\` only. When the page gains a question, call it again with the same \`form_id\` and the new
 field, or the field is dropped on every submission. \`aimeat_intake_form_list\` lists the forms a workspace
-has: read it before you define one, and \`may_define_again\` says which of them you may define again.
-Defining again replaces the whole form, so send every setting the list answered: one you leave out goes
-to its default, and \`reset_to_default\` names it. Ask your owner before you open a new form.
+has: read it before you define one. You define again the forms of your owner and their other agents too,
+unless \`may_define_again\` is false. That replaces the whole form, so send every setting the list answered:
+one you leave out goes to its default, and \`reset_to_default\` names it. Open a form when the task needs
+it. An answer with \`publish_request\` says it waits closed: your owner opens it with one press there.
 
 **An app on its own domain.** When your owner wants their app at a domain they hold (calendar.example.com),
 \`aimeat_app_domain_add\` adds it and answers the DNS records they add where they bought the domain:

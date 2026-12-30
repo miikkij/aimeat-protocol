@@ -7,6 +7,7 @@
  *   form that names no form here is refused.
  * @usage cd aimeat && pnpm exec vitest run test/unit/intake-form-held.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A form of one account, defined again by its person and its agent at once.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 97).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -102,6 +103,24 @@ describe('a form the organism holds', () => {
         const winner = a.ok ? 'alice' : 'bob';
         expect({ said: [a, b].map(r => (r.ok ? 200 : r.status)).sort(), copies: items.map(i => i.ownerGaii), answers: counts?.title })
             .toEqual({ said: [200, 409], copies: [`${winner}@${NODE}`], answers: `by ${winner}` });
+    });
+
+    it('a form of one account that its person and its agent define again at the same moment is stored once, and the visitor gets a definition that was answered', async () => {
+        const agent = callerFromAuth({ sub: `claude#alice@${NODE}`, owner: 'alice', roles: ['agent'], scopes: ['organism:read', 'organism:write'] }, NODE, storage);
+        const again = (who: typeof agent, title: string) => defineIntakeForm({ storage, config }, gate, who,
+            { ...place, namespace: 'wish', form_id: 'shared', allowed_fields: ['a'], mode: 'draft', title });
+        expect((await again(agent, 'first')).ok).toBe(true);
+        const [byPerson, byAgent] = await Promise.all([again(person('alice'), 'by alice'), again(agent, 'by the agent')]);
+        const answered = [...(byPerson.ok ? ['by alice'] : []), ...(byAgent.ok ? ['by the agent'] : [])];
+        const { items } = await storage.listAllMemory({ prefix: intakeFormKey(ORG, WS, 'shared'), limit: 10 });
+        const counts = await readIntakeForm({ storage, config }, ORG, WS, 'shared');
+        expect(answered).toContain(counts?.title);
+        expect(items).toHaveLength(1);
+        for (const r of [byPerson, byAgent]) if (!r.ok) expect(r).toMatchObject({ status: 409, code: 'CONFLICT' });
+        // One after the other, each is stored.
+        expect((await again(person('alice'), 'alice again')).ok).toBe(true);
+        expect((await again(agent, 'the agent again')).ok).toBe(true);
+        expect((await readIntakeForm({ storage, config }, ORG, WS, 'shared'))?.title).toBe('the agent again');
     });
 
     it('is the same manager\'s when that manager\'s call arrives twice', async () => {

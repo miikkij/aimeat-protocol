@@ -14,11 +14,13 @@
  *   doc-rgmvf8l / roadmap rm-public-intake.
  * @structure
  *   POST   /v1/intake/forms              (auth, ws-creator/admin) — define/update a form; mints formId if omitted
- *   GET    /v1/intake/forms?ws=          (auth)                   — list the owner's forms in a workspace
+ *   GET    /v1/intake/forms?ws=          (auth)                   — list the owner's forms in a workspace, or the one `form_id` names
  *   DELETE /v1/intake/forms?ws=&form_id= (auth)                   — remove a form (kills the public link)
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-30 — A form whose opening waits for the owner is answered 202 with `publish_request`, and
+ *     deleting a form settles the request that waits on it.
  *   2026-12-30 — Deleting a form removes every stored copy that counts, not only the first (security
  *     review portion 97).
  *   2026-12-30 — The list handler moved to services/intake/form-list.ts, which the MCP tool
@@ -121,6 +123,7 @@ import {
   defineIntakeForm, intakeFormKey, intakeFormManager, readIntakeForm, readIntakeFormRecord, type IntakeFormConfig,
 } from '../../services/intake/form-define.js';
 import { listIntakeForms } from '../../services/intake/form-list.js';
+import { settleFormRequests } from '../../services/publish-requests/intake-form-ask.js';
 
 /** Take the C0 control characters out of a submitted value, keeping tab, newline and return.
  *  A NUL in particular cannot be stored by Postgres at all, so without this it becomes a 500. */
@@ -170,16 +173,16 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
   /* ── POST /v1/intake/forms — define/update a public intake form (ws creator / org admin). The work is
    *    services/intake/form-define.ts, which the MCP tool aimeat_intake_form_define calls too. ── */
   router.post('/v1/intake/forms', requireAuth(), requireScope('organism:write'), async (req, res) => {
-    const r = await defineIntakeForm(deps, H, callerOf(req, config.nodeId, storage), req.body ?? {});
+    const r = await defineIntakeForm(deps, H, callerOf(req, config.nodeId, storage), req.body ?? {}, req.auth?.app);
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details)); return; }
-    res.json(success(config.nodeId, r.data, r.data.discoverable ? [{ description: 'This form id is a guessable slug — for a public form, keep the per-IP rate limit and consider a per-form daily cap / captcha.', method: 'POST', url: r.data.submit_url }] : undefined));
+    res.status(r.data.publish_request ? 202 : 200).json(success(config.nodeId, r.data, r.data.discoverable ? [{ description: 'This form id is a guessable slug — for a public form, keep the per-IP rate limit and consider a per-form daily cap / captcha.', method: 'POST', url: r.data.submit_url }] : undefined));
   });
 
   /* ── GET /v1/intake/forms?ws= — list the owner's forms in a workspace. The work is
    *    services/intake/form-list.ts, which the MCP tool aimeat_intake_form_list calls too. ── */
   router.get('/v1/intake/forms', requireAuth(), requireRestScope('organism:read'), async (req, res) => {
-    const { organism_id, org, ws } = req.query;
-    const r = await listIntakeForms(deps, H, callerOf(req, config.nodeId, storage), { organism_id, org, ws });
+    const { organism_id, org, ws, form_id } = req.query;
+    const r = await listIntakeForms(deps, H, callerOf(req, config.nodeId, storage), { organism_id, org, ws, form_id });
     if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
     res.json(success(config.nodeId, r.data));
   });
@@ -205,6 +208,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       const retention = entryOfFormConfig(org, ws, rec.value as unknown as IntakeFormConfig);
       if (retention) await registerThreadForm(storage, config.nodeId, retention);
       await storage.deleteMemory(rec.ownerGaii, key);
+      await settleFormRequests(deps, rec.ownerGaii, { org, ws, formId }, `the form ${formId}`);
       deleted = true;
     }
     if (deleted) await forgetDailyCount(storage, config.nodeId, { org, ws, formId });

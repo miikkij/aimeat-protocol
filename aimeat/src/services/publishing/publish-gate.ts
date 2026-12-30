@@ -6,7 +6,7 @@
  *   doc-mvcn6c7e4e5q, V4.2). One decision, asked by every place that can make content public: a
  *   memory record, a stored file, a workspace share open to the link, an app anyone may open, an
  *   organism, a board, a skill, a package, a knowledge package, a data package, a portfolio, an action
- *   in the public catalogue.
+ *   in the public catalogue, a public form of a workspace.
  *
  *   THE RULE (Jouni, 2026-10-17): a person may tell an agent to make something public, and an agent
  *   that holds the permission must then be able to do it.
@@ -31,6 +31,7 @@
  *   const gate = publishGateDecision(config, callerOf(req, config.nodeId, storage));
  *   if (!gate.allowed) { ...store it at the level it had, file a request (publish-requests/ask.ts) ... }
  * @version-history
+ *   2026-12-30 — A public form of a workspace asks too (publish-requests/intake-form-ask.ts). No code change here.
  *   v1.1.0 — 2026-12-28 — isRaiseToShown: an organism raised to `listed` asks as one raised to public
  *     does, and an action in the public catalogue asks too (security review portion 87).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4.2).

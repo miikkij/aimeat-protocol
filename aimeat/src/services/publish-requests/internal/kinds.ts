@@ -7,6 +7,7 @@
  * @structure PublishKind
  * @usage import type { PublishKind } from '../store.js';
  * @version-history
+ *   v1.7.0 — 2026-12-30 — The kind `intake-form`.
  *   v1.6.0 — 2026-12-28 — The kind `action`.
  *   v1.5.0 — 2026-12-26 — The kind `company-facts-write`.
  *   v1.4.0 — 2026-12-13 — The kind `public-update`.
@@ -23,6 +24,8 @@ export type PublishKind =
   | 'package' | 'knowledge' | 'datapackage' | 'portfolio' | 'company' | 'cortex' | 'consent'
   // An action in the public catalogue (services/catalogue/action-ask.ts).
   | 'action'
+  // A public intake form of a workspace (publish-requests/intake-form-ask.ts).
+  | 'intake-form'
   // An app opened to the internet on a closed node, asked by an agent or an app (services/internet-opening/).
   | 'internet-opening'
   // Approvals that make nothing public (`approval` on the request; services/permission/approval-standard.ts):

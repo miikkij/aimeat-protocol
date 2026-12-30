@@ -8,6 +8,7 @@
  * @structure EXPOSURE_SOURCES · sourceFor(kind)
  * @usage for (const source of EXPOSURE_SOURCES) items.push(...await source.list(ctx, name, ghii));
  * @version-history
+ *   v1.2.0 — 2026-12-30 — intakeFormSource (./sources-forms.ts): the public forms of the person's workspaces.
  *   v1.1.0 — 2026-11-01 — namedShareSource and outsidePartySource (./sources-parties.ts; plan
  *     doc-mvwxcas3dom3, D3).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V6.1).
@@ -17,6 +18,7 @@ import { memorySource, fileSource, knowledgeSource, skillSource, datapackageSour
 import {
   appSource, workspaceShareSource, organismSource, boardSource, portfolioSource, companySource,
 } from './sources-places.js';
+import { intakeFormSource } from './sources-forms.js';
 import { packageSource, exchangeSource, agentSource } from './sources-market.js';
 import { namedShareSource, outsidePartySource } from './sources-parties.js';
 
@@ -25,6 +27,7 @@ export const EXPOSURE_SOURCES: readonly ExposureSource[] = [
   fileSource,
   appSource,
   workspaceShareSource,
+  intakeFormSource,
   organismSource,
   boardSource,
   knowledgeSource,

@@ -28,6 +28,7 @@
  *   const cls = await classifyExposure(ctx, ownerGhii, found);
  *   const c = cls.items.get(item);   // undefined: classification is off where the item lives
  * @version-history
+ *   v1.0.3 — 2026-12-30 — A public form is no conflict with its workspace's cap.
  *   v1.0.2 — 2026-12-14 — An item whose label's cap is narrower than the one its exception was made
  *     under is a conflict again, not excepted (audience-cap.ts, coherence review 2026-12, C3).
  *   v1.0.1 — 2026-11-01 — An item at the level `named` (an outside party) is held to no cap (plan
@@ -138,7 +139,10 @@ export async function classifyExposure(ctx: ExposureContext, ownerGhii: string, 
       out.items.set(f, c);
       // An item with content is a record, a file or an entry, never a named share (`named` carries no
       // content address, ./sources-parties.ts), so its level is one a cap names.
-      if (f.level !== 'named' && !capAllows(cap, storedLevel(ctx.config, f.level))) over.push({ f, c });
+      // A public form hands out its own title and field names, never the workspace's content, so it is no
+      // conflict with the workspace's cap; it still carries the label, and a reader it is hidden from
+      // does not see it.
+      if (f.level !== 'named' && f.kind !== 'intake_form' && !capAllows(cap, storedLevel(ctx.config, f.level))) over.push({ f, c });
     }
     if (!over.length) continue;
     const labelOf = (id: string) => labelById(policy, id);

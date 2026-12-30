@@ -872,7 +872,7 @@ export async function settleRequestsForRemovedTarget(
   }
 }
 
-type RemovedTargetKind = 'skill' | 'cortex' | 'workflow-step' | 'company-page-write' | 'living-ai-spend' | 'goal-model-spend' | 'crew-model' | 'schedule-instruction';
+type RemovedTargetKind = 'skill' | 'intake-form' | 'cortex' | 'workflow-step' | 'company-page-write' | 'living-ai-spend' | 'goal-model-spend' | 'crew-model' | 'schedule-instruction';
 
 /** settleRequestsForRemovedTarget for the clearing of a removed agent: a failure is the caller's to handle. */
 export async function settleRequestsForRemovedAgent(

@@ -23,6 +23,7 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   2026-12-30 — A request to open a public form reads as one that makes something public.
  *   2026-12-29 — An agent proposal's row, its approval and the words after it are the ones of the two
  *     other lists of proposals (js/services/agent-proposal.js): the row shows the permissions the approval
  *     gives, the approval names them, and the answer names the schedule or says why none was saved. A
@@ -98,7 +99,7 @@ function whoOf(item) {
  */
 const MAKES_PUBLIC = new Set([
   'memory', 'file', 'workspace-share', 'app', 'organism', 'board', 'skill', 'package', 'knowledge',
-  'datapackage', 'portfolio', 'company', 'cortex', 'public-update', 'internet-opening', 'action',
+  'datapackage', 'portfolio', 'company', 'cortex', 'public-update', 'internet-opening', 'action', 'intake-form',
 ]);
 
 /** What a publish request makes public, in words, for the kinds a person meets most. */

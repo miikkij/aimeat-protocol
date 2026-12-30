@@ -110,10 +110,10 @@ export const appSource: ExposureSource = {
 };
 
 /** One organism the person belongs to, with their active role in it. */
-interface Belonging { org: OrganismRecord; role: string }
+export interface Belonging { org: OrganismRecord; role: string }
 
 /** The organisms the person is an active member of. Membership rows name the bare account; older ones the GHII. */
-function organismsOf(ctx: ExposureContext, ownerName: string, ownerGhii: string): Promise<Belonging[]> {
+export function organismsOf(ctx: ExposureContext, ownerName: string, ownerGhii: string): Promise<Belonging[]> {
   return ctx.memo(`orgs:${ownerName}`, async () => {
     const rows = [...await ctx.storage.listMembershipsByGhii(ownerName), ...await ctx.storage.listMembershipsByGhii(ownerGhii)];
     const out: Belonging[] = [];

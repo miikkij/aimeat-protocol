@@ -613,7 +613,7 @@
       "digest": "sha256:eb986366f8e4f9a20153af65"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2026-12-30",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -627,7 +627,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:122f9240299e0448d4eae52e",
+      "digest": "sha256:e345f5719a6d29eed55bf07c",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -806,7 +806,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:55bfb52664538b6a3b165660",
+      "digest": "sha256:b8506560a8002a5723e7d991",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -1171,7 +1171,7 @@
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "54a948f43ae6cbf1",
       "aimeat/src/routes/memory/key.ts": "711f9d0fdccb0f54",
-      "aimeat/src/services/memory-bin/bin.ts": "0e13eb105022903a",
+      "aimeat/src/services/memory-bin/bin.ts": "51eded99f729c647",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
       "aimeat/src/services/owner/erasure.ts": "9ec3d825a3761df4",
@@ -1389,7 +1389,7 @@
       "aimeat/src/services/record-cas.ts": "c84655df5c3eb368",
       "aimeat/src/utils/scope-coverage.ts": "5a0e19ca6d8316d2",
       "aimeat/.dependency-cruiser.cjs": "76b6d76daa52d7cc",
-      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "a47ce8b1298526fb"
+      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "53388451a78ecf20"
     },
     "node:aimeat-msc-applications": {
       "aimeat/src/services/appdev/internal/microservices.ts": "c968d4afe776a73b",

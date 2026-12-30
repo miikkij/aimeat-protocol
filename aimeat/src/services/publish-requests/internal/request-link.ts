@@ -8,6 +8,7 @@
  * @structure publishRequestLink()
  * @usage link: publishRequestLink(request)
  * @version-history
+ *   v1.1.0 — 2026-12-30 — A public intake form leads to its workspace.
  *   v1.0.0 — 2026-11-16 — Initial: an app and an internet opening lead to the App Catalog, an organism
  *     and a workspace share to the organism, a package to the Packages page, a skill to the Skills page.
  */
@@ -30,7 +31,8 @@ export function publishRequestLink(request: { kind: PublishKind; target: Record<
       const id = field('organism_id');
       return id ? organismLink(id) : NOTIFICATIONS;
     }
-    case 'workspace-share': {
+    case 'workspace-share':
+    case 'intake-form': {
       const id = field('organism_id');
       return id ? organismLink(id, field('ws') || null) : NOTIFICATIONS;
     }

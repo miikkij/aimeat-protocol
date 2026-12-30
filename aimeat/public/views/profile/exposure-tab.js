@@ -44,6 +44,7 @@
  * @structure LEVELS · KINDS · closeOf(item) · lowerOf(item) · placeOf(item) · ExposureTab (default)
  * @usage Registered in views/profile.js as the `exposure` tab; menu entry in landing-page.cards.js (Account).
  * @version-history
+ *   v1.10.0 — 2026-12-30 — The public forms of the person's workspaces, each switched off with one press.
  *   v1.9.1 — 2026-11-28 — The text for the person's AI copies under common.copyForAi ("Copy the prompt
  *     for your AI"), the one name of a prompt copy.
  *   v1.9.0 — 2026-11-27 — Usability round 3. The open things are grouped by kind, each kind one closed
@@ -90,7 +91,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { apiGet, apiPatch } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { setWorkspaceShare, updateOrganism } from '/js/services/organisms.js';
+import { setWorkspaceShare, closeIntakeForm, updateOrganism } from '/js/services/organisms.js';
 import { exposureAudienceOf } from '/js/audience.js';
 import { labelName } from '/js/services/classification.js';
 import { ClassificationBadge } from '/components/ClassificationBadge.js';
@@ -122,10 +123,13 @@ const LEVELS = ['public', 'link', 'signed-in', 'organism', 'named'];
 const CAP_LEVELS = LEVELS.filter((lv) => lv !== 'named');
 
 /** The kinds the report lists, as the person knows them (services/classification/exposure-types.ts KINDS). */
-const KINDS = ['memory', 'file', 'app', 'workspace_share', 'organism', 'board', 'knowledge', 'package',
+const KINDS = ['memory', 'file', 'app', 'workspace_share', 'intake_form', 'organism', 'board', 'knowledge', 'package',
   'datapackage', 'skill', 'portfolio', 'company', 'exchange', 'agent', 'named_share', 'outside_party'];
 
 const kindWord = (kind) => (KINDS.includes(kind) ? x(`kind.${kind}`) : kind);
+
+/** A form is filled in, not read, so its button, its question and its answer have their own words. */
+const isForm = (item) => item.kind === 'intake_form';
 
 /** A record or a file another identity of the person holds (an agent): the id is `<gaii>:<key>`. */
 const heldByAgent = (id) => /^[^:]*#[^:]*@[^:]*:/.test(String(id));
@@ -151,6 +155,10 @@ function closeOf(item) {
       const [org, ws, type, ...rest] = String(id).split('/');
       if (!org || !ws || !type || !rest.length) return null;
       return () => setWorkspaceShare(org, ws, { docs: { [`${type}/${rest.join('/')}`]: false } });
+    }
+    case 'intake_form': {
+      const [org, ws, formId] = String(id).split('/');
+      return org && ws && formId ? () => closeIntakeForm(org, ws, formId) : null;
     }
     default:
       return null;
@@ -311,7 +319,7 @@ function ItemRow({ item, busy, onClose, onCopied }) {
       <${Cell} meta>${kindWord(item.kind)}<//>
       <${WhoCell} item=${item} />
       <${Doors}>
-        ${close ? html`<${Action} small row tone="danger" disabled=${busy} onClick=${() => onClose(item, close)}>${x('closeIt')}<//>` : null}
+        ${close ? html`<${Action} small row tone="danger" disabled=${busy} onClick=${() => onClose(item, close)}>${x(isForm(item) ? 'closeForm' : 'closeIt')}<//>` : null}
         ${place ? html`<${Action} small row onClick=${() => openTab(place[0])}>${x('goThere', { page: t(place[1]) })}<//>` : null}
         ${appHref ? html`<${Action} small row href=${appHref} newTab>${x('goThere', { page: t('catalog.title') })}<//>` : null}
         <${Action} small row soft copy=${forAi} onCopied=${onCopied}>${t('common.copyForAi')}<//>
@@ -376,8 +384,8 @@ export default function ExposureTab({ showToast }) {
     return () => window.removeEventListener('aimeat-live-update', handler);
   }, [load]);
 
-  const onClose = (item, close) => confirm(x('closeConfirm', { title: titleOf(item) }), () => runClose(item, close),
-    { title: x('closeTitle'), confirmLabel: x('closeIt'), danger: true });
+  const onClose = (item, close) => confirm(x(isForm(item) ? 'closeConfirmForm' : 'closeConfirm', { title: titleOf(item) }), () => runClose(item, close),
+    { title: x(isForm(item) ? 'closeForm' : 'closeTitle'), confirmLabel: x(isForm(item) ? 'closeForm' : 'closeIt'), danger: true });
 
   const runClose = async (item, close) => {
     const ref = `${item.kind}|${item.id}`;
@@ -385,7 +393,7 @@ export default function ExposureTab({ showToast }) {
     setMessage('');
     try {
       await close();
-      setMessage(x('closed', { title: titleOf(item) }));
+      setMessage(x(isForm(item) ? 'closedForm' : 'closed', { title: titleOf(item) }));
       await load();
     } catch (err) {
       swallowed('exposure-tab: close failed', err);

@@ -13,6 +13,7 @@
  *   `getConfigStrict`, …, in organisms.records.js) through readForWrite (/js/load-state.js), so a
  *   failed read stops the write (docs/pitfalls.md section 84).
  * @version-history
+ *   v1.22.0 — 2026-12-30 — closeIntakeForm(): a workspace's public form is switched off.
  *   v1.21.0 — 2026-12-29 — A share answer keeps the imported pages it names (imported_items; security review portion 92, B-3).
  *   v1.20.0 — 2026-12-28 — getShapes() answers { shapes, defaultVisibility } (security review portion 87).
  *   v1.19.0 — 2026-12-24 — A share answer keeps the pages it names as held for their risk marks (held_items).
@@ -612,6 +613,17 @@ export async function setWorkspaceShare(orgId, ws, patch) {
   const resp = await apiPut(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/share?ws=${encodeURIComponent(ws)}`, patch);
   const { held_items, held_count, imported_items, imported_count } = resp?.data || {};
   return normalizeShare({ ...(resp?.data?.share || {}), held_items, held_count, imported_items, imported_count });
+}
+
+/**
+ * Switch a workspace's public form off: the form is defined again with its own settings and `enabled`
+ * false, so it can be opened again later. The list names every setting that is not at its default.
+ */
+export async function closeIntakeForm(orgId, ws, formId) {
+  const resp = await apiGet(`/v1/intake/forms?organism_id=${encodeURIComponent(orgId)}&ws=${encodeURIComponent(ws)}&form_id=${encodeURIComponent(formId)}`);
+  const form = (resp?.data?.forms || []).find((f) => f.form_id === formId);
+  if (!form) return null;
+  return apiPost('/v1/intake/forms', { ...form, organism_id: orgId, ws, thread: form.thread_settings, enabled: false });
 }
 
 /** The public, no-login viewer URL for a workspace (whole space) or a single document. */

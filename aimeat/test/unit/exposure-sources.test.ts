@@ -10,6 +10,7 @@
  *   classification reader hides is counted and not listed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/exposure-sources.test.ts
  * @version-history
+ *   2026-12-30 — The kind intake_form: a public form of a workspace.
  *   v1.1.0 — 2026-11-01 — The kinds named_share and outside_party (plan doc-mvwxcas3dom3, D3).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V6.1).
  */
@@ -23,7 +24,7 @@ import type { ContentReader } from '../../src/services/classification/reader.js'
 
 /** The kinds the report promises, written out here so a change to KINDS shows in this file's diff. */
 const EXPECTED_KINDS = [
-  'memory', 'file', 'app', 'workspace_share', 'organism', 'board', 'knowledge', 'package',
+  'memory', 'file', 'app', 'workspace_share', 'intake_form', 'organism', 'board', 'knowledge', 'package',
   'datapackage', 'skill', 'portfolio', 'company', 'exchange', 'agent', 'named_share', 'outside_party',
 ];
 

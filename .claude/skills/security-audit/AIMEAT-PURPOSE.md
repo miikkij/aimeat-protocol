@@ -75,6 +75,14 @@ one of them is wrong even when it closes the hole.
 8. **A refusal the owner cannot answer is a break.** Every refusal names what to do, in plain words,
    and the control it names exists. Where the owner should decide, give the one-press approval
    (`services/permission-ask.ts`, `services/secret/approvals.ts`) instead of an error.
+9. **AI first: an agent that has the permission acts and asks nothing** (Jouni, 2026-12-30). An agent
+   does what its owner's instruction or its task needs, unattended, public content included. An
+   approval step exists only where the person or the operator turned it on, and then only for an agent
+   that lacks the permission; that approval has a one-press "allow always". A finding of the shape "an
+   agent can do X without a confirmation" is no finding when the agent has the permission: the remedy,
+   if one is needed, is that the person can see what was done and undo it. No fix adds "ask your owner
+   first" to a tool description, a handbook, a skill or a prompt, and the agents, the apps and the
+   person of one account change each other's work without a further step.
 
 ## For reviewers, hunters and verifiers
 

@@ -3506,11 +3506,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's IndexNow run log."
     },
-    "src/services/intake/form-list.ts": {
+    "src/services/intake/form-define.ts": {
       "reads": {
+        "getMemory": 1,
         "listAllMemory": 1
       },
-      "why": "The node's own read: intake form configuration records, answered to a manager of the workspace (moved from src/routes/organisms/intake.ts on 2026-12-30, reviewed there 2026-09-29, TARGET-082 V4)."
+      "why": "Reviewed 2026-12-30, the node's own read: the intake form configuration record this call has just stored, for the digest of the owner's publish request (shown to nobody), and formsOfWorkspace: the form configuration records of one workspace, for form-list.ts, which answers a manager of the workspace, and for the exposure report, where every item passes the caller's classification reader in exposure-report.ts before it is listed."
     },
     "src/services/install/bundle-owner.ts": {
       "reads": {
@@ -5442,10 +5443,10 @@
     },
     "src/services/workspace/operations/import.ts": {
       "reads": {
-        "getMemory": 1,
+        "getMemory": 2,
         "getStorageFile": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, file dedupe existence and registry append."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Read-to-update, file dedupe existence and registry append. 2026-12-30: a form this import has just stored switched off is read back for the digest of the owner's publish request."
     },
     "src/services/workspace/operations/lost-workspaces.ts": {
       "reads": {

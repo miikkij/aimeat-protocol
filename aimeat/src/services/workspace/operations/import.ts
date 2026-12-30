@@ -17,6 +17,8 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-30 -- An open public form in the archive asks the publish gate, as the define call does: it is
+ *     stored switched off and the owner is asked, where the importer may not open one alone.
  *   2026-12-28 -- The workspace's permission to use AI is written down for the new workspace, or named in
  *     `considerations`, which also say that classification labels stay behind; `carried` says both as data
  *     (security review portion 88).
@@ -91,6 +93,8 @@ import { memoryRoom, reserveRoom } from '../../quota/room.js';
 import { storedSectionsBoundError } from './sections.js';
 import { MAX_SCHEMA_CHARS } from './change-core.js';
 import { storeOrganismLocks } from '../../place/lock-room.js';
+import { fileFormAsk, formOpeningAsk } from '../../publish-requests/intake-form-ask.js';
+import type { PublishRequester } from '../../publish-requests/store.js';
 
 export type { ImportCaller } from './import-gates.js';
 export { RestoreRefused } from './import-gates.js';
@@ -285,6 +289,8 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   let objects = 0, documents = 0;
   let shareValue: unknown = undefined;
   const objectPlan: Array<{ o: ExportObject; key: string; value: unknown }> = [];
+  const formGate = { caller: importCallerContext({ storage, config }, caller), ...(caller.app ? { app: caller.app } : {}) };
+  const heldForms = new Map<string, { formId: string; requester: PublishRequester | null }>();
   for (const o of (data.objects || []) as ExportObject[]) {
     // The share is a decision about who may read this workspace, not content: it is restored
     // through setWorkspaceShareOp below, which asks the label cap and the publish gate.
@@ -302,6 +308,17 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
       documents++;
     } else {
       objects++;
+    }
+    // A public form the archive names as open is open here when this caller may open one. Otherwise it is
+    // stored switched off and the owner is asked once the workspace is registered (step 6b). Read from
+    // the key it is stored under, so no spelling of the archive's parts names a form this misses.
+    const formId = key.startsWith(`${newRoot}.meta.intake.`) ? key.slice(`${newRoot}.meta.intake.`.length) : '';
+    if (formId && (value as { enabled?: unknown } | null)?.enabled) {
+      const opening = formOpeningAsk({ storage, config }, formGate, true, null);
+      if (opening.kind !== 'allowed') {
+        value = { ...(value as Record<string, unknown>), enabled: false };
+        heldForms.set(key, { formId, requester: opening.kind === 'ask' ? opening.requester : null });
+      }
     }
     objectPlan.push({ o, key, value });
   }
@@ -416,6 +433,20 @@ async function restoreInto(storage: Storage, config: AimeatConfig, opts: Restore
   // the publish gate decide what an archive may open here.
   if (shareValue && typeof shareValue === 'object' && !Array.isArray(shareValue)) {
     await restoreShare({ storage, config }, caller, { orgId, ws: newWs, share: shareValue as Record<string, unknown> }, clamped, skipped);
+  }
+
+  // 6b) The public forms stored switched off because this caller may not open one alone: the owner is asked.
+  for (const [key, held] of heldForms) {
+    const stored = await storage.getMemory(importerGaii, key);
+    if (!stored) continue;
+    const asked = held.requester
+      ? await fileFormAsk({ storage, config }, formGate, held.requester, { org: orgId, ws: newWs, formId: held.formId }, stored.value) : {};
+    clamped.push({
+      key, asked: 'open', stored: 'switched off', reason: 'needs_the_owner',
+      message: asked.publishRequest
+        ? 'Opening this public form waits for the owner, who approves it with one press; the form itself was restored.'
+        : `The form was restored switched off. ${asked.warnings?.[0]?.message ?? 'Its owner opens it.'}`,
+    });
   }
 
   if (permission.rule) await tellOfCarried({ storage, config }, importingAs(), await storage.getOrganism(orgId), name, permission.rule);

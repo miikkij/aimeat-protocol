@@ -21,6 +21,7 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   2026-12-30 — A restore that opens a workspace's public form again waits for the owner too (memory/write-asks.ts).
  *   2026-12-29 — An agent's delete of a record it may not read tells the owner (classification/unread-delete.ts).
  *   2026-12-29 — A knowledge package with the old pacing name comes back from the bin (node 5.0.0).
  *   2026-12-28 — A record of a skill, a knowledge package or a data package a moderator decided against stays
@@ -173,7 +174,7 @@ import { moveManifestEntryValues } from '../knowledge-record/manifest-entry-valu
 import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../place/workflow-space.js';
 import { crewSitesWriteRefusal } from '../crews-record/def-envelope.js';
 import { crewModelWriteRefusal } from '../crews-record/llm-guard.js';
-import { memoryWriteAsks } from '../memory/write-asks.js';
+import { memoryWriteAsks, WRITE_ASK_SUBJECT } from '../memory/write-asks.js';
 import { afterDocumentKeyGone, afterDocumentKeyBack } from '../workspace/records-delete-op.js';
 
 /**
@@ -683,7 +684,7 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
       if (asks.asks.length) {
         return {
           ok: false, code: 'PUBLISH_NOT_ALLOWED', status: 403,
-          message: `Putting "${req.key}" back changes something your owner approves (${asks.asks.map(a => a.kind === 'portfolio' ? 'the welcome page open to anyone' : 'where a mail refinery reads and files mail').join(', ')}). `
+          message: `Putting "${req.key}" back changes something your owner approves (${asks.asks.map(a => WRITE_ASK_SUBJECT[a.kind]).join(', ')}). `
             + 'It stays in the bin until its grace window ends. Ask your owner to put it back, or write the content again, which files a request they can approve.',
         };
       }

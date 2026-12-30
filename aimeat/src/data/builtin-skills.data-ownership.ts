@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-30 — Section 4: what PUBLISH_NOT_ALLOWED on a restore names, a public form and an open share too.
  *   2026-12-29 — Section 4: the owner's notice when an agent deletes what it may not read
  *     (services/classification/unread-delete.ts).
  *   2026-12-29 — A history asks about a sum and an average of a personal column too (security review portion 90, A-4),
@@ -511,10 +512,10 @@ What an export leaves out, and why:
   one, remove what is no longer needed, or ask the operator to raise the limit. \`OWNER_APPROVES_SITES\` means
   it is an agent's crew definition with a browser site list, which only the person puts back, signed in
   themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means putting it back would open something the person
-  approves (the welcome page for anyone, a mail refinery's destination): ask them to put it back, or write
-  it again, which files their request. \`WORKFLOW_SPACE\` on a delete means it is a workspace workflow's
-  record: delete it with the workflow tools, which stop what runs with it. Its records come back from the
-  bin afterwards, and publishing the workflow again starts it.
+  approves (the welcome page for anyone, a mail refinery's destination, a public form of a workspace, a workspace
+  share anyone with the link reads): ask them to put it back, or write it again, which files their request.
+  \`WORKFLOW_SPACE\` on a delete means it is a workspace workflow's record: delete it with the workflow tools, which
+  stop what runs with it. Its records come back from the bin afterwards, and publishing the workflow again starts it.
 - Payment holds and beneficiary shares (\`commerce.hold.\`, \`commerce.hold-in.\`, \`commerce.benefit.\`) are
   written only by the payment routes. The person, signed in themselves, may delete one of theirs to clear a
   finished hold away; an agent may not, and a deleted one does not come back from the bin (\`RESERVED_KEY\`).

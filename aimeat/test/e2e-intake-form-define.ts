@@ -15,10 +15,13 @@
  *   Its own suite, because the public submit allows 20 per 15 minutes per address.
  *   aimeat_intake_form_list: the agent reads which forms the workspace has, the ones it defined and the
  *   ones its owner or another agent defined, and `may_define_again` on each agrees with what a define
- *   call answers. Another owner's agent gets the define tool's refusal, an agent without organism:read
- *   reads nothing, and a workspace without forms answers an empty list.
+ *   call answers: true for every form of the account, false for a form of another manager's account.
+ *   Another owner's agent gets the define tool's refusal, an agent without organism:read reads nothing, and a workspace without forms answers an empty list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=intake-form-define
  * @version-history
+ *   v1.3.0 -- 2026-12-30 -- The person and the agents of one account define each other's forms again, so
+ *     the assertions that refused it changed with the behaviour (Jouni, 2026-12-30); a manager of another
+ *     account is still refused.
  *   v1.2.0 -- 2026-12-30 -- A form defined again from the list's answer keeps every setting, a left-out
  *     one is named, a manager takes over the form of a removed agent, and one delete closes the address
  *     (security review portion 97).
@@ -55,6 +58,7 @@ const submit = (o: string, w: string, formId: string, body: Record<string, unkno
 async function main() {
     console.log('\n=== Intake form define (MCP tool) E2E ===\n');
     let aliceToken = '';
+    let bobToken = '';
     let org = '', ws = '';
     let agent: McpSession | null = null;
     let bobAgent: McpSession | null = null;
@@ -70,6 +74,7 @@ async function main() {
         const a = await registerOwner(BASE, alice);
         const b = await registerOwner(BASE, bob);
         aliceToken = a.token;
+        bobToken = b.token;
         const o = await json('/v1/organisms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ name: 'Wishes', type: 'project', visibility: 'private' }) });
         assert(o.status === 201, `create organism: ${o.status} ${JSON.stringify(o.body.error)}`);
         org = (o.body.data as { organism: { id: string } }).organism.id;
@@ -181,28 +186,50 @@ async function main() {
         assert(!r.isError, `list: ${r.text}`);
         const forms = r.data.forms as Listed[];
         const byReader = flags(forms);
-        assert(forms.length === 3 && byReader['reader-form'] === true && byReader['owner-form'] === false && byReader[FORM] === false, `the agent's list: ${JSON.stringify(byReader)}`);
+        assert(forms.length === 3 && ['reader-form', 'owner-form', FORM].every(id => byReader[id] === true), `the agent's list: ${JSON.stringify(byReader)}`);
         const ownerForm = forms.find(f => f.form_id === 'owner-form')!;
         assert(ownerForm.title === 'By alice' && ownerForm.allowed_fields.join() === 'nimi,toive' && ownerForm.submit_url === `/v1/intake/${org}/${ws}/owner-form`, `alice's form in the list: ${JSON.stringify(ownerForm)}`);
         assert(!r.text.includes(`${alice}@`) && !/owner_?ghii/i.test(r.text), `the list names who defined a form: ${r.text}`);
 
         const again = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'reader-form', allowed_fields: ['nimi', 'toive'], title: 'By the agent' });
         assert(!again.isError, `a form with may_define_again true was refused: ${again.text}`);
-        const taken = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'owner-form', allowed_fields: ['nimi'] });
-        assert(taken.isError && /^CONFLICT\b/.test(taken.text), `a form with may_define_again false was taken: ${taken.text}`);
+        const hers = await callTool(reader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'owner-form', allowed_fields: ['nimi'], title: 'Changed by the agent' });
+        assert(!hers.isError && hers.data.enabled === true, `the agent changes its owner's form: ${hers.text}`);
         const after = await callTool(reader!, 'aimeat_intake_form_list', { organism_id: org, ws });
-        const fieldsOf = (id: string) => (after.data.forms as Listed[]).find(f => f.form_id === id)?.allowed_fields.join();
-        assert(fieldsOf('reader-form') === 'nimi,toive' && fieldsOf('owner-form') === 'nimi,toive', `the forms after both calls: ${after.text}`);
+        const listed = after.data.forms as Listed[];
+        const fieldsOf = (id: string) => listed.find(f => f.form_id === id)?.allowed_fields.join();
+        assert(listed.length === 3 && fieldsOf('reader-form') === 'nimi,toive' && fieldsOf('owner-form') === 'nimi', `the forms after both calls: ${after.text}`);
+        const seen = await json(`/v1/intake/${org}/${ws}/owner-form`);
+        assert(seen.status === 200 && (seen.body.data as { title: string }).title === 'Changed by the agent', `what a visitor gets: ${seen.status} ${JSON.stringify(seen.body.data)}`);
     });
 
-    await test('list: alice\'s page and her other agent read the same three forms, each with its own may_define_again', async () => {
+    await test('usage: alice in person defines again the form her agent changed, and one her agent made, at the same addresses', async () => {
+        for (const [form_id, title] of [['owner-form', 'By alice'], ['reader-form', 'Also by alice']]) {
+            const r = await json('/v1/intake/forms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ organism_id: org, ws, namespace: 'pub.wishes', form_id, allowed_fields: ['nimi', 'toive'], title }) });
+            assert(r.status === 200, `${form_id}: ${r.status} ${JSON.stringify(r.body.error)}`);
+            const seen = await json(`/v1/intake/${org}/${ws}/${form_id}`);
+            assert((seen.body.data as { title: string }).title === title, `what a visitor gets at ${form_id}: ${JSON.stringify(seen.body.data)}`);
+        }
+        const sent = await submit(org, ws, 'reader-form', { nimi: 'Heidi', toive: 'A bench' });
+        assert(sent.status === 200, `submit: ${sent.status} ${JSON.stringify(sent.body.error)}`);
+        const id = (sent.body.data as { id: string }).id;
+        const read = await json(`/v1/memory/${encodeURIComponent(wishKey(org, ws, id))}`, { headers: bearer(aliceToken) });
+        assert(read.status === 200 && (read.body.data as { value: Record<string, unknown> }).value.toive === 'A bench', `the submission: ${read.status} ${JSON.stringify(read.body.error)}`);
+    });
+
+    await test('list: alice\'s page and her other agent read the same three forms, and each may define any of them again', async () => {
         const page = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}`, { headers: bearer(aliceToken) });
         const byAlice = flags((page.body.data as { forms: Listed[] }).forms);
-        assert(Object.keys(byAlice).length === 3 && byAlice['owner-form'] === true && byAlice['reader-form'] === false && byAlice[FORM] === false, `alice's list: ${JSON.stringify(byAlice)}`);
+        assert(Object.keys(byAlice).length === 3 && Object.values(byAlice).every(v => v === true), `alice's list: ${JSON.stringify(byAlice)}`);
+        const one = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}&form_id=reader-form`, { headers: bearer(aliceToken) });
+        const only = (one.body.data as { forms: Listed[] }).forms;
+        assert(only.length === 1 && only[0].form_id === 'reader-form' && only[0].title === 'Also by alice', `one form by its id: ${JSON.stringify(only)}`);
+        const none = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}&form_id=reader`, { headers: bearer(aliceToken) });
+        assert(none.status === 200 && (none.body.data as { forms: Listed[] }).forms.length === 0, `an id no form has: ${JSON.stringify(none.body.data)}`);
         const other = await callTool(otherReader!, 'aimeat_intake_form_list', { organism_id: org, ws });
         assert(!other.isError, `the other agent's list: ${other.text}`);
         const byOther = Object.values(flags(other.data.forms as Listed[]));
-        assert(byOther.length === 3 && byOther.every(v => v === false), `the other agent's list: ${other.text}`);
+        assert(byOther.length === 3 && byOther.every(v => v === true), `the other agent's list: ${other.text}`);
     });
 
     await test('edge: a workspace without forms answers an empty list', async () => {
@@ -315,9 +342,6 @@ async function main() {
         const made = await callTool(leaving, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'left-behind', allowed_fields: ['nimi'], title: 'Left behind' });
         assert(!made.isError, `define: ${made.text}`);
         const byOwner = () => json('/v1/intake/forms', { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ organism_id: org, ws, namespace: 'pub.wishes', form_id: 'left-behind', allowed_fields: ['nimi', 'toive'], title: 'Taken over' }) });
-        const early = await byOwner();
-        assert(early.status === 409 && early.body.error?.code === 'CONFLICT', `while the agent is there: ${early.status} ${JSON.stringify(early.body.error)}`);
-
         const gone = await json(`/v1/agents/${a.name}`, { method: 'DELETE', headers: bearer(aliceToken) });
         assert(gone.status === 200, `remove the agent: ${gone.status} ${JSON.stringify(gone.body.error)}`);
         const still = await json(`/v1/intake/${org}/${ws}/left-behind`);
@@ -328,12 +352,26 @@ async function main() {
         assert(taken.status === 200 && (taken.body.data as { submit_url: string }).submit_url === `/v1/intake/${org}/${ws}/left-behind`, `define again: ${taken.status} ${JSON.stringify(taken.body.error)}`);
         const now = await json(`/v1/intake/${org}/${ws}/left-behind`);
         assert((now.body.data as { title: string }).title === 'Taken over', `the public form: ${JSON.stringify(now.body.data)}`);
-        assert((await listedForm(reader!, 'left-behind')).may_define_again === false, 'the form is the owner\'s own now');
+        assert((await listedForm(reader!, 'left-behind')).may_define_again === true, 'the owner\'s other agent may define it again too');
 
         const del = await json(`/v1/intake/forms?organism_id=${org}&ws=${ws}&form_id=left-behind`, { method: 'DELETE', headers: bearer(aliceToken) });
         assert(del.status === 200, `delete: ${del.status}`);
         const after = await json(`/v1/intake/${org}/${ws}/left-behind`);
         assert(after.status === 404, `the deleted form still answers, from the copy the organism held: ${after.status}`);
+    });
+
+    await test('refused: an agent of bob, an admin now, reads alice\'s forms as another account\'s and changes none', async () => {
+        const invited = await json(`/v1/organisms/${org}/members`, { method: 'POST', headers: bearer(aliceToken), body: JSON.stringify({ ghii: bob, role: 'admin' }) });
+        assert(invited.status === 201, `invite bob: ${invited.status} ${JSON.stringify(invited.body.error)}`);
+        const accepted = await json(`/v1/organisms/${org}/invitations/accept`, { method: 'POST', headers: bearer(bobToken), body: '{}' });
+        assert(accepted.status === 200, `bob accepts: ${accepted.status} ${JSON.stringify(accepted.body.error)}`);
+        const listed = await callTool(bobReader!, 'aimeat_intake_form_list', { organism_id: org, ws });
+        assert(!listed.isError, `the list for bob's agent: ${listed.text}`);
+        assert((listed.data.forms as Listed[]).length > 0 && (listed.data.forms as Listed[]).every(f => f.may_define_again === false), `alice's forms for bob's agent: ${listed.text}`);
+        const taken = await callTool(bobReader!, 'aimeat_intake_form_define', { organism_id: org, ws, namespace: 'pub.wishes', form_id: 'owner-form', allowed_fields: ['nimi'], title: 'By bob' });
+        assert(taken.isError && /^CONFLICT\b/.test(taken.text), `bob's agent took alice's form: ${taken.text}`);
+        const seen = await json(`/v1/intake/${org}/${ws}/owner-form`);
+        assert((seen.body.data as { title: string }).title === 'By alice', `the form after the refusal: ${JSON.stringify(seen.body.data)}`);
     });
 
     await test('refused: a form stored under two identities stops answering when it is deleted once', async () => {
