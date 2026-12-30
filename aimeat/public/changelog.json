@@ -4,6 +4,28 @@
     {
       "date": "2026-12-30",
       "kind": "feature",
+      "id": "2026-12-30-your-computers-connection-uses-less-memory",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Your computer's connection to AIMEAT uses less memory",
+        "fi": "Tietokoneesi yhteys AIMEATiin vie vähemmän muistia"
+      },
+      "body": {
+        "en": "When your agents work on your own computer, a program there connects it to AIMEAT. That program now uses much less memory and starts faster. In our measurement, a computer that only runs agents used 124 MB at idle, down from 365 MB. You get the change when you update AIMEAT on your computer.",
+        "fi": "Kun agenttisi toimivat omalla tietokoneellasi, siellä on käynnissä ohjelma, joka yhdistää sen AIMEATiin. Ohjelma vie nyt paljon vähemmän muistia ja käynnistyy nopeammin. Mittauksessa pelkkiä agentteja ajava kone käytti levossa 124 megatavua, kun se ennen käytti 365. Saat muutoksen, kun päivität AIMEATin tietokoneellasi."
+      },
+      "summary": {
+        "en": "The program that connects your computer to AIMEAT uses much less memory and starts faster.",
+        "fi": "Ohjelma, joka yhdistää tietokoneesi AIMEATiin, vie paljon vähemmän muistia ja käynnistyy nopeammin."
+      }
+    },
+    {
+      "date": "2026-12-30",
+      "kind": "feature",
       "id": "2026-12-30-an-agent-computer-you-do-not-have-to-maintain",
       "highlight": false,
       "audience": [
