@@ -223,7 +223,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     appliesTo: ['app', 'publish'],
     severity: 'critical',
     source: 'curated',
-    updatedAt: '2026-10-31',
+    updatedAt: '2026-12-30',
     ...CHECKED_5_0,
   }),
   E({
@@ -259,7 +259,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-10-17',
+    updatedAt: '2026-12-30',
     ...CHECKED_5_0,
   }),
   E({
@@ -379,7 +379,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-09-19',
+    updatedAt: '2026-12-30',
     ...CHECKED_5_0,
   }),
   E({
@@ -771,7 +771,7 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',
-    updatedAt: '2026-11-25',
+    updatedAt: '2026-12-30',
     ...CHECKED_5_0,
   }),
 
