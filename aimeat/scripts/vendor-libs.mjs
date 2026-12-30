@@ -25,6 +25,8 @@
  *   node scripts/vendor-libs.mjs --optional   # postinstall: warn, never abort the install
  *   AIMEAT_SKIP_VENDOR=1 pnpm install   # opt out (offline or air-gapped machine)
  * @version-history
+ *   v1.3.0 — 2026-12-30 — Bytes that do not match the pin are downloaded again too, under the same four
+ *     tries: one damaged answer from unpkg.com had failed CI's build job. They are still never kept.
  *   v1.2.0 — 2026-12-13 — A download is tried again, up to four times in all, after a 5xx, a 429 or a
  *     network error: one unpkg.com 503 had failed the nightly Docker build.
  *   v1.1.0 — 2026-08-02 — Resolve the public tree in BOTH layouts (dev `public/`, published
@@ -81,21 +83,37 @@ function human(bytes) {
 /** Waits between the tries of one asset: a CDN's 503 or a dropped connection usually passes in seconds. */
 const RETRY_WAITS_MS = [2_000, 5_000, 15_000];
 
+/** Why these bytes are not the pinned asset, or null when they are. */
+function mismatchOf(asset, bytes) {
+  const got = createHash('sha256').update(bytes).digest('hex');
+  if (got === asset.sha256 && bytes.length === asset.bytes) return null;
+  return `sha256 mismatch\n    expected ${asset.sha256} (${asset.bytes} bytes)\n    got      ${got} (${bytes.length} bytes)\n`
+    + '    The pinned URL served different bytes. Do NOT ship this file; check the source first.';
+}
+
 /**
- * The bytes at `url`, tried again after a 5xx, a 429 or a network error, and not after any other answer
- * (a 404 stays a 404). One unpkg.com 503 failed a whole nightly Docker build on 2026-12-13.
+ * The asset's pinned bytes, tried again after a 5xx, a 429, a network error or bytes that do not match the
+ * pin, and not after any other answer (a 404 stays a 404). One unpkg.com 503 failed a whole nightly Docker
+ * build on 2026-12-13, and one damaged answer failed CI's build job on 2026-12-30. Bytes that match on no
+ * try are never returned.
  */
-async function fetchBytes(url) {
+async function fetchPinned(asset) {
+  const { url } = asset;
   for (let attempt = 0; ; attempt++) {
     let reason;
     try {
       const res = await fetch(url, { redirect: 'follow' });
-      if (res.ok) return Buffer.from(await res.arrayBuffer());
-      reason = `HTTP ${res.status}`;
-      if (res.status !== 429 && res.status < 500) throw new Error(`${url} → ${reason}`);
+      if (res.ok) {
+        const bytes = Buffer.from(await res.arrayBuffer());
+        reason = mismatchOf(asset, bytes);
+        if (reason === null) return bytes;
+      } else {
+        reason = `HTTP ${res.status}`;
+        if (res.status !== 429 && res.status < 500) throw new Error(`${url} → ${reason}`);
+      }
     } catch (err) {
-      if (reason && !reason.startsWith('HTTP 5') && reason !== 'HTTP 429') throw err;
-      reason ??= err.cause?.code ?? err.message;
+      if (reason) throw err;
+      reason = err.cause?.code ?? err.message;
     }
     if (attempt >= RETRY_WAITS_MS.length) throw new Error(`${url} → ${reason} (tried ${attempt + 1} times)`);
     console.warn(`  ! ${url} → ${reason}; trying again in ${RETRY_WAITS_MS[attempt] / 1000} s`);
@@ -107,16 +125,7 @@ async function download(asset, target) {
   const part = `${target}.part`;
   mkdirSync(dirname(target), { recursive: true });
   process.stdout.write(`  ↓ ${asset.path} (${human(asset.bytes)}) from ${asset.url}\n`);
-  const bytes = await fetchBytes(asset.url);
-  const got = createHash('sha256').update(bytes).digest('hex');
-  if (got !== asset.sha256) {
-    throw new Error(`${asset.path}: sha256 mismatch\n    expected ${asset.sha256}\n    got      ${got}\n`
-      + '    The pinned URL served different bytes. Do NOT ship this file; check the source first.');
-  }
-  if (bytes.length !== asset.bytes) {
-    throw new Error(`${asset.path}: expected ${asset.bytes} bytes, got ${bytes.length}`);
-  }
-  writeFileSync(part, bytes);
+  writeFileSync(part, await fetchPinned(asset));
   // Rename last, so an interrupted run never leaves a half file where the server would serve it.
   renameSync(part, target);
 }
