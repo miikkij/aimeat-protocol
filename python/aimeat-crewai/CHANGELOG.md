@@ -53,6 +53,10 @@ Works with the nodes 0.45.3 worked with, and with AIMEAT 5.0.0.
   under the owner's name, and replaces the owner's file under the same key. Without a `visibility`, a
   replaced file keeps the one it has. This needs AIMEAT 5.0.0 and the permission
   `storage:write-as-owner`, which the owner gives separately: "Full access" does not include it.
+- **Security: the package now requires pyarrow 26.0.1 or newer.** CrewAI installs pyarrow for its
+  memory, and older versions have a critical defect in how they unpack Brotli data
+  (CVE-2026-111497): reading a file made for the purpose may run foreign code.
+  `pip install --upgrade aimeat-crewai` also updates pyarrow.
 
 ## 0.45.3 - 2026-12-21
 

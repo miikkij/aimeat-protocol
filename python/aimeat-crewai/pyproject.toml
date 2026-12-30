@@ -28,25 +28,26 @@ dependencies = [
     "crewai-tools[mcp]>=0.25.0",
     "mcp>=1.0.0",
     "requests>=2.31",
+    # Here for its minimum version: crewai installs pyarrow anyway, through lancedb, which accepts any
+    # version from 16. 26.0.1 is the first one without CVE-2026-111497 (a crafted Brotli stream writes
+    # out of bounds), so an upgrade of this package also replaces an older one.
+    "pyarrow>=26.0.1",
 ]
 
 [project.scripts]
 aimeat-offers = "aimeat_crewai.cli:main"
 
 [project.optional-dependencies]
-# Parquet is an EXTRA rather than a dependency: pyarrow is tens of megabytes, most crews never
-# write a Parquet file, and to_parquet() raises a named ImportError when it is missing rather than
-# quietly writing a CSV under a function whose name says otherwise.
 # to_dataframe() is the headline of the data-package module and needs pandas; to_parquet() needs
-# pyarrow on top. Both are extras rather than dependencies because a liaison crew that never touches
-# a table should not carry either, and both functions raise a named ImportError naming the extra
-# rather than degrading into something the caller did not ask for.
+# pyarrow on top, which is a dependency above since 0.45.4. pandas is an extra because a liaison crew
+# that never touches a table should not carry it, and both functions raise a named ImportError naming
+# the extra rather than degrading into something the caller did not ask for.
 data = [
     "pandas>=2.0",
 ]
 parquet = [
     "pandas>=2.0",
-    "pyarrow>=17",
+    "pyarrow>=26.0.1",
 ]
 dev = [
     "pytest>=8.0",
@@ -75,6 +76,14 @@ Changelog = "https://github.com/miikkij/aimeat-protocol/blob/main/python/aimeat-
 # It ends below 3.14 because crewai itself does (requires-python <3.14). Without that bound uv
 # also resolves for PyPy 3.14 on Windows, where mcp's pywin32 has no wheel, and an upgrade fails.
 environments = ["python_full_version >= '3.11.5' and python_full_version < '3.14'"]
+
+# For a platform without a wheel, uv compiles pymupdf only to read its dependencies, and that needs a
+# C++ compiler. The published release has none (requires_dist on PyPI), so the lock is told that here.
+[[tool.uv.dependency-metadata]]
+name = "pymupdf"
+version = "1.27.2.3"
+requires-python = ">=3.10"
+requires-dist = []
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/aimeat_crewai"]

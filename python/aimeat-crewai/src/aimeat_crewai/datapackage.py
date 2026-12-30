@@ -362,8 +362,7 @@ def to_parquet(pkg: DataPackage, path: str, resource: str | None = None, *, time
         import pyarrow.parquet  # noqa: F401
     except ImportError as exc:
         raise ImportError(
-            'to_parquet() needs pyarrow, which ships as an optional extra so a crew that never '
-            'writes Parquet does not carry it: pip install "aimeat-crewai[parquet]"'
+            'to_parquet() needs pyarrow and pandas: pip install "aimeat-crewai[parquet]"'
         ) from exc
 
     frame = to_dataframe(pkg, resource, timeout=timeout)

@@ -652,13 +652,13 @@ user is `str(exc)`:
 First: row 3, field "days" — expected integer, got "seitseman". (1 more on .issues)
 ```
 
-Parquet is an optional extra, because pyarrow is tens of megabytes and most crews never write one:
+Writing Parquet is an optional extra, because it needs pandas and most crews never write one:
 
 ```bash
 pip install "aimeat-crewai[parquet]"
 ```
 
-`to_parquet()` raises a named `ImportError` when it is missing rather than quietly writing a CSV
+`to_parquet()` raises a named `ImportError` when pandas is missing rather than quietly writing a CSV
 under a function whose name says otherwise.
 
 ## Decision rules: the judgement step, with a record (0.27.0+)
