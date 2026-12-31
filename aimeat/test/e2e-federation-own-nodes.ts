@@ -217,12 +217,23 @@ try {
 
     await test('K\'s round: when K withdraws M, its person\'s own node O2 goes; when a person of K is closed, their node goes', async () => {
         const deps = { storage: K.storage, config: K.config, peers: new Map() };
+        // K runs the same round itself 20 seconds after its start (server-bootstrap/federation-rounds.ts), so on a
+        // slow machine K may withdraw the node first: this round then counts 0, and the member list is what is read.
+        const roundWithdraws = async (nodeId: string, what: string) => {
+            const count = await sweepOwnNodes(deps);
+            assert(count === 0 || count === 1, `the round withdraws at most the one node: ${count}`);
+            let there = true;
+            for (let i = 0; i < 50 && there; i++) {
+                there = (await hubNet()).members.some((m: any) => m.node_id === nodeId);
+                if (there) await new Promise(r => setTimeout(r, 100));
+            }
+            assert(!there, what);
+        };
         assert(await sweepOwnNodes(deps) === 0, 'a round with nothing wrong withdraws nothing');
         assert((await hubNet()).members.some((m: any) => m.node_id === O2_ID), 'O2 stays while M is a member');
         const out = await K.json(`/v1/federation/networks/${NET}/members/${M_ID}`, { method: 'DELETE', headers: auth(K.ownerToken) });
         assert(out.status === 200, `withdraw M: ${out.status} ${JSON.stringify(out.body)}`);
-        assert(await sweepOwnNodes(deps) === 1, 'the round withdraws one node');
-        assert(!(await hubNet()).members.some((m: any) => m.node_id === O2_ID), 'O2 is gone with its person\'s home node');
+        await roundWithdraws(O2_ID, 'O2 is gone with its person\'s home node');
 
         // Another person cannot take p1's withdrawn node as their own: the code is made, the node is refused.
         const p3 = await registerOwner(K.baseUrl, `ownp3${stamp}`);
@@ -239,8 +250,7 @@ try {
         assert((await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'K lists O1 again');
         const off = await K.json(`/v1/admin/owners/${p1.name}/disable`, { method: 'POST', headers: auth(K.ownerToken), body: '{}' });
         assert(off.status === 200, `close p1: ${off.status} ${JSON.stringify(off.body)}`);
-        assert(await sweepOwnNodes(deps) === 1, 'the round withdraws p1\'s node');
-        assert(!(await hubNet()).members.some((m: any) => m.node_id === O1_ID), 'O1 is gone with its person\'s account');
+        await roundWithdraws(O1_ID, 'O1 is gone with its person\'s account');
         // Once p1's account is erased, not only closed, K names p1 no more on the withdrawn entries.
         const p1Ghii = `${p1.name}@${K_ID}`;
         const named = async () => ((await getHubNetwork(K.storage, NET))?.members ?? []).filter(m => m.owner === p1Ghii).length;

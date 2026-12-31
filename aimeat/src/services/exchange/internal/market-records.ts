@@ -18,6 +18,8 @@
  * @structure readPlan(raw) · readOffering(raw, storedAt) · readNeed(raw, storedAt) · readBid(raw, storedAt)
  * @usage const o = readOffering(rec.value, rec.createdAt); if (!o) continue;   // ../market.ts
  * @version-history
+ *   v1.0.1 — 2026-12-31 — A listing by hand that states no price, no owner name or no interface version is read, as
+ *     before v1.0.0; a value of the wrong type still hides it.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 98, V2-1, V2-2, V2-6, V2-9).
  */
 import { MONEY_CURRENCIES } from '../../../commerce/money.js';
@@ -73,17 +75,20 @@ export function readPlan(raw: unknown): OfferingPlan | null {
   return { ...v, id, model: 'subscription', periodSeconds, periodPrice, callsPerWindow, windowSeconds };
 }
 
-/** What a listing sells, with every name a text and the version a number; undefined when it is no surface of a kind this node sells. */
-function surfaceOf(raw: unknown): SellableSurface | undefined {
+/**
+ * What a listing sells, with every name a text and the version a number; undefined when it is no surface of a kind this node sells.
+ * An early listing by hand may leave out the owner's name, which is then the seller's, and the version, which then stays out.
+ */
+function surfaceOf(raw: unknown, seller: string): SellableSurface | undefined {
   const v = objectValue(raw);
   if (!v) return undefined;
   const name = (x: unknown): string | undefined => textValue(x, INPUT_LIMITS.key);
-  const ownerName = textValue(v.ownerName, INPUT_LIMITS.id);
-  const ifaceVersion = wholeValue(v.ifaceVersion);
+  const ownerName = v.ownerName === undefined ? seller : textValue(v.ownerName, INPUT_LIMITS.id);
+  const versionFits = v.ifaceVersion === undefined || wholeValue(v.ifaceVersion) !== undefined;
   if (!ownerName) return undefined;
   if (v.kind === 'app-tool') {
     const appId = name(v.appId), tool = name(v.tool);
-    return appId && tool && ifaceVersion !== undefined ? { ...v, kind: 'app-tool', ownerName, appId, tool, ifaceVersion } : undefined;
+    return appId && tool && versionFits ? { ...v, kind: 'app-tool', ownerName, appId, tool } as SellableSurface : undefined;
   }
   if (v.kind === 'agent-work') {
     const agentName = name(v.agentName), taskType = name(v.taskType);
@@ -91,7 +96,7 @@ function surfaceOf(raw: unknown): SellableSurface | undefined {
   }
   if (v.kind === 'datapackage') {
     const packageName = name(v.packageName), model = oneOfValue(v.model, ['per_month', 'per_read'] as const);
-    return packageName && model && ifaceVersion !== undefined ? { ...v, kind: 'datapackage', ownerName, packageName, ifaceVersion, model } : undefined;
+    return packageName && model && versionFits ? { ...v, kind: 'datapackage', ownerName, packageName, model } as SellableSurface : undefined;
   }
   if (v.kind === 'ai-function') {
     const fn = name(v.name), version = name(v.version);
@@ -127,11 +132,9 @@ function blockOf(raw: unknown, shape: Record<string, { safeParse(v: unknown): { 
 
 /** The money or the pacing side of a listing, or null when its amount or its currency is none this node sells in. */
 function priceOf(v: Fields): Pick<Offering, 'unit' | 'basePrice' | 'currency'> | null {
-  // The price of an extension action is read from the extension at the sale (market.ts resolveOfferingPricing),
-  // so its listing may state none. Any other listing sells at its own price and is not read without one.
-  if (v.unit === undefined && v.basePrice === undefined && (v.kind === undefined || v.kind === 'ext-action')) {
-    return { unit: 'morsels', basePrice: 0, currency: null };
-  }
+  // A listing that states no price is read: an extension action's price comes from the extension at the sale,
+  // and any other kind makes no contract at 0 (action-pricing.ts, NOT_PRICED).
+  if (v.unit === undefined && v.basePrice === undefined) return { unit: 'morsels', basePrice: 0, currency: null };
   const unit = oneOfValue(v.unit, ['morsels', 'money'] as const);
   const basePrice = wholeValue(v.basePrice, 0, MARKET_PRICE_MAX);
   if (!unit || basePrice === undefined) return null;
@@ -154,7 +157,7 @@ export function readOffering(raw: unknown, storedAt?: string | Date): Offering |
   const providerOwner = optional(v.providerOwner, x => textValue(x, INPUT_LIMITS.key));
   const ext = textValue(v.ext, INPUT_LIMITS.key), action = textValue(v.action, INPUT_LIMITS.key);
   const kind = optional(v.kind, x => oneOfValue(x, KINDS));
-  const surface = optional(v.surface, surfaceOf);
+  const surface = optional(v.surface, x => surfaceOf(x, providerOwner ?? (providerGhii ? localAccountName(providerGhii) : '')));
   const price = priceOf(v);
   if (!offeringId || !providerGhii || providerOwner === null || !ext || !action || kind === null || surface === null || !price) return null;
   const plans = listValue(v.plans, MARKET_LIMITS.plans, p => readPlan(p) ?? undefined) ?? [];

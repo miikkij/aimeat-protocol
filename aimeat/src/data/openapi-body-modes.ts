@@ -26,6 +26,7 @@
  *   ExemptBodyRoute · EXEMPT_BODY_ROUTES · OPEN_CHECKED_ROUTES
  * @usage import { EXEMPT_BODY_ROUTES, bodyCheckModeFrom } from '../data/openapi-body-modes.js';
  * @version-history
+ *   v2.3.1 — 2026-12-31 — POST /v1/groups answers its own refusal: its contract states the lengths since 2026-12-30.
  *   v2.3.0 — 2026-12-30 — OPEN_CHECKED_ROUTES: the sign-in and account routes of this server's own pages, where
  *     the caller has no session yet and only the handler looked at the body (security review portion 98, V7).
  *   v2.2.0 — 2026-11-15 — Every exempt route validates its body itself and stays observed for good.
@@ -201,6 +202,7 @@ const ROUTE_OWN_REFUSAL: readonly string[] = [
     'POST /v1/federation/trust-advisory',
     'PUT /v1/federation/peers/{nodeId}/settlement-ceiling', // e2e-federation-peer-bounds: 400 INVALID_INPUT for 0
     'PUT /v1/federation/peers/{nodeId}/relay-claim', // e2e-federation-relay-claim: 400 INVALID_INPUT
+    'POST /v1/groups', // e2e-sharing-groups: 400 INVALID_INPUT for a name over 128 characters
     'POST /v1/memory/push-home', // e2e-federated-session: 400 INVALID_INPUT without key
     'POST /v1/memory/list-remote', // e2e-memory-federation-remote: 400 INVALID_INPUT without peer_node_id
     // Second pass: suites that run a node of their own (e2e-app-internet-opening, e2e-email-delivery,
