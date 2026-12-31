@@ -15,6 +15,7 @@
  *     the export carries the requests and the erasure removes them.
  * @usage cd aimeat && npx vitest run test/unit/publish-request-record.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-31 — The held content is dated from the run: a fixed date passed its 30 days.
  *   v1.1.0 — 2026-12-22 — A process stopped in the middle of the move, and a node whose id is one word.
  *   v1.0.0 — 2026-12-22 — Initial, with the fix.
  */
@@ -314,7 +315,9 @@ describe('the records are the account\'s', () => {
 
     it('DENIAL: a record naming another account\'s request does not bring its held content into the export', async () => {
         await movePublishRequestsOnce(s(), config);
-        const hold = (id: string, text: string) => storage.setMemory({ key: heldMemoryKey(id, 'x'), ownerGaii: systemNamespace(N), value: { text }, visibility: 'private', tags: [], ttlHours: 720, version: 1, createdAt: at, updatedAt: at });
+        // Held content lives 30 days, so its age is counted from this run and not from a fixed date.
+        const now = new Date().toISOString();
+        const hold = (id: string, text: string) => storage.setMemory({ key: heldMemoryKey(id, 'x'), ownerGaii: systemNamespace(N), value: { text }, visibility: 'private', tags: [], ttlHours: 720, version: 1, createdAt: now, updatedAt: now });
         const own = await filePublishRequest(ctx(), ALICE, {
             kind: 'public-update', target: {}, title: 'an update', name: 'an update', change: { field: 'content', from: '1', to: '2' },
             requested_by: { principal: SCOUT, kind: 'agent', sub: SCOUT },
