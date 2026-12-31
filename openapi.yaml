@@ -64484,6 +64484,8 @@ paths:
         than 500000 parts when each `$ref` in it is written out, the message starting with
         SCHEMA_TOO_BRANCHED. A stored schema's patterns run under a time limit on a long input,
         and a value that cannot be checked in time is refused with the rule `check_undecided`.
+        A refusal lists at most 1000 violations and about 256 kB of them; the last entry, with
+        the rule `more_violations`, then says how many are left out.
         Under `organism.<id>.`, an agent's new or changed lock is a change of structure: where the
         organism's or workspace's AI rules hold those, it answers 403 AGENT_APPROVAL_REQUIRED and
         runs after a person approves (AgentPolicyInput); DELETE does the same.

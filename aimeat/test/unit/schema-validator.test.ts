@@ -174,6 +174,26 @@ describe('validateValueAgainstSchema — what a wide value costs', () => {
     expect(r.violations?.length).toBe(3);
   });
 
+  it('FAILURE: the answer to a value under the ceiling has a limit too, and says how many it left out', () => {
+    // 250 kB of refused items: 375 000 violations in an answer of 59 MB before the list had a limit.
+    const items = { allOf: [{ type: 'string' }, { const: 'a' }, { enum: ['b'] }] };
+    const r = validateValueAgainstSchema(Array(125_000).fill(1), { type: 'array', items });
+    expect(r.ok).toBe(false);
+    expect(r.violations?.length).toBe(1001);
+    expect(r.errors?.at(-1)).toBe('/ 374000 more violations are not listed. Correct these first, and the next answer lists the rest.');
+    // An enum repeats its values in every violation: the list ends by its size as well.
+    const wide = { type: 'array', items: { enum: Array.from({ length: 5000 }, (_, i) => `choice-${i}`) } };
+    const big = validateValueAgainstSchema(Array(900).fill(1), wide);
+    expect(big.violations?.at(-1)?.schema_rule).toBe('more_violations');
+    expect(JSON.stringify(big).length).toBeLessThan(1_000_000);
+  });
+
+  it('USE KEPT: 1000 violations are all listed', () => {
+    const r = validateValueAgainstSchema(Array(1000).fill(1), { type: 'array', items: { type: 'string' } });
+    expect(r.violations?.length).toBe(1000);
+    expect(r.violations?.every(v => v.schema_rule === 'type')).toBe(true);
+  });
+
   it('stops at the first violation on a value too wide to list, and says so', () => {
     // 40 000 refused fields. ajv with allErrors builds one error object per violation, and this
     // validator runs with `verbose`, so each object also carries a copy of the data it is about:

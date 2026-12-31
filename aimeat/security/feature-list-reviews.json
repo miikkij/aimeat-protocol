@@ -370,7 +370,7 @@
       "digest": "sha256:b08bf4f9d234209b1b43d41c"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2026-12-31",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -386,7 +386,7 @@
         "aimeat/src/services/telemetry/prometheus.ts",
         "aimeat/src/services/config/consul-config.ts"
       ],
-      "digest": "sha256:5e3ec6b8be701daefa6240c2"
+      "digest": "sha256:83d22806e0910da5c80ead45"
     },
     "20. Security": {
       "reviewedOn": "2026-12-30",
@@ -1463,7 +1463,7 @@
       "aimeat/src/services/node-admin/event-targets/store.ts": "ae0ddafa9d5b4414",
       "aimeat/src/services/node-admin/ops-events.ts": "a91c61e69d07282f",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "8d10bf27e264be01",
-      "aimeat/src/services/node-admin/password.ts": "7e7d9f8cafc9b838",
+      "aimeat/src/services/node-admin/password.ts": "433064e238ab52f2",
       "aimeat/src/services/node-admin/restore.ts": "9631df4d9eb7a72c",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
       "aimeat/src/services/node-admin/teams-view.ts": "bbc811d71d0ff000",

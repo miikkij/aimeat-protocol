@@ -7,6 +7,7 @@
  *   two values of one fixed length. The right password still opens, a long or a non-ASCII one too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/admin-password-same-work.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-31 — A password that only starts with the right one, or lacks its end, is wrong.
  *   v1.0.0 — 2026-12-30 — Initial.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,5 +43,10 @@ describe('the compare of the admin password', () => {
     expect(kindOf('ä'.repeat(300), 'ä'.repeat(300))).toBe('ok');
     expect(kindOf('ä'.repeat(299), 'ä'.repeat(300))).toBe('wrong');
     expect(kindOf('The-right-one')).toBe('wrong');
+  });
+
+  it('FAILURE: the right password with more after it, a part of it, or zero bytes for its end is wrong', () => {
+    for (const near of ['the-right-one2', 'the-right-one\0', 'the-right-on', 'the-right-on\0', '\0'.repeat(13)]) expect(kindOf(near)).toBe('wrong');
+    expect(kindOf('the-right-on', 'the-right-on\0')).toBe('wrong');
   });
 });

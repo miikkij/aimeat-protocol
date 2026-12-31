@@ -8,6 +8,9 @@
  *   also checked against the workspace manifest's write guards (services/place/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-31 — The list of violations has a limit of its own (toViolations): 250 kB of refused items got an
+ *     answer of 59 MB. The size of a value is asked as a schema (smallEnoughToList) before the validator
+ *     that lists every violation sees it, and each validator is called where it is chosen (code scanning #1998, #1999).
  *   2026-12-30 — One check of a value has a time limit (runCheck); a small value under a schema whose work is
  *     bounded runs without it, as before. `uniqueItems` takes one pass (utils/unique-items.ts), and a schema
  *     whose branches multiply is refused where it is written (security review portion 98, V8-3).
@@ -339,11 +342,12 @@ class SchemaCheckUndecided extends Error {}
  * Run a compiled validator on a value. The schema comes from one account and the value from another, and a
  * schema that applies itself several times over takes exponential time in the depth of the value. So the
  * check has a time limit, except where the schema and the value together are small (isCheapCheck): nearly
- * every record is, and the limit alone would cost each write 0.2 ms.
+ * every record is, and the limit alone would cost each write 0.2 ms. `run` is the call itself, written by the
+ * caller: a call in here would be one place for both validators, the one that lists everything included.
  */
-function runCheck(validate: ValidateFunction, value: unknown): boolean {
+function runCheck(validate: ValidateFunction, value: unknown, run: () => boolean): boolean {
   const cost = costOf.get(validate);
-  if (cost && isCheapCheck(cost, value)) return validate(value) as boolean;
+  if (cost && isCheapCheck(cost, value)) return run();
   let spent = 0;
   for (let tries = 0; tries < STARVED_TRIES && spent < CHECK_LIMIT_MS * USED_SHARE; tries++) {
     if ((turnSpent.get(validate) ?? 0) >= CHECK_TURN_MS) break;
@@ -351,7 +355,7 @@ function runCheck(validate: ValidateFunction, value: unknown): boolean {
     const started = process.threadCpuUsage();
     try {
       // The timer counts whole milliseconds, so it can end the run a little before the limit.
-      const out = withDeadline(performance.now() + limit - 2, () => runWithin(() => validate(value) as boolean, limit));
+      const out = withDeadline(performance.now() + limit - 2, () => runWithin(run, limit));
       if (out) return out.value;
     } finally {
       const used = process.threadCpuUsage(started);
@@ -410,13 +414,34 @@ function undecidedViolation(err: unknown, value: unknown): SchemaViolation {
   return { path, message, schema_rule: 'pattern_undecided', params: { pattern: err.pattern } };
 }
 
+/** The most violations one answer lists, and the most characters they take together. */
+const LISTED_MAX = 1000;
+const LISTED_MAX_CHARS = 256 * 1024;
+
+/**
+ * The violations as the caller reads them. The value and the schema each choose how many there are, and an
+ * `enum` repeats its values in each, so the list ends at a limit and its last entry says how many are left.
+ */
 function toViolations(errors: ValidateFunction['errors']): SchemaViolation[] {
-  return (errors ?? []).map(err => ({
-    path: err.instancePath || '/',
-    message: namedMessage(err),
-    schema_rule: err.keyword,
-    params: err.params as Record<string, unknown>,
-  }));
+  const found = errors ?? [];
+  const listed: SchemaViolation[] = [];
+  let chars = 0;
+  for (const err of found) {
+    if (listed.length >= LISTED_MAX || chars >= LISTED_MAX_CHARS) {
+      const left = found.length - listed.length;
+      listed.push({ path: '/', message: `${left} more violations are not listed. Correct these first, and the next answer lists the rest.`, schema_rule: 'more_violations' });
+      break;
+    }
+    const violation: SchemaViolation = {
+      path: err.instancePath || '/',
+      message: namedMessage(err),
+      schema_rule: err.keyword,
+      params: err.params as Record<string, unknown>,
+    };
+    chars += JSON.stringify(violation).length;
+    listed.push(violation);
+  }
+  return listed;
 }
 
 /**
@@ -463,7 +488,7 @@ function violationsOf(value: unknown, schema: Record<string, unknown>): Checked 
   const first = firstErrorValidatorOrNull(schema);
   if (!first) return everyViolationOf(value, schema, null);
   let firstOk: boolean;
-  try { firstOk = runCheck(first, value); }
+  try { firstOk = runCheck(first, value, () => first(value) as boolean); }
   catch (err) {
     // The engine reads the code at the first call, so a stack too short for it is met here.
     if (err instanceof RangeError) return everyViolationOf(value, schema, null);
@@ -487,13 +512,15 @@ const UNCHECKED_WIDE: SchemaViolation = {
  * asked before it runs, always. `found` is what the first pass found, or null when it could not run.
  */
 function everyViolationOf(value: unknown, schema: Record<string, unknown>, found: SchemaViolation[] | null): Checked {
-  if (sizeOf(value) > FULL_ERRORS_MAX_BYTES) {
+  if (!smallEnoughToList(value)) {
     return { ok: false, violations: found ?? [UNCHECKED_WIDE], firstOnly: found !== null };
   }
   const firstViolations = found ?? [];
   const validate = getValidator(schema);
   let ok: boolean;
-  try { ok = runCheck(validate, value); }
+  // The value after the size was asked: the call below reads this one.
+  const listed = value;
+  try { ok = runCheck(validate, listed, () => validate(listed) as boolean); }
   catch (err) {
     // The first pass found a real violation; the full list could not be finished in time.
     return { ok: false, violations: [...firstViolations, undecidedViolation(err, value)], firstOnly: false };
@@ -517,6 +544,18 @@ function sizeOf(value: unknown): number {
       { error: String(err) });
     return Infinity;
   }
+}
+
+/**
+ * Whether a value is small enough for the full violation list: sizeOf against the ceiling, as a schema of
+ * one keyword. A value that passed a schema is what CodeQL reads as checked; a comparison of a length is not.
+ */
+const smallEnoughToList = sizeValidator().compile({ maxJsonBytes: FULL_ERRORS_MAX_BYTES });
+
+function sizeValidator(): Validator {
+  const v = firstViolationValidator();
+  v.addKeyword({ keyword: 'maxJsonBytes', schemaType: 'number', errors: false, validate: (max: number, value: unknown) => sizeOf(value) <= max });
+  return v;
 }
 
 export function removeFromCache(schema: Record<string, unknown>): void {

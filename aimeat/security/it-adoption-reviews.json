@@ -204,7 +204,7 @@
       "digest": "sha256:94cfb19e95cbc860f8e0c15d"
     },
     "10-logging-monitoring.md": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2026-12-31",
       "watches": [
         "aimeat/src/utils/logger.ts",
         "aimeat/docs/observability-guide.md",
@@ -213,7 +213,7 @@
         "aimeat/src/services/agent/lifecycle-events.ts",
         "aimeat/src/services/agent/stop-report.ts"
       ],
-      "digest": "sha256:206f7cdde8ae24d87d571628"
+      "digest": "sha256:82f61d0c52fbd70ec30269f5"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2026-12-30",
@@ -592,7 +592,7 @@
       "aimeat/src/services/node-admin/event-targets/store.ts": "ae0ddafa9d5b4414",
       "aimeat/src/services/node-admin/ops-events.ts": "a91c61e69d07282f",
       "aimeat/src/services/node-admin/organism-ownership-view.ts": "8d10bf27e264be01",
-      "aimeat/src/services/node-admin/password.ts": "7e7d9f8cafc9b838",
+      "aimeat/src/services/node-admin/password.ts": "433064e238ab52f2",
       "aimeat/src/services/node-admin/restore.ts": "9631df4d9eb7a72c",
       "aimeat/src/services/node-admin/setup-secret.ts": "7c37998e518e50ba",
       "aimeat/src/services/node-admin/teams-view.ts": "bbc811d71d0ff000",
