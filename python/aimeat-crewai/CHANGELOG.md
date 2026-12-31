@@ -3,6 +3,16 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.45.5 - 2026-12-31
+
+Works with the nodes 0.45.4 worked with, and with AIMEAT 5.0.1.
+
+- **An agent named by its full identity runs on its own owner's token.** On a computer with agents of
+  two owners, `scout#alice@node` could get the token in `agents/scout/.token`, a file that names no
+  owner, also when that token was another owner's. The package now reads
+  `tokens/scout@alice.token` first, and leaves the other file out when its token names somebody else.
+  A bare name such as `scout` is read as before, and so is a home with one owner.
+
 ## 0.45.4 - 2026-12-28
 
 Works with the nodes 0.45.3 worked with, and with AIMEAT 5.0.0.
