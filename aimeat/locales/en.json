@@ -2582,7 +2582,16 @@
         "sync": "Copy now",
         "lastSync": "last copied {when}",
         "never": "not copied yet",
-        "synced": "Copied: {template} HTML page, {memory} texts."
+        "synced": "Copied: {template} HTML page, {memory} texts.",
+        "membersOk": "The members' pages (Member home and Home during setup) came in the last copy too.",
+        "membersNot": "The members' pages (Member home and Home during setup) did not come in the last copy, so they stay here as they were.",
+        "membersWhy": {
+          "ORIGIN_NOT_A_PEER": "This server has no peer with the address {origin}. Add it on the Federation page, and have this server added as a peer there.",
+          "FORBIDDEN": "This server is not an active peer there. Ask the operator of {origin} to add it or to approve it.",
+          "POLICY_DENIED": "Replicate Memory is off for this server there. Ask the operator of {origin} to turn it on.",
+          "ORIGIN_REDIRECTS": "The address {origin} sends the request on to another address. Set the load balancer origin to the address where the server answers.",
+          "other": "The other server could not confirm which server this is (code {code}). Check that the clock is right on both servers and that this server's current key is on its peer entry there."
+        }
       }
     },
     "database": {

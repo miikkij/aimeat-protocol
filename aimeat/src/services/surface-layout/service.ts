@@ -18,9 +18,9 @@
  *   the layout reads give to the operator only; as a public record the plain memory read gave them to
  *   anyone. The reads here and the sync feed take the record whatever its visibility is.
  *
- *   THE LAYOUT IS ONE VALUE, WRITTEN WHOLE. Never a key per block: the mirror never propagates a
- *   deletion (the origin ships an empty deleted_memory_keys on every sync), so a per-block key
- *   would be removable on the origin and permanent on every mirror.
+ *   THE LAYOUT IS ONE VALUE, WRITTEN WHOLE. Never a key per block: removing a block is then
+ *   an update of one record, which every mirror gets like any other, also one on an older version, which
+ *   does not remove its copy of a key the origin deleted.
  *
  *   UNDO IS FREE AND WAS NOT BUILT. `trackable: true` archives the previous value to memory_history
  *   on every overwrite, in both providers, and listMemoryHistory reads it back. A restore is

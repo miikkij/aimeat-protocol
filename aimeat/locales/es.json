@@ -2612,7 +2612,16 @@
         "sync": "Copiar ahora",
         "lastSync": "copiada por última vez {when}",
         "never": "aún no se copió",
-        "synced": "Copiado: {template} página HTML, {memory} textos."
+        "synced": "Copiado: {template} página HTML, {memory} textos.",
+        "membersOk": "Las páginas de los miembros (Inicio del miembro e Inicio durante la puesta en marcha) también llegaron en la última copia.",
+        "membersNot": "Las páginas de los miembros (Inicio del miembro e Inicio durante la puesta en marcha) no llegaron en la última copia, así que aquí siguen como estaban.",
+        "membersWhy": {
+          "ORIGIN_NOT_A_PEER": "Este servidor no tiene ningún par con la dirección {origin}. Agrégalo en la página Federación y pide que allá agreguen este servidor como par.",
+          "FORBIDDEN": "Este servidor no es un par activo allá. Pide a quien opera {origin} que lo agregue o lo apruebe.",
+          "POLICY_DENIED": "Replicar la memoria está desactivado allá para este servidor. Pide a quien opera {origin} que lo active.",
+          "ORIGIN_REDIRECTS": "La dirección {origin} redirige la solicitud a otra dirección. Cambia el origen del balanceador a la dirección donde responde el servidor.",
+          "other": "El otro servidor no pudo confirmar qué servidor es este (código {code}). Revisa que el reloj esté bien en los dos servidores y que la clave actual de este servidor esté allá en los datos del par."
+        }
       }
     },
     "database": {

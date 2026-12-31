@@ -2612,7 +2612,16 @@
         "sync": "Kopioi nyt",
         "lastSync": "kopioitu viimeksi {when}",
         "never": "ei vielä kopioitu",
-        "synced": "Kopioitu: {template} HTML-sivu, {memory} tekstiä."
+        "synced": "Kopioitu: {template} HTML-sivu, {memory} tekstiä.",
+        "membersOk": "Myös jäsenten sivut (Jäsenen koti ja Koti käyttöönoton aikana) tulivat viime kopioinnissa.",
+        "membersNot": "Jäsenten sivut (Jäsenen koti ja Koti käyttöönoton aikana) eivät tulleet viime kopioinnissa, joten ne ovat täällä ennallaan.",
+        "membersWhy": {
+          "ORIGIN_NOT_A_PEER": "Tällä palvelimella ei ole vertaista, jonka osoite on {origin}. Lisää se Federaatio-sivulla ja pyydä lisäämään tämä palvelin vertaiseksi siellä.",
+          "FORBIDDEN": "Tämä palvelin ei ole siellä aktiivinen vertainen. Pyydä palvelimen {origin} ylläpitäjää lisäämään tai hyväksymään se.",
+          "POLICY_DENIED": "Replikoi muisti on siellä pois päältä tämän palvelimen kohdalla. Pyydä palvelimen {origin} ylläpitäjää kytkemään se päälle.",
+          "ORIGIN_REDIRECTS": "Osoite {origin} ohjaa pyynnön toiseen osoitteeseen. Vaihda kuormantasauksen lähteeksi se osoite, jossa palvelin vastaa.",
+          "other": "Toinen palvelin ei voinut varmistaa, mikä palvelin tämä on (koodi {code}). Tarkista, että molempien palvelinten kello on oikeassa ja että tämän palvelimen nykyinen avain on siellä vertaisen tiedoissa."
+        }
       }
     },
     "database": {

@@ -10,6 +10,7 @@
  *   member of M reads the page there. A refused step is followed by the read that shows nothing changed.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-site-mirror
  * @version-history
+ *   v1.1.0 — 2026-12-31 — What the origin removes goes from the mirror too (Jouni, 2026-12-31).
  *   v1.0.0 — 2026-12-31 — Initial (Jouni, 2026-12-31; finding f-portion80-mirror-identity-open).
  */
 import type { Server } from 'node:http';
@@ -146,6 +147,43 @@ try {
         await linkOnOrigin({ replicate_memory: true });
         assert((await sync())?.synced === true, 'the round brought the member pages');
         assert((await onMirror('home')).includes('Written after the stop'), 'the member sees what was missed');
+    });
+
+    await test('A home that O puts back to the built-in one is the built-in one on the mirror after the next round', async () => {
+        const gone = await O.json('/v1/site/layout/home', { method: 'DELETE', headers: auth(O.ownerToken) });
+        assert(gone.status === 200, `O goes back to the built-in home: ${gone.status}`);
+        assert((await sync())?.synced === true, 'the round ran');
+        const home = await M.json('/v1/site/layout/home', { headers: auth(memberOfM) });
+        assert(home.body.data.source === 'default', `the member reads the built-in home: ${home.body.data.source}`);
+        assert(!JSON.stringify(home.body.data).includes('Written after the stop'), 'and nothing of the removed one');
+        assert((await onMirror('portal')).includes('Open house on Monday'), 'the front page stays');
+        await save('home', 'A new start');
+        await sync();
+        assert((await onMirror('home')).includes('A new start'), 'a home saved again comes again');
+    });
+
+    await test('A text and an HTML page that O deletes go from the mirror, and so does nothing else', async () => {
+        const op = { headers: auth(O.ownerToken) };
+        const text = await O.json('/v1/site/memory', { ...op, method: 'POST', body: JSON.stringify({ key: 'portal/hours', value: 'Open 9 to 16' }) });
+        const html = '<!DOCTYPE html><html lang="en"><head><title>O</title></head><body>The page of O</body></html>';
+        const page = await O.json('/v1/site/template', { ...op, method: 'POST', body: JSON.stringify({ template: html }) });
+        assert(text.status === 200 && page.status === 200, `O saves both: ${text.status} ${page.status}`);
+        await sync();
+        const has = async () => {
+            const keys = await M.json('/v1/site/memory-keys', { headers: auth(M.ownerToken) });
+            const meta = await M.json('/v1/site');
+            return { text: JSON.stringify(keys.body.data).includes('portal/hours'), page: meta.body.data.has_custom_template };
+        };
+        let now = await has();
+        assert(now.text && now.page, `the mirror has both: ${JSON.stringify(now)}`);
+
+        const a = await O.json(`/v1/site/memory/${encodeURIComponent('portal/hours')}`, { ...op, method: 'DELETE' });
+        const b = await O.json('/v1/site/template', { ...op, method: 'DELETE' });
+        assert(a.status === 200 && b.status === 200, `O deletes both: ${a.status} ${b.status}`);
+        await sync();
+        now = await has();
+        assert(!now.text && !now.page, `the mirror has neither: ${JSON.stringify(now)}`);
+        assert((await onMirror('home')).includes('A new start') && (await onMirror('portal')).includes('Open house on Monday'), 'the pages O still has stay');
     });
 } finally {
     for (const s of servers) await new Promise<void>(r => { s.close(() => r()); s.closeAllConnections(); });

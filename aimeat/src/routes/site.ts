@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-31 — GET /v1/site/sync names every key and says whether there is an HTML page, so a mirror drops
+ *     its copy of what was removed here (Jouni, 2026-12-31).
  *   2026-12-31 — GET /v1/site/sync gives the layouts of the members' pages only to a mirror that proves which
  *     node it is (credential 'site-mirror'; Jouni, 2026-12-31).
  *   2026-12-26 — GET /v1/site/sync leaves out who changed a page layout and their message (security review
@@ -396,9 +398,10 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
 
         // Portal memory keys. A proven mirror gets every member layout whatever `since` says: one that
         // changed while the mirror could not prove itself is older than its last sync.
-        const allMemory = await storage.listMemory('__site__', { prefix: 'portal/' });
+        const allMemory = (await storage.listMemory('__site__', { prefix: 'portal/' }))
+            .filter(r => mirror.proven || !isMemberLayoutKey(r.key));
         const memoryKeys = allMemory
-            .filter(r => (isMemberLayoutKey(r.key) ? mirror.proven : new Date(r.updatedAt) > sinceDate))
+            .filter(r => isMemberLayoutKey(r.key) || new Date(r.updatedAt) > sinceDate)
             .map(r => ({ key: r.key, value: syncValueOf(r.key, r.value), updated_at: r.updatedAt }));
 
         // System board posts
@@ -419,7 +422,10 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
             template,
             template_versions: templateVersions,
             template_languages: pages.map(p => p.lang),
+            has_template: templateRecord !== null,
             memory_keys: memoryKeys,
+            // Every key the caller may have, so a copy drops one that was removed here.
+            memory_key_names: allMemory.map(r => r.key),
             member_pages: mirror.proven ? { sent: true } : { sent: false, code: mirror.code, message: mirror.message },
             deleted_memory_keys: [],
             kv: config.siteKv,

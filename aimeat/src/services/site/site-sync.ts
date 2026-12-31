@@ -16,11 +16,17 @@
  *   - getSiteSyncState(): snapshot of { lastSync, lastError, syncing, memberPages }
  *   - PeerLinks: this node's live links, without which a round goes unsigned
  *   - askOrigin(config, storage, peers, since): the origin's feed, asked with this mirror's proof when it has one
+ *   - dropRemoved(config, storage, siteService, data, held): remove the copies of what the origin no longer has
+ *   - lacksSomething(data, held, siteService): the origin names what neither this node nor the answer has, so
+ *     the round asks again for everything
+ *   - afterLayout(config, storage, key): a copied front page settles which passages here are public
  *   - doSync(config, storage, siteService, peers): fetch origin /v1/site/sync?since=... and apply template/memory/KV/posts
  *   - triggerSiteSync(...): one round, or null when site.lb_enabled is off: the switch is read at each round
  *     and again before each part it writes, because the pages may be edited here as soon as it is off
  *
  * @version-history
+ *   v1.3.0 — 2026-12-31 — A layout, a text or the HTML page that the origin removed goes from the mirror too,
+ *     when the mirror's one is a copy, and one the origin puts back comes again (Jouni, 2026-12-31).
  *   v1.2.0 — 2026-12-31 — The mirror signs its request, and says whether the origin gave it the layouts of
  *     the members' pages (Jouni, 2026-12-31).
  *   v1.1.1 — 2026-12-26 — A page layout is stored at visibility 'owner'; every other record stays public
@@ -32,11 +38,13 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import type { SiteService } from './site.js';
 import { mirrorRequest } from './mirror-proof.js';
-import { isMemberLayoutKey, LAYOUT_KEY_PREFIX } from '../surface-layout/keys.js';
+import { isMemberLayoutKey, layoutKey, LAYOUT_KEY_PREFIX } from '../surface-layout/keys.js';
+import { SurfaceLayoutService } from '../surface-layout/service.js';
+import { MIRROR_COPY_TAG, SITE_OWNER_GAII } from '../site-record/site-owner.js';
 import { logger } from '../../utils/logger.js';
 
 /** Whether a round brought the layouts of the members' pages; `code` names what stopped them. */
@@ -64,6 +72,9 @@ export function getSiteSyncState(): SiteSyncState {
 /** `memberPages` is absent with an origin on an older version (SiteSyncState.memberPages is null then). */
 export interface SiteSyncResult { templateUpdated: boolean; memoryKeysSynced: number; memberPages?: MemberPagesSync }
 
+/** The `since` that asks for everything. */
+const FROM_THE_START = '1970-01-01T00:00:00.000Z';
+
 /** The operator turned the mirror off: this node's pages are its own again. */
 const mirrorOff = (config: AimeatConfig): boolean => config.siteLbEnabled === false;
 
@@ -73,7 +84,11 @@ interface OriginFeed {
     template: { html: string; updated_at: string } | null;
     template_versions?: Array<{ lang: string; html: string; updated_at: string }>;
     template_languages?: string[];
+    /** Whether the origin has an HTML page of its own; `template` is null also when it did not change. */
+    has_template?: boolean;
     memory_keys: Array<{ key: string; value: unknown; updated_at: string }>;
+    /** Every key this mirror may have, changed or not. This and `has_template` are absent on an older origin. */
+    memory_key_names?: string[];
     /** Absent on an origin on an older version. */
     member_pages?: { sent: boolean; code?: string; message?: string };
     deleted_memory_keys: string[];
@@ -117,9 +132,69 @@ function memberPagesOf(data: OriginFeed, unsigned: { code: string; message: stri
     return now;
 }
 
+/**
+ * Whether a record is a copy a round stored, and not a page or a text saved on this node before it became
+ * a mirror. A layout copied before the tag existed is known by the 'layout' tag every layout saved here
+ * has (services/surface-layout/service.ts) and a copy has not.
+ */
+const isCopy = (r: MemoryRecord): boolean =>
+    r.tags.includes(MIRROR_COPY_TAG) || (r.key.startsWith(LAYOUT_KEY_PREFIX) && !r.tags.includes('layout'));
+
+/**
+ * Remove the copies of what the origin no longer has: page layouts, texts and its own HTML page. `held` is
+ * what this node had before the round. The members' layouts are judged only when the origin sent them,
+ * because otherwise it does not name them. False when the mirror was turned off on the way.
+ */
+async function dropRemoved(config: AimeatConfig, storage: Storage, siteService: SiteService, data: OriginFeed, held: Map<string, MemoryRecord>): Promise<boolean> {
+    const removed: string[] = [];
+    if (Array.isArray(data.memory_key_names)) {
+        const names = new Set(data.memory_key_names);
+        for (const record of held.values()) {
+            if (names.has(record.key) || !isCopy(record)) continue;
+            if (isMemberLayoutKey(record.key) && data.member_pages?.sent !== true) continue;
+            if (mirrorOff(config)) return false;
+            if (!await storage.deleteMemoryIfVersion(SITE_OWNER_GAII, record.key, record.version)) continue;
+            removed.push(record.key);
+            await afterLayout(config, storage, record.key);
+        }
+    }
+    if (data.has_template === false) {
+        if (mirrorOff(config)) return false;
+        if (await siteService.dropSyncedTemplate()) removed.push('the HTML page');
+    }
+    if (removed.length > 0) logger.info('Portal sync: removed the copies of what the origin no longer has', { keys: removed.slice(0, 50), count: removed.length });
+    return true;
+}
+
+/**
+ * A passage kept on this node is public only while the front page shows it, so a front page stored or
+ * removed here by a round settles that, as each save of it does (services/surface-layout/service.ts).
+ */
+async function afterLayout(config: AimeatConfig, storage: Storage, key: string): Promise<void> {
+    if (key === layoutKey('portal')) await new SurfaceLayoutService(config, storage).followPortalBlocks();
+}
+
+/**
+ * Whether the origin names something this mirror has no copy of and this answer does not bring. A record
+ * the origin put back from its bin has its old time, so a feed asked with `since` leaves it out for good.
+ */
+async function lacksSomething(data: OriginFeed, held: Map<string, MemoryRecord>, siteService: SiteService): Promise<boolean> {
+    const have = new Set([...[...held.values()].filter(isCopy).map(r => r.key), ...data.memory_keys.map(m => m.key)]);
+    if (Array.isArray(data.memory_key_names) && data.memory_key_names.some(key => !have.has(key))) return true;
+    if (data.has_template !== true) return false;
+    const copies = (await siteService.listTemplates()).filter(p => p.copied).map(p => p.lang);
+    const pages = new Set([...copies, ...(data.template_versions ?? []).map(v => v.lang)]);
+    return (!data.template && !pages.has(null)) || (data.template_languages ?? []).some(lang => !pages.has(lang));
+}
+
 /** One round, or null when the mirror was turned off before it had written everything. */
 async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteService, peers: PeerLinks): Promise<SiteSyncResult | null> {
-    const { data, unsigned } = await askOrigin(config, storage, peers, state.lastSync ?? '1970-01-01T00:00:00.000Z');
+    const since = state.lastSync ?? FROM_THE_START;
+    let { data, unsigned } = await askOrigin(config, storage, peers, since);
+    const held = new Map((await storage.listMemory(SITE_OWNER_GAII, { prefix: 'portal/' })).map(r => [r.key, r]));
+    if (since !== FROM_THE_START && await lacksSomething(data, held, siteService)) {
+        ({ data, unsigned } = await askOrigin(config, storage, peers, FROM_THE_START));
+    }
 
     let templateUpdated = false;
     let memoryKeysSynced = 0;
@@ -138,6 +213,7 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
             mimeType: 'text/html',
             size: buf.length,
             data: buf,
+            tags: [MIRROR_COPY_TAG],
             createdAt: data.template.updated_at,
         });
         templateUpdated = true;
@@ -149,11 +225,11 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
     const versionsStored = await siteService.applySyncedVersions(
         Array.isArray(data.template_versions) ? data.template_versions : [],
         Array.isArray(data.template_languages) ? data.template_languages : undefined,
+        data.has_template,
     );
     if (versionsStored > 0) templateUpdated = true;
 
     // Sync portal memory keys. The member layouts come in every round, so one this node has is left alone.
-    const held = new Map((await storage.listMemory('__site__', { prefix: LAYOUT_KEY_PREFIX })).map(r => [r.key, r]));
     for (const mem of data.memory_keys) {
         if (mirrorOff(config)) return null;
         if (isMemberLayoutKey(mem.key) && held.get(mem.key)?.updatedAt === mem.updated_at
@@ -164,18 +240,20 @@ async function doSync(config: AimeatConfig, storage: Storage, siteService: SiteS
             value: mem.value,
             // A page layout is stored as this node's own layouts are (services/surface-layout/service.ts).
             visibility: mem.key.startsWith(LAYOUT_KEY_PREFIX) ? 'owner' : 'public',
-            tags: ['site'],
+            tags: ['site', MIRROR_COPY_TAG],
             ttlHours: null,
             version: 1,
             createdAt: mem.updated_at,
             updatedAt: mem.updated_at,
         });
+        await afterLayout(config, storage, mem.key);
         memoryKeysSynced++;
     }
     for (const key of data.deleted_memory_keys) {
         if (mirrorOff(config)) return null;
         await storage.deleteMemory('__site__', key);
     }
+    if (!await dropRemoved(config, storage, siteService, data, held)) return null;
     if (mirrorOff(config)) return null;
 
     // Sync KV values

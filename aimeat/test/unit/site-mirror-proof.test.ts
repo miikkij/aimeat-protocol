@@ -15,13 +15,15 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { siteRouter } from '../../src/routes/site.js';
-import { layoutKey, LAYOUT_KEY_PREFIX } from '../../src/services/surface-layout/keys.js';
+import { freeformKey, layoutKey, LAYOUT_KEY_PREFIX } from '../../src/services/surface-layout/keys.js';
 import { SurfaceLayoutService } from '../../src/services/surface-layout/service.js';
 import { SITE_OWNER_GAII } from '../../src/services/site-record/site-owner.js';
 import { signRequestWithKey } from '../../src/services/signed-node-request.js';
 import { getSiteSyncState } from '../../src/services/site/site-sync.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
+import { SiteService, siteTemplateKey } from '../../src/services/site/site.js';
 import type { PeerInfo } from '../../src/services/federation.js';
+import type { Storage } from '../../src/storage/interface.js';
 import { NODE_ID, provenanceUnitNode, type Answer, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
 import { linkTo, MIRROR_ID, ORIGIN_URL, siteMirror, type SiteMirror } from '../helpers/site-mirror.js';
 
@@ -211,6 +213,153 @@ describe('a round of a mirror', () => {
         expect(await mirror.round()).toEqual({ templateUpdated: false, memoryKeysSynced: 1 });
         expect(getSiteSyncState().memberPages).toBeNull();
         expect((await stored('home'))?.visibility).toBe('owner');
+    });
+
+    describe('what the origin removed', () => {
+        const put = async (storage: Storage, key: string, value: string, tags = ['site']) => {
+            const at = new Date().toISOString();
+            await storage.setMemory({ key, ownerGaii: SITE_OWNER_GAII, value, visibility: 'public', tags, ttlHours: null, version: 1, createdAt: at, updatedAt: at });
+        };
+        const held = async (key: string) => (await mirror.storage.getMemory(SITE_OWNER_GAII, key))?.value ?? null;
+        const page = (text: string) => `<!DOCTYPE html><html lang="en"><head><title>${text}</title></head><body>${text}</body></html>`;
+
+        it('a page put back to the built-in layout is built-in on the mirror too', async () => {
+            mirror.reachesOrigin();
+            await mirror.round();
+            expect(await stored('home')).not.toBeNull();
+            await layouts.remove('home', 'alice');
+            try {
+                await mirror.round();
+                expect(await stored('home')).toBeNull();
+                expect(await new SurfaceLayoutService(mirror.config, mirror.storage).resolve('home')).toMatchObject({ source: 'default', degraded: false });
+                expect(await stored('home-onboarding')).not.toBeNull();
+            } finally {
+                await layouts.write('home', home(), 'alice', 'admin');
+            }
+            await mirror.round();
+            expect(String((await stored('home'))?.value)).toContain(HEADING);
+        });
+
+        it('a copy from before this version goes too, and a layout made on the mirror itself stays', async () => {
+            await layouts.remove('home', 'alice');
+            await layouts.remove('home-onboarding', 'alice');
+            try {
+                await put(mirror.storage, layoutKey('home'), JSON.stringify(home('An older copy')));
+                await new SurfaceLayoutService(mirror.config, mirror.storage).write('home-onboarding', home('Our own page'), 'bob', 'admin');
+                mirror.reachesOrigin();
+                await mirror.round();
+                expect(await stored('home')).toBeNull();
+                expect(String((await stored('home-onboarding'))?.value)).toContain('Our own page');
+            } finally {
+                await layouts.write('home', home(), 'alice', 'admin');
+                await layouts.write('home-onboarding', home(), 'alice', 'admin');
+            }
+        });
+
+        it('a mirror that could not prove itself removes no member page, because the feed does not name them', async () => {
+            mirror.reachesOrigin();
+            await mirror.round();
+            peers.delete(MIRROR_ID);
+            await layouts.remove('home', 'alice');
+            try {
+                const feed = await node.call('/v1/site/sync');
+                expect(feed.body.data.memory_key_names).toEqual(PUBLIC);
+                expect(await mirror.round()).toMatchObject({ memberPages: { synced: false } });
+                expect(await stored('home')).not.toBeNull();
+            } finally {
+                await layouts.write('home', home(), 'alice', 'admin');
+            }
+        });
+
+        it('a removed text and the origin\'s own HTML page go, and what was made on the mirror stays', async () => {
+            const origin = new SiteService(node.config, node.storage);
+            await put(node.storage, 'portal/hours', 'Open 9 to 16');
+            await origin.uploadTemplate(page('The origin'), 'alice');
+            await put(mirror.storage, 'portal/own-note', 'Written here before the mirror was on');
+            // Later than the last round of this process, so this round asks for both.
+            const hours = (await node.storage.getMemory(SITE_OWNER_GAII, 'portal/hours'))!;
+            await node.storage.setMemory({ ...hours, updatedAt: new Date(Date.now() + 1000).toISOString() });
+            const file = (await node.storage.getStorageFile(SITE_OWNER_GAII, siteTemplateKey()))!;
+            await node.storage.createStorageFile({ ...file, createdAt: new Date(Date.now() + 1000).toISOString() });
+            mirror.reachesOrigin();
+            await mirror.round();
+            expect(await held('portal/hours')).toBe('Open 9 to 16');
+            expect(await mirror.storage.getStorageFile(SITE_OWNER_GAII, siteTemplateKey())).not.toBeNull();
+
+            await node.storage.deleteMemory(SITE_OWNER_GAII, 'portal/hours');
+            await origin.deleteTemplate('alice');
+            await mirror.round();
+            expect(await held('portal/hours')).toBeNull();
+            expect(await mirror.storage.getStorageFile(SITE_OWNER_GAII, siteTemplateKey())).toBeNull();
+            expect(await held('portal/own-note')).toBe('Written here before the mirror was on');
+        });
+
+        it('an HTML page saved here before the mirror was on stays when the origin has none', async () => {
+            await new SiteService(mirror.config, mirror.storage).uploadTemplate(page('Our own front page'), 'bob');
+            mirror.reachesOrigin();
+            await mirror.round();
+            expect((await mirror.storage.getStorageFile(SITE_OWNER_GAII, siteTemplateKey()))?.data.toString('utf-8')).toContain('Our own front page');
+        });
+
+        it('its language versions stay with it, and all of them give way to the origin\'s page', async () => {
+            const own = new SiteService(mirror.config, mirror.storage);
+            await own.uploadTemplate(page('Our own front page'), 'bob');
+            await own.uploadTemplate(page('Oma etusivu').replace('lang="en"', 'lang="fi"'), 'bob', 'fi');
+            mirror.reachesOrigin();
+            await mirror.round();
+            expect((await own.listTemplates()).map(p => p.lang)).toEqual([null, 'fi']);
+
+            const origin = new SiteService(node.config, node.storage);
+            await origin.uploadTemplate(page('The origin'), 'alice');
+            try {
+                // Older than the last round, as after a restore on the origin: the mirror asks for it by name.
+                const file = (await node.storage.getStorageFile(SITE_OWNER_GAII, siteTemplateKey()))!;
+                await node.storage.createStorageFile({ ...file, createdAt: '2026-01-01T00:00:00.000Z' });
+                await mirror.round();
+                expect(await own.listTemplates()).toMatchObject([{ lang: null, copied: true }]);
+            } finally {
+                await origin.deleteTemplate('alice');
+            }
+        });
+
+        it('what the origin put back from its bin, with its old time, comes back in the next round', async () => {
+            await put(node.storage, 'portal/hours', 'Open 9 to 16');
+            mirror.reachesOrigin();
+            await mirror.round();
+            const kept = await Promise.all(['portal/hours', layoutKey('portal')].map(async key => (await node.storage.getMemory(SITE_OWNER_GAII, key))!));
+            for (const record of kept) await node.storage.deleteMemory(SITE_OWNER_GAII, record.key);
+            await mirror.round();
+            expect(await held('portal/hours')).toBeNull();
+            expect(await stored('portal')).toBeNull();
+            for (const record of kept) await node.storage.setMemory(record);
+            await mirror.round();
+            expect(await held('portal/hours')).toBe('Open 9 to 16');
+            expect(await stored('portal')).not.toBeNull();
+            expect(await mirror.round(), 'nothing is missing, so nothing is asked again').toMatchObject({ memoryKeysSynced: 0 });
+            await node.storage.deleteMemory(SITE_OWNER_GAII, 'portal/hours');
+        });
+
+        it('a passage of the mirror is public only while the copied front page shows it', async () => {
+            const words = (body: string) => ({ v: 1 as const, blocks: [{ id: 'portal.hero', key: 'portal.hero' }, { id: 'common.freeform', key: 'welcome', body }] });
+            const visibility = async (ref: string) => (await mirror.storage.getMemory(SITE_OWNER_GAII, freeformKey(ref)))?.visibility;
+            const own = new SurfaceLayoutService(mirror.config, mirror.storage);
+            await own.write('portal', { v: 1, blocks: [{ id: 'portal.hero', key: 'portal.hero' }, { id: 'common.freeform', key: 'ours', body: 'Only on our page' }] } as never, 'bob', 'admin');
+            expect(await visibility('ours')).toBe('public');
+            await own.writeFreeform('welcome', 'Our own words', 'bob');
+            await layouts.write('portal', words('The words of the origin') as never, 'alice', 'admin');
+            try {
+                mirror.reachesOrigin();
+                await mirror.round();
+                expect(await visibility('ours'), 'the copied page does not show it').toBe('owner');
+                expect(await visibility('welcome'), 'the copied page shows it').toBe('public');
+                await layouts.remove('portal', 'alice');
+                await mirror.round();
+                expect((await own.resolve('portal')).source).toBe('default');
+                expect(await visibility('welcome')).toBe('owner');
+            } finally {
+                await layouts.write('portal', { v: 1, blocks: [{ id: 'portal.hero', key: 'portal.hero' }] }, 'alice', 'admin');
+            }
+        });
     });
 
     it('sends its proof to the origin alone: a redirect is followed without it', async () => {

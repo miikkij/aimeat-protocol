@@ -24,6 +24,8 @@
  *   portal-tab.sections.js · PartsList/AddPart from portal-tab.parts.js · PagePreview
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   2026-12-31 — A mirror's box says whether the members' pages came in the last copy, and why not
+ *     (Jouni, 2026-12-31).
  *   2026-11-14 — On the Home tab, "Show the contents menu" (the layout's `contentsMenu`, on by
  *     default), saved with the arrangement and counted as one waiting change.
  *   2026-11-12 — The AI paste takes a bundle that holds only language versions (`templates`), and
@@ -154,6 +156,20 @@ function RightNow({ facts, number, onOpenPage, onClearCache }) {
         { key: 'texts', n: num(texts), label: P('strip.texts'), sub: P('strip.textsSub') },
         { key: 'delay', n: `${cacheTtl} s`, label: P('strip.delay'), sub: P('strip.delaySub') },
       ]} />
+    <//>`;
+}
+
+/** Why the members' pages did not come, for the reasons an operator can act on by name. */
+const MEMBER_PAGES_WHY = ['ORIGIN_NOT_A_PEER', 'FORBIDDEN', 'POLICY_DENIED', 'ORIGIN_REDIRECTS'];
+
+/** On a mirror: whether the last copy brought the members' pages, and what to do when it did not. */
+function MemberPages({ state, origin }) {
+  const why = MEMBER_PAGES_WHY.includes(state.code) ? state.code : 'other';
+  return html`
+    <${Space} above="medium">
+      <${Note} kind="state" tone=${state.synced ? 'fine' : 'attention'}>
+        ${state.synced ? P('lb.membersOk') : `${P('lb.membersNot')} ${P('lb.membersWhy.' + why, { origin, code: state.code || '-' })}`}
+      <//>
     <//>`;
 }
 
@@ -500,6 +516,7 @@ export default function PortalTab({ data, reload }) {
               <${Note} kind="hint" inline>${meta.lb_mode.last_sync ? P('lb.lastSync', { when: dt(meta.lb_mode.last_sync) }) : P('lb.never')}<//>
             <//>
           <//>
+          ${meta.lb_mode.member_pages && html`<${MemberPages} state=${meta.lb_mode.member_pages} origin=${meta.lb_mode.origin_url || '-'} />`}
         <//>`}
 
       <${SaveBar} label=${P('save')}>

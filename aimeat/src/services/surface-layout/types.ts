@@ -5,9 +5,8 @@
  * @description The shape of a configured surface: which blocks a node's front page and its members'
  *   home are built from, in what order, with what settings. One record per surface, written whole.
  *
- *   WHY ONE RECORD AND NOT A KEY PER BLOCK. The LB mirror never propagates a deletion — the origin
- *   emits an empty `deleted_memory_keys` array on every sync (routes/site.ts) — so a block stored
- *   under its own key would be removable on the origin and immortal on every mirror. With the whole
+ *   WHY ONE RECORD AND NOT A KEY PER BLOCK. A mirror on an older version does not remove its copy of a
+ *   key the origin deleted, so a block stored under its own key would stay there. With the whole
  *   layout in one value, removing a block is an update, and the mirror gets it like any other. It is
  *   also what the platform's own rule asks for: a memory value is a record, not a cell.
  *

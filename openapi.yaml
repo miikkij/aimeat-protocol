@@ -117562,6 +117562,12 @@ paths:
         reads them on `/v1/site/layout/{surface}` of this node. When every block of a page is
         hidden, one empty group with `hidden: true` stands for them, so the mirror's page is
         empty too.
+
+        `memory_key_names`, `has_template` and `template_languages` say what exists here now, changed or
+        not. A mirror removes its copy of what they leave out: a page put back to the built-in layout, a
+        deleted text, a deleted HTML page. What was saved on the mirror itself before it became one stays,
+        until this node has the same thing: its HTML page takes the place of the mirror's own in every
+        language. A mirror that lacks something named here asks again without `since`.
       parameters:
         - name: since
           in: query
@@ -117601,7 +117607,16 @@ paths:
                             type: array
                             description: The language code of every version that exists, so a copy drops one the origin no longer has.
                             items: { type: string }
+                          has_template:
+                            type: boolean
+                            description: Whether this node has an HTML page of its own. `template` is null also when the page did not change.
                           memory_keys: { type: array, items: { type: object } }
+                          memory_key_names:
+                            type: array
+                            description: >-
+                              Every portal key the caller may have, changed or not. The members' layouts are
+                              named only when `member_pages.sent` is true.
+                            items: { type: string }
                           member_pages:
                             type: object
                             description: Whether the layouts of the members' pages are in `memory_keys`.
@@ -117616,7 +117631,10 @@ paths:
                                   POLICY_DENIED (the link does not replicate memory),
                                   PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID.
                               message: { type: string }
-                          deleted_memory_keys: { type: array, items: { type: string } }
+                          deleted_memory_keys:
+                            type: array
+                            description: Always empty; `memory_key_names` says what is left.
+                            items: { type: string }
                           kv: { type: object }
                           system_board_posts: { type: array, items: { type: object } }
   /v1/federation/broadcast:

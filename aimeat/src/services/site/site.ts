@@ -16,6 +16,8 @@
  *   - registerNodeSiteService() / nodeSiteService(): the node's one instance, for one cache
  *
  * @version-history
+ *   v1.8.0 — 2026-12-31 — A mirror's copy of a page is tagged; with an origin that has no HTML page only
+ *     copies are dropped, so the language versions saved here stay as the default page does.
  *   2026-12-27 — SITE_OWNER_GAII, SiteError moved to site-record/site-owner.ts (folder boundaries).
  *   v1.7.3 — 2026-12-26 — validateTemplate refuses a board tag inside a script as it refuses a memory
  *     tag. A template stored before is served as it was (security review portion 64, F-f81b17a8a5).
@@ -64,7 +66,7 @@ import { isReservedSurfaceKey } from '../surface-layout/keys.js';
 import { documentLanguage, pickTemplateVersion, type TemplateReader, type TemplateVersions } from './template-languages.js';
 import { logger } from '../../utils/logger.js';
 import { scriptElements } from '../../utils/html-blocks.js';
-import { SITE_OWNER_GAII, SiteError } from '../site-record/site-owner.js';
+import { MIRROR_COPY_TAG, SITE_OWNER_GAII, SiteError } from '../site-record/site-owner.js';
 
 const __dirname_site = dirname(fileURLToPath(import.meta.url));
 
@@ -131,6 +133,8 @@ export interface TemplatePage {
 
 /** One stored page of the front page, without its bytes. */
 export interface TemplateListing {
+    /** Whether a mirror's round stored it (services/site/site-sync.ts). */
+    copied: boolean;
     /** null for the default page. */
     lang: string | null;
     sizeBytes: number;
@@ -257,7 +261,7 @@ export class SiteService {
         for (const f of files) {
             const lang = f.key === SITE_TEMPLATE_KEY ? null : versionOfKey(f.key);
             if (lang === undefined) continue;
-            out.push({ lang, sizeBytes: f.size, updatedAt: f.createdAt });
+            out.push({ copied: f.tags?.includes(MIRROR_COPY_TAG) === true, lang, sizeBytes: f.size, updatedAt: f.createdAt });
         }
         return out.sort((a, b) => (a.lang ?? '').localeCompare(b.lang ?? ''));
     }
@@ -343,11 +347,14 @@ export class SiteService {
     /**
      * A copy's side of the origin sync (services/site/site-sync.ts): store the language versions the
      * origin changed, and drop the ones it no longer has. `existing` is the origin's whole list; an
-     * origin that sends none (an older node) leaves this copy's versions as they are.
+     * origin that sends none (an older node) leaves this copy's versions as they are. When the origin has
+     * no HTML page (`hasDefault` false), a page saved on this node before it became a mirror is still the
+     * front page here, so its own language versions stay beside it and only copies go.
      */
     async applySyncedVersions(
         changed: ReadonlyArray<{ lang: string; html: string; updated_at: string }>,
         existing: readonly string[] | undefined,
+        hasDefault?: boolean,
     ): Promise<number> {
         let stored = 0;
         for (const version of changed) {
@@ -360,19 +367,28 @@ export class SiteService {
                 mimeType: 'text/html',
                 size: data.length,
                 data,
+                tags: [MIRROR_COPY_TAG],
                 createdAt: version.updated_at,
             });
             stored++;
         }
         if (existing) {
             for (const page of await this.listTemplates()) {
-                if (page.lang && !existing.includes(page.lang)) {
+                if (page.lang && !existing.includes(page.lang) && (page.copied || hasDefault !== false)) {
                     await this.storage.deleteStorageFile(SITE_OWNER_GAII, siteTemplateKey(page.lang));
                 }
             }
         }
         this.invalidateCache();
         return stored;
+    }
+
+    /** Remove the default page when it is a mirror's copy. False when there is none or it was saved here. */
+    async dropSyncedTemplate(): Promise<boolean> {
+        if (!(await this.listTemplates()).some(page => page.lang === null && page.copied)) return false;
+        const deleted = await this.storage.deleteStorageFile(SITE_OWNER_GAII, siteTemplateKey());
+        this.invalidateCache();
+        return deleted;
     }
 
     /** Import a portal bundle: template + language versions + memory keys + KV pairs. */
