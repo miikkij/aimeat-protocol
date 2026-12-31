@@ -230,7 +230,7 @@ const PATHS: PathRow[] = [
       title: 'Feed', description: 'A table', unit: 'money', basePrice: 1_000_000, currency: 'EUR', plans: [], state: 'listed',
     } as unknown as Offering);
     const opened = await openPartyPurchase({ storage: s, config }, offeringId,
-      { handler: 'test.money', reads: 5, party: { display_name: 'Buyer', kind: 'program', name: `buyer${randomUUID().slice(0, 6)}` } }, null);
+      { handler: 'test.money', reads: 5, party: { display_name: 'Buyer', kind: 'program', name: `buyer${randomUUID().slice(0, 8)}` } }, null);
     if (!opened.ok) throw new Error(`open: ${opened.code} ${opened.message}`);
     let done: { ok: boolean } | null = null;
     return {

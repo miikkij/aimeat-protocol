@@ -29,7 +29,7 @@ requirePostgresWhenAsked('ai-functions-prover-phase5');
 type TestStorage = Storage & { close(): void | Promise<void> };
 const names = ['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])];
 const providers = new Map<string, TestStorage>();
-const NODE = `aifnprov5-${randomUUID().slice(0, 6)}`;
+const NODE = `aifnprov5-${randomUUID().slice(0, 8)}`;
 const config = { nodeId: NODE, capabilityPublishing: 'self_only' } as unknown as AimeatConfig;
 const NOW = new Date().toISOString();
 
@@ -48,7 +48,7 @@ async function account(s: Storage, name: string): Promise<void> {
 
 /** The node's pack, published under a fresh author so each test has its own group id. */
 async function publishPack(s: Storage): Promise<string> {
-  const author = `sys${randomUUID().slice(0, 6)}`;
+  const author = `sys${randomUUID().slice(0, 8)}`;
   await account(s, author);
   const { pkg } = buildRecords(functionPackPackage(), author, `${author}@${NODE}`);
   await s.createPackage(pkg);
@@ -64,7 +64,7 @@ const missing = async (s: Storage, name: string) => {
 };
 
 describe.each(names)('%s', provider => {
-  const tag = () => randomUUID().slice(0, 6);
+  const tag = () => randomUUID().slice(0, 8);
 
   it('two installs of the pack at once: each install that answers installed keeps its functions', async () => {
     const s = providers.get(provider)!;

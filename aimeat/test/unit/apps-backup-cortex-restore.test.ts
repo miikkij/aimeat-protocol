@@ -37,7 +37,7 @@ const yaml = (name: string, namespace: string) => [
 
 /** A person with an account: an install and a restore write only for one that stands (services/account/late-write.ts). */
 const person = async (name: string) => {
-  const owner = `${name}${randomUUID().slice(0, 6)}`;
+  const owner = `${name}${randomUUID().slice(0, 8)}`;
   const ghii = `${owner}@${NODE}`;
   const at = new Date().toISOString();
   await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: at });

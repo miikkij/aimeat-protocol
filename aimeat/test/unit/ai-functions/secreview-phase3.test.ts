@@ -72,7 +72,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 1: a writer gives a function in the owner\'s name only words it holds itself', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const owner = { ghii: `${alice}@${NODE}`, name: alice };
     const def = defOf({ name: 'asowner', version: '1.0.0', prompt: 'x', ...asOwner(['memory:read-as-owner', 'work:request']) });
     const agentHolds = (w: string) => w === 'work:request' || w === 'capability:write';
@@ -87,7 +87,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 1: at a run, a version an agent wrote holds only what the agent holds now, and nothing once it is gone', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     const rec = await plant(p.storage, alice, defOf({ name: 'wfowner', version: '1.0.0', ...wfBody, ...asOwner(['work:request']) }), `goneagent#${ghii}`);
     const own = sessionOf(ghii, ghii);
@@ -99,7 +99,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 2: ctx.ai.fn for a caller outside the owner\'s side runs no body in the owner\'s name', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     await plant(p.storage, alice, defOf({ name: 'wfowner', version: '1.0.0', ...wfBody, ...asOwner(['work:request']) }));
     const build = buildExtensionFnCall({ storage: p.storage, config });

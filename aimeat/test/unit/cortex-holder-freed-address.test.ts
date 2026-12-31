@@ -87,7 +87,7 @@ async function install(owner: string, asked: string): Promise<string> {
 }
 /** An app of `owner` that loads the library at `/v1/cortex/<address>/libs/demo.js`. */
 async function app(owner: string, address: string, createdAt: string): Promise<string> {
-  const filename = `uses${randomUUID().slice(0, 6)}.html`;
+  const filename = `uses${randomUUID().slice(0, 8)}.html`;
   const data = Buffer.from(`<!doctype html><html><head><script src="/v1/cortex/${address}/libs/demo.js"></script></head><body>x</body></html>`);
   const row = {
     ownerGaii: ghii(owner), ownerName: owner, filename, versionNumber: 1, forkable: true,

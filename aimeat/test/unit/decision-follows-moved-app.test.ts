@@ -49,7 +49,7 @@ describe.each(names)('%s', which => {
         setThisNodeId(NODE);
         s = storageOf(which);
         config = { ...loadConfig().config, nodeId: NODE, bindingDecisions: true, hideClosedContent: true } as AimeatConfig;
-        const tag = randomUUID().slice(0, 6), at = new Date().toISOString();
+        const tag = randomUUID().slice(0, 8), at = new Date().toISOString();
         [alice, bob, carol] = ['alice', 'bob', 'carol'].map(n => `${n}${tag}`) as [string, string, string];
         for (const name of [alice, bob, carol]) {
             await s.createOwner({ name, displayName: name, publicKey: 'pk', roles: name === carol ? ['owner', 'operator'] : ['owner'], createdAt: at });

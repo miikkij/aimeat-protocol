@@ -84,7 +84,7 @@ describe.each(names)('%s', which => {
         setThisNodeId(NODE);
         s = storageOf(which);
         config = { ...loadConfig().config, nodeId: NODE, hideClosedContent: true } as AimeatConfig;
-        x = randomUUID().slice(0, 6);
+        x = randomUUID().slice(0, 8);
         [alice, bob] = [`alice${x}@${NODE}`, `bob${x}@${NODE}`];
         for (const ghii of [alice, bob]) {
             const name = ghii.split('@')[0]!;

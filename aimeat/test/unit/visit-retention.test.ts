@@ -113,7 +113,7 @@ interface Seeded {
  * day only is counted exactly before and after.
  */
 async function seed(storage: Storage, tag: string): Promise<Seeded> {
-  const s = `${tag}${randomBytes(3).toString('hex')}`;
+  const s = `${tag}${randomBytes(4).toString('hex')}`;
   const author = `vrauthor${s}`;
   const authorGhii = `${author}@${NODE}`;
   const filename = `visits-${s}.html`;
@@ -353,7 +353,7 @@ for (const providerName of PROVIDER_NAMES) describe(`a signed-in visitor leaves 
 
   it('a guest last seen fourteen months ago is forgotten, one seen twelve months ago stays', async () => {
     for (const p of pick()) {
-      const s = `${p.name === 'sqlite' ? 'sq' : 'pg'}${randomBytes(3).toString('hex')}`;
+      const s = `${p.name === 'sqlite' ? 'sq' : 'pg'}${randomBytes(4).toString('hex')}`;
       const appId = `guestowner${s}/guests-${s}.html`;
       const oldGuest = `oldguest${s}`;
       const newGuest = `newguest${s}`;

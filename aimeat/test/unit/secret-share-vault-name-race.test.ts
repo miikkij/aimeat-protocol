@@ -67,7 +67,7 @@ describe.each(names)('%s: vault pickup name check and write', (provider) => {
   const value = async (ghii: string, name: string) => { const r = await s().getSecret(ghii, name); return r ? decrypt(r.ciphertext, KEY) : null; };
 
   it('two agent pickups at once into one new name: one is stored, the other is 409 VAULT_NAME_TAKEN', async () => {
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     const maker = `mkr${tag}`; const owner = `own${tag}`;
     await account(maker); const ghii = await account(owner);
     const [a, b] = [await sealed(maker, owner, 'value-a'), await sealed(maker, owner, 'value-b')];
@@ -81,7 +81,7 @@ describe.each(names)('%s: vault pickup name check and write', (provider) => {
   });
 
   it('an owner\'s key stored while an agent picks up into that name is not replaced by the agent', async () => {
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     const maker = `mkr${tag}`; const owner = `own${tag}`;
     await account(maker); const ghii = await account(owner);
     const id = await sealed(maker, owner, 'value-from-the-share');

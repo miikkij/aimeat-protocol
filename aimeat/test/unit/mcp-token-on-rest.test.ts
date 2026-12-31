@@ -51,7 +51,7 @@ const BASE_URL = 'https://node.test';
 const MCP_RESOURCE = `${BASE_URL}/v1/mcp`;
 const SELLER = 'restseller';
 const BUYER = 'restbuyer';
-const EXT = `tokenecho${randomBytes(3).toString('hex')}`;
+const EXT = `tokenecho${randomBytes(4).toString('hex')}`;
 const APP_FILE = 'token-echo.html';
 const CAPABILITY = `ext:${EXT}:echo`;
 

@@ -52,7 +52,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { for (const s of providers.values()) await s.close(); });
 
-const NODE = `pay-${randomUUID().slice(0, 6)}`;
+const NODE = `pay-${randomUUID().slice(0, 8)}`;
 const live = { nodeId: NODE, baseUrl: 'https://node.test', x402Enabled: true, x402TestFacilitator: false, x402Network: 'base', x402FacilitatorUrl: 'https://pay.test' } as unknown as AimeatConfig;
 const testnet = { ...live, x402Network: 'base-sepolia' } as AimeatConfig;
 const ADDRESS = '0x1111111111111111111111111111111111111111';
@@ -85,7 +85,7 @@ describe.each(names)('%s: a beneficiary share is paid once, to a person who was 
   beforeEach(async () => {
     s = providers.get(provider)!;
     Object.assign(service, { settles: [], answer: 'ok', wait: 0 });
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     [alice, dave] = [`alice${tag}@${NODE}`, `dave${tag}@${NODE}`];
     for (const who of [alice, dave]) {
       await s.createOwner({ name: who.split('@')[0]!, displayName: who, publicKey: 'pk', roles: ['owner'], createdAt: '2026-01-01T00:00:00.000Z' } as never);

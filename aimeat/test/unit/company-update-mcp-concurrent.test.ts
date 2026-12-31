@@ -26,7 +26,7 @@ requirePostgresWhenAsked('company-update-mcp-concurrent');
 const SQLITE_PATH = `./test/.company-update-mcp-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
 const NODE = 'fy3-node';
-const NAME = `alice${randomUUID().slice(0, 6)}`;
+const NAME = `alice${randomUUID().slice(0, 8)}`;
 const OWNER = `${NAME}@${NODE}`;
 const provs: Array<{ name: string; storage: Storage }> = [];
 const made: Array<{ storage: Storage; id: string }> = [];

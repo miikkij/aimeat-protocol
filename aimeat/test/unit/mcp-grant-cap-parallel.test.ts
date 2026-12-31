@@ -80,7 +80,7 @@ beforeEach(() => { resetUsageBuffer(); sent = 0; });
 function row(): McpServerRecord {
   const now = new Date().toISOString();
   return {
-    id: randomUUID(), slug: `wiki${randomUUID().slice(0, 4)}`, title: 'Wiki', description: '',
+    id: randomUUID(), slug: `wiki${randomUUID().slice(0, 8)}`, title: 'Wiki', description: '',
     ownership: 'owner', ownerGhii: OWNER, organismId: null, ws: null, createdBy: OWNER,
     transport: { kind: 'http', url: `http://127.0.0.1:${PORT}/mcp` },
     auth: 'none', credential: null, credentialShape: null, expiresAt: null, providerClientId: null,

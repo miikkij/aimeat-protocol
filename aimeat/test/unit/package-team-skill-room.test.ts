@@ -37,7 +37,7 @@ describe.each(names)('a full bin and a skill on %s', (which) => {
 
   beforeEach(async () => {
     s = storageOf(which);
-    const tag = randomBytes(3).toString('hex');
+    const tag = randomBytes(4).toString('hex');
     config = { ...loadConfig().config, nodeId: 'skill-room', baseUrl: 'https://node.test', memoryQuotaMb: 1 } as AimeatConfig;
     setThisNodeId('skill-room');
     alice = `alice${tag}`; bob = `bob${tag}`; ghii = `${alice}@skill-room`;

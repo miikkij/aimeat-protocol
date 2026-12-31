@@ -15,7 +15,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 
-const NODE = `conn-${randomUUID().slice(0, 6)}`;
+const NODE = `conn-${randomUUID().slice(0, 8)}`;
 const OWNER = 'alice';
 const gaii = (a: string) => `${a}#${OWNER}@${NODE}`;
 let live: Array<{ id: string; agents: string[] }> = [];

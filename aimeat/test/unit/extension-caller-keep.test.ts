@@ -51,7 +51,7 @@ const BEFORE = '2026-12-20T08:00:00.000Z';
 const AFTER = '2026-12-21T08:00:00.000Z';
 
 describe.each(names)('the callers of an extension that reads files or publishes packages, %s', (backend) => {
-  const t = randomUUID().slice(0, 6);
+  const t = randomUUID().slice(0, 8);
   const NODE = `keep-${t}`;
   const alice = `alice${t}`, bob = `bob${t}`, carol = `carol${t}`;
   const reader = `reader-${t}`, publisher = `publisher-${t}`, plain = `plain-${t}`, tables = `tables-${t}`, moved = `moved-${t}`, bobs = `bobs-${t}`;

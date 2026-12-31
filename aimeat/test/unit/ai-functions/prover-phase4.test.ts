@@ -43,7 +43,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('twelve runs that finish at the same moment leave twelve entries in the trace', async () => {
     const p = prov(); if (!p) return;
-    const owner = `alice${randomUUID().slice(0, 6)}@${NODE}`;
+    const owner = `alice${randomUUID().slice(0, 8)}@${NODE}`;
     const N = 12;
     await Promise.all(Array.from({ length: N }, (_, i) => recordRun(p.storage, owner, 'busy', run(`caller${i}@${NODE}`, i))));
     const runs = await readRuns(p.storage, owner, 'busy');

@@ -77,7 +77,7 @@ describe.each(names)('%s', (which) => {
   describe('the accounts behind a holder that is no account', () => {
     /** The memory of an extension this account installed. */
     const toolMemory = async (who: ModerationAuth) => {
-      const name = `tool-${randomUUID().slice(0, 6)}`;
+      const name = `tool-${randomUUID().slice(0, 8)}`;
       await k.extension(name, who.owner);
       return k.remember(`ext:${name}`, `row.${k.tag}`, { visibility: 'public' });
     };

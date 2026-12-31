@@ -36,7 +36,7 @@ process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 
 const KEY = 'a'.repeat(64);
 const config = { encryptionKey: KEY, totpSecretEncryptionKey: null } as never;
-const TAG = randomUUID().slice(0, 6);
+const TAG = randomUUID().slice(0, 8);
 const OWNER = `alice${TAG}@node-a`;
 const AGENT = `claude#alice${TAG}@node-a`;
 
@@ -101,7 +101,7 @@ function row(over: Partial<McpServerRecord>, slug: string): McpServerRecord {
 
 /** Her own `wiki` with a cap of two, and the node's `wiki` with no cap. */
 async function setup(storage: Storage): Promise<{ own: McpServerRecord; node: McpServerRecord }> {
-  const slug = `wiki${randomUUID().slice(0, 6)}`;
+  const slug = `wiki${randomUUID().slice(0, 8)}`;
   const own = row({}, slug);
   const node = row({ ownership: 'node', ownerGhii: null, createdBy: 'operator' }, slug);
   await storage.createMcpServer(own);

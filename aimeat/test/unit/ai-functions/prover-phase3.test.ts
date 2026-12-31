@@ -33,7 +33,7 @@ requirePostgresWhenAsked('ai-functions-prover-phase3');
 type TestStorage = Storage & { close(): void | Promise<void> };
 const names = ['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])];
 const providers = new Map<string, TestStorage>();
-const NODE = `aifnprov3-${randomUUID().slice(0, 6)}`;
+const NODE = `aifnprov3-${randomUUID().slice(0, 8)}`;
 const config = { nodeId: NODE, capabilityPublishing: 'self_only' } as unknown as AimeatConfig;
 const OLD = '2026-01-01T00:00:00.000Z';
 
@@ -69,7 +69,7 @@ const codeOf = async (p: Promise<unknown>) => { try { await p; return 'REACHED';
 const ownerPays = { payers: { allowed: ['owner'], default: 'owner' } };
 
 describe.each(names)('%s', provider => {
-  const tag = () => randomUUID().slice(0, 6);
+  const tag = () => randomUUID().slice(0, 8);
 
   it('a grant to an erased person does not pass to the next holder of the name', async () => {
     const s = providers.get(provider)!;

@@ -47,7 +47,7 @@ import { newPickupCode, newShareId, normalizeCode, secretHmac } from '../../src/
 
 const SQLITE_PATH = `./test/.secret-shares-guards-${process.pid}.db`;
 const NODE = 'guards-node';
-const RUN = randomUUID().slice(0, 6);
+const RUN = randomUUID().slice(0, 8);
 const KEY_HEX = randomBytes(32).toString('hex');
 const KEY = Buffer.from(KEY_HEX, 'hex');
 const config = {

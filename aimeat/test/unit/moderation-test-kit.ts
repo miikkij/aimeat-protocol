@@ -9,6 +9,8 @@
  *   moderation-target-names.test.ts.
  * @usage const k = await moderationKit(storageOf(which)); await k.report(k.bob, 'memory', id);
  * @version-history
+ *   v1.1.1 — 2026-12-31 — The tag has 8 characters, as in the other unit files. The tests of a file share one
+ *     storage, and with 6 two of them once drew the same tag in CI: NAME_TAKEN at the first account.
  *   v1.1.0 — 2026-12-28 — `report` is one by somebody who could read the target, because a report by anybody
  *     else opens nothing to a moderator (portion 85, A-9). onlyStaffOf and `person`, because who else may decide
  *     an appeal is asked of the node's staff (A-4). No assertion changed.
@@ -49,7 +51,7 @@ export async function moderationKit(s: TestStorage, settings: Partial<AimeatConf
     hideClosedContent: false, memoryDeleteGraceDays: 30, publicReports: true, ...settings,
   } as unknown as AimeatConfig;
   const deps = { storage: s, config, closeMcpSessions: () => 0 };
-  const tag = randomUUID().slice(0, 6);
+  const tag = randomUUID().slice(0, 8);
   const made = new Date().toISOString();
   const people: string[] = [];
   onlyStaffOf(s, () => people);

@@ -34,7 +34,7 @@ import { pickupShare } from '../../src/services/secret-shares/pickup.js';
 
 const SQLITE_PATH = `./test/.secret-shares-organism-agents-${process.pid}.db`;
 const NODE = 'shares-agents-node';
-const RUN = randomUUID().slice(0, 6);
+const RUN = randomUUID().slice(0, 8);
 const config = {
   nodeId: NODE, baseUrl: 'http://localhost:40999', encryptionKey: randomBytes(32).toString('hex'), secretShareCheck: false,
 } as unknown as AimeatConfig;

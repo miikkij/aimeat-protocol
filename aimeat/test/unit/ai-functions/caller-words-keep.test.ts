@@ -55,7 +55,7 @@ const BEFORE = daysAgo(1);
 const AFTER = daysAgo(0.5);
 
 describe.each(names)('AI functions whose action began to ask its caller for words, %s', (backend) => {
-  const t = randomUUID().slice(0, 6);
+  const t = randomUUID().slice(0, 8);
   const NODE = `fnkeep-${t}`;
   const alice = `alice${t}`, bob = `bob${t}`;
   const ALICE = `${alice}@${NODE}`, BOB = `${bob}@${NODE}`;

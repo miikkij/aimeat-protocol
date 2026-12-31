@@ -86,7 +86,7 @@ describe.each(names)('%s: the task made from the work of a requester who is eras
   });
 
   it('leaves the task of a requester who was not erased, and the task of an agent its owner deleted', async () => {
-    const carol = `carol#carol-${randomUUID().slice(0, 6)}@${NODE}`;
+    const carol = `carol#carol-${randomUUID().slice(0, 8)}@${NODE}`;
     const kept = await accepted(carol);
     const scouts = await accepted(p.scout);
     await s.deleteAgent(p.scout);
@@ -148,7 +148,7 @@ describe.runIf(names.includes('postgres-kysely'))('postgres-kysely: migration 01
     const pseudonym = `erased:${'cd34'.repeat(6)}`;
     const [gone, here] = [`tc-${randomUUID()}`, `tc-${randomUUID()}`];
     const [mine, theirs] = [`t-${gone}`, `t-${here}`];
-    const agent = `worker#bob-${randomUUID().slice(0, 6)}@${NODE}`;
+    const agent = `worker#bob-${randomUUID().slice(0, 8)}@${NODE}`;
     const said = (tc: string, who: string) => `Auto-created from work request ${tc}. Requester: ${who}.\nCall alice@my.node. first.`;
     for (const [tc, who, id] of [[gone, pseudonym, mine], [here, 'alice@my.node', theirs]] as const) {
       await s.createWork({

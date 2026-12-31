@@ -118,7 +118,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
     beforeEach(async () => {
         [a, b] = backends.get(backend)!;
         node = `unit-${randomUUID().slice(0, 8)}`;
-        name = `alice${randomUUID().slice(0, 6)}`;
+        name = `alice${randomUUID().slice(0, 8)}`;
         ghii = `${name}@${node}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test' };
         await standingAccount(a, name);

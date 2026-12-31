@@ -73,7 +73,7 @@ afterAll(async () => {
 function nodeWideRow(): McpServerRecord {
   const now = new Date().toISOString();
   return {
-    id: randomUUID(), slug: `shared-${randomUUID().slice(0, 6)}`, title: 'Shared', description: '',
+    id: randomUUID(), slug: `shared-${randomUUID().slice(0, 8)}`, title: 'Shared', description: '',
     ownership: 'node', ownerGhii: null, organismId: null, ws: null,
     createdBy: 'operator@node-a',
     transport: { kind: 'http', url: `http://127.0.0.1:${PORT}/mcp` },

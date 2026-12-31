@@ -224,7 +224,7 @@ describe('D4-10: concurrent writers of one trackable key', () => {
   it.each(['sqlite', 'postgres-kysely'] as const)('%s: ten overlapping writes keep ten versions', async (which) => {
     const p = provs.find(x => x.name === which);
     if (!p) return;
-    const owner = `tk${randomUUID().slice(0, 6)}@${NODE}`;
+    const owner = `tk${randomUUID().slice(0, 8)}@${NODE}`;
     const key = 'fault.trackable';
     await p.storage.setMemory({ key, ownerGaii: owner, value: { n: 0 }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: stamp(), updatedAt: stamp(), trackable: true });
     await Promise.all(Array.from({ length: 10 }, (_, i) => p.storage.setMemory({
@@ -242,7 +242,7 @@ describe('F10b-02: overlapping audited changes', () => {
   it.each(['sqlite', 'postgres-kysely'] as const)('%s: twelve overlapping entries all survive', async (which) => {
     const p = provs.find(x => x.name === which);
     if (!p) return;
-    const owner = `au${randomUUID().slice(0, 6)}@${NODE}`;
+    const owner = `au${randomUUID().slice(0, 8)}@${NODE}`;
     await Promise.all(Array.from({ length: 12 }, (_, i) => recordAppAudit(p.storage, {
       ownerGhii: owner, filename: 'app.html', by: `agent${i}#x@${NODE}`, action: 'settings', detail: { i } as never,
     })));

@@ -96,7 +96,7 @@ function world(storage: Storage) {
       return geai;
     },
     async grant(owner: string, scopes: string[]): Promise<string> {
-      const grantId = `grant-${RUN}-${n}-${randomUUID().slice(0, 6)}`;
+      const grantId = `grant-${RUN}-${n}-${randomUUID().slice(0, 8)}`;
       await storage.createAppGrant({
         grantId, app: `${owner}/notes.html`, appName: 'Notes', appOrigin: 'https://notes.node.test', owner,
         gaii: `${owner}@${nodeId}`, scopes, refreshTokenHash: null, createdAt: OLD, lastUsedAt: null, revoked: false,

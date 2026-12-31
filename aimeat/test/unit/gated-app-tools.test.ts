@@ -60,7 +60,7 @@ const NOBODY: ManifestReader = { owner: null, auth: null };
 
 /** Alice's five apps, each with a free tool and a sold one, and one that sells nothing. */
 async function world(s: Storage) {
-  const run = randomUUID().slice(0, 6);
+  const run = randomUUID().slice(0, 8);
   const [alice, bob, carol] = ['alice', 'bob', 'carol'].map(n => `${n}${run}`) as [string, string, string];
   const orgId = `choir-${run}`;
   for (const name of [alice, bob, carol]) await s.createOwner({ name, publicKey: `pk-${name}`, createdAt: now, roles: ['owner'] } as never);

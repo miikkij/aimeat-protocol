@@ -87,7 +87,7 @@ describe('the comment thread of a purged document', () => {
             // doc-1: alice's draft went to the bin long ago, bob's published copy two days ago (restorable).
             await put(s, ALICE, `${root}.notes.doc-1.draft`, { title: 'one' });
             await put(s, BOB, `${root}.notes.doc-1.latest`, { title: 'one' });
-            const comment = `${root}.meta.comments.notes~doc-1.c-${randomUUID().slice(0, 6)}`;
+            const comment = `${root}.meta.comments.notes~doc-1.c-${randomUUID().slice(0, 8)}`;
             await put(s, CAROL, comment, { body: 'About one', space: 'notes', instanceId: 'doc-1' });
             await binAt(p, ALICE, `${root}.notes.doc-1.draft`, new Date(now - 10 * DAY));
             await binAt(p, BOB, `${root}.notes.doc-1.latest`, new Date(now - 2 * DAY));
@@ -109,7 +109,7 @@ describe('the comment thread of a purged document', () => {
             const { root } = await workspace(s);
             await put(s, BOB, `${root}.notes.a.latest`, { title: 'a' });
             await put(s, BOB, `${root}.notes.a.b`, { title: 'a.b' });
-            const comment = `${root}.meta.comments.notes~a.c-${randomUUID().slice(0, 6)}`;
+            const comment = `${root}.meta.comments.notes~a.c-${randomUUID().slice(0, 8)}`;
             await put(s, CAROL, comment, { body: 'About a', space: 'notes', instanceId: 'a' });
             await binAt(p, BOB, `${root}.notes.a.b`, new Date(Date.now() - 10 * DAY));
             await sweep(s);

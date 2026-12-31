@@ -71,9 +71,9 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 3: a session built for another owner\'s account does not run that owner\'s workflow body', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const rec = await plant(p.storage, alice, defOf({ name: 'wfbody', version: '1.0.0', body: { kind: 'workflow', workflow: 'shout', version: 1, output_key: 'o.{run}' } }));
-    const operator = `op${randomUUID().slice(0, 6)}@${NODE}`;
+    const operator = `op${randomUUID().slice(0, 8)}@${NODE}`;
     const forged = sessionOf(operator, `${alice}@${NODE}`);
     expect(await codeOf(runAiFunction({ storage: p.storage, config }, { session: forged, ai: { caller: 'owner' }, aiAllowed: true }, rec, { text: 'x' }))).toBe('BODY_RUNS_IN_OWNER_ACCOUNT');
     // The account's own side passes the check (and stops at the engine, which this test does not start).
@@ -83,7 +83,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 2: ctx.ai.fn started by another account runs no workflow body; the owner\'s agent does', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     await plant(p.storage, alice, defOf({ name: 'wfbody', version: '1.0.0', body: { kind: 'workflow', workflow: 'shout', version: 1, output_key: 'o.{run}' } }));
     const build = buildExtensionFnCall({ storage: p.storage, config });
@@ -98,7 +98,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('a cache record ends with its last entry, so a removed function leaves no cache in a caller\'s account', async () => {
     const p = prov(); if (!p) return;
-    const caller = `carol${randomUUID().slice(0, 6)}@${NODE}`;
+    const caller = `carol${randomUUID().slice(0, 8)}@${NODE}`;
     await writeCached(p.storage, caller, 'k1', { hash: 'h', version: '1.0.0#x', fingerprint: 'f', ttlSeconds: 7200, model: 'm', result: { upper: 'A' } });
     const rec = await p.storage.getMemory(serviceNamespaceOf(caller), 'aifn-cache.k1');
     expect(rec?.ttlHours).toBe(2);
@@ -106,7 +106,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('finding 3: an update plan published from outside the account runs no tests and says so', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     await plant(p.storage, alice, defOf({ name: 'inner', version: '1.1.0', prompt: 'x' }));
     await plant(p.storage, alice, defOf({ name: 'outer', version: '1.0.0', body: { kind: 'extension', extension: 'tools', action: 'go' }, calls: [{ function: `aifn:${alice}/inner`, version: '1.0.0' }] }));

@@ -33,7 +33,7 @@ const ALICE = `alice@${NODE}`;
 function server(over: Partial<McpServerRecord>): McpServerRecord {
   const now = new Date().toISOString();
   return {
-    id: randomUUID(), slug: `s-${randomUUID().slice(0, 6)}`, title: 'A server', description: '',
+    id: randomUUID(), slug: `s-${randomUUID().slice(0, 8)}`, title: 'A server', description: '',
     ownership: 'organism', ownerGhii: null, organismId: GONE, ws: null, createdBy: ALICE,
     transport: { kind: 'http', url: 'https://wiki.example/mcp' },
     auth: 'none', credential: null, credentialShape: null,

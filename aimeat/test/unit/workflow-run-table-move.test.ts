@@ -235,7 +235,7 @@ describe.each([0, 1])('the move of workflow runs to the run table, on provider #
 // by side on one PostgreSQL database moved and named each other's keys. Here the cases run in order.
 
 const now = new Date().toISOString();
-const tag = () => randomUUID().slice(0, 6);
+const tag = () => randomUUID().slice(0, 8);
 
 function runOf(workflowId: string, runId: string, status: WorkflowRun['status'] = 'done'): WorkflowRun {
   return { ...run(workflowId, runId, '2026-11-01T00:00:00.000Z'), status };

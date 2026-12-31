@@ -40,7 +40,7 @@ describe.each(names)('%s', (which) => {
     setThisNodeId(NODE);
     s = storageOf(which);
     onlyStaffOf(s, () => [carol.owner, alice.owner, dave.owner]);
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     const at = new Date().toISOString();
     [carol, alice, dave] = await Promise.all(['carol', 'alice', 'dave'].map(async (who): Promise<ModerationAuth> => {
       const name = `${who}${tag}`;

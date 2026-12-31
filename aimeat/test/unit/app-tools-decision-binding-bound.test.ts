@@ -24,7 +24,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { AppToolsDocSchema } from '../../src/models/app-tool-schemas.js';
 import { decisionToolRefusal } from '../../src/services/app-tools-record/decision-binding.js';
 
-const NODE = `dbind-${randomUUID().slice(0, 6)}`;
+const NODE = `dbind-${randomUUID().slice(0, 8)}`;
 const OWNER_GHII = `alice@${NODE}`;
 const KEY = 'apps.shop.html.tools';
 let storage: Storage;

@@ -34,7 +34,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { for (const s of providers.values()) await s.close(); });
 
-const NODE = `out-${randomUUID().slice(0, 6)}`;
+const NODE = `out-${randomUUID().slice(0, 8)}`;
 /** A node without stablecoin payments, where a bank transfer is the way to pay a share. */
 const config = { nodeId: NODE, baseUrl: 'https://node.test', x402Enabled: false, x402TestFacilitator: false, x402Network: 'base' } as unknown as AimeatConfig;
 const withX402 = { ...config, x402TestFacilitator: true } as AimeatConfig;
@@ -56,7 +56,7 @@ describe.each(names)('%s: a share paid outside the node', provider => {
 
   beforeEach(async () => {
     s = providers.get(provider)!;
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     [alice, bob, dave] = [`alice${tag}@${NODE}`, `bob${tag}@${NODE}`, `dave${tag}@${NODE}`];
     for (const who of [alice, bob, dave]) {
       await s.createOwner({ name: who.split('@')[0]!, displayName: who, publicKey: 'pk', roles: ['owner'], createdAt: '2026-01-01T00:00:00.000Z' } as never);

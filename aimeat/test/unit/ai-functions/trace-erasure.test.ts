@@ -54,7 +54,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('an erased caller leaves the counts in another owner\'s trace and not their name', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`; const bob = `bob${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`; const bob = `bob${randomUUID().slice(0, 8)}`;
     const owner = `${alice}@${NODE}`;
     await plant(p.storage, alice, 'traced');
     await recordRun(p.storage, owner, 'traced', run(`${bob}@${NODE}`));
@@ -69,7 +69,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('a removed trace is gone', async () => {
     const p = prov(); if (!p) return;
-    const owner = `dave${randomUUID().slice(0, 6)}@${NODE}`;
+    const owner = `dave${randomUUID().slice(0, 8)}@${NODE}`;
     await recordRun(p.storage, owner, 'gone', run(`erin@${NODE}`));
     await removeRunsOf(p.storage, owner, 'gone');
     expect(await readRuns(p.storage, owner, 'gone')).toEqual([]);

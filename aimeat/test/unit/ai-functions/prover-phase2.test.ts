@@ -68,7 +68,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('a hosted app\'s grant that invokes an extension runs no workflow body through ctx.ai.fn', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     const rec = await plant(p.storage, alice, defOf({ name: 'wfbody', version: '1.0.0', body: { kind: 'workflow', workflow: 'shout', version: 1, output_key: 'o.{run}' } }));
     // The direct call by the app grant (principal = the owner's GHII, AI caller app) is refused.
@@ -83,7 +83,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('deleting a function leaves no update plan record that names it', async () => {
     const p = prov(); if (!p) return;
-    const alice = `alice${randomUUID().slice(0, 6)}`;
+    const alice = `alice${randomUUID().slice(0, 8)}`;
     const ghii = `${alice}@${NODE}`;
     await plant(p.storage, alice, defOf({ name: 'inner', version: '1.1.0', prompt: 'x' }));
     await plant(p.storage, alice, defOf({ name: 'outer', version: '1.0.0', body: { kind: 'extension', extension: 'tools', action: 'go' }, calls: [{ function: `aifn:${alice}/inner`, version: '1.0.0' }] }));

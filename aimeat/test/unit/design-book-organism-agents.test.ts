@@ -23,7 +23,7 @@ import { DesignBookService } from '../../src/services/design-book/service.js';
 import { DesignBookKits } from '../../src/services/design-book/kit-defaults.js';
 
 const NODE = 'kit-agents-node';
-const RUN = randomUUID().slice(0, 6);
+const RUN = randomUUID().slice(0, 8);
 const config = { nodeId: NODE, baseUrl: 'http://localhost:40999', aiProvenance: false } as unknown as AimeatConfig;
 const ALICE = `alice${RUN}`;
 const BOB = `bob${RUN}`;

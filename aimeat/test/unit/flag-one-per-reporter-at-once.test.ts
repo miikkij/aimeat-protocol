@@ -30,7 +30,7 @@ describe.each(names)('%s', (which) => {
 
   it('two reports of one reporter at the same moment store one flag', async () => {
     const target = `post-${randomUUID()}`;
-    const carol = `scout#carol${randomUUID().slice(0, 6)}@flag-node`;
+    const carol = `scout#carol${randomUUID().slice(0, 8)}@flag-node`;
     // The first report has found no earlier flag and waits there; the second is sent meanwhile.
     const held = holdFirst(storageOf(which), 'getFlagByUser', 'after');
     const first = report(carol, target);
@@ -48,8 +48,8 @@ describe.each(names)('%s', (which) => {
 
   it('use kept: a later report is refused, and another reporter flags the same target', async () => {
     const target = `post-${randomUUID()}`;
-    const carol = `scout#carol${randomUUID().slice(0, 6)}@flag-node`;
-    const dave = `dave${randomUUID().slice(0, 6)}`;
+    const carol = `scout#carol${randomUUID().slice(0, 8)}@flag-node`;
+    const dave = `dave${randomUUID().slice(0, 8)}`;
     expect(await report(carol, target)).toMatchObject({ ok: true });
     expect(await report(carol, target)).toMatchObject({ ok: false, status: 409, code: 'ALREADY_FLAGGED' });
     expect(await report(dave, target)).toMatchObject({ ok: true });

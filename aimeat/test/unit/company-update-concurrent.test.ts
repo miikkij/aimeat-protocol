@@ -31,7 +31,7 @@ requirePostgresWhenAsked('company-update-concurrent');
 
 const SQLITE_PATH = `./test/.company-update-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
-const OWNER = `alice${randomUUID().slice(0, 6)}@fy3-node`;
+const OWNER = `alice${randomUUID().slice(0, 8)}@fy3-node`;
 const provs: Array<{ name: string; storage: Storage }> = [];
 const made: Array<{ storage: Storage; id: string }> = [];
 

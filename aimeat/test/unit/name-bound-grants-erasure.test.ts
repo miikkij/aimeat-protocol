@@ -40,7 +40,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { for (const s of providers.values()) await s.close(); });
 
-const NODE = `nbg-${randomUUID().slice(0, 6)}`;
+const NODE = `nbg-${randomUUID().slice(0, 8)}`;
 const config = { nodeId: NODE } as AimeatConfig;
 const OLD = '2026-01-01T00:00:00.000Z';
 
@@ -53,7 +53,7 @@ const asReader = (reader: string, client: string) => ({ auth: { owner: reader },
 const reads = (s: Storage, reader: string, client: string) => resolveFinanceOwner(config, s, asReader(reader, client)).then(() => true, () => false);
 
 describe.each(names)('%s: a beneficiary approval and an accountant grant stay with the erased person', provider => {
-  const tag = () => randomUUID().slice(0, 6);
+  const tag = () => randomUUID().slice(0, 8);
 
   it('erased through the account erasure: the next holder of the name is neither payable nor a reader', async () => {
     const s = providers.get(provider)!;

@@ -68,7 +68,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('two publishes of a new version at the same moment keep both versions, or refuse one', async () => {
     const prov = p(); if (!prov) return;
-    const owner = `alice${randomUUID().slice(0, 6)}`;
+    const owner = `alice${randomUUID().slice(0, 8)}`;
     await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };
@@ -93,7 +93,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('two creates of the same name at the same moment answer one 201 and one 409, and the record matches the row', async () => {
     const prov = p(); if (!prov) return;
-    const owner = `bob${randomUUID().slice(0, 6)}`;
+    const owner = `bob${randomUUID().slice(0, 8)}`;
     await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };
@@ -116,7 +116,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
 
   it('a cached result is not answered after the function was removed and made again with another prompt', async () => {
     const prov = p(); if (!prov) return;
-    const owner = `carol${randomUUID().slice(0, 6)}`;
+    const owner = `carol${randomUUID().slice(0, 8)}`;
     await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };

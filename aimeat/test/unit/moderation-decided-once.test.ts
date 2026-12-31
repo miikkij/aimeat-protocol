@@ -38,7 +38,7 @@ const config = { nodeId: NODE, autoHideThreshold: 3 } as AimeatConfig;
 
 /** Two operators of the node, carol and dave. */
 async function operators(s: TestStorage): Promise<[ModerationAuth, ModerationAuth]> {
-  const tag = randomUUID().slice(0, 6);
+  const tag = randomUUID().slice(0, 8);
   const out: ModerationAuth[] = [];
   for (const who of ['carol', 'dave']) {
     const name = `${who}${tag}`;
@@ -51,7 +51,7 @@ async function operators(s: TestStorage): Promise<[ModerationAuth, ModerationAut
 
 async function flagOf(s: TestStorage): Promise<string> {
   const id = `flag-${randomUUID()}`;
-  await s.createFlag({ id, targetType: 'board_post', targetId: `post-${randomUUID()}`, flaggedBy: `bob${randomUUID().slice(0, 6)}`,
+  await s.createFlag({ id, targetType: 'board_post', targetId: `post-${randomUUID()}`, flaggedBy: `bob${randomUUID().slice(0, 8)}`,
     reason: 'spam', status: 'active', createdAt: new Date().toISOString() });
   return id;
 }

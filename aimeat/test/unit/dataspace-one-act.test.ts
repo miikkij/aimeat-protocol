@@ -86,7 +86,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         [a, b] = backends.get(backend)!;
         answers = () => ({ ok: true });
         node = `unit-${randomUUID().slice(0, 8)}`;
-        name = `alice${randomUUID().slice(0, 6)}`;
+        name = `alice${randomUUID().slice(0, 8)}`;
         ghii = `${name}@${node}`;
         ext = `datapkg:${name}/${PAID}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };

@@ -74,7 +74,7 @@ describe('a message from another node', () => {
     const s = storageOf('sqlite');
     const bob = await person(s, 'bob');
     const bot = await agentOf(s, bob, 'bot');
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     await s.setContactState(bob, alice, 'accepted');
     const woken: Array<{ target: string; conversationId: unknown }> = [];
     const on = (e: { target: string; kind: string; payload: unknown }) => { if (e.kind === 'dm.inbound') woken.push({ target: e.target, conversationId: (e.payload as { conversationId: unknown }).conversationId }); };
@@ -95,7 +95,7 @@ describe('a message from another node', () => {
   it('names the pair\'s own thread in the notice when the peer names a thread between other people', async () => {
     const s = storageOf('sqlite');
     const [bob, carol] = [await person(s, 'bob'), await person(s, 'carol')];
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     await s.setContactState(bob, alice, 'accepted');
     await s.setContactState(bob, carol, 'accepted');
     await sendDirectMessage(ctxOf(s), { senderGhii: carol, recipientGhii: bob, body: 'Between us' });
@@ -110,7 +110,7 @@ describe('a message from another node', () => {
   it('names the file in the notice of a message without text, and the agent that sent it', async () => {
     const s = storageOf('sqlite');
     const bob = await person(s, 'bob');
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     await s.setContactState(bob, alice, 'accepted');
     await arrive(s, {
       senderGhii: alice, recipientGhii: bob, body: '', sentByAgent: `helper#${alice}`, sentByAgentName: 'Helper',
@@ -124,7 +124,7 @@ describe('a message from another node', () => {
   it('goes to the inbox once the recipient has accepted an agent of the sender, a waiting request too', async () => {
     const s = storageOf('sqlite');
     const bob = await person(s, 'bob');
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     const first = await arrive(s, { senderGhii: alice, recipientGhii: bob });
     expect(first.body).toMatchObject({ data: { state: 'pending' } });
     await s.setContactState(bob, `helper#${alice}`, 'accepted');
@@ -136,7 +136,7 @@ describe('a message from another node', () => {
   it('stays a request from a stranger, and a block refuses', async () => {
     const s = storageOf('sqlite');
     const bob = await person(s, 'bob');
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     await arrive(s, { senderGhii: alice, recipientGhii: bob });
     expect((await arrive(s, { senderGhii: alice, recipientGhii: bob })).body).toMatchObject({ data: { state: 'pending' } });
     await s.setContactState(bob, alice, 'blocked');
@@ -148,7 +148,7 @@ describe('a message from another node', () => {
   it('stores an attachment as a reference to the sender\'s file, whatever its descriptor says', async () => {
     const s = storageOf('sqlite');
     const bob = await person(s, 'bob');
-    const alice = `alice${randomUUID().slice(0, 6)}@${PEER}`;
+    const alice = `alice${randomUUID().slice(0, 8)}@${PEER}`;
     const id = randomUUID();
     await arrive(s, {
       id, senderGhii: alice, recipientGhii: bob,

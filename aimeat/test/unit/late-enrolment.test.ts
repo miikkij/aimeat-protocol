@@ -115,7 +115,7 @@ async function setup(s: TestStorage) {
       grantOperator: false, readOwnerData: false, gaii: p.aliceGhii, createdAt: now(), expiresAt: null, lastUsedAt: null, revoked: false, parentId: null } as never);
     return { id, session: { ...inPerson, via: 'pat', pat: id } };
   };
-  const operator = `bob${randomUUID().slice(0, 6)}`;
+  const operator = `bob${randomUUID().slice(0, 8)}`;
   const byOperator = () => moveOwnerAgentsToKey({ config, storage: s }, { operatorGhii: `${operator}@${NODE}`, actorGaii: `ops#${operator}@${NODE}` }, p.alice, { agents: ['star'] });
   const acted = async () => (await s.listAccountEvents({ ownerGhii: p.aliceGhii, limit: 50 } as never)).filter(e => e.kind === 'operator_acted');
   const star = async () => (await s.getAgent(p.star))!;

@@ -34,7 +34,7 @@ describe.each(names)('%s', (which) => {
   beforeEach(async () => {
     setThisNodeId(NODE);
     s = storageOf(which);
-    const tag = randomUUID().slice(0, 6);
+    const tag = randomUUID().slice(0, 8);
     const at = new Date().toISOString();
     [carol, alice, dave, erin] = await Promise.all(['carol', 'alice', 'dave', 'erin'].map(async (who): Promise<ModerationAuth> => {
       const name = `${who}${tag}`;
