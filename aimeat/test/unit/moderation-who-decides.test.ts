@@ -10,6 +10,7 @@
  *   both providers.
  * @usage cd aimeat && pnpm exec vitest run test/unit/moderation-who-decides.test.ts   (DATABASE_URL adds PostgreSQL)
  * @version-history
+ *   v1.0.1 — 2026-12-31 — An app id ends in 8 random characters, not 4: the tests of the file share one storage.
  *   v1.0.0 — 2026-12-28 — Initial (security review portion 85: A-1, A-2, A-4, A-6).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -88,7 +89,7 @@ describe.each(names)('%s', (which) => {
     };
     /** A record in the space of an app of this account. */
     const appSpaceRecord = async (who: ModerationAuth) => {
-      const appId = `app_${APP_ID.slice(0, -4)}${randomUUID().slice(0, 4)}`;
+      const appId = `app_${APP_ID.slice(0, -8)}${randomUUID().slice(0, 8)}`;
       await k.s.ensureAppIdentity({ appId, ownerGhii: at(who), ownerName: who.owner, filename: `${randomUUID()}.html`, createdAt: new Date().toISOString() });
       return k.remember(`app:${appId}`, `space.${k.tag}`, { visibility: 'public' });
     };

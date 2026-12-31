@@ -7,6 +7,8 @@
  *   short text, so one call's reason cannot lose the waiting rows of other accounts.
  * @usage cd aimeat && pnpm vitest run test/unit/federation-work-step-fields.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-31 — The account names have 8 random characters, as in the other unit files: the tests of
+ *     the file share one storage, and two equal names would mix their rows.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 98, V3-5).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
@@ -50,7 +52,7 @@ describe('a cancel step', () => {
   it.each([
     ['an object', { a: 1 }], ['a list', ['x']], ['a number', 5], ['a NUL character', 'a\u0000b'], ['half a surrogate pair', 'a\ud83d'],
   ])('with %s as its reason is refused, and the waiting rows of the other accounts are stored', async (_what, reason) => {
-    const carol = `carol${randomUUID().slice(0, 6)}@${PROV}`;
+    const carol = `carol${randomUUID().slice(0, 8)}@${PROV}`;
     call(carol, 'before');
     const tc = await work();
     expect(await send(tc, { step: 'status', status: 'cancelled', reason })).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
@@ -106,7 +108,7 @@ describe('a step of another server', () => {
 describe('the usage buffer', () => {
   it.each([['an object', { a: 1 }], ['a number', 7], ['a NUL', 'a\u0000b'], ['half a surrogate pair', 'a\ud83d'], ['a long text', '界'.repeat(100_000)]])(
     'stores the rows beside a call whose reason is %s', async (_what, reason) => {
-      const dave = `dave${randomUUID().slice(0, 6)}@${PROV}`, erin = `erin${randomUUID().slice(0, 6)}@${PROV}`;
+      const dave = `dave${randomUUID().slice(0, 8)}@${PROV}`, erin = `erin${randomUUID().slice(0, 8)}@${PROV}`;
       call(dave, 'timeout');
       call(erin, reason);
       await storeWaitingCalls();
