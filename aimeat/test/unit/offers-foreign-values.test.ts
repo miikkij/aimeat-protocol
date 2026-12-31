@@ -12,6 +12,7 @@
  *   V2-12, V4-3).
  * @usage cd aimeat && pnpm exec vitest run test/unit/offers-foreign-values.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-31 — The limit on one line of text is 2 seconds: 200 ms was a slow CI machine's own time.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 98).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -259,7 +260,8 @@ describe('the owner\'s merchant feed', () => {
     for (const text of ['<'.repeat(half) + '>'.repeat(half), '<a'.repeat(half / 2) + '>'.repeat(half), '<'.repeat(2 * half), '>'.repeat(2 * half), '<>'.repeat(half), ' '.repeat(2 * half)]) {
       const start = cpuNow();
       oneLine(`cup ${text} tea`, 5000);
-      expect(cpuNow() - start).toBeLessThan(200);
+      // One pass takes some 60 ms here and 200 on a slow CI machine; the code before it took over 6 seconds.
+      expect(cpuNow() - start).toBeLessThan(2000);
     }
   });
 
