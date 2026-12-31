@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-31 -- Add e2e-site-mirror.ts: a mirror proves which node it is before it gets the members' pages.
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
  *   2026-12-30 -- Add e2e-memory-count-newest.ts: the count of a key prefix with its newest change, moved out of e2e-memory-full.ts.
  *   2026-12-29 -- Add e2e-extension-email-grant-update.ts: an update that removes the email grant asks or warns on every path.
@@ -2689,6 +2690,8 @@ const ALL_SUITES = [
     'test/e2e-static-hardening.ts',
     'test/e2e-record-spec-pointers.ts',
     'test/e2e-surface-layout.ts',
+    // Two real nodes: the members' pages reach a mirror only while the origin knows it as a peer.
+    'test/e2e-site-mirror.ts',
     'test/e2e-workspace-activity.ts',
     'test/e2e-workspace-update.ts',
     'test/e2e-workspace-active-spaces.ts',

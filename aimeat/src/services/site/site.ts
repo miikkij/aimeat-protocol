@@ -524,6 +524,7 @@ export class SiteService {
                 last_sync: syncState.lastSync,
                 last_error: syncState.lastError,
                 syncing: syncState.syncing,
+                member_pages: syncState.memberPages,
             };
         }
         return meta;

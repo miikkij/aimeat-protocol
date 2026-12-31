@@ -13,6 +13,7 @@
  *   of portion 80). SQLite always, PostgreSQL for the stored records when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/layout-record-not-public.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-31 — The feed is read as a mirror that proves itself: the home layout goes to no one else.
  *   v1.1.0 — 2026-12-31 — The sync feed leaves out the hidden blocks (security review portion 98).
  *   v1.0.0 — 2026-12-26 — Initial (security review U9, F-843bbd433b).
  */
@@ -33,7 +34,9 @@ import { SurfaceLayoutService, type LayoutSubmission } from '../../src/services/
 import type { SurfaceId } from '../../src/services/surface-layout/types.js';
 import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import type { PeerInfo } from '../../src/services/federation.js';
 import { NODE_ID, gaiiOf, provenanceUnitNode, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
+import { siteMirror, type SiteMirror } from '../helpers/site-mirror.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders } from './erasure-test-kit.js';
 
@@ -253,10 +256,14 @@ describe.each(names)('the text of a block that left the front page: %s', which =
 describe('who reads a stored page layout', () => {
   let node: ProvenanceUnitNode;
   let operatorsAgent: string, member: string;
+  /** The members' pages leave in the feed for a mirror that proves itself, so the feed is read as one. */
+  let knownMirror: SiteMirror;
   const memoryPath = (key: string) => `/v1/memory/${SITE_OWNER_GAII}/${encodeURIComponent(key)}`;
 
   beforeAll(async () => {
-    node = await provenanceUnitNode((config, storage) => [siteRouter(config, storage), memoryRouter(config, storage)]);
+    const peers = new Map<string, PeerInfo>();
+    node = await provenanceUnitNode((config, storage) => [siteRouter(config, storage, undefined, peers), memoryRouter(config, storage)]);
+    knownMirror = await siteMirror(node, peers);
     const svc = new SurfaceLayoutService(node.config, node.storage);
     await node.owner('alice');
     await node.storage.updateOwner('alice', { roles: ['owner', 'operator'] });
@@ -354,7 +361,7 @@ describe('who reads a stored page layout', () => {
   });
 
   it('a mirror gets the layouts from the sync feed, draws them, and stores no public record of them', async () => {
-    const feed = await node.call('/v1/site/sync');
+    const feed = await knownMirror.feed();
     expect(feed.status).toBe(200);
     const mirror = new SqliteStorage(':memory:') as unknown as Storage;
     const config = { ...node.config, nodeId: 'layout-mirror', siteKv: {}, siteLbEnabled: true, siteLbOriginUrl: 'https://origin.test' } as AimeatConfig;
@@ -365,7 +372,7 @@ describe('who reads a stored page layout', () => {
       const drawn = await new SurfaceLayoutService(config, mirror).resolve(surface);
       const origin = await new SurfaceLayoutService(node.config, node.storage).resolve(surface);
       expect(drawn).toMatchObject({ source: 'stored', degraded: false });
-      // A hidden block is on no page, and anyone may read the feed, so it stays on the origin.
+      // A hidden block is on no page, so it stays on the origin.
       expect(drawn.layout.blocks).toEqual(SurfaceLayoutService.withoutHidden(origin.layout).blocks);
     }
     expect((await mirror.getMemory(SITE_OWNER_GAII, 'portal/about'))?.visibility).toBe('public');
@@ -374,7 +381,7 @@ describe('who reads a stored page layout', () => {
   it('the sync feed holds no hidden block: not its heading, not one inside a shown block, not where its text is', async () => {
     const svc = new SurfaceLayoutService(node.config, node.storage);
     const layoutInFeed = async () => {
-      const feed = await node.call('/v1/site/sync');
+      const feed = await knownMirror.feed();
       const row = feed.body.data.memory_keys.find((k: { key: string }) => k.key === layoutKey('home'));
       return { text: row.value as string, layout: JSON.parse(row.value as string) };
     };

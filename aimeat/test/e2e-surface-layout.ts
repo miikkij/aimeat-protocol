@@ -13,6 +13,7 @@
  *   pressing the delete cross beside a JSON blob they did not recognise.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=surface-layout
  * @version-history
+ *   v1.5.0 — 2026-12-31 — The feed gives the home layout to a mirror that proves itself and to no one else.
  *   v1.4.0 — 2026-12-26 — The sync feed, and the layout reads of a member and a visitor, say neither
  *     who changed a layout nor their message; the plain memory read answers a stored layout as absent
  *     (security review U9).
@@ -30,6 +31,8 @@
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { generateKeyPair } from '../src/auth/keypair.js';
+import { signRequestWithKey } from '../src/services/signed-node-request.js';
 
 async function registerOwner(name: string): Promise<string> {
     return (await registerWithPassword(BASE, name)).token;
@@ -392,10 +395,27 @@ await test('The passage is NOT in the unauthenticated /v1/site/sync feed', async
     assert(!dumped.includes('site/free.'), 'the passage key is outside the mirrored prefix');
 });
 
-await test('The sync feed carries the layout without who changed it and without their message', async () => {
-    const { body } = await json('/v1/site/sync');
+await test('The home layout is not in the feed of a caller that proves nothing', async () => {
+    const { status, body } = await json('/v1/site/sync');
+    assert(status === 200, `status ${status}`);
+    assert(!(body.data.memory_keys ?? []).some((k: any) => k.key === 'portal/layout.home'), 'a page of the members needs a session here, and a proof in the feed');
+    assert(!JSON.stringify(body).includes('freeform.helpdesk'), 'nor anything of it');
+});
+
+await test('The sync feed carries the layout to a mirror without who changed it and without their message', async () => {
+    // A mirror: a peer whose key this suite holds, linked by the operator, that signs its request.
+    const mirror = await generateKeyPair();
+    const mirrorId = `aimeat-layout-mirror-${Date.now()}`;
+    const add = await json('/v1/federation/peers', op({ method: 'POST', body: JSON.stringify({ node_id: mirrorId, url: 'http://localhost:9983', public_key: mirror.publicKey, tier: 'member' }) }));
+    assert(add.status === 201, `add the mirror: ${add.status} ${JSON.stringify(add.body.error)}`);
+    const on = await json(`/v1/federation/peers/${mirrorId}`, op({ method: 'PUT', body: JSON.stringify({ status: 'active', tier: 'member' }) }));
+    assert(on.status === 200, `activate the mirror: ${on.status} ${JSON.stringify(on.body.error)}`);
+    const nodeId = (await json('/v1/site')).body.node;
+    const { body } = await json('/v1/site/sync', { headers: await signRequestWithKey(mirror.privateKey, mirrorId, nodeId, { purpose: 'site-mirror', since: '' }) });
+    const gone = await json(`/v1/federation/peers/${mirrorId}?emergency=true`, op({ method: 'DELETE' }));
+    assert(gone.status === 200, `remove the mirror: ${gone.status} ${JSON.stringify(gone.body.error)}`);
     const layout = (body.data.memory_keys ?? []).find((k: any) => k.key === 'portal/layout.home');
-    assert(layout, 'the home layout is in the feed');
+    assert(layout, `the home layout is in the feed: ${JSON.stringify(body.data.member_pages)}`);
     const value = typeof layout.value === 'string' ? JSON.parse(layout.value) : layout.value;
     assert(value.blocks.some((b: any) => b.key === 'freeform.helpdesk'), `the blocks came: ${JSON.stringify(value.blocks)}`);
     assert(value.meta.updatedAt && !('updatedBy' in value.meta) && !('note' in value.meta), `meta: ${JSON.stringify(value.meta)}`);

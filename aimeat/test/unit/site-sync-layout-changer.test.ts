@@ -2,12 +2,14 @@
  * @file test/unit/site-sync-layout-changer.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description GET /v1/site/sync answers without a sign-in, so a page layout leaves in it without the name
- *   of the person who changed it and without their message. A mirror that stores what it gets, as
+ * @description A page layout leaves GET /v1/site/sync without the name of the person who changed it and
+ *   without their message. The feed is read as a mirror that proves itself, because the home layout goes
+ *   to no one else (site-mirror-proof.test.ts). A mirror that stores what it gets, as
  *   services/site/site-sync.ts does, draws the same page. The two layout reads give both to the operator and to neither a member nor a
  *   visitor.
  * @usage pnpm exec vitest run test/unit/site-sync-layout-changer.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-31 — The feed is read as a mirror that proves itself.
  *   v1.0.0 — 2026-12-26 — Initial (security review U9, F-843bbd433b).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,7 +20,9 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { issueJWT } from '../../src/auth/jwt.js';
 import { SURFACE_LAYOUT_WRITE_SCOPE } from '../../src/utils/scope-coverage.js';
+import type { PeerInfo } from '../../src/services/federation.js';
 import { NODE_ID, provenanceUnitNode, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
+import { siteMirror } from '../helpers/site-mirror.js';
 
 const NOTE = 'Moved the feed down for the spring audit';
 const HOME = { v: 1 as const, blocks: [{ id: 'home.nameplate', key: 'home.nameplate' }, { id: 'home.feed', key: 'home.feed', titles: { en: 'What is new here' } }], meta: { note: NOTE } };
@@ -26,11 +30,12 @@ let node: ProvenanceUnitNode;
 let sent: Array<{ key: string; value: unknown; updated_at: string }>;
 
 beforeAll(async () => {
-    node = await provenanceUnitNode((config, storage) => [siteRouter(config, storage)]);
+    const peers = new Map<string, PeerInfo>();
+    node = await provenanceUnitNode((config, storage) => [siteRouter(config, storage, undefined, peers)]);
     await new SurfaceLayoutService(node.config, node.storage).write('home', HOME, 'alice', 'admin');
     const at = new Date().toISOString();
     await node.storage.setMemory({ key: 'portal/greeting', ownerGaii: '__site__', value: 'Welcome, meta and note included', visibility: 'public', tags: ['site'], ttlHours: null, version: 1, createdAt: at, updatedAt: at } as never);
-    const r = await node.call('/v1/site/sync');
+    const r = await (await siteMirror(node, peers)).feed();
     expect(r.status).toBe(200);
     sent = r.body.data.memory_keys;
 }, 60_000);

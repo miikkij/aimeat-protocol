@@ -8,15 +8,18 @@
  *   files would make the two import each other.
  *
  *   TWO PREFIXES, FOR ONE REASON. `portal/` is served to anyone: GET /v1/site/sync takes no auth and
- *   returns every key under it WITH its value, but for what syncValueOf leaves out of a layout. The layout
+ *   returns every key under it WITH its value, but for what syncValueOf leaves out of a layout and for the
+ *   layouts of the members' pages (isMemberLayoutKey), which only a proven mirror gets. The layout
  *   can live there — it is a list of block names, and the portal's is a public page anyway. The
  *   free-form BODIES cannot: on a department's home they are that department's own words. They go
  *   under `site/`, which the sync sweep does not match. Both are stored at visibility 'owner' (a passage
  *   that the portal shows is public), so the plain memory reads do not give a layout.
- * @structure LAYOUT_KEY_PREFIX · FREEFORM_KEY_PREFIX · layoutKey · freeformKey · isReservedSurfaceKey · syncValueOf · withoutHiddenBlocks · withoutChanger
+ * @structure LAYOUT_KEY_PREFIX · FREEFORM_KEY_PREFIX · layoutKey · freeformKey · isReservedSurfaceKey · isMemberLayoutKey · syncValueOf · withoutHiddenBlocks · withoutChanger
  * @usage
  *   import { isReservedSurfaceKey } from './surface-layout/keys.js';
  * @version-history
+ *   v1.3.0 — 2026-12-31 — isMemberLayoutKey: the layouts that leave in the sync feed only for a mirror that
+ *     proves which node it is (Jouni, 2026-12-31).
  *   v1.2.0 — 2026-12-31 — syncValueOf: a layout leaves in the sync feed without its hidden blocks (security
  *     review portion 98). withoutHiddenBlocks moved here from service.ts, for both of its readers.
  *   v1.1.0 — 2026-12-26 — syncValueOf: a layout leaves in the sync feed without the changer's name and
@@ -53,7 +56,15 @@ export function isReservedSurfaceKey(key: string): boolean {
 }
 
 /**
- * A `portal/` value as GET /v1/site/sync sends it, which anyone may read. A layout record also says who
+ * Whether a `portal/` key is the layout of a page that only a signed-in person sees. Every layout but
+ * the front page's is, so the layout of a page added later is not public because nobody listed it here.
+ */
+export function isMemberLayoutKey(key: string): boolean {
+    return key.startsWith(LAYOUT_KEY_PREFIX) && key !== layoutKey('portal');
+}
+
+/**
+ * A `portal/` value as GET /v1/site/sync sends it. A layout record also says who
  * changed it, the message they left for the operator, and the blocks the operator hid; those are left
  * out, and the value keeps its form (the store holds a layout as JSON text), so a mirror stores and draws
  * it as before (parseLayout fills in the missing name, and a hidden block is never drawn). Any other

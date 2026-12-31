@@ -38,6 +38,8 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-31 -- ROUTE_CEILING 3: POST /v1/admin/site/sync is refused to a member who is not the operator
+ *     by test/e2e-site-mirror.ts, on a node that mirrors another.
  *   2026-12-26 -- denialKinds counts askKinds of the stranger suites as a second-principal refusal.
  *   2026-12-24 -- ROUTE_CEILING 4: GET and POST /v1/chat-instances are refused to a caller without a
  *     session by test/e2e-chat-turn-limits.ts, so their two lines left the list.
@@ -180,7 +182,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 4;
+export const ROUTE_CEILING = 3;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

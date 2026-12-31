@@ -99,6 +99,10 @@
     }
   },
   "readers": {
+    "src/services/site/mirror-proof.ts": {
+      "count": 1,
+      "why": "originOf compares a held peer's url with the operator's setting site.lb_origin_url, to find which node id a portal mirror signs its request for. No request goes to the peer's url: the address asked is the setting's own. An active link goes before one that is not, and one that copies memory before one that does not, so a second row with the same address does not take its place (2026-12-31)."
+    },
     "src/services/folder-share/wire.ts": {
       "count": 1,
       "why": "askComputer builds the address of a request from the url of a peer its callers took from the stored row of a joined home computer: lists.ts and transfer.ts ask only one whose standing is active and connected. The url is an hc-<16 hex>.home.invalid name, reachable only through the connection that computer opened, and the request is signed by this node for that peer. folderRequestRefusal verifies a request against the key pinned for the peer, never against one the request brings (2026-12-24)."

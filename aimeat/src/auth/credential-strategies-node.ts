@@ -30,8 +30,10 @@
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
  *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct · memberActReceipt · homeAccount · sharedFolders ·
  *   publicationHolder · PublicationNotice · publicationNotice ·
- *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   membershipNotice · personMove · networkAgreement · networkHandover · networkRelay · networkMemberGrant · PackageSeller · packageSeller · PackageClaimant · packageClaimant · siteMirror
  * @version-history
+ *   2026-12-31 — 'site-mirror': a node that mirrors this node's site. It refuses nobody, because the feed's
+ *     public part is for anyone; its principal says whether the caller proved itself (Jouni, 2026-12-31).
  *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-24 — 'shared-folders': the two ends of a home computer's link about its shared folders.
  *   2026-12-24 — 'home-account': a home computer's question about the permission of one of its accounts.
@@ -94,6 +96,7 @@ import { memberGrantRefusal, type MemberGrantAsker } from '../services/federatio
 import type { ActBody } from '../services/federation/member-act/wire.js';
 import { holderGate, type HolderCtx } from '../services/federation/publications/holder-ops.js';
 import { noticeRefusal, type CheckedNotice } from '../services/federation/publications/follower.js';
+import { mirrorProof, type MirrorProof } from '../services/site/mirror-proof.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -405,4 +408,14 @@ export const packageClaimant = ({ config, purpose, anyNode }: { config: AimeatCo
         return send(res, config, { status: 400, code: 'INVALID_INPUT', message: 'node_id is the node that signs the request.' });
     }
     return { nodeId: who.nodeId, publicKey };
+};
+
+/**
+ * A node that mirrors this node's site (services/site/mirror-proof.ts, the one verifier). It sends no
+ * refusal: a caller that proves nothing reads the public portal, and the principal carries the reason.
+ * The answer differs by caller, so no cache keeps it.
+ */
+export const siteMirror = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<MirrorProof>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    return mirrorProof(req.headers, peers, config.nodeId, typeof req.query.since === 'string' ? req.query.since : '');
 };

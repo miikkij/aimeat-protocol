@@ -2045,6 +2045,19 @@ components:
                         again: { type: boolean, description: The send repeats an e-invoice that the operator has or may have. }
                         requestedBy: { type: string }
                         requestedAt: { type: string, format: date-time }
+    SiteMemberPagesSync:
+      type: [object, 'null']
+      description: >-
+        Whether the last round of a portal mirror brought the layouts of the members' pages. Null before
+        the first round, and with an origin on an older version, which sends them to anyone.
+      required: [synced]
+      properties:
+        synced: { type: boolean }
+        code:
+          type: string
+          description: >-
+            Why not: ORIGIN_NOT_A_PEER (no peer here has the address in `site.lb_origin_url`),
+            NO_NODE_KEY, ORIGIN_REDIRECTS, or the origin's own code from `GET /v1/site/sync`.
     AimeatEnvelope:
       type: object
       required: [ok, protocol, version, node, timestamp, request_id]
@@ -77686,6 +77699,16 @@ paths:
                             type: string
                           node_name:
                             type: string
+                          lb_mode:
+                            type: object
+                            description: The state of the copy on a node that mirrors another node's portal; absent on any other.
+                            properties:
+                              enabled: { type: boolean }
+                              origin_url: { type: string }
+                              last_sync: { type: string, format: date-time, nullable: true }
+                              last_error: { type: string, nullable: true }
+                              syncing: { type: boolean }
+                              member_pages: { $ref: '#/components/schemas/SiteMemberPagesSync' }
 
   /v1/site/template:
     get:
@@ -117523,7 +117546,17 @@ paths:
       description: |
         Return portal content changed since `?since=` (ISO timestamp) for LB nodes to mirror: the
         site template and its language versions, portal memory keys, node KV, and system board
-        posts. No auth — portal content is public. A stored page layout (`portal/layout.*`) comes
+        posts. No sign-in: portal content is public.
+
+        The layouts of the members' pages (`portal/layout.*` except `portal/layout.portal`) come only
+        for a mirror that proves which node it is: the request is signed with the key this node pinned
+        for it (`x-source-node`, `x-timestamp`, `x-audience`, `x-nonce`, `x-signature` over `purpose`
+        site-mirror and `since`, and the ML-DSA-65 signature once that key is pinned), over an active
+        peer link with `replicate_memory` on. It gets all of them in every answer, whatever `since`
+        says. A caller without a proof, or with one that fails, is answered 200 with the public part;
+        `member_pages` says why the layouts were left out.
+
+        A stored page layout (`portal/layout.*`) comes
         without its hidden blocks and without `meta.updatedBy` and `meta.note`: the blocks the
         operator hid, who changed the page and the message they left are for the operator, who
         reads them on `/v1/site/layout/{surface}` of this node. When every block of a page is
@@ -117535,6 +117568,11 @@ paths:
           required: false
           schema: { type: string, format: date-time }
           description: Only return content updated after this timestamp.
+        - { name: x-source-node, in: header, required: false, schema: { type: string }, description: The node ID of the mirror that signs the request. }
+        - { name: x-timestamp, in: header, required: false, schema: { type: string, format: date-time }, description: When the mirror signed it; at most five minutes old. }
+        - { name: x-audience, in: header, required: false, schema: { type: string }, description: The node ID the request is for. }
+        - { name: x-nonce, in: header, required: false, schema: { type: string }, description: A value of this request alone; a signature is good for one request. }
+        - { name: x-signature, in: header, required: false, schema: { type: string }, description: The mirror's Ed25519 signature. }
       responses:
         '200':
           description: Sync payload
@@ -117564,6 +117602,20 @@ paths:
                             description: The language code of every version that exists, so a copy drops one the origin no longer has.
                             items: { type: string }
                           memory_keys: { type: array, items: { type: object } }
+                          member_pages:
+                            type: object
+                            description: Whether the layouts of the members' pages are in `memory_keys`.
+                            required: [sent]
+                            properties:
+                              sent: { type: boolean }
+                              code:
+                                type: string
+                                description: >-
+                                  Why they are not: PROOF_REQUIRED (an unsigned request), UNAUTHORIZED,
+                                  STALE_TIMESTAMP, REPLAYED, FORBIDDEN (no active link),
+                                  POLICY_DENIED (the link does not replicate memory),
+                                  PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID.
+                              message: { type: string }
                           deleted_memory_keys: { type: array, items: { type: string } }
                           kv: { type: object }
                           system_board_posts: { type: array, items: { type: object } }
@@ -126814,12 +126866,15 @@ paths:
   /v1/admin/site/sync:
     post:
       operationId: triggerAdminSiteSync
-      summary: Push portal content to the load-balancer origin now
+      summary: Copy portal content from the load-balancer origin now
       description: >-
         Runs the site sync that otherwise runs on a timer: the portal template and the portal memory
-        keys are pushed to the configured origin. The response says how much moved. Registered only
-        on a node with the site load balancer configured; 404 on another, and once
-        `site.lb_enabled` is turned off. Operator only.
+        keys are copied here from the configured origin. The response says how much moved, and
+        `member_pages` whether the origin sent the layouts of the members' pages. It sends them when
+        the two nodes are active peers, the peer here has the address in `site.lb_origin_url`, and
+        the origin replicates memory to this node; without them the ones stored here stay as they
+        are. Registered only on a node with the site load balancer configured; 404 on another, and
+        once `site.lb_enabled` is turned off. Operator only.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -126839,12 +126894,13 @@ paths:
                           synced: { type: boolean }
                           template_updated: { type: boolean }
                           memory_keys_synced: { type: integer }
+                          member_pages: { $ref: '#/components/schemas/SiteMemberPagesSync' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '502':
-          description: SYNC_FAILED. The origin could not be reached or refused the push.
+          description: SYNC_FAILED. The origin could not be reached or answered with an error.
           content:
             application/json:
               schema:

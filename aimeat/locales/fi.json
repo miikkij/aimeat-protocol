@@ -22084,7 +22084,7 @@
     "cfgDesc_site_max_template_size_kb": "Sivustopohjan enimmäiskoko kilotavuina.",
     "cfgDesc_site_cache_ttl_seconds": "Pohjan välimuistin elinaika sekunteina (0 = ei välimuistia).",
     "cfgDesc_site_lb_enabled": "Sivuston kuormantasaus käytössä. Muutos tulee voimaan heti. Kun poistat asetuksen käytöstä, voit muokata portaalia tällä palvelimella, eikä synkronointi enää kirjoita muutostesi päälle. Yksi asia odottaa: jos asetus oli pois käytöstä tai lähdeosoite puuttui, kun palvelin käynnistyi, synkronointi alkaa vasta seuraavan uudelleenkäynnistyksen jälkeen.",
-    "cfgDesc_site_lb_origin_url": "Kuormantasauksen lähdeosoite.",
+    "cfgDesc_site_lb_origin_url": "Sen palvelimen osoite, jonka portaalin tämä palvelin kopioi. Julkinen portaali kopioituu aina. Jäsenten sivujen asettelut tulevat vain, kun palvelimet ovat toistensa aktiivisia vertaisia, vertaisen osoite täällä on tämä sama osoite ja lähdepalvelimella on tämän palvelimen kohdalla päällä Replikoi muisti.",
     "cfgDesc_site_lb_sync_interval_min": "Pohjien synkronointiväli minuutteina.",
     "cfgDesc_site_lb_sync_on_startup": "Synkronoi pohjat lähteestä käynnistyessä.",
     "cfgDesc_consul_enabled": "Consul-integraatio käytössä.",
@@ -41857,7 +41857,8 @@
         "what": "Tämä palvelin lähettää vertaiselle kopiot muistimerkinnöistä, jotka ovat julkisia ja joiden omistaja on antanut suostumuksen federaatiojakoon. Se myös ottaa vastaan vertaisen lähettämät kopiot ja pitää ne erillään omasta muistista. Luokitus voi silti pitää merkinnän tällä palvelimella. Kopiot lähtevät, kun merkintä muuttuu, tai ajastetulla kierroksella sen mukaan, mitä Synkronointitapa määrää. Kytkimen voi kytkeä päälle vain Jäsen- ja Genesis-tasolla.",
         "ex1": "Päällä: vertainen, jolla ihmiset julkaisevat yhteistä tietoa. Julkiset merkinnät kulkevat molempiin suuntiin.",
         "ex2": "Pois: vertainen, jonka kanssa vaihdat työtä mutta et muistia. Mitään merkintää ei lähetetä sinne, eikä sieltä tulevia kopioita tallenneta.",
-        "tip": "Vain julkiset merkinnät, joihin omistaja on antanut suostumuksen, lähtevät, joten yksityinen muisti ei lähde koskaan. Kytke asetus pois päältä, kun vertainen ei saa säilyttää kopioita mistään täältä."
+        "ex3": "Päällä: toinen palvelin, joka näyttää kopion tämän palvelimen portaalista. Se saa myös jäsenten sivujen asettelut, kun se todistaa avaimellaan olevansa tämä vertainen.",
+        "tip": "Vain julkiset merkinnät, joihin omistaja on antanut suostumuksen, lähtevät, joten yksityinen muisti ei lähde koskaan. Jäsenten sivujen asettelut ovat palvelimen omia sivuja, eikä niissä ole kenenkään muistia. Kytke asetus pois päältä, kun vertainen ei saa säilyttää kopioita mistään täältä."
       },
       "peer_mode": {
         "title": "Vertaistila",

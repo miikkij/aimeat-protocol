@@ -31,6 +31,7 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-31 — 'site-mirror' (credential-strategies-node.ts): a node that mirrors this node's site.
  *   2026-12-24 — 'shared-folders' (credential-strategies-node.ts): the two ends of a home computer's link about its shared folders.
  *   2026-12-24 — A pickup code and a signing link sent through the node's own dispatch count to the
  *     caller's account (middleware/rate-limit.ts limitCallerOf; security review portion 53, F-b5e77c3180).
@@ -108,7 +109,7 @@ import { logger } from '../utils/logger.js';
 import {
     federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
     memberAct, memberActReceipt, homeAccount, sharedFolders, membershipNotice, personMove, networkAgreement, networkHandover, networkRelay, networkMemberGrant,
-    publicationHolder, publicationNotice, type PublicationNotice,
+    publicationHolder, publicationNotice, siteMirror, type PublicationNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
     type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
@@ -122,6 +123,7 @@ import type { RelayedFrom } from '../services/federation-intake/relay-receive.js
 import type { MemberGrantAsker } from '../services/federation/network/relay-attachments.js';
 import type { MembershipNotice } from '../services/federation/member-act/memberships.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
+import type { MirrorProof } from '../services/site/mirror-proof.js';
 
 /** The principal each kind puts on the request. */
 export interface CredentialPrincipals {
@@ -180,6 +182,8 @@ export interface CredentialPrincipals {
     'publication-holder': HolderCtx;
     /** The follows of the publication the notice names. */
     'publication-notice': PublicationNotice;
+    /** The mirror that signed, or why the caller is none: the feed's public part is answered either way. */
+    'site-mirror': MirrorProof;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -243,6 +247,8 @@ export interface StrategyOptions {
     /** The publication is the route's :owner and :id. */
     'publication-holder': { config: AimeatConfig; storage: Storage };
     'publication-notice': { config: AimeatConfig; storage: Storage };
+    /** The moment the feed is asked from is the query's `since`. */
+    'site-mirror': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -533,6 +539,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'network-member-grant': networkMemberGrant,
     'publication-holder': publicationHolder,
     'publication-notice': publicationNotice,
+    'site-mirror': siteMirror,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

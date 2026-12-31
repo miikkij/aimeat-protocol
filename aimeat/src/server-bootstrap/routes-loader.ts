@@ -709,21 +709,21 @@ export async function mountRoutes(
   app.use(validateRouter(config));
   app.use(unfurlRouter(config));                        // GET /v1/unfurl(/image) — link previews
   app.use(mcpRouter(config, storage, peers));
-  app.use(siteRouter(config, storage, siteService));    // Portal settings; bootstrap owns GET /
+  app.use(siteRouter(config, storage, siteService, peers));   // Portal settings; bootstrap owns GET /
 
   // Site LB sync — manual trigger endpoint + background job. Not a flagged mount: off, the route
   // answers 404, and test/api-full.ts asserts exactly that, so it keeps its bare `if`.
   if (config.siteLbEnabled && config.siteLbOriginUrl) {
     app.post('/v1/admin/site/sync', requireAuth(), requireOperator(storage), async (_req, res, next) => {
       try {
-        const result = await triggerSiteSync(config, storage, siteService);
+        const result = await triggerSiteSync(config, storage, siteService, peers);
         if (!result) { next(); return; } // turned off since the start: 404, as above
-        res.json(success(config.nodeId, { synced: true, template_updated: result.templateUpdated, memory_keys_synced: result.memoryKeysSynced }));
+        res.json(success(config.nodeId, { synced: true, template_updated: result.templateUpdated, memory_keys_synced: result.memoryKeysSynced, member_pages: result.memberPages ?? null }));
       } catch (err) {
         res.status(502).json(error(config.nodeId, 'SYNC_FAILED', err instanceof Error ? err.message : 'Sync failed'));
       }
     });
-    startSiteSyncJob(config, storage, siteService);
+    startSiteSyncJob(config, storage, siteService, peers);
   }
   flagged.mountSwitch('portfolio', SWITCHED_ROUTES.portfolio, () => portfolioRouter(config, storage));
 

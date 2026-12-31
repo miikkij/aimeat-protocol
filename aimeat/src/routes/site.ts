@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-31 — GET /v1/site/sync gives the layouts of the members' pages only to a mirror that proves which
+ *     node it is (credential 'site-mirror'; Jouni, 2026-12-31).
  *   2026-12-26 — GET /v1/site/sync leaves out who changed a page layout and their message (security review
  *     U9, F-843bbd433b).
  *   2026-12-23 — The config provenance is not handed to themesRouter: a settings write finds the registry of
@@ -46,6 +48,8 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
+import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
+import type { PeerInfo } from '../services/federation.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { withoutHiddenPosts } from '../services/boards-read/moderation.js';
@@ -54,7 +58,7 @@ import { SiteError } from '../services/site-record/site-owner.js';
 import { readTemplateOp, storeTemplateOp, removeTemplateOp, type TemplateOpRefusal } from '../services/site/template-ops.js';
 import { siteLayoutRouter } from './site-layout.js';
 import { themesRouter } from './themes.js';
-import { isReservedSurfaceKey, syncValueOf } from '../services/surface-layout/keys.js';
+import { isMemberLayoutKey, isReservedSurfaceKey, syncValueOf } from '../services/surface-layout/keys.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
@@ -65,7 +69,8 @@ import { placeNameFor } from '../services/install/place-name.js';
 const STORE_TIERS_TTL_MS = 5 * 60 * 1000;
 let storeTiersCache: { store: string; at: number; body: { store: string | null; from: string | null; tiers: { name: string; price: string }[] } } | null = null;
 
-export function siteRouter(config: AimeatConfig, storage: Storage, siteService?: SiteService): Router {
+/** `peers`: the node's live links, which say who may be a mirror; without them no caller proves itself. */
+export function siteRouter(config: AimeatConfig, storage: Storage, siteService?: SiteService, peers?: Map<string, PeerInfo>): Router {
     const router = Router();
     const site = siteService ?? nodeSiteService(config, storage);
 
@@ -362,8 +367,10 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
         emitChange('site');
     });
 
-    // GET /v1/site/sync — Origin sync endpoint for LB nodes (no auth, portal content is public)
-    router.get('/v1/site/sync', async (req, res) => {
+    // GET /v1/site/sync — Origin sync endpoint for LB nodes. Anyone reads the portal content; the layouts
+    // of the members' pages go to a mirror that signs its request (services/site/mirror-proof.ts).
+    router.get('/v1/site/sync', acceptCredential('site-mirror', { config, peers }), async (req, res) => {
+        const mirror = credentialOf(req, 'site-mirror');
         const since = req.query.since as string | undefined;
         const sinceDate = since ? new Date(since) : new Date(0);
 
@@ -387,10 +394,11 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
             if (version) templateVersions.push({ lang: page.lang!, html: version.template, updated_at: version.updatedAt });
         }
 
-        // Portal memory keys
+        // Portal memory keys. A proven mirror gets every member layout whatever `since` says: one that
+        // changed while the mirror could not prove itself is older than its last sync.
         const allMemory = await storage.listMemory('__site__', { prefix: 'portal/' });
         const memoryKeys = allMemory
-            .filter(r => new Date(r.updatedAt) > sinceDate)
+            .filter(r => (isMemberLayoutKey(r.key) ? mirror.proven : new Date(r.updatedAt) > sinceDate))
             .map(r => ({ key: r.key, value: syncValueOf(r.key, r.value), updated_at: r.updatedAt }));
 
         // System board posts
@@ -412,6 +420,7 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
             template_versions: templateVersions,
             template_languages: pages.map(p => p.lang),
             memory_keys: memoryKeys,
+            member_pages: mirror.proven ? { sent: true } : { sent: false, code: mirror.code, message: mirror.message },
             deleted_memory_keys: [],
             kv: config.siteKv,
             system_board_posts: systemBoardPosts,

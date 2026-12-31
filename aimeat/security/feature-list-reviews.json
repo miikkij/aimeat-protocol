@@ -321,7 +321,7 @@
       "digest": "sha256:cddf435b8333f60c5ba3b6ad"
     },
     "16. Public presence and discovery": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2026-12-31",
       "watches": [
         "aimeat/src/routes/sitemaps.ts",
         "aimeat/src/routes/site.ts",
@@ -334,7 +334,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:4ca11e69c8db409889d4aed2"
+      "digest": "sha256:75f974cd290edd3a03cc15d7"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-30",
@@ -1355,15 +1355,16 @@
     },
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "00e42cfdd7ac56cb",
-      "aimeat/src/routes/site.ts": "288f73fcd9869350",
+      "aimeat/src/routes/site.ts": "2e9c6dc02046cc3a",
       "aimeat/src/routes/site-layout.ts": "8b0e4ba81076e37c",
       "aimeat/src/routes/portfolio.ts": "86821de67a200394",
       "aimeat/src/routes/markdown-mirrors.ts": "16b5e947fb29d3ab",
       "aimeat/src/services/seo/indexnow-site.ts": "9dfa500fa646a3a3",
       "aimeat/src/services/seo/seo-status.ts": "b888bbdb0c4b4152",
-      "aimeat/src/services/site/site-sync.ts": "0e65dbd514894bd8",
+      "aimeat/src/services/site/mirror-proof.ts": "99b51b490804de0f",
+      "aimeat/src/services/site/site-sync.ts": "7d132e742eaaa0c0",
       "aimeat/src/services/site/site-tags.ts": "fcebd0f5ea8709ed",
-      "aimeat/src/services/site/site.ts": "9580efe76d0fc246",
+      "aimeat/src/services/site/site.ts": "f1b58526b4367095",
       "aimeat/src/services/site/template-languages.ts": "ae550a008dd9e1c2",
       "aimeat/src/services/site/template-ops.ts": "54c784dd0c7fa3e2",
       "aimeat/src/services/portfolio/body-live.ts": "4a124cf4a8b905ba",

@@ -15,6 +15,7 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-31 — 'site-mirror': a node that mirrors this node's site, signing its request for the feed.
  *   2026-12-24 — 'shared-folders': the two ends of a home computer's shared folders ask each other, signed.
  *   2026-12-23 — 'publication-holder' names the ML-DSA-65 signature and 'publication-notice' its time limit (portion 47).
  *   2026-12-23 — 'network-member' names the member's signature over the whole request and the expired membership that
@@ -312,6 +313,13 @@ export const CREDENTIAL_KINDS = {
             + 'list (services/federation/member-act/memberships.ts membershipNoticeRefusal). It changes only that peer\'s own '
             + 'entry on the person\'s membership map.',
         admitsNoCredential: false,
+    },
+    'site-mirror': {
+        credential: 'A node that mirrors this node\'s site, asking for the feed of its public portal: a request signed with the node '
+            + 'key this node pinned for that active peer, over the purpose and the moment it asks from, on a link that may copy '
+            + 'memory (services/site/mirror-proof.ts mirrorProof). A request with no proof, or with one that fails, is taken as '
+            + 'an ordinary read of the public portal and gets no layout of the members\' pages.',
+        admitsNoCredential: true,
     },
 } as const satisfies Record<string, CredentialKindInfo>;
 

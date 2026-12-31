@@ -21296,7 +21296,7 @@
     "cfgDesc_site_max_template_size_kb": "Max site template size in KB",
     "cfgDesc_site_cache_ttl_seconds": "Site template cache TTL in seconds (0 = no cache)",
     "cfgDesc_site_lb_enabled": "Enable site load balancing. A change takes effect at once: when you turn it off, you can edit the portal here and no sync writes over your changes. One thing waits: if the server started with this off, or without an origin URL, the sync starts after the next restart.",
-    "cfgDesc_site_lb_origin_url": "Load balancer origin URL",
+    "cfgDesc_site_lb_origin_url": "Address of the server whose portal this server copies. The public portal comes from any address. The layouts of the members' pages come only when the two servers are active peers of each other, the peer here has this same address, and Replicate Memory is on for this server at the origin.",
     "cfgDesc_site_lb_sync_interval_min": "LB template sync interval in minutes",
     "cfgDesc_site_lb_sync_on_startup": "Sync templates from origin on startup",
     "cfgDesc_consul_enabled": "Enable Consul integration",
@@ -40904,7 +40904,8 @@
         "what": "This server sends the peer copies of memory entries that are public and whose owner has consented to federation sharing. It also accepts the copies that the peer sends, and keeps them apart from local memory. A classification can still keep an entry on this server. Copies go when an entry changes or in the scheduled round, as Sync mode sets. Only the Member and Genesis levels can turn it on.",
         "ex1": "On: a partner server where people publish shared knowledge. Public entries go both ways.",
         "ex2": "Off: a peer you exchange work with but share no memory with. No entry goes there, and no copy from there is stored.",
-        "tip": "Only public entries with the owner's consent leave, so private memory never goes. Turn it off when a peer must not keep copies of anything from here."
+        "ex3": "On: a second server that shows a copy of this server's portal. It also gets the layouts of the members' pages, when it proves with its key that it is this peer.",
+        "tip": "Only public entries with the owner's consent leave, so private memory never goes. The layouts of the members' pages hold the server's own pages and nobody's memory. Turn it off when a peer must not keep copies of anything from here."
       },
       "peer_mode": {
         "title": "Peer Mode",

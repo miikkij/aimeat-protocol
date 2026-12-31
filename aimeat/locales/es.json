@@ -22084,7 +22084,7 @@
     "cfgDesc_site_max_template_size_kb": "Tamaño máximo de la plantilla del sitio, en KB.",
     "cfgDesc_site_cache_ttl_seconds": "Vida de la caché de plantillas, en segundos (0 = sin caché).",
     "cfgDesc_site_lb_enabled": "Balanceo de carga del sitio activado. El cambio entra en vigor de inmediato: si desactivas esta opción, puedes editar el portal en este servidor y ninguna sincronización sobrescribe tus cambios. Solo una cosa espera: si el servidor arrancó con esta opción desactivada o sin la URL de origen, la sincronización empieza después del próximo reinicio.",
-    "cfgDesc_site_lb_origin_url": "URL de origen del balanceador.",
+    "cfgDesc_site_lb_origin_url": "Dirección del servidor cuyo portal copia este servidor. El portal público se copia siempre. El diseño de las páginas de los miembros llega solo cuando los dos servidores son pares activos entre sí, el par tiene aquí esta misma dirección y el origen tiene activado Replicar la memoria para este servidor.",
     "cfgDesc_site_lb_sync_interval_min": "Intervalo de sincronización de plantillas, en minutos.",
     "cfgDesc_site_lb_sync_on_startup": "Sincronizar plantillas desde el origen al arrancar.",
     "cfgDesc_consul_enabled": "Integración con Consul activada.",
@@ -41857,7 +41857,8 @@
         "what": "Este servidor le manda al par copias de las entradas de memoria que son públicas y cuyo propietario dio su consentimiento para compartirlas en la federación. También acepta las copias que manda el par y las guarda aparte de la memoria local. Una clasificación todavía puede dejar una entrada en este servidor. Las copias salen cuando una entrada cambia o en la ronda programada, según Modo de sincronización. Solo se puede activar en los niveles Miembro y Génesis.",
         "ex1": "Activado: un servidor socio donde la gente publica conocimiento compartido. Las entradas públicas pasan en los dos sentidos.",
         "ex2": "Desactivado: un par con el que intercambias trabajo pero no memoria. No sale ninguna entrada hacia allí, y no se guarda ninguna copia que llegue de allí.",
-        "tip": "Solo salen entradas públicas con el consentimiento del propietario, así que la memoria privada nunca sale. Desactívalo cuando un par no deba guardar copias de nada de aquí."
+        "ex3": "Activado: un segundo servidor que muestra una copia del portal de este servidor. También recibe el diseño de las páginas de los miembros, cuando demuestra con su clave que es este par.",
+        "tip": "Solo salen entradas públicas con el consentimiento del propietario, así que la memoria privada nunca sale. El diseño de las páginas de los miembros es del propio servidor y no contiene la memoria de nadie. Desactívalo cuando un par no deba guardar copias de nada de aquí."
       },
       "peer_mode": {
         "title": "Modo del par",

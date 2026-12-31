@@ -4937,6 +4937,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), 2026-12-23 and 2026-12-24, the node's own read: Signal stream config and monthly counters, of the one owner whose streams they are. getMemoryByKeys reads the monthly counters of several of that owner's streams at once."
     },
+    "src/services/site/site-sync.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Reviewed 2026-12-31, the node's own read: a portal mirror compares the page layouts it stored under __site__ with what the origin sent, so an unchanged one is not written again. Nothing read here is answered to anyone."
+    },
     "src/services/site/site-tags.ts": {
       "reads": {
         "getMemory": 2
