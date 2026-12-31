@@ -15,6 +15,8 @@
  *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-31 -- POST /v1/setup/init checks the kind of the shown name and the size of it and of the
+ *     imported key, with its own 400 INVALID_INPUT (security review portion 98).
  *   2026-12-25 -- The first account's app agent is stored with the node's default agent permissions, the
  *     list every other account's app agent gets; it was stored with none given, which PostgreSQL kept as
  *     every permission and SQLite as no list (security review portion 58, C5).
@@ -121,6 +123,10 @@ function resolvePublicFile(filename: string): string | null {
 
 /** What the setup answers once the node has its first account. */
 const ALREADY_CONFIGURED_MESSAGE = 'This node is already configured. Setup can only run once.';
+
+/** The longest name and imported key of the first account, as openapi.yaml states them. */
+const MAX_DISPLAY_NAME_CHARS = 500;
+const MAX_PUBLIC_KEY_CHARS = 16_384;
 
 /** Callback to invalidate the first-run cache when setup completes. */
 export type SetupCompleteCallback = () => void;
@@ -348,6 +354,16 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
             // Validate importPublicKey if provided
             if (importPublicKey !== undefined && (typeof importPublicKey !== 'string' || importPublicKey.trim().length === 0)) {
                 res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'owner.importPublicKey must be a non-empty string'));
+                return;
+            }
+            // The sizes openapi.yaml states. The body guard leaves this route to its own answers
+            // (data/openapi-body-modes.ts, OPEN_CHECKED_ROUTES).
+            if (typeof importPublicKey === 'string' && importPublicKey.length > MAX_PUBLIC_KEY_CHARS) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `owner.importPublicKey must be at most ${MAX_PUBLIC_KEY_CHARS} characters`));
+                return;
+            }
+            if (displayName !== undefined && displayName !== null && (typeof displayName !== 'string' || displayName.length > MAX_DISPLAY_NAME_CHARS)) {
+                res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `owner.displayName must be text of at most ${MAX_DISPLAY_NAME_CHARS} characters`));
                 return;
             }
 

@@ -35,6 +35,8 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-31 -- A call that names no agent is refused with the identities while agents of two owners are
+ *     loaded; it ran as the one primary agent (security review portion 98).
  *   2026-12-29 -- The REST proxy gives every model route its own limit (routeWaitMs), on both paths; it did
  *     for the LLM route alone, and there the direct path still ended at fetch's own 300 s
  *     (security review portion 92, I-1).
@@ -587,7 +589,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
    * caller sends and nothing about them should have to change. The registry resolves it to one
    * identity when exactly one loaded agent has that name — every single-owner daemon, unchanged —
    * and REFUSES, naming both GAIIs, when two owners on this daemon share it. A caller that knows
-   * exactly which it means may send the full GAII in the same header instead.
+   * exactly which it means may send the full GAII in the same header instead. A call that names no
+   * agent gets the primary one of a single-owner daemon, and is refused with the identities when
+   * agents of two owners are loaded.
    */
   const resolveAgent = (req: Request): RegisteredAgent => {
     const header = req.headers['x-aimeat-agent'];
@@ -601,7 +605,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     // names another agent the call is refused, because one of the two would be dropped in silence.
     const callPath = req.path.startsWith('/local/call/') ? decodeURIComponent(req.path.slice('/local/call/'.length)) : null;
     const bodyName = callPath ? routingAgentName(callPath, req.body) : undefined;
-    if (!bodyName) return registry.resolve(identifier || undefined);
+    if (!bodyName) return identifier ? registry.resolve(identifier) : registry.resolveUnnamed();
     const named = registry.resolve(bodyName);
     if (identifier) {
       const routed = registry.resolve(identifier);

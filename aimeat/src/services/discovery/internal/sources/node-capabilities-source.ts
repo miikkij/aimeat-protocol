@@ -39,6 +39,7 @@ export function createNodeCapabilitiesSource(): DiscoverySource {
   return {
     id: NODE_CAPABILITIES_SOURCE_ID,
     gating: 'none',
+    builtIn: true,
 
     async enumerate(ctx: DiscoveryContext): Promise<RawHit[]> {
       // Every scope. In `own` these are as much "what I can use" as the caller's own records are —

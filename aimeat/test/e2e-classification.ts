@@ -21,6 +21,8 @@
  *   review a label suggestion or a policy proposal, a non-operator does not move the switch.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification
  * @version-history
+ *   2026-12-31 — The eight connector calls name their agent, because the daemon serves agents of two
+ *     owners (security review portion 98; the refusal without a name: e2e-connect-departed).
  *   2026-12-24 — Security review, items 50.5a and 50.5d: the operator's agent holding operator:admin
  *     moves the switch every way on MCP, REST and the connector (it was refused a loosening with
  *     PERSON_REQUIRED), and an agent without classification:decide is answered SCOPE_DENIED on a
@@ -98,7 +100,7 @@ async function json(path: string, opts: RequestInit = {}, base = BASE): Promise<
   const body = ct.includes('json') ? await res.json() : { _raw: await res.text() };
   return { status: res.status, body };
 }
-const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` }), asBot = () => ({ 'X-Aimeat-Agent': bot.gaii });
 async function sign(privB64: string, msg: string): Promise<string> {
   return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
 }
@@ -455,7 +457,7 @@ await test('The connector daemon starts with the agent and the operator\'s agent
   loopback = `http://127.0.0.1:${disc.port}`;
   daemonSecret = String(disc.secret ?? '');
   connector = new Client({ name: 'classification-e2e', version: '1.0.0' });
-  await connector.connect(new StreamableHTTPClientTransport(new URL(`${loopback}/v1/mcp`), { requestInit: { headers: { Authorization: `Bearer ${daemonSecret}` } } }));
+  await connector.connect(new StreamableHTTPClientTransport(new URL(`${loopback}/v1/mcp`), { requestInit: { headers: { Authorization: `Bearer ${daemonSecret}`, ...asBot() } } }));
 });
 
 await test('CONNECTOR MCP: hidden reads as absent, warning carries its warning, allowed is plain', async () => {
@@ -483,12 +485,12 @@ await test('CONNECTOR MCP: hidden is in no list and no search', async () => {
 });
 
 await test('CONNECTOR /local/call: the shell-callable read answers hidden as absent too', async () => {
-  const h = await json('/local/call/aimeat_memory_read', { method: 'POST', body: JSON.stringify({ key: OWN.hidden, owner_scope: true }) }, loopback);
+  const h = await json('/local/call/aimeat_memory_read', { method: 'POST', headers: asBot(), body: JSON.stringify({ key: OWN.hidden, owner_scope: true }) }, loopback);
   assert(h.body?.ok === false, `hidden: ${JSON.stringify(h.body).slice(0, 200)}`);
-  const none = await json('/local/call/aimeat_memory_read', { method: 'POST', body: JSON.stringify({ key: ABSENT, owner_scope: true }) }, loopback);
+  const none = await json('/local/call/aimeat_memory_read', { method: 'POST', headers: asBot(), body: JSON.stringify({ key: ABSENT, owner_scope: true }) }, loopback);
   assert(h.body?.error?.code === 'NOT_FOUND' && none.body?.error?.code === 'NOT_FOUND' && h.status === none.status,
     `hidden answers as absent, NOT_FOUND: ${h.status} ${JSON.stringify(h.body?.error)} | absent: ${none.status} ${JSON.stringify(none.body?.error)}`);
-  const w = await json('/local/call/aimeat_memory_read', { method: 'POST', body: JSON.stringify({ key: OWN.warning, owner_scope: true }) }, loopback);
+  const w = await json('/local/call/aimeat_memory_read', { method: 'POST', headers: asBot(), body: JSON.stringify({ key: OWN.warning, owner_scope: true }) }, loopback);
   assert(w.body?.ok === true && !!warningOf(w.body.data), `warning: ${JSON.stringify(w.body).slice(0, 300)}`);
 });
 
@@ -583,10 +585,10 @@ await test('An AI\'s label on a person\'s item waits as a suggestion, and pendin
 });
 
 await test('CONNECTOR /local/call explorer: the same waiting suggestion, through the CLI dispatch', async () => {
-  const r = await json('/local/call/aimeat_classification', { method: 'POST', body: JSON.stringify({ action: 'explorer', pending: true }) }, loopback);
+  const r = await json('/local/call/aimeat_classification', { method: 'POST', headers: asBot(), body: JSON.stringify({ action: 'explorer', pending: true }) }, loopback);
   assert(r.body?.ok === true, `explorer: ${JSON.stringify(r.body).slice(0, 300)}`);
   assert((r.body.data.items as any[]).some(x => x.key === OWN.allowed), `pending over the connector: ${JSON.stringify(r.body.data.items)}`);
-  const no = await json('/local/call/aimeat_classification', { method: 'POST', body: JSON.stringify({ action: 'explorer', mode: 'all' }) }, loopback);
+  const no = await json('/local/call/aimeat_classification', { method: 'POST', headers: asBot(), body: JSON.stringify({ action: 'explorer', mode: 'all' }) }, loopback);
   assert(no.body?.ok === false && no.body?.error?.code === 'INVALID_INPUT', `a field explorer does not take: ${JSON.stringify(no.body).slice(0, 200)}`);
 });
 
@@ -798,7 +800,7 @@ await test('DENIAL: an agent without classification:decide makes no exception ov
   assert(rest.status === 403 && rest.body?.error?.code === 'SCOPE_DENIED', `REST: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
   const mcp = await nodeTool(bot.mcp, 'aimeat_classification', { action: 'exception_set', key: OWN.hidden, exception_action: 'ai-send', reason: 'I need it.' });
   assert(mcp.isError && mcp.text.startsWith('SCOPE_DENIED') && mcp.text.includes('classification:decide'), `node MCP: ${mcp.text.slice(0, 200)}`);
-  const cli = await json('/local/call/aimeat_classification', { method: 'POST', body: JSON.stringify({ action: 'exception_set', key: OWN.hidden, exception_action: 'ai-send', reason: 'I need it.' }) }, loopback);
+  const cli = await json('/local/call/aimeat_classification', { method: 'POST', headers: asBot(), body: JSON.stringify({ action: 'exception_set', key: OWN.hidden, exception_action: 'ai-send', reason: 'I need it.' }) }, loopback);
   assert(cli.body?.ok === false && cli.body?.error?.code === 'SCOPE_DENIED', `connector: ${JSON.stringify(cli.body).slice(0, 200)}`);
   const own = await json('/v1/classification/exceptions', { headers: auth(alice.token) });
   assert(!(own.body.data.exceptions as any[]).some(e => e.by === bot.gaii), 'nothing was stored for the agent');
@@ -812,7 +814,7 @@ await test('LIST: the owner\'s exception reads the same on REST, the node MCP an
   ownException = made.body.data.id;
   const mcp = await nodeTool(bot.mcp, 'aimeat_classification', { action: 'exception_list', exception_action: 'ai-send' });
   assert(!mcp.isError && (mcp.payload?.exceptions as any[]).some(e => e.id === ownException), `node MCP: ${mcp.text.slice(0, 300)}`);
-  const cli = await json('/local/call/aimeat_classification', { method: 'POST', body: JSON.stringify({ action: 'exception_list' }) }, loopback);
+  const cli = await json('/local/call/aimeat_classification', { method: 'POST', headers: asBot(), body: JSON.stringify({ action: 'exception_list' }) }, loopback);
   assert(cli.body?.ok === true && (cli.body.data.exceptions as any[]).some((e: any) => e.id === ownException), `connector: ${JSON.stringify(cli.body).slice(0, 300)}`);
 });
 

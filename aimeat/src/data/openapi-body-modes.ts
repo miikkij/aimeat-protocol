@@ -225,10 +225,11 @@ export const EXEMPT_BODY_ROUTES: readonly ExemptBodyRoute[] = ROUTE_OWN_REFUSAL.
  * wrong kind, or one over its length, is refused for a caller without a session too; every other
  * mismatch stays the route's to answer, with its own code. The routes that another server, an agent
  * or an app calls without a session are not here: a newer one may send more than this contract names.
+ * Nor is POST /v1/setup/init: its handler checks the kind and the size of every field itself and answers
+ * 400 INVALID_INPUT (e2e-setup-and-verification).
  */
 export const OPEN_CHECKED_ROUTES: readonly string[] = [
     'POST /v1/setup/settings',
-    'POST /v1/setup/init',
     'POST /v1/admin/setup/auth',
     'POST /v1/admin/setup/register',
     'POST /v1/admin/setup/token',

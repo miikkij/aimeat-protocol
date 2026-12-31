@@ -117524,8 +117524,11 @@ paths:
         Return portal content changed since `?since=` (ISO timestamp) for LB nodes to mirror: the
         site template and its language versions, portal memory keys, node KV, and system board
         posts. No auth — portal content is public. A stored page layout (`portal/layout.*`) comes
-        without `meta.updatedBy` and `meta.note`: who changed it and the message they left are for
-        the operator, who reads them on `/v1/site/layout/{surface}` of this node.
+        without its hidden blocks and without `meta.updatedBy` and `meta.note`: the blocks the
+        operator hid, who changed the page and the message they left are for the operator, who
+        reads them on `/v1/site/layout/{surface}` of this node. When every block of a page is
+        hidden, one empty group with `hidden: true` stands for them, so the mirror's page is
+        empty too.
       parameters:
         - name: since
           in: query

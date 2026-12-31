@@ -9,7 +9,6 @@
  *   the node's only thread for 7 s (security review portion 98, V6). These read each character once
  *   and give the same answer. For white space of every kind, use the language's own `trim`,
  *   `trimStart` and `trimEnd`; for the slashes of an address, utils/trailing-slashes.ts.
- *   `pnpm check:slow-patterns` refuses the pattern form in src/.
  * @structure trimEndOf(text, chars) · trimOf(text, chars) · trimLineEnds(text) · runsWithBreakAsSpace(text)
  * @usage const slug = trimOf(name.toLowerCase().replace(/[^a-z0-9-]+/g, '-'), '-').slice(0, 63);
  * @version-history

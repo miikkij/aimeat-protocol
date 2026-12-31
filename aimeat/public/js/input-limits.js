@@ -11,6 +11,7 @@
  * @usage import { INPUT_LIMITS } from '/js/input-limits.js';
  *        html`<${TextField} label=${t('x.title')} maxLength=${INPUT_LIMITS.title} … />`
  * @version-history
+ *   2026-12-31 — secret, signed and prompt, as the server has them (security review portion 98).
  *   v1.0.0 — 2026-10-27 — Initial (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  */
 export const INPUT_LIMITS = Object.freeze({
@@ -23,4 +24,7 @@ export const INPUT_LIMITS = Object.freeze({
   email: 254,
   description: 10_000,
   text: 100_000,
+  secret: 1024,
+  signed: 16_384,
+  prompt: 200_000,
 });

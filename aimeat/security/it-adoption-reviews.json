@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2026-12-31",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/node/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:dfcbf8cac66dd822ec924ebc"
+      "digest": "sha256:005de36056f6c78ec546a931"
     },
     "01-overview.md": {
       "reviewedOn": "2026-12-29",
@@ -70,7 +70,7 @@
       "digest": "sha256:0fede3f3c448d5ea15341efe"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2026-12-31",
       "watches": [
         "aimeat/src/routes/federation-peer/network.ts",
         "aimeat/src/services/federation-admin/internal/roles-organism.ts",
@@ -119,7 +119,7 @@
         "aimeat/src/services/stored-files/owner-target.ts",
         "aimeat/src/services/upload/principal.ts"
       ],
-      "digest": "sha256:38fb495fa2470cce31e4235a"
+      "digest": "sha256:bed9514e23c667fba9708381"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-30",
@@ -413,7 +413,7 @@
   },
   "fileDigests": {
     "00-go-live-checklist.md": {
-      "aimeat/src/routes/setup.ts": "821a560cf9fe55cf",
+      "aimeat/src/routes/setup.ts": "34085552e2abaca0",
       "aimeat/src/services/node/setup-code.ts": "1db6aa56e173cff6",
       "aimeat/src/config/types-account-security.ts": "fc71008d6e3b16bf",
       "aimeat/src/services/config/internal/schema-email.ts": "f0bcb124597db0fc",
@@ -474,7 +474,7 @@
       "aimeat/src/routes/scim.ts": "7bdd645828c5488f",
       "aimeat/src/routes/saml-login.ts": "568bdb4c9cfc1abc",
       "aimeat/src/config/types-account-security.ts": "fc71008d6e3b16bf",
-      "aimeat/src/routes/setup.ts": "821a560cf9fe55cf",
+      "aimeat/src/routes/setup.ts": "34085552e2abaca0",
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
       "aimeat/src/services/sign-in/two-step-setup.ts": "d441f79ddb452f7b",
       "aimeat/src/routes/ghii/login-two-step.ts": "8b2c6abfeac6b201",

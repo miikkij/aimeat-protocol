@@ -13,16 +13,18 @@
  *   free-form BODIES cannot: on a department's home they are that department's own words. They go
  *   under `site/`, which the sync sweep does not match. Both are stored at visibility 'owner' (a passage
  *   that the portal shows is public), so the plain memory reads do not give a layout.
- * @structure LAYOUT_KEY_PREFIX · FREEFORM_KEY_PREFIX · layoutKey · freeformKey · isReservedSurfaceKey · syncValueOf · withoutChanger
+ * @structure LAYOUT_KEY_PREFIX · FREEFORM_KEY_PREFIX · layoutKey · freeformKey · isReservedSurfaceKey · syncValueOf · withoutHiddenBlocks · withoutChanger
  * @usage
  *   import { isReservedSurfaceKey } from './surface-layout/keys.js';
  * @version-history
+ *   v1.2.0 — 2026-12-31 — syncValueOf: a layout leaves in the sync feed without its hidden blocks (security
+ *     review portion 98). withoutHiddenBlocks moved here from service.ts, for both of its readers.
  *   v1.1.0 — 2026-12-26 — syncValueOf: a layout leaves in the sync feed without the changer's name and
  *     message (security review U9, F-843bbd433b). withoutChanger: the same for the layout reads.
  *   v1.0.0 — 2026-08-26 — Initial, split out of service.ts so site/site.ts can guard without a cycle.
  */
 import { logger } from '../../utils/logger.js';
-import type { SurfaceId } from './types.js';
+import type { SurfaceBlockInstance, SurfaceId, SurfaceLayout } from './types.js';
 
 /** Where a surface's layout lives. Under `portal/` so the mirror and the import bundle carry it. */
 export const LAYOUT_KEY_PREFIX = 'portal/layout.';
@@ -52,18 +54,49 @@ export function isReservedSurfaceKey(key: string): boolean {
 
 /**
  * A `portal/` value as GET /v1/site/sync sends it, which anyone may read. A layout record also says who
- * changed it and the message they left for the operator; those two are left out, and the value keeps
- * its form (the store holds a layout as JSON text), so a mirror stores and draws it as before
- * (parseLayout fills in the missing name). Any other key's value is the published content itself.
+ * changed it, the message they left for the operator, and the blocks the operator hid; those are left
+ * out, and the value keeps its form (the store holds a layout as JSON text), so a mirror stores and draws
+ * it as before (parseLayout fills in the missing name, and a hidden block is never drawn). Any other
+ * key's value is the published content itself.
  */
 export function syncValueOf(key: string, value: unknown): unknown {
     if (!key.startsWith(LAYOUT_KEY_PREFIX)) return value;
     const layout = typeof value === 'string' ? parsedJson(value) : value;
     if (!layout || typeof layout !== 'object') return value;
+    let sent = layout;
+    if (Array.isArray((layout as { blocks?: unknown }).blocks)) sent = withoutHiddenForSync(layout as SurfaceLayout);
     const meta = (layout as { meta?: unknown }).meta;
-    if (!meta || typeof meta !== 'object') return value;
-    const sent = withoutChanger(layout as { meta: object });
+    if (meta && typeof meta === 'object') sent = withoutChanger(sent as { meta: object });
+    if (sent === layout) return value;
     return typeof value === 'string' ? JSON.stringify(sent) : sent;
+}
+
+/**
+ * A layout without the blocks the operator hid, their headings, and the references to their passages.
+ * It takes a stored value too, so an entry that is no block stays for parseLayout to report.
+ */
+export function withoutHiddenBlocks(layout: SurfaceLayout): SurfaceLayout {
+    const shown = new Set<string>();
+    const keep = (list: SurfaceBlockInstance[]): SurfaceBlockInstance[] => list.filter(b => !b?.hidden).map(b => {
+        if (!b || typeof b !== 'object') return b;
+        // A stored block without a key goes by its id, as parseLayout reads it.
+        shown.add(b.key || b.id);
+        return Array.isArray(b.children) ? { ...b, children: keep(b.children) } : b;
+    });
+    const blocks = keep(layout.blocks);
+    if (!layout.freeform) return { ...layout, blocks };
+    return { ...layout, blocks, freeform: Object.fromEntries(Object.entries(layout.freeform).filter(([key]) => shown.has(key))) };
+}
+
+/**
+ * The same for the sync feed. A page whose every block is hidden is an empty page, but a stored layout
+ * with no blocks reads as unusable and draws the built-in page (SurfaceLayoutService.resolve). An empty
+ * hidden group, which every node and every page has, stands for them, so the mirror's page is empty too.
+ */
+function withoutHiddenForSync(layout: SurfaceLayout): SurfaceLayout {
+    const sent = withoutHiddenBlocks(layout);
+    if (sent.blocks.length > 0 || layout.blocks.length === 0) return sent;
+    return { ...sent, blocks: [{ id: 'common.band', key: 'hidden', hidden: true }] };
 }
 
 /** A layout as anyone but the operator reads it: without who changed it and the message they left. */

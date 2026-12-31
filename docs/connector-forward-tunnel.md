@@ -298,7 +298,10 @@ live. `stdio_params` / `http_params` remain for one-shot / CI use. See
   later.
 - **Local endpoints (loopback only):** `/v1/mcp` (Streamable HTTP MCP),
   `/v1/*` (REST proxy; agent via
-  `X-Aimeat-Agent` header or `?agent=`), `POST /local/call/:tool` (deterministic
+  `X-Aimeat-Agent` header or `?agent=`; a call that names no agent runs as the
+  primary one, and while agents of two owners are loaded it answers 400
+  `UNKNOWN_AGENT` with the identities to choose from, on every endpoint that acts
+  as an agent), `POST /local/call/:tool` (deterministic
   shell-callable tool dispatch over the tunnel — JSON body = tool input, response
   = AIMEAT envelope; same registry as `aimeat connect call`, no subprocess),
   the long-polls `/local/tasks/next`, `/local/records/next` (after

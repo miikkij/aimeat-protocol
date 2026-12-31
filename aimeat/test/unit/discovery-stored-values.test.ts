@@ -151,6 +151,9 @@ describe('one source or one row that fails (runDiscovery)', () => {
     const registry = createRegistry();
     registry.register({ ...source('down', [], entry), enumerate: async () => { throw new Error('storage is down'); } });
     await expect(runDiscovery(registry, request('public'))).rejects.toThrow('storage is down');
+    // The node's own capabilities are read from no storage: beside a failure they are no answer about the rest.
+    registry.register({ ...source('own-list', ['a'], entry), builtIn: true });
+    await expect(runDiscovery(registry, request('public'))).rejects.toThrow('storage is down');
   });
 });
 

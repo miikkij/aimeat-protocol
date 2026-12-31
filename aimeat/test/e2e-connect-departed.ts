@@ -17,7 +17,10 @@
  *       is written for it, because that account can be enabled again;
  *     - the record is on disk: a daemon started again on the same home still names the agent;
  *     - an agent created again under the same name and attached to the daemon is not reported.
+ *   And, because this daemon serves agents of two owners: a local call that names no agent is refused
+ *   with the identities to choose from, on every endpoint that acts as an agent.
  * @version-history
+ *   v1.1.0 — 2026-12-31 — A call that names no agent is refused with the identities (security review portion 98).
  *   v1.0.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.0.0 — 2026-10-12 — Initial.
  */
@@ -33,6 +36,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify } from 'yaml';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { assert, BASE, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
@@ -173,6 +177,23 @@ await test('Three identities attach to one daemon: two agents of one owner, one 
     return rows.length === 3 && rows.every(r => r.tunnel_status === 'online');
   }, 100);
   assert(online === true, `all three online, got ${JSON.stringify((await statusRows()).map(r => [r.gaii, r.tunnel_status]))}\n--- daemon output ---\n${daemon.output().slice(-1500)}`);
+});
+
+await test('With agents of two owners, a call that names no agent is refused with the identities on every endpoint', async () => {
+  const named = (text: string) => [KEEPER, LEAVER, SLEEPER].every(g => text.includes(g));
+  const read = (headers: Record<string, string> = {}) => json(loopback, '/local/call/aimeat_memory_list', { method: 'POST', headers, body: '{}' });
+  const call = await read();
+  assert(call.status === 400 && call.body?.error?.code === 'UNKNOWN_AGENT' && named(call.body.error.message), `/local/call: ${call.status} ${JSON.stringify(call.body).slice(0, 300)}`);
+  const rest = await json(loopback, '/v1/memory');
+  assert(rest.status === 400 && rest.body?.error?.code === 'UNKNOWN_AGENT' && named(rest.body.error.message), `the REST proxy: ${rest.status} ${JSON.stringify(rest.body).slice(0, 300)}`);
+  const client = new Client({ name: 'departed-e2e-unnamed', version: '1.0.0' });
+  let refused = '';
+  try { await client.connect(new StreamableHTTPClientTransport(new URL(`${loopback}/v1/mcp`), { requestInit: { headers: bearer(secret) } })); }
+  catch (err: any) { refused = String(err?.message ?? err); }
+  assert(named(refused), `the MCP session: ${refused.slice(0, 300) || 'it opened'}`);
+  // The same call, repeated with a name from the answer, is made.
+  const again = await read({ 'X-Aimeat-Agent': SLEEPER });
+  assert(again.body?.ok === true, `with the agent named: ${JSON.stringify(again.body).slice(0, 300)}`);
 });
 
 await test('With nobody gone, the answer is an empty list and the age limit', async () => {

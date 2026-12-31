@@ -21,6 +21,8 @@
  *   - rankEntries() — by purpose when there is a query, else the source's score then recency
  * @usage const entries = await runDiscovery(registry, ctx);
  * @version-history
+ *   2026-12-31 — A source that failed is the answer when nothing stored was found; the node's own
+ *     capabilities had answered alone while the storage was down (security review portion 98).
  *   2026-12-30 — A row that cannot be read is left out and a source that fails gives no rows, both logged;
  *     one such record had ended the answer for every caller (security review portion 98).
  *   v0.2.0 — 2026-12-23 — With a query the joined set is ordered by purpose-match.ts, things a person
@@ -45,7 +47,7 @@ export function leftOutOf(request: DiscoveryRequest): { left_out?: Array<{ scope
   return request.scope === 'all' && !request.withShared ? { left_out: [{ scope: 'shared', needs: 'organism:read' }] } : {};
 }
 
-interface Found { entry: DiscoveryEntry; text: PurposeText }
+interface Found { entry: DiscoveryEntry; text: PurposeText; builtIn?: true }
 
 /** Things somebody uses to get a job done. A note that shares words with the job comes after them. */
 const USABLE: ReadonlySet<DiscoveryType> = new Set<DiscoveryType>([
@@ -93,14 +95,11 @@ function asTexts(entry: DiscoveryEntry): DiscoveryEntry {
 /**
  * What every source answers for one scope. Each source reads a record through its own reader; this is
  * the second check: a row that cannot be read is left out, and a source that fails gives no rows, so
- * the others answer. Both are logged. When no source answers, the first failure is the caller's: an
- * empty list would say that there is nothing.
+ * the others answer. Both are logged, and a source's failure is put in `failures` for runDiscovery.
  */
-async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext): Promise<Found[]> {
-  const failures: unknown[] = [];
-  const sources = registry.all();
+async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext, failures: unknown[]): Promise<Found[]> {
   const perSource = await Promise.all(
-    sources.map(async (src): Promise<Found[]> => {
+    registry.all().map(async (src): Promise<Found[]> => {
       const found: Found[] = [];
       let left = 0;
       let first: unknown;
@@ -108,7 +107,7 @@ async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext): Promi
         for (const raw of await src.enumerate(ctx)) {
           try {
             const entry = asTexts(src.toEntry(raw, ctx));
-            found.push({ entry, text: src.textOf?.(raw, ctx) ?? { name: `${entry.title} ${entry.id}`, tags: entry.tags, lead: entry.description } });
+            found.push({ entry, text: src.textOf?.(raw, ctx) ?? { name: `${entry.title} ${entry.id}`, tags: entry.tags, lead: entry.description }, builtIn: src.builtIn });
           } catch (err) {
             // Counted here and logged once per source below, so a list of such rows writes one line.
             left++;
@@ -124,7 +123,6 @@ async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext): Promi
       return found;
     }),
   );
-  if (failures.length > 0 && failures.length === sources.length) throw failures[0];
   return perSource.flat();
 }
 
@@ -132,6 +130,8 @@ async function gather(registry: DiscoveryRegistry, ctx: DiscoveryContext): Promi
  * Fan across all registered sources and return the gated, filtered, ranked entry set.
  * Gating is satisfied at the source (own = caller-owned; public = visibility-filtered; shared = the
  * workspace read rule per hit), so a joined answer holds nothing one of its scopes would refuse.
+ * When a source failed and nothing stored is found, the first failure is the answer: an empty list, or
+ * the node's own capabilities alone, would say that there is nothing.
  */
 export async function runDiscovery(
   registry: DiscoveryRegistry,
@@ -139,7 +139,8 @@ export async function runDiscovery(
 ): Promise<DiscoveryEntry[]> {
   const { scope, withShared, ...rest } = request;
   const scopes: DiscoveryContext['scope'][] = scope === 'all' ? ['own', ...(withShared ? ['shared' as const] : []), 'public'] : [scope];
-  const perScope = await Promise.all(scopes.map(s => gather(registry, { ...rest, scope: s })));
+  const failures: unknown[] = [];
+  const perScope = await Promise.all(scopes.map(s => gather(registry, { ...rest, scope: s }, failures)));
   // Only what an EARLIER scope gave is left out of a later one: within one scope two entries with the
   // same words are two records (the same key held by the person and by an agent of theirs).
   const seen = new Set<string>();
@@ -151,5 +152,6 @@ export async function runDiscovery(
     once.push(...fresh);
   }
   const kept = new Set(applyFilters(once.map(f => f.entry), request.filters));
+  if (failures.length > 0 && !once.some(f => !f.builtIn && kept.has(f.entry))) throw failures[0];
   return rankEntries(once.filter(f => kept.has(f.entry)), request.filters.q);
 }

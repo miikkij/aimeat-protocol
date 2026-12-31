@@ -7,12 +7,13 @@
  *   aimeat_memory_read_public gave it to anyone. It is stored at visibility 'owner' now, by a save, a reset
  *   and a restore, and by a mirror that stores what the sync feed gives it. The start step
  *   (services/surface-layout/close-records-once.ts) closes the records stored before. The front page, a
- *   member page and the sync feed give the same blocks as before. The text of a block that left the front
- *   page is private at its raw address too, also when the home of the members still shows it, and public
- *   again when a shown block of the front page names it (condition u008 of portion 80). SQLite always,
- *   PostgreSQL for the stored records when DATABASE_URL is set.
+ *   member page give the same blocks as before, and the sync feed gives them without the hidden ones. The
+ *   text of a block that left the front page is private at its raw address too, also when the home of the
+ *   members still shows it, and public again when a shown block of the front page names it (condition u008
+ *   of portion 80). SQLite always, PostgreSQL for the stored records when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/layout-record-not-public.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-31 — The sync feed leaves out the hidden blocks (security review portion 98).
  *   v1.0.0 — 2026-12-26 — Initial (security review U9, F-843bbd433b).
  */
 import { randomUUID } from 'node:crypto';
@@ -364,8 +365,43 @@ describe('who reads a stored page layout', () => {
       const drawn = await new SurfaceLayoutService(config, mirror).resolve(surface);
       const origin = await new SurfaceLayoutService(node.config, node.storage).resolve(surface);
       expect(drawn).toMatchObject({ source: 'stored', degraded: false });
-      expect(drawn.layout.blocks).toEqual(origin.layout.blocks);
+      // A hidden block is on no page, and anyone may read the feed, so it stays on the origin.
+      expect(drawn.layout.blocks).toEqual(SurfaceLayoutService.withoutHidden(origin.layout).blocks);
     }
     expect((await mirror.getMemory(SITE_OWNER_GAII, 'portal/about'))?.visibility).toBe('public');
+  });
+
+  it('the sync feed holds no hidden block: not its heading, not one inside a shown block, not where its text is', async () => {
+    const svc = new SurfaceLayoutService(node.config, node.storage);
+    const layoutInFeed = async () => {
+      const feed = await node.call('/v1/site/sync');
+      const row = feed.body.data.memory_keys.find((k: { key: string }) => k.key === layoutKey('home'));
+      return { text: row.value as string, layout: JSON.parse(row.value as string) };
+    };
+    try {
+      const { layout } = await svc.write('home', { v: 1, blocks: [
+        { id: 'home.nameplate', key: 'home.nameplate' },
+        { id: 'common.band', key: 'made', children: [{ id: 'home.agents', key: 'home.agents', titles: { en: 'Unfinished agents' }, hidden: true }] },
+        { id: 'common.freeform', key: 'freeform.later', titles: { en: 'Coming in spring' }, hidden: true, body: 'The new office' },
+        { id: 'common.freeform', key: 'freeform.now', body: 'Lunch at noon' },
+      ] }, 'alice', 'admin');
+      const sent = await layoutInFeed();
+      expect(sent.layout.blocks.map((b: { key: string }) => b.key)).toEqual(['home.nameplate', 'made', 'freeform.now']);
+      expect(sent.layout.blocks[1].children).toEqual([]);
+      expect(sent.layout.freeform).toEqual({ 'freeform.now': layout.freeform!['freeform.now'] });
+      for (const kept of ['Unfinished agents', 'Coming in spring', 'freeform.later', layout.freeform!['freeform.later']!.ref]) expect(sent.text).not.toContain(kept);
+
+      // A page whose every block is hidden is empty on the mirror too, not the built-in page.
+      await svc.write('home', { v: 1, blocks: [{ id: 'home.feed', key: 'home.feed', titles: { en: 'Not yet for everyone' }, hidden: true }] }, 'alice', 'admin');
+      const empty = await layoutInFeed();
+      expect(empty.layout.blocks).toEqual([{ id: 'common.band', key: 'hidden', hidden: true }]);
+      const mirror = new SqliteStorage(':memory:') as unknown as Storage;
+      await mirror.setMemory({ ...(await node.storage.getMemory(SITE_OWNER_GAII, layoutKey('home')))!, value: empty.text });
+      const drawn = await new SurfaceLayoutService(node.config, mirror).resolve('home');
+      expect(drawn).toMatchObject({ source: 'stored', degraded: false });
+      expect(SurfaceLayoutService.withoutHidden(drawn.layout).blocks).toEqual([]);
+    } finally {
+      await svc.write('home', HOME, 'alice', 'admin');
+    }
   });
 });

@@ -13,6 +13,7 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/agent-registry-replace.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-31 — A call that names no agent while two owners are loaded (security review portion 98).
  *   v1.0.0 — 2026-09-02 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -69,6 +70,25 @@ describe('replacing an identity whose credential is dead', () => {
 
         r.remove(`concierge#bob@${NODE}`);
         expect(r.resolve('concierge').owner).toBe('alice');
+    });
+
+    it('a call that names no agent gets the primary one of a single owner, and is refused while two owners are loaded', () => {
+        const r = new AgentRegistry();
+        const primary = entry('concierge', 'alice');
+        r.add({ ...primary, config: { ...primary.config, primary: true } });
+        r.add(entry('crew-forge', 'alice'));
+        expect(r.resolveUnnamed().gaii).toBe(`concierge#alice@${NODE}`);
+
+        r.add(entry('reader', 'bob'));
+        let said = '';
+        try { r.resolveUnnamed(); } catch (err) { said = (err as Error).message; }
+        for (const gaii of [`concierge#alice@${NODE}`, `crew-forge#alice@${NODE}`, `reader#bob@${NODE}`]) expect(said).toContain(gaii);
+        // A name still picks one, and the connection started for one agent keeps its default.
+        expect(r.resolve('reader').owner).toBe('bob');
+        expect(r.resolve().gaii).toBe(`concierge#alice@${NODE}`);
+
+        r.remove(`reader#bob@${NODE}`);
+        expect(r.resolveUnnamed().gaii).toBe(`concierge#alice@${NODE}`);
     });
 
     it('says so when there was nothing to remove', () => {

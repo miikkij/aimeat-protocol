@@ -21,9 +21,11 @@
  *
  * @structure
  *   - `RegisteredAgent` -- one entry per loaded agent (gaii, name, owner, client, per-agent config)
- *   - `AgentRegistry` -- holds the entries by GAII, exposes resolve/get/list/size
+ *   - `AgentRegistry` -- holds the entries by GAII, exposes resolve/resolveUnnamed/get/list/size
  *
  * @version-history
+ *   v1.4.0 -- 2026-12-31 -- resolveUnnamed(): a loopback call that names no agent is refused with the
+ *     identities while agents of two owners are loaded (security review portion 98).
  *   v1.3.0 -- 2026-10-31 -- An entry carries the commands the machine holds for it (`heldCommands`), so
  *     the owner's decision on the node is acted on without a restart (program-report.ts).
  *   v1.2.0 -- 2026-09-02 -- remove(gaii). The counterpart to add()'s refusal: an entry may not be
@@ -37,6 +39,7 @@ import { AimeatClient } from './api-client.js';
 import { isGaii } from './agent-gaii.js';
 import type { AimeatPerAgentConfig, LoadedAgent } from './config.js';
 import type { HeldCommands } from './command-trust.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 export interface RegisteredAgent {
@@ -158,6 +161,21 @@ export class AgentRegistry {
       console.error(`[registry] Multiple agents loaded but none is marked primary. Defaulting to '${displayName(fallback)}'. Set 'primary: true' in one of: ${this.names()} to silence this warning.`);
     }
     return fallback;
+  }
+
+  /**
+   * The agent of a loopback call that names none. While agents of two or more owners are loaded, one
+   * owner's primary agent is no answer for a caller that may act for the other owner, so the call is
+   * refused with the identities to choose from. An owner is `alice@node-id`: the same account name on
+   * two nodes can be two people. With one owner it is resolve()'s default. The stdio connection is
+   * started for one agent and keeps resolve().
+   */
+  resolveUnnamed(): RegisteredAgent {
+    const entry = this.resolve();
+    if (new Set(this.list().map(a => ownerGhiiOf(a.gaii))).size > 1) {
+      throw new Error(`Agents of more than one account are connected here: ${this.identities()}. Say which one you mean, by its full identity.`);
+    }
+    return entry;
   }
 
   /** The bare names, for a message to a person. Duplicated names appear once each, owner-qualified. */

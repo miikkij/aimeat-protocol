@@ -222,6 +222,8 @@ export interface DiscoverySource {
   textOf?(raw: RawHit, ctx: DiscoveryContext): PurposeText;
   /** Default gating requirement for hits from this source. */
   gating: GatingKind;
+  /** The rows are the node's own list and are read from no storage, so they answer when storage does not. */
+  builtIn?: true;
 }
 
 /** A facet bucket for map mode (`/v1/discover/facets`). */

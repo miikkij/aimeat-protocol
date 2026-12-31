@@ -66,10 +66,10 @@ import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai-provenan
 import type { DeclaredProvenance } from '../ai-provenance/provenance.js';
 import { SITE_OWNER_GAII, SiteError } from '../site-record/site-owner.js';
 import { defaultLayout } from './registry.js';
-import type { ResolvedLayout, SurfaceBlockInstance, SurfaceId, SurfaceLayout } from './types.js';
+import type { ResolvedLayout, SurfaceId, SurfaceLayout } from './types.js';
 import { SURFACE_IDS } from './types.js';
 import { MAX_FREEFORM_BYTES, SLUG_RE, parseLayout, refuseMarkup, validateLayout } from './validate.js';
-import { FREEFORM_KEY_PREFIX, freeformKey, layoutKey } from './keys.js';
+import { FREEFORM_KEY_PREFIX, freeformKey, layoutKey, withoutHiddenBlocks } from './keys.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { SURFACE_LAYOUT_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { trimEndOf, trimOf } from '../../utils/trim-end.js';
@@ -192,14 +192,7 @@ export class SurfaceLayoutService {
      * headings, and the references to their passages. Whoever arranges the page reads it whole.
      */
     static withoutHidden(layout: SurfaceLayout): SurfaceLayout {
-        const shown = new Set<string>();
-        const keep = (list: SurfaceBlockInstance[]): SurfaceBlockInstance[] => list.filter(b => !b.hidden).map(b => {
-            shown.add(b.key);
-            return b.children ? { ...b, children: keep(b.children) } : b;
-        });
-        const blocks = keep(layout.blocks);
-        if (!layout.freeform) return { ...layout, blocks };
-        return { ...layout, blocks, freeform: Object.fromEntries(Object.entries(layout.freeform).filter(([key]) => shown.has(key))) };
+        return withoutHiddenBlocks(layout);
     }
 
     /** The passages that a shown block names. Two blocks may name one passage, and one of them may be hidden. */

@@ -294,6 +294,10 @@ try {
                 ['a password under eight characters', { owner: { username: SETUP_USER, password: 'short' } }],
                 ['an empty imported key', { owner: { username: SETUP_USER, password: SETUP_PASSWORD, importPublicKey: '   ' } }],
                 ['an imported key that is not a string', { owner: { username: SETUP_USER, password: SETUP_PASSWORD, importPublicKey: 42 } }],
+                ['an imported key over its size', { owner: { username: SETUP_USER, password: SETUP_PASSWORD, importPublicKey: 'k'.repeat(16_385) } }],
+                ['a display name that is not text', { owner: { username: SETUP_USER, password: SETUP_PASSWORD, displayName: { first: 'Me' } } }],
+                ['a display name over its size', { owner: { username: SETUP_USER, password: SETUP_PASSWORD, displayName: '名'.repeat(501) } }],
+                ['a node name that is not text', { nodeId: 42, owner: { username: SETUP_USER, password: SETUP_PASSWORD } }],
             ];
             for (const [what, payload] of refusals) {
                 const { status, body } = await call(setupNode.base, '/v1/setup/init', {

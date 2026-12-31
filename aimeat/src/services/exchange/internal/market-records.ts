@@ -127,6 +127,11 @@ function blockOf(raw: unknown, shape: Record<string, { safeParse(v: unknown): { 
 
 /** The money or the pacing side of a listing, or null when its amount or its currency is none this node sells in. */
 function priceOf(v: Fields): Pick<Offering, 'unit' | 'basePrice' | 'currency'> | null {
+  // The price of an extension action is read from the extension at the sale (market.ts resolveOfferingPricing),
+  // so its listing may state none. Any other listing sells at its own price and is not read without one.
+  if (v.unit === undefined && v.basePrice === undefined && (v.kind === undefined || v.kind === 'ext-action')) {
+    return { unit: 'morsels', basePrice: 0, currency: null };
+  }
   const unit = oneOfValue(v.unit, ['morsels', 'money'] as const);
   const basePrice = wholeValue(v.basePrice, 0, MARKET_PRICE_MAX);
   if (!unit || basePrice === undefined) return null;
