@@ -83,7 +83,7 @@ info:
     of `local` (400 `INVALID_INPUT`); a hold placed or released for the buyer with `commerce:sell`
     alone (403 `SCOPE_DENIED`); and the publish of a network's rules without the digest of its preview
     (400 `DIGEST_REQUIRED`).
-  version: 5.0.0
+  version: 5.0.1
   x-aimeat-protocol: '2027-01'
   contact:
     name: Jouni Miikki

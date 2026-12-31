@@ -1,6 +1,6 @@
 {
   "name": "aimeat",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "AIMEAT is an emergent digital environment where people and artificial intelligence work together to achieve their goals. Tools, applications, knowledge, automation and ways of working emerge from actual needs, adapting to the capabilities of each participant while contributing to a shared and continuously evolving environment. The Linux of AI: open, federated and self-hosted.",
   "type": "module",
   "main": "dist/src/index.js",

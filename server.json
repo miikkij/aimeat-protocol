@@ -3,7 +3,7 @@
   "name": "io.aimeat/aimeat",
   "title": "AIMEAT",
   "description": "AIMEAT is an emergent digital environment where people and AI work together to achieve their goals.",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "websiteUrl": "https://aimeat.io",
   "repository": {
     "url": "https://github.com/miikkij/aimeat-protocol",
