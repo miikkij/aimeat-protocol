@@ -8,6 +8,7 @@
  *   words are read from the real locale files and the answer comes from the real route.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-app-usage-page.test.ts
  * @version-history
+ *   2027-01-02 — The admin AI usage tab is off the list: no page opened it, and its file is removed.
  *   v1.2.0 — 2026-12-22 — The button asks the server to repair what is stored, so a valid value saved
  *     after the page was read stays; a list with only wrong entries blocks every app (round 5).
  *   v1.1.0 — 2026-12-22 — The draft of a limit that is not valid, and the save that clears a value no field shows.
@@ -71,7 +72,7 @@ describe('the row of the apps a day has no row for', () => {
 
   it.each([
     'public/views/profile/ai/rows.js', 'public/views/profile/ai/page.js', 'public/views/profile/openrouter/budget-panel.js',
-    'public/views/profile/landing-page.cards.js', 'public/views/profile/usage-tab.js', 'public/views/admin/ai-usage-tab.js',
+    'public/views/profile/landing-page.cards.js', 'public/views/profile/usage-tab.js',
   ])('%s names an app through appUsageName', (path) => {
     const code = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
     expect(code).toContain('appUsageName(');

@@ -11,7 +11,7 @@
  *     per-sender daily limit (email.reports_per_sender_day), which the owner notices of
  *     notification-create.ts mailOwnerFrom carry.
  *   - `third-party`: an address a principal named. The caller shows the account's turn it took
- *     before writing anything (account-limits.ts takeMailSend or takeInviteEmail), or writes the
+ *     before writing anything (account/limits.ts takeMailSendOnNode or takeInviteEmailOnNode), or writes the
  *     sentence that says what bounds this mail instead. While the usage watch blocks the account's
  *     mail sending (usage-watch-record/steps-enforce.ts mailHold) nothing is sent and the answer is `blocked`.
  *     The other kinds never ask it: a sign-in code or a security notice reaches its person.

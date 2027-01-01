@@ -12,12 +12,13 @@
  *   analysis 2026-11-03, item B3).
  * @usage pnpm exec vitest run test/unit/mail-gate.test.ts
  * @version-history
+ *   2027-01-02 — Takes its turn with takeMailSendOnNode, the function the services call.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B3).
  */
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi } from 'vitest';
 import { sendMail, senderLimitReached, type MailMessage } from '../../src/services/mail-gate.js';
-import { takeMailSend } from '../../src/services/account/limits.js';
+import { takeMailSendOnNode } from '../../src/services/account/limits.js';
 import type { EmailService } from '../../src/services/email.js';
 import { RULES, lineTexts } from '../../scripts/check-single-entry.js';
 
@@ -97,7 +98,7 @@ describe('the per-sender daily limit on an owner mail', () => {
 describe('a third-party mail is counted or says why not', () => {
   it('usage: with the account turn it was given, the mail goes to the address named', async () => {
     const email = service();
-    const turn = takeMailSend(`gate-test-${Math.random()}@n`);
+    const turn = await takeMailSendOnNode(`gate-test-${Math.random()}@n`);
     if (!turn.ok) throw new Error('fresh account refused');
     expect(await sendMail(email, { kind: 'third-party', to: 'bob@example.test', count: { turn } }, html)).toBe('sent');
     expect(email.sendRaw.mock.calls[0]?.[0]).toBe('bob@example.test');

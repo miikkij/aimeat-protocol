@@ -8,6 +8,7 @@
  *   sends a person about their own account never asks it. The HTTP half is test/e2e-mail-sending-block.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mail-sending-block.test.ts
  * @version-history
+ *   2027-01-02 — Asks only the turn functions the services call; the one-process forms are removed.
  *   v1.0.1 — 2026-12-25 — The steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 49.4; Jouni, 2026-12-24).
  */
@@ -16,7 +17,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { ConsentRecord, Storage } from '../../src/storage/interface.js';
 import { emailHashOf } from '../../src/services/owner/provisioning.js';
-import { takeInviteEmail, takeInviteEmailOnNode, takeMailSend, takeMailSendOnNode } from '../../src/services/account/limits.js';
+import { takeInviteEmailOnNode, takeMailSendOnNode } from '../../src/services/account/limits.js';
 import { noticeWithdrawn } from '../../src/services/datapackage/share-notices.js';
 import { buildExtensionEmail } from '../../src/services/extension/internal/email.js';
 import { sendMail } from '../../src/services/mail-gate.js';
@@ -107,7 +108,7 @@ describe('which block is one of mail sending', () => {
 
 describe('a turn of a mail and of an emailed invitation', () => {
   it('is refused under the block, for the account and its agent, and given to another account', () => blocked(OLD_NAMES, async () => {
-    for (const turn of [takeMailSend(ALICE), await takeMailSendOnNode(ALICE), takeInviteEmail(ALICE), await takeInviteEmailOnNode(`helper#${ALICE}`)]) {
+    for (const turn of [await takeMailSendOnNode(ALICE), await takeInviteEmailOnNode(ALICE), await takeInviteEmailOnNode(`helper#${ALICE}`)]) {
       expect(turn).toMatchObject({ ok: false, code: 'ACTION_BLOCKED' });
       expect((turn as { message: string }).message).toContain('Too many refused mails.');
     }
@@ -126,7 +127,7 @@ describe('the mail gate', () => {
   const html = { form: 'html' as const, subject: 'S', html: '<p>B</p>', text: 'B' };
 
   it('sends no third-party mail of a blocked account, whichever way it was counted', async () => {
-    const turn = takeMailSend(ALICE);
+    const turn = await takeMailSendOnNode(ALICE);
     if (!turn.ok) throw new Error('the turn was refused before the block');
     await blocked(OLD_NAMES, async () => {
       expect(await sendMail(mailer, { kind: 'third-party', to: 'dave@example.test', count: { turn } }, html)).toBe('blocked');

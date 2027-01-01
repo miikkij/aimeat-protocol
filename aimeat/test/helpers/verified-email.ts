@@ -10,7 +10,7 @@
  *   a suite on the runner's server cannot read (e2e-email-delivery reads one through its own fake
  *   SMTP server). So the address is marked verified in the server's own database, through the storage
  *   layer the server runs, the way e2e-app-visitors writes what no route may write. The verification
- *   flow itself is tested by e2e-email, e2e-email-delivery and e2e-login-attach-email.
+ *   flow itself is tested by e2e-email-delivery and e2e-login-attach-email.
  * @usage
  *   import { markEmailVerified } from './helpers/verified-email.js';
  *   await markEmailVerified('alice', 'alice@example.test');

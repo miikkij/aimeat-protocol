@@ -9,6 +9,7 @@
  *   sale (coherence C10). Real SQLite and handlers; Stripe is test/helpers/fake-stripe.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/product-sale-money.test.ts
  * @version-history
+ *   2027-01-02 — Removes the products record by its key; the unused deleteAppProducts is gone.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -23,7 +24,7 @@ vi.mock('../../src/utils/url-validator.js', async (orig) => ({
 const { checkoutShop, recordOf, ALICE } = await import('../helpers/checkout-fixture.js');
 const { openProductPurchase, completeProductPurchase, readProductPurchase, endProductPurchasesByCharge } = await import('../../src/commerce/product-sale.js');
 const { completeFromStripeCheckout } = await import('../../src/commerce/stripe-checkout-complete.js');
-const { writeAppProducts, deleteAppProducts } = await import('../../src/services/app-record/products.js');
+const { writeAppProducts, appProductsKey, NS_PRODUCT } = await import('../../src/services/app-record/products.js');
 type Shop = Awaited<ReturnType<typeof checkoutShop>>;
 
 const APP = 'alice/cards.html';
@@ -96,7 +97,7 @@ describe('one product of an app', () => {
     const paid = stripe.payPage(page);
     await complete(id, page);
     // The move takes the products record to the new owner and leaves the sales where they were made.
-    expect(await deleteAppProducts(shop.storage, APP)).toBe(true);
+    expect(await shop.storage.deleteMemory(NS_PRODUCT, appProductsKey(APP))).toBe(true);
     expect(await endProductPurchasesByCharge(shop.storage, ALICE, ['pi_somebody_elses'])).toBe(0);
     expect((await read(id)).paid).toBe(true);
     expect(await endProductPurchasesByCharge(shop.storage, ALICE, [paid.intent!.id])).toBe(1);

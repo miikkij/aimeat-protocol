@@ -27,7 +27,7 @@
  *   (en, fi, es): who shared what, until when, for what, and the link. When the node sends no mail the
  *   answer says `sent: false` and carries the link, so the owner can pass it on another way. The owner
  *   always gets the link back: they could make a key for the party themselves anyway. A link that
- *   will be mailed draws on the account's mail allowance (account-limits.ts takeMailSend, 30 a minute
+ *   will be mailed draws on the account's mail allowance (account/limits.ts takeMailSendOnNode, 30 a minute
  *   for the owner and all their agents), the same count POST /v1/outbound/send draws on; past it the
  *   answer is 429 RATE_LIMITED with when to try again, and nothing is written or sent.
  * @structure INVITE_TTL_DAYS · inviteLinkOf · shareLinkMail · sendShareLink · shareAndSend · previewInvite · redeemInvite
@@ -167,7 +167,7 @@ export async function sendShareLink(
     }
     const locale: Locale = body.locale === 'fi' || body.locale === 'es' ? body.locale : 'en';
     // The mail goes to an address the caller names, so it draws on the account's mail allowance, the
-    // one POST /v1/outbound/send and aimeat_mail_send draw on (account-limits.ts takeMailSend;
+    // one POST /v1/outbound/send and aimeat_mail_send draw on (account/limits.ts takeMailSendOnNode;
     // codebase analysis 2026-11-03, item A11). Asked before the write, and only when a mail will go.
     const mail = nodeContext().email;
     let counted: AccountTurnTaken | null = null;

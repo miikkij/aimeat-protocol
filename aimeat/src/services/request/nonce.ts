@@ -12,12 +12,10 @@
  *   nonce accepted on one process is refused on every other, and after a restart. Page 18 of the IT
  *   adoption guide says a request between nodes is accepted once; with a Map per process it was once
  *   per process (codebase analysis 2026-11-03, high-availability report section 2c).
- *   nonceAcceptedHere answers from this process's memory only, for the one caller that cannot wait
- *   (signed-node-request.ts signedMessageRefusal, whose node-wide form awaits nonceAccepted).
- * @structure NONCE_WINDOW_MS · newNonce() · nonceAccepted(source, nonce, now, rememberUntil?) ·
- *   nonceAcceptedHere(source, nonce, now, rememberUntil?)
+ * @structure NONCE_WINDOW_MS · newNonce() · nonceAccepted(source, nonce, now, rememberUntil?)
  * @usage if (!await nonceAccepted(sourceNode, nonce)) return refuse('REPLAYED');
  * @version-history
+ *   2027-01-02 — nonceAcceptedHere, the answer of one process's memory, is removed with its one caller.
  *   v1.2.0 — 2026-11-04 — nonceAccepted spends in the node's storage and is async; nonceAcceptedHere
  *     keeps the in-process answer (codebase analysis 2026-11-03, HA stage 2).
  *   v1.1.0 — 2026-10-06 — rememberUntil: a record can outlive one window from now, for a message
@@ -25,7 +23,7 @@
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, PKG-10).
  */
 import { randomBytes } from 'node:crypto';
-import { spendOnce, spendOnceHere } from '../ephemeral-claims.js';
+import { spendOnce } from '../ephemeral-claims.js';
 
 /** The window a signed request is accepted in, and so how long its nonce is remembered. */
 export const NONCE_WINDOW_MS = 5 * 60 * 1000;
@@ -47,10 +45,4 @@ export function newNonce(): string {
 export async function nonceAccepted(source: string, nonce: string, now = Date.now(), rememberUntil = now + NONCE_WINDOW_MS): Promise<boolean> {
   if (!NONCE_RE.test(nonce)) return false;
   return spendOnce(KIND, `${source}\u0000${nonce}`, Math.max(rememberUntil, now + NONCE_WINDOW_MS), now);
-}
-
-/** nonceAccepted in this process's memory only: the same rule, for a caller that cannot wait. */
-export function nonceAcceptedHere(source: string, nonce: string, now = Date.now(), rememberUntil = now + NONCE_WINDOW_MS): boolean {
-  if (!NONCE_RE.test(nonce)) return false;
-  return spendOnceHere(KIND, `${source}\u0000${nonce}`, Math.max(rememberUntil, now + NONCE_WINDOW_MS), now);
 }

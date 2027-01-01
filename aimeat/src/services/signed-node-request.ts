@@ -21,7 +21,7 @@
  * @structure NodeRequestCheck · signNodeRequest(storage, config, audience, fields) ·
  *   signRequestWithKey(privateKey, source, audience, fields) ·
  *   checkNodeRequest(headers, opts) · audienceProof(privateKey, signed, audience) ·
- *   audienceRefusal(opts) · signedMessageRefusal(sourceNode, timestamp, signature) ·
+ *   audienceRefusal(opts) ·
  *   signedMessageRefusalOnNode(sourceNode, timestamp, signature) ·
  *   deliveryProof(privateKey, signed, audience, sentAt?) · deliveryRefusal(opts) · ProofPin ·
  *   carriesProof(body) · pinnedRefusal(pin, body, check) · federationPeerProofPin(storage, peer) ·
@@ -33,6 +33,7 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2027-01-02 — signedMessageRefusal, which answered from one process's memory, is removed: nothing called it.
  *   2026-12-26 — A burst of a peer's first messages writes the delivery-proof pin once, not once each.
  *   2026-12-25 — audienceRefusal, deliveryRefusal and signedGetRefusal refuse a message without the
  *     proof with no setting and no version to ask: their `required` and `version` options are gone.
@@ -80,7 +81,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, GenesisPeerRecord, FederationPeerRecord } from '../storage/interface.js';
 import { sign, verify } from '../auth/keypair.js';
 import { createHash } from 'node:crypto';
-import { newNonce, nonceAccepted, nonceAcceptedHere, NONCE_WINDOW_MS } from './request/nonce.js';
+import { newNonce, nonceAccepted, NONCE_WINDOW_MS } from './request/nonce.js';
 import { logger } from '../utils/logger.js';
 import { requestContext } from '../utils/request-context.js';
 import { checkPqRequest, spendPqSignature } from '../auth/pq-request.js';
@@ -271,7 +272,7 @@ export async function signedGetHeaders(
 /**
  * The receiving side of a signed GET in the older format, after its own signature verified: the
  * audience headers name this node and carry the sending node's proof (with the peer's pin), and the
- * request passes inside five minutes and once (signedMessageRefusal). Null when it may pass.
+ * request passes inside five minutes and once (signedMessageRefusalOnNode). Null when it may pass.
  */
 export async function signedGetRefusal(opts: {
   pin: ProofPin; headers: Record<string, string | string[] | undefined>; signed: string;
@@ -286,25 +287,17 @@ export async function signedGetRefusal(opts: {
 }
 
 /**
- * The window and the single use for a signed message in an older wire format, which signs its own
- * fields with a timestamp but names no audience and carries no nonce: the federation message,
+ * The window and the single use, across every process of the node, for a signed message in an older
+ * wire format, which signs its own fields with a timestamp but names no audience and carries no
+ * nonce: the federation message,
  * broadcast, storage grant, ping, heartbeat, presence, memory list, template list, introduction and
  * federated sign-in verification (secaudit 2026-10 follow-up, A7). Moving those onto the headers
  * above changes what a peer sends, so it waits for a version every peer runs.
  *
  * The signature is the one-time value. Ed25519 signs the same bytes the same way, so a message sent
  * again carries the same signature, while a node sending anew signs a new moment. Call this after the
- * signature verified, so a forged message cannot use up a real one. Null when the message may pass.
- */
-export function signedMessageRefusal(sourceNode: string, timestamp: unknown, signature: string, now = Date.now()): Refusal | null {
-  const once = signedMessageOnce(sourceNode, timestamp, signature, now);
-  if ('ok' in once) return once;
-  return nonceAcceptedHere(once.source, once.nonce, now, once.until) ? null : replayedMessage();
-}
-
-/**
- * signedMessageRefusal across every process of the node: the same window, and the single use spent in
- * the node's storage, so a message received by one process is refused by another. What the routes call.
+ * signature verified, so a forged message cannot use up a real one. The single use is spent in the
+ * node's storage, so a message received by one process is refused by another. Null when the message may pass.
  */
 export async function signedMessageRefusalOnNode(sourceNode: string, timestamp: unknown, signature: string, now = Date.now(), rememberUntil = 0): Promise<Refusal | null> {
   const once = signedMessageOnce(sourceNode, timestamp, signature, now);
@@ -356,7 +349,7 @@ export async function deliveryProof(
 /**
  * The receiving side, after the message's own signature verified: a delivery names this node, its
  * proof is the sending node's, and it passes inside five minutes of its send time and once
- * (signedMessageRefusal, keyed on the proof). A delivery that carries none of the three fields comes
+ * (signedMessageRefusalOnNode, keyed on the proof). A delivery that carries none of the three fields comes
  * from a node on an older version and is refused, as a message without an audience is. Null when the
  * message may pass.
  */

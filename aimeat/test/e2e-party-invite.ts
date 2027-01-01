@@ -17,7 +17,7 @@
  *     (410 SHARE_ENDED), another owner's name on the code (404), a link replaced by a newer one (404),
  *     another owner and an agent without party:manage sending a link (404, 403), no address (400).
  *   - aimeat_party "share" with email and "send_link" over MCP.
- *   - A share link counts against the account's mail allowance (30 a minute, takeMailSend): the 31st
+ *   - A share link counts against the account's mail allowance (30 a minute, takeMailSendOnNode): the 31st
  *     answers 429 RATE_LIMITED with when to try again, and writes and mails nothing.
  *   - The automatic engine reads of the Power-BI-Excel board: DuckDB reads the CSV and the Frictionless
  *     descriptor's relative path with a bearer secret, pandas reads the rows a page at a time and an
@@ -295,7 +295,7 @@ async function run(): Promise<void> {
     });
 
     // Codebase analysis 2026-11-03, item A11: the link mails an address the caller names, so it counts
-    // against the account's mail allowance (services/account/limits.ts takeMailSend, 30 a minute), as
+    // against the account's mail allowance (services/account/limits.ts takeMailSendOnNode, 30 a minute), as
     // POST /v1/outbound/send and aimeat_mail_send do.
     await test('A share link counts against the account\'s mail allowance: 30 a minute go out, the 31st is refused with when to try again', async () => {
         const c = await registerOwner(BASE, `ivc${stamp}`);

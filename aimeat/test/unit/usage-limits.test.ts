@@ -8,6 +8,7 @@
  *   lookups in ten minutes and no setting could raise either number.
  * @usage pnpm exec vitest run test/unit/usage-limits.test.ts
  * @version-history
+ *   2027-01-02 — The invitation limit is asked of takeInviteEmailOnNode, the function the services call.
  *   v1.0.0 — 2026-12-10 — Initial.
  */
 import { describe, it, expect, afterEach } from 'vitest';
@@ -20,7 +21,7 @@ import { syncRateLimitTiers } from '../../src/services/config/rate-limit-sync.js
 import { CONFIG_FIELDS } from '../../src/services/config/schema.js';
 import { rateLimit } from '../../src/middleware/rate-limit.js';
 import { takeEmailLookup } from '../../src/services/email/lookup-limit.js';
-import { takeInviteEmail } from '../../src/services/account/limits.js';
+import { takeInviteEmailOnNode } from '../../src/services/account/limits.js';
 import { takeSendTurn } from '../../src/services/message-record/send-limit.js';
 
 const NODE = 'usage-limits-test';
@@ -108,17 +109,17 @@ describe('a saved usage limit reaches the limiter on the next call', () => {
     expect(takeEmailLookup(who).ok).toBe(true);
   });
 
-  it('the emailed-invitation limit per account follows the registered setting', () => {
+  it('the emailed-invitation limit per account follows the registered setting', async () => {
     const config = configFrom({ AIMEAT_RL_INVITE_EMAIL: '1' });
     useUsageLimits(config.rateLimits);
     const who = account();
-    expect(takeInviteEmail(who).ok).toBe(true);
-    const refused = takeInviteEmail(who);
+    expect((await takeInviteEmailOnNode(who)).ok).toBe(true);
+    const refused = await takeInviteEmailOnNode(who);
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.message).toContain('1 email invitations');
     config.rlInviteEmail = 50;
     syncRateLimitTiers(config);
-    for (let i = 0; i < 40; i++) expect(takeInviteEmail(who).ok).toBe(true);
+    for (let i = 0; i < 40; i++) expect((await takeInviteEmailOnNode(who)).ok).toBe(true);
   });
 
   it('the message send limit per account follows the registered setting', () => {

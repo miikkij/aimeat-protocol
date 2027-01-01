@@ -18,15 +18,16 @@
  *   wrote is not read. `open` says whether the products are for sale: an app is published with its
  *   products declared and sells nothing until its owner opens the sale.
  *
- *   LIFECYCLE. Replaced whole by each write; deleted with the app (deleteAppProducts) and with the
+ *   LIFECYCLE. Replaced whole by each write; deleted with the app (services/app/delete-sweep.ts, 'products') and with the
  *   author's account (eraseAppProductsOf).
  * @structure NS_PRODUCT · appProductsKey · AppProduct · AppProducts · readAppProducts · writeAppProducts ·
- *   deleteAppProducts · eraseAppProductsOf · listProductAppsOf
+ *   eraseAppProductsOf · listProductAppsOf
  * @usage
  *   const out = await writeAppProducts(storage, { appId: 'alice/cards.html', by: 'alice@node',
  *     products: [{ id: 'card', title: 'Christmas card', amount: 5_000_000, currency: 'EUR' }], open: false });
  *   if ('refused' in out) return refuse(400, 'INVALID_INPUT', out.refused);
  * @version-history
+ *   2027-01-02 — deleteAppProducts is removed: nothing called it, the app's deletion removes the record itself.
  *   2026-12-13 — appProductRecordsOf: what eraseAppProductsOf deletes, for the account's data export.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
@@ -147,13 +148,6 @@ export async function writeAppProducts(
     if (saved) return { products: value };
   }
   throw new Error('The app products changed repeatedly. Retry this write.');
-}
-
-/** Take the app's products away. Returns whether there were any. */
-export async function deleteAppProducts(storage: Storage, appId: string): Promise<boolean> {
-  const existing = await readAuthorAppRecord(storage, NS_PRODUCT, keyOf(appId), appId);
-  if (!existing) return false;
-  return storage.deleteMemory(NS_PRODUCT, existing.key);
 }
 
 /** Erase the products of every app `account` authored, for the account erasure. Returns how many went. */

@@ -24,24 +24,23 @@
  *   is a request anyone the extension admits can make, and counted against the installer's own
  *   allowance it let another account use up the installer's chat (Jouni, 2026-12-15; u005 lead). Only a
  *   chain's continuation is exempt, its first start having been counted.
- *   ACROSS PROCESSES. Each limiter has an `OnNode` form that counts in the node's storage
- *   (services/ephemeral-claims.ts) and a synchronous form that counts in this process (takeMailSend,
- *   takeInviteEmail, takeAiCall, requireAiCallTurn), with the same window, limit and answer; with no
- *   storage registered both count in one place. The services call the `OnNode` forms, so N processes of
- *   one node allow each limit once, not N times (codebase analysis 2026-11-03, high-availability
- *   report section 2d).
+ *   ACROSS PROCESSES. The `OnNode` functions count in the node's storage (services/ephemeral-claims.ts),
+ *   so N processes of one node allow each limit once, not N times (codebase analysis 2026-11-03,
+ *   high-availability report section 2d). With no storage registered they count in this process.
  *   A BLOCK OF MAIL SENDING. The usage watch can block an account's mail (usage-watch-record/steps-enforce.ts
  *   mailHold). A mail turn and an emailed-invitation turn are refused with ACTION_BLOCKED while it
  *   holds, before anything is counted, so every sender that takes a turn is held by the same block.
  * @structure MailHeldRefusal · MailTurn · mailRefusalStatus · AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
- *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
- *   takeBookingMailOnNode · releaseBookingMailOnNode · takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
- *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
+ *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSendOnNode ·
+ *   takeBookingMailOnNode · releaseBookingMailOnNode · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT ·
+ *   takeAiCallOnNode · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
  * @usage
  *   const turn = await takeMailSendOnNode(senderGhii);
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   2027-01-02 — The forms that counted in one process only (takeMailSend, takeInviteEmail, takeAiCall,
+ *     requireAiCallTurn) are removed: no service has called them since 2026-11-04.
  *   2026-12-26 — takeBookingMailOnNode: the confirmation mails of an account's companies share one limit and
  *     its mail block holds them (security review portion 79, F-7c1376479e). A mail that did not leave gives
  *     its turn back (releaseBookingMailOnNode).
@@ -178,8 +177,6 @@ const inviteLimiter = accountLimiter('limit:invite-email', inviteEmailLimit, inv
 const inviteNameLimiter = accountLimiter('limit:invite-name', () => usageLimit('inviteName'), (max, s) =>
   `This account has invited or added ${max} people by name in the last ten minutes, which is the most one account may. Try again in ${s} seconds. The node's operator sets this number (rate_limits.invite_name).`);
 
-/** One mail sent, counted in this process only. The services count with takeMailSendOnNode. */
-export const takeMailSend = (principal: string): MailTurn => mailHeld(principal) ?? mailLimiter.here(principal);
 /** One mail sent, counted across every process of the node. */
 export const takeMailSendOnNode = async (principal: string): Promise<MailTurn> => mailHeld(principal) ?? mailLimiter(principal);
 
@@ -202,8 +199,6 @@ export async function takeBookingMailOnNode(ownerGhii: string): Promise<MailTurn
 /** Give back the turn of a booking confirmation mail that did not leave. */
 export const releaseBookingMailOnNode = (ownerGhii: string): Promise<void> => bookingMailLimiter.release(ownerGhii);
 
-/** One emailed invitation, counted in this process only. The services count with takeInviteEmailOnNode. */
-export const takeInviteEmail = (principal: string): MailTurn => mailHeld(principal) ?? inviteLimiter.here(principal);
 /** One emailed invitation, counted across every process of the node. */
 export const takeInviteEmailOnNode = async (principal: string): Promise<MailTurn> => mailHeld(principal) ?? inviteLimiter(principal);
 /** One person invited to an organism by name or added to it directly, counted across every process of the node. */
@@ -223,14 +218,9 @@ export const AI_CALL_DEFAULT_LIMIT = { windowMs: 60_000, max: 30 } as const;
 export interface AiCallLimitConfig { rateLimits?: { openrouter?: RateLimitTier } }
 
 /**
- * Count one AI call, started on a request, against the principal's account. The limit is
- * `config.rateLimits.openrouter` (AIMEAT_RL_OPENROUTER, 30 a minute by default).
+ * Count one AI call, started on a request, against the principal's account, across every process of
+ * the node. The limit is `config.rateLimits.openrouter` (AIMEAT_RL_OPENROUTER, 30 a minute by default).
  */
-export function takeAiCall(config: AiCallLimitConfig, principal: string): AccountTurn {
-  return aiCallLimiter(config).here(principal);
-}
-
-/** takeAiCall counted across every process of the node, under the same limit and in the same count. */
 export function takeAiCallOnNode(config: AiCallLimitConfig, principal: string): Promise<AccountTurn> {
   return aiCallLimiter(config)(principal);
 }
@@ -245,7 +235,7 @@ function aiCallLimiter(config: AiCallLimitConfig): AccountLimiter {
   return accountLimiter('limit:ai-call', { windowMs, max }, aiCallSentence);
 }
 
-/** The refusal requireAiCallTurn throws. */
+/** The refusal requireAiCallTurnOnNode throws. */
 function aiCallRefusal(turn: AccountLimitRefusal): AiCompletionError {
   return new AiCompletionError(turn.code, 429, turn.message, { retry_after_sec: turn.retryAfterSec });
 }
@@ -253,18 +243,8 @@ function aiCallRefusal(turn: AccountLimitRefusal): AiCompletionError {
 /**
  * The AI services' own question: count the call unless it is `'exempt'`, and throw the refusal as
  * AiCompletionError RATE_LIMITED 429 with `details.retry_after_sec`, which every AI route and MCP
- * tool already answers. Called before anything is written or spent. Counts in this process only; the
- * services ask requireAiCallTurnOnNode.
+ * tool already answers. Called before anything is written or spent.
  */
-export function requireAiCallTurn(
-  config: AiCallLimitConfig, principal: string, mark: AiCallLimitMark | undefined,
-): void {
-  if (mark === 'exempt') return;
-  const turn = takeAiCall(config, principal);
-  if (!turn.ok) throw aiCallRefusal(turn);
-}
-
-/** requireAiCallTurn counted across every process of the node. */
 export async function requireAiCallTurnOnNode(
   config: AiCallLimitConfig, principal: string, mark: AiCallLimitMark | undefined,
 ): Promise<void> {

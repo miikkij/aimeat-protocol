@@ -1051,10 +1051,6 @@
         "count": 1,
         "why": "UNREVIEWED"
       },
-      "public/views/landing-activity.js": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "public/views/landing-builder.js": {
         "count": 3,
         "why": "UNREVIEWED"

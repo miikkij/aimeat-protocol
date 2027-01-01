@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2027-01-02 -- e2e-email.ts (disabled since 2026-06-14) and pg-kysely-memory.ts (run by nothing) are removed;
+ *                 e2e-email-delivery.ts and the storage contract tests hold what they asked.
  *   2026-12-31 -- Add e2e-site-mirror.ts: a mirror proves which node it is before it gets the members' pages.
  *   2026-12-30 -- Add e2e-workspace-active-spaces.ts: the operator's limit of active spaces in one workspace, on every surface.
  *   2026-12-30 -- Add e2e-memory-count-newest.ts: the count of a key prefix with its newest change, moved out of e2e-memory-full.ts.
@@ -1360,10 +1362,6 @@ const ALL_SUITES = [
     'test/e2e-work-object.ts',
     // A person accepts, declines, starts, delivers and rates in person for their own agent's work.
     'test/e2e-work-owner-acts.ts',
-    // DISABLED: e2e-email.ts always fails locally/CI because there are no SMTP
-    // credentials configured to actually send email. Re-enable once a test mail
-    // sender (or credentials) is available. -- disabled 2026-06-14
-    // 'test/e2e-email.ts',
     // Self-spawns its own server with AIMEAT_EMAIL_CONFIRMATION_REQUIRED=true (the shared server keeps
     // it OFF) to exercise the login email-gate + /v1/ghii/login/attach-email recovery flow. No SMTP needed.
     'test/e2e-login-attach-email.ts',
@@ -3751,8 +3749,6 @@ const NOT_SUITES = new Map<string, string>([
     ['run-browser-paths.ts', 'the runner of the browser paths (test/browser/); it starts a node of its own, and the nightly job browser-paths runs it (pnpm test:browser)'],
     ['check-stranger-questions.ts', 'pnpm check:stranger-questions: a check that starts no node; it is here because it reads the kinds in test/helpers/stranger/'],
     ['manual-dm-helper.ts', 'manual helper for browser verification: it needs a person watching the Inbox tab, and it writes to whichever node DM_BASE names'],
-    ['pg-kysely-memory.ts', 'storage-provider integration test: it drives a live Postgres over AIMEAT_TEST_PG_URL with no HTTP server, so it has nothing to say to BASE_URL'],
-    ['e2e-email.ts', 'disabled; the reason and the date are on the commented-out entry in ALL_SUITES'],
     ['upgrade-from-release.ts', 'installs the previous release in a second dependency tree before it starts any node; the nightly job upgrade-from-release runs it on both backends (pnpm test:upgrade)'],
 ]);
 

@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2027-01-02 — getAiUsage goes with the tab that called it.
  *   2026-12-29 — getAccountRestore, compareAccount and restoreAccount: one account from a backup (consumer accounts phase 7).
  *   2026-12-27 — setOwnerReadOnly: an account that reads and writes nothing (consumer accounts phase 7).
  *   2026-12-27 — getOwnerLimits and setOwnerLimits: the limits of one account.
@@ -456,19 +457,10 @@ export const getStats = (from, to) => {
   return apiGet('/v1/stats' + (qs ? '?' + qs : ''));
 };
 
-/** Operator-only node-wide AI-spend aggregate (per-app + per-user) over a date range. */
-export const getAiUsage = (from, to) => {
-  const params = new URLSearchParams();
-  if (from) params.set('from', from);
-  if (to) params.set('to', to);
-  const qs = params.toString();
-  return apiGet('/v1/admin/ai-usage' + (qs ? '?' + qs : ''));
-};
-
 /**
  * Operator-only node-wide agent LLM ledger (per-user + per-agent + per-model + per-day) over a
- * date range. Distinct system from getAiUsage — the ledger counts priced agent LLM calls, never
- * summed with AI-apps spend.
+ * date range. A different system from GET /v1/admin/ai-usage: the ledger counts priced agent LLM
+ * calls, never summed with AI-apps spend.
  * @param {string} [from]
  * @param {string} [to]
  */
@@ -483,8 +475,8 @@ export const getLedger = (from, to) => {
 /**
  * Operator-only usage REPORT off the precomputed serving layer. `report` names a question
  * (surface / tool / apps-used / model / user / …); `owner` narrows a node report to one person.
- * A different system from getLedger and getAiUsage above: those count LLM SPEND, this counts CALLS,
- * and the two are never summed.
+ * A different system from getLedger above: that counts LLM SPEND, this counts CALLS, and the two are
+ * never summed.
  */
 export const getUsageSummary = (report, from, to, owner) => {
   const params = new URLSearchParams({ report });

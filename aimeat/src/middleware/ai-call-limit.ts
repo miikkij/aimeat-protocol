@@ -2,8 +2,8 @@
  * @file src/middleware/ai-call-limit.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The account's AI call limit (services/account/limits.ts takeAiCall) as route
- *   middleware, for the AI routes whose service no MCP tool calls: POST /v1/ai/complete, POST
+ * @description The account's AI call limit (services/account/limits.ts takeAiCallOnNode) as
+ *   route middleware, for the AI routes whose service no MCP tool calls: POST /v1/ai/complete, POST
  *   /v1/openrouter/complete, POST /v1/llm/chat/completions and the decision key tests. Those
  *   services (completeForOwner, the chat proxy, testDecideKey) also serve schedules, workflow steps,
  *   the classifier and the refinery, so the count sits on the route rather than in the service.
