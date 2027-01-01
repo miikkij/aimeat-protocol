@@ -169,7 +169,7 @@ export interface StepHowTo {
  * The frozen stepId -> howTo table. `gatesCompletion` and `validationMethod` MUST stay in
  * lockstep with STEP_DEFINITIONS (asserted by the contract-freeze test in
  * test/e2e-agent-onboarding.ts). Renaming any tool/step id is a contract break -- the same
- * test pins the 17 step ids and the 5 aimeat_onboarding_* tool names.
+ * test pins the 18 step ids and the 5 aimeat_onboarding_* tool names.
  */
 export const STEP_HOWTO: Readonly<Record<OnboardingStepId, StepHowTo>> = Object.freeze({
   authenticate: {
@@ -353,10 +353,10 @@ export const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordin
  * Build the Hello Integration step list for a new onboarding record. The
  * `mode` parameter selects which subset of STEP_DEFINITIONS applies:
  *
- *   - 'task-runner'                       -> TASK_RUNNER_STEP_IDS (8 steps, 7 required)
- *   - 'workstation'                       -> WORKSTATION_STEP_IDS (5 steps, 4 required)
+ *   - 'task-runner'                       -> TASK_RUNNER_STEP_IDS (9 steps, 7 required)
+ *   - 'workstation'                       -> WORKSTATION_STEP_IDS (6 steps, 4 required)
  *   - 'autonomous' / 'interactive' /
- *     'coordinator' / undefined (default) -> the full 17-step list (12 required)
+ *     'coordinator' / undefined (default) -> the full 18-step list (12 required)
  *
  * Order numbers are preserved from STEP_DEFINITIONS so the UI keeps a stable
  * progression label even when steps are filtered out.

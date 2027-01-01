@@ -57,6 +57,21 @@ describe('csm-service', () => {
         expect(bob.ok && bob.data.csm.name).toBe('bob.alice.sensor');
     });
 
+    it('refuses a definition object over the largest YAML the node reads with PARSE_ERROR, as the same text is', async () => {
+        const definition = { csm: '1.0', service: { name: 'big', type: 'data', description: 'x'.repeat(1024 * 1024) } };
+        const asObject = await createCsmAs(deps(), owner('alice'), { definition });
+        expect(asObject).toMatchObject({ ok: false, status: 400, code: 'PARSE_ERROR' });
+        const asText = await createCsmAs(deps(), owner('alice'), { yaml: JSON.stringify(definition) });
+        expect(asText).toMatchObject({ ok: false, status: 400, code: 'PARSE_ERROR' });
+        // The empty and the small object keep their answers.
+        const empty = await createCsmAs(deps(), owner('alice'), { definition: { csm: '1.0' } });
+        expect(empty).toMatchObject({ ok: false, status: 400, code: 'VALIDATION_ERROR' });
+        const small = await createCsmAs(deps(), owner('alice'), {
+            definition: { csm: '1.0', service: { name: 'small', type: 'data', description: 'Sensor rows' }, data_schema: { required: { temperature: { type: 'number' } } } },
+        });
+        expect(small.ok && small.data.csm.name).toBe('alice.small');
+    });
+
     it('takes the node default when no visibility is named', async () => {
         const closed = { ...config, csmDefaultVisibility: 'members' } as unknown as AimeatConfig;
         const out = await createCsmAs({ storage, config: closed }, owner('alice'), { yaml: YAML('m') });

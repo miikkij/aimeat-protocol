@@ -107928,9 +107928,10 @@ paths:
         and the larger set. A call an agent reports through its telemetry is in `own`, never in
         `house`. `ceiling_usd` is the free grant times the number of accounts: the most the server's
         key can cost before somebody is refused.
-        THE LIMIT WORTH STATING: `keys.chat.metered_here` is false, because every chat turn is spent
-        from a key passed to a child process, so no figure here contains any of it. GET
-        /v1/admin/usage/keys asks the provider what that key actually spent.
+        THE LIMIT WORTH STATING: `keys.chat.metered_here` is false when the node gives the chat one
+        shared key of its own (`AIMEAT_GOOSE_PROVIDER_API_KEY`), and then no figure here contains any
+        of it. GET /v1/admin/usage/keys asks the provider what that key actually spent. Without that
+        key it is true, and the chat's calls are in these figures, per person.
         `rows_left_out` is true when the window held more than the newest 50 000 rows the model and
         people figures read; they are then whole from `complete_from`.
         `from` and `to` go together or not at all; one alone is refused rather than completed, since
@@ -126967,7 +126968,7 @@ paths:
                               enabled: { type: boolean }
                               model: { type: string, nullable: true }
                               key_configured: { type: boolean }
-                              metered_here: { type: boolean, description: Always false. These turns are not in the ledger. }
+                              metered_here: { type: boolean, description: "True when the chat's calls are in the figures above, per person. False when the chat runs on one shared key of its own (AIMEAT_GOOSE_PROVIDER_API_KEY), and then no figure contains them." }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

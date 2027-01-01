@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2027-01-02 -- aimeat_admin_usage: when the chat's calls are in the figures and when they are not.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-29 -- Computers the operator runs for the accounts: aimeat_admin_computers (consumer accounts phase 9).
  *   2026-12-28 -- An appeal is not decided by who made the decision (security review portion 85, A-4).
@@ -192,9 +193,10 @@ does not include. If one you need is missing, ask the operator to tick it. Use d
 is: \`whose_money.house\` is the operator's own bill, \`whose_money.own\` is other people's provider
 accounts and costs them nothing, \`whose_money.ledger\` is a third count off a different table — never
 add the three together. \`ceiling_usd\` is the grant × the accounts: the most this server's own key can cost
-before somebody is refused. \`keys.chat.metered_here\` is false because every chat turn is spent from
-a key given to a child process, so say that whenever you report a total, and pass ask_provider true
-to get the provider's own figure for it. Give \`report\` and it reads one usage report across the node
+before somebody is refused. Read \`keys.chat.metered_here\` before you report a total: true means the
+chat's calls are in these figures; false means the chat runs on one shared key of its own and no
+figure here contains it, so say that with the total, and pass ask_provider true to get the provider's
+own figure for that key. Give \`report\` and it reads one usage report across the node
 instead, as GET /v1/admin/usage/summary does: \`tool\` for which tools are called and which refuse or
 fail, \`day\`, \`model\`, \`app\`, \`agent\`, \`user\` and the others it lists; add \`owner\` for one
 person's slice) · \`aimeat_admin_statistics\` (what the node COUNTED: requests,

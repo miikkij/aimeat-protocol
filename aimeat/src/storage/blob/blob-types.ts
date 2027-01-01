@@ -62,8 +62,9 @@ export interface AzureSpec {
 
 export type BlobSpec = S3Spec | AzureSpec;
 
-/** The HTTP client a store sends through. The node's own store uses fetch; a store a person connected
- *  goes through safeFetch, so a configured address cannot reach the node's private network. */
+/** The HTTP client a store sends through: safeFetch for both kinds (guardedFetch in
+ *  services/file-store/internal/file-store-specs.ts). The node's own store may reach its own endpoint's
+ *  origin; a store a person connected reaches a private address only when the operator named its origin. */
 export type BlobFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: Buffer }) => Promise<Response>;
 
 export interface BlobListPage {

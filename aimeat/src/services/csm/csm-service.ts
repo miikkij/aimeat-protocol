@@ -34,6 +34,8 @@
  *   const compiled = await getCsmCompiled(storage, 'alice.sensor');  // { name, version, jsonSchema, hash }
  *   const out = await createCsmAs({ storage, config }, caller, { yaml });  // { ok, status, data } | refusal
  * @version-history
+ *   2027-01-02 — A definition object over the largest YAML the node reads answers 400 PARSE_ERROR, as the
+ *     same text does; it was an unhandled error.
  *   2026-12-27 — A closed account's CSM answers as a missing one (consumer accounts phase 5).
  *   2026-12-26 — A new CSM and a new version are stored with their lock while the account stands
  *     (accountsNow), so neither names an account erased beside the write (security review portion 65).
@@ -406,13 +408,14 @@ function definitionOf(input: CsmWriteInput | Record<string, unknown>): CsmDefini
     : i.definition && typeof i.definition === 'object' ? i.definition
       : null;
   if (raw === null) return refuse(400, 'INVALID_INPUT', 'Send the CSM as `yaml` (text) or as `definition` (an object).');
-  if (typeof raw === 'string') {
-    try { return parseCsm(raw); } catch (err) {
+  const parsed = (yaml: string): CsmDefinition | CsmRefusal => {
+    try { return parseCsm(yaml); } catch (err) {
       return refuse(400, 'PARSE_ERROR', `Failed to parse YAML: ${(err as Error).message}`);
     }
-  }
+  };
+  if (typeof raw === 'string') return parsed(raw);
   const obj = raw as Record<string, unknown>;
-  if ('data_schema' in obj || 'csm' in obj || 'schema_mode' in obj) return parseCsm(JSON.stringify(obj));
+  if ('data_schema' in obj || 'csm' in obj || 'schema_mode' in obj) return parsed(JSON.stringify(obj));
   const d = obj as Partial<CsmDefinition>;
   if (!d.service || typeof d.service !== 'object') return refuse(400, 'VALIDATION_ERROR', 'CSM validation failed: service.name is required');
   return {
