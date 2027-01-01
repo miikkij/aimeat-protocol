@@ -6,6 +6,7 @@
  *   owner refresh-token sessions (rotating hashes, idle+absolute windows), and revocation. Translated
  *   1:1 from the Prisma implementation. Backs POST /v1/auth/token and the owner refresh flow.
  * @version-history
+ *   2027-01-02 — deleteSessionsEndedBefore (the nightly removal of ended sessions).
  *   2026-12-22 — revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  *   v1.3.0 — 2026-12-12 — skippedTokenHash (migration 0160): read, matched by getSessionByRefreshHash,
  *     written by rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
@@ -109,5 +110,13 @@ export const sessionMethods = {
   async isSessionRevoked(this: PostgresKyselyStorage, sessionId: string): Promise<boolean> {
     const s = await this.db.selectFrom('Session').select('revoked').where('sessionId', '=', sessionId).executeTakeFirst();
     return s ? s.revoked : false;
+  },
+
+  async deleteSessionsEndedBefore(this: PostgresKyselyStorage, before: string): Promise<number> {
+    const at = new Date(before);
+    const r = await this.db.deleteFrom('Session').where('expiresAt', '<', at)
+      .where((eb) => eb.or([eb('absoluteExpiresAt', 'is', null), eb('absoluteExpiresAt', '<', at)]))
+      .executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
   },
 };

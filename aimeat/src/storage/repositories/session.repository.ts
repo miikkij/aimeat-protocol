@@ -8,6 +8,7 @@
  * @structure SessionRecord shape; SessionRepository interface (create/list/rotate/revoke).
  * @usage Implemented by each storage provider (SQLite, PostgreSQL) and composed into the Storage interface.
  * @version-history
+ * 2027-01-02 - deleteSessionsEndedBefore: the nightly removal of ended sessions (services/sign-in/session-prune.ts).
  * 2026-12-22 - revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  * v1.4.0 - 2026-12-12 - skippedTokenHash: the newer token a same-browser recovery skipped. The lookup
  *   finds a session by it, and a rotation writes it only when given (services/owner/session.ts).
@@ -103,5 +104,13 @@ export interface SessionRepository {
    * that is finished later must not sign out a new agent of the name.
    */
   revokeSessionsByGaii(gaii: string, issuedBefore?: string): Promise<number>;
+  /** True only for a row that says so: a session with no row answers false. */
   isSessionRevoked(sessionId: string): Promise<boolean>;
+  /**
+   * Delete every session that had ended by `before` (an ISO time), revoked or not, and answer how
+   * many. A session has ended when `expiresAt` has passed and, when the row has one, its
+   * `absoluteExpiresAt` too. A revoked row whose time has not passed stays: isSessionRevoked reads
+   * it, and without the row the token would count as live again.
+   */
+  deleteSessionsEndedBefore(before: string): Promise<number>;
 }

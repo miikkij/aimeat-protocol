@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2027-01-02 — session-prune: sessions that ended more than 30 days ago.
  *   2026-12-25 — compliance-report-prune: the stored compliance reports past their retention (security
  *     review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — reuse-daily: saved searches in the open data catalogues, and folders of computers long away.
@@ -452,6 +453,12 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('capability-log-prune', async () => {
     const { runCapabilityLogPrune } = await import('../capabilities/log-prune.js');
     await runCapabilityLogPrune(config, storage);
+  });
+
+  // Sessions that ended more than 30 days ago.
+  scheduler.registerCoreHandler('session-prune', async () => {
+    const { runSessionPrune } = await import('../sign-in/session-prune.js');
+    await runSessionPrune(storage);
   });
 
   // Stored compliance reports past compliance.report_retention_days.

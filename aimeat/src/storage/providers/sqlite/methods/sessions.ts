@@ -8,6 +8,7 @@
  * @structure sessionMethods
  * @usage Object.assign(SqliteStorage.prototype, sessionMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — deleteSessionsEndedBefore (the nightly removal of ended sessions).
  *   2026-12-22 — revokeSessionsByGaii takes issuedBefore (security review portion 31, round 11).
  *   v1.1.0 — 2026-12-12 — skippedTokenHash: read, matched by getSessionByRefreshHash, written by
  *     rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
@@ -122,5 +123,11 @@ export const sessionMethods = {
     const row = this.db.prepare('SELECT revoked FROM sessions WHERE sessionId = ?').get(sessionId) as { revoked: number } | undefined;
     if (!row) return false; // session not tracked = not revoked
     return row.revoked === 1;
+  },
+
+  async deleteSessionsEndedBefore(this: SqliteStorage, before: string): Promise<number> {
+    return this.db.prepare(
+      'DELETE FROM sessions WHERE expiresAt < @before AND (absoluteExpiresAt IS NULL OR absoluteExpiresAt < @before)'
+    ).run({ before }).changes;
   },
 };

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description CLI help text constants (top-level + connector) for the aimeat binary. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — `aimeat totp-reset --account <name>`.
  *   2026-12-26 — `connect call` names --expand-files and the fields where @file: expands without it (security review U7, item 6).
  *   2026-12-23 — `aimeat connect add --events json`, for a program that runs the sign-in.
  *   2026-12-21 — `aimeat connect anchor` (crewfive recommendation 09).
@@ -52,6 +53,10 @@ USAGE
   aimeat maintenance on [MSG]    Enable maintenance mode (optional message)
   aimeat maintenance off         Disable maintenance mode
   aimeat maintenance             Show maintenance status
+  aimeat totp-reset --account <name>
+                                 Take two-step sign-in off an account, on the server itself. For
+                                 the only operator who lost the phone and the backup codes. The
+                                 password still stands.
   aimeat connect [opts]          Connect an AI agent (device auth flow)
   aimeat connect client <id>     Point a chat client at this node in one command
                                  (goose | claude-code | cursor | vscode | claude-desktop):

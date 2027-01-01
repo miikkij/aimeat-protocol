@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2027-01-02 — Seed core:session-prune (nightly, 03:31): sessions that ended more than 30 days ago.
  *   2026-12-25 — Seed core:publish-waiting (every ten minutes): posts that wait or that nobody finished.
  *   2026-12-25 — Seed core:compliance-report-prune (nightly, 03:33; security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Seed core:reuse-daily (daily, 06:35).
@@ -105,7 +106,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     { id: 'core:publish-waiting', name: 'Posts That Wait', coreHandler: 'publish-waiting', cron: '4,14,24,34,44,54 * * * *' },
     // Capability call log lines past AIMEAT_CAPABILITY_LOG_RETENTION_DAYS. 03:28, after the four above.
     { id: 'core:capability-log-prune', name: 'Capability Call Log Prune', coreHandler: 'capability-log-prune', cron: '28 3 * * *' },
-    // Stored compliance reports past AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS. 03:33, after the five above.
+    // Sessions that ended more than 30 days ago (services/sign-in/session-prune.ts). 03:31.
+    { id: 'core:session-prune', name: 'Ended Session Prune', coreHandler: 'session-prune', cron: '31 3 * * *' },
+    // Stored compliance reports past AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS. 03:33, after the six above.
     { id: 'core:compliance-report-prune', name: 'Compliance Report Prune', coreHandler: 'compliance-report-prune', cron: '33 3 * * *' },
     { id: 'core:designbook-aging', name: 'Design Book Aging', coreHandler: 'designbook-aging', cron: '0 5 * * *' },
     // Customer due diligence (services/kyc/jobs.ts): the sanctions lists at 05:10, reviews and purge at 06:20.

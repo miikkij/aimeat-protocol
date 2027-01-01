@@ -6,6 +6,7 @@
  * @description Main AIMEAT CLI entry point, including node management commands and agent connector dispatch.
  * @structure Parses top-level CLI flags, routes subcommands, starts the server, and delegates connector commands.
  * @usage Executed through the published `aimeat` binary.
+ * @version-history 2027-01-02 — `totp-reset --account <name>`: take two-step sign-in off an account on the server itself (cli/totp-reset.ts).
  * @version-history 2026-12-30 — The server (server.ts, index-start.ts) is imported by the commands that run one, not at the top, so `aimeat connect serve` does not hold it in memory (test/unit/connect-loads-no-server.test.ts).
  * @version-history 2026-12-26 — A value the node's mode gave is marked as such in the settings' provenance (consumer accounts phase 4).
  * @version-history 2026-12-23 — The start hands on the config files it could not read, for the Security page (security review portion 50, F-a16d8ed388).
@@ -244,6 +245,9 @@ if (subcommand === 'config') {
   // One JSON line on stdout; the fleet's control service reads it (cli/handover-link.ts).
   const { runHandoverLink } = await import('./cli/handover-link.js');
   process.exit(await runHandoverLink(config, { account: stringFlag(values.account), lang: stringFlag(values.lang) }));
+} else if (subcommand === 'totp-reset') {
+  const { runTotpReset } = await import('./cli/totp-reset.js');
+  process.exit(await runTotpReset(config, { account: stringFlag(values.account) }));
 } else if (subcommand === 'init') {
   const { runInitWizard } = await import('./cli/init-wizard.js');
   await runInitWizard(config, {
