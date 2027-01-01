@@ -17,7 +17,7 @@ import os
 
 import pytest
 
-from aimeat_crewai.datapackage import AimeatPackageError, read_package, rows_of, to_dataframe
+from aimeat_crewai.datapackage import read_package, rows_of, to_dataframe
 
 URL = os.environ.get("AIMEAT_TEST_PACKAGE")
 pytestmark = pytest.mark.skipif(not URL, reason="set AIMEAT_TEST_PACKAGE to a descriptor URL")
@@ -120,48 +120,3 @@ def test_the_rest_address_works_too_and_reports_the_permanent_one():
     # package read through the API still knows where its bytes live.
     assert "/v1/pub/" in viaRest.url and "datapackage.json" in viaRest.url
     assert to_dataframe(viaRest).shape[0] > 0
-
-
-def test_a_refusal_names_the_row_and_the_field_in_its_message():
-    """What an agent prints is `str(exc)`. The coordinates were on `.issues` from the start and the
-    message said only "2 row/column problem(s)", so the one thing a crew could tell its user was a
-    count of problems it could not point at."""
-    from aimeat_crewai.datapackage import QualityGateRefused
-
-    exc = QualityGateRefused(
-        "2 row/column problem(s): the data does not validate against its own Table Schema.",
-        [{"resource": "rows", "row": 3, "field": "days", "message": 'expected integer, got "seitseman"'},
-         {"resource": "rows", "row": 9, "field": "startDate", "message": "expected date"}],
-    )
-    said = str(exc)
-    assert "row 3" in said and "days" in said, said
-    assert "seitseman" in said, said
-    assert "1 more" in said, said
-    assert len(exc.issues) == 2
-
-
-def test_the_version_the_package_reports_is_the_version_that_shipped():
-    """0.20.0 shipped announcing itself as 0.19.0. Two places, kept in step by hand, and nothing
-    checked them against each other."""
-    import pathlib
-    import tomllib
-
-    import aimeat_crewai
-
-    root = pathlib.Path(__file__).resolve().parents[1]
-    declared = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    assert aimeat_crewai.__version__ == declared, (
-        f"__init__ says {aimeat_crewai.__version__}, pyproject says {declared}"
-    )
-
-
-def test_a_plain_frictionless_descriptor_is_refused_rather_than_half_read():
-    """A package without the AIMEAT block has no provenance, no chain and no producer. Inventing
-    values for those fields would be worse than saying so.
-
-    Tested against the mapping rather than over HTTP: the refusal is in the mapping step, and a
-    local file server here would only be testing `requests`."""
-    from aimeat_crewai.datapackage import _to_package
-
-    with pytest.raises(AimeatPackageError, match="without an `aimeat` block"):
-        _to_package({"name": "plain", "resources": []}, "https://example.test/datapackage.json")

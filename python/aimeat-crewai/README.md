@@ -861,6 +861,21 @@ environment variable it is stored in (`agent.key_env`) and never the key itself.
 
 ## Compatibility
 
+From 1.0.0 the version number tells you what an upgrade can change:
+
+- **A patch or a minor release (1.x) does not break your crew.** Every name in
+  `aimeat_crewai.__all__` and every function, argument and command this README describes keeps its
+  name and its meaning. A minor release adds.
+- **A change that breaks one of them comes only in a new major release (2.0.0)**, and the change log
+  says what to change in your code.
+- **A name that will go is marked first.** It gives a `DeprecationWarning` that names its
+  replacement, and it works until the next major release.
+- A name that starts with an underscore is internal, and can change in any release. So can the
+  wording of the liaison's persona and of log lines.
+- A security fix can refuse something that was unsafe to allow, in any release. The change log says so.
+
+Every change is tested on Python 3.11 and 3.12. The table says which AIMEAT node each release needs.
+
 | `aimeat-crewai` | AIMEAT node | CrewAI |
 |---|---|---|
 | 0.1.x | 1.13.0+ | 0.80+ |
@@ -887,6 +902,7 @@ environment variable it is stored in (`agent.key_env`) and never the key itself.
 | 0.43.x | `function_tools()` needs a node with AI functions (`source_type` `ai-function`, node 4.6.0 after 2026-12-12) and an agent holding `work:request` and `ai:use`; the rest works with the nodes 0.42.0 worked with. | 0.80+ |
 | 0.44.x | The nodes 0.43.0 worked with. The capability test runs only on a node that offers `aimeat_hello_test`. | 0.80+ |
 | 0.45.x | The nodes 0.44.0 worked with. | 0.80+ |
+| 1.0.x | The nodes 0.45.5 worked with. | 0.80+ |
 
 ## License
 

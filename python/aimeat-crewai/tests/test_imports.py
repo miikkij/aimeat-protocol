@@ -33,6 +33,21 @@ def test_version_is_string() -> None:
     assert __version__.count(".") >= 2, f"Expected semver-ish version, got {__version__!r}"
 
 
+def test_the_version_the_package_reports_is_the_version_that_shipped() -> None:
+    """0.20.0 shipped announcing itself as 0.19.0, and 0.45.5 as 0.45.4. The second time this check
+    existed and did not run: its module skips without a live package. It needs none, so it is here."""
+    import pathlib
+    import tomllib
+
+    import aimeat_crewai
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    declared = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert aimeat_crewai.__version__ == declared, (
+        f"__init__ says {aimeat_crewai.__version__}, pyproject says {declared}"
+    )
+
+
 def test_stdio_params_builds_with_defaults() -> None:
     """stdio_params should be callable with no args (uses primary agent).
 

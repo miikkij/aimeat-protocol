@@ -3,6 +3,18 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 1.0.0 - 2027-01-02
+
+Works with the nodes 0.45.5 worked with. Nothing in your code has to change.
+
+- **The package is stable, and an upgrade within 1.x does not break your crew.** The README says what
+  that covers, under "Compatibility": a breaking change comes only in a new major release, and a name
+  that will go gives a warning first and works until then.
+- **Tested on Python 3.11 and 3.12.** The package has allowed Python 3.11 all the time, but its tests
+  ran on 3.12 only.
+- **`aimeat_crewai.__version__` tells the right version.** In 0.45.5 it said 0.45.4. A test now
+  compares it with the release on every change.
+
 ## 0.45.5 - 2026-12-31
 
 Works with the nodes 0.45.4 worked with, and with AIMEAT 5.0.1.

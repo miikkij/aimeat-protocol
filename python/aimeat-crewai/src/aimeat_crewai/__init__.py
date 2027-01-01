@@ -306,9 +306,10 @@ from .workflow_spec import (
     validate_signal,
 )
 
-# Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
-# itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.45.4"
+# Kept in step with pyproject by hand, and held to it by tests/test_imports.py. The check used to sit
+# in a module that runs only against a live package, so 0.20.0 and 0.45.5 both shipped with the number
+# of the release before them.
+__version__ = "1.0.0"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",
