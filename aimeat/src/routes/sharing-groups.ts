@@ -18,6 +18,7 @@
  *   - GET    /v1/shares/incoming     -- What has been shared WITH me
  *   - DELETE /v1/shares/:shareId     -- Stop sharing
  * @version-history
+ *   2027-01-02 — The comment at the shares says which role an agent's token has (`agent` alone).
  *   2026-12-25 -- PATCH /v1/groups/:id: a comment only; the storage writes the named fields (security
  *     review portion 58, coherence C3).
  *   2026-12-25 -- PATCH and DELETE of a group the caller's account has no part in answer 404, as on a
@@ -287,10 +288,10 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     roles: req.auth!.roles,
   });
 
-  // The write gate for shares lives in services/sharing-groups/group-shares.ts and nowhere else, so this door and
-  // the MCP one refuse for the same reason. It cannot be a `requireRole('owner')` here: an agent's
-  // token carries its owner's `owner` role (routes/auth.ts), so a role check would pass every agent
-  // and `share:manage` would be decoration. The service distinguishes the human from the agent.
+  // The write check for shares is in services/sharing-groups/group-shares.ts and nowhere else, so this route and
+  // the MCP tool refuse for the same reason. It is not a `requireRole('owner')` here, because an agent
+  // that was granted `share:manage` may share too, and an agent's token has the role `agent` alone
+  // (routes/auth.ts). The service passes the person's own session and asks every other caller for the scope.
 
   /* ── POST /v1/groups/:id/shares -- share a key space with this group ── */
   router.post('/v1/groups/:id/shares', requireAuth(), requireScope('share:manage'), async (req, res) => {

@@ -9,6 +9,7 @@
  * @structure goalTools — the four definitions · GOAL_SET_ACTIONS · GOAL_WORK_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2027-01-02 -- aimeat_goal_set `action` says when to create and when to propose, as its description does.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_goal_set action "approve", for a goal another agent proposed (security review, item E1.6).
@@ -68,7 +69,7 @@ export const goalTools = [
     scope: 'task:write',
     surfaces: ['agent'],
     input: {
-      action: { type: 'string', required: true, enum: [...GOAL_SET_ACTIONS], description: 'What to do. Start with "propose".' },
+      action: { type: 'string', required: true, enum: [...GOAL_SET_ACTIONS], description: 'What to do. "create" when the person\'s request or your task covers the goal, "propose" when it is your own idea.' },
       goal_id: { type: 'string', description: 'The goal, for every action but create.' },
       reason: { type: 'string', description: 'Why, in a sentence: shown to the person in the goal\'s log.' },
       statement: { type: 'string', description: 'For create and update: what the person wants done, in their words.' },

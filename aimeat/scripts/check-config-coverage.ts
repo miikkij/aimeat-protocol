@@ -24,6 +24,8 @@
  *   sentence saying why that name has no row, and an entry that still carries the seed's placeholder
  *   fails. A new entry is a decision for the developer (.claude/rules/gates-ratchets.md).
  *
+ *   AND EVERY ROW IS IN .env.example, which is what an operator reads who sets the node up from a file.
+ *
  *   IT ALSO CATCHES THE REVERSE: an exemption for a variable that no longer exists, and one for a
  *   variable that has since been covered.
  * @structure
@@ -33,6 +35,7 @@
  *   cd aimeat && pnpm check:config-coverage            # report
  *   cd aimeat && pnpm check:config-coverage --strict   # the CI gate
  * @version-history
+ *   2027-01-02 — A setting .env.example does not name fails: eighteen of 873 were missing there.
  *   2026-12-22 — BOOTSTRAP_READS loses the two aimeat join reads: the command no longer writes .env.
  *   v2.0.0 — 2026-10-25 — Reads all of src/, in the three forms a name is read (process.env.X,
  *     process.env['X'], a helper given 'X'); refuses a seeded placeholder; refuses a changeable
@@ -135,6 +138,10 @@ function main(): void {
     const [rel, v] = k.split(' ');
     return !(read.get(v as string) ?? []).some(s => s.direct && s.rel === rel);
   }), 'delete the entry in scripts/check-config-coverage.ts', problems);
+
+  const example = new Set(readFileSync(join(ROOT, '.env.example'), 'utf-8').match(/[A-Z][A-Z0-9]*_[A-Z0-9_]+/g) ?? []);
+  section('Settings .env.example does not name', [...rows.keys()].filter(v => v && !example.has(v)).sort() as string[],
+    'add the variable to .env.example, commented out with its default and what it does', problems);
 
   // A setting the Config tab changes is stored in the database. Code that reads its variable
   // straight from process.env runs with the environment's value whatever was saved.

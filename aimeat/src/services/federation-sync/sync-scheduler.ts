@@ -3,16 +3,16 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Coordinates federation catalogue/memory sync to peers based on the node's
- *   sync mode (bulk/instant/hybrid), debouncing change events into batched sync runs and
- *   applying peer prioritization and throttling from sync-health.
+ *   sync mode (bulk/instant/hybrid), applying peer prioritization and throttling from sync-health.
+ *   The mode decides when a memory record leaves. The catalogue goes in the scheduled round in every mode.
  *
  * @structure
- *   - notifyCatalogueChange(): debounces CSM/action changes into a batched peer sync (instant/hybrid)
- *   - batchTimer / batchedPeerIds: module-level debounce state for the batch window
  *   - scheduleMemoryDrain(): the debounced drain after a memory enqueue (instant/hybrid)
  *   - drainSyncQueue(): catalogue and memory jobs per peer, each marked by its result
  *
  * @version-history
+ *   2027-01-02 — notifyCatalogueChange and its batch window are removed: nothing called them, so the catalogue has
+ *     only ever gone in the scheduled round (Jouni, 2027-01-02).
  *   v1.5.0 — 2026-12-24 — A node whose sync interval is longer than a day renews the copies at its peers in a
  *     daily round of their own (federation/replica-life.ts; Jouni, 2026-12-24).
  *   v1.4.0 — 2026-12-23 — A peer that keeps failing is held back alone: a drain leaves its rows waiting and sends the
@@ -34,7 +34,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
-import { syncCatalogueToPeer, enqueueCatalogueSync, resetPeerSyncState, type CatalogueSyncResult } from './catalogue-sync.js';
+import { syncCatalogueToPeer, resetPeerSyncState, type CatalogueSyncResult } from './catalogue-sync.js';
 import { replicateMemoryToAllPeers, sendQueuedMemoryEntries, onMemoryReplicationEnqueued } from '../memory/replication.js';
 import {
   computePeerPriorities,
@@ -51,67 +51,12 @@ import { RENEWAL_ROUND_MS } from '../federation/replica-life.js';
 
 /**
  * One catalogue sync of this scheduler. A peer that answers `resync_required` gets the whole catalogue
- * at the next one, which is how it learns that an action was withdrawn. Until 2026-12-23 no scheduled
- * sync read the word (only syncCatalogueToAllPeers did, which nothing calls).
+ * at the next one, which is how it learns that an action was withdrawn.
  */
 async function syncPeer(peer: PeerInfo, config: AimeatConfig, storage: Storage): Promise<CatalogueSyncResult> {
   const result = await syncCatalogueToPeer(peer, config, storage);
   if (result.resync_required) resetPeerSyncState(peer.nodeId);
   return result;
-}
-
-/** Batch window: accumulate events for 5s before flushing. */
-let batchTimer: ReturnType<typeof setTimeout> | null = null;
-let batchedPeerIds = new Set<string>();
-
-/**
- * Notify the scheduler that a CSM or action change occurred.
- * In instant/hybrid modes, this triggers batched sync.
- */
-export function notifyCatalogueChange(
-  config: AimeatConfig,
-  storage: Storage,
-  peers: Map<string, PeerInfo>,
-): void {
-  if (config.syncMode === 'bulk') return; // Bulk mode: only scheduled syncs
-
-  // Collect all active peer IDs for batch sync
-  const activePeerIds = [...peers.values()]
-    .filter(p => p.status === 'active')
-    .map(p => p.nodeId);
-
-  for (const id of activePeerIds) {
-    batchedPeerIds.add(id);
-  }
-
-  // One batch window: it runs syncBatchDelayMs from its first change. A change inside it joins it and does not
-  // move its end, so steady changes cannot hold the batch back.
-  if (batchTimer) return;
-  batchTimer = setTimeout(() => {
-    const peerIds = [...batchedPeerIds];
-    batchedPeerIds = new Set();
-    batchTimer = null;
-
-    if (peerIds.length === 0) return;
-
-    // Enqueue every sync, THEN drain: until 2026-09-08 the drain was started without waiting for
-    // the enqueues, so it could reach the queue before the rows it was meant to carry were in it,
-    // and the job sat pending until the next drain (e2e-federation-settlements-sync).
-    (async () => {
-      for (const peerId of peerIds) {
-        await enqueueCatalogueSync(peerId, config, storage).catch(err => {
-          logger.warn(`Failed to enqueue catalogue sync for peer ${peerId}`, {
-            error: err instanceof Error ? err.message : String(err),
-          });
-        });
-      }
-      await drainSyncQueue(config, storage, peers);
-    })().catch(err => {
-      logger.error('Failed to drain sync queue after catalogue change', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
-  }, config.syncBatchDelayMs);
 }
 
 /** Debounce timers for the drain that follows a memory enqueue, per storage instance. */
@@ -308,8 +253,6 @@ export function startSyncScheduler(
       clearTimeout(initialTimer);
       clearTimeout(recurringTimer);
       if (renewalTimer) clearInterval(renewalTimer);
-      // Emptied too: a pending window is what keeps notifyCatalogueChange from opening another.
-      if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
       unregisterMemoryDrain();
       const memoryTimer = memoryDrainTimers.get(storage);
       if (memoryTimer) { clearTimeout(memoryTimer); memoryDrainTimers.delete(storage); }

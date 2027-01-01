@@ -11,13 +11,11 @@
  *
  *   Asserted here rather than in the E2E suite because the live outbound path is a background
  *   scheduler, not a route: sync-scheduler calls syncCatalogueToPeer directly, from two places. The
- *   guard therefore sits in that one funnel, and this is the door to it.
- *
- *   (syncCatalogueToAllPeers, which looks like the obvious place, has no callers at all. Guarding it
- *   would have looked like a fix and changed nothing.)
+ *   guard therefore sits in that one function, and this test calls it.
  * @structure Refuses a flagged-off peer before it reads the catalogue; an ordinary peer still does.
  * @usage pnpm exec vitest run test/unit/catalogue-sync-outbound-flag.test.ts
  * @version-history
+ *   2027-01-02 — The header no longer names syncCatalogueToAllPeers, which is removed.
  *   v1.0.0 — 2026-08-23 — Initial, with the contact tier.
  */
 import { describe, it, expect } from 'vitest';

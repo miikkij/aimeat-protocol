@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Federation, work-queue, and rate-limit config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — The sync mode's text says what it decides: when a memory record leaves, not the catalogue
  *   v1.2.0 — 2026-12-24 — AIMEAT_DISPUTE_OPEN_DAYS in the Work Queue section
  *   v1.1.0 — 2026-07-14 — AIMEAT_WEB_BOT_AUTH_SIGN in the Federation section (Web Bot Auth)
  *   v1.0.0 — 2026-07-13 — Extracted from env-config.ts (max-file-lines)
@@ -73,7 +74,7 @@ export function federationSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_SYNC_MODE',
-          description: 'Sync mode: bulk (scheduled), instant (event-driven), or hybrid',
+          description: 'When a changed public memory record goes to the peers: bulk (the scheduled round), instant or hybrid (after the batching window). The catalogue goes in the scheduled round in every mode',
           value: config.syncMode,
           defaultVal: 'hybrid',
         },
@@ -85,7 +86,7 @@ export function federationSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_SYNC_BATCH_DELAY_MS',
-          description: 'Event batching window in ms (instant/hybrid mode)',
+          description: 'Time in ms from the first changed memory record to the send (instant/hybrid mode)',
           value: String(config.syncBatchDelayMs),
           defaultVal: '5000',
         },

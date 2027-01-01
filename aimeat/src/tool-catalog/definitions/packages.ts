@@ -12,6 +12,7 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2027-01-02 -- aimeat_package_entitlements: updates_until null runs on, and left out keeps the grant's date.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-27 — aimeat_package_instance_set says that an app's data map goes with a removal.
  *   2026-12-27 — aimeat_package_buy says what it still does while packages are turned off (security review portion U8).
@@ -435,7 +436,7 @@ export const packagesTools = [
             group_id: { type: 'string', description: 'For list, grant and revoke: your package group identifier.' },
             action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke', 'rebind'], description: 'list the nodes, grant (or change) one, revoke one, or rebind one node\'s grants to its key.' },
             node_id: { type: 'string', description: 'For grant, revoke and rebind: the customer node.' },
-            updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node. Omit for updates that run on.', zod: z.string().max(INPUT_LIMITS.id).nullable() },
+            updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node. null: updates run on. Left out, an existing grant keeps its date and a new one runs on.', zod: z.string().max(INPUT_LIMITS.id).nullable() },
             channel: { type: 'string', enum: ['stable', 'beta'], description: 'For grant: stable serves published versions (the default); beta serves versions set to beta too, whichever is newest.' },
             node: { type: 'object', description: 'For grant: { url, public_key } of a node this repository does not know yet. It is registered with the grant as a packages-only peer (active, contact tier, messages off), which can pull only what it is entitled to. A peer of that id under another key, or switched off, is refused. For rebind: { public_key, url? }, the key to bind the node\'s grants to, and its address when it is to be registered under that key.', zod: z.object({ url: z.string().max(INPUT_LIMITS.url).optional(), public_key: z.string().max(INPUT_LIMITS.text) }) },
             note: { type: 'string', description: 'For grant: why, e.g. the order it came from.' },

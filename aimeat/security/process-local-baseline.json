@@ -2003,14 +2003,6 @@
       "count": 1,
       "reason": "What this process saw of its own last sends to each peer. A second process finds out for itself: it asks a failing peer at most five times before it holds it back too, and the queue rows and their attempts are in storage."
     },
-    "src/services/federation-sync/sync-scheduler.ts :: let :: batchedPeerIds": {
-      "count": 1,
-      "reason": "DEBT"
-    },
-    "src/services/federation-sync/sync-scheduler.ts :: let :: batchTimer": {
-      "count": 1,
-      "reason": "DEBT"
-    },
     "src/services/federation-sync/sync-scheduler.ts :: map :: drains": {
       "count": 1,
       "reason": "The drain of the replication queue that runs in this process, so a second call waits for it instead of sending the same rows. Two processes that drain the same queue send one version twice, which the peer takes as one (2026-12-23)."

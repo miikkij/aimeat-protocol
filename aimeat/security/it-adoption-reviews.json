@@ -312,7 +312,7 @@
       "digest": "sha256:e9194fb924d02fe4edbdf241"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -343,7 +343,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/internal/place-buy.ts"
       ],
-      "digest": "sha256:c6786de727edc7581d9876cb"
+      "digest": "sha256:dad7983efefa6147c3f899e8"
     },
     "README.md": {
       "reviewedOn": "2026-12-29",
@@ -708,7 +708,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "3eb15f569f0eb10f",
       "docs/coding-guidelines/environment-configs.md": "2f28a47cbdb7c56b",
-      "aimeat/security/process-local-baseline.json": "d2ff9a41136c1e51",
+      "aimeat/security/process-local-baseline.json": "a7af122fdc85033b",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

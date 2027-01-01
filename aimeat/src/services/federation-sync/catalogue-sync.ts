@@ -13,6 +13,7 @@
  *   - syncCatalogueToPeer(peer, config, storage): diff, hash, sign, and push to one peer
  *
  * @version-history
+ *   2027-01-02 — syncCatalogueToAllPeers is removed: nothing called it, the scheduler syncs each peer itself.
  *   2026-12-27 — An action the node withholds is not sent (consumer accounts phase 5).
  *   v1.4.1 — 2026-12-23 — The peer's refusal is cut by utils/peer-words.ts, the one place for it.
  *   v1.4.0 — 2026-12-23 — A copy of another node's action is not sent on, and the text of a peer's
@@ -238,52 +239,6 @@ export async function syncCatalogueToPeer(
       error: msg,
     };
   }
-}
-
-/**
- * Sync catalogue to all active peers, respecting concurrent sync limit.
- */
-export async function syncCatalogueToAllPeers(
-  config: AimeatConfig,
-  storage: Storage,
-  peers: Map<string, PeerInfo>,
-): Promise<CatalogueSyncResult[]> {
-  const activePeers = [...peers.values()].filter(p => p.status === 'active');
-  if (activePeers.length === 0) return [];
-
-  const results: CatalogueSyncResult[] = [];
-  const concurrency = config.maxConcurrentSyncs;
-
-  // Process in batches of maxConcurrentSyncs
-  for (let i = 0; i < activePeers.length; i += concurrency) {
-    const batch = activePeers.slice(i, i + concurrency);
-    const batchResults = await Promise.allSettled(
-      batch.map(peer => syncCatalogueToPeer(peer, config, storage)),
-    );
-
-    for (const result of batchResults) {
-      if (result.status === 'fulfilled') {
-        results.push(result.value);
-
-        // If resync_required, queue a full resync by resetting state
-        if (result.value.resync_required) {
-          resetPeerSyncState(result.value.peer_node_id);
-        }
-      } else {
-        results.push({
-          peer_node_id: 'unknown',
-          entries_sent: 0,
-          incremental: false,
-          catalogue_hash: '',
-          success: false,
-          resync_required: false,
-          error: result.reason instanceof Error ? result.reason.message : String(result.reason),
-        });
-      }
-    }
-  }
-
-  return results;
 }
 
 /**

@@ -44,6 +44,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-federation-settlements-sync.ts
  *   E2E_STACKS=1 adds the stack to every failure, for the ones that come from inside the node.
  * @version-history
+ *   2027-01-02 — The resync test runs the queue and its drain, which is what follows the peer's answer on a
+ *     node; it ran a function nothing called. The test of the removed catalogue debounce went with it.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: the four 400 settlements read back on the owner's wallet as no credit.
  *   2026-12-15 — Cross-node work runs since federation phase 5.3: the steps read the provider's action, see the
@@ -105,12 +107,12 @@ import { buildHopSigningMessage } from '../src/types/route-manifest.js';
 import type { RouteHop } from '../src/types/route-manifest.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import {
-    syncCatalogueToPeer, syncCatalogueToAllPeers, enqueueCatalogueSync, getPeerSyncState,
+    syncCatalogueToPeer, enqueueCatalogueSync, getPeerSyncState,
 } from '../src/services/federation-sync/catalogue-sync.js';
 import {
     replicateMemoryToPeer, replicateMemoryToAllPeers, enqueueMemoryReplication, isEligibleForReplication,
 } from '../src/services/memory/replication.js';
-import { drainSyncQueue, startSyncScheduler, notifyCatalogueChange } from '../src/services/federation-sync/sync-scheduler.js';
+import { drainSyncQueue, startSyncScheduler } from '../src/services/federation-sync/sync-scheduler.js';
 import {
     bootNode, setupOperator, addPeer, startFakePeer, modes, seen, auth, sleep,
     type NodeState,
@@ -992,16 +994,27 @@ async function run(): Promise<void> {
         assert(arrived?.body?.since_timestamp === null, `a full sync names no since_timestamp: ${arrived?.body?.since_timestamp}`);
     });
 
-    await test('the second sync is incremental, and a peer asking for a resync clears the state', async () => {
+    await test('the second sync is incremental, and a peer asking for a resync gets the whole catalogue next', async () => {
+        const peers = new Map([[FAKE_ID, fakePeer()]]);
+        // Through the queue and its drain: the scheduler is what follows the peer's answer.
+        const syncNow = async () => {
+            const before = seen.length;
+            await enqueueCatalogueSync(FAKE_ID, A.config, A.storage);
+            await drainSyncQueue(A.config, A.storage, peers);
+            const arrived = seen.slice(before).filter(s => s.path === '/v1/federation/catalogue-sync');
+            assert(arrived.length === 1, `one job is one request to the peer, got ${arrived.length}`);
+            return arrived[0].body;
+        };
         modes.catalogue = 'resync';
-        const results = await syncCatalogueToAllPeers(A.config, A.storage, new Map([[FAKE_ID, fakePeer()]]));
-        assert(results.length === 1 && results[0].success === true, `results: ${JSON.stringify(results)}`);
-        assert(results[0].incremental === true, 'the second sync to the same peer is a delta');
-        assert(results[0].resync_required === true, `the peer asked for a resync: ${JSON.stringify(results[0])}`);
-        // resetPeerSyncState was called on the way out, so the next sync is a full one again.
-        assert(getPeerSyncState(FAKE_ID).lastSyncAt === null,
-            `a resync request must clear the tracked state: ${JSON.stringify(getPeerSyncState(FAKE_ID))}`);
-        modes.catalogue = 'ok';
+        try {
+            const delta = await syncNow();
+            assert(typeof delta.since_timestamp === 'string', `the second sync to the same peer is a delta: ${JSON.stringify(delta.since_timestamp)}`);
+            assert(getPeerSyncState(FAKE_ID).lastSyncAt === null,
+                `a resync request must clear the tracked state: ${JSON.stringify(getPeerSyncState(FAKE_ID))}`);
+        } finally { modes.catalogue = 'ok'; }
+        const whole = await syncNow();
+        assert(whole.since_timestamp === null, `after the peer asked, the whole catalogue is sent: ${JSON.stringify(whole.since_timestamp)}`);
+        assert(typeof getPeerSyncState(FAKE_ID).lastSyncAt === 'string', 'the peer took it, so the sync is tracked again');
     });
 
     await test('a peer answering non-2xx and a peer the SSRF check refuses are both failures with a reason', async () => {
@@ -1012,8 +1025,6 @@ async function run(): Promise<void> {
         const blocked = await syncCatalogueToPeer(ssrfPeer(), A.config, A.storage);
         assert(blocked.success === false && String(blocked.error).includes('SSRF blocked'), `ssrf: ${JSON.stringify(blocked)}`);
         assert(getPeerSyncState(SSRF_ID).consecutiveFailures >= 1, 'a failure is counted against the peer');
-        assert(await syncCatalogueToAllPeers(A.config, A.storage, new Map()).then(r => r.length === 0),
-            'no active peers means no results at all');
     });
 
     const REP_KEY = 'setfed.shared';
@@ -1193,33 +1204,6 @@ async function run(): Promise<void> {
         const arrived = seen.slice(sentBefore).filter(s => s.path === '/v1/federation/replicate');
         assert(arrived.some(s => s.body?.key === key && s.body?.gaii === A.ownerGhii),
             `the person's record must reach the peer: ${JSON.stringify(arrived.map(s => [s.body?.gaii, s.body?.key]))}`);
-    });
-
-    await test('a catalogue change debounces into a queued, drained sync — and does nothing in bulk mode', async () => {
-        const peers = new Map([[FAKE_ID, fakePeer()]]);
-        const before = await A.storage.replicationQueueSize();
-        notifyCatalogueChange({ ...A.config, syncMode: 'bulk' as const }, A.storage, peers);
-        await sleep(120);
-        assert(await A.storage.replicationQueueSize() === before, 'bulk mode does not react to a catalogue change');
-
-        // Counted where it is enqueued: the flush drains the job at once, and the depth counts only
-        // pending rows, so the depth is back where it was before it could be read (decision 2026-10-16).
-        const enqueued: string[] = [];
-        const realEnqueue = A.storage.enqueueReplication.bind(A.storage);
-        (A.storage as any).enqueueReplication = async (e: Parameters<typeof realEnqueue>[0]) => { enqueued.push(e.type); return realEnqueue(e); };
-        try {
-            notifyCatalogueChange({ ...A.config, syncMode: 'instant' as const, syncBatchDelayMs: 40 }, A.storage, peers);
-            notifyCatalogueChange({ ...A.config, syncMode: 'instant' as const, syncBatchDelayMs: 40 }, A.storage, peers);
-            await sleep(400);
-        } finally { delete (A.storage as any).enqueueReplication; }
-        assert(enqueued.filter(t => t === 'catalogue_sync').length === 1,
-            `the debounce window must fire once and queue one sync: ${JSON.stringify(enqueued)}`);
-
-        // The flush waits for its enqueues before it drains (fixed 2026-09-08 in sync-scheduler.ts):
-        // until then the drain could reach the queue before the row it was meant to carry was in
-        // it, and the job sat pending until the next drain, measured on every run of this suite.
-        assert(!(await A.storage.dequeueReplication(FAKE_ID, 10)).some(e => e.type === 'catalogue_sync'),
-            'the flush itself drained what the debounce queued; nothing is left pending for the next drain');
     });
 
     // ─── The emergency notice to the network (QA audit S6-06) ───

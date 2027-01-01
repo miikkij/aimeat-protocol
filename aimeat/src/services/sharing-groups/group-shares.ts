@@ -16,6 +16,7 @@
  *   import { isKeyShared } from './group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2027-01-02 — The comment in gate() says which role an agent's token has (`agent` alone).
  *   2026-12-26 — A person's notifications (`notif.`) are no longer shared: a new share is refused and one
  *     made before gives none of them (security review portion 76, decided 2026-12-26).
  *   2026-12-26 — A share covers no key the node keeps for itself, asked of every reserved list when it is
@@ -214,10 +215,9 @@ export interface ShareCaller {
  * deciding that an agent may publish their memory to people they never named.
  */
 function gate(caller: ShareCaller): Extract<ShareResult<never>, { ok: false }> | null {
-  // The human at their own keyboard, and nobody else. An AGENT's token carries its owner's `owner`
-  // role too (routes/auth.ts copies it on), so a plain `roles.includes('owner')` would wave through
-  // every agent of every owner and the permission would mean nothing. The exclusion is what makes
-  // it a permission rather than a label.
+  // The person's own session, and nobody else. An agent's token has the role `agent` alone
+  // (routes/auth.ts), so the exclusions below are a second check: a credential that carried `owner`
+  // beside one of those roles would still need the scope.
   const isHumanOwnerSession = (caller.roles.includes('owner') || caller.roles.includes('operator'))
     && !caller.roles.includes('agent')
     && !caller.roles.includes('ecosystem')
