@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 -- aimeat_operator_agent_configure forwards an empty display_name and description, which clear them.
  *   2026-12-26 -- aimeat_onboarding_declare_services names the limit of 100 services (security review portion 80).
  *   2026-12-25 -- aimeat_message_history answers a page oldest first, as its description says.
  *   2026-12-25 -- aimeat_operator_agent_configure forwards purchase_limit (security review, item E2.4).
@@ -104,7 +105,7 @@ import { agentCrewCliTools } from './tool-call-defs-agent-crew.js';
 import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
 import { agentV2CliTools } from './tool-call-defs-agent-v2.js';
 import { agentProposeCliTools } from './tool-call-defs-agent-propose.js';
-import { inputError, query, optionalString, requiredString, optionalArray, requiredArray, optionalRecord, optionalNumber, optionalBoolean, taskTodoPayload, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, optionalString, editedTexts, requiredString, optionalArray, requiredArray, optionalRecord, optionalNumber, optionalBoolean, taskTodoPayload, withProvenanceFields } from './tool-call-helpers.js';
 import { organizePatchBody } from './tool-call-helpers-organize.js';
 import { handbookTierPath } from './handbook-path.js';
 
@@ -831,8 +832,8 @@ export const agentTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_operator_agent_configure',
         handler: ({ client }, input) => {
             const target = requiredString(input, 'agent_name');
-            const body: JsonObject = {};
-            for (const k of ['display_name', 'description', 'mode', 'confirm_token'] as const) {
+            const body: JsonObject = editedTexts(input, ['display_name', 'description']);
+            for (const k of ['mode', 'confirm_token'] as const) {
                 const v = optionalString(input, k);
                 if (v !== undefined) body[k] = v;
             }

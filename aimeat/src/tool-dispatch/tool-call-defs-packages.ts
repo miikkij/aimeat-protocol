@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2027-01-02 -- aimeat_package_entitlements forwards updates_until null, updates that run on.
  *   2026-12-26 -- aimeat_package_status_set says who puts a withdrawn version back (security review portion 63, U4-3).
  *   2026-12-12 -- aimeat_package_buy catalogue_buy and catalogue_renew forward auto_renew; catalogue_auto_renew over
  *     POST /v1/package-catalogue/auto-renew.
@@ -67,7 +68,7 @@
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
 import { PACKAGE_CONFIG_PARAM, GRANT_APPS_PARAM, DEPENDENCY_INSTANCES_PARAM } from '../tool-catalog/definitions/packages.js';
 import {
-    inputError, query, requiredString, optionalString, optionalBoolean, optionalArray, optionalRecord, requiredArray,
+    inputError, query, requiredString, optionalString, editedTexts, optionalBoolean, optionalArray, optionalRecord, requiredArray,
 } from './tool-call-helpers.js';
 
 export const packageTools: ConnectCliToolDefinition[] = [
@@ -390,7 +391,7 @@ export const packageTools: ConnectCliToolDefinition[] = [
             group_id: { type: 'string', description: 'For list, grant and revoke: your package group identifier.' },
             action: { type: 'string', required: true, enum: ['list', 'grant', 'revoke', 'rebind'], description: 'list the nodes, grant (or change) one, revoke one, or rebind one node\'s grants to its key.' },
             node_id: { type: 'string', description: 'For grant, revoke and rebind: the customer node.' },
-            updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node.' },
+            updates_until: { type: 'string', description: 'For grant: versions published after this ISO date-time are not served to the node. Null for updates that run on; left out, a grant that exists keeps its date.' },
             channel: { type: 'string', enum: ['stable', 'beta'], description: 'For grant: stable (published versions, the default) or beta (beta versions too).' },
             note: { type: 'string', description: 'For grant: why.' },
             node: { type: 'object', description: 'For grant: { url, public_key } of a node registered with the grant as a packages-only peer. For rebind: { public_key, url? }, the key to bind the node\'s grants to.' },
@@ -408,9 +409,8 @@ export const packageTools: ConnectCliToolDefinition[] = [
             if (action === 'list') return client.get(base);
             const node = `${base}/${encodeURIComponent(requiredString(input, 'node_id'))}`;
             if (action === 'revoke') return client.delete(node);
-            const body: JsonObject = {};
-            const until = optionalString(input, 'updates_until');
-            if (until !== undefined) body.updates_until = until;
+            // null is a value here: updates that run on. Left out, the grant keeps its date.
+            const body: JsonObject = editedTexts(input, ['updates_until']);
             const channel = optionalString(input, 'channel');
             if (channel !== undefined) body.channel = channel;
             if (input.node !== undefined) body.node = input.node as JsonObject;

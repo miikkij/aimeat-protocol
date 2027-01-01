@@ -14,6 +14,7 @@
  *   That is deliberate: a person's UI holds the id it was handed and an agent says "jira", and
  *   making this door pick one would make the two doors disagree about what a valid call looks like.
  * @version-history
+ *   2027-01-02 — aimeat_mcp_update forwards an empty title and description, which clear them.
  *   2026-12-06 — aimeat_mcp_registry_list with `calls` reads GET /v1/admin/usage/calls?surface=mcp-remote
  *     and answers its `gateway` (GET /v1/mcp-servers/node/calls is gone).
  *   2026-12-05 — aimeat_mcp_attach with `node` → POST /v1/mcp-servers/node; aimeat_mcp_registry_list
@@ -25,7 +26,7 @@
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import {
-  requiredString, optionalString, optionalBoolean, optionalNumber,
+  requiredString, optionalString, editedTexts, optionalBoolean, optionalNumber,
 } from './tool-call-helpers.js';
 
 export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
@@ -130,8 +131,7 @@ export const mcpProxyCliTools: ConnectCliToolDefinition[] = [
             `/v1/mcp-servers/${encodeURIComponent(requiredString(input, 'server'))}`,
             {
                 ...(optionalBoolean(input, 'enabled') !== undefined ? { enabled: optionalBoolean(input, 'enabled') } : {}),
-                ...(optionalString(input, 'title') ? { title: optionalString(input, 'title') } : {}),
-                ...(optionalString(input, 'description') ? { description: optionalString(input, 'description') } : {}),
+                ...editedTexts(input, ['title', 'description']),
                 ...(optionalString(input, 'exposure') ? { exposure: optionalString(input, 'exposure') } : {}),
             },
         ),

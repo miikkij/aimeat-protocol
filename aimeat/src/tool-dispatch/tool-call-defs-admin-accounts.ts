@@ -8,6 +8,7 @@
  * @structure adminAccountCliTools[] -- each a proxy over the route that does the work
  * @usage import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
  * @version-history
+ *   2027-01-02 -- aimeat_admin_account_read_only forwards an empty reason, which takes the stored one away.
  *   2026-12-29 -- aimeat_admin_computers (consumer accounts phase 9).
  *   2026-12-29 -- aimeat_admin_account_restore (consumer accounts phase 7).
  *   2026-12-27 -- aimeat_admin_account_state and aimeat_admin_account_read_only (consumer accounts phase 7).
@@ -16,7 +17,7 @@
  *   v1.0.0 -- 2026-12-24 -- Extracted from tool-call-defs-core.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalArray, optionalNumber, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, editedTexts, optionalBoolean, optionalArray, optionalNumber, query } from './tool-call-helpers.js';
 
 export const adminAccountCliTools: ConnectCliToolDefinition[] = [
     {
@@ -37,7 +38,7 @@ export const adminAccountCliTools: ConnectCliToolDefinition[] = [
     {
         // → PUT /v1/admin/owners/:name/read-only
         name: 'aimeat_admin_account_read_only',
-        handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/read-only`, { on: input.on, reason: optionalString(input, 'reason') }),
+        handler: ({ client }, input) => client.put(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/read-only`, { on: input.on, ...editedTexts(input, ['reason']) }),
     },
     {
         // → GET /v1/admin/computers, GET, PUT and DELETE /v1/admin/owners/:name/computers/:ref, PUT …/:ref/key

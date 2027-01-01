@@ -17,6 +17,7 @@
  *     5. aimeat_privacy_proof: read without an id and an action outside the four are refused INVALID_INPUT.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=cli-handlers
  * @version-history
+ *   2027-01-02 — 10: organism_update clears a description and a readme that are sent empty.
  *   2026-12-22 — 2: a budget that is no number from 0 to 1000 is refused and the budget stays (F-205c85a6da).
  *   2026-12-15 — 9: a mode change an agent proposes and confirms through operator_agent_configure is shown to the
  *     owner as a notice, as PATCH /v1/agents/:name/mode shows it (change-prover finding on the configure route).
@@ -221,6 +222,33 @@ await test('9. operator_agent_configure: an agent that moves a sibling into anot
     const agents = (await json('/v1/agents', auth(op.token))).body.data.agents as any[];
     assert(agents.find(a => a.name === sibling.name)?.mode === 'workstation', 'the owner does not read the new mode');
     assert(await notices() === before + 1, 'the owner was not told that an agent changed the mode');
+});
+
+await test('10. organism_update: an empty description and readme clear them over the CLI, a field left out stays, and another owner\'s agent changes nothing', async () => {
+    const o = await json('/v1/organisms', auth(op.token, { method: 'POST', body: JSON.stringify({ name: `CLI edit ${STAMP}`, description: 'An old description', readme: '# An old readme', type: 'project', join_policy: 'invite_only', visibility: 'private' }) }));
+    assert(o.status === 201, `organism: ${o.status} ${short(o.body.error)}`);
+    const orgId = o.body.data.organism.id as string;
+    const read = async () => {
+        const r = await json(`/v1/organisms/${orgId}`, auth(op.token));
+        assert(r.status === 200, `the owner reads the organism: ${r.status} ${short(r.body.error)}`);
+        return { name: r.body.data.organism.name, description: r.body.data.organism.description ?? '', readme: r.body.data.readme ?? '' };
+    };
+    const scopes = ['organism:read', 'organism:write'];
+    const agent = await connectAgentByDevice(BASE, { owner: op.name, ownerToken: op.token, name: `clhe${STAMP}`, scopes });
+    const stranger = await connectAgentByDevice(BASE, { owner: other.name, ownerToken: other.token, name: `clhf${STAMP}`, scopes });
+
+    const first = await cli('aimeat_organism_update', agent.token, { organism_id: orgId, readme: '# A readme' });
+    assert(first.ok === true, `write a readme: ${short(first)}`);
+    const written = await read();
+    assert(written.description === 'An old description' && written.readme === '# A readme', `the field left out stays: ${short(written)}`);
+
+    const refused = await cli('aimeat_organism_update', stranger.token, { organism_id: orgId, description: '', readme: '' }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    assert(refused.ok === false && short(await read()) === short(written), `another owner's agent: ${short(refused)} ${short(await read())}`);
+
+    const cleared = await cli('aimeat_organism_update', agent.token, { organism_id: orgId, description: '', readme: '' });
+    assert(cleared.ok === true, `clear: ${short(cleared)}`);
+    const after = await read();
+    assert(after.description === '' && after.readme === '' && after.name === `CLI edit ${STAMP}`, `both are empty and the name stays: ${short(after)}`);
 });
 
 finish();

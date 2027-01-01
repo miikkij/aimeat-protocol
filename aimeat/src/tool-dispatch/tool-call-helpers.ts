@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared types + input-coercion helpers for the connect-call REST tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 -- editedText and editedTexts: an edit forwards "" and null, which clear a field; the edit
+ *     tools read their fields with optionalString, kept the old value and answered success.
  *   2026-12-29 -- `waitMs` on a definition: how long its route allows, for the caller that reaches the tool
  *     through the serve daemon and does not see the route (security review portion 92, I-1).
  *   2026-12-25 -- inputError: an input a handler refuses itself answers INVALID_INPUT, as the node MCP does; it
@@ -81,6 +83,28 @@ export function optionalString(input: JsonObject, key: string): string | undefin
     if (typeof value === 'string') return value.trim() !== '' ? value : undefined;
     if (given(value)) wrongType(key, 'text', value);
     return undefined;
+}
+
+/**
+ * A text field of an EDIT, as the caller gave it: `""` and `null` are values that clear the field, and
+ * only a field that is absent (`undefined`) keeps what is stored. optionalString is for a filter and for
+ * a field whose empty value means "not given". An edit that reads its fields with optionalString loses
+ * the clearing and still answers success. The route decides which fields may be empty.
+ */
+export function editedText(input: JsonObject, key: string): string | null | undefined {
+    const value = input[key];
+    if (value === undefined || value === null || typeof value === 'string') return value;
+    return wrongType(key, 'text', value);
+}
+
+/** The named text fields of an edit, each only when the caller gave it (editedText). */
+export function editedTexts(input: JsonObject, keys: readonly string[]): JsonObject {
+    const body: JsonObject = {};
+    for (const key of keys) {
+        const value = editedText(input, key);
+        if (value !== undefined) body[key] = value;
+    }
+    return body;
 }
 
 export function optionalNumber(input: JsonObject, key: string): number | undefined {

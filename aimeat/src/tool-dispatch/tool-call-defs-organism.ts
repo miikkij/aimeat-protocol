@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — aimeat_organism_update forwards an empty description and readme, which clear them.
  *   2026-12-29 — aimeat_workspace_follow and aimeat_workspace_follows call /v1/workspace-follows.
  *   2026-12-25 — aimeat_workspace_member_grant answers organism_member and invitation, and skipped_creator for the
  *     workspace's creator, as the node MCP tool; it dropped the first two and called the third a refusal.
@@ -67,7 +68,7 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { inputError, query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, editedTexts, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
 import { shareBodyFromToolInput } from '../services/workspace/operations/share-input.js';
 
 /** location, max_members and member_visibility, under the names POST and PUT /v1/organisms read. */
@@ -129,10 +130,8 @@ export const organismTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_organism_update',
         handler: ({ client }, input) => {
-            const body: JsonObject = {};
-            const name = optionalString(input, 'name'); if (name !== undefined) body.name = name;
-            const description = optionalString(input, 'description'); if (description !== undefined) body.description = description;
-            const readme = optionalString(input, 'readme'); if (readme !== undefined) body.readme = readme;
+            // An empty description or readme clears it; the route refuses an empty name.
+            const body: JsonObject = editedTexts(input, ['name', 'description', 'readme']);
             const interests = optionalArray(input, 'interests'); if (interests) body.interests = interests;
             const joinPolicy = optionalString(input, 'join_policy'); if (joinPolicy) body.join_policy = joinPolicy;
             const visibility = optionalString(input, 'visibility'); if (visibility) body.visibility = visibility;

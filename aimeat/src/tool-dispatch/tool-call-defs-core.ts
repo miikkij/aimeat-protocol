@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2027-01-02 -- aimeat_admin_sso_update and aimeat_capabilities_update forward an empty text, which clears
+ *     the field; they kept the old value and answered success.
  *   2026-12-30 -- aimeat_consent_grant refuses the ttl_hours the node MCP tool refuses, in the same words (security review portion 98).
  *   2026-12-29 -- aimeat_memory_restore takes `preview`: GET /v1/memory/deleted/:key, answered as the node MCP tool does.
  *   2026-12-28 -- aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
@@ -115,7 +117,7 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { inputError, query, requiredString, optionalString, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, editedTexts, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
 import { datapackageWindow, type DatapackagePage } from './datapackage-window.js';
 import { KNOWLEDGE_MANIFESTS, knowledgePackages } from './knowledge-list.js';
 import { dataMapCliTools } from './tool-call-defs-data-map.js';
@@ -531,13 +533,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_admin_sso_update',
         handler: ({ client }, input) => {
-            const body: JsonObject = {};
-            const name = optionalString(input, 'name');
-            if (name !== undefined) body.name = name;
+            // An empty organism_id clears the binding.
+            const body: JsonObject = editedTexts(input, ['name', 'organism_id']);
             const domains = optionalArray(input, 'domains');
             if (domains !== undefined) body.domains = domains;
-            const organismId = optionalString(input, 'organism_id');
-            if (organismId !== undefined) body.organism_id = organismId;
             const visibility = optionalString(input, 'login_visibility');
             if (visibility !== undefined) body.login_visibility = visibility;
             const idpInitiated = optionalBoolean(input, 'allow_idp_initiated');
@@ -665,12 +664,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_capabilities_update',
         handler: ({ client }, input) => {
-            const body: JsonObject = {};
-            // Every optional field the catalog publishes, not the two this door happened to read.
-            for (const field of ['name', 'summary', 'visibility', 'status', 'usage', 'whenToUse', 'whenNotToUse'] as const) {
-                const v = optionalString(input, field);
-                if (v) body[field] = v;
-            }
+            // Every optional field the catalog publishes, an empty text included: it clears the field.
+            const body: JsonObject = editedTexts(input, ['name', 'summary', 'visibility', 'status', 'usage', 'whenToUse', 'whenNotToUse']);
             const tags = optionalArray(input, 'tags');
             if (tags) body.tags = tags;
             const callable = optionalBoolean(input, 'callable'); if (callable !== undefined) body.callable = callable;
