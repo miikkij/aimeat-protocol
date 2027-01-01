@@ -148,7 +148,8 @@ await test('5 With msm.install_role "operator" only the operator registers one, 
         const direct = `weather-role-direct-${stamp}`, packed = `weather-role-packed-${stamp}`;
         expectRefusal(await call('/v1/msm', { token: B.token, body: { yaml: YAML(direct) } }), 403, 'ACCESS_DENIED');
         const pack = await installPackage(B, packed);
-        assert(pack.status >= 400 && JSON.stringify(pack.body.error).includes('AIMEAT_MSM_INSTALL_ROLE'), `the package's integration is refused, naming the setting: ${show(pack)}`);
+        expectRefusal(pack, 403, 'ACCESS_DENIED');
+        assert(JSON.stringify(pack.body.error).includes('AIMEAT_MSM_INSTALL_ROLE'), `the refusal names the setting: ${show(pack)}`);
         const list = await listed();
         assert(!list.includes(direct) && !list.includes(packed), 'a refused integration is registered');
         // Use kept: the operator registers one both ways, and B still removes the one B had.

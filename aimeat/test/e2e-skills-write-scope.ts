@@ -7,6 +7,7 @@
  *   and over MCP.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=skills-write-scope
  * @version-history
+ *   2027-01-02 — A deleted skill leaves no file and no old version.
  *   v1.0.0 — 2026-12-04 — Initial.
  *   2026-12-15 — Rule 2b: the owner reads each skill after its publish, change and delete, the
  *     package after its publish, and the skill, memory key and visibility the refused writes left.
@@ -69,6 +70,32 @@ await test('A key holding only skills:write publishes a skill, changes its visib
     const gone = await json(`/v1/skills/${name}`, { method: 'DELETE', headers: auth(skillsOnly) });
     assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
     assert((await skillOf(name)).status === 404, 'the deleted skill still reads');
+});
+
+await test('Deleting a skill removes its files and every old version, and a new one of the name starts over', async () => {
+    const name = `skw-v-${stamp}`;
+    const publish = async (body: string) => {
+        const r = await json('/v1/skills', { method: 'POST', headers: auth(skillsOnly), body: JSON.stringify({ skill_md: skillMd(name, body) }) });
+        assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    };
+    const keys = async () => {
+        const r = await json(`/v1/memory?prefix=skills.${name}.&limit=100`, { headers: auth(owner.token) });
+        assert(r.status === 200, `list ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        return (r.body.data.items as any[]).map(i => i.key as string);
+    };
+    await publish('First.');
+    await publish('Second.');
+    const held = await keys();
+    assert(held.filter(k => k.startsWith(`skills.${name}.versions.`)).length === 2, `two versions are kept while the skill is there: ${JSON.stringify(held)}`);
+
+    const gone = await json(`/v1/skills/${name}`, { method: 'DELETE', headers: auth(skillsOnly) });
+    assert(gone.status === 200, `delete: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
+    const left = await keys();
+    assert(left.length === 0, `records of the deleted skill are left: ${JSON.stringify(left)}`);
+
+    await publish('A new one.');
+    const versions = ((await skillOf(name)).skill?.versions as any[] | undefined)?.map(v => v.version).join(',');
+    assert(versions === '1.0.0', `a new skill of the name lists only its own version: ${versions}`);
 });
 
 await test('The same key is refused a memory write (403 SCOPE_DENIED): skills:write opens no other memory', async () => {

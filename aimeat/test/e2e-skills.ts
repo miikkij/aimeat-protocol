@@ -5,7 +5,6 @@
  *   consumer read), cross-owner visibility, MCP aimeat_skill_* tools, and the presigned
  *   skill-directory ZIP upload including traversal/symlink rejection.
  * @version-history
- *   2027-01-02 — 19b: a deleted personal skill leaves no file and no old version.
  *   2026-12-25 — The operator tests assert without a condition in front of them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: published skills, a refused publish, the agent's links and the operator agent
@@ -790,34 +789,6 @@ await test('19. Unlink removes the ref', async () => {
     });
     assert(status === 200, `status ${status}`);
     assert(!body.data.links.some((l: any) => l.ref === `user:${ownerName}/ephemeral-skill`), 'ref gone');
-});
-
-await test('19b. Deleting a personal skill removes its files and every old version, and a new one of the name starts over', async () => {
-    const owner = { Authorization: `Bearer ${ownerToken}` };
-    const publish = async () => {
-        const r = await json('/v1/skills', { method: 'POST', headers: owner, body: JSON.stringify({ skill_md: SKILL_MD.replace('research-briefs', 'short-lived') }) });
-        assert(r.status === 201, `publish ${r.status}: ${JSON.stringify(r.body.error)}`);
-    };
-    const keys = async () => {
-        const r = await json('/v1/memory?prefix=skills.short-lived.&limit=100', { headers: owner });
-        assert(r.status === 200, `list ${r.status}: ${JSON.stringify(r.body.error)}`);
-        return (r.body.data.items as any[]).map(i => i.key as string);
-    };
-    await publish();
-    await publish();
-    const held = await keys();
-    assert(held.filter(k => k.startsWith('skills.short-lived.versions.')).length === 2, `two versions are kept while the skill is there: ${JSON.stringify(held)}`);
-
-    const del = await json('/v1/skills/short-lived', { method: 'DELETE', headers: owner });
-    assert(del.status === 200, `delete status ${del.status}`);
-    assert((await keys()).length === 0, `records of the deleted skill are left: ${JSON.stringify(await keys())}`);
-
-    await publish();
-    const again = await json(`/v1/skills/short-lived?scope=user&owner=${ownerName}&manifest_only=true`, { headers: owner });
-    assert(again.status === 200, `resolve ${again.status}: ${JSON.stringify(again.body.error)}`);
-    const versions = (again.body.data.skill.versions as any[]).map(v => v.version).join(',');
-    assert(versions === '1.0.0', `a new skill of the name lists only its own version: ${versions}`);
-    await json('/v1/skills/short-lived', { method: 'DELETE', headers: owner });
 });
 
 // ─── Phase 4: MCP tools + presigned ZIP upload ───

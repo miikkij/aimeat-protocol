@@ -13,7 +13,7 @@
       "digest": "sha256:6f9be315e1135383f27d4150"
     },
     "node:aimeat-package-fill": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/install/set-view.ts",
         "aimeat/src/services/install-set/set-examples.ts",
@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:928e1841229c06bbc9665b69"
+      "digest": "sha256:0d753a141bf21f6fbac82866"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-30",
@@ -124,7 +124,7 @@
       "digest": "sha256:9fb2d9e67ff7eb3bf21865e3"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/situation/journey-state.ts",
@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:e5099dd99fd58c3497e3dba5"
+      "digest": "sha256:85d74ee09e118f7ba3355ed2"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-30",
@@ -512,7 +512,7 @@
       "digest": "sha256:a3b28ef80129d6026ef81313"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/app-record/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -522,7 +522,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:b31b39acbea438683b7ecc74"
+      "digest": "sha256:cf9297f0e702f6affc72ecb1"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-30",
@@ -836,12 +836,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-31",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:5b5161c07d9fd011ea1e9b71",
+      "digest": "sha256:4c36cf7b60399fa1aec362ce",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -863,13 +863,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-31",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b856777004f135fdeb92d287",
+      "digest": "sha256:b138eccba90ab0fde85d459f",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1286,7 +1286,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "5624dbce0b15f894"
+      "aimeat/test/run-e2e-ci.ts": "19fcb395dd5dbf4d"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84",
@@ -1295,7 +1295,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "5624dbce0b15f894"
+      "aimeat/test/run-e2e-ci.ts": "19fcb395dd5dbf4d"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1312,7 +1312,7 @@
       ".claude/rules/page-guidance.md": "daa6c27f38c82f7d"
     },
     "node:aimeat-goal-recipes": {
-      "aimeat/src/tool-catalog/definitions/goals.ts": "6065c8febc9ab416",
+      "aimeat/src/tool-catalog/definitions/goals.ts": "72837d9c607b3fe8",
       "aimeat/src/services/situation/journey-state.ts": "524b2e2fb0d987fc",
       "aimeat/src/services/ai-standing/view.ts": "ef3df22a33993c33",
       "aimeat/src/services/app/organism-wall.ts": "9c9d6bf0022cf0de",
@@ -1325,7 +1325,7 @@
       "aimeat/src/static/sdk-libs/assets/upload.js": "384140db64d38f97"
     },
     "node:aimeat-app-payments": {
-      "aimeat/src/services/app-record/products.ts": "56ef9deb0392530a",
+      "aimeat/src/services/app-record/products.ts": "5fd3b0292d79936a",
       "aimeat/src/commerce/product-sale.ts": "350dd43a316c020b",
       "aimeat/src/services/app/internal/sale-readiness.ts": "dcd0e425adee8e3d",
       "aimeat/src/routes/apps/products.ts": "244cc85bf6df32d1",
@@ -1353,7 +1353,7 @@
       "aimeat/src/services/install/set-view.ts": "c90482003d122ebd",
       "aimeat/src/services/install-set/set-examples.ts": "83695494f9bfb1a8",
       "aimeat/src/services/install/set-remove.ts": "8327cc7d4ca4d8b7",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "a574d8f18cd8c71a",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "d09265c95053ceec",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "fad5d5c732f5c445"
     },
     "node:aimeat-ai-onboarding": {

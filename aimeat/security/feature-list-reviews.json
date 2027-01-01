@@ -69,7 +69,7 @@
       "digest": "sha256:0dcb3e18d1df4a6dbf16b314"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent/consent.ts",
@@ -89,7 +89,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:aeef2cf92738ce73beb0cc44"
+      "digest": "sha256:6efef9af2b8217fcfaff39d2"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-30",
@@ -135,7 +135,7 @@
       "digest": "sha256:39fad7993327a47113bff7d6"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -154,10 +154,10 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:b0243f28267bf4f27258dbcb"
+      "digest": "sha256:4d1bb7444d99de6235b15a87"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/hooks/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -175,7 +175,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:21f7d100b16db4217097bcb0"
+      "digest": "sha256:b2ec433bcddb57a3b9a46247"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-30",
@@ -986,8 +986,8 @@
       "aimeat/src/services/secret-shares/rules.ts": "427684357485de0a",
       "aimeat/src/services/secret-shares/service.ts": "dd4dcb9c8edce6a9",
       "aimeat/src/routes/secrets.ts": "de4918a530ee58be",
-      "aimeat/src/services/sharing-groups/group-shares.ts": "84836c3b0c419bfd",
-      "aimeat/src/routes/sharing-groups.ts": "4747a87226006561",
+      "aimeat/src/services/sharing-groups/group-shares.ts": "a43a12a1e90fde50",
+      "aimeat/src/routes/sharing-groups.ts": "2508d41a1cf2cbfd",
       "aimeat/src/services/db/data-wallet-db-service.ts": "17a658f3dd7ff640",
       "aimeat/src/routes/parties.ts": "3581b1c7ef62eacd",
       "aimeat/src/routes/account-events.ts": "8d72e9e3074424b0",
@@ -1065,13 +1065,13 @@
       "aimeat/src/services/agent/proposals.ts": "fbd50e0f73b8d630",
       "aimeat/src/services/task/start-op.ts": "c3b920c90ef535f8",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "efa3e421bae08c40",
-      "aimeat/src/tool-catalog/definitions/goals.ts": "6065c8febc9ab416",
+      "aimeat/src/tool-catalog/definitions/goals.ts": "72837d9c607b3fe8",
       "aimeat/src/tool-catalog/definitions/crew.ts": "aa20f38ca5412bac",
       "aimeat/src/routes/agent-tasks/completion.ts": "1a3fe8afed0b090e",
       "aimeat/src/routes/agent-tasks/create-read.ts": "e1c9a936eafd873c",
       "aimeat/src/routes/agent-tasks/dedupe.ts": "1be48b44b646f2de",
-      "aimeat/src/routes/agent-tasks/helpers.ts": "152e387475340638",
-      "aimeat/src/routes/agent-tasks/lifecycle.ts": "587ef966a03f7283",
+      "aimeat/src/routes/agent-tasks/helpers.ts": "d0576f3117b1bcaa",
+      "aimeat/src/routes/agent-tasks/lifecycle.ts": "057bd4a92af42710",
       "aimeat/src/routes/agents/stop-start.ts": "557aaa4ce4fd6f4f",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "239b4a4d4fde62a1",
       "aimeat/src/routes/agent-webhook.ts": "2e0a20391dc0f92c",
@@ -1122,7 +1122,7 @@
       "aimeat/src/routes/workflows.ts": "6091dfc73b310f97",
       "aimeat/src/routes/cortex.ts": "b2b4234419ecb277",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "67e5d2ba81d06551",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "a574d8f18cd8c71a",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "d09265c95053ceec",
       "aimeat/src/routes/tracked-responses.ts": "8787b09352143d90",
       "aimeat/src/routes/signals.ts": "e540cda885b68d84",
       "aimeat/src/routes/commerce-ucp.ts": "1d4d55b866e44692",

@@ -114,7 +114,7 @@ import {
 } from '../src/services/memory/replication.js';
 import { drainSyncQueue, startSyncScheduler } from '../src/services/federation-sync/sync-scheduler.js';
 import {
-    bootNode, setupOperator, addPeer, startFakePeer, modes, seen, auth, sleep,
+    bootNode, setupOperator, addPeer, startFakePeer, modes, seen, auth,
     type NodeState,
 } from './helpers/federation-two-node.js';
 import { registerOwner } from './helpers/owner-login.js';

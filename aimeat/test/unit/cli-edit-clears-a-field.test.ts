@@ -19,6 +19,7 @@ import { describe, expect, it } from 'vitest';
 import { CONNECT_CLI_TOOLS } from '../../src/cli/connect/tool-call.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../../src/tool-catalog/definitions.js';
 import type { JsonObject } from '../../src/tool-dispatch/tool-call-helpers.js';
+import { sameJson } from '../helpers/same-json.js';
 
 interface Sent { method: string; path: string; body?: unknown }
 
@@ -97,10 +98,10 @@ describe('a parameter whose text says an empty value clears it', () => {
                     const without = await call(tool.name, base);
                     const filled = await call(tool.name, { ...base, [param]: sample(field, param) });
                     // This action does not carry the field, or the sample did not fit it.
-                    if (filled.refused || JSON.stringify(filled.sent) === JSON.stringify(without.sent)) continue;
+                    if (filled.refused || sameJson(filled.sent, without.sent)) continue;
                     reached = true;
                     const empty = await call(tool.name, { ...base, [param]: '' });
-                    if (empty.refused || JSON.stringify(empty.sent) !== JSON.stringify(without.sent)) changed = true;
+                    if (empty.refused || !sameJson(empty.sent, without.sent)) changed = true;
                 }
                 if (reached) measured++;
                 if (reached && !changed) lost.push(`${tool.name}.${param}`);

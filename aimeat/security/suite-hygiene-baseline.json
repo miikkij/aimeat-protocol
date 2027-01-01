@@ -165,7 +165,7 @@
    "lines": 1162
   },
   "test/e2e-board-ttl.ts": {
-   "lines": 1042
+   "lines": 1030
   },
   "test/e2e-capabilities.ts": {
    "lines": 1237
@@ -274,7 +274,7 @@
    "lines": 808
   },
   "test/e2e-federation-settlements-sync.ts": {
-   "lines": 1228
+   "lines": 1210
   },
   "test/e2e-federation.ts": {
    "lines": 1278

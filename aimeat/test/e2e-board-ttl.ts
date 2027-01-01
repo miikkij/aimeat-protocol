@@ -30,6 +30,7 @@
 import * as http from 'node:http';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
+import { postWithoutCallback } from './helpers/board-callback-witness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, expectHiddenFromOther, finish, json, limitEachTest, test } from './helpers/harness.js';
 
@@ -354,44 +355,9 @@ await new Promise<void>(resolve => webhookServer.listen(0, '127.0.0.1', resolve)
 const webhookPort = (webhookServer.address() as any).port;
 const webhookUrl = `http://127.0.0.1:${webhookPort}/hook`;
 
-/**
- * Hold a post to "agent-B is not called". The fan-out is fire-and-forget, so an empty list after a fixed
- * wait says nothing on a slow machine: a second subscriber, the owner with no filter, hears the same post,
- * and agent-B's callbacks are read only when that one has arrived. (The author of a post is not called.)
- */
-async function postWithoutCallbackToB(post: { title: string; body: string; category?: string }) {
-    const heard: string[] = [];
-    const witness = http.createServer((req, res) => {
-        let data = '';
-        req.on('data', chunk => { data += chunk; });
-        req.on('end', () => {
-            try { heard.push(JSON.parse(data).post_id); } catch { heard.push(''); }
-            res.writeHead(204).end();
-        });
-    });
-    await new Promise<void>(resolve => witness.listen(0, '127.0.0.1', resolve));
-    try {
-        const sub = await json(`/v1/boards/${sharedBoardId}/subscribe`, {
-            method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-            body: JSON.stringify({ callback_url: `http://127.0.0.1:${(witness.address() as any).port}/witness` }),
-        });
-        assert(sub.status === 201, `the witness subscribes: ${sub.status}: ${JSON.stringify(sub.body)}`);
-        webhookPayloads.length = 0;
-        const posted = await json(`/v1/boards/${sharedBoardId}/posts`, {
-            method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify(post),
-        });
-        assert(posted.status === 201, `status ${posted.status}: ${JSON.stringify(posted.body)}`);
-        const postId = posted.body.data.id as string;
-        for (let i = 0; i < 40 && !heard.includes(postId); i++) await sleep(250);
-        assert(heard.includes(postId), `the witness heard nothing, so the post was not sent out: ${JSON.stringify(heard)}`);
-        // The callbacks of one post leave together; this gives one to agent-B the time to arrive.
-        await sleep(500);
-        assert(webhookPayloads.length === 0, `unexpected webhook: ${JSON.stringify(webhookPayloads)}`);
-    } finally {
-        await json(`/v1/boards/${sharedBoardId}/subscribe`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
-        await new Promise<void>(resolve => witness.close(() => resolve()));
-    }
-}
+/** Agent-A posts, and agent-B is not called; the owner is the second subscriber that heard the post. */
+const postWithoutCallbackToB = (post: { title: string; body: string; category?: string }) =>
+    postWithoutCallback({ boardId: sharedBoardId, author: agentToken, witness: ownerToken, callbacks: webhookPayloads, post });
 
 await test('11. Subscribe to board (agent-B)', async () => {
     const { status, body } = await json(`/v1/boards/${sharedBoardId}/subscribe`, {
@@ -455,6 +421,8 @@ await test('15. Unsubscribe (agent-B)', async () => {
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.unsubscribed === true, 'unsubscribed');
+    const mine = await json('/v1/boards/subscriptions', { headers: { Authorization: `Bearer ${agent2Token}` } });
+    assert(mine.status === 200 && !mine.body.data.subscriptions.some((s: any) => s.board_id === sharedBoardId), `the subscription is gone: ${JSON.stringify(mine.body)}`);
 });
 
 await test('16. Post after unsubscribe → no webhook', async () => {

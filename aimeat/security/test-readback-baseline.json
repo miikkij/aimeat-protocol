@@ -1672,7 +1672,6 @@
     "e2e-memory-bin": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/memory/{key}/restore; W-status: POST /v1/memory.",
       "rows": {
-        "refusal-no-read :: POST /v1/memory/{key}/restore": 1,
         "write-no-readback :: POST /v1/memory": 1
       }
     },
