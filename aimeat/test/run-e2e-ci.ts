@@ -3423,6 +3423,10 @@ const ALL_SUITES = [
     'test/e2e-maintenance-access.ts',
     // A maintenance stop made by the CLI (another process) reaches the running node (codebase analysis 2026-11-03, A8).
     'test/e2e-maintenance-cli.ts',
+    // The only operator, without phone and backup codes, gets back in with `aimeat totp-reset` on the server.
+    'test/e2e-totp-reset-cli.ts',
+    // A node started with what `aimeat init` writes for an organisation: usable, and closed to outsiders.
+    'test/e2e-init-organisation.ts',
     // The liveness and readiness probes, and /v1/health as before (codebase analysis 2026-11-03, HA stage 1).
     'test/e2e-health-probes.ts',
     // GET /v1/build says when the boot seeding has settled, and the runner waits for it before the

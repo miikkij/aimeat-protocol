@@ -8,6 +8,8 @@
  *   Presets, helpers, generators, and per-section wizard steps live in
  *   ./init-wizard/*; this file orchestrates them.
  * @version-history
+ *   v1.30.0 — 2027-01-02 — The choice "organisation": the questions of a public node, and the stricter starting
+ *     values of presets.ts ORGANISATION_SETTINGS. A closing note names the two steps the wizard cannot take.
  *   v1.29.0 — 2026-12-26 — The summary masks every setting the config schema marks secret (summaryValue,
  *     services/config/sealing.ts isSecretField), and a secret shorter than 8 characters as stars only;
  *     the wizard's own list of three names is gone (security review portion 74, F-7d66231f8a, coherence C3).
@@ -39,7 +41,7 @@ import * as p from '@clack/prompts';
 import ini from 'ini';
 import { createT, type Locale } from '../i18n.js';
 import type { AimeatConfig } from '../config.js';
-import { buildPresets, CONFIG_DEFAULTS, type UseCase } from './init-wizard/presets.js';
+import { buildPresets, CONFIG_DEFAULTS, organisationSettings, type UseCase, type UseCaseChoice } from './init-wizard/presets.js';
 import { bail, checkCancel, parseEnvFile } from './init-wizard/helpers.js';
 import { generateEnvContent, generateIniContent, generateJsonContent } from './init-wizard/generate.js';
 import { askCoreSettings } from './init-wizard/steps-core.js';
@@ -148,18 +150,21 @@ export async function runInitWizard(config: AimeatConfig, opts: InitWizardOption
   const t = createT(locale);
 
   // Step 2: Use case selection
-  const useCase = checkCancel(
+  const choice = checkCancel(
     await p.select({
       message: t('init.useCase'),
       options: [
         { value: 'public', label: t('init.useCasePublic'), hint: t('init.useCasePublicDesc') },
+        { value: 'organisation', label: t('init.useCaseOrganisation'), hint: t('init.useCaseOrganisationDesc') },
         { value: 'personal', label: t('init.useCasePersonal'), hint: t('init.useCasePersonalDesc') },
         { value: 'dev', label: t('init.useCaseDev'), hint: t('init.useCaseDevDesc') },
         { value: 'custom', label: t('init.useCaseCustom'), hint: t('init.useCaseCustomDesc') },
       ],
     }),
     t,
-  ) as UseCase;
+  ) as UseCaseChoice;
+  // An organisation's node is asked what a public node is asked. Its stricter settings are added below.
+  const useCase: UseCase = choice === 'organisation' ? 'public' : choice;
 
   // Build presets from loaded config (which already has env var values)
   const presets = buildPresets(config);
@@ -167,6 +172,8 @@ export async function runInitWizard(config: AimeatConfig, opts: InitWizardOption
 
   // Step 3: Gather core settings — pass env so prompts show existing values
   const settings = await askCoreSettings(t, preset, useCase, env);
+  // Before the advanced questions, so an answer given there wins.
+  if (choice === 'organisation') Object.assign(settings, organisationSettings(env));
 
   // Step 3.5: Operator info (privacy policy fields rendered into /v1/privacy).
   // Skip for dev; ask-with-confirm for personal; ask required for public/custom.
@@ -423,6 +430,7 @@ export async function runInitWizard(config: AimeatConfig, opts: InitWizardOption
     nextSteps.push(t('init.nextStepJson', { file: fileName }));
   }
   p.note(nextSteps.join('\n'), t('init.nextSteps'));
+  if (choice === 'organisation') p.note(t('init.organisationNext'), t('init.organisationNextTitle'));
 
   p.outro(t('init.done'));
 }

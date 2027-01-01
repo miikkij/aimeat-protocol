@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Use-case preset defaults and CONFIG_DEFAULTS map for the `aimeat init` wizard. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — ORGANISATION_SETTINGS: the stricter starting values of the wizard's "organisation" choice.
  *   2026-12-28 — CONFIG_DEFAULTS states AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS's code default, false.
  *   2026-12-25 — CONFIG_DEFAULTS states AIMEAT_HIDE_UNLISTED_AGENTS's code default, false (row 7).
  *   v1.2.1 — 2026-12-21 — CONFIG_DEFAULTS states AIMEAT_MAX_EXTENSIONS_PER_OWNER's new code default, 100.
@@ -18,6 +19,9 @@ import type { AimeatConfig } from '../../config.js';
 // ── Use-case preset defaults ────────────────────────────────────────
 
 export type UseCase = 'public' | 'personal' | 'dev' | 'custom';
+
+/** What the wizard offers: the use cases, and a public node whose settings start closed. */
+export type UseCaseChoice = UseCase | 'organisation';
 
 export interface Preset {
   nodeId: string;
@@ -77,6 +81,33 @@ export const NEW_NODE_CONTENT_DEFAULTS: Record<string, string> = {
   AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY: 'private',
   AIMEAT_DEFAULT_AGENT_LISTED: 'false',
 };
+
+/**
+ * What the "organisation" choice writes on top of the answers: the stricter value of each setting
+ * whose default is open. Only the wizard writes them, so no node that runs today changes.
+ *
+ * Left out, and named in the wizard's closing note instead: AIMEAT_PASSWORD_SIGN_IN=operators needs an
+ * identity provider first, or nobody but the operator gets in. AIMEAT_DEFAULT_AGENT_SCOPES is left out
+ * because it limits what people's agents may do, which the organisation decides.
+ */
+export const ORGANISATION_SETTINGS: Record<string, string> = {
+  AIMEAT_SECURITY_PROFILE: 'public',
+  AIMEAT_REGISTRATION_MODE: 'invite',
+  AIMEAT_CONTENT_ACCESS: 'signed-in',
+  AIMEAT_TWO_STEP_REQUIRED: 'operators',
+  AIMEAT_SIGN_IN_LOCKOUT: 'on',
+  AIMEAT_CLASSIFICATION: 'all',
+  AIMEAT_EXT_INSTALL_ROLE: 'operator',
+  AIMEAT_STATS_ACCESS: 'operator',
+  AIMEAT_SEO_INDEXING: 'off',
+  AIMEAT_HIDE_UNLISTED_AGENTS: 'true',
+  AIMEAT_HIDE_ACCOUNTS_FROM_STRANGERS: 'true',
+};
+
+/** The settings above for this node: a value its .env already holds stays as it is. */
+export function organisationSettings(env: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(ORGANISATION_SETTINGS).map(([k, v]) => [k, env[k] || v]));
+}
 
 // Defaults from config.ts for summary comparison. test/unit/config-stated-defaults.test.ts holds
 // each one to what loadConfig() resolves with no environment, so a changed loader default fails there.
