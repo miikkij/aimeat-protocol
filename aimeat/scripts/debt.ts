@@ -22,8 +22,9 @@
  *     decision `required`). For a baseline whose header says every entry is recorded debt, every
  *     entry is open. `—` means the file has no placeholder: each entry is an answer.
  *   - `due`: answers whose `[triaged YYYY-MM-DD]` stamp (or `verifiedOn` date) runs past the file's
- *     maxAgeDays within the next 30 days, overdue ones included. Those make their gate fail on the
- *     day they expire, so this column is the warning a month ahead.
+ *     maxAgeDays, or past the due day the stamp names, within the next 30 days, overdue ones
+ *     included. Those make their gate fail on the day they expire, so this column is the warning a
+ *     month ahead.
  *
  *   HOW IT DECIDES "still". Each backlog lives in a committed file, so `git log` on that file is a
  *   record of every value it has ever held. This walks that history, counts the entries at each
@@ -44,6 +45,7 @@
  *   - main(): the table
  * @usage cd aimeat && pnpm debt
  * @version-history
+ *   2027-01-02 — `due` reads the due day a stamp names (scripts/inventory/triage-clock.ts).
  *   2026-12-14 — The records taken from a list read and written back without their version join the
  *     report (check:atomic-writes-lists, security review portion 6).
  *   2026-11-15 — The picture-word baselines of check:locales (locale-<word>-baseline.json) and of
@@ -77,7 +79,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { TRIAGE_STAMP } from './inventory/triage-clock.js';
+import { readTriageStamp } from './inventory/triage-clock.js';
 
 const ROOT = process.cwd();
 const REPO = join(ROOT, '..');
@@ -132,8 +134,8 @@ const stampedDue = (raw: string): number => {
     const maxAge = typeof j.maxAgeDays === 'number' ? j.maxAgeDays : 90;
     return exemptValues(raw).filter(v => {
         if (typeof v !== 'string' || v.startsWith('SEEDED')) return false;
-        const m = TRIAGE_STAMP.exec(v);
-        return m ? isDue(m[1], maxAge) : true;   // an undated answer already fails its gate
+        const stamp = readTriageStamp(v, maxAge);
+        return stamp ? stamp.daysLeft < DUE_WINDOW_DAYS : true;   // an undated answer already fails its gate
     }).length;
 };
 

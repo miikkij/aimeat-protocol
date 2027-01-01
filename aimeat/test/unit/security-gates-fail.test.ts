@@ -20,6 +20,7 @@
  *   v1.x, findings()).
  * @usage cd aimeat && pnpm exec vitest run test/unit/security-gates-fail.test.ts
  * @version-history
+ *   2027-01-02 — The triage clock reads the due day a stamp names, and refuses one past the ceiling.
  *   2026-12-21 — The "blind to what a field means" case edits the 0.45.3 _space_contract key loop.
  *   2026-12-14 — The outbound-fetch, peer-paths and denial-coverage tests, which spawn the real script,
  *     get a limit that holds their spawns' own (GATE_TEST_MS) instead of the 20 s default.
@@ -64,7 +65,7 @@ import { identityReads } from '../../scripts/inventory/identity-reads.js';
 import { ownerDecisions } from '../../scripts/inventory/owner-decisions.js';
 import { inGateScope } from '../../scripts/inventory/program.js';
 import { collectDoors, openWriteDoors, toRows } from '../../scripts/inventory/doors.js';
-import { staleTriage } from '../../scripts/inventory/triage-clock.js';
+import { staleTriage, reportTriageClock } from '../../scripts/inventory/triage-clock.js';
 import { scopeParityFindings, scopeParitySources } from '../../scripts/check-scope-parity.js';
 import { readVocabulary } from '../../scripts/inventory/scope-vocabulary.js';
 import { callsInText, routeDifferences } from '../../scripts/inventory/browser-lib-routes.js';
@@ -399,6 +400,23 @@ describe('the triage clock refuses an undated or stale clearance', () => {
     it('passes a fresh stamp, and does not age a SEEDED question', () => {
         const r = staleTriage({ a: `right because X [triaged ${today}]`, b: 'SEEDED 2026-09-04, NOT TRIAGED' }, 90);
         expect(r).toMatchObject({ undated: [], stale: [], watched: 1 });
+    });
+    it('an entry comes due on the day its stamp names, and a due day never lengthens the ceiling', () => {
+        const day = (ago: number): string => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+        const r = staleTriage({
+            passed: `X [triaged ${day(40)}, due ${day(1)}]`,
+            lastDay: `X [triaged ${day(40)}, due ${day(0)}]`,
+            ahead: `X [triaged ${day(40)}, due ${day(-20)}]`,
+            atCeiling: `X [triaged ${day(40)}, due ${day(-50)}]`,
+            tooFar: `X [triaged ${day(40)}, due ${day(-51)}]`,
+            beforeReading: `X [triaged ${day(40)}, due ${day(41)}]`,
+            noDate: `X [triaged ${day(40)}, due 2026-13-45]`,
+            tooFarAndOld: `X [triaged ${day(91)}, due ${day(-10)}]`,
+        }, 90);
+        expect(r.stale.map(s => s.key)).toEqual(['passed', 'tooFarAndOld']);
+        expect(r.badDue).toEqual(['tooFar', 'beforeReading', 'noDate', 'tooFarAndOld']);
+        expect(reportTriageClock('fixture', staleTriage({ a: `X [triaged ${day(40)}, due ${day(-51)}]` }, 90), 90)).toBe(true);
+        expect(reportTriageClock('fixture', staleTriage({ a: `X [triaged ${day(40)}, due ${day(-50)}]` }, 90), 90)).toBe(false);
     });
 });
 
