@@ -6,9 +6,10 @@
  *   only the operator's account writes extension code. Moved here from routes/extensions/permissions.ts,
  *   which re-exports it, so a service (the package component registrar) asks the same rule as the
  *   /v1/extensions doors (secaudit2026oct26 round 8c, extensions-08).
- * @structure installRoleRefusal
+ * @structure installRoleRefusal · msmInstallRoleRefusal
  * @usage const refused = await installRoleRefusal(storage, config, accountName);
  * @version-history
+ *   2027-01-02 — msmInstallRoleRefusal: the MSM install role for an integration a package brings.
  *   v1.0.0 — 2026-10-29 — Moved unchanged from routes/extensions/permissions.ts (secaudit2026oct26 round 8c).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -27,10 +28,27 @@ import { listOperatorGhiis } from '../operators.js';
  */
 export async function installRoleRefusal(storage: Storage, config: AimeatConfig, accountName: string): Promise<string | null> {
   if (config.extInstallRole !== 'operator') return null;
+  return operatorAccountRefusal(storage, config, accountName, 'installs or changes add-on code', 'AIMEAT_EXT_INSTALL_ROLE');
+}
+
+/**
+ * The same rule for a service integration (MSM) that arrives as a part of a package: with
+ * AIMEAT_MSM_INSTALL_ROLE=operator only the operator's account registers one, as POST /v1/msm
+ * answers. With the default 'owner' nothing is asked here.
+ */
+export async function msmInstallRoleRefusal(storage: Storage, config: AimeatConfig, accountName: string): Promise<string | null> {
+  if (config.msmInstallRole !== 'operator') return null;
+  return operatorAccountRefusal(storage, config, accountName, 'registers a service integration (MSM)', 'AIMEAT_MSM_INSTALL_ROLE');
+}
+
+/** Null for the operator's account; for any other, the sentence that names the setting and the operator. */
+async function operatorAccountRefusal(
+  storage: Storage, config: AimeatConfig, accountName: string, act: string, setting: string,
+): Promise<string | null> {
   if (isOperatorAccount(await storage.getOwner(accountName))) return null;
   const operators = (await listOperatorGhiis(storage, config)).map(g => localAccountName(g));
   const who = operators.length ? `the operator (${operators.join(', ')})` : 'the operator';
-  return 'On this server only the operator\'s account installs or changes add-on code '
-    + `(the setting AIMEAT_EXT_INSTALL_ROLE is "operator"). Ask ${who} to install it for you, `
+  return `On this server only the operator's account ${act} `
+    + `(the setting ${setting} is "operator"). Ask ${who} to install it for you, `
     + 'or to change the setting. You can write to support@operators.';
 }

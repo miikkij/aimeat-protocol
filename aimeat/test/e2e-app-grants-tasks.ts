@@ -4,10 +4,13 @@
  *   Proves an H-2 app grant can drive its OWN owner's agents with explicit consent, and nothing
  *   more: an app holding task:write may CREATE + START tasks for its owner's agents; task:read may
  *   LIST/GET/read events; workflow:read/write reach the owner's own workflows. An app WITHOUT the
- *   scope is 403 SCOPE_DENIED; an app can never reach an agent outside its owner's namespace.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
+ *   scope is 403 SCOPE_DENIED; an app can never reach an agent outside its owner's namespace. A task
+ *   the owner holds without an agent (an order of an app's tool) asks the app for the same words.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-grants-tasks
  * @version-history
+ *   2027-01-02 — Phase 6: a task held by the owner. Phase 5 reads as owner2, whose agent has the same
+ *     name, and looks at that agent's list; it asked a third account and skipped when none was made.
  *   2026-12-26 — Another account's task reads as missing: 404, was 403 (consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: after the refused create the owner's task list holds no such task.
  *   v1.3.0 — 2026-11-15 — Audit M122: an app with workflow:read and the step words but not
@@ -35,6 +38,7 @@ const codeVerifier = randomBytes(32).toString('base64url');
 const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
 
 let ownerToken = '';
+let owner2Token = '';
 
 /** Register an owner and return its owner JWT. */
 async function registerOwner(name: string): Promise<string> {
@@ -82,7 +86,7 @@ async function main() {
     console.log('Phase 0: Setup — owners, agent, published app, grants');
     await test('register owner + owner2 + agent + publish app', async () => {
         ownerToken = await registerOwner(owner);
-        const owner2Token = await registerOwner(owner2);
+        owner2Token = await registerOwner(owner2);
         // owner2 gets an agent with the SAME name to prove cross-owner confinement later.
         const a2 = await json('/v1/agents', {
             method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` },
@@ -262,14 +266,16 @@ async function main() {
         });
         assert(r.status === 201, `create: ${r.status} ${JSON.stringify(r.body)}`);
         const id = r.body.data.task.id;
-        // owner1 sees it; owner2 does NOT (it is not in owner2\'s namespace).
-        const owner2Token = await registerOwner(owner2 + 'chk').catch(() => '');
+        // owner1 sees it; owner2, whose own agent has the same name, does NOT.
         const seenByOwner1 = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
         assert(seenByOwner1.status === 200, `owner1 sees its task: ${seenByOwner1.status}`);
-        if (owner2Token) {
-            const seenByOther = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
-            expectHiddenFromOther(seenByOther, `another owner cannot read it: ${seenByOther.status}`);
-        }
+        const seenByOther = await json(`/v1/agents/${AGENT}/tasks/${id}`, { headers: { Authorization: `Bearer ${owner2Token}` } });
+        expectHiddenFromOther(seenByOther, `another owner cannot read it: ${seenByOther.status}`);
+        // Nor is it on the list of owner2's agent of that name, which is where a create bound to the
+        // wrong owner would have put it.
+        const othersList = await json(`/v1/agents/${AGENT}/tasks`, { headers: { Authorization: `Bearer ${owner2Token}` } });
+        assert(othersList.status === 200 && Array.isArray(othersList.body.data.tasks), `owner2's list: ${othersList.status} ${JSON.stringify(othersList.body).slice(0, 300)}`);
+        assert(!JSON.stringify(othersList.body.data.tasks).includes('own-owner only'), 'the task is on the list of owner2\'s same-named agent');
     });
 
     await test('app creating for a NON-EXISTENT agent name is confined (404, never another namespace)', async () => {
@@ -277,6 +283,91 @@ async function main() {
             method: 'POST', headers: { Authorization: `Bearer ${appFull}` }, body: createBody('nope'),
         });
         assert(r.status === 404, `expected 404 for unknown agent, got ${r.status} ${JSON.stringify(r.body)}`);
+    });
+
+    console.log('\nPhase 6: a task the owner holds without an agent — the app needs the same words');
+    /** owner2 buys an app tool that names no agent, so the order's task is held by the owner (the seller). */
+    async function orderTask(): Promise<string> {
+        const buy = await json('/v1/commerce/checkout-sessions', {
+            method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` },
+            body: JSON.stringify({ items: [{ kind: 'app-tool', app: `${owner}/${FILENAME}`, tool: 'by-hand', input: { brief: 'for the seller only' } }] }),
+        });
+        assert(buy.status === 201, `checkout: ${buy.status} ${JSON.stringify(buy.body.error)}`);
+        const done = await json(`/v1/commerce/checkout-sessions/${buy.body.data.session.id}/complete`, { method: 'POST', headers: { Authorization: `Bearer ${owner2Token}` }, body: '{}' });
+        assert(done.status === 200 && done.body.data.session.fulfillment?.taskIds?.length === 1, `order: ${done.status} ${JSON.stringify(done.body.error ?? done.body.data?.session?.fulfillment)}`);
+        return done.body.data.session.fulfillment.taskIds[0];
+    }
+    const at = (id: string, leaf = '') => `/v1/agents/${AGENT}/tasks/${id}${leaf}`;
+    const as = (token: string, method: string, path: string, body?: unknown) =>
+        json(path, { method, headers: { Authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    /** The task as its owner reads it, with its events. */
+    const asOwner = async (id: string) => {
+        const t = await as(ownerToken, 'GET', at(id)), e = await as(ownerToken, 'GET', at(id, '/events'));
+        assert(t.status === 200 && e.status === 200, `the owner reads the order's task: ${t.status} ${e.status}`);
+        return { task: t.body.data.task, all: JSON.stringify([t.body.data.task, e.body.data]) };
+    };
+    const needs = (r: { status: number; body: any }, scope: string, what: string) => assert(
+        r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED' && r.body?.error?.details?.required_permission === scope,
+        `${what} without ${scope}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const todos = [{ id: 't-1', order: 1, title: 'Write the brief', environment: 'agent', verification: 'a brief' }];
+
+    await test('setup: the owner\'s app sells a tool that names no agent', async () => {
+        const put = await as(ownerToken, 'POST', '/v1/memory', {
+            key: `apps.${FILENAME}.tools`, visibility: 'public',
+            value: { tools: [{ name: 'by-hand', description: 'The seller does this one', tollMorsels: 1 }] },
+        });
+        assert(put.status === 201, `manifest: ${put.status} ${JSON.stringify(put.body.error)}`);
+    });
+
+    await test('an app without task:write changes nothing on it, queued or active, and is told the word', async () => {
+        const id = await orderTask();
+        const queued = await asOwner(id);
+        assert(queued.task.agentGaii === queued.task.ownerGaii && queued.task.status === 'queued', `held by the owner: ${JSON.stringify([queued.task.agentGaii, queued.task.status])}`);
+        // task:read opens the reads and none of the writes, so the refusal is about the word and not about the app.
+        const reader = await grantApp(['task:read']);
+        for (const token of [appReadOnly, reader]) {
+            needs(await as(token, 'PATCH', at(id), { title: 'rewritten' }), 'task:write', 'PATCH');
+            needs(await as(token, 'POST', at(id, '/propose-todos'), { todos }), 'task:write', 'propose-todos');
+            needs(await as(token, 'POST', at(id, '/decline'), { reason: 'no' }), 'task:write', 'decline');
+        }
+        assert((await asOwner(id)).all === queued.all, 'the refused calls changed the queued task');
+
+        const plan = await as(ownerToken, 'PATCH', at(id), { todos });
+        assert(plan.status === 200, `the owner writes the plan: ${plan.status} ${JSON.stringify(plan.body.error)}`);
+        const started = await as(ownerToken, 'POST', at(id, '/start'));
+        assert(started.status === 200, `the owner starts it: ${started.status} ${JSON.stringify(started.body.error)}`);
+        const active = await asOwner(id);
+        assert(active.task.status === 'active' && active.task.todos.length === 1, `active with its plan: ${JSON.stringify([active.task.status, active.task.todos])}`);
+        needs(await as(reader, 'POST', at(id, '/event'), { type: 'progress', message: 'x' }), 'task:write', 'event');
+        needs(await as(reader, 'PATCH', at(id, `/todos/${active.task.todos[0].id}`), { status: 'done' }), 'task:write', 'todo');
+        needs(await as(reader, 'POST', at(id, '/complete'), { message: 'done' }), 'task:write', 'complete');
+        needs(await as(reader, 'POST', at(id, '/fail'), { message: 'failed' }), 'task:write', 'fail');
+        assert((await asOwner(id)).all === active.all, 'the refused calls changed the active task');
+    });
+
+    await test('an app without task:read does not read it or its events; with task:read it does', async () => {
+        const id = await orderTask();
+        const writer = await grantApp(['task:write']);
+        const reader = await grantApp(['task:read']);
+        for (const [token, leaf] of [[appReadOnly, ''], [appReadOnly, '/events'], [writer, ''], [writer, '/events']] as const) {
+            const r = await as(token, 'GET', at(id, leaf));
+            assert(r.status === 403 && !JSON.stringify(r.body).includes('for the seller only'), `read ${leaf || 'detail'}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+        }
+        const detail = await as(reader, 'GET', at(id));
+        assert(detail.status === 200 && JSON.stringify(detail.body.data.task).includes('for the seller only'), `task:read reads it: ${detail.status} ${JSON.stringify(detail.body).slice(0, 300)}`);
+        assert((await as(reader, 'GET', at(id, '/events'))).status === 200, 'task:read reads the events');
+    });
+
+    await test('kept: an app with task:write works the order through to done, and the owner reads the result', async () => {
+        const id = await orderTask();
+        const started = await as(appFull, 'POST', at(id, '/start'));
+        assert(started.status === 200, `start: ${started.status} ${JSON.stringify(started.body.error)}`);
+        const event = await as(appFull, 'POST', at(id, '/event'), { type: 'progress', message: 'half way' });
+        assert(event.status === 201, `event: ${event.status} ${JSON.stringify(event.body.error)}`);
+        const done = await as(appFull, 'POST', at(id, '/complete'), { message: 'The brief is written.' });
+        assert(done.status === 200, `complete: ${done.status} ${JSON.stringify(done.body.error)}`);
+        const read = await asOwner(id);
+        assert(read.task.status === 'done' && read.all.includes('half way') && read.all.includes('The brief is written.'), `the owner reads: ${read.all.slice(0, 400)}`);
     });
 
     finish();

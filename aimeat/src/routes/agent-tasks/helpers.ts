@@ -17,13 +17,15 @@
  *     the owner (services/task/internal/app-start-notice.ts).
  *   2026-12-16 — taskAgentResource(): the MCP resource of a task change, named by the task's own agent
  *     and not by the path (security review portion 20, F-2617bdc2c3).
+ *   2027-01-02 — refuseTaskAccess() names task:write to an app that lacks it. canAccessTask and
+ *     canReadTask left the bundle: every route asks services/agent/task-access.ts itself.
  */
 
 import type { Response } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { AgentTaskRecord } from '../../storage/interface.js';
 import { error } from '../../middleware/envelope.js';
-import { refuseNotYours } from '../../middleware/refusals.js';
+import { refuseNotYours, refuseNeedsPermission } from '../../middleware/refusals.js';
 import type { createWebhookDispatcher } from '../../services/webhook-dispatcher.js';
 import { isOwnerInPerson, heldScopes } from '../../auth/effective-scopes.js';
 import type { StartCaller } from '../../services/agent/task-rules.js';
@@ -50,13 +52,17 @@ export function startCallerOf(
 /**
  * The answer to a taskToActOn refusal (services/agent/task-access.ts): 404 for a task that does not
  * exist or belongs to an account the caller has no relation to, the not-yours 403 for one of their own
- * account they may not act on. The bodies are the ones each route wrote.
+ * account they may not act on, and the 403 that names task:write for an app that lacks it.
  */
 export function refuseTaskAccess(
-  res: Response, config: AimeatConfig, code: 'NOT_FOUND' | 'NOT_YOURS',
+  res: Response, config: AimeatConfig, code: 'NOT_FOUND' | 'NOT_YOURS' | 'APP_NEEDS_SCOPE',
 ): void {
   if (code === 'NOT_FOUND') {
     res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
+    return;
+  }
+  if (code === 'APP_NEEDS_SCOPE') {
+    res.status(403).json(refuseNeedsPermission(config, { want: 'work on your tasks', scope: 'task:write' }));
     return;
   }
   res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
@@ -82,8 +88,6 @@ export interface TaskRouteHelpers {
   resolve: (req: Express.Request) => string;
   resolveAgentGaii: (req: Express.Request, agentName: string) => string;
   tokenHasScope: (req: Express.Request, scope: string) => boolean;
-  canAccessTask: (req: Express.Request, task: AgentTaskRecord) => boolean;
-  canReadTask: (req: Express.Request, task: AgentTaskRecord) => boolean;
   deriveTaskBucket: (task: AgentTaskRecord, nowMs: number, autoArchive: boolean, windowHours: number) => TaskBucket;
   webhookDispatcher?: WebhookDispatcher;
 }

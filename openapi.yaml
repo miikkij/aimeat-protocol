@@ -97116,6 +97116,8 @@ paths:
         already has as many, and refused (400 INVALID_INPUT) when it makes the list longer. On a running task the node started on its own, a plan
         that declares `effects` sends it back to wait for the owner (as propose-todos does); and the change is a
         "TODO plan updated" event in the task's history. A task another writer moved since it was read answers 409 INVALID_STATE.
+        On a task its owner holds without an agent (an order of an app's tool), an app acts with `task:write`, here and on
+        every other route that changes the task, and reads the task and its events with `task:read`.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -108758,8 +108760,8 @@ paths:
         Registers and validates a Machine Service Manifest. Accepts either
         `Content-Type: text/yaml` (raw YAML body) or `application/json` (a
         pre-parsed MSM definition object, or `{ "yaml": "<raw yaml>" }`).
-        Requires auth and the node's configured MSM install role
-        (`config.msmInstallRole`).
+        Requires auth and the node's configured MSM install role (`msm.install_role`), which applies
+        as soon as the operator saves it. A package that brings a new manifest asks the same role.
       security:
         - BearerAuth: []
       requestBody:

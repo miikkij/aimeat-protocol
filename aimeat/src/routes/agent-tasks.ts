@@ -22,6 +22,7 @@
  *   - PATCH  /v1/agents/:name/tasks/:id/todos/:todoId -- Update individual todo status
  *   - GET    /v1/agents/:name/tasks/:id/events -- List events
  * @version-history
+ *   2027-01-02 -- The access closures are gone; the route modules ask services/agent/task-access.ts themselves.
  *   v1.10.4 -- 2026-11-13 -- canAccessTask and canReadTask ask services/agent/task-access.ts, the rule the
  *     task MCP tools ask too (structure programme 2026-11, unit 2b).
  *   v1.10.3 -- 2026-10-05 -- The account holder in person is asked with isOwnerInPerson (utils/gaii.ts; secaudit 2026-10, C4).
@@ -61,7 +62,6 @@ import type { Storage, AgentTaskRecord } from '../storage/interface.js';
 import { isTerminalTaskStatus } from '../storage/interface.js';
 import { resolveIdentity, agentGaiiFromIdentifier } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { mayActOnTask, mayReadTask } from '../services/agent/task-access.js';
 import type { WebhookDispatcher, TaskBucket, TaskRouteHelpers } from './agent-tasks/helpers.js';
 import { registerTaskCreateReadRoutes } from './agent-tasks/create-read.js';
 import { registerTaskLifecycleRoutes } from './agent-tasks/lifecycle.js';
@@ -102,30 +102,13 @@ export function agentTasksRouter(config: AimeatConfig, storage: Storage, webhook
     return scopeIsCovered((req.auth!.scopes as string[] | undefined) ?? [], scope);
   }
 
-  /**
-   * Check if current session can access a task (owner or the task's agent). This is the gate for
-   * ALL task routes incl. write/lifecycle ones — an app grant is deliberately NOT admitted here.
-   * App access is granted narrowly, only on the read routes (canReadTask) and the two write actions
-   * that check task:write explicitly (create + start).
-   */
-  function canAccessTask(req: Express.Request, task: AgentTaskRecord): boolean {
-    // The rule is services/agent/task-access.ts, which the task MCP tools ask as well.
-    return mayActOnTask(req.auth!, task, config.nodeId);
-  }
-
-  /**
-   * Read access for the task-detail + events routes: owner/agent (canAccessTask) OR a same-owner
-   * H-2 app grant holding task:read. Kept separate from canAccessTask so task:read never leaks into
-   * the write/lifecycle routes that gate on canAccessTask.
-   */
-  function canReadTask(req: Express.Request, task: AgentTaskRecord): boolean {
-    return mayReadTask(req.auth!, task, config.nodeId);
-  }
+  // Who may act on a task and who may read one is services/agent/task-access.ts, which the route
+  // modules and the task MCP tools ask.
 
   // Bundle the helper closures (+ deriveTaskBucket + webhookDispatcher) so the extracted
   // route modules can reconstruct the local names and keep their handler bodies byte-identical.
   const helpers: TaskRouteHelpers = {
-    resolve, resolveAgentGaii, tokenHasScope, canAccessTask, canReadTask, deriveTaskBucket, webhookDispatcher,
+    resolve, resolveAgentGaii, tokenHasScope, deriveTaskBucket, webhookDispatcher,
   };
 
   // Registration order preserves the original top-to-bottom route order (Express matches in order):

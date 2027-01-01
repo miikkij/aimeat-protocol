@@ -9,6 +9,8 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2027-01-02 — A tool that changes a task tells an app without task:write which permission it lacks
+ *     (services/agent/task-access.ts actOnTaskRefusal).
  *   2026-12-25 — aimeat_task_list and aimeat_task_get state who ordered each task (others-text-writers.ts).
  *   2026-12-25 — aimeat_task_start takes action (start, release, pause, request_changes) and message, and
  *     aimeat_agent_task_start_set takes task_start_floor (security review, items E1.4 and E1.5).
@@ -178,8 +180,9 @@ export function registerAgentTaskTools(
     async function taskToWorkOn(taskId: string): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; text: string; code: 'NOT_FOUND' | 'FORBIDDEN' }> {
         const found = await taskToActOn({ storage, config }, sessionAuth(), taskId);
         if (found.ok) return found;
-        return found.code === 'NOT_FOUND'
-            ? { ok: false, code: 'NOT_FOUND', text: 'Task not found' }
+        if (found.code === 'NOT_FOUND') return { ok: false, code: 'NOT_FOUND', text: 'Task not found' };
+        return found.code === 'APP_NEEDS_SCOPE'
+            ? { ok: false, code: 'FORBIDDEN', text: 'Access denied -- this app needs the task:write permission' }
             : { ok: false, code: 'FORBIDDEN', text: 'Access denied -- task belongs to another agent' };
     }
 

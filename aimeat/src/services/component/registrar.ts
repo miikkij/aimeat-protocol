@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2027-01-02 — A new MSM part asks msm.install_role, as POST /v1/msm does.
  *   2026-12-30 — A memory part with an entry that does not fit is refused, naming it, before the first
  *     write; a CSM, MSM or cortex part's own fields are read in internal/declared-parts.ts (security review portion 98).
  *   2026-12-29 — The merge of an extension's config is told the installed app names (H-1, portion 92).
@@ -175,7 +176,7 @@ import { cortexLockRuleRefusal, ownerLockCaller, packageLockLimitRefusal } from 
 import type { SchemaLockCaller } from '../schema-lock/rule.js';
 import { rewriteComponentRefs } from './internal/ref-rewrite.js';
 import { releaseName } from '../component-address/address.js';
-import { installRoleRefusal } from '../extension-record/install-role.js';
+import { installRoleRefusal, msmInstallRoleRefusal } from '../extension-record/install-role.js';
 import { EXTENSION_CODE_HOLD_KEY, askOperatorsForExtensionCode, requesterFromPrincipal } from '../extension/code-hold.js';
 import { csmVisibilityDefault } from '../content-defaults.js';
 import { extensionInstallRefusal, cortexInstallRefusal, releaseInstallReservation } from '../quota/install-quotas.js';
@@ -688,6 +689,12 @@ export async function registerComponent(
 
       case 'msm': {
         const part = msmPartOf(content);
+        // The MSM install role applies to a new integration as on POST /v1/msm; one the account already
+        // holds is updated as before (a dry run finds it by its name, a real update says `replaces`).
+        if (!input.replaces && (await storage.getMsm(registeredAs))?.registeredBy !== owner) {
+          const roleRefused = await msmInstallRoleRefusal(storage, config, owner);
+          if (roleRefused) return { success: false, componentId, registeredAs, error: `ACCESS_DENIED: ${roleRefused}`, refusal: { status: 403, code: 'ACCESS_DENIED', message: roleRefused } };
+        }
         if (input.dryRun) break;
         await accounts.write(() => storage.createMsm({
           name: registeredAs,

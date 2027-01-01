@@ -9,8 +9,9 @@
  *
  *   ACTING ON A TASK (mayActOnTask, the rule routes/agent-tasks.ts called canAccessTask): the owner
  *   in person on a task filed under their own account, or the agent the task is for. An app grant
- *   is deliberately not admitted here; it reads through mayReadTask with task:read. An MCP session
- *   is the agent itself, so for a tool the rule is "the task is mine".
+ *   acts on no agent's task; on a task its owner holds without an agent (an order of an app's tool)
+ *   it acts with task:write. It reads through mayReadTask with task:read. An MCP session is the
+ *   agent itself, so for a tool the rule is "the task is mine".
  *
  *   READING A TASK (mayReadTask): the same, plus the agent that ordered the task (`createdBy`), a
  *   same-owner app grant holding task:read, and another agent of the same owner holding task:read and
@@ -20,13 +21,15 @@
  *
  *   GIVING WORK (taskCreateTarget): the owner in person on their own agent (QA audit 2026-10-16,
  *   S2-03), an agent of the same owner, or a same-owner app grant holding task:write.
- * @structure mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) · mayRateTask(auth, task, nodeId) ·
+ * @structure actOnTaskRefusal(auth, task, nodeId) → code | null · mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) · mayRateTask(auth, task, nodeId) ·
  *   taskToActOn(deps, auth, taskId) → { task } | refusal · taskToRead(deps, auth, taskId) → { task } | refusal ·
  *   taskCreateTarget(deps, auth, agentGaii) → { agent } | refusal
  * @usage
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   2027-01-02 — An app grant acts on a task its owner holds only with task:write and reads it only
+ *     with task:read; the refusal names the missing permission (actOnTaskRefusal).
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-16 — mayRateTask: the owner in person or a same-owner agent other than the task's own
  *     rates a finished task; an app grant and an ecosystem app no longer do (security review portion
@@ -63,15 +66,28 @@ export interface TaskAuth {
     federated?: boolean;
 }
 
-/** The owner in person on a task filed under their account, or the task's own agent. */
+/**
+ * Why a caller may not act on a task, or null when they may: the owner in person on a task filed
+ * under their account, or the principal the task is for. An app grant carries its owner's GHII as
+ * `sub`, so on a task the owner holds without an agent it compares equal; there the grant's own
+ * task:write decides, as it does when an app creates or starts a task.
+ */
+export function actOnTaskRefusal(
+    auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii'>, nodeId: string,
+): 'NOT_YOURS' | 'APP_NEEDS_SCOPE' | null {
+    if (isOwnerInPerson(auth)) return task.ownerGaii === `${auth.owner}@${nodeId}` ? null : 'NOT_YOURS';
+    if (task.agentGaii !== auth.sub) return 'NOT_YOURS';
+    if (auth.roles.includes('app') && !scopeIsCovered([...(auth.scopes ?? [])], 'task:write')) return 'APP_NEEDS_SCOPE';
+    return null;
+}
+
+/** May this caller act on the task (actOnTaskRefusal)? */
 export function mayActOnTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii'>, nodeId: string): boolean {
-    if (isOwnerInPerson(auth)) return task.ownerGaii === `${auth.owner}@${nodeId}`;
-    return task.agentGaii === auth.sub;
+    return actOnTaskRefusal(auth, task, nodeId) === null;
 }
 
 /**
- * mayActOnTask, the agent that ordered the task, or a same-owner app grant holding task:read (the
- * detail and events reads only).
+ * mayActOnTask, the agent that ordered the task, or a same-owner app grant holding task:read.
  *
  * The orderer reads and never acts: an agent that gave another agent work has to see whether that
  * work finished, failed or was cancelled, and only the agent doing the work reports on it. The
@@ -79,15 +95,16 @@ export function mayActOnTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerG
  * own account; an absent `createdBy` (tasks written before the field existed) matches nobody.
  */
 export function mayReadTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii' | 'createdBy'>, nodeId: string): boolean {
+    // An app grant reads with task:read and with nothing else, also a task its owner holds.
+    if (auth.roles.includes('app')) {
+        return scopeIsCovered([...(auth.scopes ?? [])], 'task:read') && task.ownerGaii === `${auth.owner}@${nodeId}`;
+    }
     if (mayActOnTask(auth, task, nodeId)) return true;
     if (!auth.federated && !!task.createdBy && task.createdBy === auth.sub && isValidGAII(auth.sub)
         && task.ownerGaii === `${auth.owner}@${nodeId}`) return true;
-    if (auth.roles.includes('app') && scopeIsCovered([...(auth.scopes ?? [])], 'task:read')) {
-        return task.ownerGaii === `${auth.owner}@${nodeId}`;
-    }
     // Another agent of the same owner holding task:read and agent:write: the rule that lists the
     // agent's tasks (create-read.ts, sibling-tasks.ts) reads one of them too (decision of 2026-12-16).
-    if (!auth.federated && !auth.roles.includes('app') && task.ownerGaii === `${auth.owner}@${nodeId}`
+    if (!auth.federated && task.ownerGaii === `${auth.owner}@${nodeId}`
         && mayManageSiblingTasks({ ownerInPerson: isOwnerInPerson(auth), app: false, principal: auth.sub, scopes: [...(auth.scopes ?? [])] }, task.agentGaii, 'task:read')) {
         return true;
     }
@@ -115,11 +132,11 @@ export function mayRateTask(
 /** The task a caller may act on, or why not: it does not exist as far as they may know, or it is not theirs. */
 export async function taskToActOn(
     deps: Deps, auth: TaskAuth, taskId: string,
-): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; code: 'NOT_FOUND' | 'NOT_YOURS' }> {
+): Promise<{ ok: true; task: AgentTaskRecord } | { ok: false; code: 'NOT_FOUND' | 'NOT_YOURS' | 'APP_NEEDS_SCOPE' }> {
     const task = await knownTask(deps.storage, deps.config.nodeId, { principal: auth.sub, owner: auth.owner, auth }, taskId);
     if (!task) return { ok: false, code: 'NOT_FOUND' };
-    if (!mayActOnTask(auth, task, deps.config.nodeId)) return { ok: false, code: 'NOT_YOURS' };
-    return { ok: true, task };
+    const refused = actOnTaskRefusal(auth, task, deps.config.nodeId);
+    return refused ? { ok: false, code: refused } : { ok: true, task };
 }
 
 /**

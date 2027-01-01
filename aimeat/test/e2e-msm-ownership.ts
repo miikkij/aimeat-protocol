@@ -8,8 +8,11 @@
  *     integration the erased one left, everyone else still reads it, and the operator removes it.
  *   3 The new account registers and deletes an integration of its own.
  *   The twin for a CSM is case 3 of test/e2e-csm-ownership.ts.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=msm-ownership
+ *   5 With msm.install_role "operator", an ordinary account registers none, directly or in a package,
+ *     from the moment the setting is saved; the operator does both.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=msm-ownership
  * @version-history
+ *   2027-01-02 — Case 5: the install role applies at once and to a package's integration.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { registerOwner, setupOperator, ownerSignIn } from './helpers/owner-login.js';
@@ -120,6 +123,47 @@ await test('3 A name in use answers 409 MSM_NAME_TAKEN, two registrations at the
     const read = await call(`/v1/msm/${enc(name)}`);
     assert(read.status === 200 && read.body.data.integration.registered_by === winner.name, `the stored one is the winner's: ${show(read)}`);
     assert((await remove(name, winner.token)).status === 200, 'the winner deletes it');
+});
+
+/** Make a package with one integration in it and install it as the same account; the install's answer. */
+async function installPackage(who: { token: string }, name: string): Promise<JsonResponse> {
+    const made = await call('/v1/packages', { token: who.token, body: {
+        name, description: 'One integration', category: 'utility', visibility: 'private',
+        components: [{ id: 'weather', type: 'msm', label: 'Weather', content: YAML(name), dependencies: [] }],
+    } });
+    assert(made.status === 201, `package ${name}: ${show(made)}`);
+    return call(`/v1/packages/${enc(made.body.data.packageGroupId)}/install`, { token: who.token, body: { label: name } });
+}
+
+await test('5 With msm.install_role "operator" only the operator registers one, from the moment it is saved, also in a package', async () => {
+    const setRole = async (value: string) => {
+        const r = await call('/v1/admin/config', { token: OP.token, method: 'PUT', body: { changes: [{ path: 'msm.install_role', value }] } });
+        assert(r.status === 200, `msm.install_role ${value}: ${show(r)}`);
+    };
+    const listed = async () => JSON.stringify((await call('/v1/msm', { token: B.token })).body.data);
+    // B, because A is the first account of a fresh node and so its operator.
+    const mine = await msm(B, `weather-role-before-${stamp}`);
+    await setRole('operator');
+    try {
+        const direct = `weather-role-direct-${stamp}`, packed = `weather-role-packed-${stamp}`;
+        expectRefusal(await call('/v1/msm', { token: B.token, body: { yaml: YAML(direct) } }), 403, 'ACCESS_DENIED');
+        const pack = await installPackage(B, packed);
+        assert(pack.status >= 400 && JSON.stringify(pack.body.error).includes('AIMEAT_MSM_INSTALL_ROLE'), `the package's integration is refused, naming the setting: ${show(pack)}`);
+        const list = await listed();
+        assert(!list.includes(direct) && !list.includes(packed), 'a refused integration is registered');
+        // Use kept: the operator registers one both ways, and B still removes the one B had.
+        const own = await msm(OP, `weather-role-op-${stamp}`);
+        const opPack = await installPackage(OP, `weather-role-oppack-${stamp}`);
+        assert(opPack.status === 201, `the operator's package: ${show(opPack)}`);
+        const part = opPack.body.data.installedComponents[0].registeredAs as string;
+        assert(await readable(own) === 200 && await readable(part) === 200, 'both of the operator\'s are registered');
+        assert((await remove(own, OP.token)).status === 200 && (await remove(part, OP.token)).status === 200, 'the operator removes them');
+        assert((await remove(mine, B.token)).status === 200, 'B removes the one registered before the change');
+    } finally {
+        await setRole('owner');
+    }
+    const again = await msm(B, `weather-role-after-${stamp}`);
+    assert((await remove(again, B.token)).status === 200, 'with "owner" again, B registers and removes one');
 });
 
 finish();

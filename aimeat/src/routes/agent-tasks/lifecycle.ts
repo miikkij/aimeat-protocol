@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — PATCH refuses with actOnTaskRefusal, so an app without task:write is told which permission it lacks.
  *   2026-12-26 — A task of an account the caller has no relation to reads as missing (consumer accounts phase 3).
  *   2026-12-26 — PATCH refuses a list of over 200 items only when it is longer than the stored one.
  *   2026-12-25 — /queue, /pause and /request-changes call services/task/manage-op.ts, which also admits
@@ -81,14 +82,14 @@ import { removeTask } from '../../services/agents/remove-task.js';
 import { resolveTaskFileInputs } from '../../services/task/files.js';
 import { requireReadiness } from '../../middleware/readiness-gate.js';
 import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
-import { taskToActOn } from '../../services/agent/task-access.js';
+import { taskToActOn, actOnTaskRefusal } from '../../services/agent/task-access.js';
 import { knownTask } from '../../services/known/task.js';
 import { logger } from '../../utils/logger.js';
 
 export function registerTaskLifecycleRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
 ): void {
-  const { resolve, tokenHasScope, canAccessTask, webhookDispatcher } = helpers;
+  const { resolve, tokenHasScope, webhookDispatcher } = helpers;
   const manageDeps: TaskManageDeps = { storage, config, webhook: webhookDispatcher };
 
   /** A refusal of services/task/manage-op.ts, with the not-yours body for a task of another account. */
@@ -108,10 +109,8 @@ export function registerTaskLifecycleRoutes(
       return;
     }
 
-    if (!canAccessTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
-      return;
-    }
+    const refused = actOnTaskRefusal(req.auth!, task, config.nodeId);
+    if (refused) { refuseTaskAccess(res, config, refused); return; }
 
     const isOwnerSession = isOwnerInPerson(req.auth);
 

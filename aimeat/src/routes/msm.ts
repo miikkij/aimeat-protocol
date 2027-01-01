@@ -13,6 +13,8 @@
  *   - POST /v1/msm: parse (YAML or JSON), validate, and register an MSM integration
  *
  * @version-history
+ *   2027-01-02 — A saved msm.install_role applies at once: the role is read on every request, not when the
+ *     router is built.
  *   2026-12-27 — A closed account's integration answers as a missing one (consumer accounts phase 5).
  *   2026-12-26 — A new MSM is stored while the account stands (accountsNow), so none names an account
  *     erased beside the request (security review portion 65).
@@ -26,7 +28,7 @@
  *     own comment already claimed; confirmed against aimeat.io the same day.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,7 +112,9 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
 
   // POST /v1/msm — Register a new MSM integration
   // Accepts text/yaml or application/json
-  router.post('/v1/msm', requireAuth(), requireRole(config.msmInstallRole), async (req, res) => {
+  // The role is read on every request: msm.install_role takes effect when the operator saves it.
+  const requireInstallRole: RequestHandler = (req, res, next) => requireRole(config.msmInstallRole)(req, res, next);
+  router.post('/v1/msm', requireAuth(), requireInstallRole, async (req, res) => {
     const ownerName = req.auth!.owner;
     const accounts = await accountsNow(storage, null, [ownerName]);
 
