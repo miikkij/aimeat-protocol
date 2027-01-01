@@ -7,6 +7,7 @@
  *   asserts the owner history windows (d1/d7/d30) and per-app series, the operator per-app +
  *   per-user aggregation across both owners, and the auth guards (401 no-auth, 403 non-operator).
  * @version-history
+ *   2027-01-02 — The edges of the 7 and 30 day totals: the last day inside each and the first day outside.
  *   2026-11-15 — Audit M210: the operator view's per_user rows are tied to each owner by name and
  *     carry that owner's own app spend (0.10 and 0.08), not only a length and a sort order.
  *   v1.0.0 — 2026-07-05 — Initial.
@@ -134,6 +135,18 @@ await test('GET /v1/ai/usage/history returns series + 24h/7d/30d rollups', async
   approx(d.windows.d30.cost_usd, 0.35, 'd30 cost (all three)');
   assert(d.windows.d30.tokens === 3500, `d30 tokens 3500, got ${d.windows.d30.tokens}`);
   approx(d.windows.d30.per_app.drop.cost_usd, 0.11, 'd30 drop cost (0.06+0.05)');
+});
+
+await test('The 7 and 30 day totals count today as their first day: day 7 and day 30 are in, the days before them are not', async () => {
+  // The other owner has 0.08 today. Each day here costs an amount no other sum gives.
+  for (const [daysAgo, cost] of [[6, 0.01], [7, 0.02], [29, 0.04], [30, 0.16]] as const) {
+    await seed(userToken, userGaii, { date: dayStr(daysAgo), total_cost_usd: cost, total_calls: 1, total_tokens: 100, per_app: { drop: { cost_usd: cost, tokens: 100, calls: 1 } }, updated_at: new Date().toISOString() });
+  }
+  const { status, body } = await json('/v1/ai/usage/history?days=60', { headers: { Authorization: `Bearer ${userToken}` } });
+  assert(status === 200 && body.data.days.length === 5, `five day records: ${status} ${body.data?.days?.length}`);
+  approx(body.data.windows.d1.cost_usd, 0.08, 'today');
+  approx(body.data.windows.d7.cost_usd, 0.09, '7 days: today and six days ago, not seven days ago');
+  approx(body.data.windows.d30.cost_usd, 0.15, '30 days: up to 29 days ago, not 30 days ago');
 });
 
 await test('GET /v1/admin/ai-usage (operator) aggregates across both owners', async () => {

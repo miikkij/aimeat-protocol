@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=agent-health
  * @version-history
+ *   2027-01-02 — The home card's count is read with one agent in trouble, not only as 0.
  *   v1.0.0 — 2026-08-09 — Initial (V1-V4).
  *   2026-11-15 — Audit M092, L009: a second owner with two agents of its own joins in Phase 0, so the
  *     home card's counts are owner-scoped and a foreign user_code is proven ignored by the marker.
@@ -22,6 +23,7 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { storageFor } from './helpers/verified-email.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -125,6 +127,31 @@ await test('the home card says how many agents there are, and how many are in tr
     const state = await homeState();
     assert(state.agent.total === 2, `total should be 2, got ${state.agent.total}`);
     assert(state.agent.problems === 0, `problems should be 0, got ${state.agent.problems}`);
+});
+
+await test('an agent in trouble is counted on the home card and is the same problem in the list; the other owner counts none', async () => {
+    // No route makes an onboarding fail or moves an agent's last contact, so the test writes the
+    // record in the server's own database and puts the earlier one back at the end.
+    const storage = await storageFor();
+    const gaii = `beta-agent#${owner}@${NODE_ID}`;
+    const before = await storage.getOnboarding(gaii);
+    const failed = { status: 'failed' as const };
+    if (before) await storage.updateOnboarding(gaii, failed);
+    else await storage.createOnboarding({ agentGaii: gaii, startedAt: new Date().toISOString(), steps: [], ...failed });
+    try {
+        const listed = (await listAgents()).find(a => a.gaii === gaii);
+        assert(listed?.health.state === 'problem' && listed.health.reasons.includes('onboarding-failed'),
+            `the list names the problem: ${JSON.stringify(listed?.health)}`);
+        const mine = await homeState();
+        assert(mine.agent.total === 2 && mine.agent.problems === 1, `one of two agents is in trouble: ${mine.agent.problems} of ${mine.agent.total}`);
+        const theirs = await json('/v1/home/state', auth(strangerToken));
+        assert(theirs.status === 200 && theirs.body.data.state.agent.problems === 0,
+            `the other owner's card counts it: ${theirs.status} ${JSON.stringify(theirs.body.data?.state?.agent?.problems)}`);
+    } finally {
+        if (before) await storage.updateOnboarding(gaii, { status: before.status });
+        else await storage.deleteOnboarding(gaii);
+    }
+    assert((await homeState()).agent.problems === 0, 'the count goes back to none');
 });
 
 console.log('\nPhase 2: V2 — the agent on the card does not wander');

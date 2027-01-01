@@ -20,6 +20,7 @@
 // machinery. Each is asserted separately.
 //
 // Version history:
+//   2027-01-02 -- 10 reads the bin before and after the second delete: both times stay as they were.
 //   2026-12-25 -- 13 and 14 assert that the old settings route is gone; the 3.x branch is gone.
 //   2026-12-16 -- 26: a copy deleted while in no section does not return to an earlier delete's place
 //     (change-prover).
@@ -153,10 +154,20 @@ await test('9. Restoring something that is not in the bin is refused, and says w
 await test('10. Deleting twice does not restart the clock', async () => {
   const first = await json(`/v1/memory/${KEY}`, { method: 'DELETE', headers: auth(tokA) });
   assert(first.status === 200, `first delete: ${first.status}`);
+  const inBin = async () => {
+    const b = await json('/v1/memory/deleted', { headers: auth(tokA) });
+    const row = (b.body.data?.items ?? []).find((i: any) => i.key === KEY);
+    assert(!!row?.deleted_at && !!row?.restorable_until, `the bin names both times: ${b.status} ${JSON.stringify(row)}`);
+    return row;
+  };
+  const before = await inBin();
   // Already in the bin: the second press must not re-stamp it, or a retrying loop could hold a
   // record out of reach for ever and the window would never close.
   const second = await json(`/v1/memory/${KEY}`, { method: 'DELETE', headers: auth(tokA) });
   assert(second.status === 404, `a second delete must find nothing, got ${second.status}`);
+  const after = await inBin();
+  assert(after.deleted_at === before.deleted_at && after.restorable_until === before.restorable_until,
+    `the second delete moved the times: ${JSON.stringify([before, after])}`);
 });
 
 console.log('\nAnd it eventually means delete');

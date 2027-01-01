@@ -6,6 +6,7 @@
  *   without notifications:send gets 403), mark-read, the inline-actions security invariant (a
  *   client-supplied actions field is rejected), and the DM reply action end-to-end.
  * @version-history
+ *   2027-01-02 — 34a: clearing the notifications a call names leaves the others in the bell.
  *   2026-12-25 — The refusals of an agent without the permission use an agent of the same owner that holds
  *     memory:read and memory:write, not the shared anonymous session, which a production node does not have.
  *   2026-12-15 — Rule 2b: the owner's list holds both of test 35's agent notices with their links,
@@ -630,6 +631,19 @@ await test('34. The owner in person still clears for good: nothing of it waits i
     assert(r.status === 200 && r.body.data.cleared === 1 && r.body.data.in_bin === undefined, `owner clear ${r.status}: ${JSON.stringify(r.body.data)}`);
     assert(!(await listedIds()).includes(id), 'cleared');
     assert(!(await binKeyOf(id)), 'an owner\'s own clear does not fill the bin');
+});
+
+await test('34a. Clearing the named notifications leaves the others, for the owner and for an agent', async () => {
+    for (const [who, token] of [['the owner', A.token], ['the agent', binAgentToken]] as const) {
+        const stays = await notifyA(`Stays (${who})`);
+        const goes = await notifyA(`Goes (${who})`);
+        const r = await json('/v1/notifications', { method: 'DELETE', headers: auth(token), body: JSON.stringify({ ids: [goes] }) });
+        assert(r.status === 200 && r.body.data.cleared === 1, `${who} clears one: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
+        const left = await listedIds();
+        assert(!left.includes(goes), `${who}: the named notification is gone`);
+        assert(left.includes(stays), `${who}: the notification the call did not name is gone too`);
+        await json('/v1/notifications', { method: 'DELETE', headers: auth(A.token), body: JSON.stringify({ ids: [stays] }) });
+    }
 });
 
 await test('34b. Clear all (no ids) empties only the caller\'s own bell, never another owner\'s', async () => {

@@ -19,6 +19,7 @@
  *   inviter wrote the person down first, and only once the address is proven.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=contacts-invite-accept
  * @version-history
+ *   2027-01-02 — An expired invitation is not open, and the address can be invited again.
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-25 — A waiting request whose agent is gone is neither accepted nor saved, and the answer says so
  *     (security review, item E2).
@@ -26,11 +27,13 @@
  *   2026-12-14 — Initial, moved out of e2e-contacts.ts (45, 46), which is past the 800-line limit (Rule 2b,
  *     stub scan round 2 B1).
  */
+import { randomBytes, randomUUID } from 'node:crypto';
+import { hashInviteToken } from '../src/services/invitations.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { onSurface, ON_CLI } from './helpers/surface.js';
-import { seedEmailVerification } from './helpers/verified-email.js';
+import { seedEmailVerification, storageFor } from './helpers/verified-email.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const STAMP = Date.now().toString(36);
@@ -170,6 +173,36 @@ await test('REST: A cancels the open invitation from its row; the link makes no 
     expectRefusal(await cancel(A.token, { invitation_id: second.id }), 409, 'INVALID_STATE');
     expectRefusal(await cancel(A.token, { email }), 409, 'INVALID_STATE');
     assert(await signIn(username) === 200, 'the account that accepted stays');
+});
+
+await test('REST: an invitation that has expired is not open: its link makes no account, the row names none, and the address can be invited again', async () => {
+    const email = `dora-${STAMP}@example.com`;
+    const username = `cidora${STAMP}`;
+    const rowOf = async () => (await contactsOf(A.token, '?include=invites')).find(c => c.email === email);
+    await json('/v1/contacts', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ name: 'Dora', email }) });
+    const sent = await invite(A.token, email);
+    assert((await rowOf())?.invitation?.id === sent.id, 'the row names the open invitation');
+
+    // No route moves the end of an invitation, so the test writes a copy of this one into the server's
+    // own database with both dates in the past and its status as it was, and cancels the one it sent.
+    const storage = await storageFor();
+    const row = await storage.getInvitation(sent.id);
+    assert(!!row && row.status === 'pending', `the stored invitation: ${row?.status}`);
+    const link = randomBytes(32).toString('hex');
+    const day = 86_400_000;
+    await storage.createInvitation({
+        ...row, id: randomUUID(), tokenHash: hashInviteToken(link),
+        createdAt: new Date(Date.now() - 15 * day).toISOString(), expiresAt: new Date(Date.now() - day).toISOString(),
+    });
+    assert((await cancel(A.token, { invitation_id: sent.id })).status === 200, 'the one that was sent is cancelled');
+
+    assert((await rowOf())?.invitation === null, 'the row names an invitation that has expired');
+    const second = await invite(A.token, email);
+    assert((await rowOf())?.invitation?.id === second.id, 'the new invitation is on the row');
+    expectRefusal(await accept(link, username), 410, 'INVITE_EXPIRED');
+    assert(await signIn(username) === 401, 'the expired link made no account');
+    const joined = await accept(second.link, username);
+    assert(joined.status === 200 && joined.body.data.created_account === true, `accept ${joined.status}: ${JSON.stringify(joined.body.error)}`);
 });
 
 await test('REST: another account\'s invitation, an organism\'s, a request with no name and an agent without messages:send change nothing', async () => {

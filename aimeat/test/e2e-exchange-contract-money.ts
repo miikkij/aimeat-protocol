@@ -14,6 +14,7 @@
  *   (F-f979f0818b) · t14 the next account of a deleted one's name
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange-contract-money
  * @version-history
+ *   2027-01-02 — t11b: the purchase that takes the agent exactly to its daily limit is accepted.
  *   v1.1.0 — 2026-12-22 — t12-t14 (change-prover on portion 36).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36).
  */
@@ -209,6 +210,15 @@ await test('t11 with a daily limit the agent buys within it, the owner sees it c
     assert(JSON.stringify(seen.body.data).includes('0.2'), `carol reads what was spent today: ${show(seen)}`);
     assert((await contractOf(carol.token, 'each'))!.budget.calls === 4, 'the contract counted the two calls beside the two before them');
     assert((await invoke(carol.token, 'each')).status === 200, 'carol herself is not held by the agent\'s limit');
+});
+
+await test('t11b the agent may spend its whole daily limit: the purchase that reaches it exactly is accepted, the next is refused', async () => {
+    // t11 left 0.20 spent today, and one call costs 0.10. The refused call of t11 spent nothing.
+    const set = await call(`/v1/agents/${carolAgent.name}/purchase-limit`, carol.token, { currency: 'EUR', per_day: 0.3 }, 'PUT');
+    assert(set.status === 200, `limit: ${show(set)}`);
+    const exact = await invoke(carolAgent.token, 'each');
+    assert(exact.status === 200, `the call that reaches the limit exactly: ${show(exact)}`);
+    expectRefusal(await invoke(carolAgent.token, 'each'), 403, 'PURCHASE_LIMIT_REACHED');
 });
 
 const propose = (token: string, action: string, terms: Body) => call('/v1/exchange/proposals', token, { ext: EXT, action, consumer_gaii: `${carol.name}@${NODE_ID}`, ...terms });

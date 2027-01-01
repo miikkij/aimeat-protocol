@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-draft
  * @version-history
+ *   2027-01-02 — The preview link lives ten minutes: the answer says 600 seconds and the token holds the same.
  *   2026-12-25 — The manifest's old priceMorsels mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-25 — Another owner's write, preview token and promotion on A's draft are each held to 403 FORBIDDEN;
  *     the test took a write into that owner's own slot too, which ended with the development rights.
@@ -134,6 +135,14 @@ await test('POST .../draft/preview-token mints a preview URL + token', async () 
     assert(typeof body.data?.preview_url === 'string' && body.data.preview_url.includes('preview='), 'preview_url carries the token');
     assert(body.data?.expires_in_seconds > 0, 'has a TTL');
     previewToken = body.data.token;
+});
+
+await test('The preview link lives ten minutes: the answer says so, and so does the token the node checks', async () => {
+    const { status, body } = await json(`/v1/apps/${ownerAName}/${APP}/draft/preview-token`, aAuthed({ method: 'POST' }));
+    assert(status === 200, `mint status ${status}: ${JSON.stringify(body)}`);
+    assert(body.data.expires_in_seconds === 600, `the answer says ten minutes: ${body.data.expires_in_seconds}`);
+    const claims = JSON.parse(Buffer.from(String(body.data.token).split('.')[1], 'base64url').toString('utf8'));
+    assert(claims.exp - claims.iat === 600, `the token lives ten minutes: ${claims.exp - claims.iat}`);
 });
 
 await test('The preview URL serves the DRAFT bytes (v2), not the live v1', async () => {

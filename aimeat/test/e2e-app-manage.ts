@@ -18,6 +18,8 @@
  *   - Phase 6: face_set writes the agent face the app's address serves (25 to 28)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-manage
  * @version-history
+ *   2027-01-02 — 10 opens the preview link, 12 reads a real grant and not another owner's, and 28 reads
+ *     B's face from the address that serves it (the read before it was of a route that does not exist).
  *   2026-12-16 — 4 to 7 and 24: the settings, aimeat_app_get, aimeat_app_list and draft-publish answers
  *     name the listing with `listing` and carry no `parked`; 6b holds it for a community-listed app.
  *   2026-12-15 — Rule 2b: the refused agent-face write on B's app does not read back on B's face.
@@ -38,6 +40,7 @@
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
+import { appTokenByGrant } from './helpers/app-grant.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
@@ -294,6 +297,12 @@ await test('10. preview_link opens the unpublished draft, and refuses when there
     assert(!d.isError, `draft save: ${d.text.slice(0, 200)}`);
     const p = await manage(s, { action: 'preview_link', filename: APP });
     assert(!p.isError && typeof p.data.preview_url === 'string' && p.data.preview_url.includes('preview='), `preview: ${p.text}`);
+    const link = new URL(p.data.preview_url);
+    const opened = await fetch(`${BASE}${link.pathname}${link.search}`);
+    const html = await opened.text();
+    assert(opened.status === 200 && html.includes('draft two'), `the link opens the draft: ${opened.status} ${html.slice(0, 200)}`);
+    const live = await (await fetch(`${BASE}${link.pathname}?mode=inline`, { headers: authed(A.token) })).text();
+    assert(!live.includes('draft two'), 'the address without the link still serves the published version');
 });
 
 await test('11. ui_set stores a layout, a second replaces it, and ui_restore puts the first back', async () => {
@@ -312,6 +321,15 @@ console.log('\nPhase 4 — grants, backup, cost, bundled agents, subdomains, cor
 await test('12. grants lists the owner\'s app grants and says where revoking happens', async () => {
     const g = await manage(s, { action: 'grants' });
     assert(!g.isError && Array.isArray(g.data.grants) && typeof g.data.total === 'number' && typeof g.data.next === 'string', `grants: ${g.text}`);
+    // An app each: A's is in the list with what it may do, and B's is not.
+    const mine = `am${STAMP}-granted.html`, theirs = `am${STAMP}-theirs.html`;
+    await appTokenByGrant(BASE, { owner: A.owner, ownerToken: A.token, filename: mine, scope: 'memory:read' });
+    await appTokenByGrant(BASE, { owner: B.owner, ownerToken: B.token, filename: theirs, scope: 'memory:read' });
+    const after = await manage(s, { action: 'grants' });
+    assert(!after.isError && after.data.total === g.data.total + 1, `one grant more: ${after.text.slice(0, 400)}`);
+    const row = (after.data.grants as any[]).find(r => JSON.stringify(r).includes(mine));
+    assert(!!row && JSON.stringify(row).includes('memory:read'), `A's grant names the app and its permission: ${after.text.slice(0, 400)}`);
+    assert(!after.text.includes(theirs), `B's grant is in A's list: ${after.text.slice(0, 400)}`);
 });
 
 await test('13. GET /v1/app-grants answers an agent with consent:manage, and refuses one without', async () => {
@@ -531,12 +549,25 @@ await test('28. PUT .../agent-face, which the connector and the CLI call, writes
         `PUT agent-face: ${r.status} ${JSON.stringify(r.body).slice(0, 400)}`);
     const text = await (await fetch(`${BASE}/v1/apps/${A.owner}/${FACE_APP}.html?format=md`)).text();
     assert(text.includes('zqxrest'), `the address serves it: ${text.slice(0, 300)}`);
+    // B has an app of the same name with a face of its own, which is what the refused write would replace.
+    const pub = await json('/v1/apps', {
+        method: 'POST', headers: authed(B.token), body: JSON.stringify({
+            filename: `${FACE_APP}.html`, content: Buffer.from('<!doctype html><title>B</title><h1>b page</h1>').toString('base64'),
+            mime_type: 'text/html', name: 'Face of B', description: 'B has an app too', version: '1.0.0', category: 'tools', tags: [],
+        }),
+    });
+    assert(pub.status === 201, `B publishes: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    const own = await json(`/v1/apps/me/${FACE_APP}.html/agent-face`, {
+        method: 'PUT', headers: authed(B.token), body: JSON.stringify({ markdown: '# B\n\nThe face zqxbown.' }),
+    });
+    assert(own.status === 200, `B writes the face of its own app: ${own.status} ${JSON.stringify(own.body?.error)}`);
     const other = await json(`/v1/apps/${B.owner}/${FACE_APP}.html/agent-face`, {
         method: 'PUT', headers: authed(agent), body: JSON.stringify({ markdown: '# Not mine' }),
     });
     assert(other.status === 403 && other.body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN: ${other.status} ${JSON.stringify(other.body)}`);
-    const face = await json(`/v1/apps/${B.owner}/${FACE_APP}.html/agent-face`, { headers: authed(B.token) });
-    assert(!JSON.stringify(face.body.data ?? {}).includes('Not mine'), `the refused face write landed on B's app: ${face.status} ${JSON.stringify(face.body.data ?? face.body.error).slice(0, 200)}`);
+    const served = await fetch(`${BASE}/v1/apps/${B.owner}/${FACE_APP}.html?format=md`);
+    const face = await served.text();
+    assert(served.status === 200 && face.includes('zqxbown') && !face.includes('Not mine'), `the refused face write landed on B's app: ${served.status} ${face.slice(0, 300)}`);
 });
 
 finish();

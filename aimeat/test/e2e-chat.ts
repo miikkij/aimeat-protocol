@@ -13,6 +13,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-chat
  * @version-history
+ *   2027-01-02 — A starter that is no button id is sent and is not in the marker; the turn on a node
+ *     without an agent is held to its one answer.
  *   2026-12-25 — The chat on a node without a chat agent is held to its own answer.
  *   v1.6.1 -- 2026-12-15 -- Rule 2b: the conversation is read after the refused blank turn and holds no turn.
  *   v1.6.0 -- 2026-10-12 -- "Status names WHO PAYS" stores the owner's key on a provider of their own
@@ -249,8 +251,9 @@ await test('A turn streams, and says what went wrong when there is no agent', as
         .map((f) => JSON.parse(f.slice(5).trim()));
     assert(events.length > 0, `at least one event arrived, got ${JSON.stringify(text).slice(0, 200)}`);
     const last = events.at(-1);
-    assert(last.kind === 'error' || last.kind === 'done', `the turn ends with a verdict, got ${last?.kind}`);
-    console.log(`     ↳ turn ended as ${last.kind}${last.kind === 'error' ? `: ${String(last.message).slice(0, 60)}` : ''}`);
+    // No suite's node has a chat agent, so the only right answer is the one that says so.
+    assert(events.length === 1 && last.kind === 'error' && /no chat agent/.test(String(last.message)),
+        `the turn says that the node has no chat agent, got ${JSON.stringify(events).slice(0, 300)}`);
 });
 
 await test('The first turn writes the funnel marker once, and only once', async () => {
@@ -279,9 +282,34 @@ await test('The first turn writes the funnel marker once, and only once', async 
         `the marker never changes after the first write, got ${JSON.stringify(after)}`);
 });
 
-await test('A starter button names itself in the marker, and junk is dropped at the door', async () => {
+await test('A starter that is no button id is dropped: the marker is written without it', async () => {
+    // Each account's first turn writes its marker once, so each value needs an account of its own.
+    for (const [n, starter] of ['<b>page</b>', 'x'.repeat(33)].entries()) {
+        const token = await registerOwner(`chatj${n}${Date.now() % 100000}`);
+        const headers = { Authorization: `Bearer ${token}` };
+        const created = await json('/v1/chat/threads', { method: 'POST', headers, body: '{}' });
+        assert(created.status === 201, `the conversation: ${created.status}`);
+        const res = await fetch(`${BASE}/v1/chat/threads/${created.body.data.thread.id}/turn`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...headers },
+            body: JSON.stringify({ text: 'hello', starter }),
+        });
+        await res.text();
+        assert(res.status === 200, `a bad starter does not stop the turn: ${res.status}`);
+        let mark: any = null;
+        for (let i = 0; i < 16 && !mark; i++) {
+            const { body } = await json('/v1/memory/onboarding.first_chat_turn?soft=1', { headers });
+            mark = body.data?.exists === false ? null : body.data?.value ?? null;
+            if (!mark) await new Promise(r => setTimeout(r, 250));
+        }
+        assert(typeof mark?.at === 'string', `the first turn left a marker, got ${JSON.stringify(mark)}`);
+        assert(!('starter' in mark), `the value ${JSON.stringify(starter)} is in the marker: ${JSON.stringify(mark)}`);
+    }
+});
+
+await test('A starter button names itself in the marker', async () => {
     // Owner B's FIRST turn arrives from a starter button — the dimension that answers "do the
-    // starters carry their weight" is recorded with it. An invalid starter string never lands.
+    // starters carry their weight" is recorded with it.
     const created = await json('/v1/chat/threads', bAuthed({ method: 'POST', body: JSON.stringify({}) }));
     assert(created.status === 201, `B's conversation: ${created.status}`);
     const bThread = created.body.data.thread.id;

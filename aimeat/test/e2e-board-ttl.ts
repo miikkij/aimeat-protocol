@@ -5,6 +5,7 @@
  *   morsel price, and the access rules (private, shared, public, and the operator gate on creating a
  *   public board).
  * @version-history
+ *   2027-01-02 -- Tests 16 and 19 read "no callback" only after another subscriber has heard the post.
  *   2026-12-25 -- Test 31: another account is answered 404 for a private board (consumer accounts phase 1, row 7).
  *   2026-12-25 -- Rule 2b: the unpaid post is not on the board and takes no morsels.
  *   v1.0.0 -- 2026-02-26 -- Initial (T-6 board post TTL).
@@ -253,11 +254,8 @@ await test('8. Add reaction to post', async () => {
 
 // A30 (E2E test-quality audit) was raised against this test and does NOT hold: agent-B is a second
 // agent of the SAME owner (see "Register agent-B"), so reacting on its owner's private board is
-// exactly right and nothing here is cross-owner. What this test does not cover — and should not be
-// read as covering — is a reaction from a DIFFERENT owner. services/boards/write.ts:193 records that
-// deliberately: "Neither door loads the board here, so a reaction lands on any post whose ids the
-// caller knows … left as it is." That is a written decision, not an oversight, and changing it is a
-// permission decision rather than a repair.
+// exactly right and nothing here is cross-owner. A reaction on a board the caller may not see is
+// refused (boardVisibleToCaller in services/boards/write.ts), and e2e-board-readers covers that.
 await test('8b. A second agent of the same owner reacts with a different emoji', async () => {
     const { status, body } = await json(`/v1/boards/${privateBoardId}/posts/${reactionPostId}/react`, {
         method: 'POST',
@@ -356,6 +354,45 @@ await new Promise<void>(resolve => webhookServer.listen(0, '127.0.0.1', resolve)
 const webhookPort = (webhookServer.address() as any).port;
 const webhookUrl = `http://127.0.0.1:${webhookPort}/hook`;
 
+/**
+ * Hold a post to "agent-B is not called". The fan-out is fire-and-forget, so an empty list after a fixed
+ * wait says nothing on a slow machine: a second subscriber, the owner with no filter, hears the same post,
+ * and agent-B's callbacks are read only when that one has arrived. (The author of a post is not called.)
+ */
+async function postWithoutCallbackToB(post: { title: string; body: string; category?: string }) {
+    const heard: string[] = [];
+    const witness = http.createServer((req, res) => {
+        let data = '';
+        req.on('data', chunk => { data += chunk; });
+        req.on('end', () => {
+            try { heard.push(JSON.parse(data).post_id); } catch { heard.push(''); }
+            res.writeHead(204).end();
+        });
+    });
+    await new Promise<void>(resolve => witness.listen(0, '127.0.0.1', resolve));
+    try {
+        const sub = await json(`/v1/boards/${sharedBoardId}/subscribe`, {
+            method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+            body: JSON.stringify({ callback_url: `http://127.0.0.1:${(witness.address() as any).port}/witness` }),
+        });
+        assert(sub.status === 201, `the witness subscribes: ${sub.status}: ${JSON.stringify(sub.body)}`);
+        webhookPayloads.length = 0;
+        const posted = await json(`/v1/boards/${sharedBoardId}/posts`, {
+            method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify(post),
+        });
+        assert(posted.status === 201, `status ${posted.status}: ${JSON.stringify(posted.body)}`);
+        const postId = posted.body.data.id as string;
+        for (let i = 0; i < 40 && !heard.includes(postId); i++) await sleep(250);
+        assert(heard.includes(postId), `the witness heard nothing, so the post was not sent out: ${JSON.stringify(heard)}`);
+        // The callbacks of one post leave together; this gives one to agent-B the time to arrive.
+        await sleep(500);
+        assert(webhookPayloads.length === 0, `unexpected webhook: ${JSON.stringify(webhookPayloads)}`);
+    } finally {
+        await json(`/v1/boards/${sharedBoardId}/subscribe`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
+        await new Promise<void>(resolve => witness.close(() => resolve()));
+    }
+}
+
 await test('11. Subscribe to board (agent-B)', async () => {
     const { status, body } = await json(`/v1/boards/${sharedBoardId}/subscribe`, {
         method: 'POST',
@@ -421,15 +458,7 @@ await test('15. Unsubscribe (agent-B)', async () => {
 });
 
 await test('16. Post after unsubscribe → no webhook', async () => {
-    webhookPayloads.length = 0;
-    const { status } = await json(`/v1/boards/${sharedBoardId}/posts`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ title: 'No notify', body: 'Should not trigger webhook' }),
-    });
-    assert(status === 201, `status ${status}`);
-    await sleep(2000);
-    assert(webhookPayloads.length === 0, `unexpected webhook: ${webhookPayloads.length}`);
+    await postWithoutCallbackToB({ title: 'No notify', body: 'Should not trigger webhook' });
 });
 
 // ─── Phase 4: Subscription Filters ───
@@ -459,15 +488,7 @@ await test('18. Post matching category → webhook fired', async () => {
 });
 
 await test('19. Post non-matching category → no webhook', async () => {
-    webhookPayloads.length = 0;
-    const { status } = await json(`/v1/boards/${sharedBoardId}/posts`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ title: 'Misc', body: 'Non-matching category post', category: 'random' }),
-    });
-    assert(status === 201, `status ${status}`);
-    await sleep(2000);
-    assert(webhookPayloads.length === 0, `unexpected webhook: ${webhookPayloads.length}`);
+    await postWithoutCallbackToB({ title: 'Misc', body: 'Non-matching category post', category: 'random' });
 });
 
 // Clean up webhook server + filter subscription
