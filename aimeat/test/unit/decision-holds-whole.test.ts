@@ -14,6 +14,7 @@
  *   holds nothing, the owner and the members of the organism read on, and an open seller's package is found.
  * @usage cd aimeat && pnpm exec vitest run test/unit/decision-holds-whole.test.ts
  * @version-history
+ *   2027-01-02 — The directory's caller has the classification reader every real caller has; the templates source asks it.
  *   v1.0.0 — 2026-12-28 — Initial (security review portion 85, H-3, C-1, C-5 and C-6).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -165,6 +166,7 @@ describe('the directory', () => {
         const ctx = {
             caller: { ownerName: owner, sub: ghiiOf(owner), gaii: ghiiOf(owner), isOwnerSession: true, isApp: false, isEcosystem: false, scopes: ['*'] },
             scope, filters: {}, nodeId: NODE_ID,
+            reader: readerFor(node, { sub: owner, owner, roles: ['owner'], scopes: ['*'] } as Parameters<typeof readerFor>[1]),
         } as unknown as DiscoveryContext;
         return (await source.enumerate(ctx)).map(h => source.toEntry(h, ctx).id).sort();
     };
