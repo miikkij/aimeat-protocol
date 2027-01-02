@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2027-01-02 -- Add e2e-app-owner-open-browser.ts: an app only its owner opens keeps its link and its session.
  *   2027-01-02 -- e2e-email.ts (disabled since 2026-06-14) and pg-kysely-memory.ts (run by nothing) are removed;
  *                 e2e-email-delivery.ts and the storage contract tests hold what they asked.
  *   2026-12-31 -- Add e2e-site-mirror.ts: a mirror proves which node it is before it gets the members' pages.
@@ -1221,6 +1222,8 @@ const ALL_SUITES = [
     'test/e2e-settings-menu-browser.ts',
     // Boots its own signed-in-only node with app origins (block 30700) and drives Chromium: the WebMCP probe.
     'test/e2e-webmcp-probe-browser.ts',
+    // Boots its own open node with app origins (block 31400) and drives Chromium: an app only its owner opens.
+    'test/e2e-app-owner-open-browser.ts',
     // Self-spawns its own signed-in-only node: one app and its forms opened to the internet, watched.
     'test/e2e-app-internet-opening.ts',
     // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.

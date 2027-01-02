@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-webmcp.js"></script>
  *   await AIMEAT.webmcp.exposeAppTools({ owner: 'alice', appId: 'shop.html' });
  * @version-history
+ *   v1.3.1 — 2027-01-02 — The listing of an app that needs a sign-in is asked with the session only; the first
+ *     ask without one drew a 401 in the app's console.
  *   v1.3.0 — 2026-12-25 — A paid call goes at the price the tool's description named. When the seller has
  *     changed it, nothing is bought, the agent gets PRICE_CHANGED with the new price, and the description
  *     is written again (security review portion 56).
@@ -33,7 +35,7 @@
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-webmcp.ts (SDK-libs migration Phase 2).
  */
 import { APEX_URL } from '../_core/config.js';
-import { publicFetch, knownSignedInOnly } from '../_core/public-fetch.js';
+import { publicFetch, wantsSession } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
 
 const NODE_URL = APEX_URL;
@@ -74,9 +76,14 @@ async function registerWith(tools) {
   return 'none';
 }
 
+/** The address of an app's served WebMCP listing. */
+function listingUrl(owner, appId) {
+  return NODE_URL + '/v1/apps/' + encodeURIComponent(owner) + '/' + encodeURIComponent(appId) + '/webmcp';
+}
+
 /** Fetch an app's served WebMCP listing (public manifest view). */
 async function fetchListing(owner, appId) {
-  const r = await publicFetch(NODE_URL + '/v1/apps/' + encodeURIComponent(owner) + '/' + encodeURIComponent(appId) + '/webmcp');
+  const r = await publicFetch(listingUrl(owner, appId));
   const body = await r.json();
   if (!r.ok) throw new Error((body.error && body.error.message) || ('WebMCP listing failed: ' + r.status));
   return body;
@@ -310,12 +317,13 @@ try {
     const ref = appRefFromPage(el);
     // Same deferral as above, and the same silence on failure: an app whose tools cannot be listed
     // must still render. The page keeps working with no tools registered.
-    // On a node that shows its content to its own accounts only the listing answers a signed-in
-    // caller only, and this runs before the app has signed in, so it is asked again at the sign-in.
-    // On an open node a sign-in does not change the listing's answer, so it is not asked again.
+    // On a node that shows its content to its own accounts only, and for an app that needs a sign-in, the
+    // listing answers a signed-in caller only, and this runs before the app has signed in, so it is asked
+    // again at the sign-in. For an open app on an open node a sign-in does not change the listing's
+    // answer, so it is not asked again.
     if (ref) setTimeout(function () {
       webmcp.exposeAppTools(ref).catch(function () {
-        if (!knownSignedInOnly()) return;
+        if (!wantsSession(listingUrl(ref.owner, ref.appId))) return;
         const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
         if (!auth || typeof auth.on !== 'function') return;
         const again = function () {

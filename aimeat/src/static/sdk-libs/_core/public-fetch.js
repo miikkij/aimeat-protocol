@@ -10,9 +10,12 @@
  *   2026-10-19). publicFetch() sends the read as before; when the node answers SIGN_IN_REQUIRED and
  *   the page has a session, it sends it again with the session, and from then on it sends the
  *   session first. On an open node nothing changes: the first answer is never that refusal.
- * @structure publicFetch(url, init) · knownSignedInOnly() · sessionJwt()
+ * @structure publicFetch(url, init) · knownSignedInOnly() · wantsSession(url) · sessionJwt()
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.5.0 — 2027-01-02 — A read about the page's own app, when that app needs a sign-in, carries the session
+ *     from its first request (wantsSession). On an open node the WebMCP listing of such an app drew one 401
+ *     in the console at every open.
  *   v1.4.2 — 2026-12-27 — sessionJwt() is exported: the layout of a closed app is asked with the session.
  *   v1.4.1 — 2026-12-25 — An address with a `.` or `..` part is refused and not sent: the session may go
  *     along, and the browser would ask for another address (node-path.js; security review portion 55).
@@ -38,6 +41,7 @@
  *   v1.0.0 — 2026-10-19 — Initial.
  */
 
+import { isClosedPageApp } from './app-ref.js';
 import { namedPath } from './node-path.js';
 
 /** Learned from the node's own answer: it refuses a read without a session. */
@@ -59,6 +63,15 @@ export function knownSignedInOnly() {
   if (w.__AIMEAT_SDK_CFG__ && w.__AIMEAT_SDK_CFG__.signedInOnly === true) return true;
   const search = w.location && typeof w.location.search === 'string' ? w.location.search : '';
   return /[?&]access=/.test(search);
+}
+
+/**
+ * Whether the node is known to refuse this read without a session: the whole node does, or the address
+ * names the app this page is, and the page says that app needs a sign-in (app-ref.js).
+ * @param {string} url
+ */
+export function wantsSession(url) {
+  return knownSignedInOnly() || isClosedPageApp(url);
 }
 
 /**
@@ -141,7 +154,7 @@ function withSession(init, jwt) {
  */
 export async function publicFetch(url, init = {}, opts = {}) {
   namedPath(url);
-  const known = knownSignedInOnly();
+  const known = wantsSession(url);
   const early = known ? (opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS)) : null;
   // Known to need a session and none came: the node would refuse the read, so it is not sent.
   if (known && !early && !opts.mayBeOpen) return refusedWithoutSession();

@@ -15,9 +15,11 @@
  *     ?company=<id>         POST /v1/companies/:id/open
  *
  *   Same page shape as the app-grant page (components/AskPage.js).
- * @structure targetOf() · AppOpen()
+ * @structure targetOf() · withHash() · AppOpen()
  * @usage '/v1/app-open': () => import('/views/app-open.js' + B)   // spa.html ROUTES
  * @version-history
+ *   v1.4.1 — 2027-01-02 — The `#…` part of the opened link goes along to the app or page, so a link to one
+ *     view (a notification's `#task/…`) opens that view also on a first open.
  *   v1.4.0 — 2026-11-19 — An e-mail invitation into the shared place is told too: the state carries
  *     `invite_url`, and the button opens the invitation instead of the notifications.
  *   v1.3.0 — 2026-11-12 — A person the target refuses because it is opened to one shared place's
@@ -73,6 +75,16 @@ function targetOf(params) {
   return null;
 }
 
+/**
+ * The address the node answered, with the `#…` part this page was opened with. That part says which
+ * view of the app the link names (`#task/12`). The browser keeps it over the redirect that brings a
+ * person here and never sends it to the node, so the answered address cannot hold it.
+ */
+function withHash(url) {
+  const hash = window.location.hash;
+  return hash && !url.includes('#') ? url + hash : url;
+}
+
 export default function AppOpen() {
   const search = window.location.search;
   const target = targetOf(new URLSearchParams(search));
@@ -105,7 +117,7 @@ export default function AppOpen() {
       const res = await api(route, {
         method: 'POST', body: JSON.stringify(withCode ? { code: withCode } : {}),
       });
-      window.location.replace(res.data.url);
+      window.location.replace(withHash(res.data.url));
     } catch (e) {
       const codeName = e?.response?.error?.code || e?.code || '';
       if (codeName === 'ACCESS_CODE_REQUIRED' && !isPage) { setState({ status: 'code', error: withCode ? tr('appOpen.codeWrong', 'That code does not open this app.') : '' }); return; }
@@ -154,7 +166,7 @@ export default function AppOpen() {
       if (Array.isArray(domains) && !domains.includes('notifications') && !domains.includes('organisms')) return;
       try {
         const res = await api(route, { method: 'POST', body: '{}' });
-        window.location.replace(res.data.url);
+        window.location.replace(withHash(res.data.url));
       } catch (err) {
         // Still refused: a decline shows its own words, anything else leaves the page as it is.
         if ((err?.response?.error?.code || err?.code) === 'ACCESS_DENIED') loadRequest();

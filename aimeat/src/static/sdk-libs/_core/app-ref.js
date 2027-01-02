@@ -3,9 +3,10 @@
  * @description The served app's own identity, read from the `#aimeat-app-ref` block the node injects.
  *   Moved unchanged out of atelier/mosaic-layout.js so aimeat-data can read it too
  *   (AIMEAT.data.appConfig()); mosaic-layout.js re-exports it, so no importer changes.
- * @structure appRef() · layoutInPage(owner, filename)
+ * @structure appRef() · layoutInPage(owner, filename) · isClosedPageApp(url)
  * @usage import { appRef } from '../_core/app-ref.js';
  * @version-history
+ *   v1.4.0 — 2027-01-02 — isClosedPageApp(): a read about this page's app, when that app needs a sign-in.
  *   v1.3.0 — 2026-12-27 — layoutInPage(): the stored layout the page of a closed app carries (`ui_layout`).
  *   v1.2.0 — 2026-12-08 — `stableId`: the app's stable id from the block's `stable_id`, when the node gives one.
  *   v1.1.0 — 2026-11-22 — `tourInvite: false` when the block says the owner switched the guided tour's
@@ -65,4 +66,21 @@ export function layoutInPage(owner, filename) {
   const sameOwner = String(owner) === block.owner || String(owner).startsWith(block.owner + '@');
   const sameFile = [filename, filename + '.html', filename + '.htm'].includes(block.app_id);
   return sameOwner && sameFile ? { layout: block.ui_layout || null } : null;
+}
+
+/**
+ * Whether an address of the node is about the app this page is (`/v1/apps/<owner>/<file>/…`), and the block
+ * says that app needs a sign-in (`sign_in`). The node refuses such a read without a session. The owner may
+ * be written with `@node` and the file without `.html`, as the node's addresses take them.
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function isClosedPageApp(url) {
+  const named = /\/v1\/apps\/([^/?#]+)\/([^/?#]+)/.exec(String(url));
+  if (!named) return false;
+  const block = refBlock();
+  if (!block || block.sign_in !== true) return false;
+  const owner = encodeURIComponent(block.owner);
+  const sameOwner = named[1] === owner || named[1].startsWith(owner + '%40') || named[1].startsWith(owner + '@');
+  return sameOwner && [named[2], named[2] + '.html', named[2] + '.htm'].includes(encodeURIComponent(block.app_id));
 }

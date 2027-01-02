@@ -24,6 +24,8 @@
  * @usage import { inkVarsCss, guardInk, watchInk } from './ink.js';  st.textContent = inkVarsCss(['.aimeat-auth-wrap']) + …
  *        guardInk(pillEl, container);  const stop = watchInk(() => pillEl, container);
  * @version-history
+ *   v1.3.0 — 2027-01-02 — The account name is measured too. On an app page that sets no --accent-text the
+ *     name took the page's accent, and the coral read 3.4:1 on a light page at 13px.
  *   v1.2.0 — 2026-12-25 — guardGround: signed out on a dark app bar, the language and Sign in controls
  *     were dark on dark; the row now gets the page's paper behind it.
  *   v1.1.0 — 2026-11-30 — guardInk and watchInk: a page that breaks the ink and paper pair gets the
@@ -48,13 +50,15 @@ export function inkVarsCss(roots) {
 }
 
 /**
- * What the guard measures against the paper: the words, and the two state words of the AI panel
- * ("on" in green, "off" in red), each as the expression the pill's sheets draw it with, the variable
- * the guard sets when it does not read, and the colour it then sets: one for a light paper, one for a
- * dark paper (the words' fallbacks above, and the state colours of the light and the dark theme).
+ * What the guard measures against the paper: the words, the account name in the accent, and the two
+ * state words of the AI panel ("on" in green, "off" in red), each as the expression the pill's sheets
+ * draw it with, the variable the guard sets when it does not read, and the colour it then sets: one for
+ * a light paper, one for a dark paper (the words' fallbacks above, and the accent for words and the
+ * state colours of the light and the dark theme).
  */
 var INKS = [
   { draw: 'var(--aimeat-ink)', set: '--aimeat-pill-fg', onLight: '#1A1A2E', onDark: '#EDEEF2' },
+  { draw: 'var(--aimeat-pill-name,var(--accent-text,var(--accent,#E8564A)))', set: '--aimeat-pill-name', onLight: '#C13A2E', onDark: '#FF7A6E' },
   { draw: 'var(--aimeat-pill-ok,var(--success-fg,#047857))', set: '--aimeat-pill-ok', onLight: '#047857', onDark: '#34D399' },
   { draw: 'var(--aimeat-pill-bad,var(--danger-fg,#C8322A))', set: '--aimeat-pill-bad', onLight: '#B42318', onDark: '#F87171' },
 ];

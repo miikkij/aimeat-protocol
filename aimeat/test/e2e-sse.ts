@@ -11,6 +11,7 @@
  *     3. An app-grant stream does NOT mark the owner present. Only a real owner session may.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sse.ts
  * @version-history
+ *   2027-01-02 — Phase 8: an extension stored as `<installer>/<name>` sends `ext:<installer>/<name>`.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-15 — Phase 10: an agent holding '*' without secrets:share does not hear a secret-shares
  *     change, an agent holding the word and the owner do, and the '*' agent still hears memory
@@ -535,6 +536,32 @@ async function main() {
             aStream.close();
             without.close();
             withWord.close();
+        });
+
+        await test('an extension stored under its installer\'s name sends the same domain, the installer named once', async () => {
+            const wide = `${EXT}w`;
+            const full = `${user}/${wide}`;
+            const manifest = `metadata:\n  name: ${wide}\n  version: 1.0.0\n  description: SSE E2E, ctx.changed\n  author: e2e-test\n`
+                + 'actions:\n  - id: tell\n    method: POST\n    path: /tell\n    script: tell_script\n    input:\n      type: object\n    output:\n      type: object\n';
+            const scripts = { tell_script: 'export default async function (ctx, input) { return { told: await ctx.changed({ owners: input.owners }) }; }' };
+            const put = await json(`/v1/extensions/${encodeURIComponent(full)}`, { method: 'PUT', headers: authA, body: JSON.stringify({ manifest, scripts }) });
+            assert(put.status === 201, `install: ${put.status} ${JSON.stringify(put.body).slice(0, 300)}`);
+            await json(`/v1/extensions/${encodeURIComponent(full)}/activate`, { method: 'POST', headers: authA });
+            const stored = await json(`/v1/extensions/${encodeURIComponent(full)}`, { headers: authA });
+            assert(JSON.stringify(stored.body).includes(`"${full}"`), `the extension is not stored as ${full}: ${JSON.stringify(stored.body).slice(0, 300)}`);
+
+            const aStream = await openStream(A.token);
+            const bStream = await openStream(B.token);
+            await bStream.waitFor(t => t.includes(':open'), 3_000, 'the :open comment on B\'s stream');
+            const r = await json(`/v1/ext/${encodeURIComponent(full)}/tell`, { method: 'POST', headers: authA, body: JSON.stringify({ owners: [`${user}b@${NODE_ID}`] }) });
+            assert(r.status === 200, `tell: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+            await bStream.waitFor(t => domainsSeen(t).includes(`ext:${full}`), 6_000, `ext:${full} on B's stream`);
+            await settle();
+            const heard = domainsSeen(bStream.text()).filter(d => d.startsWith('ext:'));
+            assert(heard.every(d => d === `ext:${full}`), `B heard: ${JSON.stringify(heard)}`);
+            assert(!domainsSeen(aStream.text()).some(d => d.includes(wide)), 'A was not named and heard the domain');
+            aStream.close();
+            bStream.close();
         });
 
         console.log('\nPhase 9: A visitor\'s stream follows a public workspace\'s published records');

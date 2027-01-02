@@ -7,6 +7,7 @@
  *   words, no "FOR AN AGENT READING THIS PAGE" heading. The two `<link>` tags, the WebMCP bridge and
  *   #aimeat-app-ref stay as they were.
  * @version-history
+ *   v1.1.0 — 2027-01-02 — #aimeat-app-ref says whether the app needs a sign-in.
  *   v1.0.0 — 2026-11-06 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -64,5 +65,18 @@ describe('agentDiscoverySnippet: the noscript block', () => {
     expect(out.endsWith('<script src="/v1/libs/aimeat-webmcp.js?expose=app" data-owner="alice" data-app="paper-plane.html" defer></script>')).toBe(true);
     expect(appRefSnippet(SPEC)).toBe('<script type="application/json" id="aimeat-app-ref">'
       + '{"owner":"alice","app_id":"paper-plane.html","app":"alice/paper-plane.html","tools":["throw","measure","compare"]}</script>');
+  });
+});
+
+describe('appRefSnippet: whether the app needs a sign-in', () => {
+  const ref = (spec: AppDiscoverySpec) => JSON.parse(/>(.*)<\/script>/.exec(appRefSnippet(spec))![1]) as Record<string, unknown>;
+
+  it('says sign_in for an app that needs one', () => {
+    expect(ref({ ...SPEC, signIn: true }).sign_in).toBe(true);
+  });
+
+  it('writes nothing for an app that needs none', () => {
+    expect(ref(SPEC)).not.toHaveProperty('sign_in');
+    expect(ref({ ...SPEC, signIn: false })).not.toHaveProperty('sign_in');
   });
 });

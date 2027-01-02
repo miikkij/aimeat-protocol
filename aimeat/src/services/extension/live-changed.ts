@@ -20,12 +20,15 @@
  * @structure MAX_OWNERS, buildExtensionChanged
  * @usage changed: buildExtensionChanged({ config, extName: ext.name, extOwner: ext.installedBy, callerOwner: caller.owner })
  * @version-history
+ *   v1.0.1 — 2027-01-02 — An extension stored as `<installer>/<name>` sends `ext:<installer>/<name>`, as
+ *     documented. The installer was added to a name that already held it, so no page heard the event.
  *   v1.0.0 — 2026-11-09 — Initial: an accounting screen whose books are in an outside service had no
  *     way to learn that an agent or a colleague changed them.
  */
 import type { AimeatConfig } from '../../config.js';
 import type { ExtensionCtx } from '../extension-record/ctx-contract.js';
 import { emitChange, extensionDomain } from '../event-bus.js';
+import { shortNameOf } from '../component-address/address.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 /** The most owners one call tells. A firm's roster is tens of people; the rest of a longer list is dropped. */
@@ -33,6 +36,7 @@ export const MAX_OWNERS = 100;
 
 export function buildExtensionChanged(deps: {
   config: AimeatConfig;
+  /** The name the extension is stored under: `<name>`, or `<installer>/<name>` (component-address/address.ts). */
   extName: string;
   /** Bare name of the account that installed the extension: the first half of its domain. */
   extOwner: string;
@@ -40,7 +44,7 @@ export function buildExtensionChanged(deps: {
   callerOwner: string;
 }): NonNullable<ExtensionCtx['changed']> {
   const { config, extName, extOwner, callerOwner } = deps;
-  const domain = extensionDomain(extOwner, extName);
+  const domain = extensionDomain(extOwner, shortNameOf(extName));
   return async (opts?: { owners?: unknown }) => {
     const named = Array.isArray(opts?.owners) ? opts.owners : [callerOwner];
     const told = new Set<string>();

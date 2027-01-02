@@ -9,6 +9,7 @@
  * @structure open node: one plain request · signed-in-only node: refusal, then the session · no session: the refusal stands · other 401s are not retried
  * @usage pnpm exec vitest run test/unit/sdk-public-fetch.test.ts
  * @version-history
+ *   v1.4.0 — 2027-01-02 — A page whose app needs a sign-in on an open node.
  *   v1.3.0 — 2026-12-16 — mayBeOpen: a route that may stay open (an opened app's intake form) is sent
  *     without waiting for a sign-in, with the session when there is one.
  *   v1.2.0 — 2026-12-14 — The node's prelude says it is signed-in only; a read known to need a session
@@ -185,6 +186,45 @@ describe('publicFetch', () => {
     const { publicFetch } = await load();
     expect((await publicFetch('/v1/intake/o/w/f', {}, { mayBeOpen: true })).status).toBe(200);
     expect(calls.map(c => c.auth)).toEqual([null, 'Bearer tok']);
+  });
+
+  // The page of an app that needs a sign-in says so in its `#aimeat-app-ref` block (app-ref.js isClosedPageApp).
+  const stubBlock = (block: unknown) => vi.stubGlobal('document', { getElementById: () => ({ textContent: typeof block === 'string' ? block : JSON.stringify(block) }) });
+  const closed = { owner: 'a', app_id: 'b.html', sign_in: true };
+
+  it('on an open node, a read about the page\'s own closed app carries the session from its first request', async () => {
+    stubSession('tok');
+    stubBlock(closed);
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    for (const url of ['https://n/v1/apps/a/b.html/webmcp', '/v1/apps/a/b.html/config', '/v1/apps/a@n/b.html/config', '/v1/apps/a%40n/b/config', '/v1/apps/a/b.html?x=1']) {
+      expect((await publicFetch(url)).status).toBe(200);
+    }
+    expect(calls.map(c => c.auth)).toEqual(Array(5).fill('Bearer tok'));
+  });
+
+  it('EDGE: the session goes to no other address of an open node, and not when the page names no closed app', async () => {
+    stubSession('tok');
+    stubFetch(() => fine());
+    stubBlock(closed);
+    const { publicFetch } = await load();
+    for (const url of ['/v1/apps/a/other.html/config', '/v1/apps/ab/b.html/config', '/v1/memory/a@n/k?soft=1', '/v1/commerce/feed']) await publicFetch(url);
+    for (const block of [{ owner: 'a', app_id: 'b.html' }, { owner: 'a', app_id: 'b.html', sign_in: 'yes' }, 'not json']) {
+      stubBlock(block);
+      await publicFetch('/v1/apps/a/b.html/config');
+    }
+    expect(calls.map(c => c.auth)).toEqual(Array(7).fill(null));
+  });
+
+  it('FAILURE: with nobody signed in, a read about the page\'s closed app is not sent and gets the refusal', async () => {
+    vi.stubGlobal('window', { location: { search: '' } });
+    stubBlock(closed);
+    stubFetch(() => fine());
+    const { publicFetch } = await load();
+    const r = await publicFetch('/v1/apps/a/b.html/webmcp');
+    expect(r.status).toBe(401);
+    expect(((await r.json()) as any).error.code).toBe('SIGN_IN_REQUIRED');
+    expect(calls).toEqual([]);
   });
 
   it('FAILURE: another 401 (an expired token) is not retried with the session', async () => {
