@@ -96,6 +96,14 @@
       "count": 1,
       "reason": "Until when this process's per-issuer count of verified identity provider statements is used up, one entry per trusted issuer. The count itself (perIssuer) is per process already; with a second process each refuses on its own count, so the limit applies per process, as the IT adoption package says (18 Scope and deployment patterns)."
     },
+    "src/middleware/idempotency-shared.ts :: map :: writing": {
+      "count": 1,
+      "reason": "The writes of this process that still run, per key, so a repeat that comes at once waits for its answer. A second process reads the reservation without its answer as a request that runs: a refusal, never a second run (2027-01-02)."
+    },
+    "src/middleware/idempotency-shared.ts :: map :: used": {
+      "count": 1,
+      "reason": "How many keys and how much answer text each account put in the database in the last day. Each process limits its own writes, so two processes together write at most twice the limit; past it a key is protected in this process's memory (2027-01-02)."
+    },
     "src/middleware/idempotency.ts :: map :: shareCounts": {
       "count": 1,
       "reason": "How many entries each caller holds in this process's own replay store, for eviction. The store itself is per process (the cache entry), so a second process keeps its own counts for its own store; a retry that reaches the other process is not replayed, as before."

@@ -8,7 +8,10 @@
  *   account, and a key given back after a 401.
  *
  *   "A process" is a fresh copy of the module graph with its own storage instance on one database, as in
- *   ephemeral-claims-two-process.test.ts. Until 2027-01-02 every case here that names B ran the work again.
+ *   ephemeral-claims-two-process.test.ts. The last group runs one process over HTTP or a storage of its own:
+ *   a caller that leaves while the key is reserved, a used key whose answer cannot be read, and the day's
+ *   room of one account.
+ * Until 2027-01-02 every case here that names B ran the work again.
  * @usage
  *   cd aimeat && pnpm exec vitest run test/unit/idempotency-two-process.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely --import tsx scripts/test-unit-postgres.ts test/unit/idempotency-two-process.test.ts
@@ -18,9 +21,10 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { NextFunction, Request, Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
@@ -43,7 +47,7 @@ async function processOver(storage: Storage | null): Promise<Middleware> {
 interface Answer { ran: boolean; status: number; body: any; json(status: number, body: unknown): void }
 
 /** Send one request; resolves when the work starts or when the middleware answered. */
-function send(mw: Middleware, key: string, sub: string | null = 'alice', path = '/v1/memory'): Promise<Answer> {
+function send(mw: Middleware, key: string, sub: string | null = 'alice', path = '/v1/memory', owner = sub): Promise<Answer> {
   return new Promise((resolve) => {
     const res = Object.assign(new EventEmitter(), {
       statusCode: 200, body: undefined as unknown,
@@ -56,7 +60,7 @@ function send(mw: Middleware, key: string, sub: string | null = 'alice', path = 
     });
     const req = {
       method: 'POST', path, originalUrl: path, ip: '203.0.113.9', socket: {}, headers: { 'idempotency-key': key },
-      ...(sub ? { auth: { sub, owner: sub, roles: ['owner'], scopes: [] } } : {}),
+      ...(sub ? { auth: { sub, owner, roles: ['owner'], scopes: [] } } : {}),
     } as unknown as Request;
     mw(req, res as unknown as Response, () => resolve(answer(true)));
   });
@@ -181,5 +185,60 @@ describe.each(process.env.DATABASE_URL ? ['sqlite', 'postgres-kysely'] : ['sqlit
     expect(first.ran).toBe(true);
     first.json(200, { ok: true, n: 1 });
     expect(await send(broken, key)).toMatchObject({ ran: false, status: 200, body: { n: 1 } });
+  });
+});
+
+describe('one process and its storage', () => {
+  const spentBy = (over: Partial<Record<keyof Storage, unknown>>) => processOver({
+    spendEphemeralClaim: async () => true, putEphemeralClaim: async () => undefined, getEphemeralClaim: async () => null,
+    sweepEphemeralClaims: async () => 0, ...over,
+  } as unknown as Storage);
+
+  it('a caller that leaves while its key is being reserved does not hold its slot as running', async () => {
+    let reserved!: () => void;
+    const mw = await spentBy({ spendEphemeralClaim: () => new Promise(resolve => { reserved = () => resolve(true); }) });
+    let ran = 0;
+    const app = express();
+    app.use((req, _res, next) => { (req as unknown as { auth: unknown }).auth = { sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] }; next(); });
+    app.use(mw);
+    app.post('/v1/signals', (_req, res) => { ran += 1; res.status(204).end(); });
+    const server = app.listen(0, '127.0.0.1');
+    try {
+      await new Promise(done => server.once('listening', done));
+      const { port } = server.address() as AddressInfo;
+      const key = randomUUID();
+      const closed = new Promise<void>(done => server.once('connection', s => s.once('close', () => done())));
+      const socket = connect(port, '127.0.0.1');
+      socket.write(`POST /v1/signals HTTP/1.1\r\nHost: x\r\nIdempotency-Key: ${key}\r\nContent-Length: 0\r\n\r\n`);
+      await vi.waitFor(() => expect(reserved).toBeTypeOf('function'));
+      socket.destroy();
+      await closed;
+      reserved();
+      await vi.waitFor(() => expect(ran).toBe(1));
+      const again = await fetch(`http://127.0.0.1:${port}/v1/signals`, { method: 'POST', headers: { 'Idempotency-Key': key } });
+      expect(again.status).toBe(409);
+      expect((await again.json() as { error: { code: string } }).error.code).toBe('IDEMPOTENCY_RESULT_UNAVAILABLE');
+      expect(ran).toBe(1);
+    } finally { server.closeAllConnections(); server.close(); }
+  });
+
+  it('a key that is used and whose answer cannot be read is refused, and the work does not run again', async () => {
+    const mw = await spentBy({ spendEphemeralClaim: async () => false, getEphemeralClaim: () => Promise.reject(new Error('down')) });
+    const again = await send(mw, randomUUID());
+    expect(again).toMatchObject({ ran: false, status: 409 });
+    expect(again.body.error.code).toBe('IDEMPOTENCY_RESULT_UNAVAILABLE');
+  });
+
+  it('an account with many agents has one day\'s room in the database, and past it the process still answers', async () => {
+    let rows = 0;
+    const mw = await spentBy({ spendEphemeralClaim: async () => { rows += 1; return true; } });
+    const { SHARED_KEYS_PER_ACCOUNT } = await import('../../src/middleware/idempotency-shared.js');
+    for (let n = 0; n < SHARED_KEYS_PER_ACCOUNT + 50; n++) (await send(mw, randomUUID(), `agent${n % 5}#alice@${NODE}`, '/v1/memory', 'alice')).json(200, { ok: true });
+    expect(rows).toBe(SHARED_KEYS_PER_ACCOUNT);
+    const key = randomUUID();
+    (await send(mw, key, `agent1#alice@${NODE}`, '/v1/memory', 'alice')).json(200, { ok: true, n: 2 });
+    expect(await send(mw, key, `agent1#alice@${NODE}`, '/v1/memory', 'alice')).toMatchObject({ ran: false, body: { n: 2 } });
+    expect((await send(mw, randomUUID(), 'bob')).ran).toBe(true);
+    expect(rows).toBe(SHARED_KEYS_PER_ACCOUNT + 1);
   });
 });

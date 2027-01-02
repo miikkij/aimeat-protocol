@@ -52,9 +52,9 @@ describe('what a provider record may say about its key header', () => {
 
   it('the operator names it beside the variable that holds the key', () => {
     const [p] = nodeAiProviders(cfg({ aiProviders: JSON.stringify([
-      { id: 'azure', title: 'Azure', ...AT, auth: { type: 'env', env: 'AIMEAT_AI_KEY_AZURE', header: 'api-key' }, capabilities: { text: { enabled: true, model: 'd' } } },
+      { id: 'azure', title: 'Azure', ...AT, auth: { type: 'env', env: 'AIMEAT_AI_KEY_HOUSE', header: 'api-key' }, capabilities: { text: { enabled: true, model: 'd' } } },
     ]) }));
-    expect(p.auth).toEqual({ type: 'env', env: 'AIMEAT_AI_KEY_AZURE', header: 'api-key' });
+    expect(p.auth).toEqual({ type: 'env', env: 'AIMEAT_AI_KEY_HOUSE', header: 'api-key' });
   });
 });
 

@@ -50,6 +50,21 @@ describe('a library skill that is not public (AUTHZ-16)', () => {
     expect(hidden!.message.replace('inside', 'X')).toBe(absent!.message.replace('nowhere', 'X'));
   });
 
+  it('a public skill its classification hides answers as a name that does not exist too', async () => {
+    await publishSkill(storage, config, { scope: 'user', owner: 'alice', publisher: ALICE, files: new Map([['SKILL.md', md('hidden')]]), visibility: 'public' } as never);
+    expect((await resolveSkillRef(storage, config, 'user:alice/hidden', { ownerName: null })).fileContents['SKILL.md']).toContain('Body.');
+    await hideFromAiOnNode(storage, NODE);
+    const t = memoryTarget(ALICE, 'skills.hidden.manifest');
+    await storage.putContentLabel({
+      kind: t.kind, scope: t.scope, key: t.key, id: `${t.scope}|${t.key}`, ownerGaii: null, label: HIDDEN_LABEL, source: 'human', locked: true,
+      suggestion: null, justification: null, humanSaid: null, history: [], setBy: ALICE, updatedAt: '2027-01-02T00:00:00Z',
+    });
+    const hidden = await refusal('user:alice/hidden', { ownerName: null });
+    const absent = await refusal('user:alice/nowhere', { ownerName: null });
+    expect(hidden?.code).toBe('NOT_FOUND');
+    expect(hidden!.message.replace('hidden', 'X')).toBe(absent!.message.replace('nowhere', 'X'));
+  });
+
   it('kept: a signed-in person reads it, and a public one opens to everybody', async () => {
     expect((await resolveSkillRef(storage, config, 'node:inside', { ownerName: 'bob' })).fileContents['SKILL.md']).toContain('Body.');
     expect((await resolveSkillRef(storage, config, 'node:open', { ownerName: null })).fileContents['SKILL.md']).toContain('Body.');

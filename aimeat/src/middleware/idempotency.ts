@@ -51,7 +51,7 @@ import { error } from './envelope.js';
 import { ipRateKey } from './rate-limit.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { takesBackupKey } from '../services/backup-computers/contract.js';
-import { keepAnswer, keepUnavailable, release, reserve, sharedStoreReady, SHARED_PER_CALLER, type Seen } from './idempotency-shared.js';
+import { keepAnswer, keepUnavailable, release, reserve, sharedStoreReady, takeSharedRoom, type Seen } from './idempotency-shared.js';
 import { logger } from '../utils/logger.js';
 
 interface CachedResponse {
@@ -264,17 +264,17 @@ export function idempotency(nodeId: string) {
         // This must happen synchronously before next(): a browser timeout does not stop the work.
         const entry: CachedResponse = { state: 'pending', storedAt: Date.now(), share: shareOf(req) };
         remember(cacheKey, entry);
-        // A caller with an account also reserves the key in the node's storage. Past its daily number, and
-        // without an account, the key stays in this process's memory.
-        const shared = entry.share.startsWith('p:') && (shareCounts.get(entry.share) ?? 0) <= SHARED_PER_CALLER && sharedStoreReady();
-        if (!shared) {
-            keepWhenDone(res, cacheKey, entry, false);
+        // A caller with an account also reserves the key in the node's storage. Past the account's daily
+        // room, and without an account, the key stays in this process's memory.
+        const account = entry.share.startsWith('p:') ? req.auth!.owner || req.auth!.sub : null;
+        if (!account || !sharedStoreReady() || !takeSharedRoom(account)) {
+            keepWhenDone(res, cacheKey, entry, null);
             next();
             return;
         }
         reserve(cacheKey).then(seen => {
             if (!seen) {
-                keepWhenDone(res, cacheKey, entry, true);
+                keepWhenDone(res, cacheKey, entry, account);
                 return next();
             }
             // Another process ran it, or this one did before it restarted. The storage keeps its time, so
@@ -283,14 +283,14 @@ export function idempotency(nodeId: string) {
             answerRepeat(res, nodeId, seen);
         }, (err: unknown) => {
             logger.warn('[idempotency] the key could not be reserved in storage; this process alone protects it', { error: String(err) });
-            keepWhenDone(res, cacheKey, entry, false);
+            keepWhenDone(res, cacheKey, entry, null);
             next();
         }).catch(next);
     };
 }
 
-/** Keep the request's answer for a repeat when it is sent, in memory and, when `shared`, in the node's storage. */
-function keepWhenDone(res: Response, cacheKey: string, entry: CachedResponse, shared: boolean): void {
+/** Keep the request's answer for a repeat when it is sent, in memory and, for an account in `shared`, in the node's storage. */
+function keepWhenDone(res: Response, cacheKey: string, entry: CachedResponse, shared: string | null): void {
     const unavailable = () => {
         if (entry.state !== 'pending') return;
         entry.state = 'unavailable';
@@ -298,6 +298,9 @@ function keepWhenDone(res: Response, cacheKey: string, entry: CachedResponse, sh
     };
     res.once('finish', unavailable);
     res.once('close', unavailable);
+    // The reservation is awaited, and a caller that left during it sends neither event again. Without this
+    // its entry stayed 'pending', which a full store never frees.
+    if (res.destroyed || res.closed) unavailable();
 
     // Intercept response to cache it
     const originalJson = res.json.bind(res);
@@ -310,7 +313,7 @@ function keepWhenDone(res: Response, cacheKey: string, entry: CachedResponse, sh
             else if (mustNotKeep(res, body)) { entry.state = 'unavailable'; if (shared) keepUnavailable(cacheKey); }
             else {
                 Object.assign(entry, { state: 'complete', status: res.statusCode, body, storedAt: Date.now() });
-                if (shared) keepAnswer(cacheKey, res.statusCode, body);
+                if (shared) keepAnswer(cacheKey, res.statusCode, body, shared);
             }
         }
         return originalJson(body);

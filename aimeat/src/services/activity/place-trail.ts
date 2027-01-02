@@ -51,7 +51,7 @@ import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { SKILL_COORDINATE } from '../../utils/coordinate-kinds.js';
 import type { CallerContext } from '../caller-context.js';
 import { SUMMARY_ROWS, summarizeTrailRows, type TrailSummary } from '../usage/trail-summary.js';
-import { resolveOwnerAppRef } from '../app-record/app-ref.js';
+import { appDisplayName, resolveOwnerAppRef, splitAppRef } from '../app-record/app-ref.js';
 
 /** Who acted, as a person reads it: the person, their AI over MCP or in the chat, an agent, an app, the operator. */
 export type TrailActorKind = 'person' | 'ai' | 'agent' | 'app' | 'operator';
@@ -189,7 +189,7 @@ export function trailEntryOf(row: UsageCallRecord): TrailEntry | null {
     at: row.ts,
     actor: row.actorGaii,
     actorName: typeof row.meta?.actorName === 'string' && row.meta.actorName ? row.meta.actorName
-      : app ? app.slice(app.indexOf('/') + 1).replace(/\.html$/i, '')
+      : app ? appDisplayName(splitAppRef(app).name)
       : row.actorGaii.includes('#') ? agentName(row.actorGaii) : localAccountName(row.actorGaii),
     actorKind: kind,
     ...(app ? { app } : {}),

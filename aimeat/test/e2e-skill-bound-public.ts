@@ -14,6 +14,7 @@
  *   access code starts as its owner's alone: a public one would name the app in the skill library.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=skill-bound-public
  * @version-history
+ *   2027-01-02 — A hidden skill answers by its name as a name nobody published (Core AUTHZ-16).
  *   2026-12-26 — The guide of an unlisted app with a code (consumer accounts, open item 4).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round B5).
  */
@@ -68,6 +69,17 @@ await test('FAILURE CASE: an explicit visibility wins, and another owner cannot 
   expectHiddenFromOther(await read(name, bob.token), 'another owner reads the skill');
   expectRefusal(await read(name), 404, 'NOT_FOUND');
   assert((await read(name, alice.token)).status === 200, 'the author still reads their own skill');
+});
+
+await test('FAILURE CASE: a skill another owner may not read answers as a name nobody published, in code and in words', async () => {
+  const [hidden, absent] = [`quiz-private-${stamp}`, `quiz-absent-${stamp}`];
+  for (const token of [bob.token, undefined]) {
+    const [a, b] = [await read(hidden, token), await read(absent, token)];
+    expectRefusal(a, 404, 'NOT_FOUND');
+    expectRefusal(b, 404, 'NOT_FOUND');
+    assert(a.body.error.message.replaceAll(hidden, 'X') === b.body.error.message.replaceAll(absent, 'X'),
+      `the words tell them apart: ${a.body.error.message} / ${b.body.error.message}`);
+  }
 });
 
 await test('EDGE: a skill already in the registry keeps its level on a republish with no visibility', async () => {

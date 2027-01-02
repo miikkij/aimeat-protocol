@@ -786,7 +786,7 @@ export async function resolveSkillRef(
   }
   // A manifest this reader may not see reads as absent, as a missing one does.
   const [record] = await showSkillRecords({ storage, config }, accessor, [stored]);
-  if (!record) throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
+  if (!record) throw missing();
   if (ref.version && ref.version !== (record.value as SkillManifestValue).version) {
     return resolvePinned(storage, config, accessor, record, versionKey(ref.name, ref.version), ref, opts);
   }
