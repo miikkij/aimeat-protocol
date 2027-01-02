@@ -41,6 +41,7 @@ import { createRemoteWork } from '../federation/work/requester.js';
 import type { PeerInfo } from '../federation.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../work-record/work-payload.js';
 import { PENDING_WORK_STATUSES } from './work-inbox.js';
+import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';
 import { contentWithheld, ownerWithheld } from '../../storage/withheld.js';
 
 /**
@@ -227,7 +228,7 @@ export async function createWorkItem(
   if (!created) {
     const requester = await storage.getAgent(requesterGaii);
     return {
-      error: `You need ${cost.total} morsels but have ${requester?.morselBalance ?? 0}`,
+      error: insufficientMorselsMessage(config, cost.total),
       status: 402,
       code: 'INSUFFICIENT_MORSELS',
       details: { required: cost.total, available: requester?.morselBalance ?? 0 },

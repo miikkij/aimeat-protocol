@@ -30,6 +30,7 @@
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   2027-01-02 — A held file change keeps the app that wrote it (writtenByApp).
  *   v1.3.2 — 2026-12-26 — A held direct upload over the per-file ceiling stays in its store, as a stored one does.
  *   2026-12-26 — A patch merges onto a held change of the same app, never of another publisher's app of
  *     the same file name (sameRequester, security review portion 76).
@@ -251,7 +252,7 @@ export async function heldMemoryChangeFor(
  */
 export async function holdFileUpdate(
   ctx: PublishStoreCtx, requester: PublishRequester, existing: StorageFileRecord,
-  file: { data?: Buffer; object?: { blobRef: string; size: number }; mimeType: string; tags?: string[]; aiProvenanceId?: string },
+  file: { data?: Buffer; object?: { blobRef: string; size: number }; mimeType: string; tags?: string[]; aiProvenanceId?: string; writtenByApp?: string },
 ): Promise<PublicUpdateHeld> {
   const ownerGhii = ownerGhiiOf(existing.ownerGaii);
   const size = file.object ? file.object.size : file.data?.length ?? 0;
@@ -268,6 +269,8 @@ export async function holdFileUpdate(
       tags: [`${HELD_OWNER_TAG}${ownerGhii}`, ...(file.tags ?? [])],
       createdAt: new Date().toISOString(),
       ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
+      // The app that wrote these bytes: the approval marks the public file with it (apply-public-update.ts).
+      ...(file.writtenByApp ? { writtenByApp: file.writtenByApp } : {}),
     };
     // Over the per-file ceiling the bytes stay in the store, as for a file that is stored at once (stored-files/write.ts).
     if (file.object) await adoptStorageObject(ctx.storage, row, file.object.blobRef, { maxDatabaseBytes: ctx.config.storageMaxFileSizeMb * 1024 * 1024 });

@@ -105,6 +105,8 @@ import { corsMiddleware } from './middleware/cors.js';
 import { hasSession, optionalAuth } from './auth/middleware.js';
 import { rateLimit } from './middleware/rate-limit.js';
 import { idempotency } from './middleware/idempotency.js';
+import { retryAfterHeader } from './middleware/retry-after.js';
+import { deprecatedOperations } from './middleware/deprecated-operations.js';
 import { inputJunkGuard } from './middleware/input-junk.js';
 import { packedBodyLimit } from './middleware/packed-body-limit.js';
 import { parseQuery } from './middleware/single-query.js';
@@ -345,6 +347,11 @@ async function buildServer(config: AimeatConfig, configSources?: ConfigSources):
 
   // Request ID — assigns a unique ID to every request (uses X-Request-Id if present)
   app.use(requestIdMiddleware());
+
+  // A 429 RATE_LIMITED says when to try again (Retry-After), whichever service counted the limit, and an
+  // operation the contract marks deprecated says so. Before every middleware that can answer.
+  app.use(retryAfterHeader());
+  app.use(deprecatedOperations());
 
   // Every 401 and 403 reaches the refusal log, whichever code path answered it (QA audit S1-02,
   // E2-07). Before optionalAuth, so a refusal that middleware answers is seen as well.

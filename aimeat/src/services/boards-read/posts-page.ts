@@ -25,11 +25,12 @@
  *   above named as removed (`parentRemoved`; Jouni, 2026-12-28).
  *
  *   A CLOSED ACCOUNT'S BOARD is read by the accounts that wrote on it (author-keeps.ts).
- * @structure POSTS_PAGE · REPLIES_PAGE · boardPostsPage · boardPostForReader · boardRepliesPage · postForReader
+ * @structure POSTS_PAGE · REPLIES_PAGE · writtenByAppFor · boardPostsPage · boardPostForReader · boardRepliesPage · postForReader
  * @usage
  *   const page = await boardPostsPage({ storage, config }, { reader, viewer, auth: req.auth }, boardId, { category, cursor, limit });
  *   if ('missing' in page) …; if ('refusal' in page) refuse(page.refusal);
  * @version-history
+ *   2027-01-02 — writtenByAppFor: the app that wrote a post, for its author's own account (Core ID-04).
  *   2026-12-28 — An account that wrote on a closed account's public board reads it, and a person reads their
  *     own reply under a withheld post (security review portion 85, B-3 and C-8).
  *   2026-12-27 — A withheld post answers as missing (consumer accounts phase 5).
@@ -59,6 +60,14 @@ export const POSTS_PAGE = { default: 20, max: 100 } as const;
 export const REPLIES_PAGE = { default: 100, max: 100 } as const;
 /** How far up a reply to a reply is followed: two agents that answer each other's last reply go one deeper each turn. */
 export const THREAD_DEPTH_MAX = 200;
+
+/**
+ * `written_by_app` of a post as one reader gets it: the app's stable id, or null when no app wrote it,
+ * and nothing at all for a reader outside the author's account. Which app a person used is theirs to know.
+ */
+export function writtenByAppFor(reader: string | undefined, post: Pick<BoardPostRecord, 'authorGaii' | 'writtenByApp'>): { written_by_app?: string | null } {
+    return reader && isSameOwner(reader, post.authorGaii) ? { written_by_app: post.writtenByApp ?? null } : {};
+}
 
 export interface BoardPostsCaller {
     /** The identity the read gate asks about; undefined for an unauthenticated or anonymous caller. */

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — StorageFileRecord.writtenByApp, StorageFileBytesMove.content.writtenByApp and BoardPostRecord
+ *     .writtenByApp: the app whose grant wrote them (Core ID-04, migration 0212).
  *   2027-01-02 — The comments on a board's postCost say that it is pacing (Core PACE-11).
  *   2026-12-28 — FlagRecord.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-27 — FlagRecord: every target type and reason the reports take, and reviewNote (migration 0207).
@@ -359,6 +361,8 @@ export interface BoardPostRecord {
    * read the post. Absent means UNSTATED, which is never "a human wrote it".
    */
   aiProvenanceId?: string;
+  /** The stable id of the app whose grant wrote the post (`app_<uuidv7>`). Absent: no app did. Shown to the author's own account only. */
+  writtenByApp?: string;
 }
 
 export interface DisputeRecord {
@@ -411,6 +415,9 @@ export interface StorageFileRecord {
    *  publicly resolvable, as a public memory row does. A new write under the same key carries its
    *  own id or none: new bytes are a new statement. */
   aiProvenanceId?: string;
+  /** The stable id of the app whose grant wrote these bytes (`app_<uuidv7>`), as MemoryRecord.writtenByApp.
+   *  A new write under the same key carries its own mark or none. */
+  writtenByApp?: string;
   /** Where the bytes are when they are not in the row: `<storeId>|<objectKey>` (storage/blob/blob-types.ts).
    *  Absent for a file whose bytes the database holds. Set by the file-store wrapper, never by a route. */
   blobRef?: string;
@@ -436,7 +443,7 @@ export interface StorageFileBytesMove {
   /** New content rather than the same bytes moved: the same conditional write also replaces what the
    *  bytes are (their type, the provenance statement about them, which an absent id clears, the tags and
    *  the creation time), as a re-upload under the key would. Absent: those columns stay as they are. */
-  content?: { mimeType: string; aiProvenanceId?: string; tags: string[]; createdAt: string };
+  content?: { mimeType: string; aiProvenanceId?: string; writtenByApp?: string; tags: string[]; createdAt: string };
 }
 
 export interface ChunkedUploadRecord {

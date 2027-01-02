@@ -95,7 +95,7 @@ export interface ModerationAuth {
     anonymous?: boolean;
 }
 interface Deps { storage: Storage; config: AimeatConfig }
-export interface Refusal { ok: false; status: number; code: string; message: string }
+export interface Refusal { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> }
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 /** A flag that does not exist, and one the caller may not review: one answer. */

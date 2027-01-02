@@ -12,6 +12,7 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2027-01-02 — A post says which app wrote it (`written_by_app`), to its author's own account.
  *   2027-01-02 — A post's limit is `max_toll_morsels`; `max_cost` is taken for one release (Core PACE-11).
  *   2026-12-28 — The read of one post and of its replies answer a person's own reply under a withheld post,
  *     with `parent_removed` (security review portion 85, C-8).
@@ -125,7 +126,7 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { BoardCreateSchema, BoardPostSchema, BoardPostUpdateSchema, BoardReactionSchema, BoardReplySchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
 import { createBoardPost, createBoardReply, deleteBoardPost, updateBoardPost } from '../services/boards/post.js';
-import { boardPostForReader, boardPostsPage, boardRepliesPage } from '../services/boards-read/posts-page.js';
+import { boardPostForReader, boardPostsPage, boardRepliesPage, writtenByAppFor } from '../services/boards-read/posts-page.js';
 import { boardsVisibleTo } from '../services/boards/board-list.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
@@ -436,6 +437,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       posts: posts.map((p, i) => withRisk({
         id: p.id,
         author_gaii: p.authorGaii,
+        ...writtenByAppFor(gaii, p),
         title: p.title,
         body: p.body,
         category: p.category,
@@ -483,6 +485,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       board_id: post.boardId,
       author_gaii: post.authorGaii,
       author: standing[post.authorGaii],
+      ...writtenByAppFor(gaii, post),
       title: post.title,
       body: post.body,
       category: post.category,
@@ -525,6 +528,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
     const items = shown.map((p, i) => withRisk({
       id: p.id,
       author_gaii: p.authorGaii,
+      ...writtenByAppFor(gaii, p),
       body: p.body,
       reactions: p.reactions,
       ttl_expires_at: p.ttlExpiresAt,

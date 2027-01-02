@@ -16,6 +16,7 @@
  *   - deleteComment(...) -- author or creator/admin removes one comment
  *   The key prefix and the removal of a row or a whole thread are ./comment-thread.ts.
  * @version-history
+ *   2027-01-02 -- A comment an app writes under its grant names the app (writtenByApp).
  *   2026-12-30 -- The text is cut between characters (cutText). A stored comment is read field by
  *     field, so one of another form no longer ends the list (security review portion 98, V1-15).
  *   2026-12-27 -- addComment() asks the writer's storage limits before it stores, and throws CommentRefused
@@ -59,6 +60,7 @@ import { storeHeldProvenance } from '../../ai-provenance/provenance.js';
 import { cutText, objectValue } from '../../../utils/stored-value.js';
 import { textOfValue } from '../../../utils/value-text.js';
 import type { AiProvenanceRecordRow, MemoryRecord } from '../../../storage/interface.js';
+import { appOfWrite } from '../../app-record/app-space-identity.js';
 
 /** A comment its writer's storage limit does not take: nothing was stored. */
 export class CommentRefused extends Error {
@@ -128,10 +130,12 @@ export async function addComment(
   const measuredAt = performance.now();
   const fits = await memoryCeilings(deps, author, [{ key, value: comment }], new Map([[key, null]]));
   if (!fits.ok) throw new CommentRefused(fits.refusal.status, fits.refusal.code, fits.refusal.message);
+  const writtenByApp = await appOfWrite(storage, config.nodeId);
   const room = memoryRoom(deps, author, fits.measured.addedBytes, input.writer ?? null, heldWhenMeasured(fits.measured, measuredAt));
   const landed = await writeInRoom(deps, room, () => storage.setMemory({
     key, ownerGaii: author, value: comment, visibility: 'private', tags: ['comment'],
     ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),
+    ...(writtenByApp ? { writtenByApp } : {}),
     ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   }));
   if (!landed.ok) throw new CommentRefused(413, 'QUOTA_EXCEEDED', landed.reason);

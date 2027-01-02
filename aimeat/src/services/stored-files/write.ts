@@ -37,6 +37,7 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 — A file an app writes under its grant names the app (writtenByApp), held for the owner or not.
  *   2026-12-30 — A key the database cannot index is answered 400 with a sentence (storage/key-index-limit.ts;
  *     security review portion 98).
  *   2026-12-30 — New bytes from a writer the publish gate asks about do not land on a file its owner opened to
@@ -182,6 +183,7 @@ import { emitRecordChange, emitRecordChangePriorUnknown } from '../event-bus.js'
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { storeHeldProvenance } from '../ai-provenance/provenance.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { appOfWrite } from '../app-record/app-space-identity.js';
 import { newLevelRefusal, type KeyRefusal } from './level-check.js';
 import type { AccountsNow } from '../account/late-write.js';
 import {
@@ -541,6 +543,9 @@ async function writeFileOnce(
         : { ok: true as const, id: input.aiProvenanceId };
     if (!decided.ok) return decided;
 
+    // The app whose grant wrote these bytes, also for a presigned upload's PUT.
+    const writtenByApp = await appOfWrite(storage, config.nodeId);
+
     // New bytes for a file that is public already, by a caller the publish gate asks the owner about:
     // held in the writer's grouped request, and the public file stays as it is (publish-requests/public-update.ts).
     if (level.visibility === 'public' && raise.kind === 'none') {
@@ -553,6 +558,7 @@ async function writeFileOnce(
                 ...(input.data ? { data: input.data } : {}), ...(input.object ? { object: input.object } : {}),
                 mimeType: input.mimeType ?? 'application/octet-stream',
                 ...(input.tags?.length ? { tags: input.tags } : {}), ...(decided.id ? { aiProvenanceId: decided.id } : {}),
+                ...(writtenByApp ? { writtenByApp } : {}),
             });
             if (!out.ok) return { ok: false, status: out.status, code: out.code, message: out.message };
             return { ok: true, file: asker.existing, publishRequest: out.publishRequest, held: true };
@@ -576,6 +582,7 @@ async function writeFileOnce(
         federate: input.federate === true,
         createdAt: new Date().toISOString(),
         ...(decided.id ? { aiProvenanceId: decided.id } : {}),
+        ...(writtenByApp ? { writtenByApp } : {}),
         ...(input.store?.id ? { storeChoice: input.store.id } : {}),
     };
     const { accounts } = input;

@@ -5,6 +5,7 @@
  *   consumer read), cross-owner visibility, MCP aimeat_skill_* tools, and the presigned
  *   skill-directory ZIP upload including traversal/symlink rejection.
  * @version-history
+ *   2027-01-02 — 27c: a hidden skill of the node's library answers by its reference as a missing one (Core AUTHZ-16).
  *   2026-12-25 — The operator tests assert without a condition in front of them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: published skills, a refused publish, the agent's links and the operator agent
@@ -1118,6 +1119,11 @@ await test('27c. SKILL.md URL serves the digested bytes anonymously; members-onl
     // members-only node skill (test 27a) is not served anonymously
     const hidden = await rawFetch('/.well-known/agent-skills/node-runbook/SKILL.md');
     assert(hidden.status === 404, `members-only skill status ${hidden.status}, expected 404`);
+    // Core 2027-01 AUTHZ-16: read by its name, it answers as a name nobody published.
+    const byRef = await json('/v1/skills/node-runbook?scope=node');
+    const noRef = await json('/v1/skills/no-such-skill?scope=node');
+    assert(byRef.status === 404 && noRef.status === 404 && byRef.body.error?.code === noRef.body.error?.code,
+        `a hidden and a missing skill must answer alike: ${byRef.status} ${byRef.body.error?.code} / ${noRef.status} ${noRef.body.error?.code}`);
     const missing = await rawFetch('/.well-known/agent-skills/no-such-skill/SKILL.md');
     assert(missing.status === 404, `unknown skill status ${missing.status}, expected 404`);
     const badName = await rawFetch('/.well-known/agent-skills/Not--Valid/SKILL.md');

@@ -9,6 +9,7 @@
  * @structure storePlaceOf · storageFilesListRouter(config, storage)
  * @usage router.use(storageFilesListRouter(config, storage));
  * @version-history
+ *   2027-01-02 — Each file carries `written_by_app`, the app whose grant wrote it.
  *   v1.1.0 — 2026-12-15 — Each file carries `federate`, the mark its upload set, which only the upload
  *     answered before.
  *   v1.0.0 — 2026-10-30 — Extracted from routes/storage-files.ts, with each file's `store`
@@ -46,6 +47,8 @@ export function storageFilesListRouter(config: AimeatConfig, storage: Storage): 
                 mime_type: f.mimeType,
                 visibility: f.visibility,
                 created_at: f.createdAt,
+                // The stable id of the app whose grant wrote the bytes, null when no app did.
+                written_by_app: f.writtenByApp ?? null,
                 // Where the bytes are: `database`, `node:<name>` or `own:<name>`.
                 store: storePlaceOf(f),
                 // The mark the upload set; until 2026-12-15 only the upload's answer showed it.

@@ -32,6 +32,8 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2027-01-02 — resolveSkillRef: a skill of the node's library that the reader may not read answers NOT_FOUND, as a
+ *     missing one does (Core 2027-01 AUTHZ-16).
  *   2026-12-30 — Every stored manifest is read through readSkillManifest (skill/types.ts). A record that is no manifest
  *     is no skill to a list, a resolve or a level change, and a publish writes a whole one in its place
  *     (security review portion 98, V4-6).
@@ -771,12 +773,16 @@ export async function resolveSkillRef(
   const skillOwner = ref.scope === 'user' ? ref.owner! : null;
   const ownerGaii = scopeOwnerGhii(config, ref.scope, ref.owner);
   const stored = await storedManifest(storage, ownerGaii, manifestKey(ref.name));
-  if (!stored) throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
+  // One sentence for a missing skill and for one this reader may not read, so it tells neither apart. A
+  // caller with no account reads that signing in may help, which is true of every name they can ask.
+  const missing = () => new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`
+    + (accessor.ownerName ? '' : '. You are not signed in, and some skills open only to signed-in people and their agents.'));
+  if (!stored) throw missing();
   if (!(await mayReadSkill(storage, stored, ref.scope, skillOwner, accessor))) {
-    // Another person's skill that is not shared with this reader reads as a missing one: the owner
-    // and their agents always pass the check above, so nobody with a relation to it stands here.
-    if (ref.scope === 'user') throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
-    throw new SkillAccessError('FORBIDDEN', `Not allowed to read skill: ${refStr}`);
+    // A skill that is not shared with this reader reads as a missing one: the owner and their agents
+    // always pass the check above, so nobody with a relation to it stands here. A skill of the node's
+    // library answers the same way (Core 2027-01 AUTHZ-16).
+    throw missing();
   }
   // A manifest this reader may not see reads as absent, as a missing one does.
   const [record] = await showSkillRecords({ storage, config }, accessor, [stored]);

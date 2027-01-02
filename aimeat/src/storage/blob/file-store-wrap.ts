@@ -27,6 +27,7 @@
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   2027-01-02 — replaceStorageFileContent carries the app mark of the new bytes.
  *   2026-12-30 — `notIfPublic` on replaceStorageFile and adoptStorageObject: new content that must not land on
  *     a file opened to everyone meanwhile is not stored.
  *   2026-12-30 — replaceStorageFile is wrapped as createStorageFile is, and the row of both, and of a direct
@@ -376,7 +377,7 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
  */
 export async function replaceStorageFileContent(storage: Storage, ownerGaii: string, key: string,
   expect: { rowVersion?: string; blobRef?: string },
-  file: { data: Buffer; mimeType: string; aiProvenanceId?: string; tags: string[]; createdAt: string }): Promise<boolean> {
+  file: { data: Buffer; mimeType: string; aiProvenanceId?: string; writtenByApp?: string; tags: string[]; createdAt: string }): Promise<boolean> {
   const raw = rawOf(storage);
   const resolved = raw ? await raw.resolver.forWrite(ownerGaii) : null;
   const target = resolved && targetTakes(resolved, file.data.length, file.mimeType) ? resolved : null;
@@ -389,6 +390,7 @@ export async function replaceStorageFileContent(storage: Storage, ownerGaii: str
   const content = {
     mimeType: file.mimeType, tags: file.tags, createdAt: file.createdAt,
     ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
+    ...(file.writtenByApp ? { writtenByApp: file.writtenByApp } : {}),
   };
   let landed: boolean;
   try {

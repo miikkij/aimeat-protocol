@@ -8,9 +8,12 @@
  *   of the same name gets a new one; and another owner's app of the same file name has an id of its
  *   own. A second owner cannot delete the first owner's app (the refusal of a second principal). A
  *   write through the app's grant marks the record with the app's stable id (`written_by_app`), and
- *   the person's own write of the same key clears the mark.
+ *   the person's own write of the same key clears the mark. The same holds for a file (inline and
+ *   through a presigned address), a bulk entry and a board post, and the mark of a post is told to the
+ *   author's own account only.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-identity
  * @version-history
+ *   2027-01-02 — The mark on files, bulk entries and board posts (Core 2027-01 ID-04).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -94,6 +97,62 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
     assert(own.status === 200, `the person's write failed: ${own.status}`);
     const after = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
     assert(after.body?.data?.written_by_app === null, `the person's own write must clear the mark: ${JSON.stringify(after.body?.data?.written_by_app)}`);
+  });
+
+  await test('a file, a bulk entry and a board post written through the grant carry the app\'s id too', async () => {
+    const stamp = Date.now();
+    const grantApp = `every${stamp}.html`;
+    const token = await appGrantToken(alice, grantApp, 'memory:read memory:write storage:read storage:write social:read social:write', page(grantApp, 1));
+    const served = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(alice.name)}/${encodeURIComponent(grantApp)}?mode=inline`)).text();
+    const id = (JSON.parse(/<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(served)![1]!) as { stable_id?: string }).stable_id;
+    assert(!!id && UUID7.test(id), `the app has no stable id: ${id}`);
+    const post = (path: string, t: string, body: unknown) => json(path, { method: 'POST', headers: auth(t), body: JSON.stringify(body) });
+    const fileMark = async (key: string) => {
+      const r = await json('/v1/memory/files', { headers: auth(alice.token) });
+      const row = (r.body?.data?.files as { key: string; written_by_app?: string | null }[]).find(f => f.key === key);
+      assert(!!row, `${key} is not listed`);
+      return row!.written_by_app;
+    };
+
+    const inline = `every/inline-${stamp}.txt`;
+    const up = await post('/v1/storage', token, { key: inline, data: b64('from the app'), mime_type: 'text/plain' });
+    assert(up.status === 201, `the app's upload failed: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    assert(up.body.data.written_by_app === id && await fileMark(inline) === id, 'an uploaded file must carry the app');
+
+    const later = `every/presigned-${stamp}.txt`;
+    const minted = await post('/v1/storage', token, { key: later, mode: 'presigned', mime_type: 'text/plain' });
+    assert(minted.status === 200, `mint failed: ${minted.status} ${JSON.stringify(minted.body?.error)}`);
+    const put = await fetch((minted.body.data.upload_url as string).replace(/^(?!http)/, BASE), { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'later bytes' });
+    assert(put.ok, `PUT failed: ${put.status} ${await put.text()}`);
+    assert(await fileMark(later) === id, 'a file put through the app\'s presigned address must carry the app');
+
+    const own = await post('/v1/storage', alice.token, { key: inline, data: b64('from the person'), mime_type: 'text/plain' });
+    assert(own.status === 201, `the person's upload failed: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    assert(await fileMark(inline) === null, 'the person\'s own upload must clear the mark');
+
+    const key = `every.bulk.${stamp}`;
+    const bulk = await post('/v1/memory/bulk', token, { entries: [{ key, value: { n: 1 } }] });
+    assert(bulk.status === 200, `bulk failed: ${bulk.status} ${JSON.stringify(bulk.body?.error)}`);
+    const rec = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
+    assert(rec.body?.data?.written_by_app === id, `a bulk entry must carry the app, got ${JSON.stringify(rec.body?.data?.written_by_app)}`);
+
+    const board = await post('/v1/boards', alice.token, { name: `every ${stamp}`, visibility: 'shared', allowed_gaiis: [bob.ghii] });
+    assert(board.status === 201, `board failed: ${board.status} ${JSON.stringify(board.body?.error)}`);
+    const posts = `/v1/boards/${board.body.data.id}/posts`;
+    const posted = await post(posts, token, { title: 'From the app', body: 'Hello' });
+    assert(posted.status === 201, `post failed: ${posted.status} ${JSON.stringify(posted.body?.error)}`);
+    const seen = async (t: string) => {
+      const r = await json(posts, { headers: auth(t) });
+      assert(r.status === 200, `posts: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      return (r.body.data.posts as Record<string, unknown>[]).find(p => p.title === 'From the app')!;
+    };
+    assert((await seen(alice.token)).written_by_app === id, 'the author must see which app wrote the post');
+    assert(!('written_by_app' in await seen(bob.token)), 'another reader must not be told which app the author uses');
+
+    // Every change the grant makes is in the person's trail too, with the app as the one who did it.
+    const trail = await json('/v1/build-with-you/trail?limit=100', { headers: auth(alice.token) });
+    const by = (trail.body?.data?.entries as { actorKind: string; app?: string }[] ?? []).filter(e => e.actorKind === 'app' && e.app === `${alice.name}/${grantApp}`);
+    assert(by.length >= 3, `the trail must name the app on its changes: ${JSON.stringify((trail.body?.data?.entries ?? []).slice(0, 6))}`);
   });
 
   await test('a deleted app takes its id with it: the same name published again gets a new one', async () => {

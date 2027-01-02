@@ -19,6 +19,7 @@
  * @structure applyPublicUpdate(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS['public-update'] (appliers.ts)
  * @version-history
+ *   2027-01-02 — An approved file names the app that wrote its bytes, or none.
  *   v1.0.3 — 2026-12-26 — A limit on new values made after the change was held does not stop its approval.
  *   v1.0.2 — 2026-12-14 — An applied memory item is marked with the app that wrote the held change
  *     (or with none), not with the mark of the value it replaces (F-e3bb6cd709).
@@ -93,6 +94,7 @@ async function applyFileItem(ctx: PublishStoreCtx, requestId: string, item: Publ
     {
       data: held.data, mimeType: held.mimeType, tags, createdAt: new Date().toISOString(),
       ...(held.aiProvenanceId ? { aiProvenanceId: held.aiProvenanceId } : {}),
+      ...(held.writtenByApp ? { writtenByApp: held.writtenByApp } : {}),
     });
   if (!landed) return 'outdated';
   emitRecordChange('files', item.namespace, 'public', 'public');

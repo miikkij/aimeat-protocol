@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2027-01-02 — writtenByApp is written with the content and read on every path (migration 0212).
  *   2026-12-30 — replaceStorageFile takes `notIfPublic`: nothing is written while the file is public.
  *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
  *     one statement. Both row writes take the condition on the file's accounts.
@@ -99,12 +100,12 @@ async function readInSlices(self: PostgresKyselyStorage, ownerGaii: string, key:
 }
 
 /** Every column except the bytes: what a metadata read, a listing and a range reply select. */
-const META_COLUMNS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'mimeType', sql<string>`${SIZE}`.as('size'), 'tags', 'federate', 'utf8Verified', 'aiProvenanceId', 'blobRef', 'rowVersion', 'createdAt'] as const;
+const META_COLUMNS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'mimeType', sql<string>`${SIZE}`.as('size'), 'tags', 'federate', 'utf8Verified', 'aiProvenanceId', 'blobRef', 'rowVersion', 'writtenByApp', 'createdAt'] as const;
 
 interface FileRow {
   key: string; ownerGaii: string; visibility: string; groupId: string | null; workspaceRef: string | null;
   mimeType: string; size: string; tags: string[] | null; federate: boolean | null; utf8Verified?: boolean | null;
-  aiProvenanceId: string | null; blobRef: string | null; rowVersion?: string | null; createdAt: Date | string;
+  aiProvenanceId: string | null; blobRef: string | null; rowVersion?: string | null; writtenByApp: string | null; createdAt: Date | string;
 }
 
 /** One row shape, one record shape: `data` is passed in because only the caller knows whether it read the bytes. */
@@ -115,6 +116,7 @@ function toRecord(r: FileRow, data: Buffer): StorageFileRecord {
     size: Number(r.size), data, tags: r.tags || [], federate: r.federate ?? false,
     aiProvenanceId: r.aiProvenanceId ?? undefined,
     blobRef: r.blobRef ?? undefined,
+    writtenByApp: r.writtenByApp ?? undefined,
     rowVersion: r.rowVersion ?? undefined,
     utf8Verified: r.utf8Verified ?? undefined,
     createdAt: (r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt)).toISOString(),
@@ -131,6 +133,7 @@ function contentColumns(file: StorageFileRecord) {
     utf8Verified: file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file),
     // A re-upload under the same key replaces the record too: new bytes, new statement or none.
     aiProvenanceId: file.aiProvenanceId ?? null,
+    writtenByApp: file.writtenByApp ?? null,
     blobRef: file.blobRef ?? null,
     // Never the caller's: a write is a new version of the row, whatever the record it came from.
     rowVersion: randomUUID(),
@@ -160,7 +163,7 @@ export const fileMethods = {
         groupId: eb.ref('excluded.groupId'), workspaceRef: eb.ref('excluded.workspaceRef'),
         createdAt: eb.ref('excluded.createdAt'), utf8Verified: eb.ref('excluded.utf8Verified'),
         aiProvenanceId: eb.ref('excluded.aiProvenanceId'), blobRef: eb.ref('excluded.blobRef'),
-        rowVersion: eb.ref('excluded.rowVersion'),
+        rowVersion: eb.ref('excluded.rowVersion'), writtenByApp: eb.ref('excluded.writtenByApp'),
       }))).execute(), whileStanding);
     return { ...file, rowVersion: shared.rowVersion, utf8Verified: shared.utf8Verified ?? undefined };
   },
@@ -323,7 +326,7 @@ export const fileMethods = {
       .set({
         blobRef: move.blobRef ?? null, data: move.data, ...storedFileSize(move.size),
         utf8Verified: move.utf8Verified ?? null, rowVersion: randomUUID(),
-        ...(c ? { mimeType: c.mimeType, aiProvenanceId: c.aiProvenanceId ?? null, tags: c.tags, createdAt: new Date(c.createdAt) } : {}),
+        ...(c ? { mimeType: c.mimeType, aiProvenanceId: c.aiProvenanceId ?? null, writtenByApp: c.writtenByApp ?? null, tags: c.tags, createdAt: new Date(c.createdAt) } : {}),
       })
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key)
       .where(sql<boolean>`"rowVersion" IS NOT DISTINCT FROM ${move.expect.rowVersion ?? null}`)

@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — writtenByApp is written with the content and read on every path.
  *   2026-12-30 — replaceStorageFile takes `notIfPublic`: nothing is written while the file is public.
  *   2026-12-30 — replaceStorageFile: new content that leaves the row's visibility and links as they are, in
  *     one statement. Both row writes take the condition on the file's accounts.
@@ -61,6 +62,7 @@ function fileRowToRecord(r: Record<string, unknown>, data: Buffer): StorageFileR
   // rather than collapsing into false, which would claim we had checked.
   if (r.utf8Verified !== null && r.utf8Verified !== undefined) record.utf8Verified = r.utf8Verified === 1;
   if (r.aiProvenanceId) record.aiProvenanceId = r.aiProvenanceId as string;
+  if (r.writtenByApp) record.writtenByApp = r.writtenByApp as string;
   if (r.blobRef) record.blobRef = r.blobRef as string;
   if (r.rowVersion) record.rowVersion = r.rowVersion as string;
   return record;
@@ -68,7 +70,7 @@ function fileRowToRecord(r: Record<string, unknown>, data: Buffer): StorageFileR
 
 /** Everything except the bytes — the columns a metadata read, a listing and a range reply all need. */
 const META_COLUMNS =
-  'key, ownerGaii, visibility, mimeType, size, tags, groupId, workspaceRef, federate, utf8Verified, aiProvenanceId, blobRef, rowVersion, createdAt';
+  'key, ownerGaii, visibility, mimeType, size, tags, groupId, workspaceRef, federate, utf8Verified, aiProvenanceId, blobRef, rowVersion, writtenByApp, createdAt';
 
 /** What a font file is, by its name or by its type. The same test on Postgres (methods/files.ts). */
 const FONT_FILE_WHERE =
@@ -125,8 +127,8 @@ export const fileMethods = {
       // which have their own field and their own doors. Removed from the record on 2026-09-06
       // (review item 5.7) rather than mirrored into Postgres: a field nothing keeps is the same
       // false promise that hid the two real ones beside it, and the column is always NULL.
-      `INSERT OR REPLACE INTO storage_files (ownerGaii, key, visibility, groupId, workspaceRef, mimeType, size, data, tags, createdAt, federate, utf8Verified, aiProvenanceId, blobRef, rowVersion)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT OR REPLACE INTO storage_files (ownerGaii, key, visibility, groupId, workspaceRef, mimeType, size, data, tags, createdAt, federate, utf8Verified, aiProvenanceId, blobRef, rowVersion, writtenByApp)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       file.ownerGaii, file.key, file.visibility, file.groupId ?? null, file.workspaceRef ?? null,
       file.mimeType, file.size, file.data,
@@ -136,6 +138,7 @@ export const fileMethods = {
       file.aiProvenanceId ?? null,
       file.blobRef ?? null,
       rowVersion,
+      file.writtenByApp ?? null,
     ), whileStanding);
     return { ...file, rowVersion, utf8Verified: utf8Verified ?? undefined };
   },
@@ -146,12 +149,12 @@ export const fileMethods = {
     const utf8Verified = file.blobRef ? (file.utf8Verified ?? null) : utf8VerdictFor(file);
     const rowVersion = randomUUID();
     const row = await held(() => this.db.prepare(
-      `UPDATE storage_files SET mimeType = ?, size = ?, data = ?, tags = ?, createdAt = ?, federate = ?, utf8Verified = ?, aiProvenanceId = ?, blobRef = ?, rowVersion = ?
+      `UPDATE storage_files SET mimeType = ?, size = ?, data = ?, tags = ?, createdAt = ?, federate = ?, utf8Verified = ?, aiProvenanceId = ?, blobRef = ?, rowVersion = ?, writtenByApp = ?
        WHERE ownerGaii = ? AND key = ?${opts?.notIfPublic ? " AND visibility <> 'public'" : ''} RETURNING visibility, groupId, workspaceRef`,
     ).get(
       file.mimeType, file.size, file.data, JSON.stringify(file.tags || []), file.createdAt, file.federate ? 1 : 0,
       utf8Verified === null ? null : (utf8Verified ? 1 : 0), file.aiProvenanceId ?? null, file.blobRef ?? null, rowVersion,
-      file.ownerGaii, file.key,
+      file.writtenByApp ?? null, file.ownerGaii, file.key,
     ) as { visibility: string; groupId: string | null; workspaceRef: string | null } | undefined, whileStanding);
     if (!row) return null;
     return {
@@ -294,8 +297,8 @@ export const fileMethods = {
     const v = move.utf8Verified;
     // New content (an approved change to a public file) also replaces what the bytes are, in the same write.
     const c = move.content;
-    const contentSet = c ? ', mimeType = ?, aiProvenanceId = ?, tags = ?, createdAt = ?' : '';
-    const contentArgs = c ? [c.mimeType, c.aiProvenanceId ?? null, JSON.stringify(c.tags), c.createdAt] : [];
+    const contentSet = c ? ', mimeType = ?, aiProvenanceId = ?, writtenByApp = ?, tags = ?, createdAt = ?' : '';
+    const contentArgs = c ? [c.mimeType, c.aiProvenanceId ?? null, c.writtenByApp ?? null, JSON.stringify(c.tags), c.createdAt] : [];
     const result = this.db.prepare(
       `UPDATE storage_files SET blobRef = ?, data = ?, size = ?, utf8Verified = ?, rowVersion = ?${contentSet}
        WHERE ownerGaii = ? AND key = ? AND rowVersion IS ? AND blobRef IS ?`,

@@ -42,7 +42,7 @@ const DAY_MS = 86_400_000;
 export const DAY_MAX = 1000;
 export const PER_TARGET = 20;
 
-const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
+const refuse = (status: number, code: string, message: string, details?: Record<string, unknown>): Refusal => ({ ok: false, status, code, message, ...(details ? { details } : {}) });
 const dayPace = accountLimiter('limit:public-reports', { windowMs: DAY_MS, max: DAY_MAX },
     () => 'This server received its most reports without an account for today. Write to the contact address on the terms page, or try again tomorrow.', () => 'node');
 
@@ -71,7 +71,7 @@ export async function receivePublicReport(deps: { storage: Storage; config: Aime
     if (!target) return refuse(400, 'VALIDATION_ERROR', 'Say what you report: url, its web address, or type and id.');
 
     const turn = await dayPace('node');
-    if (!turn.ok) return refuse(429, 'RATE_LIMITED', turn.message);
+    if (!turn.ok) return refuse(429, 'RATE_LIMITED', turn.message, { retry_after_sec: turn.retryAfterSec });
     const reference = randomBytes(8).toString('hex');
     const waiting = (await storage.getFlagsByTarget(target.type, target.id)).filter(f => f.status === 'active' && f.flaggedBy.startsWith(VISITOR_REPORTER));
     if (waiting.length < PER_TARGET) {

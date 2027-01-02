@@ -38,6 +38,7 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2027-01-02 — A workspace record an app writes under its grant names the app (writtenByApp).
  *   2026-12-29 — deleteWorkspaceInstance takes `by`: the owner is told when an agent deletes a record it may not
  *     read (classification/unread-delete.ts).
  *   2026-12-27 — findWorkspaceRecord moved to place/find-record.ts (folder boundaries).
@@ -93,6 +94,7 @@ import { collapseKeyTo } from '../place/record-helpers.js';
 import { afterMemoryWrite } from '../memory/write.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
+import { appOfWrite } from '../app-record/app-space-identity.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import type { ContentReader } from '../classification/reader.js';
 import { recordItem, removedOf, unreadBy, tellOwnerOfUnreadDelete } from '../classification/unread-delete.js';
@@ -183,6 +185,7 @@ export async function writeWorkspaceRecord(
     const { storage } = deps;
     const prev = input.prev === undefined ? await findWorkspaceRecord(storage, input.key) : input.prev;
     const now = new Date().toISOString();
+    const writtenByApp = await appOfWrite(storage, deps.config.nodeId);
     const record = {
         key: input.key,
         ownerGaii: input.owner,
@@ -193,6 +196,7 @@ export async function writeWorkspaceRecord(
         tags: withoutWriterTag(prev?.tags),
         ttlHours: null,
         ...(input.aiProvenanceId ? { aiProvenanceId: input.aiProvenanceId } : {}),
+        ...(writtenByApp ? { writtenByApp } : {}),
         version: prev ? prev.version + 1 : 1,
         createdAt: prev?.createdAt ?? now,
         updatedAt: now,

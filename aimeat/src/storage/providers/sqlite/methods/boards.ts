@@ -8,6 +8,7 @@
  * @structure boardMethods
  * @usage Object.assign(SqliteStorage.prototype, boardMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — BoardPost.writtenByApp is stored and read.
  *   2026-12-28 — boardsWithPostsOf (security review portion 85, B-3).
  *   v1.1.2 — 2026-12-25 — createBoardSubscription replaces the identity's subscription on the board, as the
  *     PostgreSQL twin does (security review portion 61b, F-7cc6533253).
@@ -148,8 +149,8 @@ export const boardMethods = {
 
   async createPost(this: SqliteStorage, post: BoardPostRecord): Promise<BoardPostRecord> {
     this.db.prepare(
-      `INSERT INTO board_posts (boardId, id, authorGaii, title, body, category, tags, ttlExpiresAt, reactions, replyTo, createdAt, semantic, aiProvenanceId)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO board_posts (boardId, id, authorGaii, title, body, category, tags, ttlExpiresAt, reactions, replyTo, createdAt, semantic, aiProvenanceId, writtenByApp)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       post.boardId, post.id, post.authorGaii,
       post.title, post.body, post.category ?? null,
@@ -159,6 +160,7 @@ export const boardMethods = {
       post.semantic ? JSON.stringify(post.semantic) : null,
       // TARGET-058 (Phase 9 step 0). NULL = unstated, which is never "a human wrote it".
       post.aiProvenanceId ?? null,
+      post.writtenByApp ?? null,
     );
     return post;
   },
@@ -357,6 +359,7 @@ export const boardMethods = {
     if (row.replyTo) record.replyTo = row.replyTo as string;
     if (row.semantic) record.semantic = JSON.parse(row.semantic as string);
     if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
+    if (row.writtenByApp) record.writtenByApp = row.writtenByApp as string;
     return record;
   },
 

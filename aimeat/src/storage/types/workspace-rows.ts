@@ -42,6 +42,7 @@
  *   - WorkspaceRowRevision -- an earlier content of a row, kept when another writer family replaced it
  * @usage import type { WorkspaceRowRecord } from '../storage/interface.js';
  * @version-history
+ *   2027-01-02 — WorkspaceRowRecord.writtenByApp: the app whose grant wrote the row's current content.
  *   v1.2.0 — 2026-11-20 — WorkspaceRowAggregateQuery and WorkspaceRowAggregate: an organism's own measure.
  *   v1.1.1 — 2026-10-27 — The comment on WorkspaceRowRevision.id says the row label is addressed by
  *     rowId, as every label writer and reader does since secaudit2026oct26.
@@ -89,6 +90,8 @@ export interface WorkspaceRowRecord {
    * as `createdBy`. Optional so a caller that builds a record (an import, a test) need not name it.
    */
   updatedBy?: string;
+  /** The stable id of the app whose grant wrote the current content (migration 0212). Absent: no app did. */
+  writtenByApp?: string;
   /** The row itself. */
   body: Record<string, unknown>;
   /** Serialised size of `body`, so a quota check never has to re-measure. */

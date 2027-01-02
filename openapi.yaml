@@ -30565,6 +30565,7 @@ paths:
                   type: object
                   properties:
                     type: { type: string, enum: [key, none] }
+                    header: { type: string, enum: [bearer, api-key], description: 'How the key is sent, for openai-compatible and local only: `bearer` (the default) as Authorization Bearer, `api-key` in the api-key header, which Azure AI and some API gateways read. The write replaces the record, so send it again with each write.' }
                 capabilities:
                   type: object
                   x-aimeat-length: body
@@ -36800,7 +36801,8 @@ paths:
         outcome, and event (agent.approved, agent.ran, app.published, task.started_by_app) on the entries
         that have one. task.started_by_app is an app's start of a task that waited for the owner in
         person, and its entry has `detail`: which app, which task, and why it waited. An entry carries
-        `ms` (how long the node took) and, when it failed, `reason` (the refusal or error code).
+        `ms` (how long the node took) and, when it failed, `reason` (the refusal or error code). An entry
+        of a change an app made over REST under its grant has `app` (`owner/filename`).
         `actor` narrows it to one agent of the account (its name, or name#owner@node) or the account
         itself (`me`), `app` to one app of the account; with `summary=true` the answer is
         `{ since, until, summary: { calls, ok, refused, error, ms_p50, ms_p95, top, reasons, first_at,
@@ -40598,7 +40600,8 @@ paths:
         show (outside its audience, hidden from AI, above an agent's clearance) is not listed, as
         `GET /v1/memory/files/{key}` answers it 404. `count=true` without `exclude_prefix` counts
         every stored file. Each file carries `federate`, the mark its upload set (a record only:
-        this node sends no file to another node).
+        this node sends no file to another node), and `written_by_app`, the stable id of the app whose
+        grant wrote the current bytes (null when no app wrote them).
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -43929,6 +43932,10 @@ paths:
                           embed_url: { type: string }
                           embed_markdown: { type: string }
                           versioned_url: { type: string }
+                          written_by_app:
+                            type: string
+                            nullable: true
+                            description: The stable id of the app whose grant wrote the file; null when no app wrote it.
                           ai_provenance:
                             allOf:
                               - $ref: '#/components/schemas/AiProvenanceItemBlock'
@@ -43968,6 +43975,8 @@ paths:
         The caller's own files: each with `key`, `size`, `mime_type`, `visibility`, `created_at`,
         `store` (where the bytes are) and `federate`, the mark the upload set. The mark only records
         that the file is one to share with federated nodes; this node sends no file to another node.
+        `written_by_app` is the stable id (`app_<uuidv7>`) of the app whose grant wrote the current bytes,
+        null when no app wrote them.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -45297,7 +45306,8 @@ paths:
             payer's owner gave on), pacing_burn (the burned share), pacing_earn (the provider's
             share), pacing_refund (a failed use gave the pacing back), pacing_pack (morsels bought
             with money from the operator) and pacing_pack_refund (the payment of a pack went back, and
-            the morsels of it still on the balance were taken off).
+            the morsels of it still on the balance were taken off). A move to another home node writes
+            home_move_out at the old home and home_move_in at the new one.
           schema:
             type: string
             example: pacing_charge
@@ -45432,6 +45442,11 @@ paths:
         Each post has an `ai_provenance` block (AiProvenanceItemBlock) when this node holds a
         statement about how it was written. On a PUBLIC board that record resolves anonymously at
         `/v1/provenance/{id}` too — provenance visibility follows the content it describes.
+
+
+        A post of the caller's own account also has `written_by_app`, the stable id of the app whose
+        grant wrote it (null when no app did). Another reader's answer has no such field. The same holds
+        for one post and for the replies.
 
 
         A board that does not exist answers 404 NOT_FOUND, as a post to it does. So does the public board
@@ -53101,7 +53116,8 @@ paths:
       description: >
         Assemble all uploaded chunks into the final file, through the same write as POST
         /v1/storage. `ai_provenance` / `ai_provenance_id` say how the assembled bytes were made, with
-        the same rules and refusals as there; the answer includes the file's `ai_provenance`.
+        the same rules and refusals as there; the answer includes the file's `ai_provenance` and
+        `written_by_app`.
       tags: [Storage]
       security:
         - BearerAuth: []
@@ -74733,6 +74749,9 @@ paths:
 
         `since`/`until` bound `occurred_at` inclusively. `changed_since` bounds `updated_at`
         exclusively and is what an incremental sync follows.
+
+        A row an app wrote under its grant carries `writtenByApp`, the app's stable id, for the account
+        that wrote it last. Other members' answers leave it out.
       tags: [Organisms]
       security: [{ bearerAuth: [] }]
       parameters:

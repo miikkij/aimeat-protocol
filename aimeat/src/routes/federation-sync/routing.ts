@@ -81,7 +81,8 @@ import { parseGaiiLoose, resolveIdentity } from '../../utils/gaii.js';
 import { createWorkItem } from '../../services/work/create-work-item.js';
 import { isWorkPayload, WORK_INPUT_NOT_OBJECT } from '../../services/work-record/work-payload.js';
 import { workServerFields } from '../../services/work/work-server.js';
-import { presentWorkCost, routingFee } from '../../services/morsel/morsel.js';
+import { presentWorkCost, routingFee, ROUTING_FEE_MORSELS } from '../../services/morsel/morsel.js';
+import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 
 /**
@@ -229,7 +230,7 @@ export function registerRoutingRoutes(router: Router, config: AimeatConfig, stor
             type: 'federation_routing', trackingCode: `relay:${relayPath}`,
         });
         const refuseForFee = () => res.status(402).json(error(config.nodeId, 'INSUFFICIENT_MORSELS',
-            'Insufficient morsels for the routing fee (1 morsel)'));
+            insufficientMorselsMessage(config, ROUTING_FEE_MORSELS)));
 
         // The manifest the caller sent, checked before the fee and the request (relay-route.ts).
         const inboundManifest = readRouteManifest(req.body?.route_manifest, (req.headers['x-forwarded-from'] as string | undefined) ?? config.nodeId);

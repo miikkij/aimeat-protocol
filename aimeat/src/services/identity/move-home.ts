@@ -29,6 +29,7 @@
  *   moveRound()
  * @usage const out = await confirmMoveOut(deps, caller.ownerGhii, { request_id });
  * @version-history
+ *   2027-01-02 — The balance that leaves with the person has a line in their ledger (takeMovedMorsels; Core 2027-01 PACE-04).
  *   2026-12-29 — A computer the operator runs for the person stays here: its anchor does not move, and an agent
  *     whose key is on it moves with a key nobody holds, so it signs in again (consumer accounts phase 9).
  *   2026-12-25 — The confirmation and the done message answer what the move leaves here: connected accounts,
@@ -42,6 +43,7 @@
  *   2026-12-24 — A home computer holds no member account, so it gets no log of a moved person.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
+import { randomUUID } from 'node:crypto';
 import { isHomePeer } from '../federation-record/tiers.js';
 import { generateKeyPair, sign, verify } from '../../auth/keypair.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -326,7 +328,7 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
   if (m.state === 'confirmed') {
     // The morsels are at the new home now, and the agents act from there (routes/auth.ts refuses
     // them a token here); their rows go with the moved data, in purgeMoved.
-    await deps.storage.updateGHII(m.ghii, { morselBalance: 0 });
+    await takeMovedMorsels(deps, m);
     const keptBack = Array.isArray(msg.body.kept_back) ? (msg.body.kept_back as KeptBack[]) : [];
     await putMoveOut(deps.storage, m.ghii, cur => ({ ...(cur ?? m), state: 'done', done_at: new Date().toISOString(), ...(counts ? { counts } : {}), kept_back: keptBack }));
   }
@@ -334,6 +336,26 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
   emitChange('identity');
   const now = (await getMoveOut(deps.storage, m.ghii)) ?? m;
   return { ok: true, purged: purge, peers: now.peers ?? [], left: await leftAtHome(deps.storage, now) };
+}
+
+/**
+ * The balance of a person who moved goes to 0 with a line in their ledger that says where the morsels
+ * went (Core 2027-01 PACE-04). The balance is debited as it stands, in one step with its line, so an
+ * amount that arrives beside it gets a line of its own on the next try and is never set away unseen.
+ */
+async function takeMovedMorsels(deps: MoveDeps, m: MoveOut): Promise<void> {
+  const { storage } = deps;
+  for (let tries = 0; tries < 5; tries++) {
+    const had = (await storage.getGHII(m.ghii))?.morselBalance ?? 0;
+    if (!(had > 0)) return;
+    await storage.transaction(async () => {
+      if (!await storage.debitBalance(m.ghii, had)) return;
+      await storage.addTransaction({
+        id: `tx-${randomUUID()}`, gaii: m.ghii, type: 'home_move_out', amount: -had,
+        counterpartyGaii: `node:${m.to.node_id}`, trackingCode: `home-move:${m.request_id}`, timestamp: new Date().toISOString(),
+      });
+    });
+  }
 }
 
 /**

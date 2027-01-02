@@ -11,6 +11,7 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2027-01-02 — A published record names the app that wrote its draft, or the app that publishes it (writtenByApp).
  *   2026-12-30 — workspaceCountsByOrg and workspaceNamesByOrg read each registry through registryEntriesOf: one
  *     organism's record of another form ended the list of all of them (security review portion 98, V3-4).
  *   2026-12-29 — publishDraftsBatch reads a direct value and a named version only where the caller gave one for that
@@ -220,6 +221,7 @@ import {
   draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, namedVersionViolations, publishBatchUntilStored, publishUntilStored, storePublishes,
   type BatchAttempt, type BatchPublishItemResult, type LostPublish, type PublishRow,
 } from '../internal/publish-store.js';
+import { appOfWrite } from '../../app-record/app-space-identity.js';
 
 export type OrganismGate = ReturnType<typeof createOrganismGate>;
 
@@ -416,6 +418,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // byte-level detection join is approximate, and re-minting here would have to invent a
     // declaration nobody made.
     const provenanceId = draft.aiProvenanceId ?? undefined;
+    const writtenByApp = draft.writtenByApp ?? await appOfWrite(storage, config.nodeId);
     // .latest (current state) is owned by a member's GHII — ONE owner per key, so it never forks into
     // per-agent duplicates a read then has to disambiguate. Preserve the record's existing owner
     // (normalised to their GHII — never a raw agent GAII); a brand-new record is owned by the publisher's
@@ -435,14 +438,14 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const row: PublishRow = {
       latest: {
         key: `${base}.latest`, ownerGaii: latestOwner, value: draftValue,
-        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
+        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), ...(writtenByApp ? { writtenByApp } : {}),
         visibility: vis, tags, ttlHours: null,
         version: (existingLatest?.version ?? 0) + 1,
         createdAt: existingLatest?.createdAt ?? now, updatedAt: now,
       },
       ...(versioned ? { version: {
         key: `${base}.version.${n}`, ownerGaii: publisher, value: draftValue,
-        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}),
+        ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), ...(writtenByApp ? { writtenByApp } : {}),
         visibility: vis, tags, ttlHours: null, version: 1, createdAt: now, updatedAt: now,
       } } : {}),
       seen, drafts: copies,
@@ -581,6 +584,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // first occurrence is decided, every later one is refused.
     const seen = new Set<string>();
 
+    const byApp = await appOfWrite(storage, config.nodeId);
     for (const instance of instances) {
       if (seen.has(instance)) {
         results.push({ instance, ok: false, code: 'DUPLICATE_ID', violations: [{ message: `id "${instance}" appears more than once in this batch; only its first occurrence was decided`, path: '/' }] });
@@ -593,7 +597,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const direct = directValues && Object.hasOwn(directValues, instance) ? directValues[instance] : undefined;
       const fromDraft = draftToPublish(items, base, earlier.get(instance));
       const draft = direct
-        ? { value: direct.value, ownerGaii: publisher, visibility: (direct.visibility ?? 'owner') as MemoryRecord['visibility'], tags: [] as string[], aiProvenanceId: direct.aiProvenanceId }
+        ? { value: direct.value, ownerGaii: publisher, visibility: (direct.visibility ?? 'owner') as MemoryRecord['visibility'], tags: [] as string[], aiProvenanceId: direct.aiProvenanceId, writtenByApp: byApp }
         : fromDraft.draft;
       if (sealed.has(base)) { results.push({ instance, ok: false, code: 'ARCHIVED', violations: [{ message: RECORD_ARCHIVED, path: '/' }] }); continue; }
       if (!draft) { results.push({ instance, ok: false, code: 'NO_DRAFT' }); continue; }
@@ -681,7 +685,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // explicit version is what setMemory INSERTs; on an in-place UPDATE setMemory recomputes it — same
       // as publishDraft, since bulkSetMemory reuses setMemory verbatim.
       const latestOwner = existingLatest ? ownerGhiiOf(existingLatest.ownerGaii) : ownerGhii;
-      const written = { value: draftValue, ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), visibility: vis, tags, ttlHours: null, updatedAt: now };
+      const writtenByApp = draft.writtenByApp ?? byApp;
+      const written = { value: draftValue, ...(provenanceId ? { aiProvenanceId: provenanceId } : {}), ...(writtenByApp ? { writtenByApp } : {}), visibility: vis, tags, ttlHours: null, updatedAt: now };
       // With it go (storePublishes): any .latest copy under a DIFFERENT owner (single-owner key), and EVERY
       // copy of the draft (none for a direct import).
       toStore.set(instance, {

@@ -115,7 +115,7 @@ export async function sendOutboundSettlement(
             });
             debited = true;
         } catch (err) {
-            if (err instanceof Insufficient) return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `${s.payer} has fewer than ${s.amount} morsels to send.` };
+            if (err instanceof Insufficient) return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `${s.payer} has fewer than ${s.amount} morsels to send. Its owner gets more with the daily allowance (POST /v1/wallet/request).` };
             if (!isUniqueViolation(err)) throw err;
             earlier = await storage.findTransactionByTrackingCode(s.payer, outCode(s.trackingCode), OUT_TYPE);
             if (!earlier) return conflict(`Tracking code ${s.trackingCode} is another account's settlement on this node: use a new code.`);

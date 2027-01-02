@@ -32,6 +32,8 @@
  *   const viewer = aiReadViewerOf(job.started_by);
  *   const refusal = await aiFileRefusal(storage, config, viewer, meta);
  * @version-history
+ *   2027-01-02 -- recordWordError takes no account of the app mark on an organism record: an app can have
+ *     edited a part of it, and the rest is what others wrote.
  *   v1.4.0 -- 2026-12-30 -- noteRecordsReadAsOwner and noteFileReadAsOwner: an agent that gives a model what only
  *     memory:read-as-owner opened to it leaves the owner's feed line, as the memory route's reads do.
  *   v1.3.0 -- 2026-12-24 -- The viewer of an app grant carries memory:read when it lacks it, asked for a record
@@ -122,7 +124,9 @@ export function withoutRecordWord(viewer: AiReadViewer | undefined): AiReadViewe
 /**
  * The refusal when the viewer lacks the permission that reads a record of its owner (memory:read), or
  * null. Asked with the record found, or null when there is none: both are refused alike, so the answer
- * says nothing about which keys exist. A public record and one the same app wrote pass.
+ * says nothing about which keys exist. A public record and one the same app wrote pass. A record of an
+ * organism does not pass on the app's mark: an app that appended to a shared document, or published a
+ * draft, is its last writer, and the document holds what others wrote.
  */
 export async function recordWordError(
   deps: { storage: Pick<Storage, 'getAppIdentityByApp'>; config: Pick<AimeatConfig, 'nodeId'> },
@@ -130,7 +134,7 @@ export async function recordWordError(
 ): Promise<AiInputHiddenError | null> {
   const lacks = viewer?.lacks;
   if (!lacks?.record) return null;
-  if (record && (record.visibility === 'public' || await wroteTheRecord(deps, record, lacks.actor.app))) return null;
+  if (record && (record.visibility === 'public' || (!key.startsWith('organism.') && await wroteTheRecord(deps, record, lacks.actor.app)))) return null;
   const refusal = aiUseRefusal(lacks.actor, lacks.record, `"${key}" names a memory record of the account, and the call would give it to an AI model.`);
   return new AiInputHiddenError(refusal.message, refusal.details);
 }

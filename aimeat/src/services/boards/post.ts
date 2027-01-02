@@ -30,6 +30,7 @@
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 — A post and a reply an app writes under its grant name the app (writtenByApp).
  *   2027-01-02 — The amount a post takes is called pacing: boardPostToll, maxTollMorsels and the code
  *     PACING_CHANGED (Core PACE-11). What a post takes is unchanged.
  *   2026-12-27 — removePostAsStaff, for the content review. On a node with moderation.binding_decisions an
@@ -71,6 +72,7 @@ import type { Storage, BoardPostRecord, BoardRecord } from '../../storage/interf
 import { executeHooks } from '../hooks/hooks.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai-provenance/provenance.js';
 import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
+import { appOfWrite } from '../app-record/app-space-identity.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { dropPersonRiskEntry } from '../content-risk/risk-keys.js';
 import { emitChange } from '../event-bus.js';
@@ -83,6 +85,7 @@ import { isOperatorCaller } from '../operator/override.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
 import { PACING_NAMES, pacingChangedCode } from '../morsel/pacing-names.js';
+import { insufficientMorselsMessage } from '../../commerce/pacing-pack.js';
 
 /** The bounds BoardPostSchema applies on the HTTP door, named here so both doors share them. */
 export const BOARD_POST_LIMITS = {
@@ -310,6 +313,7 @@ export async function createBoardPost(
             enabled: config.aiProvenance,
         });
 
+        const writtenByApp = await appOfWrite(storage, config.nodeId);
         const hours = input.ttlHours ?? board.rules?.defaultTtlHours ?? DEFAULT_TTL_HOURS;
         return storage.createPost({
             id: `post-${randomBytes(8).toString('hex')}`,
@@ -323,11 +327,12 @@ export async function createBoardPost(
             reactions: {},
             createdAt: new Date().toISOString(),
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            ...(writtenByApp ? { writtenByApp } : {}),
         });
     });
     if (post === 'no board') return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
     if (!post) {
-        return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `Posting costs ${charged} morsels` };
+        return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: insufficientMorselsMessage(config, charged) };
     }
     // A shared write when someone other than the board's keeper posts: its content risk marks are
     // written beside it, off this call (content/risk-intake.ts decides whether it is a shared write).
@@ -546,6 +551,7 @@ export async function createBoardReply(
 
     // A reply lives as long as the notice it answers. Until 2026-08-30 it carried no expiry at all,
     // so replies outlived their parents and the TTL sweep never reached them.
+    const writtenByApp = await appOfWrite(storage, config.nodeId);
     const reply = await storage.createReply({
         id: `reply-${randomBytes(8).toString('hex')}`,
         boardId: input.boardId,
@@ -558,6 +564,7 @@ export async function createBoardReply(
         ...(parent.ttlExpiresAt ? { ttlExpiresAt: parent.ttlExpiresAt } : {}),
         createdAt: new Date().toISOString(),
         ...(aiProvenanceId ? { aiProvenanceId } : {}),
+        ...(writtenByApp ? { writtenByApp } : {}),
     });
     // Deleted since it was read above.
     if (!reply) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };

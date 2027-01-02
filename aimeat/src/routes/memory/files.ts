@@ -5,6 +5,7 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 -- The list and the upload answer say which app wrote a file (`written_by_app`).
  *   2026-12-30 -- POST /v1/memory/files stores a file only while its account stands (410 ACCOUNT_GONE).
  *   2026-12-26 -- POST /v1/memory/files refuses a sharing group the writer neither owns nor is in.
  *   v1.18.0 -- 2026-12-15 -- GET /v1/memory/files lists each file's `federate` mark, as GET /v1/storage does.
@@ -265,6 +266,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       visibility: file.visibility,
       tags: file.tags || [],
       created_at: file.createdAt,
+      written_by_app: file.writtenByApp ?? null,
       // Ready-to-embed, owner-addressed URL. Embedding this in a workspace document scopes the file to
       // that workspace's members on save (never the public internet) — use it, not /v1/memory/files/<key>.
       embed_url: pubEmbedUrl(file.ownerGaii, file.key),
@@ -428,6 +430,8 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
         visibility: f.visibility,
         tags: f.tags || [],
         created_at: f.createdAt,
+        // The stable id of the app whose grant wrote the bytes, as GET /v1/memory/:key gives it for a record.
+        written_by_app: f.writtenByApp ?? null,
         // Where the bytes are: `database`, `node:<name>` or `own:<name>`.
         store: choiceIdOf(parseBlobRef(f.blobRef)?.storeId),
         // The mark the upload set, as GET /v1/storage lists it.

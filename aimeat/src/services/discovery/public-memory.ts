@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public cross-owner memory discovery; keeps the page-count response contract.
  * @version-history
+ *   2027-01-02 — Each record is asked the classification, for every reader, and a page is filled with what
+ *     the reader may see (Core 2027-01 DATA-27).
  *   2026-12-30 — A stored tag that is no text is left out of the comparison and of the row (security review portion 98).
  *   2026-12-27 — A closed account's records and those decided against are left out (consumer accounts phase 5).
  *   2026-12-26 — What the node keeps in public about an agent it hides is left out (known/agent-records.ts;
@@ -25,6 +27,8 @@ import { organismKeysCarried } from '../classification/group-shares-classificati
 import { withoutHiddenToolManifests, type ManifestReader } from '../app-rights/tools-manifest-reach.js';
 import { withoutHiddenAgents } from '../known/agent-records.js';
 import { withoutWithheldRecords } from '../known/withheld.js';
+import { readerFor, type ContentReader } from '../classification/reader.js';
+import { memoryTarget } from '../classification/labels.js';
 
 /** The row with the tags that are text: a package install before 2026-12-30 stored a tag of any type. */
 function withTextTags<T extends { tags: string[] }>(row: T): T {
@@ -37,7 +41,10 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
   /** The caller's account and session, and whether it passes the operator check: the records of an app
    *  that is closed for the caller are not named (app-rights/tools-manifest-reach.ts). */
   reader?: ManifestReader; readerIsOperator?: boolean;
+  /** The caller's classification reader. Left out, the list is what a caller with no account may see. */
+  content?: ContentReader;
 }) {
+  const content = opts.content ?? readerFor({ storage, config }, null);
   // Keep JavaScript's Unicode substring semantics on both providers. SQL lower/LIKE differs
   // between SQLite and PostgreSQL. Project metadata once; page only the matching public rows.
   const result = await storage.listAllMemoryMeta({ prefix: opts.prefix, ownerPrefix: opts.owner,
@@ -48,13 +55,15 @@ export async function discoverMemory(storage: Storage, config: AimeatConfig, cal
     row.tags.some(tag => tag.toLowerCase().includes(query))));
   // Before paging, so a page never comes back short because of what it may not show.
   const { kept } = await organismKeysCarried({ storage, config }, matching, caller);
-  if (opts.readerIsOperator) return kept.slice(opts.offset, opts.offset + opts.limit);
-  const open = await withoutHiddenToolManifests(storage, withoutWithheldRecords(kept), opts.reader ?? null);
-  // An agent is read for each of its records, so only as many rows are asked about as the page needs.
+  const open = opts.readerIsOperator ? kept : await withoutHiddenToolManifests(storage, withoutWithheldRecords(kept), opts.reader ?? null);
+  // An agent is read for each of its records, and a record's label with it, so only as many rows are
+  // asked about as the page needs.
   const end = opts.offset + opts.limit;
   const shown: typeof open = [];
   for (let at = 0; at < open.length && shown.length < end; at += opts.limit) {
-    shown.push(...await withoutHiddenAgents(storage, config, open.slice(at, at + opts.limit), { principal: caller }));
+    const rows = open.slice(at, at + opts.limit);
+    const reachable = opts.readerIsOperator ? rows : await withoutHiddenAgents(storage, config, rows, { principal: caller });
+    shown.push(...await content.show(reachable, r => memoryTarget(r.ownerGaii, r.key)));
   }
   return shown.slice(opts.offset, end);
 }

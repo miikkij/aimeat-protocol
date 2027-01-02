@@ -19,6 +19,7 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2027-01-02 -- GET /v1/skills/:name/zip names the skill's provenance record in the headers (Core 2027-01 PROV-12).
  *   2026-12-30 -- GET /v1/skills/:name and GET /v1/agents/:name/skills record which skills an agent or an app loaded
  *     (services/skill/load-usage.ts).
  *   2026-12-29 -- DELETE /v1/skills/:name says who asks in every scope, so the owner is told when an agent
@@ -110,6 +111,7 @@ import { parseSkillVisibility, SKILL_VISIBILITY_HINT } from '../services/skill/a
 import { ProvenanceScopeError } from '../services/ai-provenance/provenance.js';
 import { parseDeclaredProvenanceInput } from '../services/ai/provenance-input.js';
 import { provenanceWriteEcho } from '../services/ai/provenance-echo.js';
+import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 import { readerFor } from '../services/classification/reader.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import {
@@ -456,6 +458,8 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       const bareName = skill.name;   // pin stripped — the wrapper dir must equal the skill name
       // The wrapper is a directory a reader extracts into, so it must be a skill name (secaudit2026oct22).
       if (!SKILL_NAME_RE.test(bareName)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Skill not found: ${nameParam}`)); return; }
+      // The bytes of the archive are not the bytes the record describes, so the headers name it (PROV-12).
+      setProvenanceHeaders(res, await loadServedProvenance(storage, config, skill.aiProvenanceId));
       const archive = new ZipArchive({ zlib: { level: 6 } });
       const chunks: Buffer[] = [];
       archive.on('data', (c: Buffer) => chunks.push(c));

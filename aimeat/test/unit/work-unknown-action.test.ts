@@ -55,6 +55,15 @@ afterEach(() => { (storage as unknown as SqliteStorage).close(); });
 const ask = (action_id: string, provider_gaii = HELPER) =>
   createWorkItem(config, storage, ALICE, { action_id, provider_gaii, input: { text: 'hello' }, ttl_hours: 720 }, new Map());
 
+describe('work the requester has too few morsels for', () => {
+  it('is refused with 402 that says how to get more (Core PACE-10), and stores nothing', async () => {
+    const out = await ask('paced');
+    expect(out).toMatchObject({ status: 402, code: 'INSUFFICIENT_MORSELS' });
+    expect((out as { error: string }).error).toContain('POST /v1/wallet/request');
+    expect(await storage.listWorkByProvider(HELPER)).toEqual([]);
+  });
+});
+
 describe('work for an action the provider never published', () => {
   it('is refused with 404 ACTION_NOT_FOUND and stores nothing', async () => {
     const out = await ask('no-such-action');

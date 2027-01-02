@@ -35,7 +35,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 export function moderationRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const deps = { storage, config, closeMcpSessions: closeMcpSessionsForGaii };
-  const refuse = (res: Response, r: Refusal): void => { res.status(r.status).json(error(config.nodeId, r.code, r.message)); };
+  const refuse = (res: Response, r: Refusal): void => { res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details)); };
   const asked = [requireAuth(), requireModerator(storage), singleQuery(config.nodeId, 'type', 'id')];
 
   router.get('/v1/moderation/content', ...asked, async (req, res) => {

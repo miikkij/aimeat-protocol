@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2027-01-02 — board_posts.writtenByApp (mirrors Postgres 0212).
  *   2026-12-29 — The later columns of owners moved to schema-columns-owners.ts (max-file-lines).
  *   2026-12-28 — flags.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-28 — organism_memberships.addedDirectly (migration 0208; security review portion 85, D-1).
@@ -531,6 +532,7 @@ export function initializeSchema(db: Database.Database): void {
   // item. Mirrors Postgres migration 0020. A public board's posts also join PUBLICLY_LINKED above;
   // an agent message stays private, like a direct message.
   safeAddColumn('board_posts', 'aiProvenanceId', 'TEXT');
+  safeAddColumn('board_posts', 'writtenByApp', 'TEXT');
   safeAddColumn('agent_messages', 'aiProvenanceId', 'TEXT');
   // The other direction: which provenance record a metered LLM call produced, so "what did this
   // money buy?" is one join rather than a guess.

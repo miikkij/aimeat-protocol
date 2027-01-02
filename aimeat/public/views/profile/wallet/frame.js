@@ -128,6 +128,8 @@ export function rowWords(tx, self, agents) {
   let title;
   if (kind === 'granted') {
     title = x('kind.' + (tx.type === 'daily_allowance' ? 'allowance' : tx.type));
+  } else if (tx.type === 'home_move_in' || tx.type === 'home_move_out') {
+    title = x(tx.type === 'home_move_in' ? 'row.homeMoveIn' : 'row.homeMoveOut');
   } else if (tx.type === 'pacing_pack') {
     title = x('row.pacingPack');
   } else if (tx.type === 'pacing_pack_refund') {

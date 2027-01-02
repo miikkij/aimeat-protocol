@@ -114,6 +114,24 @@ listing in `toll_morsels` only. It no longer carries `base_price` with morsels i
   with the consent layer on, which is the default, does not change.
 - **The permission words are published.** `openapi.yaml` lists every permission word of the node, and which wider word
   covers which narrower one, in `x-aimeat-scopes`.
+- **A skill a caller may not read answers 404.** A skill of the node's library that is not public answered
+  403 to a caller who is not signed in. It now answers 404 `NOT_FOUND`, as a name that does not exist does.
+- **A repeated request runs once across processes and restarts.** A `POST` or `PUT` with an
+  `Idempotency-Key` from a caller with an account is remembered in the database for 24 hours. Before, each
+  process remembered its own, and a restart forgot them. During a deploy without a gap the older process
+  does not read the new record.
+- **More answers say when to try again.** Every 429 `RATE_LIMITED` carries `Retry-After`.
+- **Deprecated operations say so.** Six operations that the API description marks as deprecated now answer
+  with the `Deprecation` header and a `Link` to the operation to use. They work as before, and no
+  release that removes them is decided: `GET /v1/auth/challenge`, `GET /v1/prompts/{tier}`,
+  `GET /v1/admin/backup`, `POST /v1/admin/restore`, `PUT /v1/finance/reminders/settings`, and
+  `POST /v1/admin/setup/token`, which already answers 410.
+- **What an app wrote names the app.** A stored file, a board post, a comment and a workspace row get the
+  app's id when an app writes them under its grant, as a memory record already did. Older ones name none.
+- **The list of public records asks the classification.** `GET /v1/memory/discover` leaves out a record
+  that its classification hides from the reader. This needs classification to be on.
+- **An AI provider can take its key in the `api-key` header.** Set `auth.header` to `api-key` in the
+  record of an `openai-compatible` or `local` provider. A record without it works as before.
 
 ### Answers that move into the response envelope in 5.1.0
 

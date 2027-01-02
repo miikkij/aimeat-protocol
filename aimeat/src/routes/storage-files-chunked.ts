@@ -17,6 +17,7 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2027-01-02 -- Complete answers `written_by_app`, as the other uploads do.
  *   2026-12-30 -- Complete stores the file only while the accounts it is for stand (410 ACCOUNT_GONE).
  *   2026-12-26 -- A session of another account answers 404 as a session that does not exist (uploadOf).
  *   2026-12-13 -- Init asks the label's audience cap (409 LABEL_CAPS_AUDIENCE) and the publish gate's
@@ -459,6 +460,7 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             visibility: file.visibility,
             chunks_assembled: sortedIndices.length,
             created_at: file.createdAt,
+            written_by_app: file.writtenByApp ?? null,
             // The /v1/pub address plus ?v=<this write>, as every other storage upload answers: a
             // re-upload to the same key is otherwise served from browsers' five-minute copies.
             versioned_url: versionedAddress(pubEmbedUrl(file.ownerGaii, file.key), file),

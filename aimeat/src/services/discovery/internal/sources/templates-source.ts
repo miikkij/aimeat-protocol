@@ -12,6 +12,7 @@
  * @structure createTemplatesSource(storage, config) → DiscoverySource
  * @usage registry.register(createTemplatesSource(storage, config));
  * @version-history
+ *   2027-01-02 — A proposal is asked the classification, as the list of public records asks it (Core DATA-27).
  *   2026-12-30 — A record is read through readTemplateProposal, each field in its own type and size
  *     (security review portion 98).
  *   2026-12-28 — The public scope leaves out the proposals of a closed account and those decided against
@@ -34,6 +35,7 @@ import { pickByPurpose } from '../../../text-match/purpose-match.js';
 import { scopeIsCovered } from '../../../../utils/scope-coverage.js';
 import { publicLevelsServed } from '../../../closed-node-level.js';
 import { withoutWithheldRecords } from '../../../known/withheld.js';
+import { memoryTarget } from '../../../classification/labels.js';
 
 export const TEMPLATES_SOURCE_ID = 'templates';
 const PREFIX = 'template.catalog.';
@@ -71,7 +73,9 @@ export function createTemplatesSource(storage: Storage, config: AimeatConfig): D
       }
 
       // readTemplateProposal is the one reader of these records; one whose value is no object is left out.
-      const hits = records.filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key))
+      // What the caller's classification reader does not show is no hit, as in the memory source.
+      const proposals = records.filter(r => TEMPLATE_PROPOSAL_KEY_RE.test(r.key));
+      const hits = (await ctx.reader.show(proposals, r => memoryTarget(r.ownerGaii, r.key)))
         .map(rec => ({ rec, m: readTemplateProposal(rec) }))
         .filter((h): h is TemplateHit => h.m !== null);
       return pickByPurpose(hits, ctx.filters.q, ({ m }) => ({ name: `${m.title} ${m.id}`, tags: m.tags, lead: m.description }), limit)

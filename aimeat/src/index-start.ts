@@ -582,8 +582,7 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
           // visitor behind the documented same-host proxy (secaudit2026oct26).
           const clientKey = upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1]);
           if (!echatRateCheck(clientKey)) {
-            socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
-            socket.destroy();
+            refuseUpgrade(socket, 429, 'RATE_LIMITED', 'Too many chat connections from this network address. Try again in a minute.');
             return;
           }
           try {

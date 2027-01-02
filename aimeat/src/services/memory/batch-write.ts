@@ -5,6 +5,7 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   2027-01-02 — Each row an app writes names the app (writtenByApp), as a single write does.
  *   2027-01-02 — A row shared with a workspace the account cannot read is named in `warnings` with
  *     NOT_IN_WORKSPACE, as the single write answers it (services/place/workspace-share-warning.ts).
  *   2026-12-27 A restored row stored without all of its tags is named in `warnings` with TAGS_LEFT_OUT
@@ -49,6 +50,7 @@ import { memoryContentBytes, memoryContentHashes } from '../../utils/memory-cont
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { tagsLeftOutWarning } from '../../utils/memory-tags.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { appOfWrite } from '../app-record/app-space-identity.js';
 import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishRequester } from '../publish-requests/store.js';
@@ -77,6 +79,8 @@ export async function writeMemoryBatch(
   kind: 'bulk' | 'import',
 ) {
   const { storage, config, memoryDb } = deps;
+  // The app whose grant made the batch: every row it writes, or asks the owner about, carries it.
+  const writtenByApp = await appOfWrite(storage, config.nodeId);
   const held: AiProvenanceRecordRow[] = [];
   // The rows the publish gate kept below public, as staged (the same objects the batch stores).
   const keptBelowPublic: MemoryRecord[] = [];
@@ -156,6 +160,7 @@ export async function writeMemoryBatch(
           }
         }
         if (opts.prepare) await opts.prepare(records, existing);
+        if (writtenByApp) for (const record of records) record.writtenByApp = writtenByApp;
         if (kind === 'import') {
           // Importing is transport, not authorship. A same-node, same-account handle must also
           // describe these bytes. An absent/unverifiable source remains unstated.
@@ -237,6 +242,7 @@ export async function writeMemoryBatch(
       await storeHeldProvenance(storage, heldProvenance);
       const out = await holdMemoryUpdate({ storage, config }, caller.publishRequester, before, {
         value: record.value, tags: record.tags, ttlHours: record.ttlHours ?? null, ...(aiProvenanceId ? { aiProvenanceId } : {}),
+        writtenByApp: writtenByApp ?? null,
       });
       if (out.ok) publishRequests.push({ key: record.key, ...out.publishRequest });
       else warnings.push({ key: record.key, code: 'PUBLISH_NOT_ASKED', message: `Not changed, the public version stays: ${out.message}` });

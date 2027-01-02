@@ -17,6 +17,9 @@ import type { MemoryRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { DiscoveryContext } from '../../src/services/discovery/types.js';
 import { createTemplatesSource } from '../../src/services/discovery/internal/sources/templates-source.js';
+import { readerFor, type ReaderAuth } from '../../src/services/classification/reader.js';
+import { memoryTarget } from '../../src/services/classification/labels.js';
+import { hideFromAiOnNode, HIDDEN_LABEL } from './classification-fixtures.js';
 
 const NODE = 'aimeat-local-001-dev';
 const ALICE = `alice@${NODE}`;
@@ -28,6 +31,7 @@ const caller = (over: Partial<DiscoveryContext['caller']>): DiscoveryContext['ca
 });
 const ctx = (c: DiscoveryContext['caller'], q?: string): DiscoveryContext => ({
   caller: c, scope: 'own', filters: q ? { q } : {}, nodeId: NODE,
+  reader: readerFor({ storage, config }, { sub: c.sub, owner: 'alice', roles: [c.isOwnerSession ? 'owner' : 'agent'] } as ReaderAuth),
 } as unknown as DiscoveryContext);
 const found = async (c: DiscoveryContext['caller'], q?: string): Promise<string[]> => {
   const src = createTemplatesSource(storage, config);
@@ -66,6 +70,27 @@ describe('the templates source on the own scope', () => {
 
   it('an ecosystem app finds nothing, even with memory:read', async () => {
     expect(await found(caller({ isEcosystem: true, gaii: `eco:drum-news#alice@${NODE}`, sub: `eco:drum-news#alice@${NODE}`, scopes: ['memory:read'] }))).toEqual([]);
+  });
+
+  it('a proposal whose classification hides it from AI is no hit for an agent, and stays one for the owner', async () => {
+    const own = new SqliteStorage(':memory:') as unknown as Storage;
+    const cfg = { nodeId: NODE, classificationMode: 'all' } as unknown as AimeatConfig;
+    await hideFromAiOnNode(own, NODE);
+    const key = 'template.catalog.dunning-board.manifest';
+    await own.setMemory((await storage.getMemory(ALICE, key))!);
+    const t = memoryTarget(ALICE, key);
+    await own.putContentLabel({
+      kind: t.kind, scope: t.scope, key: t.key, id: `${t.scope}|${t.key}`, ownerGaii: null, label: HIDDEN_LABEL, source: 'human', locked: true,
+      suggestion: null, justification: null, humanSaid: null, history: [], setBy: ALICE, updatedAt: '2027-01-02T00:00:00Z',
+    });
+    const ids = async (c: DiscoveryContext['caller'], auth: ReaderAuth) => {
+      const cx = { ...ctx(c), reader: readerFor({ storage: own, config: cfg }, auth) } as DiscoveryContext;
+      const src = createTemplatesSource(own, cfg);
+      return (await src.enumerate(cx)).map(h => src.toEntry(h, cx).id);
+    };
+    const agent = `claude#${ALICE}`;
+    expect(await ids(caller({ gaii: agent, sub: agent, scopes: ['memory:read'] }), { sub: agent, owner: 'alice', roles: ['agent'] })).toEqual([]);
+    expect(await ids(caller({ isOwnerSession: true, scopes: ['*'] }), { sub: 'alice', owner: 'alice', roles: ['owner'] })).toEqual(['dunning-board']);
   });
 
   it('the refused callers leave the proposal in place for the owner', async () => {

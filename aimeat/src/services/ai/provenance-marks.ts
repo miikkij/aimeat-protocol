@@ -32,6 +32,7 @@
  *   - envelopeMeta(p)               — the `meta.provenance` value; the single envelope carrier
  *   - provenanceItemBlock(p)         — the per-ITEM `ai_provenance` block, for a list of rows that
  *     each carry their own statement (REST DTOs and MCP tool results share it verbatim)
+ *   - setProvenanceLinks(res, several) — the `Link` of each record of an answer with several items
  *   - setProvenanceHeaders(res, p)   — `AI-Disclosure` + `Link: rel="ai-provenance"`
  *   - aiDisclosureParts(p, visible?) — the serve-time HTML marks (meta, link, JSON-LD, plus the
  *     visible label chip for a runnable app document) and the `ai-disclosure` value for the document
@@ -313,6 +314,20 @@ export function provenanceItemBlock(
  * than assert nothing, because an `AI-Disclosure` header reading "none" would be a claim we cannot
  * back.
  */
+/** How many records the headers of one answer name: a `Link` is about 100 bytes, and a proxy gives all headers 4 kB. */
+export const PROVENANCE_LINKS_MAX = 10;
+
+/**
+ * The `Link` headers of an answer that holds SEVERAL pieces of content, one for each record. There is no
+ * `AI-Disclosure`, which is a statement about one piece. An answer with more records than
+ * PROVENANCE_LINKS_MAX names the first ones here and every one beside its own item in the body.
+ */
+export function setProvenanceLinks(res: Response, served: Iterable<ServedProvenance | undefined>): void {
+  const urls = new Set<string>();
+  for (const p of served) if (p) urls.add(p.recordUrl);
+  for (const url of [...urls].slice(0, PROVENANCE_LINKS_MAX)) res.append('Link', `<${url}>; rel="ai-provenance"`);
+}
+
 export function setProvenanceHeaders(res: Response, p: ServedProvenance | undefined): void {
   if (!p) return;
   const value = toIetfHeader(p.record);

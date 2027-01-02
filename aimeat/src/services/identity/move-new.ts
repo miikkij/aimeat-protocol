@@ -27,6 +27,7 @@
  * @structure startMoveIn() · receiveMoveConfirmed() · confirmArrived() · moveStatus()
  * @usage const out = await startMoveIn(deps, caller.ownerGhii);
  * @version-history
+ *   2027-01-02 — The morsels that come with the person have a line in their ledger (Core 2027-01 PACE-04).
  *   2026-12-27 — makeAgents takes how an agent is stored, for the key move, which meets the agent limit of
  *     the account (agent/agent-limit.ts; consumer accounts phase 6).
  *   2026-12-25 — The status and the arrival name what the old home keeps: connected accounts, scheduled posts and
@@ -172,6 +173,12 @@ async function takeConfirmed(deps: MoveDeps, move: MoveIn, log: PersonLog, agent
     let morsels = 0;
     if (sent > 0 && cap === null) { await storage.creditBalance(move.ghii, sent); morsels = sent; }
     else if (sent > 0) morsels = await storage.creditBalanceCapped(move.ghii, sent, cap!);
+    if (morsels > 0) {
+      await storage.addTransaction({
+        id: `tx-${randomUUID()}`, gaii: move.ghii, type: 'home_move_in', amount: morsels,
+        counterpartyGaii: `node:${move.from.node_id}`, trackingCode: `home-move:${move.request_id}`, timestamp: new Date().toISOString(),
+      });
+    }
     if (morsels < sent) logger.warn('A move brought more morsels than its old home may add here; the balance was filled to the limit', { person: move.ghii, from: move.from.node_id, sent, added: morsels });
     const before = new Set((await loadOwnerAgents(storage, ownerName)).map(a => a.gaii));
     await makeAgents(deps, ownerName, agents);

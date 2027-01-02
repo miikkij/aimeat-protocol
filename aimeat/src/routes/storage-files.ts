@@ -13,6 +13,7 @@
  * @version-history
  *   2027-01-02 -- GET /v1/pub asks the read decision with the consent layer off too; it answered 404 to
  *     every reader of a file that is not public, its owner included (Core DATA-13). A share by name opens a closed account's file then too.
+ *   2027-01-02 -- The list and the upload answer say which app wrote a file (`written_by_app`).
  *   2026-12-30 -- POST /v1/storage with a raw body asks the sign-in, the permissions and the target again when
  *     the body has arrived, and stores the file only while the accounts it is for stand.
  *   2026-12-30 -- POST /v1/storage with owner_scope and no visibility leaves the level to the write: a replaced
@@ -503,6 +504,7 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             visibility: file.visibility,
             federate: file.federate ?? false,
             created_at: file.createdAt,
+            written_by_app: file.writtenByApp ?? null,
             // Ready-to-embed, owner-addressed URL. Embedding this in a workspace document scopes the file
             // to that workspace's members on save (never the public internet) — use it, not /v1/storage/<key>.
             embed_url: pubEmbedUrl(file.ownerGaii, file.key),

@@ -15,6 +15,7 @@
  *   row's history of when it first arrived is not rewritten by the re-run.
  * @structure append / get / getByIds / instants / list / delete / deleteBefore / trim / stats / usage
  * @version-history
+ *   2027-01-02 — writtenByApp is stored with the content and read.
  *   2026-12-26 — trimWorkspaceRows removes by the earlier of occurredAt and updatedAt: a row dated in the
  *     future never left and pushed every new row out (security review portion 59, decision D2).
  *   v1.3.0 — 2026-12-25 — workspaceRowInstants: the updatedAt of the rows a write is about to replace.
@@ -66,6 +67,7 @@ function toRow(r: Row): WorkspaceRowRecord {
     updatedAt: r.updatedAt as string,
     createdBy: (r.createdBy as string) ?? '',
     updatedBy: (r.updatedBy as string | null) ?? '',
+    ...(r.writtenByApp ? { writtenByApp: r.writtenByApp as string } : {}),
     body: parseBody(r.body),
     bytes: Number(r.bytes ?? 0),
   };
@@ -90,20 +92,20 @@ export function appendWorkspaceRows(db: Database.Database, rows: WorkspaceRowRec
   const stmt = db.prepare(
     `INSERT INTO workspace_rows
        (id, organismId, wsId, namespace, rowId, k1, k2, k3,
-        occurredAt, createdAt, updatedAt, createdBy, updatedBy, body, bytes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        occurredAt, createdAt, updatedAt, createdBy, updatedBy, body, bytes, writtenByApp)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(organismId, wsId, namespace, rowId) DO UPDATE SET
        k1 = excluded.k1, k2 = excluded.k2, k3 = excluded.k3,
        occurredAt = excluded.occurredAt, updatedAt = excluded.updatedAt,
        createdBy = excluded.createdBy, updatedBy = excluded.updatedBy,
-       body = excluded.body, bytes = excluded.bytes`
+       body = excluded.body, bytes = excluded.bytes, writtenByApp = excluded.writtenByApp`
   );
   const run = db.transaction((batch: WorkspaceRowRecord[]) => {
     for (const r of batch) {
       stmt.run(
         r.id, r.organismId, r.wsId, r.namespace, r.rowId, r.k1, r.k2, r.k3,
         r.occurredAt, r.createdAt, r.updatedAt, r.createdBy, r.updatedBy || r.createdBy,
-        JSON.stringify(r.body), r.bytes,
+        JSON.stringify(r.body), r.bytes, r.writtenByApp ?? null,
       );
     }
   });

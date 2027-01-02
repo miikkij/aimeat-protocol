@@ -169,6 +169,7 @@ describe('a call that goes on from the joined AIMEAT', () => {
     await st.debitBalance(`carol@${HUB}`, 5);
     const out = await relayed(HOME, home, `alice@${HOME}`, 'POST', ROUTE, onward);
     expect({ status: out.status, code: out.body.error?.code }).toEqual({ status: 402, code: 'INSUFFICIENT_MORSELS' });
+    expect((out.body.error as { message?: string }).message).toContain('POST /v1/wallet/request');
     expect(reached).toEqual([]);
   });
 

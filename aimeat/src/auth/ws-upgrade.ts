@@ -26,6 +26,7 @@
  *   if (auth.outcome === 'none') { refuseUpgrade(socket, 401, 'AUTH_REQUIRED'); return; }
  *   const { payload, token } = auth;
  * @version-history
+ *   2027-01-02 — refuseUpgrade sends `Retry-After` with a 429 (Core 2027-01 HTTP-06).
  *   v1.4.0 — 2026-12-25 — `?token=` is refused without asking the version or the setting: the code that
  *     accepted, counted and announced it (upgradeDeprecationHeaderLines) is gone.
  *   v1.3.0 — 2026-12-14 — authenticateUpgrade refuses a token issued for the MCP endpoint (INVALID_TOKEN),
@@ -146,7 +147,7 @@ export async function authenticateUpgrade(
  * header and in the AIMEAT error envelope of the body; without a code the answer is the bare status
  * line the upgrade code paths have always written.
  */
-export function refuseUpgrade(socket: Duplex, status: number, code?: string, message?: string): void {
+export function refuseUpgrade(socket: Duplex, status: number, code?: string, message?: string, retryAfterSec = 60): void {
   const reason = STATUS_CODES[status] ?? 'Error';
   if (!code) {
     socket.write(`HTTP/1.1 ${status} ${reason}\r\n\r\n`);
@@ -155,6 +156,8 @@ export function refuseUpgrade(socket: Duplex, status: number, code?: string, mes
     socket.write(
       `HTTP/1.1 ${status} ${reason}\r\n`
       + `X-AIMEAT-Error: ${code}\r\n`
+      // Every limit on an upgrade is counted by the minute.
+      + (status === 429 ? `Retry-After: ${Math.max(1, Math.ceil(retryAfterSec))}\r\n` : '')
       + 'Content-Type: application/json\r\n'
       + `Content-Length: ${Buffer.byteLength(body)}\r\n`
       + 'Connection: close\r\n\r\n'

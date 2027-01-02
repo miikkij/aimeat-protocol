@@ -23,8 +23,8 @@
 import type { WalletTransaction } from '../../storage/interface.js';
 import type { TransactionTypeSum } from '../../storage/repositories/wallet.repository.js';
 
-/** Row kinds that are the pace, a gift or a purchase rather than something earned from somebody. */
-const GRANTED = new Set(['allowance', 'daily_allowance', 'welcome_bonus', 'mint', 'pacing_pack']);
+/** Row kinds that are the pace, a gift, a purchase or the person's own morsels from their old home, not earned from somebody. */
+const GRANTED = new Set(['allowance', 'daily_allowance', 'welcome_bonus', 'mint', 'pacing_pack', 'home_move_in']);
 
 /**
  * Row kinds that divide an amount an earlier row already took from the balance, and take nothing

@@ -83,6 +83,23 @@ afterAll(async () => {
   for (const s of ['', '-wal', '-shm']) if (existsSync(DB + s)) { try { rmSync(DB + s); } catch { /* scratch */ } }
 });
 
+describe('a requester whose morsels do not cover it', () => {
+  it('reads how to get more, for the routing fee and for the escrow (Core PACE-10), and nothing is held', async () => {
+    const now = new Date().toISOString();
+    for (const [name, morselBalance] of [['nil', 0], ['one', 1]] as const) {
+      await storage.createOwner({ name, displayName: name, publicKey: `pk-${name}`, roles: ['owner'], createdAt: now } as never);
+      await storage.createGHII({
+        username: name, nodeId: HOME, ghii: `${name}@${HOME}`, displayName: name, verificationLevel: 0,
+        ownerName: name, totpEnabled: false, morselBalance, loginCount: 0, createdAt: now, updatedAt: now,
+      } as never);
+      const out = await createRemoteWork({ storage, config }, `${name}@${HOME}`, PROV, { action_id: 'act', provider_gaii: `doer@${PROV}`, input: { n: 1 } });
+      expect(out, name).toMatchObject({ status: 402, code: 'INSUFFICIENT_MORSELS' });
+      expect((out as { error: string }).error, name).toContain('POST /v1/wallet/request');
+      expect((await storage.getGHII(`${name}@${HOME}`))?.morselBalance, name).toBe(morselBalance);
+    }
+  });
+});
+
 describe('the day budget for work from other servers', () => {
   it('two requests at the same moment do not together pass the person\'s day budget', async () => {
     const body = { action_id: 'act', provider_gaii: `doer@${PROV}`, input: { n: 1 } };

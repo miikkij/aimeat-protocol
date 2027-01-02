@@ -43,8 +43,9 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, SignedWorkStep, WorkRecord } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
-import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, settlePayment } from '../../morsel/morsel.js';
+import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, ROUTING_FEE_MORSELS, settlePayment } from '../../morsel/morsel.js';
 import { pacingChangedCode } from '../../morsel/pacing-names.js';
+import { insufficientMorselsMessage } from '../../../commerce/pacing-pack.js';
 import { generateTrackingCode } from '../../../utils/tracking-code.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
@@ -172,7 +173,7 @@ export async function createRemoteWork(
 
     // The 1-morsel routing fee (§15), taken as the request goes out and given back when no route is made.
     const fee = routingFee(storage, requesterGaii, { type: 'routing_fee', trackingCode });
-    if (!(await fee.take())) return { error: 'Insufficient morsels for cross-node routing fee (1 morsel)', status: 402, code: 'INSUFFICIENT_MORSELS' };
+    if (!(await fee.take())) return { error: insufficientMorselsMessage(config, ROUTING_FEE_MORSELS), status: 402, code: 'INSUFFICIENT_MORSELS' };
 
     // The escrow and this node's row in ONE transaction (QA audit E6-03), before the request leaves.
     const created = await storage.transaction(async () => {
@@ -187,7 +188,7 @@ export async function createRemoteWork(
     if (!created) {
       await fee.giveBack();
       const requester = await storage.getAgent(requesterGaii);
-      return { error: `You need ${cost.total} morsels but have ${requester?.morselBalance ?? 0}`, status: 402, code: 'INSUFFICIENT_MORSELS', details: { required: cost.total, available: requester?.morselBalance ?? 0 } };
+      return { error: insufficientMorselsMessage(config, cost.total), status: 402, code: 'INSUFFICIENT_MORSELS', details: { required: cost.total, available: requester?.morselBalance ?? 0 } };
     }
     return { created, trackingCode, request, fee };
   });

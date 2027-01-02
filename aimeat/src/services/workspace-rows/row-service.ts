@@ -34,6 +34,7 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2027-01-02 — A row an app writes under its grant names the app (writtenByApp), shown to the account it wrote for.
  *   2026-12-29 — deleteRow and deleteRowsBefore take the caller's reader: the owner is told when an agent deletes
  *     rows it may not read (internal/unread-rows.ts, classification/unread-delete.ts).
  *   2026-12-26 — openSpace: an extension the space names keeps the reason of a refusal, also when its installer
@@ -146,6 +147,8 @@
 import { recordDataWrite } from '../value/data-buffer.js';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
+import { appOfWrite } from '../app-record/app-space-identity.js';
+import { isSameOwner } from '../../utils/gaii.js';
 import type {
   Storage, WorkspaceRowRecord, WorkspaceRowStats,
 } from '../../storage/interface.js';
@@ -523,7 +526,7 @@ async function openSpace(
 }
 
 /** What leaves the service. The surrogate id and the column positions are ours, not the caller's. */
-function publicRow(r: WorkspaceRowRecord): ReadRowsResult['rows'][number] {
+function publicRow(r: WorkspaceRowRecord, reader: string): ReadRowsResult['rows'][number] {
   return {
     namespace: r.namespace,
     rowId: r.rowId,
@@ -532,6 +535,8 @@ function publicRow(r: WorkspaceRowRecord): ReadRowsResult['rows'][number] {
     updatedAt: r.updatedAt,
     createdBy: r.createdBy,
     updatedBy: lastWriterOf(r),
+    // Which app a person used is for that person's own account, not for every member.
+    ...(r.writtenByApp && isSameOwner(reader, lastWriterOf(r)) ? { writtenByApp: r.writtenByApp } : {}),
     body: r.body,
     bytes: r.bytes,
   };
@@ -578,6 +583,7 @@ export async function appendRows(
 
   const now = new Date().toISOString();
   const maxRowBytes = config.wsRowsMaxRowKb * 1024;
+  const writtenByApp = await appOfWrite(storage, config.nodeId);
   /** The version each named row must hold, for the rows whose caller said one. */
   const expected = new Map<string, string | null>();
 
@@ -611,6 +617,7 @@ export async function appendRows(
       ...columnsForBody(space, bodyObj),
       occurredAt, createdAt: now, updatedAt: now,
       createdBy: caller.identity,
+      ...(writtenByApp ? { writtenByApp } : {}),
       body: bodyObj,
       bytes,
     };
@@ -729,7 +736,7 @@ async function rowsAsRead(
   const rr = await riskOfRows(deps, caller, { organismId, wsId, namespace: space.namespace }, rows);
   return {
     warning: rr.warning,
-    rows: rows.map((r, i) => withRisk(publicRow(r) as unknown as Record<string, unknown>, rr.items[i] ?? null, ['body']) as unknown as ReadRowsResult['rows'][number]),
+    rows: rows.map((r, i) => withRisk(publicRow(r, caller.identity) as unknown as Record<string, unknown>, rr.items[i] ?? null, ['body']) as unknown as ReadRowsResult['rows'][number]),
   };
 }
 
@@ -852,12 +859,13 @@ export async function restoreRowRevision(
   const schema = await lockedRowSchema(storage, organismId, wsId, space.namespace);
   if (schema) checkRowBodies(schema, space.name, [rev.body]);
   const now = new Date().toISOString();
+  const writtenByApp = await appOfWrite(storage, config.nodeId);
   // As the row is when none is stored; the write settles it against the stored one below.
   const record: WorkspaceRowRecord = {
     id: rev.id, organismId, wsId, namespace: space.namespace, rowId,
     ...columnsForBody(space, rev.body),
     occurredAt: rev.occurredAt, createdAt: now, updatedAt: now,
-    createdBy: rev.createdBy, updatedBy: caller.identity,
+    createdBy: rev.createdBy, updatedBy: caller.identity, ...(writtenByApp ? { writtenByApp } : {}),
     body: rev.body, bytes: rev.bytes,
   };
   // Every refusal first (the revision, the schema, the quota), then the agent policy, so a restore

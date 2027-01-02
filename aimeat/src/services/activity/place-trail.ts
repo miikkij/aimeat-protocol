@@ -26,6 +26,8 @@
  *   stoppedByNode · readTrailRows · readTrail
  * @usage const { entries, next } = await readTrail(storage, { ownerGhii, since, before, limit });
  * @version-history
+ *   2027-01-02 — An entry of a change an app made under its grant names the app: `app` (`owner/filename`), and
+ *     actorName is the app's file name and not the account's (Core 2027-01 ID-04).
  *   v1.3.2 — 2026-12-30 — A loaded skill is a line that names it (services/skill/load-usage.ts).
  *   v1.3.1 — 2026-12-07 — readOwnTrail's `app` takes the app's name without `.html` on both surfaces
  *     (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -60,6 +62,8 @@ export interface TrailEntry {
   actor: string;
   actorName: string;
   actorKind: TrailActorKind;
+  /** The app that did it under its grant, `owner/filename`; absent when no app did. */
+  app?: string;
   /** What was done, as a short English phrase. */
   action: string;
   /** The MCP tool name, or the REST method and route template (`POST /v1/apps`). */
@@ -180,12 +184,15 @@ export function trailEntryOf(row: UsageCallRecord): TrailEntry | null {
         : `used ${row.coordinate}`;
   const target = typeof row.meta?.target === 'string' ? row.meta.target : (row.appId || '');
   const event = eventOf(row, kind);
+  const app = kind === 'app' && typeof row.meta?.app === 'string' ? row.meta.app : '';
   return {
     at: row.ts,
     actor: row.actorGaii,
     actorName: typeof row.meta?.actorName === 'string' && row.meta.actorName ? row.meta.actorName
+      : app ? app.slice(app.indexOf('/') + 1).replace(/\.html$/i, '')
       : row.actorGaii.includes('#') ? agentName(row.actorGaii) : localAccountName(row.actorGaii),
     actorKind: kind,
+    ...(app ? { app } : {}),
     action,
     code: row.coordinate,
     target,

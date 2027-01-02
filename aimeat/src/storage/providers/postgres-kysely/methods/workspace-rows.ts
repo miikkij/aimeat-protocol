@@ -17,6 +17,7 @@
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — WorkspaceRow.writtenByApp is stored with the content and read (migration 0212).
  *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-26 — trimWorkspaceRows removes by the earlier of occurredAt and updatedAt: a row dated in the
  *     future never left and pushed every new row out (security review portion 59, decision D2; migration 0195).
@@ -119,6 +120,7 @@ function toRow(r: Record<string, unknown>): WorkspaceRowRecord {
     updatedAt: r.updatedAt as string,
     createdBy: (r.createdBy as string) ?? '',
     updatedBy: (r.updatedBy as string | null) ?? '',
+    ...(r.writtenByApp ? { writtenByApp: r.writtenByApp as string } : {}),
     body,
     bytes: Number(r.bytes ?? 0),
   };
@@ -159,7 +161,7 @@ export const workspaceRowMethods = {
         id: r.id, organismId: r.organismId, wsId: r.wsId, namespace: r.namespace, rowId: r.rowId,
         k1: r.k1, k2: r.k2, k3: r.k3,
         occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt,
-        createdBy: r.createdBy, updatedBy: r.updatedBy || r.createdBy,
+        createdBy: r.createdBy, updatedBy: r.updatedBy || r.createdBy, writtenByApp: r.writtenByApp ?? null,
         body: jsonText(r.body), bytes: r.bytes,
       })))
       // `excluded."col"` written as raw SQL rather than through a builder ref: that is the idiom
@@ -175,6 +177,7 @@ export const workspaceRowMethods = {
           updatedAt: () => sql`excluded."updatedAt"`,
           createdBy: () => sql`excluded."createdBy"`,
           updatedBy: () => sql`excluded."updatedBy"`,
+          writtenByApp: () => sql`excluded."writtenByApp"`,
           body: () => sql`excluded."body"`,
           bytes: () => sql`excluded."bytes"`,
         }))

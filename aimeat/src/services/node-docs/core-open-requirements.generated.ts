@@ -5,7 +5,5 @@
  *   it; `pnpm check:conformance` refuses a stale copy.
  */
 export const CORE_OPEN_REQUIREMENTS = {
-  Base: ['ID-04', 'AUTHZ-16', 'DATA-27', 'HTTP-06', 'HTTP-07'],
-  Pacing: ['PACE-04', 'PACE-10'],
-  Transparency: ['PROV-12'],
+
 } as const;

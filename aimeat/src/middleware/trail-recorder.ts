@@ -19,6 +19,8 @@
  * @structure trailRecorder()
  * @usage app.use(optionalAuth()); app.use(trailRecorder(config, () => storage));   // server.ts
  * @version-history
+ *   2027-01-02 — A change made under an app grant names the app in `meta.app` (Core 2027-01 ID-04). It is not
+ *     the row's appId: that field counts the apps a person opens (the usage report `apps-used`).
  *   v1.1.0 — 2026-11-02 — A request with no path target takes a string `key` from its body as the target
  *     (POST /v1/memory), so the home's trail can file its own bookkeeping keys as routine (aimeat-protocol-bb).
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi", part C; Jouni, 1.11 16.22).
@@ -80,7 +82,7 @@ export function trailRecorder(config: AimeatConfig, storage: () => Storage | nul
         outcome: res.statusCode < 400 ? 'ok' : 'error',
         reason: res.statusCode < 400 ? '' : String(res.statusCode),
         durationMs: Date.now() - startedAt,
-        meta: { target: targetOf(req) },
+        meta: { target: targetOf(req), ...(caller.kind === 'app' && req.auth.app ? { app: req.auth.app } : {}) },
       });
     });
     next();

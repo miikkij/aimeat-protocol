@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — The list of public records asks the classification for the reader; a bulk entry and an
+ *     imported one carry the app that wrote them (Core DATA-27, ID-04).
  *   2027-01-02 — A bulk entry takes visibility `workspace` with `workspace_refs` or `workspace_ref` (Core DATA-06),
  *     and an import keeps the workspaces of a record that is shared with one.
  *   2026-12-30 — The import refuses an agent that is not text.
@@ -933,6 +935,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     const items = await discoverMemory(storage, config, callerGaii, {
       prefix: prefix || undefined, owner: owner || undefined, q, limit, offset,
+      content: readerFor({ storage, config }, req.auth),
       reader: { owner: req.auth!.owner as string, auth: req.auth }, readerIsOperator: await isOperatorCaller(storage, req.auth),
     });
 

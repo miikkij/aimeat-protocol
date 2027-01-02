@@ -121,4 +121,16 @@ describe('a home move carries the morsels once', () => {
     // alice had 100 morsels on her old home and none on the new one.
     expect((await sn.getGHII(`fxalice@${N}`))?.morselBalance).toBe(100);
   });
+
+  it('each home has one ledger row for it, which names the other home and the move (Core PACE-04)', async () => {
+    const rows = async (s: Storage, gaii: string) => (await s.getTransactions(gaii, 50)).filter(t => t.type.startsWith('home_move'))
+      .map(t => ({ type: t.type, amount: t.amount, with: t.counterpartyGaii, code: t.trackingCode }));
+    const move = (await getMoveOut(sh, `alice@${H}`))!.request_id;
+    expect(await rows(sh, `alice@${H}`)).toEqual([{ type: 'home_move_out', amount: -100, with: `node:${N}`, code: `home-move:${move}` }]);
+    expect(await rows(sn, `fxalice@${N}`)).toEqual([{ type: 'home_move_in', amount: 100, with: `node:${H}`, code: `home-move:${move}` }]);
+    // The old home hears that the move is done once more: the balance and the ledger stay as they are.
+    await moveRound(depsH());
+    expect(await rows(sh, `alice@${H}`)).toHaveLength(1);
+    expect(await rows(sn, `fxalice@${N}`)).toHaveLength(1);
+  });
 });

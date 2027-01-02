@@ -51,11 +51,11 @@ export interface DeprecatedUse {
   notice: string;
 }
 
-/** The response headers that name a deprecated form (HTTP-07). */
-export function deprecationHeaders(use: Pick<DeprecatedUse, 'removedIn' | 'successor'>): Record<string, string> {
+/** The response headers that name a deprecated form (HTTP-07). `removedIn` is left out while no release is decided. */
+export function deprecationHeaders(use: Partial<Pick<DeprecatedUse, 'removedIn' | 'successor'>>): Record<string, string> {
   return {
     Deprecation: 'true',
-    'X-AIMEAT-Removed-In': use.removedIn,
+    ...(use.removedIn ? { 'X-AIMEAT-Removed-In': use.removedIn } : {}),
     ...(use.successor ? { Link: `<${use.successor}>; rel="successor-version"` } : {}),
   };
 }

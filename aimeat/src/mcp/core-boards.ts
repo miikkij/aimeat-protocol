@@ -12,6 +12,7 @@
  * @structure registerCoreBoardTools(mcp, deps, caller)
  * @usage registerCoreBoardTools(mcp, { storage, config, agentGaii }, caller);
  * @version-history
+ *   2027-01-02 — aimeat_board_read says which app wrote a post, to its author's own account.
  *   2027-01-02 — aimeat_board_post takes max_toll_morsels; max_cost is taken for one release (Core PACE-11).
  *   2026-12-28 — aimeat_board_read with post_id answers a person's own reply under a withheld post, with
  *     parent_removed (security review portion 85, C-8).
@@ -44,7 +45,7 @@ import { annotationsFor } from './annotations.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho, readProvenanceMany } from '../services/ai/provenance-result.js';
 import { createBoardPost } from '../services/boards/post.js';
-import { boardPostsPage, boardRepliesPage } from '../services/boards-read/posts-page.js';
+import { boardPostsPage, boardRepliesPage, writtenByAppFor } from '../services/boards-read/posts-page.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
@@ -84,7 +85,7 @@ mcp.registerTool(
             const made = await readProvenanceMany(storage, config, shown.map(p => p.aiProvenanceId));
             const marks = await riskForRead({ storage, config }, caller(), boardRiskItems(thread.board, shown));
             const items = shown.map((p, i) => withRisk({
-                id: p.id, author_gaii: p.authorGaii, body: p.body, reactions: p.reactions,
+                id: p.id, author_gaii: p.authorGaii, ...writtenByAppFor(reader, p), body: p.body, reactions: p.reactions,
                 ttl_expires_at: p.ttlExpiresAt, created_at: p.createdAt, ...made(p.aiProvenanceId),
             } as Record<string, unknown>, marks.items[i] ?? null, ['body']));
             return jsonContent(shapeResponse('aimeat_board_read', response_format, {
@@ -110,6 +111,7 @@ mcp.registerTool(
         return jsonContent(shapeResponse('aimeat_board_read', response_format, posts.map((p, i) => withRisk({
             id: p.id,
             author_gaii: p.authorGaii,
+            ...writtenByAppFor(reader, p),
             title: p.title,
             body: p.body,
             category: p.category,

@@ -132,7 +132,7 @@ const openSentence = (max: number, seconds: number): string =>
 export async function takeCheckoutOpenTurn(config: AimeatConfig, buyerIdentity: string): Promise<void> {
   const tier = config.rateLimits?.memory ?? { windowMs: 1_000, max: 120 };
   const turn = await accountLimiter('limit:checkout-open', { windowMs: tier.windowMs, max: tier.max }, openSentence)(buyerIdentity);
-  if (!turn.ok) throw new CommerceError('RATE_LIMITED', 429, turn.message);
+  if (!turn.ok) throw new CommerceError('RATE_LIMITED', 429, turn.message, { retry_after_sec: turn.retryAfterSec });
 }
 
 /** The refusal for removing this stored session, or null when it may be removed. */

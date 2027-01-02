@@ -673,8 +673,11 @@ await test('The anonymous token still writes its own memory after the Phase 3e r
 console.log('\nPhase 4 — Anonymous Prompts');
 
 await test('Get anonymous prompt tier', async () => {
-    const { status, body } = await json('/v1/prompts/anonymous');
+    const { status, body, headers } = await json('/v1/prompts/anonymous');
     assert(status === 200, `Expected 200, got ${status}`);
+    // openapi.yaml marks this operation deprecated, and the answer says so with its successor (Core HTTP-07).
+    assert(headers.get('deprecation') === 'true' && (headers.get('link') ?? '').includes('</v1/agents/me/handbook>; rel="successor-version"'),
+        `Expected the deprecation headers, got ${headers.get('deprecation')} / ${headers.get('link')}`);
     assert(body.data.tier === 'anonymous', `Expected tier anonymous, got ${body.data.tier}`);
     assert(body.data.enabled === true, 'Expected enabled: true');
     assert(body.data.system_prompt.length > 500, 'Expected substantial system prompt (v2 is large)');

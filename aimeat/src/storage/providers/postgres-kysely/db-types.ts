@@ -889,6 +889,8 @@ export interface AccountEventArchive {
  * different questions: when it happened, when it landed here, when it last changed.
  */
 export interface WorkspaceRow {
+  /** Migration 0212: the app whose grant wrote the current content. NULL = no app. */
+  writtenByApp: string | null;
   id: string;
   organismId: string;
   wsId: string;
@@ -1487,6 +1489,8 @@ export interface Board {
 }
 
 export interface BoardPost {
+  /** Migration 0212: the app whose grant wrote the post. NULL = no app. */
+  writtenByApp: string | null;
   /** TARGET-058 (migration 0020): the provenance record describing title + body. NULL = unstated. */
   aiProvenanceId: string | null;
   authorGaii: string;
@@ -2711,6 +2715,8 @@ export interface StorageStatsSnapshot {
 }
 
 export interface StorageFile {
+  /** Migration 0212: the app whose grant wrote the bytes. NULL = no app. */
+  writtenByApp: string | null;
   aiProvenanceId: string | null;
   blobRef: string | null;
   createdAt: Generated<Timestamp>;

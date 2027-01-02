@@ -27,11 +27,9 @@
     {
       "id": "ID-04",
       "section": 3,
-      "status": "partial",
-      "evidence": "`aimeat/src/utils/gaii.ts` (`callerPrincipal` gives `eco:{app}#owner@node` for role `app`). A memory record names the app that wrote it: `writtenByApp` in `aimeat/src/services/memory/write.ts` (`writeMemoryRecord`), `aimeat/src/services/memory-patch/patch.ts` and `aimeat/src/services/app-space/memory.ts`, from `stableIdOfAppRef` in `aimeat/src/services/app-record/app-space-identity.ts`",
-      "missing": "Three writes of an app are stored under the owner with no mark of the app: a stored file (`aimeat/src/services/stored-files/write.ts`), a board post (`aimeat/src/services/boards/post.ts`) and a workspace comment (`addComment` in `aimeat/src/services/organism/operations/comments.ts`). A bulk memory write (`aimeat/src/routes/memory/bulk.ts`) leaves the app only in the writer tally (`recordMemoryTouch`).",
-      "shortfall": "known",
-      "open": "Three things an app writes are stored under the owner and do not name the app: a stored file, a board post and a workspace comment."
+      "status": "met",
+      "evidence": "`aimeat/src/utils/gaii.ts` (`callerPrincipal` gives `eco:{app}#owner@node` for role `app`). Every change a grant makes is a row of the owner's trail that names the app as the one who did it (`aimeat/src/middleware/trail-recorder.ts`, `readOwnTrail` in `aimeat/src/services/activity/place-trail.ts`). What the app wrote also names the app in itself, as `writtenByApp`: a memory record, also through a bulk write and an import, a stored file, a board post and a reply, a comment, a workspace record and a workspace row (`appOfWrite` in `aimeat/src/services/app-record/app-space-identity.ts`). The settings of an organism or a workspace name the app in the trail only. Tests: `aimeat/test/unit/app-mark-every-write.test.ts` (\"a stored file names the app, in its metadata, its content and the list, and the person's own upload clears it\", \"a board post and a reply name the app to the author's account, and to nobody else\", \"a comment, a workspace record and the rows of a bulk write name the app, and the person's do not\") and `aimeat/test/e2e-app-identity.ts` (\"a file, a bulk entry and a board post written through the grant carry the app's id too\")",
+      "missing": ""
     },
     {
       "id": "ID-05",
@@ -425,11 +423,9 @@
     {
       "id": "AUTHZ-16",
       "section": 5,
-      "status": "partial",
-      "evidence": "A thing that is hidden from the caller is answered as a missing one: the gates of `aimeat/src/middleware/known-gates.ts` (organism, agent), `organismMemberGate` in `aimeat/src/services/organism-read/member.ts`, `taskToRead` in `aimeat/src/services/agent/task-access.ts`, `knownWork` in `aimeat/src/services/work/known-to.ts`, `readDispute` in `aimeat/src/services/disputes/moves.ts`, `sharingGroupFor` in `aimeat/src/services/sharing-groups/reach.ts`, `knowsBoard` in `aimeat/src/services/boards-read/known-to.ts`, `consentRecordFor` in `aimeat/src/services/consent/consent-read.ts`, `appReadRefusal` in `aimeat/src/services/app-rights/stranger-gate.ts`, `resolveFileRef` in `aimeat/src/services/file-refs/file-refs.ts`, memory (`aimeat/src/routes/memory/public-read.ts`), files (`GET /v1/pub/...` in `aimeat/src/routes/storage-files.ts`) and provenance (`aimeat/src/routes/ai-provenance.ts`). The MCP tools call the same functions",
-      "missing": "`resolveSkillRef` in `aimeat/src/services/skills.ts` answers a caller who is not signed in with 403 for a skill of the node library that is not public and with 404 for a name that does not exist (`GET /v1/skills/:name` and its ZIP, `aimeat/src/routes/skills.ts`). Every route whose service can answer 403 after 404 was read on 2027-01-02; the other addressed read routes were not read one by one.",
-      "shortfall": "known",
-      "open": "A skill of the node library that is not public is answered with 403 to a caller who is not signed in, and not with 404."
+      "status": "met",
+      "evidence": "A thing that is hidden from the caller is answered as a missing one: the gates of `aimeat/src/middleware/known-gates.ts` (organism, agent), `organismMemberGate` in `aimeat/src/services/organism-read/member.ts`, `taskToRead` in `aimeat/src/services/agent/task-access.ts`, `knownWork` in `aimeat/src/services/work/known-to.ts`, `readDispute` in `aimeat/src/services/disputes/moves.ts`, `sharingGroupFor` in `aimeat/src/services/sharing-groups/reach.ts`, `knowsBoard` in `aimeat/src/services/boards-read/known-to.ts`, `consentRecordFor` in `aimeat/src/services/consent/consent-read.ts`, `appReadRefusal` in `aimeat/src/services/app-rights/stranger-gate.ts`, `resolveSkillRef` in `aimeat/src/services/skills.ts`, `resolveFileRef` in `aimeat/src/services/file-refs/file-refs.ts`, memory (`aimeat/src/routes/memory/public-read.ts`), files (`GET /v1/pub/...` in `aimeat/src/routes/storage-files.ts`) and provenance (`aimeat/src/routes/ai-provenance.ts`). The MCP tools call the same functions. Every route whose service can answer 403 after 404 was read on 2027-01-02. Tests: `aimeat/test/unit/hidden-answers-core.test.ts` (\"answers a caller with no account as a name that does not exist\") and `aimeat/test/e2e-skills.ts` (\"27c. SKILL.md URL serves the digested bytes anonymously; members-only + unknown skills 404\")",
+      "missing": ""
     },
     {
       "id": "AUTHZ-17",
@@ -705,11 +701,9 @@
     {
       "id": "DATA-27",
       "section": 6,
-      "status": "partial",
-      "evidence": "Search applies the reader, the flags, deletion, archiving and the classification to each result: `GET /v1/memory/search` (`presentHits` in `aimeat/src/routes/memory/crud.ts`), `aimeat_memory_search` (`presentMemories` in `aimeat/src/mcp/memory-extended.ts`), organism search (`searchOrganismContent` in `aimeat/src/services/organism/operations/search.ts`), the librarian (`librarianSearch` in `aimeat/src/services/discovery/librarian.ts`) and the memory and data package sources of discovery. The deleted list uses the classification reader (the `GET /v1/memory/deleted` route in `aimeat/src/routes/memory/key.ts`)",
-      "missing": "Two lists of public records ask the classification only for an organism's records: `discoverMemory` in `aimeat/src/services/discovery/public-memory.ts` (`GET /v1/memory/discover`) and the template source in `aimeat/src/services/discovery/internal/sources/templates-source.ts`.",
-      "shortfall": "known",
-      "open": "Two lists of public records ask the classification only for an organism's records."
+      "status": "met",
+      "evidence": "Search applies the reader, the flags, deletion, archiving and the classification to each result: `GET /v1/memory/search` (`presentHits` in `aimeat/src/routes/memory/crud.ts`), `aimeat_memory_search` (`presentMemories` in `aimeat/src/mcp/memory-extended.ts`), organism search (`searchOrganismContent` in `aimeat/src/services/organism/operations/search.ts`), the librarian (`librarianSearch` in `aimeat/src/services/discovery/librarian.ts`) and the memory and data package sources of discovery. The deleted list uses the classification reader (the `GET /v1/memory/deleted` route in `aimeat/src/routes/memory/key.ts`). The list of public records (`discoverMemory` in `aimeat/src/services/discovery/public-memory.ts`) and the template proposals (`aimeat/src/services/discovery/internal/sources/templates-source.ts`) ask the classification for each record and reader. Tests: `aimeat/test/unit/hidden-answers-core.test.ts` (\"leaves a record hidden from AI out for an agent, and a page is filled with what it may see\") and `aimeat/test/unit/discovery-templates-reach.test.ts` (\"a proposal whose classification hides it from AI is no hit for an agent, and stays one for the owner\")",
+      "missing": ""
     },
     {
       "id": "DATA-28",
@@ -882,11 +876,9 @@
     {
       "id": "PACE-04",
       "section": 8,
-      "status": "partial",
-      "evidence": "`aimeat/src/services/morsel/daily-allowance.ts`: the allowance credits each person once and writes a ledger row (closed 2026-10-15)",
-      "missing": "A person's move to another home node changes two balances without a ledger row: the old home sets the balance to 0 (`moveDone` in `aimeat/src/services/identity/move-home.ts`, `updateGHII({ morselBalance: 0 })`), and the new home adds the amount (`creditBalance` and `creditBalanceCapped` in `aimeat/src/services/identity/move-new.ts`) with no `addTransaction`.",
-      "shortfall": "known",
-      "open": "A person's move to another home node changes two balances without a ledger row."
+      "status": "met",
+      "evidence": "`aimeat/src/services/morsel/daily-allowance.ts`: the allowance credits each person once and writes a ledger row (closed 2026-10-15). A person's move to another home node writes `home_move_out` at the old home (`moveDone` in `aimeat/src/services/identity/move-home.ts`) and `home_move_in` at the new one (`aimeat/src/services/identity/move-new.ts`), each with the other home and the move. Test: `aimeat/test/unit/home-move-morsels.test.ts` (\"each home has one ledger row for it, which names the other home and the move (Core PACE-04)\")",
+      "missing": ""
     },
     {
       "id": "PACE-05",
@@ -926,11 +918,9 @@
     {
       "id": "PACE-10",
       "section": 8,
-      "status": "partial",
-      "evidence": "`aimeat/src/commerce/pacing-pack.ts` (`insufficientMorselsMessage`: the daily allowance and, when the operator sells one, the pacing pack); used by checkout `aimeat/src/commerce/session-complete.ts` (`completeSession`), the metered refusal `aimeat/src/services/extension-access/metered-response.ts`, the pacing toll `aimeat/src/services/extension-access/pacing.ts` (`burnPacingToll`), `aimeat/src/mcp/exchange-run.ts`, `aimeat/src/routes/agents/offers.ts`, `aimeat/src/routes/app-store.ts` and `aimeat/src/routes/webmcp.ts`",
-      "missing": "Four refusals say that the morsels do not suffice and not how the owner gets more: a work request (`aimeat/src/services/work/create-work-item.ts`), a work request to another node (`aimeat/src/services/federation/work/requester.ts`), the routing toll (`aimeat/src/routes/federation-sync/routing.ts`) and a board post (`aimeat/src/services/boards/post.ts`).",
-      "shortfall": "known",
-      "open": "Four refusals for too few morsels do not say how the owner gets more."
+      "status": "met",
+      "evidence": "`aimeat/src/commerce/pacing-pack.ts` (`insufficientMorselsMessage`: the daily allowance and, when the operator sells one, the pacing pack); used by checkout `aimeat/src/commerce/session-complete.ts` (`completeSession`), the metered refusal `aimeat/src/services/extension-access/metered-response.ts`, the pacing toll `aimeat/src/services/extension-access/pacing.ts` (`burnPacingToll`), `aimeat/src/mcp/exchange-run.ts`, `aimeat/src/routes/agents/offers.ts`, `aimeat/src/routes/app-store.ts` and `aimeat/src/routes/webmcp.ts`. Also a work request (`aimeat/src/services/work/create-work-item.ts`), a work request to another node (`aimeat/src/services/federation/work/requester.ts`), the routing toll (`aimeat/src/routes/federation-sync/routing.ts`) and a board post (`aimeat/src/services/boards/post.ts`). Tests: `aimeat/test/unit/work-unknown-action.test.ts` (\"is refused with 402 that says how to get more (Core PACE-10), and stores nothing\"), `aimeat/test/unit/federation-work-budget-race.test.ts` (\"reads how to get more, for the routing fee and for the escrow (Core PACE-10), and nothing is held\"), `aimeat/test/unit/home-computer-relay.test.ts` (\"stops when that account has no morsel left, as the person's own call does\") and `aimeat/test/unit/hidden-answers-core.test.ts` (\"is refused with how to get more, and nothing is posted\")",
+      "missing": ""
     },
     {
       "id": "PACE-11",
@@ -1537,11 +1527,9 @@
     {
       "id": "PROV-12",
       "section": 10,
-      "status": "partial",
-      "evidence": "`aimeat/src/services/ai/provenance-marks.ts` (`setProvenanceHeaders`: `AI-Disclosure` and the `Link` to the record). Called where a page, a file, a record or an answer is served: apps, pages, portfolios, company pages, boards, memory, files, knowledge packages, Design Book and AI answers",
-      "missing": "Two forms are served without the `Link` header: a skill as a ZIP (`GET /v1/skills/:name/zip` in `aimeat/src/routes/skills.ts`), and several shared documents in one answer (`aimeat/src/routes/organisms/workspace-ops.ts`), which carries the record's address with each document in the body instead.",
-      "shortfall": "known",
-      "open": "A skill as a ZIP, and several shared documents in one answer, are served without the `Link` header to the provenance record."
+      "status": "met",
+      "evidence": "`aimeat/src/services/ai/provenance-marks.ts` (`setProvenanceHeaders`: `AI-Disclosure` and the `Link` to the record). Called where a page, a file, a record or an answer is served: apps, pages, portfolios, company pages, boards, memory, files, knowledge packages, Design Book, a skill as a ZIP and AI answers. An answer with several shared documents names the record of each in its `Link` header (`setProvenanceLinks`), ten at most, so that the headers stay below what a proxy accepts; the body carries the address of every record. Tests: `aimeat/test/unit/hidden-answers-core.test.ts` (\"names each record once, and nothing for a piece without a statement\", \"names at most ten, so the headers stay under what a proxy takes\")",
+      "missing": ""
     },
     {
       "id": "PROV-13",
@@ -1609,20 +1597,16 @@
     {
       "id": "HTTP-06",
       "section": 11,
-      "status": "partial",
-      "evidence": "`aimeat/src/middleware/rate-limit.ts` (`rateLimit`: 429 `RATE_LIMITED`, `Retry-After`, `X-RateLimit-*`), on every route that uses the shared limiter",
-      "missing": "Limits that a service counts itself answer 429 `RATE_LIMITED` without `Retry-After`: an app's rows (`appendSpaceRows` in `aimeat/src/services/app-space/rows.ts`, answered by `aimeat/src/routes/apps/app-space.ts`), a contract's calls a minute (`aimeat/src/services/extension-access/metered-response.ts`), the opening of a checkout (`takeCheckoutOpenTurn` in `aimeat/src/commerce/session-record.ts`), a visitor's report (`aimeat/src/services/moderation/public-report.ts`), the waiting requests of ecosystem apps (`aimeat/src/routes/ecosystem-apps.ts`) and a WebSocket upgrade (`refuseUpgrade` in `aimeat/src/auth/ws-upgrade.ts`; one refusal in `aimeat/src/index-start.ts` has no code either). The delay after failed sign-ins answers 429 with the code `TOO_MANY_ATTEMPTS`.",
-      "shortfall": "known",
-      "open": "Six limits that a service counts itself answer 429 without `Retry-After`."
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/rate-limit.ts` (`rateLimit`: 429 `RATE_LIMITED`, `Retry-After`, `X-RateLimit-*`), on every route that uses the shared limiter; a limit that a service counts itself gets the header from `retryAfterHeader` in `aimeat/src/middleware/retry-after.ts`, with the seconds the refusal names or 60; a refused WebSocket upgrade from `refuseUpgrade` in `aimeat/src/auth/ws-upgrade.ts`. The delay after failed sign-ins (`aimeat/src/middleware/login-tarpit.ts`) is a guard of its own: it answers 429 `TOO_MANY_ATTEMPTS` with `Retry-After`. Tests: `aimeat/test/unit/retry-after.test.ts` (\"a limit counted by the minute says a minute, and one that names its time says that, rounded up\", \"says when to come back on a 429, in the head of the answer, and not on a 401\")",
+      "missing": ""
     },
     {
       "id": "HTTP-07",
       "section": 11,
-      "status": "partial",
-      "evidence": "`deprecationHeaders` in `aimeat/src/services/telemetry/deprecation.ts` gives `Deprecation: true`, `X-AIMEAT-Removed-In` and the successor `Link`. What is accepted until node 5.2.0 sends it: an old name of a pacing amount (`refuseOldName` in `aimeat/src/services/morsel/pacing-names.ts`, through `noteDeprecatedUse`, which also counts the use and logs it) and the old top-level fields beside the envelope (`besideEnvelope` in `aimeat/src/middleware/flat-answer.ts`). `GET /v1/wallet/history` (`aimeat/src/routes/wallet.ts`) answers with `Deprecation`, `Sunset` and `Link`. The legacy AI settings routes (`legacyAiSettingsRoute` in `aimeat/src/routes/openrouter.ts`) answer 410 `GONE` with the successor in the headers and the body",
-      "missing": "Operations that `openapi.yaml` marks `deprecated: true` and that answer without the header: `GET /v1/auth/challenge` (`aimeat/src/routes/auth.ts`), `GET /v1/prompts/{tier}` (`aimeat/src/routes/prompts.ts`), `GET /v1/admin/backup` and `POST /v1/admin/restore` (`aimeat/src/routes/admin/monitoring.ts`) and `PUT /v1/finance/reminders/settings` (`aimeat/src/routes/finance/finance-quotes.ts`). The removed `POST /v1/admin/setup/token` (`aimeat/src/routes/admin.ts`) and the removed owner-key sign-in answer 410 `OWNER_KEY_LOGIN_OFF` with a successor and without the header.",
-      "shortfall": "known",
-      "open": "Five operations that `openapi.yaml` marks as deprecated answer without the `Deprecation` header."
+      "status": "met",
+      "evidence": "`deprecationHeaders` in `aimeat/src/services/telemetry/deprecation.ts` gives `Deprecation: true`, `X-AIMEAT-Removed-In` and the successor `Link`. What is accepted until node 5.2.0 sends it: an old name of a pacing amount (`refuseOldName` in `aimeat/src/services/morsel/pacing-names.ts`, through `noteDeprecatedUse`, which also counts the use and logs it) and the old top-level fields beside the envelope (`besideEnvelope` in `aimeat/src/middleware/flat-answer.ts`). `GET /v1/wallet/history` (`aimeat/src/routes/wallet.ts`) answers with `Deprecation`, `Sunset` and `Link`. The legacy AI settings routes (`legacyAiSettingsRoute` in `aimeat/src/routes/openrouter.ts`) answer 410 `GONE` with the successor in the headers and the body. Every operation that `openapi.yaml` marks `deprecated: true` and the node still answers carries `Deprecation` and the successor `Link` from `deprecatedOperations` in `aimeat/src/middleware/deprecated-operations.ts`, on a refusal too. Tests: `aimeat/test/unit/deprecated-operations.test.ts` (\"are the ones the node marks in its answers, in both directions\", \"carry Deprecation and the successor on the answer, with a path parameter filled in and for HEAD too\") and `aimeat/test/e2e-anonymous.ts` (\"Get anonymous prompt tier\")",
+      "missing": ""
     },
     {
       "id": "HTTP-08",

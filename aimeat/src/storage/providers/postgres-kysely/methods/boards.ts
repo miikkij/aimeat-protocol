@@ -7,6 +7,7 @@
  *   and the boards API. Translated 1:1 from the Prisma implementation. The business key is `boardId`
  *   (record.id), `postId` for posts.
  * @version-history
+ *   2027-01-02 — BoardPost.writtenByApp is stored and read (migration 0212).
  *   2026-12-28 — boardsWithPostsOf (security review portion 85, B-3).
  *   2026-12-27 — A list has an order of its own: a row written again moved in it.
  *   v1.5.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
@@ -48,7 +49,7 @@ function toBoard(r: Selectable<Board>): BoardRecord {
   };
 }
 function toPost(r: Selectable<BoardPost>): BoardPostRecord {
-  return { id: r.postId, boardId: r.boardId, authorGaii: r.authorGaii, title: r.title, body: r.body, category: r.category ?? undefined, tags: r.tags ?? [], ttlExpiresAt: r.ttlExpiresAt ? iso(r.ttlExpiresAt) : undefined, reactions: (r.reactions ?? {}) as BoardPostRecord['reactions'], replyTo: r.replyTo ?? undefined, createdAt: iso(r.createdAt), aiProvenanceId: r.aiProvenanceId ?? undefined,
+  return { id: r.postId, boardId: r.boardId, authorGaii: r.authorGaii, title: r.title, body: r.body, category: r.category ?? undefined, tags: r.tags ?? [], ttlExpiresAt: r.ttlExpiresAt ? iso(r.ttlExpiresAt) : undefined, reactions: (r.reactions ?? {}) as BoardPostRecord['reactions'], replyTo: r.replyTo ?? undefined, createdAt: iso(r.createdAt), aiProvenanceId: r.aiProvenanceId ?? undefined, writtenByApp: r.writtenByApp ?? undefined,
     ...(r.semantic ? { semantic: r.semantic as BoardPostRecord['semantic'] } : {}) };
 }
 function toSub(r: Selectable<BoardSubscription>): BoardSubscriptionRecord {
@@ -163,7 +164,7 @@ export const boardMethods = {
     const [row] = await this.db.insertInto('BoardPost').values({
       postId: p.id, boardId: p.boardId, authorGaii: p.authorGaii, title: p.title, body: p.body, category: p.category ?? null,
       tags: p.tags ?? null, ttlExpiresAt: p.ttlExpiresAt ? new Date(p.ttlExpiresAt) : null, reactions: jsonb(p.reactions ?? {}),
-      replyTo: p.replyTo ?? null, createdAt: new Date(p.createdAt), aiProvenanceId: p.aiProvenanceId ?? null,
+      replyTo: p.replyTo ?? null, createdAt: new Date(p.createdAt), aiProvenanceId: p.aiProvenanceId ?? null, writtenByApp: p.writtenByApp ?? null,
       semantic: jsonb(p.semantic ?? null),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();

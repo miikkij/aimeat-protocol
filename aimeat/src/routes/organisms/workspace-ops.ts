@@ -168,7 +168,7 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
 import { classifyContainerAfterWrite } from '../../services/classification/classify-on-write.js';
 import { withItemProvenance, shareOpenedIdsOf } from '../../services/workspace/shared-provenance.js';
-import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
+import { loadServedProvenance, loadServedProvenanceMany, setProvenanceHeaders, setProvenanceLinks, envelopeMeta, provenanceMarkdownNote } from '../../services/ai/provenance-marks.js';
 import type { OrganismHelpers } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import { deleteWorkspaceOp } from '../../services/workspace/operations/delete-op.js';
@@ -561,17 +561,19 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     void markPagesOpened(storage, config, id, ws, docs.map(d => ({ space: d.type, id: d.id })));
     // Each label is decided for the reader this share serves: public on an open share.
     const surface = { visibility: shareServedVisibility(share) };
+    const prov = await loadServedProvenanceMany(storage, config, docs.map(d => d.aiProvenanceId), { surface });
     if (req.query.format === 'md') {
       const entry = await findWsEntry(id, ws);
-      const prov = await loadServedProvenanceMany(storage, config, docs.map(d => d.aiProvenanceId), { surface });
+      setProvenanceLinks(res, prov.values());
       res.type('text/markdown; charset=utf-8').send(docsToMarkdown(entry?.name, docs,
         d => provenanceMarkdownNote(d.aiProvenanceId ? prov.get(d.aiProvenanceId) : undefined)));
       return;
     }
-    // Each document carries its own record, `ai_provenance` (aiprov E1): a page of documents is
-    // not one piece of content, so there is no page-level header. An HTML page carries its frame
+    // Each document carries its own record, `ai_provenance` (aiprov E1): a page of documents is not one
+    // piece of content, so there is no AI-Disclosure, and the Link headers name the records (PROV-12). An HTML page carries its frame
     // address, minted here because this caller has just passed the share's gate.
     const served = await servePublicDocs(config, await withItemProvenance(storage, config, docs, { surface }), { orgId: id, ws, withHtml: false });
+    setProvenanceLinks(res, prov.values());
     res.json(success(config.nodeId, { organism_id: id, ws, documents: served }));
   });
 
