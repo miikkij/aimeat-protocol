@@ -13,6 +13,7 @@
  *   author's own account only.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-identity
  * @version-history
+ *   2027-01-02 — The PUT to an app's presigned address answers the mark too.
  *   2027-01-02 — A shared record does not tell one member which app another member used.
  *   2027-01-02 — The mark on files, bulk entries and board posts (Core 2027-01 ID-04).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -124,7 +125,9 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
     const minted = await post('/v1/storage', token, { key: later, mode: 'presigned', mime_type: 'text/plain' });
     assert(minted.status === 200, `mint failed: ${minted.status} ${JSON.stringify(minted.body?.error)}`);
     const put = await fetch((minted.body.data.upload_url as string).replace(/^(?!http)/, BASE), { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'later bytes' });
-    assert(put.ok, `PUT failed: ${put.status} ${await put.text()}`);
+    const putAnswer = await put.json() as { data?: { written_by_app?: string } };
+    assert(put.ok, `PUT failed: ${put.status} ${JSON.stringify(putAnswer)}`);
+    assert(putAnswer.data?.written_by_app === id, `the PUT must answer which app wrote the file, got ${JSON.stringify(putAnswer.data?.written_by_app)}`);
     assert(await fileMark(later) === id, 'a file put through the app\'s presigned address must carry the app');
 
     const own = await post('/v1/storage', alice.token, { key: inline, data: b64('from the person'), mime_type: 'text/plain' });

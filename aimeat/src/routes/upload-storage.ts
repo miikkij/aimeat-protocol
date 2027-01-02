@@ -10,6 +10,7 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.12.0 — 2027-01-02 — A storage upload answers `written_by_app`, as the inline POST does.
  *   v1.11.0 — 2027-01-02 — Every answer is the response envelope, with the earlier fields beside it
  *     (upload/answer.ts; Core 2027-01, HTTP-01).
  *   v1.10.0 — 2026-12-30 — The label's audience cap is asked again when the bytes arrive, for a person's
@@ -240,6 +241,7 @@ export async function handleStorageUpload(
         // the bytes went.
         federate: file.federate ?? false,
         created_at: file.createdAt,
+        written_by_app: file.writtenByApp ?? null,
         // Ready-to-embed, owner-addressed URL. Embedding this in a workspace document scopes the file to
         // that workspace's members on save (never the public internet) — use it, not /v1/storage/<key>.
         embed_url: pubEmbedUrl(file.ownerGaii, file.key),
