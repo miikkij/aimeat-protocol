@@ -174,7 +174,8 @@ server it is written on: when the person's own server and the operator's server 
 each keeps its own grants, so name the server by its id. Removing a server removes its grants, and
 removing an agent removes the grants written for that agent: write them again for a new agent of the same name.
 Deleting an app removes a grant that gave it more than the person's \`*\` grant on that server. A grant that
-limits the app stays, so a later app of the same name has the same limits.
+limits the app stays, so a later app of the same name has the same limits. A grant that does both is narrowed to
+what it and the \`*\` grant allow together; when that is nothing, its list of tools is empty.
 \`aimeat_mcp_grant_list\` shows them, each with its server's name and id. **\`aimeat_mcp_grant_revoke\` widens access back to what the permission allows; it does
 not take access away.** To take a server away from one agent, set its grant with \`tools: []\` (an
 empty list allows no tool) or remove \`mcp:use\` from the agent; to take it away from everyone, switch

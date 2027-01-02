@@ -14,6 +14,10 @@
  *   records go. The owner's own records of a gone app stay (delete-sweep.ts removeAppRights), and so do a
  *   right on all of an owner's apps and a grant whose target is not an app file.
  *
+ *   ONE EXCEPTION. An app of a name that an erased person had keeps nothing that people gave the erased person's
+ *   app before the erasure (app-rename/ended-permissions.ts endPermissionsOfEarlierApp): a shared channel was open
+ *   to whoever took the name and published the same file name.
+ *
  *   AFTER THE MOVE. The step waits for the people to be in their tables, because the move would else bring
  *   some of a gone app's after it. While the move is not done the step is not done either.
  * @structure GONE_APP_RIGHTS_KEY · removeRightsOfGoneAppsOnce(storage, config)
@@ -29,7 +33,7 @@ import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
 import { APP_PARTIES_PREFIX } from '../app-parties/contract.js';
 import { APP_PARTIES_MOVED_KEY } from '../app-parties/move-to-tables.js';
-import { appsOnceThere } from '../app-rename/ended-permissions.js';
+import { appsOnceThere, endPermissionsOfEarlierApp } from '../app-rename/ended-permissions.js';
 import { appStands } from '../app-record/app-stands.js';
 import { splitAppRef } from '../app-record/app-ref.js';
 import { listAppRecords } from '../app-record/record-keys.js';
@@ -78,7 +82,8 @@ export async function removeRightsOfGoneAppsOnce(
     const failed: string[] = [];
     for (const id of await appsWithRights(storage, config.nodeId)) {
       const app = localApp(id);
-      if (!app || await appStands(storage, app.ownerName, app.filename)) continue;
+      if (!app) continue;
+      if (await appStands(storage, app.ownerName, app.filename)) { await endPermissionsOfEarlierApp(storage, config.nodeId, id); continue; }
       const out = await removeAppRights(storage, { ...app, ownerGhii: `${app.ownerName}@${config.nodeId}` });
       if (out.failed.length) failed.push(`${id} (${out.failed.join(', ')})`);
       else apps++;

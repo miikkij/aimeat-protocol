@@ -90,11 +90,17 @@ async function nodeKeyOf(db: RightsDb): Promise<string | null> {
 
 const keyOf = (right: Right, row: Row): string => JSON.stringify(right.key.map(k => String(row[k])));
 
+/**
+ * The accounts of a database. A name that an erasure reserves (`disabledBy` 'erasure') is no account: a restore
+ * before this one can have left it with the erased account's own time, and its closing is not to go onto the
+ * account this restore brings back (erased-accounts.ts decides about those).
+ */
 async function accountsOf(db: RightsDb): Promise<Map<string, number>> {
   const cols = await db.columns(['Owner', 'owners'][db.side]);
   if (!cols.has('name') || !cols.has('createdAt')) return new Map();
-  const rows = await db.rows(['Owner', 'owners'][db.side], ['name', 'createdAt']);
-  return new Map(rows.map(r => [localAccountName(String(r.name)), whenMs(r.createdAt)]));
+  const by = cols.has('disabledBy') ? ['disabledBy'] : [];
+  const rows = await db.rows(['Owner', 'owners'][db.side], ['name', 'createdAt', ...by]);
+  return new Map(rows.filter(r => r.disabledBy !== 'erasure').map(r => [localAccountName(String(r.name)), whenMs(r.createdAt)]));
 }
 
 /** The columns a right is judged by. */

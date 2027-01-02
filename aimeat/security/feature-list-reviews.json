@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:f49c5fcab1e5f38ea7d3ded7"
+      "digest": "sha256:e6a4fb9e276716d50e8974fe"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-30",
@@ -866,7 +866,7 @@
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "05602d063702cb07",
-      "aimeat/src/services/mcp-client/grants.ts": "61a72a481159949e",
+      "aimeat/src/services/mcp-client/grants.ts": "8e5a57730ad6b02c",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
       "aimeat/src/services/mcp-client/internal/call-digest.ts": "6f9113de98a442b1",
       "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",

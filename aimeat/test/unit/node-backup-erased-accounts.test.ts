@@ -379,4 +379,40 @@ describe.each(kinds)('an account erased after the backup, on %s', (kind) => {
       expect(await accountNameTaken(st, s.config, 'carol')).toBe(false);
     });
   });
+
+  describe('after a plain restore and before a start', () => {
+    const open = (s: Server) => on(s, async st => {
+      const o = await st.getOwner('alice');
+      return { roles: o?.roles, disabledBy: o?.disabledBy ?? null, pending: !!(await readPendingErasure(st, NODE, 'alice')) };
+    });
+    const OPEN = { roles: ['owner'], disabledBy: null, pending: false };
+    const aliceAndBob = (s: Server) => on(s, async st => { await person(st, 'alice'); await person(st, 'bob', LONG_AGO, ['owner', 'operator']); });
+
+    it('a second restore that asks for the erased accounts opens them', async () => {
+      const s = await server(kind);
+      await aliceAndBob(s);
+      const file = await backup(s);
+      await erase(s, 'alice');
+      expect((await restore(s, file)).erased_again).toBe(1);
+      expect(await restore(s, file, { withErasedAccounts: true })).toMatchObject({ erased_again: 0, erased_brought_back: ['alice'] });
+      expect(await nextStart(s)).toEqual({ erased: 0, left: 0 });
+      expect(await open(s)).toEqual(OPEN);
+    });
+
+    it('a second restore of a backup in which the account lives opens it, and one of the old backup does not', async () => {
+      const s = await server(kind);
+      await aliceAndBob(s);
+      const old = await backup(s);
+      await erase(s, 'alice');
+      await restore(s, old, { withErasedAccounts: true });
+      const later = await backup(s);
+      await loseDatabase(s);
+      expect((await restore(s, old)).erased_again).toBe(1);
+      expect((await restore(s, old)).erased_again).toBe(1);
+      expect(await open(s)).toEqual({ roles: [], disabledBy: 'erasure', pending: true });
+      expect((await restore(s, later)).erased_again).toBe(0);
+      await nextStart(s);
+      expect(await open(s)).toEqual(OPEN);
+    });
+  });
 });

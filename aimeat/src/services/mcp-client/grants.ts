@@ -78,6 +78,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { McpServerRecord } from '../../models/mcp-server-schemas.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { readWithWaitingCalls } from '../usage/usage-buffer.js';
 import { appGranteeAsGeai, appSlug, ownerGhiiOf } from '../../utils/gaii.js';
 
@@ -375,14 +376,30 @@ export async function renameAppInMcpGrants(storage: Storage, fromRef: string, to
   }
 }
 
+/** When a grant ends. A date that does not parse counts as passed, as in resolveMcpAccess. */
+const ends = (g: McpGrant): number => (g.expires ? Date.parse(g.expires) || 0 : Infinity);
+
 /** Whether grant `a` allows nothing that `b` does not. */
 function givesNoMore(a: McpGrant, b: McpGrant): boolean {
-  const ends = (g: McpGrant): number => (g.expires ? Date.parse(g.expires) || 0 : Infinity);
   const perHour = (g: McpGrant): number => (g.callCap ? g.callCap.count / g.callCap.windowHours : Infinity);
   return (b.tools === '*' || (a.tools !== '*' && a.tools.every(t => b.tools.includes(t))))
     && (!b.readOnly || a.readOnly === true) && ends(a) <= ends(b)
     && perHour(a) <= perHour(b) && (!b.callCap || a.callCap!.count <= b.callCap.count)
     && Object.entries(b.lockedInput ?? {}).every(([k, v]) => JSON.stringify(a.lockedInput?.[k]) === JSON.stringify(v));
+}
+
+/** Grant `a` narrowed to what `b` allows as well. Two fixed values for one argument leave no call that both allow. */
+function narrowedTo(a: McpGrant, b: McpGrant): McpGrant {
+  const [mine, theirs] = [a.lockedInput ?? {}, b.lockedInput ?? {}];
+  const atOdds = Object.entries(theirs).some(([k, v]) => k in mine && JSON.stringify(mine[k]) !== JSON.stringify(v));
+  const inBoth = a.tools === '*' ? b.tools : b.tools === '*' ? a.tools : a.tools.filter(t => b.tools.includes(t));
+  const locked = { ...mine, ...theirs };
+  const callCap = a.callCap && b.callCap
+    ? { count: Math.min(a.callCap.count, b.callCap.count), windowHours: Math.max(a.callCap.windowHours, b.callCap.windowHours) } : a.callCap ?? b.callCap;
+  return {
+    ...a, tools: atOdds ? [] : inBoth, expires: ends(a) <= ends(b) ? a.expires : b.expires,
+    ...(Object.keys(locked).length ? { lockedInput: locked } : {}), ...(callCap ? { callCap } : {}), ...(a.readOnly || b.readOnly ? { readOnly: true } : {}),
+  };
 }
 
 /**
@@ -391,13 +408,25 @@ function givesNoMore(a: McpGrant, b: McpGrant): boolean {
  * an app the owner still has (`remaining`) stays. Answers how many went.
  *
  * `keepNo`: a grant narrows, and without one an app may call everything, so a grant that gives no more than what
- * decides without it stays: the grant for `*`, or none at all.
+ * decides without it stays: the grant for `*`, or none at all. One that gives more in one way and less in another
+ * is narrowed to what both allow.
  */
 export async function removeMcpGrantsForApp(storage: Storage, appRef: string, remaining: readonly string[], keepNo = false): Promise<number> {
   const publisher = appRef.slice(0, appRef.indexOf('/') + 1);
   if (remaining.some(file => namesApp(`app:${appRef}`, `${publisher}${file}`))) return 0;
   const forAll = keepNo ? (await storage.listMemory(NS_MCP_GRANT)).map(r => r.value as McpGrant | null).filter(g => g?.type === 'aimeat:McpGrant' && g.grantee === '*') : [];
   const ruleBeside = (g: McpGrant) => forAll.find(a => a!.ownerGhii === g.ownerGhii && (a!.serverId && g.serverId ? a!.serverId === g.serverId : a!.server === g.server));
+  const mixed = (g: McpGrant | null | undefined): McpGrant | null => {
+    const rule = g?.type === 'aimeat:McpGrant' && namesApp(g.grantee, appRef) ? ruleBeside(g) : null;
+    return rule && !givesNoMore(g!, rule) && !givesNoMore(rule, g!) ? narrowedTo(g!, rule) : null;
+  };
+  for (const r of keepNo ? await storage.listMemory(NS_MCP_GRANT) : []) {
+    if (!mixed(r.value as McpGrant)) continue;
+    await updateMemoryRecord(storage, NS_MCP_GRANT, r.key, rec => {
+      const value = mixed(rec?.value as McpGrant | undefined);
+      return value ? { value } : UNCHANGED;
+    });
+  }
   return removeGrantsWhere(storage, g => {
     if (!namesApp(g.grantee, appRef)) return false;
     const rule = ruleBeside(g);

@@ -13,7 +13,8 @@
  * @structure helpers · the last version by its number · a discarded draft · the build right · the start step
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-rights-of-gone-apps.test.ts
  * @version-history
- *   v1.1.0 — 2027-01-02 — The permissions that name the app (services/app-rename/ended-permissions.ts).
+ *   v1.1.0 — 2027-01-02 — The permissions that name the app (services/app-rename/ended-permissions.ts), a no the app
+ *     has not met, and an erased person's app whose name somebody has now.
  *   v1.0.0 — 2026-12-30 — Initial.
  */
 import { describe, expect, it } from 'vitest';
@@ -34,7 +35,12 @@ import { onceOnlyStepState } from '../../src/services/once-only-step.js';
 import { bindDelegationApp, forgetRemovedDelegations, noteAsked, noteDeclined, readDelegationApp } from '../../src/services/connections/delegation-binding.js';
 import { applyDelegationBinding } from '../../src/services/publish-decisions/internal/apply-delegation-binding.js';
 import { listMcpGrants, putMcpGrant } from '../../src/services/mcp-client/grants.js';
-import { COMPANY_PAGE_WRITERS_PREFIX } from '../../src/services/company/company-page-key.js';
+import { COMPANY_PAGE_WRITERS_PREFIX, companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';
+import { createCompany } from '../../src/services/company/company-service.js';
+import { delegationCallerDecision } from '../../src/services/connections/delegation-caller.js';
+import { callerFromAuth } from '../../src/services/caller-context.js';
+import { decidePublishRequest } from '../../src/services/publish-decisions/decide.js';
+import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { endAppInFilesWriteKeep, FILES_WRITE_KEEP_KEY } from '../../src/services/extension/files-write-keep.js';
 import { endAppInNotificationSettings, NOTIF_SETTINGS_KEY } from '../../src/services/notifications/settings.js';
 import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';
@@ -262,19 +268,91 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     const grant = (server: string, grantee: string, more: object) =>
       putMcpGrant(s, { type: 'aimeat:McpGrant', ownerGhii: bob, server, serverId: server, grantee, tools: '*', grantedAt: at, ...more } as never);
     const cases: Array<[string, object, object, boolean]> = [
-      ['same', {}, {}, true], ['fewer-tools', { tools: ['read'] }, {}, true], ['other-tools', { tools: ['write'] }, { tools: ['read'] }, false],
+      ['same', {}, {}, true], ['fewer-tools', { tools: ['read'] }, {}, true], ['other-tools', { tools: ['write'] }, { tools: ['read'] }, true],
       ['may-write', {}, { readOnly: true }, false], ['only-reads', { readOnly: true }, {}, true],
       ['no-cap', {}, { callCap: { count: 5, windowHours: 1 } }, false], ['faster', { callCap: { count: 5, windowHours: 1 } }, { callCap: { count: 5, windowHours: 24 } }, false],
       ['lower-cap', { callCap: { count: 2, windowHours: 1 } }, { callCap: { count: 5, windowHours: 1 } }, true],
       ['longer', {}, { expires: '2030-01-01T00:00:00.000Z' }, false],
       ['free-input', {}, { lockedInput: { room: 'hall' } }, false], ['locked-input', { lockedInput: { room: 'hall', day: 1 } }, { lockedInput: { room: 'hall' } }, true],
+      ['mixed', { tools: ['read', 'write'], callCap: { count: 1000, windowHours: 1 }, expires: '2031-01-01T00:00:00.000Z' }, { tools: ['read', 'delete'], callCap: { count: 100, windowHours: 2 }, readOnly: true, lockedInput: { room: 'hall' } }, true],
+      ['two-rooms', { lockedInput: { room: 'attic' }, callCap: { count: 5, windowHours: 1 } }, { lockedInput: { room: 'hall' } }, true],
     ];
     for (const [server, mine, all] of cases) { await grant(server, app, mine); await grant(server, '*', all); }
     await remove(s, p, 'gone.html');
     const now = (await listMcpGrants(s, bob)).filter(g => g.grantee === app).map(g => g.server).sort();
     expect(now).toEqual(cases.filter(c => c[3]).map(c => c[0]).sort());
+    // One that gives more in one way and less in another is narrowed to what both allow.
+    const of = async (server: string) => (await listMcpGrants(s, bob)).find(g => g.grantee === app && g.server === server);
+    expect(await of('other-tools')).toMatchObject({ tools: [] });
+    expect(await of('mixed')).toMatchObject({ tools: ['read'], callCap: { count: 100, windowHours: 2 }, readOnly: true, lockedInput: { room: 'hall' }, expires: '2031-01-01T00:00:00.000Z' });
+    expect(await of('two-rooms')).toMatchObject({ tools: [], callCap: { count: 5, windowHours: 1 } });
+    expect(await of('fewer-tools')).toMatchObject({ tools: ['read'] });
     // The rule for every app is not the app's.
     expect((await listMcpGrants(s, bob)).filter(g => g.grantee === '*')).toHaveLength(cases.length);
+  });
+
+  it('a no that the app has not met yet stays when the app is deleted and published again', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    const [bob, carol, at] = [`${p.bob}@${NODE}`, `${p.carol}@${NODE}`, new Date().toISOString()];
+    const tag = randomUUID().slice(0, 8);
+    // A channel is found by its label on the whole node, so the name is this run's own.
+    const file = `asks-${tag}.html`;
+    const appId = `${p.alice}/${file}`;
+    const signIn = () => s.createAppGrant({ grantId: randomUUID(), owner: p.carol, gaii: carol, app: appId, appName: 'x', appOrigin: 'https://x.test', scopes: ['memory:read'], refreshTokenHash: randomUUID(), createdAt: at, lastUsedAt: at, revoked: false } as never);
+    await publish(s, p, file);
+    await signIn();
+    await s.createConnection({
+      id: `c-${tag}`, principal: bob, mode: 'shared', provider: 'x', instance: null, accountLabel: '@bob', externalId: tag, credential: 'none', credentialShape: 'oauth2',
+      scopes: [], expiresAt: null, status: 'active', lastOkAt: null, lastError: null, createdAt: at, updatedAt: at, providerClientId: null,
+    } as never);
+    await s.upsertDelegation({ id: `d-${tag}`, connectionId: `c-${tag}`, appId: file, action: 'publish-video', fixed: {}, perUserLimit: null, moderation: 'auto', enabled: true, createdAt: at, updatedAt: at });
+    const company = await createCompany(s, bob, { name: 'Choir shop', slug: `co-${tag}` } as never);
+    const channel = async () => (await delegationCallerDecision({ storage: s, config }, { sub: carol, owner: p.carol, roles: ['app'], scopes: ['memory:read'], app: appId } as never, file, 'publish-video')).kind;
+    const page = () => companyPageWriteRefusal({ storage: s, config }, bob, company.id, { requester: { principal: `eco:asks#${bob}`, kind: 'app', sub: bob, app: appId }, inPerson: false, writesCompany: false } as never);
+    const waiting = async () => (await listPublishRequests(s, bob)).filter(r => r.state === 'awaiting_owner');
+    expect(await channel()).toBe('pending');
+    expect(await page()).toMatchObject({ code: 'FORBIDDEN' });
+    const questions = await waiting();
+    expect(questions).toHaveLength(2);
+    const inPerson = callerFromAuth({ sub: p.bob, owner: p.bob, roles: ['owner'], scopes: [] } as never, NODE, s);
+    for (const q of questions) expect(await decidePublishRequest({ storage: s, config }, { caller: inPerson }, q.id, 'decline')).toMatchObject({ ok: true });
+
+    await remove(s, p, file);
+    await publish(s, p, file);
+    await signIn();
+    expect(await channel()).toBe('refuse');
+    expect(await page()).toMatchObject({ code: 'FORBIDDEN' });
+    expect(await waiting(), 'bob is not asked again').toEqual([]);
+  });
+
+  it('the start step ends what an erased person\'s app was given, also when the next holder of the name has such an app', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    await publish(s, p, 'taken.html');
+    const appId = `${p.alice}/taken.html`;
+    const g = await permissionsOf(s, p, 'taken.html');
+    const given = new Date(Date.now() - 3_600_000).toISOString();
+    const erasedAt = new Date(Date.now() - 1_800_000).toISOString();
+    const older = async (id: string) => s.upsertDelegation({ ...(await s.getDelegation(id))!, id: `${id}-old`, action: 'old', createdAt: given, updatedAt: given } as never);
+    await older(g.full);
+    await older(g.bare);
+    await record(s, SYSTEM, `connections.delegation-app.${g.bare}-old`, { spec: 'aimeat.delegation-app/v1', delegation: `${g.bare}-old`, app: appId, how: 'owner-allowed', boundAt: given, asked: {}, declined: [] });
+    await record(s, g.bob, `${g.company}-old`, { writers: { [appId]: { allowedAt: given }, 'dora/other.html': { allowedAt: given } } });
+    const run = async () => { await s.deleteMemory(SYSTEM, GONE_APP_RIGHTS_KEY); await record(s, SYSTEM, APP_PARTIES_MOVED_KEY, { at: given }).catch(() => undefined); await removeRightsOfGoneAppsOnce(s, config); };
+    const old = async () => ({
+      channel: !!(await s.getDelegation(`${g.full}-old`)), bound: (await readDelegationApp(s, NODE, `${g.bare}-old`)).app,
+      company: Object.keys(((await s.getMemory(g.bob, `${g.company}-old`))?.value as { writers: object }).writers).sort(),
+    });
+    // Nothing says that somebody had the name before: everything stays.
+    await run();
+    expect(await old()).toEqual({ channel: true, bound: appId, company: [appId, 'dora/other.html'] });
+
+    await appendRequest(s, NODE, { kind: 'node' }, { kind: 'erasure', subject: p.alice, receivedAt: erasedAt, status: 'done', closedAt: erasedAt, channel: 'node', auto: true });
+    await run();
+    expect(await old()).toEqual({ channel: false, bound: null, company: ['dora/other.html'] });
+    // What was given to the app that is there now stays.
+    expect(await permitted(s, g, appId)).toEqual(every(true));
   });
 
   it('a record that by its name also means an app the owner still has stays', async () => {

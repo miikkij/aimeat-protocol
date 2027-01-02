@@ -30,7 +30,7 @@
  * @structure COMPANY_PAGE_WRITERS_PREFIX · COMPANY_PAGE_WRITE_SCOPE · companyPageIdOf · CompanyPageWriter ·
  *   companyPageWriteRefusal · CompanyWriterQuestion · askCompanyWriter · COMPANY_FACTS_WRITERS_PREFIX ·
  *   allowCompanyPageWriter · allowCompanyFactsWriter · renameAppInCompanyAnswers ·
- *   endAppInCompanyAnswers · appsInCompanyAnswers · forgetCompanyPageWriter
+ *   endAppInCompanyAnswers · endEarlierAppInCompanyAnswers · appsInCompanyAnswers · forgetCompanyPageWriter
  * @usage
  *   const refused = await companyPageWriteRefusal(ctx, ownerGaii, companyId, writer);   // before the bytes are stored
  * @version-history
@@ -264,13 +264,39 @@ export async function renameAppInCompanyAnswers(storage: Storage, fromRef: strin
   }
 }
 
-/** The app is gone: no person's answer about it counts for a later app of its name (services/app-rename/ended-permissions.ts). */
+/**
+ * The app is gone: no person's yes counts for a later app of its name (services/app-rename/ended-permissions.ts).
+ * `keepNo`: a no stays, also one the app has not met yet: askCompanyWriter writes it only at the next ask.
+ */
 export async function endAppInCompanyAnswers(storage: Storage, appRef: string, keepNo = false): Promise<void> {
+  const filename = appRef.slice(appRef.indexOf('/') + 1);
+  for (const { ownerGaii, key, value } of await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { valueContains: filename, includeArchived: true })) {
+    const no = new Set<string>();
+    for (const [w, { waiting }] of keepNo ? Object.entries(parseWriters(value).writers) : []) {
+      if (!waiting || !equalAppId(w, appRef)) continue;
+      const request = await readPublishRequest(storage, ownerGaii, waiting.requestId);
+      if (!request || !['approved', 'awaiting_owner'].includes(effectiveState(request))) no.add(waiting.requestId);
+    }
+    const ended = (state: WriterState): WriterState | null => {
+      if (!keepNo || state.allowedAt) return null;
+      if (state.declinedAt) return state;
+      return state.waiting && no.has(state.waiting.requestId) ? { declinedAt: new Date().toISOString() } : null;
+    };
+    await updateMemoryRecord(storage, ownerGaii, key, rec => {
+      const { writers } = parseWriters(rec?.value);
+      const after = Object.entries(writers).map(([w, state]) => [w, equalAppId(w, appRef) ? ended(state) : state] as const);
+      return after.every(([w, state]) => state === writers[w]) ? UNCHANGED : { value: { writers: Object.fromEntries(after.filter(([, state]) => state)) } };
+    });
+  }
+}
+
+/** A yes given to the app of an erased person, before `erasedAt`, does not count for the app the next holder of the name has. */
+export async function endEarlierAppInCompanyAnswers(storage: Storage, appRef: string, erasedAt: number): Promise<void> {
   const filename = appRef.slice(appRef.indexOf('/') + 1);
   for (const { ownerGaii, key } of await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { valueContains: filename, includeArchived: true })) {
     await updateMemoryRecord(storage, ownerGaii, key, rec => {
       const { writers } = parseWriters(rec?.value);
-      const others = Object.entries(writers).filter(([w, state]) => !equalAppId(w, appRef) || (keepNo && !!state.declinedAt && !state.allowedAt));
+      const others = Object.entries(writers).filter(([w, state]) => !(equalAppId(w, appRef) && Date.parse(state.allowedAt ?? '') < erasedAt));
       return others.length === Object.keys(writers).length ? UNCHANGED : { value: { writers: Object.fromEntries(others) } };
     });
   }

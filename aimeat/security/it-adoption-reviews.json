@@ -385,7 +385,7 @@
         "docs/operations/backup-and-restore.md",
         "aimeat/test/e2e-node-backup.ts"
       ],
-      "digest": "sha256:8b4d946aacad33178ab47ce7"
+      "digest": "sha256:f63e98f364fabf101f346500"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2027-01-02",
@@ -483,7 +483,7 @@
         "docs/security/threat-model.md",
         "aimeat/test/e2e-node-backup.ts"
       ],
-      "digest": "sha256:e058441f854a09b4f771d142"
+      "digest": "sha256:3ea55e6efaacc7f7bfdd10a3"
     },
     "19-microsoft-copilot-studio.md": {
       "reviewedOn": "2027-01-02",
@@ -837,7 +837,7 @@
       "aimeat/src/routes/owners/exports.ts": "95b2ae7f0de0c56c",
       "aimeat/src/services/app/transfer/erasure-plan.ts": "c657916bd24d0cd1",
       "docs/operations/backup-and-restore.md": "1874fdc6943a5b4c",
-      "aimeat/test/e2e-node-backup.ts": "64fbd023582314c9"
+      "aimeat/test/e2e-node-backup.ts": "673df6408b442119"
     },
     "README.md": {
       "docs/operations/README.md": "da2bdcca6635c267"
@@ -869,7 +869,7 @@
     },
     "templates/risk-assessment.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
-      "aimeat/test/e2e-node-backup.ts": "64fbd023582314c9"
+      "aimeat/test/e2e-node-backup.ts": "673df6408b442119"
     },
     "18-scope-and-deployment-patterns.md": {
       "aimeat/src/services/federation/network/member.ts": "ba7e75d6ae977a98",

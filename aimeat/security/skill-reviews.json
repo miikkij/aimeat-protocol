@@ -640,7 +640,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:4f1c28f0af81fbed37e1aa39"
+      "digest": "sha256:83e9191f5d691bd1c445bb0e"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-30",
@@ -1185,7 +1185,7 @@
     },
     "node:aimeat-mcp-servers": {
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "fd0b52c122ec398f",
-      "aimeat/src/services/mcp-client/grants.ts": "61a72a481159949e",
+      "aimeat/src/services/mcp-client/grants.ts": "8e5a57730ad6b02c",
       "aimeat/src/services/mcp-client/registry.ts": "d320f71b57ed287a",
       "aimeat/src/services/mcp-client/invoke.ts": "c1feb0e6aebe4d61",
       "aimeat/src/mcp/mcp-proxy.ts": "fc273cacf4386193"

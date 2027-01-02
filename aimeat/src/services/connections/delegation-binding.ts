@@ -27,7 +27,7 @@
  *   post on someone's channel, so nobody but this module writes it.
  * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · labelledAppOf · bindDelegationApp ·
  *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · forgetRemovedDelegations ·
- *   renameAppInDelegations · endAppInDelegations · appsInDelegations · tellBoundToOwnApp
+ *   renameAppInDelegations · endAppInDelegations · endEarlierAppInDelegations · appsInDelegations · tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
  *   2027-01-02 — endAppInDelegations: an app that is gone leaves no channel to a later app of its name.
@@ -42,9 +42,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { DelegationRecord } from '../../models/connection-schemas.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { effectiveState, readPublishRequest } from '../publish-requests/store.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { htmlFilenameOf, isHtmlAppFile, resolveAppFilename } from '../app-record/app-ref.js';
 import { equalAppId } from '../../utils/app-name-match.js';
@@ -164,11 +165,12 @@ export async function renameAppInDelegations(
  * a channel somebody gave this one. A delegation whose label names it in full goes, because the label is the
  * permission. One with a bare label is unbound, so the next app that uses it is the channel owner's own or
  * asks. `remaining`: the owner's other files; a label without `.html` that also names one of them stays.
- * `keepNo`: the channel's owner declined the app, and that stays.
+ * `keepNo`: the channel's owner declined the app, and that stays, also a no the app has not met yet.
  */
 export async function endAppInDelegations(storage: Storage, nodeId: string, appRef: string, remaining: readonly string[], keepNo = false): Promise<void> {
   const owner = appRef.slice(0, appRef.indexOf('/'));
-  for (const d of await storage.listDelegations()) {
+  const delegations = await storage.listDelegations();
+  for (const d of delegations) {
     const full = await labelledAppOf(storage, nodeId, d);
     if (!full || !namesSignedApp(full, appRef)) continue;
     // Only a label with its `.html` names one file. `alice/shop` is the label of a live alice/shop.html too.
@@ -182,12 +184,42 @@ export async function endAppInDelegations(storage: Storage, nodeId: string, appR
     const id = key.slice(KEY_PREFIX.length);
     const names = (d: DelegationApp): boolean => [d.app ?? '', ...(keepNo ? [] : d.declined), ...Object.keys(d.asked)].some(isIt);
     if (!names(parse(id)(value))) continue;
+    const no = keepNo ? await declinedQuestions(storage, delegations.find(d => d.id === id), Object.entries(parse(id)(value).asked).filter(([a]) => isIt(a))) : [];
     await change(storage, nodeId, id, cur => (names(cur) ? {
       ...cur,
       ...(cur.app && isIt(cur.app) ? { app: null, how: null, boundAt: null } : {}),
-      declined: keepNo ? cur.declined : cur.declined.filter(a => !isIt(a)),
+      declined: keepNo ? [...new Set([...cur.declined, ...no])] : cur.declined.filter(a => !isIt(a)),
       asked: Object.fromEntries(Object.entries(cur.asked).filter(([a]) => !isIt(a))),
     } : UNCHANGED));
+  }
+}
+
+/** The apps among `asked` whose question the channel's owner declined: it goes onto the record only when the app asks again. */
+async function declinedQuestions(storage: Storage, d: DelegationRecord | undefined, asked: Array<[string, string]>): Promise<string[]> {
+  const channel = d && asked.length ? await storage.getConnection(d.connectionId) : null;
+  if (!channel) return [];
+  const no: string[] = [];
+  for (const [app, requestId] of asked) {
+    const request = await readPublishRequest(storage, ownerGhiiOf(channel.principal), requestId);
+    if (request && effectiveState(request) === 'declined') no.push(app);
+  }
+  return no;
+}
+
+/**
+ * The account that had the name of this app's author was erased at `erasedAt`, and somebody else has the name and
+ * such an app now: a channel given to the app before that was given to the erased person's. One that its owner
+ * saved since stays, because nothing tells whom they meant.
+ */
+export async function endEarlierAppInDelegations(storage: Storage, nodeId: string, appRef: string, erasedAt: number): Promise<void> {
+  for (const d of await storage.listDelegations()) {
+    if (labelNamesAuthor(d.appId) && namesSignedApp(bareLabel(d.appId), appRef) && Date.parse(d.updatedAt) < erasedAt) await storage.deleteDelegation(d.id);
+  }
+  await forgetRemovedDelegations(storage, nodeId);
+  const before = (d: DelegationApp): boolean => !!d.app && equalAppId(d.app, appRef) && Date.parse(d.boundAt ?? '') < erasedAt;
+  for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
+    const id = key.slice(KEY_PREFIX.length);
+    if (before(parse(id)(value))) await change(storage, nodeId, id, cur => (before(cur) ? { ...cur, app: null, how: null, boundAt: null } : UNCHANGED));
   }
 }
 

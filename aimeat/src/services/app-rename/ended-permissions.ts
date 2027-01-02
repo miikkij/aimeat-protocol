@@ -15,12 +15,16 @@
  *   declined for, a company that said no and a mute stay for as long as the same account has the name: else its
  *   holder deletes the app and publishes it again to be rid of them. When the account is gone they go too.
  *
+ *   A NO THE APP HAS NOT MET YET counts as well: it is on the question the person answered, and goes onto the record
+ *   before the question is let go. A grant that gives more in one way and less in another is narrowed to what it and
+ *   the rule for every app both allow.
+ *
  *   NOT HERE: the publish requests the app filed. They give the app nothing, they are the list of the person
  *   who answers them, and each goes 30 days after it was made (publish-requests/records.ts). A question that
  *   would give an app something binds only while the record it is about waits for it
  *   (publish-decisions/internal/apply-delegation-binding.ts, company/company-page-key.ts).
  * @structure endAppPermissions(storage, nodeId, appRef, remaining) · appsWithPermissions(storage, nodeId) ·
- *   appsOnceThere(storage, nodeId) · endPermissionsOfAppsOf(storage, nodeId, ownerName)
+ *   appsOnceThere(storage, nodeId) · endPermissionsOfEarlierApp(storage, nodeId, appRef) · endPermissionsOfAppsOf(storage, nodeId, ownerName)
  * @usage await endAppPermissions(storage, nodeId, 'alice/shop.html', ['notes.html']);
  * @version-history
  *   v1.0.0 — 2027-01-02 — Initial.
@@ -29,10 +33,10 @@ import type { Storage } from '../../storage/interface.js';
 import { canonicalAppId } from '../../utils/app-name-match.js';
 import { loggedErasures } from '../compliance/logged-erasures.js';
 import { appsInMcpGrants, removeMcpGrantsForApp } from '../mcp-client/grants.js';
-import { appsInDelegations, endAppInDelegations } from '../connections/delegation-binding.js';
+import { appsInDelegations, endAppInDelegations, endEarlierAppInDelegations } from '../connections/delegation-binding.js';
 import { appsInNotificationSettings, endAppInNotificationSettings } from '../notifications/settings.js';
 import { appsInFilesWriteKeep, endAppInFilesWriteKeep } from '../extension/files-write-keep.js';
-import { appsInCompanyAnswers, endAppInCompanyAnswers } from '../company/company-page-key.js';
+import { appsInCompanyAnswers, endAppInCompanyAnswers, endEarlierAppInCompanyAnswers } from '../company/company-page-key.js';
 
 /**
  * `remaining`: the filenames of the owner's other apps; a record that names one of them too stays for it.
@@ -76,6 +80,20 @@ export async function appsOnceThere(storage: Storage, nodeId: string): Promise<s
   return (await appsWithPermissions(storage, nodeId))
     .filter(({ app, typedAt }) => !typedAt || (erased.get(authorOf(app)) ?? 0) > Date.parse(typedAt))
     .map(n => n.app);
+}
+
+/**
+ * An app that is there, whose name an erased person's app had before: what people gave that one goes. Only on
+ * evidence: the log says when the name's account was erased, the account that has the name now was made after it,
+ * and the record says that it was given before it. A place in an organism's list has no time, so it stays.
+ */
+export async function endPermissionsOfEarlierApp(storage: Storage, nodeId: string, appRef: string): Promise<void> {
+  const author = authorOf(appRef);
+  const erasedAt = Math.max(0, ...(await loggedErasures(storage, nodeId)).filter(e => e.name.toLowerCase() === author).map(e => Date.parse(e.at)));
+  const holder = erasedAt ? await storage.getOwner(author) : null;
+  if (!holder || !(Date.parse(holder.createdAt) >= erasedAt)) return;
+  await endEarlierAppInDelegations(storage, nodeId, appRef, erasedAt);
+  await endEarlierAppInCompanyAnswers(storage, appRef, erasedAt);
 }
 
 /**
