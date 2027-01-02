@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: MIT
  * @description A data space transfer whose consumer starts it again while another message of the same
  *   consumer ends or suspends it. The provider side runs on a real in-memory storage; the messages to the
- *   consumer are replaced, and the other message is sent at the moment the start puts the key back, which
- *   is where the two meet. The state the other message gave stands, and the transfer's key is gone.
+ *   consumer are replaced, and the other message is sent at the moment the key is put back or removed, which
+ *   is where the two meet. The state the last message gave stands, and the key is there only while the
+ *   transfer is started.
  * @usage cd aimeat && pnpm exec vitest run test/unit/dataspace-start-meets-end.test.ts
  * @version-history
+ *   2027-01-02 — A suspension that meets a start with a token past its life, and a second start that meets
+ *     the removal of the key. Red before the key followed the state.
  *   2027-01-02 — Initial. Red on the old code: the ended transfer started again, and its key stayed.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
@@ -23,7 +26,9 @@ vi.mock('../../src/services/dataspace/internal/callbacks.js', async (orig) => ({
     later: (fn: () => Promise<unknown>) => { followUps.push(fn()); },
 }));
 const followUps: Promise<unknown>[] = [];
+/** Sent once, just before the next key is put back (`meanwhile`) or removed (`beforeDrop`). */
 let meanwhile: (() => Promise<unknown>) | null = null;
+let beforeDrop: (() => Promise<unknown>) | null = null;
 vi.mock('../../src/services/dataspace/internal/transfer-token.js', async (orig) => {
     const real = await orig<typeof import('../../src/services/dataspace/internal/transfer-token.js')>();
     return {
@@ -33,6 +38,12 @@ vi.mock('../../src/services/dataspace/internal/transfer-token.js', async (orig) 
             meanwhile = null;
             await act?.();
             return real.restoreTransferKey(...of);
+        },
+        dropTransferKey: async (...of: Parameters<typeof real.dropTransferKey>) => {
+            const act = beforeDrop;
+            beforeDrop = null;
+            await act?.();
+            return real.dropTransferKey(...of);
         },
     };
 });
@@ -117,6 +128,7 @@ beforeEach(async () => {
     sent.length = 0;
     followUps.length = 0;
     meanwhile = null;
+    beforeDrop = null;
 });
 
 describe('a start that meets the end of the same transfer', () => {
@@ -141,6 +153,48 @@ describe('a start that meets the end of the same transfer', () => {
         await send(t, 'start');
         expect((await now()).state).toBe('TERMINATED');
         expect(await keys(t)).toHaveLength(0);
+    });
+});
+
+describe('a start that meets a suspension of the same transfer', () => {
+    it('with a token past its life: the transfer stays suspended and no new key goes out', async () => {
+        const t = await suspended();
+        await expire(t);
+        const answers: number[] = [];
+        meanwhile = async () => { answers.push((await send(t, 'suspension')).status); };
+        expect((await send(t, 'start')).status).toBe(200);
+        await settled();
+        expect(answers).toEqual([200]);
+        const after = await now();
+        expect(after.state).toBe('SUSPENDED');
+        expect(await keys(after)).toHaveLength(0);
+        expect(sent).toEqual([]);
+    });
+
+    it('and then a second start: the started transfer has its key', async () => {
+        const t = await suspended();
+        const answers: number[] = [];
+        meanwhile = async () => {
+            answers.push((await send(t, 'suspension')).status);
+            beforeDrop = async () => { answers.push((await send(t, 'start')).status); };
+        };
+        expect((await send(t, 'start')).status).toBe(200);
+        await settled();
+        expect(answers).toEqual([200, 200]);
+        expect((await now()).state).toBe('STARTED');
+        expect((await keys(t)).map(k => k.id)).toEqual([t.keyId]);
+    });
+
+    it('a start that comes before the suspension removed the key: the started transfer has its key', async () => {
+        const t = await suspended();
+        expect((await send(t, 'start')).status).toBe(200);
+        const answers: number[] = [];
+        beforeDrop = async () => { answers.push((await send(t, 'start')).status); };
+        expect((await send(t, 'suspension')).status).toBe(200);
+        await settled();
+        expect(answers).toEqual([200]);
+        expect((await now()).state).toBe('STARTED');
+        expect((await keys(t)).map(k => k.id)).toEqual([t.keyId]);
     });
 });
 

@@ -25,6 +25,8 @@
  *   sendTransferEnds · locateTransfer
  * @usage const out = await requestTransfer(deps, participant, req.body);
  * @version-history
+ *   2027-01-02 — The key follows the transfer's state when a start and a suspension arrive together, and a
+ *     start whose token is past its life starts again only a transfer that is still started (keyFollowsState).
  *   2027-01-02 — A consumer's start that meets a termination or a suspension of the same transfer leaves
  *     the transfer in the state that message gave it, and its key removed.
  *   2026-12-23 — The end of an agreement writes its transfers in its own transaction and sends their messages
@@ -257,6 +259,25 @@ const MESSAGE_TYPES = {
     start: 'TransferStartMessage', completion: 'TransferCompletionMessage', suspension: 'TransferSuspensionMessage', termination: 'TransferTerminationMessage',
 } as const;
 
+/**
+ * Put the key of a transfer back while the transfer is started, and remove it otherwise. The state and the key
+ * are two records, and another message can change the state between the two writes, so the state is read again
+ * after each write until the key matches it. False when a started transfer cannot have this key back: its token
+ * is past its life, or the party has no room.
+ */
+async function keyFollowsState(deps: Deps, rec: TransferRecord, keyId: string, partyName: string, shareId: string | undefined): Promise<boolean> {
+    let held: boolean | null = null;
+    for (;;) {
+        const cur = await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec));
+        const wanted = cur?.state === 'STARTED' && cur.keyId === keyId;
+        if (wanted === held) return true;
+        if (!wanted) await dropTransferKey(deps.storage, rec.ownerGhii, partyName, keyId);
+        else if (!shareId || !rec.tokenExpiresAt
+            || !(await restoreTransferKey(deps.storage, rec.ownerGhii, partyName, { keyId, shareId, transfer: rec.providerPid, expiresAt: rec.tokenExpiresAt }))) return false;
+        held = wanted;
+    }
+}
+
 /** POST /transfers/:pid/{start,completion,suspension,termination} from the consumer. */
 export async function transferMessage(
     deps: Deps, participant: Participant, pid: string, kind: keyof typeof MESSAGE_TYPES, msg: Record<string, unknown>,
@@ -277,24 +298,17 @@ export async function transferMessage(
     emitChange('dataspace', t.ownerGhii);
     const rec = after!;
     if (rec.keyId && rec.partyName) {
-        if (kind === 'start') {
-            const n = rec.negotiationPid ? await readNegotiation(deps.storage, rec.ownerGhii, locatePid(rec.negotiationPid, 'cn')!.hex) : null;
-            const ok = n?.materialised && rec.tokenExpiresAt
-                ? await restoreTransferKey(deps.storage, rec.ownerGhii, rec.partyName, { keyId: rec.keyId, shareId: n.materialised.shareId, transfer: rec.providerPid, expiresAt: rec.tokenExpiresAt })
-                : false;
-            // Suspended or ended by another message while the key was put back: that message dropped the key
-            // before this put it there, so it goes again.
-            if (ok && (await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec)))?.state !== 'STARTED') {
-                await dropTransferKey(deps.storage, rec.ownerGhii, rec.partyName, rec.keyId);
-            }
-            // A token past its life gets a new key, and the consumer a new TransferStartMessage with it. Only a
-            // transfer that is still started goes back for it: one ended meanwhile stays ended.
-            if (!ok && n?.materialised) {
-                await changeTransfer(deps.storage, rec.ownerGhii, hexOf(rec), cur => (cur.state === 'STARTED' ? { ...cur, state: 'SUSPENDED' } : UNCHANGED));
-                later(async () => { const cur = await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec)); if (cur) await providerStart(deps, cur); }, FIRST_STEP_MS);
-            }
-        } else {
-            await dropTransferKey(deps.storage, rec.ownerGhii, rec.partyName, rec.keyId);
+        const n = rec.negotiationPid ? await readNegotiation(deps.storage, rec.ownerGhii, locatePid(rec.negotiationPid, 'cn')!.hex) : null;
+        const settled = await keyFollowsState(deps, rec, rec.keyId, rec.partyName, n?.materialised?.shareId);
+        // A token past its life gets a new key, and the consumer a new TransferStartMessage with it. Only a
+        // transfer this write takes back from STARTED starts again: one suspended or ended meanwhile stays so.
+        if (kind === 'start' && !settled && n?.materialised) {
+            let again = false;
+            await changeTransfer(deps.storage, rec.ownerGhii, hexOf(rec), cur => {
+                again = cur.state === 'STARTED' && cur.keyId === rec.keyId;
+                return again ? { ...cur, state: 'SUSPENDED' } : UNCHANGED;
+            });
+            if (again) later(async () => { const cur = await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec)); if (cur) await providerStart(deps, cur); }, FIRST_STEP_MS);
         }
     }
     return { status: 200, body: transferAck(rec) };
