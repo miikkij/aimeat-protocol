@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2027-01-02 — After the commit the account goes on the list of erased ones in the backup folder, so a
+ *     restore of a backup from before does not bring it back (node-backup/erased-list.ts).
  *   2026-12-30 — Step secret_shares: another person's share names the pseudonym in its recipients (security
  *     review portion 98).
  *   2026-12-29 — Step matters runs on a node whose id is one word too, whose accounts have shared matters now
@@ -396,13 +398,14 @@ import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
 import { releaseOwnerReservations } from '../quota/install-quotas.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
-import { appendRequest } from '../compliance-record/docs.js';
+import { logErasure } from './internal/erasure-log.js';
 import { eraseAccountFromCompliance } from '../compliance/account-erasure.js';
 import { eraseNameBoundGrants } from './internal/name-bound-grants-erasure.js';
 import { hasServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { nodeContext } from '../node/context.js';
+import { noteErasedAccount } from '../node-backup/erased-list.js';
 import { homeLinksOf } from '../home-link-record/registry.js';
 import { emitChange } from '../event-bus.js';
 import { eraseFromMatters } from '../matters/store.js';
@@ -480,7 +483,8 @@ export async function eraseOwner(
   // The messages to other servers about the account's publications and follows, sent after the commit.
   const heldNotices: string[] = [];
   // Read before the account goes: a member account of another node's person is not announced (notice.ts).
-  const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
+  const holder = await storage.getOwner(name);
+  const managedBy = holder?.managedBy ?? null;
   const { createdAt: accountMadeAt = null, emailHash = null } = (await storage.getGHII(ghii)) ?? {};
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
   const logPseudonym = pending?.pseudonym || erasedPartyPseudonym();
@@ -1088,6 +1092,8 @@ export async function eraseOwner(
   } finally {
     for (const release of releases) release();
   }
+  // A restore of a backup from before finds the account here when this database is lost (node-backup/erased-list.ts).
+  if (holder && !pending) noteErasedAccount(config, name, holder.createdAt);
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).
@@ -1144,17 +1150,10 @@ export async function eraseOwner(
     if (n) deletionLog.push(`ai_jobs:${n}`);
   }
 
-  // The erasure is a data subject request the node carried out (GDPR art. 17): it logs itself in the
-  // node's request list, so the operator can show it was done and when (plan doc-mvlftkh9zmc9, C4.3).
-  // The account name is kept there as the proof of the request, and nothing else about the person.
   // A retry of a reserved name's erasure (erasure-pending.ts) logs nothing again and tells no peer
   // again: the first run did both.
   if (!pending) {
-    const at = new Date().toISOString();
-    await appendRequest(storage, nodeId, { kind: 'node' }, {
-      kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
-    }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));
-
+    await logErasure(storage, nodeId, name);
     // The peers that may hold this person's member account erase it too (federation phase 2). The notices
     // are kept here first, so a peer that is away now is told later; the sending itself is not awaited:
     // an erasure here never waits on another node.

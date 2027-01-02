@@ -20970,6 +20970,8 @@
         "backHint": "Lo que había antes de restaurar está en la lista de arriba como una copia propia. Volver restaura esa copia.",
         "from": "Copia del",
         "rows": "{tables} tablas, {rows} filas",
+        "erased": "Cuentas eliminadas",
+        "erasedSub": "Estaban en la copia, pero se eliminaron después de hacerla. El servidor las eliminó otra vez.",
         "written": "Ajustes escritos",
         "writtenSub": "En el archivo {file}. Si el servidor funciona en un contenedor, pásalos a las variables de entorno del contenedor, porque el archivo desaparece con él.",
         "unwritten": "Configura estos tú",

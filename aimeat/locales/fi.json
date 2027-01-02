@@ -20970,6 +20970,8 @@
         "backHint": "Palautusta edeltävät tiedot ovat yllä olevassa listassa omana varmuuskopionaan. Paluu palauttaa sen.",
         "from": "Varmuuskopio",
         "rows": "{tables} taulua, {rows} riviä",
+        "erased": "Poistetut tilit",
+        "erasedSub": "Tilit olivat varmuuskopiossa, mutta ne oli poistettu sen tekemisen jälkeen. Palvelin poisti ne uudelleen.",
         "written": "Kirjoitetut asetukset",
         "writtenSub": "Tiedostossa {file}. Jos palvelin toimii kontissa, siirrä ne kontin ympäristömuuttujiin, koska tiedosto häviää kontin mukana.",
         "unwritten": "Aseta nämä itse",

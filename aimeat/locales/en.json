@@ -20182,6 +20182,8 @@
         "backHint": "What was here before the restore is in the list above as its own backup. Going back restores that backup.",
         "from": "Backup from",
         "rows": "{tables} tables, {rows} rows",
+        "erased": "Erased accounts",
+        "erasedSub": "They were in the backup, but were erased after it was made. The server erased them again.",
         "written": "Settings written",
         "writtenSub": "In the file {file}. If this server runs in a container, move them to the container's environment variables, because the file disappears with the container.",
         "unwritten": "Set these yourself",

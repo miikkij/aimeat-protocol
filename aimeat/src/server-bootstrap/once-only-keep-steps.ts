@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2027-01-02 -- finishErasuresAfterRestore, on every start: the accounts erased after a restored backup was made
+ *     are erased again (services/owner/erasure-after-restore.ts).
  *   2027-01-02 -- storePacingApartOnce, in the background once the node listens: the pacing amounts of stored
  *     listings and contracts leave their price fields (services/exchange/pacing-form-once.ts; Core PACE-05).
  *   2026-12-30 -- removeRightsOfGoneAppsOnce, after moveAppPartiesToTablesOnce: the rights that older deletes left on
@@ -260,6 +262,7 @@ import { askUncertainAccountantGrantsOnce } from '../services/finance/accountant
 import { givePlaceDefaultToEveryAgent } from '../services/agent/place-agent-scopes.js';
 import { sweepOperatorServices } from '../services/operator-services/sweep.js';
 import { syncStandingAccounts } from '../services/ai-standing/node-switch.js';
+import { finishErasuresAfterRestore } from '../services/owner/erasure-after-restore.js';
 import { eraseRetiredPlaytestMembers } from '../services/owner/retired-playtest-members.js';
 import { holdMemberWrittenSpacesOnce } from '../services/workspace/operations/write-role-hold.js';
 import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-grant-key-migration.js';
@@ -619,6 +622,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // where no instruction ever waited reads one key prefix and finds nothing.
   await removeOrphanInstructionHolds(storage, config.nodeId)
     .catch(err => logger.error('Failed to remove the held instructions of deleted schedules; the next boot tries again', { error: String(err) }));
+  // The accounts that a restore brought back and that were erased after the backup was made are erased again
+  // (services/owner/erasure-after-restore.ts). The restore reserved their names, so nothing opens with them.
+  await finishErasuresAfterRestore(storage, config)
+    .catch(err => logger.error('Failed to erase again the accounts that were erased after the restored backup; they open nothing, and the next boot tries again', { error: String(err) }));
   // The throwaway accounts the node's playtest made and a run that did not finish left behind are
   // erased, and the node's list of them removed (services/owner/retired-playtest-members.ts). The
   // playtest is gone, so no later run does it. A node that never ran one reads one key.

@@ -10,10 +10,12 @@
  *   copied into the backup folder. (4) The database is loaded beside the present one. (5) The settings
  *   and the key file are written, and only then the loaded database takes the old one's place. A
  *   failure in any step leaves the server as it was. What this server knows to be ended (a token, a
- *   session, a password, an agent, a consent) stays ended (storage/backup/revocations.ts).
+ *   session, a password, an agent, a consent) stays ended (storage/backup/revocations.ts), and an account
+ *   that was erased after the backup is erased again at the next start (erased-list.ts).
  * @structure RestoreError · frameSource · peekRestore · checkRestore · restoreNode · runPendingRestore · restoreFromFile
  * @usage const done = await restoreNode(config, { path, password, envFile, writeEnvTo });
  * @version-history
+ *   v1.3.0 — 2027-01-02 — An account erased after the backup stays erased, and the result says how many.
  *   v1.2.0 — 2026-12-29 — fitsThisServer: the storage and version check, which the restore of one account asks too.
  *   v1.1.3 — 2026-12-26 — Every present secret is asked whether it opens after the restore, and a restore notes
  *     what it left different (history.ts; security review portion 61b).
@@ -33,6 +35,7 @@ import { logger } from '../../utils/logger.js';
 import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
 import { backupKeyFor, openBackup, readBackupHeader, type BackupFrame, type BackupHeader } from './container.js';
 import { createBackup, verifyBackup } from './create.js';
+import { erasedAccountsListed } from './erased-list.js';
 import { receiveFiles } from './files.js';
 import { historyWith, noteRestore, readLeft, readRestores } from './internal/history.js';
 import { backupDir, backupFileName, backupPath, clearPending, isMadeHere, keepNewestSafetyCopies, readPending, writeRestoreNote, type RestoreNote } from './folder.js';
@@ -144,6 +147,8 @@ export interface RestoreDone {
   tables: number;
   rows: number;
   tables_kept: string[];
+  /** Accounts of the backup that were erased after it: they open nothing, and the next start erases them again. */
+  erased_again: number;
   /** The file the settings went into, null when none were written. */
   env_file: string | null;
   plan: SettingsPlan;
@@ -204,7 +209,11 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
 
   let left: RestoreLeft | null = null;
   const history = historyWith(readRestores(config), check.past, { made_here: check.made_here, left: readLeft(config) });
-  const keep = { nodeId: header.node_id, history, opens: secretOpens(plan, env, config), onLeft: (l: RestoreLeft | null) => { left = l; } };
+  let erasedAgain = 0;
+  const keep = {
+    nodeId: header.node_id, history, opens: secretOpens(plan, env, config), onLeft: (l: RestoreLeft | null) => { left = l; },
+    erased: erasedAccountsListed(config), onErased: (n: number) => { erasedAgain = n; },
+  };
   const undo: Array<() => void> = [];
   const settingsIn = () => {
     undo.push(applyKeyFile(check.key_file, config, header.node_id));
@@ -253,7 +262,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     undo.length = 0;
     try { noteRestore(config, check.past, left); } catch (err) { logger.warn('restore: the list of restores was not written, so the next restore may end access made before this one', { error: String(err) }); }
     await keepNewestSafetyCopies(config).catch((err: unknown) => logger.warn('restore: the older copies of what was replaced were not removed', { error: String(err) }));
-    return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
+    return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, erased_again: erasedAgain, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
   } catch (err) {
     for (const back of undo.reverse()) back();
     throw err;
@@ -263,7 +272,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
 const noteOf = (d: RestoreDone, id: string, askedBy: string | null): RestoreNote => ({
   ok: true, at: new Date().toISOString(), backup: { id, node_id: d.header.node_id, created_at: d.header.created_at }, asked_by: askedBy,
   safety_copy: d.safety_copy, set_aside: d.set_aside, tables: d.tables, rows: d.rows, settings_written: Object.keys(d.plan.write), env_file: d.env_file, settings_kept: d.plan.kept, settings_unwritten: d.plan.unwritable,
-  machine_settings: [...d.settings.machine, ...d.settings.provider ?? []], tables_kept: d.tables_kept, problem: null,
+  machine_settings: [...d.settings.machine, ...d.settings.provider ?? []], tables_kept: d.tables_kept, erased_again: d.erased_again, problem: null,
 });
 
 /**

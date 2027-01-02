@@ -17,6 +17,7 @@
  *        kept brings the later data back.
  *        Every right bob ended between the backup and the restore stays ended: a sign-in session, an
  *        agent, an access token and the old password. His new password and the session he uses work.
+ *        The account carol erased in between is erased again, and nothing opens with it.
  *     4. On a new machine, with an empty database and no settings, `aimeat restore FILE` and
  *        `aimeat start` give the same server: the old session works, the file's bytes are the same, the
  *        sealed secret opens. While a node runs, the command refuses.
@@ -24,6 +25,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=node-backup
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=node-backup
  * @version-history
+ *   v1.2.0 — 2027-01-02 — Carol erases her account after the backup: the restore does not bring it back, and
+ *     neither does a new machine that got the list of erased accounts. Existing assertions unchanged.
  *   v1.0.0 — 2026-12-24 — Initial.
  *   v1.1.0 — 2026-12-25 — Rights ended after the backup stay ended through a restore, and through the
  *     restore of the copy it kept (F-0b9e9fca4a). The command refuses a short password
@@ -168,7 +171,7 @@ console.log(`\n=== AIMEAT backup of the whole server E2E (${BACKEND}) ===\n`);
 const first = await machine('first', PORT, { AIMEAT_NODE_ID: NODE_ID, AIMEAT_ENCRYPTION_KEY: KEY, MY_MODEL_KEY: 'not a setting of .env' });
 const second = await machine('second', PORT_NEW_MACHINE, {});
 const file = join(dir, 'server.aimeat-backup');
-let op = '', member = '', agent = '', backup = '';
+let op = '', member = '', agent = '', backup = '', carol = '';
 const NEW_PASSWORD = 'Changed654321';
 /** What bob holds at the moment of the backup. He ends all but `member` before the restore. */
 const bobs = { session: '', agentGaii: '', agentToken: '', patId: '', pat: '' };
@@ -185,6 +188,16 @@ async function bobsRightsHold(m: Machine, when: string): Promise<void> {
     assert(old.status === 401 && !old.body.data?.token, `${when}: the old password answers ${old.status}`);
     assert(Boolean(await signIn(m, 'bob', NEW_PASSWORD)), `${when}: the password bob has now does not sign in`);
     assert(await note(m, member, 'bob.probe') === 'bob before', `${when}: the session bob kept does not read his record`);
+}
+
+/** Carol's account is erased: her session and her password open nothing, and her name is free. */
+async function carolIsGone(m: Machine, when: string): Promise<void> {
+    const read = await call(m, 'GET', '/v1/memory/carol.probe', carol);
+    assert(read.status === 401, `${when}: the session of carol answers ${read.status}`);
+    const login = await call(m, 'POST', '/v1/ghii/login', undefined, { username: 'carol', password: PASSWORD });
+    assert(login.status === 401 && !login.body.data?.token, `${when}: the password of carol answers ${login.status}`);
+    const owners = await call(m, 'GET', '/v1/admin/owners', op);
+    assert(owners.status === 200 && JSON.stringify(owners.body.data).includes('"bob"') && !JSON.stringify(owners.body.data).includes('"carol"'), `${when}: the list of accounts: ${owners.status}`);
 }
 
 try {
@@ -211,6 +224,12 @@ try {
         assert((await put(first, bobs.agentToken, 'helper.probe', 'agent before')).status === 201, 'the agent writes');
         assert(await note(first, bobs.agentToken, 'helper.probe') === 'agent before', 'the agent reads');
         assert((await exchange(first, bobs.pat)).status === 200, 'the access token');
+    });
+
+    await test('Carol has an account with a record', async () => {
+        carol = await register(first, 'carol');
+        assert((await put(first, carol, 'carol.probe', 'carol before')).status === 201, 'the record of carol');
+        assert(await note(first, carol, 'carol.probe') === 'carol before', 'carol reads it');
     });
 
     await test('The operator makes a backup while the node runs, and it is in the list', async () => {
@@ -269,6 +288,12 @@ try {
         await bobsRightsHold(first, 'before the restore');
     });
 
+    await test('After the backup carol erases her account', async () => {
+        const r = await call(first, 'DELETE', '/v1/owners/carol', carol, {});
+        assert(r.status === 200, `erase: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        await carolIsGone(first, 'before the restore');
+    });
+
     let safety = '';
     await test('The restore restarts the node, and the data is that of the backup', async () => {
         assert((await put(first, op, 'ops.later', 'after')).status === 201, 'the later record');
@@ -277,6 +302,7 @@ try {
         assert(r.status === 202 && r.body.data.restarts_itself === true, `restore: ${r.status} ${JSON.stringify(r.body)}`);
         const done = await restored(first, op, undefined);
         assert(done.ok === true && done.asked_by === `alice@${NODE_ID}`, `the result: ${JSON.stringify(done)}`);
+        assert(done.erased_again === 1, `the accounts erased again: ${done.erased_again}`);
         safety = done.safety_copy;
         assert(await note(first, op, 'ops.probe') === 'before', 'the deleted record is not back');
         assert(await note(first, op, 'ops.later') === undefined, 'a record written after the backup is there');
@@ -288,6 +314,10 @@ try {
         assert(list.status === 200 && !list.body.data.tokens.some((t: any) => t.id === bobs.patId), `the revoked token is in the list: ${list.status}`);
         const agents = await call(first, 'GET', '/v1/agents', member);
         assert(agents.status === 200 && JSON.stringify(agents.body.data).includes(bobs.agentGaii), `the agent of the backup is not in the list: ${agents.status}`);
+    });
+
+    await test('The account carol erased after the backup is not back', async () => {
+        await carolIsGone(first, 'after the restore');
     });
 
     await test('The copy the restore kept brings the later data back', async () => {
@@ -372,10 +402,17 @@ try {
         await stop(first);
         const no = await cli(second, ['restore', file, '--port', String(second.port)]);
         assert(no.code === 1 && /password/i.test(no.out), `without the password: ${no.code} ${no.out.slice(-300)}`);
+        // The list of erased accounts moves with the backup folder; it names nobody.
+        const list = readFileSync(join(first.home, 'backups', 'erased-accounts.txt'), 'utf8');
+        assert(list.trim().split('\n').length === 1 && !list.includes('carol'), `the list of erased accounts: ${list}`);
+        mkdirSync(join(second.home, 'backups'), { recursive: true });
+        writeFileSync(join(second.home, 'backups', 'erased-accounts.txt'), list);
         const r = await cli(second, ['restore', file, '--port', String(second.port)], { AIMEAT_BACKUP_PASSWORD: FILE_PASSWORD });
         assert(r.code === 0 && r.out.includes(`this is the server ${NODE_ID}`), `exit ${r.code}: ${r.out.slice(-800)}`);
+        assert(/erased after it was made: 1\./.test(r.out), `the command does not say that an account was erased: ${r.out.slice(-800)}`);
         assert(readFileSync(join(second.home, '.env'), 'utf8').includes(KEY), 'the key is not in the .env');
         await start(second);
+        await carolIsGone(second, 'on the new machine');
         assert(await note(second, op, 'ops.probe') === 'before', 'the session made on the old machine, or its record, does not work');
         assert(Boolean(await signIn(second, 'bob')), 'bob cannot sign in');
         const f = await call(second, 'GET', '/v1/storage/ops/probe.bin', op);

@@ -91,6 +91,7 @@ export async function restoreHere(config: AimeatConfig, opts: { file: string; pa
     if (done.plan.kept.length) console.log(`  This server has its own value for these, and kept it: ${done.plan.kept.join(', ')}`);
     if (done.plan.unwritable.length) console.log(`  Set these by hand, a .env file cannot hold their values: ${done.plan.unwritable.join(', ')}`);
     if (done.settings.machine.length) console.log(`  The old server also had these settings of its own machine. Set them here if this server needs them: ${done.settings.machine.join(', ')}`);
+    if (done.erased_again) console.log(`  Accounts in the backup that were erased after it was made: ${done.erased_again}. Nobody can sign in with them, and the next start erases them again.`);
     if (done.tables_kept.length) console.log(`  Tables that are not the server's were left as they are: ${done.tables_kept.join(', ')}`);
     if (done.withdrawn) console.log(`  The restore of ${done.withdrawn} that was asked for on the Maintenance page and waited for the next start is withdrawn. To do it all the same, ask for it again.`);
     console.log('  Start the server: aimeat start');

@@ -17,6 +17,7 @@
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
+ *   v1.4.0 — 2027-01-02 — The note of a restore says how many erased accounts it did not bring back.
  *   v1.3.0 — 2026-12-29 — clearLeftovers takes the folder of an unfinished restore of one account too, and
  *     clearUnfinishedReadings takes it at start.
  *   v1.2.0 — 2026-12-25 — A waiting restore names the file it was checked with, and an upload never replaces a file.
@@ -268,6 +269,8 @@ export interface RestoreNote {
   settings_unwritten: string[];
   machine_settings: string[];
   tables_kept: string[];
+  /** Accounts of the backup that were erased after it and are erased again. Absent in a note of an earlier version. */
+  erased_again?: number;
   problem: string | null;
 }
 

@@ -78,9 +78,19 @@ is the same when you set the backup's key back yourself before the restore. A pe
 two-step sign-in after that backup sets it up again, and a webhook or delivery target whose address
 changed since sends nothing until its secret is set again.
 
-A name that was erased and taken again is another account. The earlier account comes back as the backup
-has it, and the later holder's sessions end. So do the tokens of every agent under that name, and the
-earlier holder connects those agents again.
+**An account that was erased after the backup stays erased.** The restore lets nothing sign in with it,
+and the server erases it again at the next start, before it answers anybody. The page and the command say
+how many such accounts there were. The server finds them in two places: its own log of erasures in the
+database it replaces, and the file `erased-accounts.txt` in the backup folder, which answers when that
+database is lost. The file has one line for each erased account, a checksum of its name and the time it was
+made, and no name. It is in no backup, so copy it when you move to a new machine. When every backup from
+before an erasure is thrown away, the line is no longer needed, and you may delete the file. Somebody who
+registered a freed name before the backup was made keeps the account. When an erasure cannot finish at the
+start, the account stays closed and the Security page shows it.
+
+A name that was erased and taken again is another account. When the backup has the earlier account, it is
+erased again as above. The later holder is not in that backup, so that account and its sessions end with
+the restore.
 
 Going back to the copy the restore made (`before-restore-…`) loses nothing that was made in between, and
 brings back no access that somebody ended after the restore. What only the restore changed is again as in
@@ -95,7 +105,9 @@ narrower of the two for the operator role, permissions and stopped agents, and t
 SQLite), and run `aimeat restore <file>` before the first start, then `aimeat start`. It is the same
 node: accounts, sessions, agents' tokens and stored secrets work. Everything that ended after the backup
 was made works again too, because an empty machine cannot know of it: an access token somebody revoked
-(revoke it again on Profile, **Access**), a password somebody changed, an agent somebody removed. So
+(revoke it again on Profile, **Access**), a password somebody changed, an agent somebody removed. An
+account somebody erased is the exception when you copy `erased-accounts.txt` from the old server's backup
+folder into the new one (`AIMEAT_BACKUP_DIR`) before the restore. So
 make the backup you move with last, when the old server no longer takes changes. When the old server
 still runs, a restore on it keeps those ended (**What stays ended**, above). Point the address (DNS) to
 the new machine, and do not run the old one beside it.
@@ -340,5 +352,7 @@ READ   ops.restore-probe -> HTTP 200 {"note":"restore probe written before the b
   key to their secrets. Keep the two in separate places or encrypt the set.
 - A record a person deleted, or an account a person erased, leaves the node but stays in every older
   backup until that backup is thrown away. Decide how long you keep backups, say it in your privacy
-  notice, and remember it when you restore: a restore brings back what was erased after the backup, and
-  an account that was erased comes back with the password and the access it had then. Erase it again.
+  notice, and remember it when you restore: a restore brings back the records that were deleted after the
+  backup. An account that was erased stays erased when the node's own restore does the work (**What stays
+  ended**, above). With the database's own tools it comes back with the password and the access it had
+  then. Erase it again.

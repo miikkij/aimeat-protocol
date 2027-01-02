@@ -10,6 +10,7 @@
  * @structure BackupsSections · RestoreDialog · DownloadDialog · LastRestore
  * @usage <BackupsSections restoreOld={fn} showOk={fn} showErr={fn} />
  * @version-history
+ *   v1.2.0 — 2027-01-02 — The latest restore says how many accounts of the backup were erased after it.
  *   v1.1.0 — 2026-12-29 — Says when the server reads a backup for one account (owners-tab.restore.js).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
@@ -116,6 +117,7 @@ function RestoreDialog({ backup, view, onClose }) {
 function LastRestore({ number, note, back, waitingFiles, onBack }) {
   const rows = note.ok ? [
     { key: 'what', k: B('last.from'), v: note.backup?.created_at ? dateTime(note.backup.created_at) : note.backup?.id, sub: B('last.rows', { tables: num(note.tables), rows: num(note.rows) }) },
+    note.erased_again > 0 && { key: 'erased', k: B('last.erased'), v: num(note.erased_again), sub: B('last.erasedSub') },
     note.settings_written.length && { key: 'written', k: B('last.written'), v: names(note.settings_written), sub: B('last.writtenSub', { file: note.env_file || '.env' }) },
     note.settings_unwritten.length && { key: 'unwritten', k: B('last.unwritten'), v: names(note.settings_unwritten), sub: B('last.unwrittenSub') },
     note.settings_kept.length && { key: 'kept', k: B('last.kept'), v: names(note.settings_kept), sub: B('last.keptSub') },
