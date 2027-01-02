@@ -190,8 +190,9 @@ export async function seedsSettled(base: string, child: ChildProcess, deadline: 
         try {
             const res = await fetch(`${base}/v1/build`);
             const body = res.ok && (res.headers.get('content-type') ?? '').includes('json')
-                ? await res.json() as { seeds?: unknown } : null;
-            if (!res.ok || !body || body.seeds !== 'pending') return true;
+                ? await res.json() as { seeds?: unknown; data?: { seeds?: unknown } } : null;
+            // The upgrade test starts a release too, which answers the field without the envelope.
+            if (!res.ok || !body || (body.data ?? body).seeds !== 'pending') return true;
         } catch {
             // A refused connection between two reads: ask again.
         }

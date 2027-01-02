@@ -127,7 +127,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -248,7 +278,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -383,7 +443,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -518,7 +608,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -653,7 +773,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -788,7 +938,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -923,7 +1103,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1058,7 +1268,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1193,7 +1433,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1328,7 +1598,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1463,7 +1763,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1598,7 +1928,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1733,7 +2093,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {
@@ -1868,7 +2258,37 @@
     "cacheControl": null,
     "wwwAuthenticate": null,
     "body": {
-      "error": "Not found"
+      "ok": false,
+      "protocol": "aimeat",
+      "version": "v1",
+      "node": "node-cs",
+      "timestamp": "<masked>",
+      "request_id": "<masked>",
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Not found"
+      },
+      "hints": {
+        "next_actions": [
+          {
+            "description": "This one is not available. Whoever owns it can tell you more.",
+            "method": "GET",
+            "url": "/v1/docs"
+          },
+          {
+            "description": "Stuck, or think this is a bug? Message the people who run this node — they answer in Messages",
+            "method": "POST",
+            "url": "/v1/messages",
+            "note": "No identity lookup needed: \"support@operators\" reaches every operator in one thread.",
+            "example_body": {
+              "to": "support@operators",
+              "subject": "What went wrong",
+              "body": "What you were doing, and what happened instead."
+            }
+          }
+        ],
+        "help_url": "/v1/docs"
+      }
     }
   },
   {

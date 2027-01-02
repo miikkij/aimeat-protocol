@@ -17,7 +17,7 @@
         "aimeat/src/services/owner/provisioning.ts",
         "aimeat/src/config/operator.ts"
       ],
-      "digest": "sha256:550b3410a934aceeb14840f3"
+      "digest": "sha256:6a424b1915854b3387accb7d"
     },
     "01-overview.md": {
       "reviewedOn": "2027-01-02",
@@ -291,7 +291,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:95ef08a76c722fc397355eb1"
+      "digest": "sha256:b6aa5699f0b9c7608a606d30"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2027-01-02",
@@ -507,7 +507,7 @@
       "aimeat/src/services/config/internal/schema-seo.ts": "8274eb90864296a7",
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
-      "aimeat/src/routes/admin/setup-register.ts": "9a05f29b1637fc8c",
+      "aimeat/src/routes/admin/setup-register.ts": "6f173d5f2327f1ae",
       "aimeat/src/cli/init-wizard/presets.ts": "3ea36836ad8de277",
       "aimeat/src/cli/totp-reset.ts": "9ba9152ada00bff7",
       "aimeat/src/services/owner/provisioning.ts": "eb0c9172900f3a12",
@@ -755,7 +755,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "1cdab7fe511f9d09"
+      "docs/operations/upgrading.md": "9351ef72acb38846"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",

@@ -343,7 +343,7 @@ await test('An agent deleted after the mint: the PUT is refused 401 and nothing 
     const del = await call(`/v1/agents/${doomed.name}`, { token: A.token, method: 'DELETE' });
     assert(del.status === 200, `delete: ${del.status} ${JSON.stringify(del.body.error)}`);
     const put = await putBytes(m.body.data.upload_url, Buffer.from('written after the delete'));
-    assert(put.status === 401 && put.body.error === 'TOKEN_INVALID', `put: ${put.status} ${JSON.stringify(put.body)}`);
+    assert(put.status === 401 && put.body.error?.code === 'TOKEN_INVALID', `put: ${put.status} ${JSON.stringify(put.body)}`);
     assert(/no longer exists/i.test(String(put.body.message)), `the refusal says why: ${put.body.message}`);
     assert((await anonFile(doomed.gaii, key)).status === 404, 'nothing is served at the public address');
     // The owner reads everything their agents hold, so this is the read that would find the file.

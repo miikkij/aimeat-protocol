@@ -10,6 +10,8 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.11.0 — 2027-01-02 — Every answer is the response envelope, with the earlier fields beside it
+ *     (upload/answer.ts; Core 2027-01, HTTP-01).
  *   v1.10.0 — 2026-12-30 — The label's audience cap is asked again when the bytes arrive, for a person's
  *     upload too (409 LABEL_CAPS_AUDIENCE, nothing stored). It was asked at the mint only.
  *   v1.9.0 — 2026-12-30 — A direct upload's complete asks whether the principal may still store after it
@@ -46,7 +48,6 @@ import type { Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, StorageFileRecord } from '../storage/interface.js';
 import { writeStorageFile } from '../services/stored-files/write.js';
-import { quotaDetailsOf } from '../services/quota/full-words.js';
 import { requesterFromMeta } from '../services/stored-files/publish.js';
 import { pageWriterFromMeta } from '../services/stored-files/page-keys.js';
 import { uploadPublishGate } from '../services/publish-requests/upload-gate.js';
@@ -57,6 +58,7 @@ import { emitResourceUpdated, emitResourceListChanged } from '../services/resour
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/record/doc-images.js';
 import { versionedAddress } from '../utils/http-range.js';
 import { uploadProvenanceBlock } from './storage-provenance-input.js';
+import { uploadDone, uploadRefused } from './upload/answer.js';
 import { choiceIdOf } from '../services/file-store/file-store-resolver.js';
 import { parseBlobRef } from '../storage/blob/blob-types.js';
 import { directDownloadUrl, directObjectRemover, storedObjectFacts } from '../storage/blob/file-store-wrap.js';
@@ -83,14 +85,14 @@ export async function completeDirectStorageUpload(res: Response, config: AimeatC
     const refuseToken = (err: unknown) => {
         const code = err instanceof UploadTokenError ? err.code : 'TOKEN_INVALID';
         const status = code === 'TOKEN_EXPIRED' ? 410 : code === 'TOKEN_USED' ? 409 : 401;
-        res.status(status).json({ success: false, error: code, message: err instanceof Error ? err.message : 'Invalid upload token' });
+        uploadRefused(res, config.nodeId, status, code, err instanceof Error ? err.message : 'Invalid upload token');
     };
     // Read without spending: the spend waits for the object.
     let peek;
     try { peek = await verifyUploadToken(token, { revokeTokenIfAbsent: async () => true }); } catch (err) { refuseToken(err); return; }
     const blobRef = peek.meta.object;
     if (peek.utype !== 'storage' || typeof blobRef !== 'string') {
-        res.status(400).json({ success: false, error: 'NOT_DIRECT', message: 'This upload URL is not a direct one. PUT the file to it instead.' });
+        uploadRefused(res, config.nodeId, 400, 'NOT_DIRECT', 'This upload URL is not a direct one. PUT the file to it instead.');
         return;
     }
     // Read before the checks: the row is written only while these accounts stand.
@@ -101,20 +103,19 @@ export async function completeDirectStorageUpload(res: Response, config: AimeatC
         const refused = await uploadPrincipalRefusal(storage, peek);
         if (!refused) return false;
         await discard('the one it was made for may not store it');
-        res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
+        uploadRefused(res, config.nodeId, 401, 'TOKEN_INVALID', refused);
         return true;
     };
     if (await principalRefused()) return;
     const facts = await storedObjectFacts(storage, blobRef);
     if (!facts) {
-        res.status(409).json({ success: false, error: 'OBJECT_NOT_UPLOADED', message: 'The file is not in the store yet. PUT it to the upload_url with the upload_headers, then complete again.' });
+        uploadRefused(res, config.nodeId, 409, 'OBJECT_NOT_UPLOADED', 'The file is not in the store yet. PUT it to the upload_url with the upload_headers, then complete again.');
         return;
     }
     if (facts.size === 0 || facts.size > peek.maxBytes) {
         await discard('a direct upload outside the size limits');
-        res.status(facts.size === 0 ? 400 : 413).json(facts.size === 0
-            ? { success: false, error: 'EMPTY_BODY', message: 'The uploaded file is empty.' }
-            : { success: false, error: 'FILE_TOO_LARGE', message: `Upload exceeds limit of ${peek.maxBytes} bytes` });
+        if (facts.size === 0) uploadRefused(res, config.nodeId, 400, 'EMPTY_BODY', 'The uploaded file is empty.');
+        else uploadRefused(res, config.nodeId, 413, 'FILE_TOO_LARGE', `Upload exceeds limit of ${peek.maxBytes} bytes`);
         return;
     }
     let verified;
@@ -125,9 +126,10 @@ export async function completeDirectStorageUpload(res: Response, config: AimeatC
         await handleStorageUpload(res, config, storage, accounts, verified.sub, verified.actor, verified.meta, undefined, verified.actorIsAgent, { blobRef, size: facts.size, discard });
     } catch (err) {
         await discard('the direct upload could not be recorded');
-        if (err instanceof AccountGoneError) { res.status(err.status).json({ success: false, error: err.code, message: err.message }); return; }
+        if (err instanceof AccountGoneError) { uploadRefused(res, config.nodeId, err.status, err.code, err.message); return; }
         logger.error('Direct upload complete failed', { error: (err as Error).message });
-        res.status(500).json({ success: false, error: 'PROCESSING_FAILED', message: 'Upload processing failed', reason: (err as Error).message.slice(0, 300) });
+        const reason = (err as Error).message.slice(0, 300);
+        uploadRefused(res, config.nodeId, 500, 'PROCESSING_FAILED', 'Upload processing failed', { details: { reason }, flat: { reason } });
     }
 }
 
@@ -215,15 +217,13 @@ export async function handleStorageUpload(
     if (!written.ok) {
         // A refused direct upload leaves no object behind: it will never become a file.
         await object?.discard(`the write refused it (${written.code})`);
-        const details = quotaDetailsOf(written.code, written.message);
-        res.status(written.status).json({ success: false, error: written.code, message: written.message, ...(details ? { details } : {}) });
+        uploadRefused(res, config.nodeId, written.status, written.code, written.message);
         return;
     }
     const { file } = written;
 
     // 202 when the file was stored at the level it had and making it public waits for the owner.
-    res.status(written.publishRequest ? 202 : 200).json({
-        success: true,
+    uploadDone(res, config.nodeId, written.publishRequest ? 202 : 200, {
         type: 'storage',
         ...(written.publishRequest ? { publish_request: written.publishRequest } : {}),
         ...(written.warnings?.length ? { warnings: written.warnings } : {}),

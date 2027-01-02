@@ -19,6 +19,8 @@
  *   (src/server.ts keeps the raw body for /ucp/). The global auth middleware is not mounted: it is not
  *   what changed, and the E2E suites of each surface run the whole chain.
  * @version-history
+ *   v1.0.2 — 2027-01-02 — The fixture's 14 "dataspace off" rows hold the response envelope: a node with the
+ *     data space off speaks no Dataspace Protocol, so its 404 is its own (Core 2027-01, HTTP-01).
  *   v1.0.1 — 2026-11-15 — The app parties are seeded as AppParty rows, where the service reads them now.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item B8).
  */

@@ -143,14 +143,14 @@ await test('3. The same bytes again answer "unchanged" and leave the schedule as
 
 await test('4. Other code under a kept version is refused, and the schedules stay as they were', async () => {
     const r = await zipPut(zipOf('1.0.1', 'other', 'export default async function() { return { changed: true }; }'), { update: true });
-    assert(r.status === 409 && r.body.error === 'VERSION_EXISTS', `kept version ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 409 && r.body.error?.code === 'VERSION_EXISTS', `kept version ${r.status}: ${JSON.stringify(r.body)}`);
     const ids = await extensionJobIds();
     assert(ids.includes(`ext:${EXT}:newyear`) && !ids.includes(`ext:${EXT}:other`), `schedules moved: ${JSON.stringify(ids)}`);
 });
 
 await test('5. A ZIP over an installed name without update:true is refused by name', async () => {
     const r = await zipPut(zipOf('1.0.2', 'newyear'), {});
-    assert(r.status === 409 && r.body.error === 'ALREADY_EXISTS', `no-update ${r.status}: ${JSON.stringify(r.body)}`);
+    assert(r.status === 409 && r.body.error?.code === 'ALREADY_EXISTS', `no-update ${r.status}: ${JSON.stringify(r.body)}`);
 });
 
 console.log('\nPhase 3: the manifest read back installs again');

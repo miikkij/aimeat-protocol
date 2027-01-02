@@ -187,7 +187,9 @@ try {
         assert(!!oldTree && existsSync(join(oldTree, 'src', 'index.ts')) && resolve(oldTree) !== resolve(CURRENT), 'no release tree to start');
         upgraded = await freshTarget('upgraded');
         node = await startNode(oldTree, upgraded, `release ${release}`);
-        oldVersion = (await json('/v1/build')).body?.version ?? '';
+        // A release up to 5.0.1 answers the fields flat; a later one in the envelope's data.
+        const old = (await json('/v1/build')).body ?? {};
+        oldVersion = (old.data ?? old).version ?? '';
         assert(`v${oldVersion}` === release, `the old node reports ${oldVersion}, not ${release}`);
         const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: OWNER, display_name: 'Upgrade', password: PASSWORD }) });
         assert(reg.status === 201, `register ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
@@ -210,7 +212,7 @@ try {
         assert(!!oldVersion, 'the release never ran, so there is no database it wrote');
         if (node) { await stopNode(node); node = null; }
         node = await startNode(CURRENT, upgraded, 'the current code on the release database');
-        const build = (await json('/v1/build')).body ?? {};
+        const build = (await json('/v1/build')).body?.data ?? {};
         const v = build.version;
         // Between a tagged release and the next version bump both report the same version, so the
         // commit says it too: a node started from source reports its checkout's commit (commit_source: git).

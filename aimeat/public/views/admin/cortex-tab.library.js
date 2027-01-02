@@ -16,6 +16,7 @@
  * @structure LibrariesSection · LibraryDialog · manifestOf · kindOf
  * @usage html`<${LibrariesSection} number=${n()} rows=${libraries} onAdd=${...} onNewVersion=${...} onOpen=${...} />`
  * @version-history
+ *   v1.0.2 — 2027-01-02 — A refused upload's reason is read from the envelope's `error`.
  *   v1.0.1 — 2026-12-26 — A library stored as `<owner>/<name>` can get a new version: the name rule for a
  *     new library refused its slash, so the button stayed off.
  *   v1.0.0 — 2026-12-19 — Initial (wish-kirjastojen-hallinta-operaattorin-valikosta).
@@ -176,7 +177,7 @@ export function LibraryDialog({ library, onClose, onSaved }) {
             const res = await fetch(offer.upload_url, { method: 'PUT', headers: { 'Content-Type': 'application/zip' }, body: zip });
             // A refusal says why in JSON; anything else (a proxy's page) leaves only the status to show.
             const answer = await res.json().catch((e) => { swallowed('cortex-tab.library: upload answer', e); return {}; });
-            if (!res.ok) throw new Error(answer.message || answer.error || `${res.status}`);
+            if (!res.ok) throw new Error(answer.error?.message || `${res.status}`);
             // A new library is installed switched off; one that was on stays on through an update.
             if (!library) await apiPost(`/v1/cortex/${encodeURIComponent(name)}/activate`);
             onSaved(name);

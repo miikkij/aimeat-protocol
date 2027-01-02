@@ -11,6 +11,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-limit-comments-skills.test.ts
  *   PostgreSQL: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/storage-limit-comments-skills.test.ts
  * @version-history
+ *   v1.0.1 — 2027-01-02 — The response object of the upload has `set`: the answer carries Deprecation headers.
  *   v1.0.0 — 2026-12-27 — Initial (security review portion 72, item 10).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -204,9 +205,9 @@ describe.each(names)('the storage limit on %s', (which) => {
     zip.append(skill('new-skill', 'n'.repeat(1_000)), { name: 'SKILL.md' });
     void zip.finalize();
     const sent = { status: 200, body: {} as Json };
-    const res = { status(code: number) { sent.status = code; return this; }, json(body: Json) { sent.body = body; return this; } };
+    const res = { status(code: number) { sent.status = code; return this; }, json(body: Json) { sent.body = body; return this; }, set() { return this; } };
     await handleSkillUpload(res as never, config, s, ghii, { scope: 'user' }, Buffer.concat(await zip.toArray() as Buffer[]));
-    expect(sent).toMatchObject({ status: 413, body: { success: false, error: 'QUOTA_EXCEEDED' } });
+    expect(sent).toMatchObject({ status: 413, body: { success: false, error: { code: 'QUOTA_EXCEEDED' } } });
     expect(await s.getMemory(ghii, 'skills.new-skill.manifest')).toBeNull();
     // A larger version of a skill that is there adds to what is stored, so it is refused too.
     expect((await rest('POST', '/v1/skills', { skill_md: skill('big-skill', 'b'.repeat(70_000)) })).status).toBe(413);

@@ -253,7 +253,7 @@ async function main() {
         const r = await putZip(url, makeZip({ 'manifest.yaml': manifest('2.0.0'), 'scripts/ping.js': PING_V2_JS }));
         assert(r.status === 200 && r.body.success, `expected upsert, got ${r.status} ${JSON.stringify(r.body)}`);
         assert(r.body.updated === true, 'reported as an update');
-        assert(r.body.version === '2.0.0', `new version applied, got ${r.body.version}`);
+        assert(r.body.data?.version === '2.0.0', `new version applied, got ${r.body.data?.version}`);
     });
 
     // The three assertions above all read the RESPONSE. The reported bug produced a perfectly

@@ -203,7 +203,7 @@ await test('PUT /v1/themes/fonts/:family — the operator registers a family; on
 
 await test('A file that is not woff2 is refused, and the family still serves nothing', async () => {
     const r = await upload(uploadUrl, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'));
-    assert(r.status === 422 && r.body.error === 'NOT_WOFF2', `not woff2: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 422 && r.body.error?.code === 'NOT_WOFF2', `not woff2: ${r.status} ${JSON.stringify(r.body)}`);
     const { body } = await json('/v1/themes/fonts');
     const f = body.data.added.find((x: any) => x.family === FAMILY);
     assert(f && f.servable === false, 'still nothing served');

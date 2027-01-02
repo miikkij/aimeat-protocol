@@ -12,6 +12,7 @@
  * @structure SETUP_WORDS · REFUSAL_CODES · setupPageInLanguage(html, lang)
  * @usage setupPageInLanguage(ADMIN_LOGIN_HTML, resolveLocale(lang, cookie, acceptLanguage))
  * @version-history
+ *   2027-01-02 — A wrong admin password has a code (INVALID_ADMIN_PASSWORD) and its words here.
  *   v1.0.0 — 2026-12-23 — Initial: the pages were in English for every reader.
  */
 import { createT, type Locale } from '../../i18n.js';
@@ -194,6 +195,7 @@ export function setupPageInLanguage(html: string, lang: Locale): string {
     ...Object.fromEntries(REFUSAL_CODES.map((code) => [code, t(`refusal.${code}`)])),
     // The locale texts of these two speak of a signed-in person's other names; here it is the username.
     NAME_TAKEN: words.nameTaken, INVALID_NAME: words.badName,
+    INVALID_ADMIN_PASSWORD: words.wrongAdminPassword,
   };
   return html
     .replace(/\{\{w\.(\w+)\}\}/g, (_all, key: string) => escapeHtml(words[key as keyof SetupWords]))

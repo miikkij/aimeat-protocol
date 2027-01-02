@@ -16,6 +16,7 @@
  * @structure FontsTab (default) · FaceSample · FaceRow · AddedRow · OwnersBand · FaceDialog · guessFile · relinkSheet
  * @usage html`<${FontsTab} />`  (themes-tab.js, the Fonts tab)
  * @version-history
+ *   v1.0.1 — 2027-01-02 — A refused upload's code and reason are read from the envelope's `error`.
  *   v1.0.0 — 2026-10-03 — Initial (font manager).
  */
 import { h } from 'preact';
@@ -167,7 +168,7 @@ function FaceDialog({ face, onClose, onSaved }) {
         if (!res.ok) {
           // A refusal says why in JSON; anything else (a proxy's page) leaves only the status to show.
           const why = await res.json().catch((e) => { swallowed('fonts: upload answer', e); return {}; });
-          throw new Error(why.error === 'NOT_WOFF2' ? t('themes.fonts.notWoff2', { name: picked[i].file.name }) : (why.message || `${res.status}`));
+          throw new Error(why.error?.code === 'NOT_WOFF2' ? t('themes.fonts.notWoff2', { name: picked[i].file.name }) : (why.error?.message || `${res.status}`));
         }
       }
       onSaved();

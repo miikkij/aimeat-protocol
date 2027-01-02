@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-storage.js"></script>
  *   await AIMEAT.storage.upload(file); await AIMEAT.storage.download('key');
  * @version-history
+ *   v1.6.2 — 2027-01-02 — upload(File|Blob) reads the PUT's answer from the response envelope (`data`, `error`).
+ *     What it returns and throws is as before.
  *   v1.6.1 — 2026-12-25 — A key or an address with a `.` or `..` part is refused with an error that says
  *     so, and nothing is sent (security review portion 55).
  *   v1.6.0 — 2026-11-26 — upload(File|Blob) sends the raw bytes in one PUT to a presigned upload
@@ -133,12 +135,11 @@ async function putFile(file, opts) {
   } catch (parseErr) {
     throw uploadError('Upload failed: the node answered ' + r.status + ' with no JSON (' + String(parseErr) + ')', undefined, r.status);
   }
-  if (!r.ok || !answer || answer.success === false) {
-    throw uploadError((answer && answer.message) || ('Upload failed: ' + r.status), answer && answer.error, r.status);
+  if (!r.ok || !answer?.data) {
+    throw uploadError(answer?.error?.message || ('Upload failed: ' + r.status), answer?.error?.code, r.status);
   }
-  // The PUT answers in its own shape ({ success, type, ...file }); hand back the inline one.
-  const stored = { ...answer };
-  delete stored.success;
+  // The PUT names the kind of upload beside the file's own fields; the inline upload does not.
+  const stored = { ...answer.data };
   delete stored.type;
   if (stored.federate === undefined) stored.federate = false;
   if (!stored.warnings && Array.isArray(target.warnings) && target.warnings.length) stored.warnings = target.warnings;

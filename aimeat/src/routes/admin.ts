@@ -12,6 +12,7 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2027-01-02 -- The setup page's sign-in and its wrong-password refusal (INVALID_ADMIN_PASSWORD) answer in the response envelope (Core 2027-01, HTTP-01).
  *   2026-12-30 -- A session cookie that is no percent-encoding reads as none (utils/cookies.ts), where the page answered 500.
  *   2026-12-29 -- Mounts admin/account-restore.ts: one account's content from a backup (consumer accounts phase 7).
  *   2026-12-29 -- Mounts admin/hosted-computers.ts: the computers the operator runs for the accounts (consumer accounts phase 9);
@@ -117,6 +118,7 @@ import { DIVIDING_TYPES } from '../services/wallet/wallet-stats.js';
 import { nodeActivity } from '../services/node-admin/activity.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { besideEnvelope } from '../middleware/flat-answer.js';
 import { singleQuery } from '../middleware/single-query.js';
 import { randomBytes } from 'node:crypto';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../services/node-admin/password.js';
@@ -239,13 +241,10 @@ export function adminRouter(
         const pw = (req.headers['x-admin-password'] as string) ?? req.body?.admin_password ?? '';
         const check = await checkAdminPasswordOnNode(config, req.ip ?? '', pw);
         if (check.kind === 'limited') { refuseAdminLimited(res, check); return; }
-        if (check.kind !== 'ok') {
-            res.status(401).json({ ok: false, error: 'Invalid admin password' });
-            return;
-        }
+        if (check.kind !== 'ok') { invalidAdminPassword(res)(); return; }
         const sessionId = createAdminSession();
         setSessionCookie(res, sessionId);
-        res.json({ ok: true, session_id: sessionId });
+        res.json({ ...besideEnvelope(res, { session_id: sessionId }), ...success(config.nodeId, { session_id: sessionId }) });
     });
 
     // GET /v1/admin/setup — setup wizard (password never embedded in HTML)
@@ -282,7 +281,7 @@ export function adminRouter(
         return false;
     }
     const invalidAdminPassword = (res: import('express').Response) => () => {
-        res.status(401).json({ ok: false, error: 'Invalid admin password' });
+        res.status(401).json(error(config.nodeId, 'INVALID_ADMIN_PASSWORD', 'Invalid admin password'));
     };
 
     registerSetupRegisterRoute(router, {

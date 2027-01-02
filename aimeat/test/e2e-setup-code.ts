@@ -239,11 +239,11 @@ try {
         const wrongPw = await adminRegisterRaw({ name: `never${STAMP}`, password: PASSWORD, setupCode: acode }, 'not-the-password');
         assert(wrongPw.status === 401, `wrong admin password: expected 401, got ${wrongPw.status} ${short(wrongPw.body)}`);
         const noName = await adminRegisterRaw({ password: PASSWORD, setupCode: acode });
-        assert(noName.status === 400 && noName.body.error === 'name is required', `no name: expected 400, got ${noName.status} ${short(noName.body)}`);
+        assert(noName.status === 400 && noName.body.error?.message === 'name is required', `no name: expected 400, got ${noName.status} ${short(noName.body)}`);
         expectRefusal(await adminRegisterRaw({ name: 'NO', password: PASSWORD, setupCode: acode }), 400, 'INVALID_NAME');
         // The account-key sign-in is gone since 4.0.0, so an account without a password could not sign in.
         const noPassword = await adminRegisterRaw({ name: `nopw${STAMP}`, setupCode: acode });
-        assert(noPassword.status === 400 && String(noPassword.body.error ?? '').includes('password'), `no password: expected 400 naming it, got ${noPassword.status} ${short(noPassword.body)}`);
+        assert(noPassword.status === 400 && String(noPassword.body.error?.message).includes('password'), `no password: expected 400 naming it, got ${noPassword.status} ${short(noPassword.body)}`);
         const s = await json(anode, '/v1/setup/status');
         assert(s.body.data.needsSetup === true, 'a refused registration created an owner');
     });

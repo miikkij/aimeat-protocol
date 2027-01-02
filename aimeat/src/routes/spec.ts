@@ -11,6 +11,7 @@
  *   - GET /v1/specs/:name: a public record contract as text/markdown; GET /docs/specs/:name redirects there
  *
  * @version-history
+ *   2027-01-02 — /v1/spec on a deployment without the file answers the response envelope (Core 2027-01, HTTP-01).
  *   v1.7.0 — 2026-12-20 — /v1/docs for the keyboard and screen readers (ACCESSIBILITY.md): a skip link
  *     and one main region, one h1 (the hidden one goes when Swagger UI draws its own), a name on the
  *     server choice, a focus ring on every control, and contrast and target sizes at WCAG 2.2 AA, all
@@ -60,10 +61,7 @@ export function specRouter(config: AimeatConfig): Router {
       return;
     }
 
-    res.status(404).json({
-      ok: false,
-      error: { code: 'NOT_FOUND', message: 'OpenAPI spec not found' },
-    });
+    res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'OpenAPI spec not found'));
   });
 
   // GET /v1/specs/:name — a public record contract, the address a self-describing record's `spec`

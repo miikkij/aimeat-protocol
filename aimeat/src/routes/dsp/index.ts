@@ -34,6 +34,8 @@
  *   - POST /dsp/2025-1/transfers/:pid/{start,completion,suspension,termination}
  * @usage app.use(dspRouter(config, storage))
  * @version-history
+ *   2027-01-02 — With the data space switched off, an address of it answers 404 in the response envelope:
+ *     the node speaks no DSP then, so the answer is its own (Core 2027-01, HTTP-01).
  *   2026-12-23 — A catalog page builds its own page only; the participant's used token ids are kept in the
  *     storage (security review portion 48).
  *   2026-12-03 — The participant DID document lists the node's ML-DSA-65 key as `#key-pq-1`.
@@ -46,6 +48,7 @@
  */
 import express, { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
+import { error } from '../../middleware/envelope.js';
 import type { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -76,7 +79,7 @@ export function dspRouter(config: AimeatConfig, storage: Storage): Router {
     // A share-offer agreement ends when the share it stood on ends; the step asks the running config.
     installSourceShareEnd(deps);
     const off = (_req: Request, res: Response, next: NextFunction): void => {
-        if (!config.dataspaceEnabled) { res.status(404).json({ error: 'Not found' }); return; }
+        if (!config.dataspaceEnabled) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
         next();
     };
     const errorBody = (kind: Kind, code: string, reason: string, pid = '') =>

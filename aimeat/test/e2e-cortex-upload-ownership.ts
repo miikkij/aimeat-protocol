@@ -353,7 +353,7 @@ await test('Owner B CANNOT install into A\'s namespace under a fresh name (C-4)'
     ]);
     const { status, body } = await putZip(url, zip);
     assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
-    assert(body.error === 'NAMESPACE_DENIED', `code: ${JSON.stringify(body)}`);
+    assert(body.error?.code === 'NAMESPACE_DENIED', `code: ${JSON.stringify(body)}`);
 });
 
 const ownName = `c4-own-${Date.now()}`;
@@ -374,7 +374,7 @@ await test('Owner B CAN re-upload their own cortex (replace, not a duplicate-nam
         { name: 'manifest.yaml', data: manifestFor(ownName, B.owner, LIB) },
         { name: `libs/${LIB}`, data: V2 },
     ]));
-    assert(sameVersion.status === 409 && sameVersion.body.error === 'VERSION_EXISTS',
+    assert(sameVersion.status === 409 && sameVersion.body.error?.code === 'VERSION_EXISTS',
         `new bytes under the kept 1.0.0: ${sameVersion.status} ${JSON.stringify(sameVersion.body)}`);
     const url = await cortexUploadUrl(B);
     const zip = await makeZip([

@@ -19,6 +19,8 @@
  * @structure registerSetupRegisterRoute(router, deps) — the route, with the admin check passed in
  * @usage registerSetupRegisterRoute(router, { config, storage, rateLimiter: adminAuthLimit, admitAdmin });
  * @version-history
+ *   2027-01-02 -- Every answer is the response envelope (Core 2027-01, HTTP-01). A success keeps its earlier
+ *     top-level fields and a refusal its top-level `code`, for one release; `error` is the envelope's object.
  *   2026-12-23 -- The account is written through createAccountRows: of two registrations at once one
  *     makes the operator and the other is answered 410 SETUP_CLOSED, an error before the write leaves
  *     the setup code unused, and the account has its first feed row (security review portion 45,
@@ -38,7 +40,8 @@
 import type { Router, Request, Response, RequestHandler } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { error } from '../../middleware/envelope.js';
+import { success, error } from '../../middleware/envelope.js';
+import { besideEnvelope } from '../../middleware/flat-answer.js';
 import { generateKeyPair } from '../../auth/keypair.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { hashPassword } from '../../services/sign-in/password.js';
@@ -68,6 +71,10 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
             + 'on the admin page Accounts and operators (/v1/admin?tab=owners, Grant operator) or with POST /v1/admin/roles/grant.'));
     };
 
+    const refuse = (res: Response, status: number, code: string, message: string): void => {
+        res.status(status).json({ ...besideEnvelope(res, { code }), ...error(config.nodeId, code, message) });
+    };
+
     // POST /v1/admin/setup/register — register owner (password-protected, no auth)
     router.post('/v1/admin/setup/register', rateLimiter, async (req, res) => {
         // Check admin session (cookie or header) or password via header (NOT query param)
@@ -86,19 +93,19 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
 
         const { name, display_name, password } = req.body ?? {};
         if (!name || typeof name !== 'string') {
-            res.status(400).json({ ok: false, error: 'name is required' });
+            refuse(res, 400, 'INVALID_INPUT', 'name is required');
             return;
         }
 
         const nameError = validateOwnerName(name);
         if (nameError) {
-            res.status(400).json({ ok: false, code: 'INVALID_NAME', error: nameError });
+            refuse(res, 400, 'INVALID_NAME', nameError);
             return;
         }
 
         const existing = await storage.getOwner(name);
         if (existing) {
-            res.status(409).json({ ok: false, code: 'NAME_TAKEN', error: `Owner "${name}" already exists` });
+            refuse(res, 409, 'NAME_TAKEN', `Owner "${name}" already exists`);
             return;
         }
 
@@ -108,12 +115,12 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
         // The password is required: the account-key sign-in was removed in 4.0.0, so an account
         // made here without one had no way to sign in (secaudit2026oct22; Jouni, 2026-10-23).
         if (typeof password !== 'string' || password.length === 0) {
-            res.status(400).json({ ok: false, error: 'password is required: the new operator signs in with the name and this password (POST /v1/ghii/login).' });
+            refuse(res, 400, 'INVALID_INPUT', 'password is required: the new operator signs in with the name and this password (POST /v1/ghii/login).');
             return;
         }
         const pwErr = validatePasswordStrength(password);
         if (pwErr) {
-            res.status(400).json({ ok: false, code: 'WEAK_PASSWORD', error: pwErr });
+            refuse(res, 400, 'WEAK_PASSWORD', pwErr);
             return;
         }
 
@@ -171,7 +178,8 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
             logger.warn('setup/register: the admin-setup-secret file could not be deleted', { error: String(err) });
         }
 
-        res.json({ ok: true, owner: { name: owner.name, roles: owner.roles }, private_key: keyPair.privateKey, public_key: keyPair.publicKey, has_password: hasPassword });
+        const made = { owner: { name: owner.name, roles: owner.roles }, private_key: keyPair.privateKey, public_key: keyPair.publicKey, has_password: hasPassword };
+        res.json({ ...besideEnvelope(res, made), ...success(config.nodeId, made) });
         emitChange('config');
     });
 }

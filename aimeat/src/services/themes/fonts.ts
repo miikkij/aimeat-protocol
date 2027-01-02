@@ -29,6 +29,8 @@
  * @structure FontError · FontInput · FontEntry · FontService · isWoff2
  * @usage const fonts = new FontService(config, storage, () => themes.listAll()); await fonts.load();
  * @version-history
+ *   v1.1.0 — 2027-01-02 — receiveFontUpload returns what was stored or the refusal, and the upload route
+ *     writes the response envelope (Core 2027-01, HTTP-01).
  *   v1.0.1 — 2026-11-03 — fontSlug trims the edge hyphens with a scan instead of /^-+|-+$/ (CodeQL
  *     js/polynomial-redos, alert 1780); every name gets the same address as before.
  *   v1.0.0 — 2026-10-03 — Initial (font manager).
@@ -135,16 +137,14 @@ function withLock<T>(slug: string, fn: () => Promise<T>): Promise<T> {
     return next;
 }
 
-/**
- * PUT /v1/upload/:token with utype 'font': the answer as the upload route renders every utype's,
- * `{ ok, ... }` or `{ success: false, error, message }`.
- */
-export async function receiveFontUpload(config: AimeatConfig, storage: Storage, actor: string, meta: Record<string, unknown>, data: Buffer): Promise<{ status: number; body: Record<string, unknown> }> {
+/** PUT /v1/upload/:token with utype 'font': what was stored, or the refusal. The upload route writes the answer. */
+export async function receiveFontUpload(config: AimeatConfig, storage: Storage, actor: string, meta: Record<string, unknown>, data: Buffer): Promise<
+    { ok: true; stored: Record<string, unknown> } | { ok: false; status: number; code: string; message: string }
+> {
     try {
-        const r = await new FontService(config, storage, async () => []).receive(meta, data, actor);
-        return { status: 200, body: { ok: true, success: true, ...r } };
+        return { ok: true, stored: { ...await new FontService(config, storage, async () => []).receive(meta, data, actor) } };
     } catch (err) {
-        if (err instanceof FontError) return { status: err.httpStatus, body: { success: false, error: err.code, message: err.message } };
+        if (err instanceof FontError) return { ok: false, status: err.httpStatus, code: err.code, message: err.message };
         throw err;
     }
 }

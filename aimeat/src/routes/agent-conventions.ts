@@ -25,6 +25,7 @@
  *   - GET /.well-known/x402.json    — machine-payment discovery, derived from the network registry
  * @usage app.use(agentConventionsRouter(config, storage));
  * @version-history
+ *   2027-01-02 — /openapi.json on a deployment without the file answers the response envelope (Core 2027-01, HTTP-01).
  *   2026-12-16 — /openapi.json serves openApiJson(), parsed once per version of the file; the parse
  *     of the 5 MB file took about one second per request (security review portion 20, F-b27fc4ad26).
  *   2026-11-15 —The installation section says "How you connect", not "Which road is yours".
@@ -43,7 +44,7 @@ import type { AimeatConfig } from '../config.js';
 import { getX402Network } from '../commerce/x402-facilitator.js';
 import { apexOnly } from './agent-docs.js';
 import { firstStepsMarkdown } from '../services/node-docs/first-steps.js';
-import { envelopeShape } from '../middleware/envelope.js';
+import { envelopeShape, error } from '../middleware/envelope.js';
 import { openApiJson } from '../services/node-docs/openapi-file.js';
 
 /** The node as a single agent skill: what it is, when to reach for it, how to call it. */
@@ -230,7 +231,7 @@ export function agentConventionsRouter(config: AimeatConfig): Router {
   router.get('/openapi.json', apexOnly, (_req, res) => {
     const json = openApiJson();
     if (json === null) {
-      res.status(404).json({ error: 'OpenAPI specification not found on this deployment' });
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'OpenAPI specification not found on this deployment'));
       return;
     }
     res.set('Access-Control-Allow-Origin', '*');

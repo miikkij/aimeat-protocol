@@ -93,10 +93,11 @@ describe('what the person reads', () => {
     it('is the same for an envelope a service returned and for a presigned upload', async () => {
         const body = error('node', 'QUOTA_EXCEEDED', sentence('quota.storage_mb'));
         expect(refusalMessage(body)).toMatch(/^Tiedostoille varattu tila on täynnä\./);
-        const put = { success: false, error: 'QUOTA_EXCEEDED', message: sentence('quota.storage_mb'), details: quotaDetailsOf('QUOTA_EXCEEDED', sentence('quota.storage_mb')) };
+        // What PUT /v1/upload/{token} answers: the envelope, with the earlier flat fields beside it (src/routes/upload/answer.ts).
+        const put = { success: false, message: sentence('quota.storage_mb'), ...body };
         // Response.json sets the content type, as the route's res.json does.
         expect(await uploadRefusalText(Response.json(put), 'x')).toMatch(/^Tiedostoille varattu tila on täynnä\./);
-        expect(await uploadRefusalText(Response.json({ message: 'Upload exceeds limit' }), 'x')).toBe('Upload exceeds limit');
+        expect(await uploadRefusalText(Response.json({ error: { code: 'FILE_TOO_LARGE', message: 'Upload exceeds limit' } }), 'x')).toBe('Upload exceeds limit');
         expect(await uploadRefusalText(new Response('not json'), 'the page\'s words')).toBe('the page\'s words');
     });
 

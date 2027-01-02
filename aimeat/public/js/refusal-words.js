@@ -16,6 +16,7 @@
  *   import { refusalText } from '/js/refusal-words.js';
  *   catch (e) { showToast(refusalText(e, 'contacts.refusal.', 'contacts.refusal.addFailed'), true); }
  * @version-history
+ *   v1.4.1 — 2027-01-02 — uploadRefusalText reads the envelope's `error`, which an upload now answers with.
  *   v1.4.0 — 2026-12-27 — A read-only account's refusal says the operator's reason (details.operator_reason).
  *   v1.3.0 — 2026-12-26 — quotaFullText says a full archive too (quota.memory_archived_mb; Jouni, 2026-12-26).
  *   v1.2.0 — 2026-12-22 — A call refused over a saved AI key that is held (details.reason KEY_HELD) is said
@@ -122,9 +123,8 @@ export function quotaEntriesText(quota) {
 }
 
 /**
- * The sentence for a refused presigned upload (PUT /v1/upload/{token}, whose answer is
- * `{ success: false, error, message, details }`): the full storage in the reader's words, else the
- * server's message, else the caller's own fallback.
+ * The sentence for a refused presigned upload (PUT /v1/upload/{token}): the full storage in the
+ * reader's words, else the server's message, else the caller's own fallback.
  * @param {Response} resp the refused answer, its body not yet read
  * @param {string} fallback
  * @returns {Promise<string>}
@@ -132,7 +132,7 @@ export function quotaEntriesText(quota) {
 export async function uploadRefusalText(resp, fallback) {
   // A proxy in front of the node answers with a page of its own, which holds no sentence for the reader.
   const body = (resp.headers.get('content-type') || '').includes('json') ? await resp.json() : null;
-  return quotaFullText(body?.details) || body?.message || fallback;
+  return quotaFullText(body?.error?.details) || body?.error?.message || fallback;
 }
 
 /**

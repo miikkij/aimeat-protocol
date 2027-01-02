@@ -20,6 +20,7 @@
  *   - the ARD manifest (/.well-known/ard.json, /.well-known/ai-catalog.json) is routes/ard-manifest.ts, mounted here
  *
  * @version-history
+ *   2027-01-02 — The Web Bot Auth key directory without a node key answers the response envelope (Core 2027-01, HTTP-01).
  *   2026-12-26 — The Web Bot Auth key directory is signed for this node's own addresses only; a request that
  *     names another host gets the keys unsigned (security review portion 66, F-d75f75270c).
  *   2026-12-24 — GET /.well-known/aimeat names home_computers, which a home computer reads before it asks to join.
@@ -79,7 +80,7 @@ import { Router } from 'express';
 import type { RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { success } from '../middleware/envelope.js';
+import { success, error } from '../middleware/envelope.js';
 import { buildNodeDescriptor } from '../utils/node-descriptor.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { MCP_PROTOCOL_VERSION, MCP_SERVED_REVISIONS } from '../mcp/protocol-version.js';
@@ -278,7 +279,7 @@ export function wellknownRouter(config: AimeatConfig, storage: Storage): Router 
   router.get('/.well-known/http-message-signatures-directory', async (req, res) => {
     const state = await getWebBotAuthState(storage, config);
     if (!state) {
-      res.status(404).json({ error: 'Node keypair not initialized yet' });
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Node keypair not initialized yet'));
       return;
     }
     // The signature states that this key belongs to the host that was asked, and the caller writes the Host

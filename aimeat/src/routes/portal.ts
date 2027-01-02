@@ -14,6 +14,9 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2027-01-02 — GET /v1/build answers in the response envelope: the software version is `data.version`, and
+ *     `version` is the envelope's. The other fields stay beside it for one release. An unknown platform's
+ *     404 is the envelope too (Core 2027-01, HTTP-01).
  *   2026-12-27 — A prompt's counts leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The head of an app's feedback page names only an app that anyone may open (security review
  *     portion 64, F-a756387565).
@@ -136,6 +139,7 @@ import type { AimeatConfig } from '../config.js';
 import { missingOperatorConfig, operatorTypeLabel } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
+import { besideEnvelope } from '../middleware/flat-answer.js';
 import { requireAuth } from '../auth/middleware.js';
 import { substituteVariables, resolvePromptContent } from '../services/prompts/variables.js';
 import { PROMPT_SEEDS } from '../services/prompt-defaults/prompt-defaults.js';
@@ -432,14 +436,16 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
   // twice on that inference.
   router.get('/v1/build', (_req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({
+    const running = {
       build: PROCESS_BUILD_ID, version: getSoftwareVersion(),
       started_at: new Date(parseInt(PROCESS_BUILD_ID, 36)).toISOString(),
       ...runningBuild(),
       // Whether this process's boot seeders have all finished (server-bootstrap/boot-seed-lock.ts);
       // the E2E runner waits for `settled` before the first test.
       seeds: bootSeedsState().settled ? 'settled' : 'pending',
-    });
+    };
+    // Beside the envelope, the fields stay where deploy scripts read them; `version` there is the envelope's.
+    res.json({ ...besideEnvelope(res, running), ...success(config.nodeId, running) });
   });
 
   // Cookie consent standalone JS snippet — for manual integration by service builders
@@ -490,11 +496,7 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     const variant = platform?.variants.find(v => v.id === vId) ?? platform?.variants[0];
 
     if (!platform) {
-      res.status(404).json({
-        ok: false, protocol: 'aimeat', version: 'v1', node: config.nodeId,
-        timestamp: new Date().toISOString(),
-        error: { code: 'NOT_FOUND', message: `Platform '${pId}' not found` },
-      });
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Platform '${pId}' not found`));
       return;
     }
 

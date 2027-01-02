@@ -145,7 +145,7 @@ await test('Token is single-use (second PUT fails with 409)', async () => {
     });
     assert(res.status === 409, `Expected 409, got ${res.status}`);
     const result = await res.json() as any;
-    assert(result.error === 'TOKEN_USED', `error should be TOKEN_USED, got ${result.error}`);
+    assert(result.error?.code === 'TOKEN_USED', `error should be TOKEN_USED, got ${JSON.stringify(result.error)}`);
 });
 
 await test('Upload second version via presigned URL', async () => {
@@ -297,7 +297,7 @@ await test('The storage PUT asks the shared writer again: a group deleted after 
     assert(del.status === 200, `delete group: ${del.status}`);
     const res = await fetch(mint.body.data.upload_url, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'bound to nobody' });
     const out = await res.json() as any;
-    assert(res.status === 400 && out.error === 'INVALID_INPUT', `expected 400 INVALID_INPUT, got ${res.status} ${JSON.stringify(out)}`);
+    assert(res.status === 400 && out.error?.code === 'INVALID_INPUT', `expected 400 INVALID_INPUT, got ${res.status} ${JSON.stringify(out)}`);
     const back = await fetch(`${BASE}/v1/storage/test/group-gone.txt`, agentAuthed());
     assert(back.status === 404, `nothing was stored, got ${back.status}`);
 });
@@ -316,7 +316,7 @@ await test('Empty body returns 400', async () => {
     const res = await fetch(url, { method: 'PUT' });
     assert(res.status === 400, `Expected 400, got ${res.status}`);
     const result = await res.json() as any;
-    assert(result.error === 'EMPTY_BODY', `error should be EMPTY_BODY, got ${result.error}`);
+    assert(result.error?.code === 'EMPTY_BODY', `error should be EMPTY_BODY, got ${JSON.stringify(result.error)}`);
 });
 
 await test('Invalid token returns 401', async () => {
@@ -327,7 +327,7 @@ await test('Invalid token returns 401', async () => {
     });
     assert(res.status === 401, `Expected 401, got ${res.status}`);
     const result = await res.json() as any;
-    assert(result.error === 'TOKEN_INVALID', `error should be TOKEN_INVALID, got ${result.error}`);
+    assert(result.error?.code === 'TOKEN_INVALID', `error should be TOKEN_INVALID, got ${JSON.stringify(result.error)}`);
 });
 
 await test('An upload address the node no longer holds returns 410 TOKEN_EXPIRED', async () => {
@@ -336,7 +336,7 @@ await test('An upload address the node no longer holds returns 410 TOKEN_EXPIRED
         method: 'PUT', headers: { 'Content-Type': 'text/html' }, body: '<html>late</html>',
     });
     const result = await res.json() as any;
-    assert(res.status === 410 && result.error === 'TOKEN_EXPIRED', `expected 410 TOKEN_EXPIRED, got ${res.status} ${result.error}`);
+    assert(res.status === 410 && result.error?.code === 'TOKEN_EXPIRED', `expected 410 TOKEN_EXPIRED, got ${res.status} ${JSON.stringify(result.error)}`);
 });
 
 // ── Phase 3.5: Inline-upload base64 validation ──

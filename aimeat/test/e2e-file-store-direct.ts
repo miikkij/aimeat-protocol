@@ -138,7 +138,7 @@ async function main() {
 
         await test('complete before the PUT is refused, and does not use the token up', async () => {
             const r = await call(first.complete_url, { method: 'POST' });
-            assert(r.status === 409 && r.body.error === 'OBJECT_NOT_UPLOADED', `${r.status} ${JSON.stringify(r.body)}`);
+            assert(r.status === 409 && r.body.error?.code === 'OBJECT_NOT_UPLOADED', `${r.status} ${JSON.stringify(r.body)}`);
         });
 
         await test('an address edited to name another object is refused by the store', async () => {
@@ -223,7 +223,7 @@ async function main() {
             assert(put.status === 200, `PUT: ${put.status}`);
             const before = s3.objects(BUCKET).length;
             const done = await call(m.body.data.complete_url, { method: 'POST' });
-            assert(done.status === 400 && done.body.error === 'EMPTY_BODY', `${done.status} ${JSON.stringify(done.body)}`);
+            assert(done.status === 400 && done.body.error?.code === 'EMPTY_BODY', `${done.status} ${JSON.stringify(done.body)}`);
             assert(s3.objects(BUCKET).length === before - 1, 'the empty object is gone');
             const listed = await call('/v1/storage/big/empty.bin', { token: A.token });
             assert(listed.status === 404, `no file: ${listed.status}`);

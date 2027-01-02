@@ -123,7 +123,7 @@ await test('GET /v1/build and GET /v1/health say which code runs: the commit, an
     // "Is the fix deployed" is read from here. Until 2026-10-11 /v1/build gave the restart time
     // only, and a live proof failed twice on inferring the commit from it.
     const b = await json('/v1/build');
-    assert(b.status === 200 && typeof b.body.build === 'string' && b.body.version === current, `build ${b.status}: ${short(b.body)}`);
+    assert(b.status === 200 && typeof b.body.build === 'string' && b.body.data?.version === current, `build ${b.status}: ${short(b.body)}`);
     assert(new Date(parseInt(b.body.build, 36)).toISOString() === b.body.started_at, `started_at ${b.body.started_at} is the build id as a time`);
     assert(Date.now() - Date.parse(b.body.started_at) < 60 * 60_000, `started within the hour: ${b.body.started_at}`);
     // From source in a checkout the commit is the checkout's HEAD (commit_source git, state source,

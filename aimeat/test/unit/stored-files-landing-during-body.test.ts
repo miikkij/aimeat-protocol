@@ -303,7 +303,7 @@ describe.each(names)('a file upload whose bytes are on the way: %s', which => {
       const nothing = eraseAt('GET');
       expect((await fetch(m.upload_url, { method: 'PUT', headers: m.upload_headers, body: LARGE })).status).toBe(200);
       const r = await fetch(`http://127.0.0.1:${port}${new URL(m.complete_url).pathname}`, { method: 'POST' });
-      expect([r.status, (await r.json() as Body).error]).toEqual([410, 'ACCOUNT_GONE']);
+      expect([r.status, (await r.json() as Body).error?.code]).toEqual([410, 'ACCOUNT_GONE']);
       await nothing();
     });
   });

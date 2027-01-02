@@ -55,9 +55,9 @@ async function mint(who: string, visibility: string): Promise<string> {
   expect(res.status, JSON.stringify(body)).toBe(200);
   return body.data.upload_url.slice(body.data.upload_url.lastIndexOf('/') + 1);
 }
-async function put(token: string): Promise<{ status: number; body: { error?: string; visibility?: string } }> {
+async function put(token: string): Promise<{ status: number; body: { error?: { code: string }; visibility?: string } }> {
   const res = await fetch(`${base}/v1/upload/${token}`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'the plan' });
-  return { status: res.status, body: await res.json() as { error?: string } };
+  return { status: res.status, body: await res.json() as { error?: { code: string } } };
 }
 /** A person labels the file while its bytes are on the way. */
 const label = (holder: string) => storage.putContentLabel({
@@ -107,7 +107,7 @@ describe('the label of a presigned upload, asked when the bytes arrive', () => {
     const token = await mint(who, 'public');
     await label(HOLDER[who]);
     const landed = await put(token);
-    expect([landed.status, landed.body.error]).toEqual([409, 'LABEL_CAPS_AUDIENCE']);
+    expect([landed.status, landed.body.error?.code]).toEqual([409, 'LABEL_CAPS_AUDIENCE']);
     expect(await storage.getStorageFileMeta(HOLDER[who], KEY)).toBeNull();
   });
 

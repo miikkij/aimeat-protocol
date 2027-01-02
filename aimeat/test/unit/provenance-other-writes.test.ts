@@ -118,7 +118,7 @@ describe('a file through a presigned URL', () => {
         const grant = (await node.storage.listAppGrantsByOwner('alice')).find(g => g.app === 'alice/press.html')!;
         const late = await send('docs/late.txt', () => node.storage.updateAppGrant(grant.grantId, { scopes: ['storage:write'] }));
         expect(late.status).toBe(403);
-        expect(late.body.error).toBe('SCOPE_DENIED'); // PUT /v1/upload answers { success, error, message }
+        expect(late.body.error.code).toBe('SCOPE_DENIED');
         expect(await node.storage.getStorageFile(ALICE, 'docs/late.txt')).toBeNull();
     });
 

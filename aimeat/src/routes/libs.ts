@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * 2027-01-02 - GET /v1/libs answers in the response envelope; `libraries` and `packs_index` stay beside it for one release (Core 2027-01, HTTP-01).
  * 2026-12-29 - aimeat-tour.js: the kit's guided tour alone (sdk-libs/tour/).
  * 2026-12-23 - The sign-in link by email is offered when mailIsOn() says the node sends mail (config/smtp.ts; security review portion 50, C3).
  * v2.27.0 - 2026-12-21 - The aimeat-auth prelude says whether the node refuses sign-in from an app's own address (appSignInRefused, auth.app_origin_sign_in_refuse), which the library follows (auth/app-sign-in.js).
@@ -200,6 +201,8 @@
  * v1.9.6 - 2026-05-28 - Handle dev-mode auth reset responses in browser auth registration.
  */
 import { Router, type Response } from 'express';
+import { success } from '../middleware/envelope.js';
+import { besideEnvelope } from '../middleware/flat-answer.js';
 import type { AimeatConfig } from '../config.js';
 import { mailIsOn } from '../config/smtp.js';
 import type { Storage } from '../storage/interface.js';
@@ -377,14 +380,11 @@ export function libsRouter(config: AimeatConfig, _storage: Storage): Router {
 
   // GET /v1/libs/ — List available libraries. Derived from the library-pack registry
   // (src/data/library-packs.ts) so this catalogue can never drift from the other AI-facing
-  // surfaces (build-app prompt, bootstrap sdk_libraries, llms.txt). Response shape is
-  // backwards-compatible with the pre-registry hardcoded list.
+  // surfaces (build-app prompt, bootstrap sdk_libraries, llms.txt). The two fields beside the
+  // envelope are where a client read them until 2027-01-02.
   router.get('/v1/libs', (_req, res) => {
-    res.json({
-      ok: true,
-      libraries: buildLibsCatalogue(config.baseUrl),
-      packs_index: '/v1/library-packs',
-    });
+    const catalogue = { libraries: buildLibsCatalogue(config.baseUrl), packs_index: '/v1/library-packs' };
+    res.json({ ...besideEnvelope(res, catalogue), ...success(config.nodeId, catalogue) });
   });
 
   // GET /v1/libs/test-harness — HTML page that loads all libraries (dev mode only)

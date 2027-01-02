@@ -7,6 +7,7 @@
  *   src/routes/admin.ts to satisfy max-file-lines. The words are in setup-html-words.ts: a {{w.<key>}}
  *   place in the HTML and the object W in the script, filled by setupPageInLanguage().
  * @version-history
+ *   2027-01-02 -- The Register tab reads the new operator from the envelope's data.
  *   v1.3.0 -- 2026-12-23 -- The pages are in the reader's language (en, fi, es; setup-html-words.ts), and a
  *     refusal says its words where the page printed "[object Object]" for too many wrong passwords.
  *   v1.2.0 -- 2026-11-02 -- The Register tab asks for the one-time setup code from the start log and sends
@@ -274,12 +275,13 @@ async function doRegister(){
     const body={name:name,display_name:dname||undefined,password:password,setupCode:setupCode||undefined};
     const r=await api('POST','/v1/admin/setup/register',body);
     if(!r.ok){show('regResult',esc(refusal(r,W.registerFailed)),'result-err');document.getElementById('btnRegister').disabled=false;return;}
-    regOwner=r.owner.name;regPass=password;
-    var msg='<strong>'+esc(W.created)+'</strong> '+esc(rolesText(r.owner.roles));
-    if(r.has_password)msg+='<br/><span class="label-tag">'+esc(W.passwordOn)+'</span>';
+    var made=r.data;
+    regOwner=made.owner.name;regPass=password;
+    var msg='<strong>'+esc(W.created)+'</strong> '+esc(rolesText(made.owner.roles));
+    if(made.has_password)msg+='<br/><span class="label-tag">'+esc(W.passwordOn)+'</span>';
     show('regResult',msg,'result-ok');
-    document.getElementById('regPrivateKey').textContent=r.private_key;
-    document.getElementById('regPublicKey').textContent=r.public_key;
+    document.getElementById('regPrivateKey').textContent=made.private_key;
+    document.getElementById('regPublicKey').textContent=made.public_key;
     document.getElementById('regKeys').classList.remove('hidden');
   }catch(e){show('regResult',W.networkError+': '+esc(e.message),'result-err');document.getElementById('btnRegister').disabled=false;}
 }

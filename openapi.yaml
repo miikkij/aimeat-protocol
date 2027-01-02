@@ -44,6 +44,13 @@ info:
 
     The legacy owner-key login (`POST /v1/auth/token`, an Ed25519 signature) was removed in 4.0.0.
 
+    ## Answers in another protocol's format
+    An endpoint that speaks another protocol answers in the format of that protocol, a refusal
+    included, and not in the response envelope: OAuth 2.0 and device authorization, MCP (JSON-RPC,
+    `/v1/mcp`), UCP (`/ucp`) and the Agentic Commerce Protocol (`/acp`), the OpenAI-compatible model
+    proxy, WebMCP listings, the Dataspace Protocol, key sets (JWKS), and the discovery documents
+    under `/.well-known`.
+
     ## Request replay protection
     POST and PUT accept an optional UUID `Idempotency-Key` header. Keys are scoped to the
     authenticated principal, HTTP method and full request URL. The server reserves the key
@@ -2096,6 +2103,24 @@ components:
           $ref: '#/components/schemas/Hints'
         meta:
           $ref: '#/components/schemas/EnvelopeMeta'
+
+    UploadAnswer:
+      description: |
+        What a presigned upload answers. The fields of the kind of upload are in `data`. They are also
+        at the top level with `success: true`, where they were before 5.1.0, for one release.
+      allOf:
+        - $ref: '#/components/schemas/AimeatEnvelope'
+        - type: object
+          properties:
+            success: { type: boolean, const: true, deprecated: true, description: Read `ok`. }
+            data:
+              type: object
+              properties:
+                type:
+                  type: string
+                  enum: [app, storage, extension, cortex, skill, font]
+              additionalProperties: true
+          additionalProperties: true
 
     EnvelopeMeta:
       type: object
@@ -26664,7 +26689,26 @@ paths:
         - Discovery
       responses:
         '200':
-          description: '{ ok, libraries: [...], packs_index }'
+          description: |
+            The catalogue, in `data`. `libraries` and `packs_index` are also at the top level, where
+            they were before 5.1.0; they stay there for one release.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      libraries: { type: array, items: { type: object, additionalProperties: true }, deprecated: true, description: Read `data.libraries`. }
+                      packs_index: { type: string, deprecated: true, description: Read `data.packs_index`. }
+                      data:
+                        type: object
+                        required: [libraries, packs_index]
+                        properties:
+                          libraries:
+                            type: array
+                            items: { type: object, additionalProperties: true }
+                          packs_index: { type: string, example: /v1/library-packs }
 
   /v1/libs/aimeat-calendar.js:
     get:
@@ -40766,16 +40810,12 @@ paths:
           description: The file is recorded. The same fields as a storage upload through PUT /v1/upload/{token}.
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: true
+              schema: { $ref: '#/components/schemas/UploadAnswer' }
         '202':
           description: Recorded at the level it had; making it public waits for the owner (`publish_request`).
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: true
+              schema: { $ref: '#/components/schemas/UploadAnswer' }
         '400':
           description: '`NOT_DIRECT` (the token is for an upload through the node), `EMPTY_BODY` (the object is empty; it is removed), or a refusal of the write.'
         '401':
@@ -40836,19 +40876,13 @@ paths:
             moderator's decision stands against it, its owner's upload is stored and stays inactive, and
             `warnings` names the decision (`DECIDED_BY_MODERATOR`).
             A font upload (an address from PUT /v1/themes/fonts/{family}) answers with
-            `ok`, `family`, `file`, `bytes`, `sha256` and `url`, the address the face file is served at.
+            `family`, `file`, `bytes`, `sha256` and `url`, the address the face file is served at.
+            All these fields are in `data`. They are also at the top level, where they were before
+            5.1.0, for one release; `version` there is the envelope's `v1`, and the version of an
+            uploaded extension or cortex is `data.version`.
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  type:
-                    type: string
-                    enum: [app, storage, extension, cortex, skill, font]
-                additionalProperties: true
+              schema: { $ref: '#/components/schemas/UploadAnswer' }
         '202':
           description: |
             Asked to be public by a caller the node's publish gate asks the owner about (an agent
@@ -40856,18 +40890,21 @@ paths:
             a new cortex whose manifest asks for public, or a new app the node's first-publish defaults
             would make public. It is stored at the level it had (a new file: private, a skill: owner, a
             cortex: private, an app: unlisted), and the answer includes `publish_request`
-            as components/responses/PublishRequested describes it, at the top level beside the fields
-            of the 200 answer.
+            as components/responses/PublishRequested describes it, in `data` beside the fields
+            of the 200 answer (and at the top level, for one release).
           content:
             application/json:
-              schema:
-                type: object
-                additionalProperties: true
+              schema: { $ref: '#/components/schemas/UploadAnswer' }
         '400':
           description: |
-            The payload was rejected. `error` gives the reason code from the shared manifest
+            The payload was rejected. `error.code` gives the reason code from the shared manifest
             validator for extension/cortex ZIPs (`INVALID_MANIFEST`, `MISSING_SCRIPT`,
-            `CODE_TOO_LARGE`, …) and `message` names the offending field.
+            `CODE_TOO_LARGE`, …) and `error.message` names the offending field. Every refusal of
+            this endpoint is the response envelope since 5.1.0. Before it `error` was the code
+            itself. `success: false`, `message` and `details` are still at the top level, for one release.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '401':
           description: |
             Invalid token (`TOKEN_INVALID`). Also when the principal the URL was made for no longer
@@ -40897,9 +40934,8 @@ paths:
         '422':
           description: >-
             `ODPS_FIELD_TOO_LONG` (extension uploads): an action flagged for EXCHANGE has changed text that
-            would publish an ODPS document past a schema maxLength. Nothing was installed. The body is
-            `{ success: false, error, message, details }`, with `details` in the shape
-            components/responses/OdpsFieldTooLong describes. `NOT_WOFF2` (font uploads): the bytes
+            would publish an ODPS document past a schema maxLength. Nothing was installed.
+            `error.details` has the shape components/responses/OdpsFieldTooLong describes. `NOT_WOFF2` (font uploads): the bytes
             do not begin with the woff2 signature wOF2; nothing was stored.
         '413':
           description: |
@@ -46413,8 +46449,8 @@ paths:
         `protocol_versions_accepted` (the earlier editions whose peers
         the node hears: `["2026-11", "2026-12"]`), `profiles` (the Core profiles the node claims, Post-quantum
         among them) and `profile_gaps` (for each claimed profile
-        with a requirement the node does not meet yet, the requirement ids, e.g.
-        `{"Base": ["AUTH-06"]}`; Core §0.3: a client reads a listed requirement as not met).
+        with a requirement the node does not meet in full, the requirement ids, e.g.
+        `{"Classification": ["CLS-06"]}`; Core §0.3: a client reads a listed requirement as not met).
         A node older than 4.0.0 states none of the four. `payment_bindings` lists the payment
         bindings the node accepts (`stripe`, `invoice`, `ucp`, `acp`, `x402`), empty while commerce
         is off. `home_computers` (from 2026-12-24) says whether a person with an account here can join the
@@ -117068,8 +117104,9 @@ paths:
         `build` values came from two processes. The SPA's reload on new code does not read this:
         the live stream's `hello` event names the pages' build, which a clean stamped build derives
         from its commit and `built_at`, so a restart on the same build reloads no open page.
-        Response is a bare JSON object (not the AIMEAT envelope) and is served with
-        `Cache-Control: no-store`.
+        The answer is the response envelope and is served with `Cache-Control: no-store`. Before
+        5.1.0 it was a flat object; its fields stay at the top level for one release, except
+        `version`, which is the envelope's `v1` there. The software version is `data.version`.
 
         It also answers "which code runs here": `commit` and `state`. A node started from a built
         `dist/` reports the commit that build was made from (`commit_source: stamp`). A node started
@@ -117084,22 +117121,33 @@ paths:
             application/json:
               schema:
                 allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  # The fields of `data` again, where they were before 5.1.0. They go in 5.2.0.
                   - $ref: '#/components/schemas/RunningBuild'
                   - type: object
                     properties:
-                      build:
-                        type: string
-                        description: The process start time in base 36. It changes on every start.
-                      version: { type: string }
-                      started_at: { type: string, format: date-time, description: When this process started. The same instant as `build`. }
-                      seeds:
-                        type: string
-                        enum: [settled, pending]
-                        description: |
-                          Whether this process's boot seeders have all finished. The node answers
-                          before some of them do (the shipped cortexes, the example packages, the core
-                          scheduled jobs); a test or a deploy check that reads a seeded record waits
-                          for `settled` first.
+                      build: { type: string, deprecated: true, description: Read `data.build`. }
+                      started_at: { type: string, format: date-time, deprecated: true, description: Read `data.started_at`. }
+                      seeds: { type: string, enum: [settled, pending], deprecated: true, description: Read `data.seeds`. }
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/RunningBuild'
+                          - type: object
+                            required: [build, version, started_at, seeds]
+                            properties:
+                              build:
+                                type: string
+                                description: The process start time in base 36. It changes on every start.
+                              version: { type: string, description: The software version of the node. }
+                              started_at: { type: string, format: date-time, description: When this process started. The same instant as `build`. }
+                              seeds:
+                                type: string
+                                enum: [settled, pending]
+                                description: |
+                                  Whether this process's boot seeders have all finished. The node answers
+                                  before some of them do (the shipped cortexes, the example packages, the core
+                                  scheduled jobs); a test or a deploy check that reads a seeded record waits
+                                  for `settled` first.
   /v1/data-wallet:
     get:
       operationId: getDataWallet
@@ -119616,7 +119664,7 @@ paths:
       description: |
         Verifies the node admin password (via the `X-Admin-Password` header or `admin_password`
         body field) and issues an `admin_session` cookie for the setup wizard. Rate limited.
-        Returns a bare `{ ok, session_id }` object rather than the standard envelope.
+        `session_id` is in `data`, and at the top level for one release.
       requestBody:
         content:
           application/json:
@@ -119630,19 +119678,21 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  session_id: { type: string }
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      session_id: { type: string, deprecated: true, description: Read `data.session_id`. }
+                      data:
+                        type: object
+                        required: [session_id]
+                        properties:
+                          session_id: { type: string }
         '401':
-          description: Invalid admin password
+          description: '`INVALID_ADMIN_PASSWORD`. `error` is the envelope''s object since 5.1.0; before it `error` was a sentence.'
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /v1/admin/setup/register:
     post:
@@ -119681,52 +119731,45 @@ paths:
                 setupCode: { type: string, maxLength: 256, description: 'The one-time setup code from the start log. Case, spaces and hyphens do not matter.' }
       responses:
         '200':
-          description: Owner registered
+          description: Owner registered. The fields are in `data`, and at the top level for one release.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  owner:
-                    type: object
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
                     properties:
-                      name: { type: string }
-                      roles:
-                        type: array
-                        items: { type: string }
-                  private_key: { type: string }
-                  public_key: { type: string }
-                  has_password: { type: boolean }
+                      data:
+                        type: object
+                        required: [owner, private_key, public_key, has_password]
+                        properties:
+                          owner:
+                            type: object
+                            properties:
+                              name: { type: string }
+                              roles:
+                                type: array
+                                items: { type: string }
+                          private_key: { type: string }
+                          public_key: { type: string }
+                          has_password: { type: boolean }
         '403':
           description: SETUP_CODE_REQUIRED or SETUP_CODE_INVALID, on a node without an operator, before any write.
         '400':
-          description: Invalid input
+          description: '`INVALID_INPUT`, `INVALID_NAME` or `WEAK_PASSWORD`. `error` is the envelope''s object since 5.1.0; before it `error` was a sentence. The code is also at the top level, for one release.'
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '401':
-          description: Invalid admin password
+          description: '`INVALID_ADMIN_PASSWORD`.'
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '409':
-          description: Owner already exists
+          description: '`NAME_TAKEN`: an owner of that name exists.'
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  ok: { type: boolean }
-                  error: { type: string }
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '410':
           description: |
             SETUP_CLOSED: the node already has an operator, so the admin password creates no more.

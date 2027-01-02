@@ -308,7 +308,7 @@ await test('9. an upload URL stops working for the owner\'s file when the owner 
 
     const refused = await put(asOwner, 'written after the permission was gone');
     const body = await refused.json() as any;
-    assert(refused.status === 401 && body.error === 'TOKEN_INVALID' && String(body.message).includes(WORD), `the owner's file: ${refused.status} ${short(body)}`);
+    assert(refused.status === 401 && body.error?.code === 'TOKEN_INVALID' && String(body.error.message).includes(WORD), `the owner's file: ${refused.status} ${short(body)}`);
     await unchanged('after the refused presigned upload');
     const ownPut = await put(own, 'the agent\'s own');
     assert(ownPut.status === 200, `the agent's own file: ${ownPut.status} ${short(await ownPut.json())}`);

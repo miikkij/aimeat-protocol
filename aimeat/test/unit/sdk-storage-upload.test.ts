@@ -24,17 +24,19 @@ let putAnswer: any;
 
 const UPLOAD_URL = 'https://node.test/v1/upload/u_abc123';
 const STORED = {
-  success: true, type: 'storage', key: 'big.zip', store: 'database', owner_gaii: 'alice@node.test', size: 0,
+  type: 'storage', key: 'big.zip', store: 'database', owner_gaii: 'alice@node.test', size: 0,
   mime_type: 'application/zip', visibility: 'private', federate: false, created_at: '2026-11-26T20:00:00.000Z',
   embed_url: '/v1/pub/alice%40node.test/big.zip', embed_markdown: '![big.zip](/v1/pub/alice%40node.test/big.zip)',
   versioned_url: '/v1/pub/alice%40node.test/big.zip?v=x',
 };
+/** The PUT's answer: the envelope, with the earlier flat fields beside it (src/routes/upload/answer.ts). */
+const taken = (data: Record<string, unknown>) => ({ success: true, ...data, ok: true, protocol: 'aimeat', version: 'v1', request_id: 'req-1', data });
 
 beforeEach(() => {
   calls.length = 0;
   puts.length = 0;
   putStatus = 200;
-  putAnswer = { ...STORED };
+  putAnswer = taken(STORED);
   mintAnswer = { ok: true, data: { upload_url: UPLOAD_URL, upload_method: 'PUT', content_type: 'application/zip', max_size_bytes: 1073741824, expires_in_seconds: 3600 } };
   const session = {
     jwt: 'jwt-alice',
@@ -108,7 +110,7 @@ describe('AIMEAT.storage.upload with a File or a Blob', () => {
     const storage = await lib();
     mintAnswer.data.warnings = [{ code: 'PUBLIC_IS_SIGNED_IN_HERE' }];
     putStatus = 202;
-    putAnswer = { ...STORED, visibility: 'members', publish_request: { id: 'pr1' } };
+    putAnswer = taken({ ...STORED, visibility: 'members', publish_request: { id: 'pr1' } });
     const out = await storage.upload(bigFile(), { visibility: 'public' });
     expect(out.warnings).toEqual([{ code: 'PUBLIC_IS_SIGNED_IN_HERE' }]);
     expect(out.publish_request).toEqual({ id: 'pr1' });
@@ -117,7 +119,8 @@ describe('AIMEAT.storage.upload with a File or a Blob', () => {
   it('throws the sentence the node answered the PUT with', async () => {
     const storage = await lib();
     putStatus = 413;
-    putAnswer = { success: false, error: 'FILE_TOO_LARGE', message: 'File size exceeds the 10 MB limit' };
+    const message = 'File size exceeds the 10 MB limit';
+    putAnswer = { success: false, message, ok: false, protocol: 'aimeat', version: 'v1', request_id: 'req-1', error: { code: 'FILE_TOO_LARGE', message } };
     const err = await storage.upload(bigFile()).catch((e: unknown) => e);
     expect((err as Error).message).toBe('File size exceeds the 10 MB limit');
     expect((err as { code?: string }).code).toBe('FILE_TOO_LARGE');

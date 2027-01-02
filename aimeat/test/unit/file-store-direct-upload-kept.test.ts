@@ -89,13 +89,13 @@ afterAll(async () => {
 });
 
 /** The whole direct upload: the address, the PUT to the store, the complete. */
-async function upload(key: string, bytes: Buffer): Promise<{ status: number; body: Record<string, unknown> }> {
+async function upload(key: string, bytes: Buffer): Promise<{ status: number; body: { error?: { code: string } } & Record<string, unknown> }> {
   const minted = await mintStorageUploadUrl({ storage, config }, ALICE, { key, mimeType: 'application/octet-stream', visibility: 'private', direct: true });
   if (!minted.ok || !minted.completeUrl || !minted.uploadHeaders) throw new Error('no direct upload address');
   const put = await fetch(minted.uploadUrl, { method: 'PUT', headers: minted.uploadHeaders, body: new Uint8Array(bytes) });
   expect(put.status).toBe(200);
   const res = await fetch(minted.completeUrl.replace(config.baseUrl, base), { method: 'POST' });
-  return { status: res.status, body: await res.json() as Record<string, unknown> };
+  return { status: res.status, body: await res.json() as { error?: { code: string } } & Record<string, unknown> };
 }
 const readBack = async (key: string): Promise<string | undefined> => (await storage.getStorageFile(ALICE, key))?.data.toString();
 const inStore = async (key: string): Promise<boolean> => !!(await storage.getStorageFileMeta(ALICE, key))?.blobRef;
@@ -120,7 +120,7 @@ describe('a direct upload that has a row keeps its bytes', () => {
   it('an error after the row was written leaves the object the row names', async () => {
     fails.afterCreate = true;
     const res = await upload('kept.bin', Buffer.from('k'.repeat(2000)));
-    expect({ status: res.status, error: res.body.error }).toEqual({ status: 500, error: 'PROCESSING_FAILED' });
+    expect({ status: res.status, error: res.body.error?.code }).toEqual({ status: 500, error: 'PROCESSING_FAILED' });
     expect(await readBack('kept.bin')).toBe('k'.repeat(2000));
     await storage.deleteStorageFile(ALICE, 'kept.bin');
   });
@@ -129,7 +129,7 @@ describe('a direct upload that has a row keeps its bytes', () => {
   it('an upload whose row was not written leaves no object behind', async () => {
     fails.create = true;
     const res = await upload('none.bin', Buffer.from('n'.repeat(2000)));
-    expect({ status: res.status, error: res.body.error }).toEqual({ status: 500, error: 'PROCESSING_FAILED' });
+    expect({ status: res.status, error: res.body.error?.code }).toEqual({ status: 500, error: 'PROCESSING_FAILED' });
     expect(await storage.getStorageFileMeta(ALICE, 'none.bin')).toBeNull();
     expect(s3.objects(BUCKET)).toEqual([]);
   });

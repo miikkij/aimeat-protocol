@@ -9,6 +9,8 @@
  * @structure SKILL_ZIP_LIMITS · handleSkillUpload(res, config, storage, sub, meta, data)
  * @usage await handleSkillUpload(res, config, storage, verified.sub, verified.meta, data);
  * @version-history
+ *   2027-01-02 — Every answer is the response envelope, with the earlier fields beside it
+ *     (upload/answer.ts; Core 2027-01, HTTP-01).
  *   2026-12-30 — The publish gate's answer the address carries is asked before the agent's record
  *     (uploadDoorGate): the session that asked for the address can hold less than the record.
  *   2026-12-27 — A skill the holder's storage limit does not take answers 413 QUOTA_EXCEEDED (security
@@ -53,6 +55,7 @@ import { skillPublishAsk, fileSkillAsk, closedSkillLevel, boundSkillLevel, type 
 import { publishAskFromMeta } from '../services/app/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
 import { uploadDoorGate } from '../services/publish-requests/upload-gate.js';
+import { uploadDone, uploadRefused } from './upload/answer.js';
 
 /** Skill-directory ZIP layout: SKILL.md and any other file of the skill folder whose path stays inside it
  *  (isAllowedSkillPath), optionally inside ONE wrapping dir. A file that is not text is kept as its bytes. */
@@ -84,7 +87,7 @@ export async function handleSkillUpload(
     } catch (err) {
         if (err instanceof ZipSecurityError) {
             logger.warn('Skill upload ZIP rejected', { code: err.code, entry: err.entry, by: sub });
-            res.status(422).json({ success: false, error: 'ZIP_REJECTED', message: err.message, code: err.code });
+            uploadRefused(res, config.nodeId, 422, 'ZIP_REJECTED', err.message, { details: { reason: err.code }, flat: { code: err.code } });
             return;
         }
         throw err;
@@ -113,7 +116,8 @@ export async function handleSkillUpload(
     // URL; recorded as POST /v1/skills records it (aiprov E12).
     const declaration = parseDeclaredProvenanceInput(meta.ai_provenance);
     if (!declaration.ok) {
-        res.status(422).json({ success: false, error: 'INVALID_INPUT', message: 'The ai_provenance block does not parse.', violations: declaration.violations });
+        const { violations } = declaration;
+        uploadRefused(res, config.nodeId, 422, 'INVALID_INPUT', 'The ai_provenance block does not parse.', { details: { violations }, flat: { violations } });
         return;
     }
 
@@ -129,7 +133,7 @@ export async function handleSkillUpload(
     const closed = await closedSkillLevel({ storage, config }, scope, bound.visibility, ownerName, { skillMd: skillMd === undefined ? undefined : String(skillMd) });
     const ask = skillPublishAsk({ storage, config }, gate, scope, closed.visibility);
     if (ask?.kind === 'refused') {
-        res.status(ask.status).json({ success: false, error: ask.code, message: ask.message });
+        uploadRefused(res, config.nodeId, ask.status, ask.code, ask.message);
         return;
     }
 
@@ -155,8 +159,8 @@ export async function handleSkillUpload(
         logger.info(`Skill published via upload: ${summary.ref} v${summary.version}`, { by: sub });
         emitResourceListChanged(sub);
         const asked = ask && gate ? await fileSkillAsk({ storage, config }, gate, ask, summary) : {};
-        res.status(asked.publishRequest ? 202 : 200).json({
-            success: true, type: 'skill', skill: summary, ai_provenance_id: summary.aiProvenanceId ?? null,
+        uploadDone(res, config.nodeId, asked.publishRequest ? 202 : 200, {
+            type: 'skill', skill: summary, ai_provenance_id: summary.aiProvenanceId ?? null,
             ...(bound.note && summary.visibility === bound.visibility ? { visibility_default: bound.note } : {}),
             ...(asked.publishRequest ? { publish_request: asked.publishRequest } : {}),
             ...(asked.warnings ? { warnings: asked.warnings } : closedNodeWarnings(closed.warning)),
@@ -164,21 +168,21 @@ export async function handleSkillUpload(
     } catch (err) {
         // The holder's storage limit, as POST /v1/skills answers it.
         if (err instanceof SkillValidationError && err.code === 'QUOTA_EXCEEDED') {
-            res.status(413).json({ success: false, error: 'QUOTA_EXCEEDED', message: err.message });
+            uploadRefused(res, config.nodeId, 413, 'QUOTA_EXCEEDED', err.message);
             return;
         }
         if (err instanceof SkillValidationError) {
-            res.status(422).json({ success: false, error: 'SKILL_INVALID', message: err.message, code: err.code });
+            uploadRefused(res, config.nodeId, 422, 'SKILL_INVALID', err.message, { details: { reason: err.code }, flat: { code: err.code } });
             return;
         }
         if (err instanceof ProvenanceScopeError) {
-            res.status(403).json({ success: false, error: err.code, message: err.message });
+            uploadRefused(res, config.nodeId, 403, err.code, err.message);
             return;
         }
         // A workspace the uploader is not in (403), or an organisation level they may not name (400).
         if (err instanceof SkillAccessError) {
             const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'FORBIDDEN' ? 403 : 400;
-            res.status(status).json({ success: false, error: err.code, message: err.message });
+            uploadRefused(res, config.nodeId, status, err.code, err.message);
             return;
         }
         throw err;

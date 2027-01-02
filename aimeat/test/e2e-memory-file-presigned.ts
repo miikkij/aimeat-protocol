@@ -154,7 +154,7 @@ await test('A file over the node limit is refused with FILE_TOO_LARGE', async ()
     });
     const payload = await res.json().catch(() => ({})) as any;
     assert(res.status === 413, `expected 413, got ${res.status}: ${JSON.stringify(payload)}`);
-    assert(payload.error === 'FILE_TOO_LARGE', `expected FILE_TOO_LARGE, got ${JSON.stringify(payload)}`);
+    assert(payload.error?.code === 'FILE_TOO_LARGE', `expected FILE_TOO_LARGE, got ${JSON.stringify(payload)}`);
 
     // And nothing was stored under that key.
     const check = await fetch(`${BASE}/v1/memory/files/${encodeURIComponent('e2e/presigned-toobig.bin')}`, { headers: authHeaders });

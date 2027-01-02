@@ -65,9 +65,9 @@ async function archiveSelectable(selectable: boolean): Promise<void> {
 const tokenOf = (uploadUrl: string): string => uploadUrl.slice(uploadUrl.lastIndexOf('/') + 1);
 
 /** PUT a small text file to the upload route with `token`. */
-async function put(token: string, body: string): Promise<{ status: number; body: Record<string, unknown> }> {
+async function put(token: string, body: string): Promise<{ status: number; body: { error?: { code: string } } & Record<string, unknown> }> {
   const res = await fetch(`${base}/v1/upload/${token}`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body });
-  return { status: res.status, body: await res.json() as Record<string, unknown> };
+  return { status: res.status, body: await res.json() as { error?: { code: string } } & Record<string, unknown> };
 }
 
 /** Mint a presigned URL for `owner` naming the archive store, with the writer's operator status. */
@@ -119,7 +119,7 @@ describe('a presigned upload asks the named store with the rights its writer had
     await archiveSelectable(false);
     const res = await put(token, 'closed after the mint');
     // Before the fix the PUT asked the store as an operator would, so the closed store took it.
-    expect({ status: res.status, error: res.body.error }).toEqual({ status: 403, error: 'STORE_NOT_SELECTABLE' });
+    expect({ status: res.status, error: res.body.error?.code }).toEqual({ status: 403, error: 'STORE_NOT_SELECTABLE' });
     expect(await storage.getStorageFileMeta(PERSON_GHII, 'a/closed-later.txt')).toBeNull();
   });
 

@@ -24,6 +24,8 @@
  *   import { uploadRouter } from '../routes/upload.js';
  *   app.use(uploadRouter(config, storage));
  * @version-history
+ *   2027-01-02 — Every answer is the response envelope, with the earlier fields beside it (upload/answer.ts;
+ *     Core 2027-01, HTTP-01).
  *   2026-12-30 — A cortex ZIP asks the publish gate's answer its address carries before the agent's record
  *     (uploadDoorGate): the session that asked for the address can hold less than the record.
  *   2026-12-30 — Whether the principal may still upload is asked again after the body arrived, and a stored
@@ -204,6 +206,7 @@ import { installCortex } from '../services/cortex/lifecycle.js';
 import { upsertCortex } from '../services/cortex/upsert.js';
 import { handleStorageUpload, declaredFromMeta, completeDirectStorageUpload } from './upload-storage.js';
 import { handleSkillUpload } from './upload-skill.js';
+import { uploadDone, uploadRefused } from './upload/answer.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { operatorName } from '../services/operator/principal.js';
 import { publishApp } from '../services/app/publish.js';
@@ -253,10 +256,10 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
                 const status = err.code === 'TOKEN_EXPIRED' ? 410
                     : err.code === 'TOKEN_USED' ? 409
                     : 401;
-                res.status(status).json({ success: false, error: err.code, message: err.message });
+                uploadRefused(res, config.nodeId, status, err.code, err.message);
                 return;
             }
-            res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: 'Invalid upload token' });
+            uploadRefused(res, config.nodeId, 401, 'TOKEN_INVALID', 'Invalid upload token');
             return;
         }
 
@@ -270,7 +273,7 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
         // deleted agent stores nothing (services/upload/principal.ts).
         const refused = async (): Promise<boolean> => {
             const why = await uploadPrincipalRefusal(storage, verified);
-            if (why) res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: why });
+            if (why) uploadRefused(res, config.nodeId, 401, 'TOKEN_INVALID', why);
             return !!why;
         };
         if (await refused()) return;
@@ -283,24 +286,20 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
             for await (const chunk of req as unknown as AsyncIterable<Buffer>) {
                 totalSize += chunk.length;
                 if (totalSize > verified.maxBytes) {
-                    res.status(413).json({
-                        success: false,
-                        error: 'FILE_TOO_LARGE',
-                        message: `Upload exceeds limit of ${verified.maxBytes} bytes`,
-                    });
+                    uploadRefused(res, config.nodeId, 413, 'FILE_TOO_LARGE', `Upload exceeds limit of ${verified.maxBytes} bytes`);
                     return;
                 }
                 chunks.push(chunk);
             }
         } catch {
-            res.status(400).json({ success: false, error: 'STREAM_ERROR', message: 'Failed to read request body' });
+            uploadRefused(res, config.nodeId, 400, 'STREAM_ERROR', 'Failed to read request body');
             return;
         }
 
         const data = Buffer.concat(chunks);
 
         if (data.length === 0) {
-            res.status(400).json({ success: false, error: 'EMPTY_BODY', message: 'No file data received' });
+            uploadRefused(res, config.nodeId, 400, 'EMPTY_BODY', 'No file data received');
             return;
         }
 
@@ -327,15 +326,16 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
                     return;
                 case 'font': {
                     const r = await receiveFontUpload(config, storage, verified.actor, verified.meta, data);
-                    res.status(r.status).json(r.body);
+                    if (r.ok) uploadDone(res, config.nodeId, 200, r.stored);
+                    else uploadRefused(res, config.nodeId, r.status, r.code, r.message);
                     return;
                 }
                 default:
-                    res.status(400).json({ success: false, error: 'INVALID_TYPE', message: `Unknown upload type` });
+                    uploadRefused(res, config.nodeId, 400, 'INVALID_TYPE', 'Unknown upload type');
             }
         } catch (err) {
             if (err instanceof AccountGoneError) {
-                res.status(err.status).json({ success: false, error: err.code, message: err.message });
+                uploadRefused(res, config.nodeId, err.status, err.code, err.message);
                 return;
             }
             logger.error('Upload processing failed', { error: (err as Error).message, stack: (err as Error).stack, type: verified.utype });
@@ -343,12 +343,8 @@ export function uploadRouter(config: AimeatConfig, storage: Storage): Router {
             // failure tells them nothing about anyone else's data — and a bare "Upload processing
             // failed" is unactionable. A ZIP whose manifest had one mis-typed field surfaced as
             // exactly that 500, and the author had no way to learn which field.
-            res.status(500).json({
-                success: false,
-                error: 'PROCESSING_FAILED',
-                message: 'Upload processing failed',
-                reason: (err as Error).message.slice(0, 300),
-            });
+            const reason = (err as Error).message.slice(0, 300);
+            uploadRefused(res, config.nodeId, 500, 'PROCESSING_FAILED', 'Upload processing failed', { details: { reason }, flat: { reason } });
         }
     });
 
@@ -380,10 +376,7 @@ async function handleAppUpload(
     if (accountOf(actor) !== accountOf(ownerName)) {
         const held = await effectiveDevLevel(storage, { owner: ownerName, filename, principal: actor });
         if (!held || !mayAct(held.level, 'publish')) {
-            res.status(403).json({
-                success: false, error: 'FORBIDDEN',
-                message: `You no longer hold a right to publish ${ownerName}'s app.`,
-            });
+            uploadRefused(res, config.nodeId, 403, 'FORBIDDEN', `You no longer hold a right to publish ${ownerName}'s app.`);
             return;
         }
     }
@@ -395,7 +388,7 @@ async function handleAppUpload(
     if (meta.cortex_agents !== undefined) {
         const check = validateCortexAgents(meta.cortex_agents);
         if (!check.ok) {
-            res.status(400).json({ success: false, error: 'INVALID_CREW_DEF', message: check.errors.join('; ') });
+            uploadRefused(res, config.nodeId, 400, 'INVALID_CREW_DEF', check.errors.join('; '));
             return;
         }
         cortexAgents = check.agents as unknown as Record<string, unknown>[];
@@ -453,19 +446,15 @@ async function handleAppUpload(
         specAck: typeof meta.spec_ack === 'string' ? meta.spec_ack : undefined,
     });
     if ('refusal' in out) {
-        res.status(out.refusal.status).json({
-            success: false, error: out.refusal.code, message: out.refusal.message,
-            ...(out.refusal.details ? { details: out.refusal.details } : {}),
-        });
+        uploadRefused(res, config.nodeId, out.refusal.status, out.refusal.code, out.refusal.message, { details: out.refusal.details || undefined });
         return;
     }
 
-    logger.info(`App ${out.isUpdate ? 'updated' : 'published'} via upload: ${filename} v${out.versionNumber}`, { by: sub });
+    logger.info(`App${out.isUpdate ? 'updated' : 'published'} via upload: ${filename} v${out.versionNumber}`, { by: sub });
     emitResourceListChanged(sub);
 
     // 202 when the new app was published unlisted and listing it waits for the owner.
-    res.status(askedStatus(out.publishAsked, 200)).json({
-        success: true,
+    uploadDone(res, config.nodeId, askedStatus(out.publishAsked, 200), {
         type: 'app',
         ...publishAskedFields(out.publishAsked),
         filename,
@@ -544,7 +533,7 @@ async function handleExtensionUpload(
 
     const result = await parseExtensionZip(data, config, ownerName);
     if (!result.ok) {
-        res.status(400).json({ success: false, error: result.code ?? 'VALIDATION_FAILED', message: result.error });
+        uploadRefused(res, config.nodeId, 400, result.code ?? 'VALIDATION_FAILED', result.error ?? 'The extension ZIP could not be read.');
         return;
     }
 
@@ -572,26 +561,21 @@ async function handleExtensionUpload(
     const isOperator = await uploaderIsOperator(storage, sub);
     const { existing, notice } = await placeExtensionInstall(storage, { owner: ownerName, operator: isOperator }, record);
     if (existing && !wantUpdate) {
-        res.status(409).json({
-            success: false, error: 'ALREADY_EXISTS',
-            message: `Extension "${record.name}" is already installed. Re-request the upload URL with update:true to upsert it in place.`,
-        });
+        uploadRefused(res, config.nodeId, 409, 'ALREADY_EXISTS',
+            `Extension "${record.name}" is already installed. Re-request the upload URL with update:true to upsert it in place.`);
         return;
     }
     // Ownership is checked unconditionally: an upload whose subject we cannot attribute is refused
     // rather than quietly allowed.
     if (existing && existing.installedBy && existing.installedBy !== ownerName) {
-        res.status(403).json({
-            success: false, error: 'FORBIDDEN',
-            message: `Extension "${record.name}" belongs to another owner`,
-        });
+        uploadRefused(res, config.nodeId, 403, 'FORBIDDEN', `Extension "${record.name}" belongs to another owner`);
         return;
     }
     // The install role, asked again at the PUT as the mint asked it: with install role operator only
     // the operator's account writes extension code (routes/extensions/permissions.ts).
     const roleRefused = await installRoleRefusal(storage, config, ownerName);
     if (roleRefused) {
-        res.status(403).json({ success: false, error: 'INSUFFICIENT_ROLE', message: roleRefused });
+        uploadRefused(res, config.nodeId, 403, 'INSUFFICIENT_ROLE', roleRefused);
         return;
     }
     // THE WRITE IS THE ONE EVERY INSTALL PATH RUNS (services/extension/lifecycle.ts): the node prefix
@@ -607,10 +591,7 @@ async function handleExtensionUpload(
     });
     if (!written.ok) {
         if (written.status >= 500) logger.error(`Extension upload wrote nothing: ${record.name}`, { by: sub, code: written.code });
-        res.status(written.status).json({
-            success: false, error: written.code, message: written.message,
-            ...(written.details !== undefined ? { details: written.details } : {}),
-        });
+        uploadRefused(res, config.nodeId, written.status, written.code, written.message, { details: written.details });
         return;
     }
     let saved: ExtensionRecord = written.record;
@@ -640,8 +621,7 @@ async function handleExtensionUpload(
     logger.info(`Extension ${existing ? 'updated' : 'installed'} via upload: ${saved.name}`, { version: saved.version, by: sub, activated: wantActivate, action: written.action });
     emitResourceListChanged(sub);
 
-    res.json({
-        success: true,
+    uploadDone(res, config.nodeId, 200, {
         type: 'extension',
         name: saved.name,
         version: saved.version,
@@ -679,7 +659,7 @@ async function handleCortexUpload(
     const isOperator = await uploaderIsOperator(storage, sub);
     const result = await parseCortexZip(data, config, ownerName, { operator: isOperator });
     if (!result.ok) {
-        res.status(400).json({ success: false, error: 'VALIDATION_FAILED', message: result.error });
+        uploadRefused(res, config.nodeId, 400, 'VALIDATION_FAILED', result.error ?? 'The cortex ZIP could not be read.');
         return;
     }
     const incoming = result.extension!;
@@ -709,13 +689,10 @@ async function handleCortexUpload(
             accounts,
         });
         if (!out.ok) {
-            res.status(out.refusal.status).json({
-                success: false, error: out.refusal.code, message: out.refusal.message,
-                ...(out.refusal.details ? { details: out.refusal.details } : {}),
-            });
+            uploadRefused(res, config.nodeId, out.refusal.status, out.refusal.code, out.refusal.message, { details: out.refusal.details || undefined });
             return;
         }
-        respondCortexInstalled(res, out.value.record, false, sub, out.value.asked, out.value.warnings);
+        respondCortexInstalled(res, config, out.value.record, false, sub, out.value.asked, out.value.warnings);
         return;
     }
 
@@ -740,27 +717,23 @@ async function handleCortexUpload(
         name: incoming.name, manifest: incoming.manifest, libs: result.libs, publishGate, accounts,
     }, false);
     if (!out.ok) {
-        res.status(out.refusal.status).json({
-            success: false, error: out.refusal.code, message: out.refusal.message,
-            ...(out.refusal.details ? { details: out.refusal.details } : {}),
-        });
+        uploadRefused(res, config.nodeId, out.refusal.status, out.refusal.code, out.refusal.message, { details: out.refusal.details || undefined });
         return;
     }
     // A redeploy names the library files it dropped because the manifest does not declare them.
-    respondCortexInstalled(res, out.value.record, true, sub, undefined, out.value.action !== 'unchanged' ? out.value.warnings : undefined);
+    respondCortexInstalled(res, config, out.value.record, true, sub, undefined, out.value.action !== 'unchanged' ? out.value.warnings : undefined);
 }
 
 /** The upload's answer, shared by the install branch and the replace branch above. */
 function respondCortexInstalled(
-    res: Response, record: Pick<CortexExtensionRecord, 'name' | 'namespace' | 'version' | 'status' | 'components'>,
+    res: Response, config: AimeatConfig, record: Pick<CortexExtensionRecord, 'name' | 'namespace' | 'version' | 'status' | 'components'>,
     replaced: boolean, sub: string, asked?: DoorAsk, warnings?: string[],
 ): void {
     logger.info(`Cortex installed via upload: ${record.name}`, { version: record.version, by: sub, replaced });
     emitResourceListChanged(sub);
 
     // 202 when the cortex was installed private and making it public waits for the owner (V4).
-    res.status(asked?.publishRequest ? 202 : 200).json({
-        success: true,
+    uploadDone(res, config.nodeId, asked?.publishRequest ? 202 : 200, {
         type: 'cortex',
         name: record.name,
         namespace: record.namespace,

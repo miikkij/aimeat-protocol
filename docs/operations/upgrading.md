@@ -87,6 +87,32 @@ listing in `toll_morsels` only. It no longer carries `base_price` with morsels i
   background after the start. What a call takes does not change. During a deploy without a gap the
   older process reads 0 pacing from a moved record: for that time it takes no pacing from a call, and
   it refuses a new contract on a free listing. Money listings and contracts are not touched.
+- **Discovery lists more open requirements.** `profile_gaps` in `GET /.well-known/aimeat` names every
+  requirement of AIMEAT Core that the node is known not to meet in full. Seven of them were in the
+  evidence file only. The node works as before for these seven. The reasons are in "Open requirements" of the
+  [conformance evidence](../AIMEAT-Core-2027-01-evidence.md#open-requirements).
+
+### Answers that move into the response envelope in 5.1.0
+
+Some endpoints answered a flat JSON object of their own. From 5.1.0 they answer in the response
+envelope, as every other endpoint of the node does: what you asked for is in `data`, and a refusal is in
+`error` with `code`, `message` and `details`. The old fields stay at the top level in 5.1.0, beside the
+envelope, with the `Deprecation` headers, and 5.2.0 removes them. Some fields could not stay, because the envelope uses the same name.
+A program of yours that reads one of them needs a change before the update:
+
+| Endpoint | Field | Before 5.1.0 | From 5.1.0 |
+|---|---|---|---|
+| `PUT /v1/upload/{token}`, `POST /v1/upload/{token}/complete`, a refusal | `error` | the code, for example `"TOKEN_USED"` | an object. The code is `error.code` |
+| `GET /v1/build` | `version` | the software version of the node | `v1`, the version of the envelope. The software version is `data.version` |
+| `PUT /v1/upload/{token}` for an extension or a cortex | `version` | the version of the uploaded extension or cortex | `v1`. The uploaded version is `data.version` |
+| `POST /v1/admin/setup/auth`, `POST /v1/admin/setup/register`, a refusal | `error` | a sentence | an object. The sentence is `error.message` |
+
+A deploy script that compares `version` of `GET /v1/build` is the most common case. A script that must
+read nodes before and after the update reads `data.version` first and `version` when there is no `data`.
+The other fields of `GET /v1/build` (`commit`, `state`, `build`, `started_at`, `seeds`) are at the top
+level in 5.1.0 also. `GET /v1/libs` has the same change, and all its old fields stay in 5.1.0. An app
+that uploads with `AIMEAT.storage.upload` needs no change: the node serves that library, and it reads
+the new form.
 
 ## From 4.x to 5.0.0
 

@@ -19,11 +19,14 @@
  *   import { agentSkillsDiscoveryRouter } from '../routes/agent-skills-discovery.js';
  *   app.use(agentSkillsDiscoveryRouter(config, storage));  // next to wellknownRouter
  * @version-history
+ *   2027-01-02 — A refusal is the response envelope (Core 2027-01, HTTP-01); the index and the SKILL.md
+ *     keep the format of the Agent Skills Discovery RFC.
  *   v1.1.0 — 2026-10-26 — agentSkillsIndex() exports the cached index, so the ARD catalog lists the
  *     same skills from the same cache entry (wish-ai-catalog-well-known-ai-catalog-json-ard).
  *   v1.0.0 — 2026-07-14 — Initial: Agent Skills Discovery RFC v0.2.0 index + SKILL.md serving
  */
 import { Router } from 'express';
+import { error } from '../middleware/envelope.js';
 import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -104,7 +107,7 @@ export function agentSkillsDiscoveryRouter(config: AimeatConfig, storage: Storag
       res.json(index);
     } catch (err) {
       logger.error('Agent Skills index failed', { error: (err as Error).message });
-      res.status(500).json({ error: 'Failed to build the Agent Skills index' });
+      res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to build the Agent Skills index'));
     }
   });
 
@@ -114,7 +117,7 @@ export function agentSkillsDiscoveryRouter(config: AimeatConfig, storage: Storag
   router.get('/.well-known/agent-skills/:name/SKILL.md', async (req, res) => {
     const name = req.params.name as string;
     if (!SKILL_NAME_RE.test(name)) {
-      res.status(404).json({ error: `No such skill: ${name}` });
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No such skill: ${name}`));
       return;
     }
     try {
@@ -134,11 +137,11 @@ export function agentSkillsDiscoveryRouter(config: AimeatConfig, storage: Storag
       res.type('text/markdown; charset=utf-8').send(skillMd);
     } catch (err) {
       if (err instanceof SkillAccessError) {
-        res.status(404).json({ error: `No such skill: ${name}` });
+        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No such skill: ${name}`));
         return;
       }
       logger.error('Agent Skills SKILL.md failed', { name, error: (err as Error).message });
-      res.status(500).json({ error: 'Failed to load the skill' });
+      res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to load the skill'));
     }
   });
 

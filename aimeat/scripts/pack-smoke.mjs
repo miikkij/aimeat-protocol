@@ -184,8 +184,9 @@ async function main() {
 
         const problems = [];
         const build = await get(base, '/v1/build');
-        if (build.status !== 200 || build.body?.commit !== head) problems.push(`/v1/build answered ${build.status} with commit ${build.body?.commit ?? '(none)'}; the packed commit is ${head}.`);
-        else console.log(`  ✓ /v1/build names ${head.slice(0, 9)}, version ${build.body.version}`);
+        const running = build.body?.data;
+        if (build.status !== 200 || running?.commit !== head) problems.push(`/v1/build answered ${build.status} with commit ${running?.commit ?? '(none)'}; the packed commit is ${head}.`);
+        else console.log(`  ✓ /v1/build names ${head.slice(0, 9)}, version ${running.version}`);
         const spec = await get(base, '/v1/spec');
         if (spec.status !== 200 || spec.text.length < 1000) problems.push(`/v1/spec answered ${spec.status} (${spec.text.length} bytes).`);
         else console.log(`  ✓ /v1/spec 200 (${spec.text.length} bytes)`);
