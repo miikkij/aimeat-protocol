@@ -25,6 +25,8 @@
  *   sendTransferEnds · locateTransfer
  * @usage const out = await requestTransfer(deps, participant, req.body);
  * @version-history
+ *   2027-01-02 — A consumer's start that meets a termination or a suspension of the same transfer leaves
+ *     the transfer in the state that message gave it, and its key removed.
  *   2026-12-23 — The end of an agreement writes its transfers in its own transaction and sends their messages
  *     after it; a transfer whose agreement ended before it started is terminated; a new one is written under the
  *     room's lock (security review portion 48, change-prover round 1).
@@ -280,9 +282,15 @@ export async function transferMessage(
             const ok = n?.materialised && rec.tokenExpiresAt
                 ? await restoreTransferKey(deps.storage, rec.ownerGhii, rec.partyName, { keyId: rec.keyId, shareId: n.materialised.shareId, transfer: rec.providerPid, expiresAt: rec.tokenExpiresAt })
                 : false;
-            // A token past its life gets a new key, and the consumer a new TransferStartMessage with it.
+            // Suspended or ended by another message while the key was put back: that message dropped the key
+            // before this put it there, so it goes again.
+            if (ok && (await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec)))?.state !== 'STARTED') {
+                await dropTransferKey(deps.storage, rec.ownerGhii, rec.partyName, rec.keyId);
+            }
+            // A token past its life gets a new key, and the consumer a new TransferStartMessage with it. Only a
+            // transfer that is still started goes back for it: one ended meanwhile stays ended.
             if (!ok && n?.materialised) {
-                await changeTransfer(deps.storage, rec.ownerGhii, hexOf(rec), cur => ({ ...cur, state: 'SUSPENDED' }));
+                await changeTransfer(deps.storage, rec.ownerGhii, hexOf(rec), cur => (cur.state === 'STARTED' ? { ...cur, state: 'SUSPENDED' } : UNCHANGED));
                 later(async () => { const cur = await readTransfer(deps.storage, rec.ownerGhii, hexOf(rec)); if (cur) await providerStart(deps, cur); }, FIRST_STEP_MS);
             }
         } else {
