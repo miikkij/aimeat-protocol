@@ -235,8 +235,11 @@ export async function renameAppInNotificationSettings(storage: Storage, fromRef:
   }
 }
 
-/** The app is gone: a person's choice for its notifications does not count for a later app of its name (services/app-rename/ended-permissions.ts). */
-export async function endAppInNotificationSettings(storage: Storage, appRef: string): Promise<void> {
+/**
+ * The app is gone: a person's choice for its notifications does not count for a later app of its name
+ * (services/app-rename/ended-permissions.ts). `keepNo`: a mute, and a push that is off, stay.
+ */
+export async function endAppInNotificationSettings(storage: Storage, appRef: string, keepNo = false): Promise<void> {
   const filename = appRef.slice(appRef.indexOf('/') + 1);
   const isIt = (sender: string): boolean => sender.startsWith('app:') && equalAppId(sender.slice('app:'.length), appRef);
   const rows = await storage.listAllMemoryByKeyShape(NOTIF_SETTINGS_KEY, '', { valueContains: filename, includeArchived: true });
@@ -244,7 +247,8 @@ export async function endAppInNotificationSettings(storage: Storage, appRef: str
     await updateMemoryRecord(storage, ownerGaii, NOTIF_SETTINGS_KEY, rec => {
       const v = rec?.value as { senders?: Record<string, unknown> } | null | undefined;
       const senders = Object.entries(v?.senders ?? {});
-      const kept = senders.filter(([sender]) => !isIt(sender));
+      const isNo = (p: unknown): boolean => (p as SenderPrefs | null)?.muted === true || (p as SenderPrefs | null)?.push === false;
+      const kept = senders.filter(([sender, prefs]) => !isIt(sender) || (keepNo && isNo(prefs)));
       return kept.length === senders.length ? UNCHANGED : { value: { ...v, senders: Object.fromEntries(kept) } };
     });
   }

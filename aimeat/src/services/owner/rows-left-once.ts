@@ -119,6 +119,16 @@ async function findRows(storage: Storage, nodeId: string, parts: readonly LeftRo
   return found;
 }
 
+/** What one name has in every place there is. */
+async function everyPlaceOf(storage: Storage, nodeId: string, name: string): Promise<Found> {
+  const out: Found = new Map();
+  for (const part of LEFT_ROW_PARTS) {
+    const rows = (await readPart(storage, nodeId, part, [name], null)).get(name);
+    if (rows) out.set(part.id, rows);
+  }
+  return out;
+}
+
 /** Since when an account holds the name (ISO), null when nobody does, and 'unclear' for half an account. */
 async function holderSince(storage: Storage, nodeId: string, name: string): Promise<string | null | 'unclear'> {
   const owner = await storage.getOwner(name);
@@ -265,14 +275,17 @@ async function settleRound(storage: Storage, config: AimeatConfig, round: (typeo
       await breathe();
       const since = await holderSince(storage, nodeId, name);
       if (since === 'unclear') continue;
+      // Before the log is asked: the operator's answer and an open question are for every place of the name.
+      if (answered(name, since)) continue;
       if (since === null) {
         const at = Date.parse(erased.get(name) ?? '');
-        const known = Number.isFinite(at) && ![...places.values()].some(r => r.newest !== null && Date.parse(r.newest) > at);
+        const later = (rows: Found): boolean => [...rows.values()].some(r => r.newest !== null && Date.parse(r.newest) > at);
+        // The clean-up takes every place, so every place is asked, also the ones this round does not read.
+        const known = Number.isFinite(at) && !later(places) && !(round.parts.length < LEFT_ROW_PARTS.length && later(await everyPlaceOf(storage, nodeId, name)));
         if (known && !(await loadOwnerAgents(storage, name)).length) clean(await cleanFreeName(storage, config, name, erasedPartyPseudonym()));
-        else if (!answered(name, null)) entries.push(entryOf(nodeId, name, places, null));
+        else entries.push(entryOf(nodeId, name, places, null));
         continue;
       }
-      if (answered(name, since)) continue;
       const older: Found = new Map();
       for (const part of round.parts) {
         const oldest = places.get(part.id)?.oldest;

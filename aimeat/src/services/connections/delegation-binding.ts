@@ -164,25 +164,28 @@ export async function renameAppInDelegations(
  * a channel somebody gave this one. A delegation whose label names it in full goes, because the label is the
  * permission. One with a bare label is unbound, so the next app that uses it is the channel owner's own or
  * asks. `remaining`: the owner's other files; a label without `.html` that also names one of them stays.
+ * `keepNo`: the channel's owner declined the app, and that stays.
  */
-export async function endAppInDelegations(storage: Storage, nodeId: string, appRef: string, remaining: readonly string[]): Promise<void> {
+export async function endAppInDelegations(storage: Storage, nodeId: string, appRef: string, remaining: readonly string[], keepNo = false): Promise<void> {
   const owner = appRef.slice(0, appRef.indexOf('/'));
   for (const d of await storage.listDelegations()) {
     const full = await labelledAppOf(storage, nodeId, d);
     if (!full || !namesSignedApp(full, appRef)) continue;
-    if (!equalAppId(full, appRef) && remaining.some(f => namesSignedApp(full, `${owner}/${f}`))) continue;
+    // Only a label with its `.html` names one file. `alice/shop` is the label of a live alice/shop.html too.
+    const oneFile = equalAppId(full, appRef) && /\.html?$/i.test(full);
+    if (!oneFile && remaining.some(f => namesSignedApp(full, `${owner}/${f}`))) continue;
     await storage.deleteDelegation(d.id);
   }
   await forgetRemovedDelegations(storage, nodeId);
   const isIt = (app: string): boolean => equalAppId(app, appRef);
   for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
     const id = key.slice(KEY_PREFIX.length);
-    const names = (d: DelegationApp): boolean => [d.app ?? '', ...d.declined, ...Object.keys(d.asked)].some(isIt);
+    const names = (d: DelegationApp): boolean => [d.app ?? '', ...(keepNo ? [] : d.declined), ...Object.keys(d.asked)].some(isIt);
     if (!names(parse(id)(value))) continue;
     await change(storage, nodeId, id, cur => (names(cur) ? {
       ...cur,
       ...(cur.app && isIt(cur.app) ? { app: null, how: null, boundAt: null } : {}),
-      declined: cur.declined.filter(a => !isIt(a)),
+      declined: keepNo ? cur.declined : cur.declined.filter(a => !isIt(a)),
       asked: Object.fromEntries(Object.entries(cur.asked).filter(([a]) => !isIt(a))),
     } : UNCHANGED));
   }

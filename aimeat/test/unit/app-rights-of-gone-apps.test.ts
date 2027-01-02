@@ -38,6 +38,7 @@ import { COMPANY_PAGE_WRITERS_PREFIX } from '../../src/services/company/company-
 import { endAppInFilesWriteKeep, FILES_WRITE_KEEP_KEY } from '../../src/services/extension/files-write-keep.js';
 import { endAppInNotificationSettings, NOTIF_SETTINGS_KEY } from '../../src/services/notifications/settings.js';
 import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';
+import { appendRequest } from '../../src/services/compliance-record/docs.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { NODE, twoProviders } from './erasure-test-kit.js';
@@ -162,6 +163,8 @@ async function permitted(s: Storage, g: Given, appId: string) {
   };
 }
 const every = (is: boolean) => ({ channel: is, bound: is, asked: is, declined: is, choir: is, server: is, company: is, sender: is, files: is });
+/** After a plain delete: what somebody allowed has ended, and what they refused or limited stays. */
+const ENDED = { ...every(false), declined: true, server: true, sender: true };
 const remove = (s: Storage, p: P, filename: string, version?: number) =>
   deleteOwnedApp(s, { ownerName: p.alice, ownerGhii: p.ghii, callerGaii: p.ghii, filename, version, config });
 const mayPublish = async (s: Storage, p: P, filename: string) =>
@@ -234,7 +237,7 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     const [g, l] = [await permissionsOf(s, p, 'gone.html'), await permissionsOf(s, p, 'live.html')];
     expect(await permitted(s, g, gone)).toEqual(every(true));
     await remove(s, p, 'gone.html');
-    expect(await permitted(s, g, gone)).toEqual(every(false));
+    expect(await permitted(s, g, gone)).toEqual(ENDED);
     expect(await permitted(s, l, live)).toEqual(every(true));
     // The channel whose label names no author stays, and waits for the next app; the one in the app's name is gone.
     expect(await s.getDelegation(g.bare)).toBeTruthy();
@@ -250,6 +253,30 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     expect(await applyDelegationBinding({ storage: s, config }, g.bob, request)).toEqual({ ok: true });
   });
 
+  it('a grant for a server ends with the app only when it gives more than the rule for every app', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    const [bob, at] = [`${p.bob}@${NODE}`, new Date().toISOString()];
+    const app = `app:${p.alice}/gone.html`;
+    await publish(s, p, 'gone.html');
+    const grant = (server: string, grantee: string, more: object) =>
+      putMcpGrant(s, { type: 'aimeat:McpGrant', ownerGhii: bob, server, serverId: server, grantee, tools: '*', grantedAt: at, ...more } as never);
+    const cases: Array<[string, object, object, boolean]> = [
+      ['same', {}, {}, true], ['fewer-tools', { tools: ['read'] }, {}, true], ['other-tools', { tools: ['write'] }, { tools: ['read'] }, false],
+      ['may-write', {}, { readOnly: true }, false], ['only-reads', { readOnly: true }, {}, true],
+      ['no-cap', {}, { callCap: { count: 5, windowHours: 1 } }, false], ['faster', { callCap: { count: 5, windowHours: 1 } }, { callCap: { count: 5, windowHours: 24 } }, false],
+      ['lower-cap', { callCap: { count: 2, windowHours: 1 } }, { callCap: { count: 5, windowHours: 1 } }, true],
+      ['longer', {}, { expires: '2030-01-01T00:00:00.000Z' }, false],
+      ['free-input', {}, { lockedInput: { room: 'hall' } }, false], ['locked-input', { lockedInput: { room: 'hall', day: 1 } }, { lockedInput: { room: 'hall' } }, true],
+    ];
+    for (const [server, mine, all] of cases) { await grant(server, app, mine); await grant(server, '*', all); }
+    await remove(s, p, 'gone.html');
+    const now = (await listMcpGrants(s, bob)).filter(g => g.grantee === app).map(g => g.server).sort();
+    expect(now).toEqual(cases.filter(c => c[3]).map(c => c[0]).sort());
+    // The rule for every app is not the app's.
+    expect((await listMcpGrants(s, bob)).filter(g => g.grantee === '*')).toHaveLength(cases.length);
+  });
+
   it('a record that by its name also means an app the owner still has stays', async () => {
     const s = storageOf(which);
     const p = await people(s);
@@ -257,8 +284,8 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     await publish(s, p, 'shop.html');
     const g = await permissionsOf(s, p, 'shop');
     await remove(s, p, 'shop');
-    // The exact name ends; the choir, the company and the rest compare the name exactly.
-    expect(await permitted(s, g, `${p.alice}/shop`)).toMatchObject({ choir: false, company: false, sender: false, bound: false });
+    // The choir, the company and the rest compare the name exactly. The channel's label names shop.html too.
+    expect(await permitted(s, g, `${p.alice}/shop`)).toMatchObject({ choir: false, company: false, bound: false, channel: true });
   });
 
   it('a moved app takes its place in an organism\'s list with it', async () => {
@@ -307,6 +334,11 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     // One for an account that was erased, whose name somebody took since.
     const old = new Date(Date.now() - 3_600_000).toISOString();
     await s.upsertDelegation({ ...(await s.getDelegation(early.full))!, id: `d-old-${p.alice}`, appId: `${p.alice}/former.html`, action: 'old', createdAt: old } as never);
+    const erasedAt = new Date(Date.now() - 1_800_000).toISOString();
+    await appendRequest(s, NODE, { kind: 'node' }, { kind: 'erasure', subject: p.alice, receivedAt: erasedAt, status: 'done', closedAt: erasedAt, channel: 'node', auto: true });
+    // And one whose label is no app at all, of a name nobody had.
+    const label = `marketing${p.alice}/summer`;
+    await s.upsertDelegation({ ...(await s.getDelegation(early.full))!, id: `d-label-${p.alice}`, appId: label, action: 'label', createdAt: old } as never);
     await record(s, 'app-plan', appPlanKey(`${p.alice}/gone.html`), { appId: `${p.alice}/gone.html` });
 
     // The people of the apps are not in their tables yet: the step waits for that move.
@@ -321,10 +353,11 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     for (const f of files.slice(1)) expect({ f, ...(await left(s, p, f)) }).toEqual({ f, ...ALL });
     for (const [f, g] of given) {
       const stands = files.slice(1).includes(f);
-      expect({ f, ...await permitted(s, g, `${p.alice}/${f}`) }).toEqual({ f, ...every(stands) });
+      expect({ f, ...await permitted(s, g, `${p.alice}/${f}`) }).toEqual({ f, ...(stands ? every(true) : ENDED) });
     }
     expect(await s.getDelegation(early.full)).toBeTruthy();
     expect(await s.getDelegation(`d-old-${p.alice}`)).toBeUndefined();
+    expect((await s.getDelegation(`d-label-${p.alice}`))?.appId).toBe(label);
     expect(await s.getMemory('app-plan', appPlanKey(`${p.alice}/gone.html`))).not.toBeNull();
     expect(await onceOnlyStepState(s, SYSTEM, GONE_APP_RIGHTS_KEY)).toBe('done');
 

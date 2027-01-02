@@ -375,15 +375,34 @@ export async function renameAppInMcpGrants(storage: Storage, fromRef: string, to
   }
 }
 
+/** Whether grant `a` allows nothing that `b` does not. */
+function givesNoMore(a: McpGrant, b: McpGrant): boolean {
+  const ends = (g: McpGrant): number => (g.expires ? Date.parse(g.expires) || 0 : Infinity);
+  const perHour = (g: McpGrant): number => (g.callCap ? g.callCap.count / g.callCap.windowHours : Infinity);
+  return (b.tools === '*' || (a.tools !== '*' && a.tools.every(t => b.tools.includes(t))))
+    && (!b.readOnly || a.readOnly === true) && ends(a) <= ends(b)
+    && perHour(a) <= perHour(b) && (!b.callCap || a.callCap!.count <= b.callCap.count)
+    && Object.entries(b.lockedInput ?? {}).every(([k, v]) => JSON.stringify(a.lockedInput?.[k]) === JSON.stringify(v));
+}
+
 /**
  * The app is gone: every account's grant written for it goes, so a later app of its name starts with none
  * (services/app-rename/ended-permissions.ts). A grant that by the loose comparison of namesApp also decides for
  * an app the owner still has (`remaining`) stays. Answers how many went.
+ *
+ * `keepNo`: a grant narrows, and without one an app may call everything, so a grant that gives no more than what
+ * decides without it stays: the grant for `*`, or none at all.
  */
-export async function removeMcpGrantsForApp(storage: Storage, appRef: string, remaining: readonly string[]): Promise<number> {
+export async function removeMcpGrantsForApp(storage: Storage, appRef: string, remaining: readonly string[], keepNo = false): Promise<number> {
   const publisher = appRef.slice(0, appRef.indexOf('/') + 1);
   if (remaining.some(file => namesApp(`app:${appRef}`, `${publisher}${file}`))) return 0;
-  return removeGrantsWhere(storage, g => namesApp(g.grantee, appRef));
+  const forAll = keepNo ? (await storage.listMemory(NS_MCP_GRANT)).map(r => r.value as McpGrant | null).filter(g => g?.type === 'aimeat:McpGrant' && g.grantee === '*') : [];
+  const ruleBeside = (g: McpGrant) => forAll.find(a => a!.ownerGhii === g.ownerGhii && (a!.serverId && g.serverId ? a!.serverId === g.serverId : a!.server === g.server));
+  return removeGrantsWhere(storage, g => {
+    if (!namesApp(g.grantee, appRef)) return false;
+    const rule = ruleBeside(g);
+    return !keepNo || (!!rule && !givesNoMore(g, rule));
+  });
 }
 
 /** Every app some grant names as `app:{publisher}/{file}`, and when the server's owner typed it: the app may never have been there. */

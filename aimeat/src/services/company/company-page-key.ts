@@ -265,12 +265,12 @@ export async function renameAppInCompanyAnswers(storage: Storage, fromRef: strin
 }
 
 /** The app is gone: no person's answer about it counts for a later app of its name (services/app-rename/ended-permissions.ts). */
-export async function endAppInCompanyAnswers(storage: Storage, appRef: string): Promise<void> {
+export async function endAppInCompanyAnswers(storage: Storage, appRef: string, keepNo = false): Promise<void> {
   const filename = appRef.slice(appRef.indexOf('/') + 1);
   for (const { ownerGaii, key } of await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { valueContains: filename, includeArchived: true })) {
     await updateMemoryRecord(storage, ownerGaii, key, rec => {
       const { writers } = parseWriters(rec?.value);
-      const others = Object.entries(writers).filter(([w]) => !equalAppId(w, appRef));
+      const others = Object.entries(writers).filter(([w, state]) => !equalAppId(w, appRef) || (keepNo && !!state.declinedAt && !state.allowedAt));
       return others.length === Object.keys(writers).length ? UNCHANGED : { value: { writers: Object.fromEntries(others) } };
     });
   }

@@ -294,7 +294,7 @@ describe.each(names)('rows an earlier version\'s account erasure left (%s)', whi
   it('in a place added since are settled on a node that ran the step before, and a name is asked about once', async () => {
     const s = storageOf(which);
     const n = await node(s);
-    const [gone, unknown, both, kept] = [`alice${tag()}`, `dave${tag()}`, `erin${tag()}`, `frank${tag()}`];
+    const [gone, unknown, both, kept, later] = [`alice${tag()}`, `dave${tag()}`, `erin${tag()}`, `frank${tag()}`, `greta${tag()}`];
     const consent = async (name: string) => {
       const id = randomUUID(), at = ago(200 * HOUR);
       await s.createConsent({ id, ownerGaii: n.bobGhii, dataPattern: 'choir.*', recipient: `${name}@${n.nodeId}`, purpose: 'reading', scope: 'local', expires: null, status: 'revoked', grantedAt: at, revokedAt: at } as never);
@@ -308,8 +308,12 @@ describe.each(names)('rows an earlier version\'s account erasure left (%s)', whi
     await s.deleteMemory(`system@${n.nodeId}`, ROWS_LEFT_KEY_2027_01, `system@${n.nodeId}`);
 
     const [a, d, e, f] = [await consent(gone), await consent(unknown), await consent(both), await consent(kept)];
-    await n.logged(gone, ago(100 * HOUR));
-    expect(await settleRowsLeftOnce(s, n.config)).toEqual({ cleaned: 1, reserved: 0, asked: 1 });
+    // greta's log line is older than a row in a place this round does not read. The line of the kept name
+    // changes nothing: the operator has answered.
+    const [g, newer] = [await consent(later), await n.rows(later, ago(50 * HOUR))];
+    for (const name of [gone, kept, later]) await n.logged(name, ago(100 * HOUR));
+    expect(await settleRowsLeftOnce(s, n.config)).toEqual({ cleaned: 1, reserved: 0, asked: 2 });
+    expect([await g(), await newer.read()]).toEqual([`${later}@${n.nodeId}`, newer.whole]);
     expect(await a()).toMatch(PSEUDONYM);
     expect([await d(), await e(), await f()]).toEqual([unknown, both, kept].map(name => `${name}@${n.nodeId}`));
     const open = (await n.incidents(ROWS_LEFT_INCIDENT_TYPE)).flatMap(i => (i.entries ?? []).map(x => ({ incident: i.id, id: x.id, status: x.status, parts: x.params?.parts })))
