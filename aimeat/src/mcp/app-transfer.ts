@@ -8,6 +8,7 @@
  * @structure registerAppTransferTools(mcp, storage, config, caller)
  * @usage import { registerAppTransferTools } from './app-transfer.js';
  * @version-history
+ *   2027-01-02 — The erasure plan asks mayReadErasurePlan, as the route does.
  *   2026-12-17 — The accept passes offered_at, the offer the recipient read (F-fdcc8dfd91).
  *   v1.1.0 — 2026-12-08 — The offer takes keep_organism (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
@@ -23,7 +24,7 @@ import { toolError } from './tool-error.js';
 import {
   offerTransfer, cancelTransfer, declineTransfer, acceptTransfer, listTransfers, previewTransfer,
 } from '../services/app/transfer/service.js';
-import { erasurePlanOf, readErasureChoices } from '../services/app/transfer/erasure-plan.js';
+import { erasurePlanOf, mayReadErasurePlan, readErasureChoices } from '../services/app/transfer/erasure-plan.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 type Out = { ok: true } | { ok: false; code: string; message: string };
@@ -58,7 +59,7 @@ export function registerAppTransferTools(
 
   mcp.registerTool('aimeat_owner_erasure_plan', reg('aimeat_owner_erasure_plan'), async (input) => {
     const c = caller();
-    if (c.anonymous || c.visitor || c.kind === 'app' || (!c.inPerson && !c.has('memory:read'))) {
+    if (!mayReadErasurePlan(c)) {
       return toolError('ACCESS_DENIED', 'The erasure plan of an account is read by its owner and the owner\'s own agents.');
     }
     const choices = readErasureChoices(input.apps);

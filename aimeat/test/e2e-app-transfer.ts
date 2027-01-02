@@ -20,6 +20,7 @@
  *   2026-12-15 — The erasure plan's `outside`: the data a data map keeps on an outside service or another node.
  *   2026-12-24 — The account apps.custody_account names holds the apps only while it is an active
  *     operator (security review, item 45.2).
+ *   2027-01-02 — An app's token and an ecosystem app read no offers and no erasure plan.
  *   2026-12-15 — Rule 2b: after the refused offer the named recipient's incoming list holds no offer.
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -109,6 +110,31 @@ type Who = { name: string; token: string };
     assert(cancel.status === 200, `cancel: ${cancel.status}`);
     expectRefusal(await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(rcpt.token), body: '{}' }), 404);
     assert((await json(`/v1/apps/${owner.name}/${FILE}?mode=inline`, { redirect: 'manual' })).status !== 404, 'the app is still the owner\'s');
+  });
+
+  await test('an app\'s token and an ecosystem app read no offers and no erasure plan; the person and their agent do', async () => {
+    assert((await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name, note: 'for you' }) })).status === 201, 'offer');
+    const words = ['memory:read'];
+    const byApp = await appConsent(`${taken.name}/${FILE}`, rcpt.token, words.join(' '));
+    assert(byApp.status === 200 && !!byApp.token, `grant: ${byApp.status}`);
+    const hello = await json('/v1/ecosystem-apps/hello', { method: 'POST', body: JSON.stringify({ owner: rcpt.name, app: `offers-eco-${stamp}`, display_name: 'Offer reader', public_key: b64(`key-${stamp}`), scopes: words }) });
+    const approved = await json(`/v1/ecosystem-apps/${hello.body?.data?.user_code}/approve`, { method: 'POST', headers: auth(rcpt.token), body: JSON.stringify({ action: 'approve', scopes: words }) });
+    assert(approved.status === 200, `approve: ${approved.status} ${JSON.stringify(approved.body?.error)}`);
+    const eco = await json('/v1/ecosystem-apps/token', { method: 'POST', body: JSON.stringify({ device_code: hello.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
+    assert(eco.status === 200 && !!eco.body.access_token, `ecosystem token: ${eco.status}`);
+    for (const [who, token] of [['an app', byApp.token], ['an ecosystem app', eco.body.access_token as string]] as const) {
+      const offers = await json('/v1/me/app-offers', { headers: auth(token) });
+      assert(offers.status === 403 && !JSON.stringify(offers.body).includes(appId), `${who} read the offers: ${offers.status}`);
+      const plan = await json('/v1/me/erasure-plan', { headers: auth(token) });
+      assert(plan.status === 403, `${who} read the erasure plan: ${plan.status}`);
+    }
+    const agent = await makeAgent(BASE, rcpt, words);
+    for (const token of [rcpt.token, agent.token]) {
+      const offers = await json('/v1/me/app-offers', { headers: auth(token) });
+      assert(offers.body?.data?.incoming?.some((o: { app_id: string; note?: string }) => o.app_id === appId && o.note === 'for you'), `the offer is read: ${offers.status}`);
+      assert((await json('/v1/me/erasure-plan', { headers: auth(token) })).status === 200, 'the plan is read');
+    }
+    assert((await json(transfer(appId), { method: 'DELETE', headers: auth(owner.token) })).status === 200, 'cancel');
   });
 
   await test('an accepted offer moves the app with its space, data map and audit log, keeps the former owner as publisher and revokes the grants', async () => {

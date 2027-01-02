@@ -25,6 +25,8 @@
  *   previewTransfer · moveApp · moveOvertaken · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2027-01-02 — The list of offers is its account's owner's and their agents': an app's own token, an
+ *     ecosystem app and a visitor are refused 403.
  *   2026-12-28 — An app a moderator decided against is not given on by its owner: the offer and the accept
  *     answer 403 DECIDED_BY_MODERATOR. Where such an app may move, its reports and decisions move with it
  *     (security review portion 85, D-3).
@@ -82,7 +84,7 @@ import { AppNameTakenError } from '../../../storage/types/app-moves.js';
 import { AppGoneError, REPORTS_STEP, runTransferSteps } from './internal/steps.js';
 import { custodySinceOf } from './sweeps.js';
 import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
-import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
+import { isActiveMember, isPersonOrTheirAgent, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
 import { removeSettings } from '../../app-record/organism-binding-records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
 import { mayViewApp } from '../../app-access/visibility.js';
@@ -384,6 +386,7 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
 
 export async function listTransfers(deps: Deps, ask: { caller: CallerContext; limit?: number; after?: string }) {
   if (ask.caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Offers are read signed in.');
+  if (!isPersonOrTheirAgent(ask.caller)) return refuse(403, 'FORBIDDEN', 'The offers of an account are read by its owner and the owner\'s own agents.');
   const [incoming, outgoing] = await Promise.all([
     listOffersTo(deps.storage, ask.caller.ownerGhii), listOffersFrom(deps.storage, ask.caller.ownerGhii),
   ]);

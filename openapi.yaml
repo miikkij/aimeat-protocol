@@ -56747,7 +56747,8 @@ paths:
       description: >-
         `incoming` and `outgoing` open offers, and `organism_requests`, the open requests to bind one of
         your apps to an organism. An operator also gets `custody`, the apps in operator custody, which
-        any operator gives on with an offer.
+        any operator gives on with an offer. Read by the person and their own agents; an app's own token
+        and an ecosystem app are refused.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -56795,7 +56796,7 @@ paths:
         `you` says what the caller may do: `owner` (the app's owner or their agent), `manages` (an owner
         or admin of the app's organism) and `answers_request` (the side of an open request that did not
         ask). Read by the app's owner, the organism's members, and an owner or admin of an organism with
-        an open request for it.
+        an open request for it, each in person or through their own agent.
       tags: [Apps]
       security:
         - BearerAuth: []

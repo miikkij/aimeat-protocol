@@ -23,6 +23,8 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · tellManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2027-01-02 — An app's status is read by the organism's members in person or through an agent, as its
+ *     lists are; an app's own token and an ecosystem app are answered 404.
  *   2026-12-28 — An app only its owner opens, and a request for one, is on the organism's list for its owner and
  *     for those who manage the organism, who read its filename in place of its name and icon (Jouni, 2026-12-28).
  *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has, and an
@@ -56,7 +58,7 @@ import { organismOwners } from '../../place/owners.js';
 import { storedGroupIds } from '../../organism-groups/groups.js';
 import { appClosureOf, appIsOwnerOnly } from '../../app-access/access.js';
 import { appKnownToCaller } from '../../app-rights/stranger-gate.js';
-import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
+import { isActiveMember, isPersonOrTheirAgent, managesOrganism, mayActOnAppHolding } from '../../app-rights/organism-gate.js';
 import { knownOrganism } from '../../place/known-to.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
@@ -144,7 +146,7 @@ export async function bindingStatus(deps: Deps, ask: { caller: CallerContext; ap
   const reqOrg = request && request.organismId !== organism?.id ? await storage.getOrganism(request.organismId) : null;
   const caller = ask.caller;
   const reads = actsAsOwner(caller, app)
-    || (!!organism && !caller.visitor && !caller.anonymous && await isActiveMember(storage, organism, caller.owner))
+    || (!!organism && isPersonOrTheirAgent(caller) && await isActiveMember(storage, organism, caller.owner))
     || (!!reqOrg && await actsAsManager(deps, caller, reqOrg));
   if (!reads) return refuse(404, 'NOT_FOUND', 'No such app among yours or your organisms\'.');
   // What the caller may do here, for a page that shows only the buttons that answer.

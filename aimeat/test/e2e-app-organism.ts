@@ -14,6 +14,7 @@
  *   who keeps it; deleting the organism unbinds the app, which stays with its holder.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-organism
  * @version-history
+ *   2027-01-02 — An app's token reads no organism of an app its person is a co-member of.
  *   2026-12-26 — A stranger who withdraws a request reads that there is none, as one who declines it does (consumer accounts phase 3).
  *   2026-12-25 — A stranger who binds an app to a private organism reads the answer of a missing one (consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
@@ -140,6 +141,16 @@ type Who = { name: string; token: string };
   await test('the app space counts against the organism\'s ceiling', async () => {
     const u = await json(`/v1/apps/${appId}/space/usage`, { headers: auth(dev.token) });
     assert(u.status === 200 && u.body.data.shared_by?.kind === 'organism' && u.body.data.shared_by.organism_id === org, `usage: ${JSON.stringify(u.body?.data?.shared_by)}`);
+  });
+
+  await test('an app\'s token reads no organism of an app its person is a co-member of; the member\'s agent does', async () => {
+    const g = await appConsent(`${stranger.name}/own${stamp}.html`, mate.token, 'memory:read');
+    assert(g.status === 200 && !!g.token, `grant: ${g.status}`);
+    const byApp = await json(bind(appId), { headers: auth(g.token) });
+    assert(byApp.status === 404 && !JSON.stringify(byApp.body).includes(org), `an app read the organism: ${byApp.status}`);
+    const byAgent = await json(bind(appId), { headers: auth((await makeAgent(BASE, mate, ['memory:read'])).token) });
+    assert(byAgent.status === 200 && byAgent.body.data.organism?.id === org, `the member's agent: ${byAgent.status}`);
+    assert((await status(mate))?.organism?.id === org, 'the member');
   });
 
   await test('the organism gives the app to a member with its grants, and refuses a non-member', async () => {

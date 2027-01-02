@@ -11,9 +11,11 @@
  *   A PRINCIPAL, NOT A NAME. The organism's roster names accounts by their bare name; a principal of
  *   another node never matches one, whatever its bare name (security.md, a visitor is decided where
  *   the token is read).
- * @structure mayActOnAppHolding · managesOrganism · boundOrganismOf · organismAppRefusal
+ * @structure isPersonOrTheirAgent · mayActOnAppHolding · managesOrganism · boundOrganismOf · organismAppRefusal
  * @usage const no = await organismAppRefusal(storage, { app, principal, act: 'delete it' }); if (no) refuse(no);
  * @version-history
+ *   2027-01-02 — isPersonOrTheirAgent: the caller test the reads of an app's offers, organism and erasure
+ *     plan share with mayActOnAppHolding.
  *   2026-12-16 — mayActOnAppHolding: the caller test the transfer service and the organism binding
  *     service each held as a private copy named mayAct (security review portion 23, remark 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
@@ -25,13 +27,21 @@ import { organismOwners } from '../place/owners.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 /**
+ * Is this caller a person of this node, or an agent of theirs? Never an app's own token, an ecosystem
+ * app, a visitor or the anonymous caller. What a person holds and with whom (their offers, the
+ * organisms of their apps, their erasure plan) is read by these two alone.
+ */
+export function isPersonOrTheirAgent(caller: CallerContext): boolean {
+  return !caller.anonymous && !caller.visitor && caller.kind !== 'app' && caller.kind !== 'ecosystem';
+}
+
+/**
  * May this caller change who holds an app (move it, bind it to an organism, answer a binding)? A
  * person, or their agent holding app:write; never an app's own token, an ecosystem app, a visitor or
  * the anonymous caller. Whose app it is, is the caller's own question.
  */
 export function mayActOnAppHolding(caller: CallerContext): boolean {
-  if (caller.anonymous || caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem') return false;
-  return caller.inPerson || caller.has('app:write');
+  return isPersonOrTheirAgent(caller) && (caller.inPerson || caller.has('app:write'));
 }
 
 const nodeOf = (id: string): string => id.slice(id.lastIndexOf('@') + 1);

@@ -10,6 +10,7 @@
  * @structure appTransferRouter(config, storage)
  * @usage app.use(appTransferRouter(config, storage)); // before the apps routers
  * @version-history
+ *   2027-01-02 — The erasure plan asks mayReadErasurePlan, as the MCP tool does; an ecosystem app is refused.
  *   2026-12-17 — The accept takes `offered_at`, the offer the recipient read (F-fdcc8dfd91); an offer
  *     counts in the named limit apps.transfer-offer, 10 a minute per caller (F-fec0967db1).
  *   v1.1.0 — 2026-12-08 — An offer takes `keep_organism` (an organism's app given out of the organism
@@ -29,7 +30,7 @@ import {
   offerTransfer, cancelTransfer, declineTransfer, acceptTransfer, listTransfers, previewTransfer, type TransferRefusal,
 } from '../../services/app/transfer/service.js';
 import { isAppId } from '../../utils/app-id.js';
-import { erasurePlanOf, readErasureChoices } from '../../services/app/transfer/erasure-plan.js';
+import { erasurePlanOf, mayReadErasurePlan, readErasureChoices } from '../../services/app/transfer/erasure-plan.js';
 
 const OfferSchema = z.object({
   to: z.string().min(1).max(64),
@@ -107,7 +108,7 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
   // the person, or their own agent, to choose before the erasure. `apps`: the choices to try, as JSON.
   router.get('/v1/me/erasure-plan', requireAuth(), async (req, res) => {
     const caller = callerOf(req, config.nodeId, storage);
-    if (caller.kind === 'app' || caller.visitor || (!caller.inPerson && !caller.has('memory:read'))) {
+    if (!mayReadErasurePlan(caller)) {
       return refuse(res, { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'The erasure plan of an account is read by its owner and the agents of that owner.' });
     }
     let raw: unknown;

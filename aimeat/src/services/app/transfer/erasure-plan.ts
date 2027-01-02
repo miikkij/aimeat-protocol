@@ -18,9 +18,10 @@
  *   The erasure does not reach it: this node does not read or delete data there; the plan says so,
  *   so the person deletes it there.
  * @structure ErasureChoice · otherUsersOf · readErasureChoices · receiverName · appsNotHeld · OutsideRow ·
- *   outsideOf · erasurePlanOf
+ *   outsideOf · mayReadErasurePlan · erasurePlanOf
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   2027-01-02 — mayReadErasurePlan: one caller test for the route and the MCP tool; an ecosystem app is refused.
  *   2026-12-28 — receiverName: the account a `give` names may be written with this server's id, and an address
  *     of another server stays whole; appsNotHeld: the chosen file names the account has no app of, which the
  *     plan leaves out (security review portion 88).
@@ -42,6 +43,8 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
+import type { CallerContext } from '../../caller-context.js';
+import { isPersonOrTheirAgent } from '../../app-rights/organism-gate.js';
 import { listAppRecords } from '../../app-record/record-keys.js';
 import { NS_MEMBER } from '../../app-members/members.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
@@ -176,6 +179,10 @@ export function outsideOf(map: DataMap | null): OutsideRow[] {
     .map(r => ({ what: text(r.what), holds: '', where: 'elsewhere' as const, at: text(r.where), controlled_by: text(r.controlledBy), deletion: text(r.deletion) }));
   return [...held, ...elsewhere];
 }
+
+/** Who reads an account's erasure plan: the person, or their agent holding memory:read. The route and the MCP tool ask it. */
+export const mayReadErasurePlan = (caller: CallerContext): boolean =>
+  isPersonOrTheirAgent(caller) && (caller.inPerson || caller.has('memory:read'));
 
 /** Per app of the account, what its erasure will do, and why. Read by the plan route and by the erasure itself. */
 export async function erasurePlanOf(
