@@ -1,0 +1,188 @@
+name: Publish aimeat to npm
+# THE NODE'S NPM PACKAGE, BUILT HERE AND PUBLISHED WITH PROVENANCE (Jouni, 2027-01-02). A `v*` tag builds
+# the package from the tagged commit with the steps `npm publish` runs by hand (prepublishOnly in
+# aimeat/package.json, the one list of them), and the publish waits for the maintainer's approval in the
+# `npm` environment. npm trusts this workflow by OIDC (trusted publishing), so no npm token is stored
+# anywhere, and npm shows which commit and which run made the package.
+#
+# TWO SWITCHES, both repository variables, so a tag works before they are set:
+#   NPM_TRUSTED_PUBLISHING = on        the publish job runs. Until then the package is built and checked,
+#                                      its SBOM goes to the release, and `npm publish` is made by hand.
+#   SIGNED_TAGS = required             a tag GitHub cannot verify stops the release. Until then it warns.
+# The set-up is in .claude/skills/aimeat-release/SKILL.md, "npm from CI, once".
+on:
+  push:
+    tags: ["v*"]
+  # Run by hand ON THE TAG (Use workflow from: the v* tag) to release it over a nightly sweep that is
+  # not green, with the reason, as publish-mcp.yml does.
+  workflow_dispatch:
+    inputs:
+      red_reason:
+        description: 'Why this release cannot wait for a green nightly sweep (a security fix). CI must still be green.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # read the CI and nightly runs of the tagged commit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: The tag names the version of the package
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(jq -r .version aimeat/package.json)"
+          echo "tag=$TAG aimeat/package.json=$PKG"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::Tag v$TAG does not match aimeat/package.json ($PKG). Run pnpm release:bump $TAG, commit what it lists, then tag."
+            exit 1
+          fi
+
+      # GitHub verifies a tag's signature against the signing keys of the account that made it.
+      - name: The tag is signed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED_TAGS: ${{ vars.SIGNED_TAGS }}
+        run: |
+          OBJECT="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq '.object.type + " " + .object.sha')"
+          ANSWER="a lightweight tag, which holds no signature"
+          if [ "${OBJECT%% *}" = "tag" ]; then
+            ANSWER="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${OBJECT#* }" --jq 'if .verification.verified then "verified" else .verification.reason end')"
+          fi
+          echo "signature of $GITHUB_REF_NAME: $ANSWER"
+          if [ "$ANSWER" != "verified" ]; then
+            if [ "$SIGNED_TAGS" = "required" ]; then
+              echo "::error::GitHub does not verify the signature of $GITHUB_REF_NAME ($ANSWER). Make the tag with git tag -s and a key of the account."
+              exit 1
+            fi
+            echo "::warning::GitHub does not verify the signature of $GITHUB_REF_NAME ($ANSWER)."
+          fi
+
+      - name: CI and the nightly sweep are green on the tagged commit, and it is on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIMEAT_RELEASE_RED_REASON: ${{ inputs.red_reason }}
+        run: node aimeat/scripts/release-ready.mjs --sha="$GITHUB_SHA" --require=ci.yml,e2e-full.yml
+
+  # The whole dependency tree installs and runs here, so this job holds no right to publish: it hands
+  # the finished tarball to the next one.
+  build:
+    needs: release-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # prepublishOnly asks the release gate once more
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      # No dependency cache: what this job builds is what people install.
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Everything npm publish does before it packs (licences, build, shrinkwrap, contents, a start of the package)
+        working-directory: aimeat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIMEAT_RELEASE_RED_REASON: ${{ inputs.red_reason }}
+        run: pnpm run prepublishOnly
+
+      - name: Pack the tarball, write its SBOM and the checksums of both
+        run: |
+          mkdir -p release
+          VERSION="${GITHUB_REF_NAME#v}"
+          (cd aimeat && npm pack --ignore-scripts --pack-destination ../release)
+          pnpm --dir aimeat run sbom --out "$GITHUB_WORKSPACE/release/aimeat-$VERSION.sbom.cdx.json"
+          cd release
+          test -f "aimeat-$VERSION.tgz"
+          sha256sum "aimeat-$VERSION.tgz" "aimeat-$VERSION.sbom.cdx.json" | tee "aimeat-$VERSION.sha256"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: aimeat-npm
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The one job npm trusts. The `npm` environment admits only `v*` tags and waits for the maintainer's
+  # approval; npm accepts the OIDC identity of this file in that environment and nothing else. It runs
+  # no code of the repository and no install script: it uploads the tarball the build job made.
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && vars.NPM_TRUSTED_PUBLISHING == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/aimeat
+    permissions:
+      id-token: write # the OIDC identity npm exchanges for a publish right, and the provenance statement
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: aimeat-npm
+          path: release/
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          package-manager-cache: false
+
+      - name: Publish with provenance
+        working-directory: release
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sha256sum -c "aimeat-$VERSION.sha256"
+          npm publish "./aimeat-$VERSION.tgz" --provenance --access public --ignore-scripts
+
+  # The SBOM and the checksums go to the GitHub release of the tag. They name the tarball this run
+  # built, which is the one on npm when the job above published it.
+  release-files:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # attach files to the release of the tag
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: aimeat-npm
+          path: release/
+
+      - name: Attach the SBOM and the checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "AIMEAT $VERSION" \
+              --notes "The list of changes: https://aimeat.io/v1/changelog"
+          fi
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            "release/aimeat-$VERSION.sbom.cdx.json" "release/aimeat-$VERSION.sha256"

@@ -232,6 +232,7 @@ describe('every release path runs the check before it builds or publishes', () =
 
     it.each([
         ['publish-mcp.yml', 'ci.yml,e2e-full.yml', ['publish']],
+        ['publish-npm.yml', 'ci.yml,e2e-full.yml', ['build']],
         ['publish-aimeat-crewai.yml', 'ci.yml,python-aimeat-crewai.yml', ['build']],
         ['release-desktop.yml', 'ci.yml,e2e-full.yml,desktop-check.yml', ['build']],
     ])('%s gates on %s in a release-gate job that %s needs', (file, required, dependants) => {
@@ -244,7 +245,7 @@ describe('every release path runs the check before it builds or publishes', () =
         }
     });
 
-    it.each(['publish-mcp.yml', 'release-desktop.yml'])('%s passes its red_reason input to the gate', (file) => {
+    it.each(['publish-mcp.yml', 'publish-npm.yml', 'release-desktop.yml'])('%s passes its red_reason input to the gate', (file) => {
         const text = workflow(file);
         expect(text).toMatch(/workflow_dispatch:\r?\n {4}inputs:\r?\n {6}red_reason:/);
         expect(text).toContain('AIMEAT_RELEASE_RED_REASON: ${{ inputs.red_reason }}');
@@ -259,6 +260,20 @@ describe('every release path runs the check before it builds or publishes', () =
 
     it('publish-mcp.yml refuses a tag that does not match server.json and aimeat/package.json', () => {
         expect(workflow('publish-mcp.yml')).toContain('does not match server.json');
+    });
+
+    it('publish-npm.yml builds with the steps of npm publish, and the job npm trusts runs none of them', () => {
+        const text = workflow('publish-npm.yml');
+        const job = (name: string) => text.slice(text.search(new RegExp(`^ {2}${name}:$`, 'm'))).split(/\n(?= {2}[a-z-]+:\r?$)/m)[0]!;
+        expect(job('build')).toContain('run: pnpm run prepublishOnly');
+        expect(job('build')).not.toContain('id-token');
+        const publish = job('publish');
+        expect(publish).toContain('needs: build');
+        expect(publish).toContain("if: startsWith(github.ref, 'refs/tags/v') && vars.NPM_TRUSTED_PUBLISHING == 'on'");
+        expect(publish).toMatch(/environment:\r?\n {6}name: npm/);
+        expect(publish).toContain('id-token: write');
+        expect(publish).toContain('--provenance --access public --ignore-scripts');
+        expect(publish).not.toMatch(/actions\/checkout|pnpm|secrets\./);
     });
 
     it('prepublishOnly checks the runs first and starts the packed package last', () => {

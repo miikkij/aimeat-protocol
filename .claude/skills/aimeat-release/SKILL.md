@@ -7,11 +7,13 @@ description: How a release of this repository is made ready, tagged and checked,
 
 A release here is three separate lines, and each has its own version, tag and registry. A line is
 released only when it has changes since its last tag. The session does everything up to the tag,
-the GitHub release and the audit. **`npm publish` is Jouni's**, always.
+the GitHub release and the audit. **Publishing to npm is Jouni's**, always: he approves the `npm`
+environment of `publish-npm.yml`, or runs `npm publish` himself until that is set up (below, "npm
+from CI, once").
 
 | Line | The version is in | Tag | What the tag starts | Where it lands |
 |---|---|---|---|---|
-| Node | `package.json`, `aimeat/package.json`, `openapi.yaml` (`info.version`), `server.json`, written by `pnpm release:bump` | `vX.Y.Z`, annotated, message `AIMEAT X.Y.Z` | `publish-mcp.yml`: the MCP registry entry `io.aimeat/aimeat` | npm `aimeat` (Jouni's `npm publish`), a GitHub release the session writes |
+| Node | `package.json`, `aimeat/package.json`, `openapi.yaml` (`info.version`), `server.json`, written by `pnpm release:bump` | `vX.Y.Z`, annotated, message `AIMEAT X.Y.Z` | `publish-mcp.yml`: the MCP registry entry `io.aimeat/aimeat`; `publish-npm.yml`: the npm package with provenance after Jouni's approval, and the SBOM and checksums on the GitHub release | npm `aimeat`, a GitHub release whose notes the session writes |
 | aimeat-crewai | `python/aimeat-crewai/pyproject.toml`, and `uv.lock` beside it | `aimeat-crewai-vX.Y.Z` | `publish-aimeat-crewai.yml`: PyPI | PyPI `aimeat-crewai`; no GitHub release, by practice |
 | Desktop app | `aimeat-desktop/package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` | `desktop-vX.Y.Z` | `release-desktop.yml`: installers for Windows, macOS and Linux | the GitHub release `desktop-vX.Y.Z`, and the workflow rewrites `desktop-latest`, which the app's updater reads |
 
@@ -44,13 +46,45 @@ stays there.
 4. **Start the nightly for the release commit.** When `origin/main` is the release commit:
    `pnpm nightly:preflight --dispatch`. Wait for `e2e-full.yml` to end, and read its jobs
    (`gh run view <id> --json conclusion,jobs`).
-5. **Tag, after Jouni's yes.** `git tag -a vX.Y.Z -m "AIMEAT X.Y.Z" <sha>` and
-   `git push origin vX.Y.Z`. Then read the `publish-mcp.yml` run of the tag to its end.
-6. **Write the GitHub release** (next section) and create it:
+5. **Tag, after Jouni's yes.** `git tag -s vX.Y.Z -m "AIMEAT X.Y.Z" <sha>` when the machine has his
+   signing key (`git config user.signingkey` answers), else `git tag -a` with the same arguments, and
+   `git push origin vX.Y.Z`. Then read the `publish-mcp.yml` run of the tag to its end, and the
+   `build` and `release-files` jobs of `publish-npm.yml`.
+6. **Write the GitHub release** (next section). `publish-npm.yml` makes the release when it is not
+   there yet, to attach `aimeat-X.Y.Z.sbom.cdx.json` and `aimeat-X.Y.Z.sha256`, so look first:
+   `gh release view vX.Y.Z`. When it is there,
+   `gh release edit vX.Y.Z --notes-file <file> --latest`; when not,
    `gh release create vX.Y.Z --verify-tag --title "AIMEAT X.Y.Z" --notes-file <file> --latest`.
    `--verify-tag` refuses to make a tag of its own; `--latest` moves the Latest mark.
-7. **Hand npm to Jouni** with the exact command: `cd aimeat && npm publish`, from a checkout at the
-   tag. After he says it is done, run the audit below. Its npm line must show the new version.
+7. **Hand npm to Jouni.** With `NPM_TRUSTED_PUBLISHING` on (`gh variable list`), give him the address
+   of the `publish-npm.yml` run, where he presses Review deployments and approves `npm`. With it off,
+   the exact command: `cd aimeat && npm publish`, from a checkout at the tag. After it is out, run the
+   audit below. Its npm line must show the new version.
+
+**A removal waits 60 days.** Before the bump, read `docs/operations/upgrading.md` ("Notice before a
+removal"): a release removes an old form only when the release that announced it came out at least 60
+days earlier, and a security fix is the one exception (Jouni, 2027-01-02).
+
+### npm from CI, once
+
+Jouni sets this up one time; a session never does it, because it gives the right to publish. Until then
+`publish-npm.yml` builds and checks the package, attaches the SBOM, and skips the publish.
+
+1. GitHub, Settings > Environments: a new environment `npm`, with himself as a required reviewer and the
+   deployment rule "Selected branches and tags" with the tag pattern `v*`.
+2. npmjs.com, the package `aimeat`, Settings > Trusted publishing, GitHub Actions: user `miikkij`,
+   repository `aimeat-protocol`, workflow `publish-npm.yml`, environment `npm`, and under allowed
+   actions `npm publish`, which npm does not select by default. **npm drops a new publisher that has made
+   no release within 2 days**, so this step belongs to the day of a release. npm checks nothing when it
+   is saved, and it cannot be edited: delete it and make it again.
+3. GitHub, Settings > Secrets and variables > Actions > Variables: `NPM_TRUSTED_PUBLISHING` = `on`.
+4. After the first release through it: npmjs.com, the package's Publishing access, "Require two-factor
+   authentication and disallow tokens".
+
+Signed tags: a signing key on his machine (`git config gpg.format ssh`, `git config user.signingkey
+<public key file>`) and the same key on GitHub as a **signing** key (Settings > SSH and GPG keys). When
+one tag reads "verified" in the run, the repository variable `SIGNED_TAGS` = `required` makes the
+workflow refuse an unsigned one.
 
 A release is not done until the audit has no row that the release left wrong.
 
@@ -89,7 +123,9 @@ agent-facing surface changed, the package is updated first (CLAUDE.md, the three
    was left behind and needed a commit of its own.
 3. Land it with `pnpm ready`. `python-aimeat-crewai.yml` and `ci.yml` must be green on that commit.
 4. After Jouni's yes, tag `aimeat-crewai-vX.Y.Z` on that commit and push the tag. Read the
-   `publish-aimeat-crewai.yml` run to its end.
+   `publish-aimeat-crewai.yml` run to its end. When PyPI serves the version, run
+   `pnpm check:liaison-surface --record pypi` and commit it with the next push. `python-aimeat-crewai.yml`
+   runs by itself only when the commit touches the package: for another commit, start it by hand.
 
 ## Desktop release
 
@@ -112,9 +148,11 @@ command and the answer it must give. Report the rows that fail, with the URL whe
 | No drafts | `gh release list --limit 100 --json name,isDraft -q '.[]\|select(.isDraft)'` | nothing; a draft shows at the top of the Releases page to the owner only |
 | `v` tags with a release | `comm -23 <(git tag -l 'v*' \| sort) <(gh release list --limit 200 --json tagName -q '.[].tagName' \| sort)` | nothing |
 | MCP registry | `curl -s "https://registry.modelcontextprotocol.io/v0/servers?search=io.aimeat/aimeat"`, the entry with `isLatest: true` | the version in `server.json` at the newest `v` tag |
+| npm provenance | `npm view aimeat@X.Y.Z dist.attestations --json` | an address, for a version published through `publish-npm.yml`; nothing for 5.0.1 and earlier |
+| SBOM on the release | `gh release view vX.Y.Z --json assets -q '.assets[].name'` | the `.sbom.cdx.json` and the `.sha256`, for a tag after v5.0.1 |
 | PyPI | `curl -s https://pypi.org/pypi/aimeat-crewai/json`, field `info.version` | the newest `aimeat-crewai-v` tag and `pyproject.toml` |
 | Desktop | `git tag -l 'desktop-v*' --sort=-v:refname \| head -1`, `tauri.conf.json` `version`, and the `version` in the `latest.json` asset of `desktop-latest` | one version; a manifest ahead of the tag means a desktop release is due, and that is Jouni's decision |
-| Publish workflows | `gh run list --workflow <file> --limit 3` for the three tag workflows | the run of the newest tag is `success` |
+| Publish workflows | `gh run list --workflow <file> --limit 3` for the four tag workflows | the run of the newest tag is `success` |
 | Security tab | `gh api 'repos/miikkij/aimeat-protocol/code-scanning/alerts?state=open' -q length`, and the same for `dependabot/alerts` | 0; an open alert goes to the board, and is fixed under its own claim |
 
 **Do not read PyPI with `pip index versions`.** It answers from a cache: on 2026-12-20 it gave 0.36.0
