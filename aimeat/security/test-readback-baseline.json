@@ -2401,12 +2401,6 @@
         "write-no-readback :: POST /v1/organisms/{id}/leave": 1
       }
     },
-    "e2e-workspace-grant-invite": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: aimeat_workspace_member_grant.",
-      "rows": {
-        "write-no-readback :: aimeat_workspace_member_grant": 1
-      }
-    },
     "e2e-workspace-read-bounded": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: PUT /v1/admin/config.",
       "rows": {
