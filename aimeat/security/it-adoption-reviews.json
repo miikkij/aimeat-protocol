@@ -323,7 +323,7 @@
         "aimeat/src/services/app/publish-carry.ts",
         "aimeat/src/routes/apps/catalogue-admin.ts"
       ],
-      "digest": "sha256:ae079d98f5d973cd99244a67"
+      "digest": "sha256:fd7cc8ca664edfc3d7b7bbe4"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2027-01-02",
@@ -384,7 +384,7 @@
         "docs/operations/backup-and-restore.md",
         "aimeat/test/e2e-node-backup.ts"
       ],
-      "digest": "sha256:d99617535403c19a2042ed3f"
+      "digest": "sha256:fdb5eaed5875e4ce93745208"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2027-01-02",
@@ -778,7 +778,7 @@
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "8b34a4ab05fa5f25",
-      "aimeat/src/services/app/organism-binding/service.ts": "f99466b8a5d6e4bb",
+      "aimeat/src/services/app/organism-binding/service.ts": "86c9658a6e2cc913",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605",
       "aimeat/src/cli/connect/clients/claude.ts": "9b06d6b609017170",
       "aimeat/src/cli/connect/clients/cursor-vscode.ts": "db150342f175cbcd",
@@ -833,7 +833,7 @@
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "95b2ae7f0de0c56c",
-      "aimeat/src/services/app/transfer/erasure-plan.ts": "e904d00bff01b01e",
+      "aimeat/src/services/app/transfer/erasure-plan.ts": "4e4c02a34c7f6751",
       "docs/operations/backup-and-restore.md": "e9bd5f72f8a7eb5f",
       "aimeat/test/e2e-node-backup.ts": "63db2a27d9f376b1"
     },
