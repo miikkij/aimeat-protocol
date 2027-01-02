@@ -18,14 +18,16 @@
  *   The payment bindings (PACE-21) describe what this node serves now.
  *   A CLAIM CARRIES ITS OPEN REQUIREMENTS. Core §0.3 lets a node claim a profile while one of its
  *   MUSTs is open only when the node lists that requirement in discovery (`profile_gaps`) and in its
- *   evidence file; a client reads a listed requirement as not met. CORE_OPEN_REQUIREMENTS is that
- *   list, and test/unit/core-open-requirements.test.ts holds it to the open rows of
- *   docs/AIMEAT-Core-2027-01-evidence.md, so the claim and the evidence cannot say two things.
- * @structure CORE_PROFILES · CORE_OPEN_REQUIREMENTS · claimedProfiles(config) ·
+ *   evidence file; a client reads a listed requirement as not met. The list and the tables of the
+ *   evidence file are both written from security/core-conformance.json (pnpm build:conformance), and
+ *   test/unit/core-open-requirements.test.ts holds what this module answers to the rows.
+ * @structure CORE_PROFILES · claimedProfiles(config) ·
  *   profileGaps(profiles) · paymentBindings(config) · coreDiscoveryFields(config)
  * @usage
  *   res.json(success(config.nodeId, { node_id, ..., ...coreDiscoveryFields(config) }));
  * @version-history
+ *   v1.6.0 — 2027-01-02 — The open list is generated from the conformance rows. Seven known differences
+ *     from a MUST, called "partial" in the evidence and missing here, are in it.
  *   v1.5.0 — 2027-01-02 — ID-11 and DATA-06 leave CORE_OPEN_REQUIREMENTS; AUTHZ-15 joins it, because the text of
  *     `members` names fewer readers than the node admits.
  *   v1.4.0 — 2026-12-28 — The edition stated is 2027-01, and 2026-12 joins the accepted editions (utils/protocol-version.ts).
@@ -41,6 +43,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import { CORE_PROTOCOL_VERSION, CORE_PROTOCOL_VERSIONS_ACCEPTED } from '../../utils/protocol-version.js';
+import { CORE_OPEN_REQUIREMENTS } from './core-open-requirements.generated.js';
 
 /** The profiles of Core 2027-01 §0.3, by the names the edition gives them. */
 export const CORE_PROFILES = [
@@ -49,24 +52,14 @@ export const CORE_PROFILES = [
 ] as const;
 export type CoreProfile = typeof CORE_PROFILES[number];
 
-/**
- * The Core requirements this node does not meet yet, by the profile whose sections hold them.
- * The same ids are the open rows of the list at the end of docs/AIMEAT-Core-2027-01-evidence.md,
- * each with the wish that carries its fix. Closing one means deleting it here and marking its row
- * closed there, in the same change (test/unit/core-open-requirements.test.ts).
- */
-export const CORE_OPEN_REQUIREMENTS: Readonly<Partial<Record<CoreProfile, readonly string[]>>> = {
-  // The next edition changes the text of these three (docs/AIMEAT-Core-proposal-members-and-other-formats.md).
-  Base: ['AUTHZ-15', 'HTTP-01', 'HTTP-02'],
-  // Built; open until 5.2.0 refuses the old names (config/pacing.ts, PACING_NAMES_REMOVED_IN).
-  Pacing: ['PACE-05', 'PACE-11'],
-};
+/** The generated list, typed by the profiles of the edition: a profile it does not know fails the type check. */
+const OPEN: Readonly<Partial<Record<CoreProfile, readonly string[]>>> = CORE_OPEN_REQUIREMENTS;
 
 /** The open requirements of each of `profiles` that has any, for discovery's `profile_gaps`. */
 export function profileGaps(profiles: readonly CoreProfile[]): Partial<Record<CoreProfile, string[]>> {
   const out: Partial<Record<CoreProfile, string[]>> = {};
   for (const p of profiles) {
-    const open = CORE_OPEN_REQUIREMENTS[p];
+    const open = OPEN[p];
     if (open && open.length > 0) out[p] = [...open];
   }
   return out;

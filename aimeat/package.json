@@ -46,6 +46,8 @@
     "release:bump": "tsx scripts/release-bump.ts",
     "release:trust-cutoff": "node scripts/lib/adoption-cutoff.mjs",
     "check:everything": "tsx scripts/build-everything.ts --check",
+    "build:conformance": "tsx scripts/build-conformance.ts",
+    "check:conformance": "tsx scripts/build-conformance.ts --check",
     "check:changelog": "tsx scripts/check-changelog.ts",
     "check:imports-tracked": "tsx scripts/check-imports-tracked.ts",
     "check:package-scripts": "tsx scripts/check-package-scripts.ts",

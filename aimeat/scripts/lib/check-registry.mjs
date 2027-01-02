@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2027-01-02: check:conformance, the evidence page of the Core edition and discovery's profile_gaps are what security/core-conformance.json says, every requirement has a row, and a new met row names a test.
  *  - 2026-12-26: check:stranger-questions, a route or an MCP tool that names a thing is asked by a stranger with another account's closed thing (test/helpers/stranger/), or its answer is in security/stranger-questions/.
  *  - 2026-12-25: check:import-cycles, no file of src/ in a run-time import cycle, and the dynamic imports that close one may only fall. check:deps reported 0 such cycles while 191 files were in one.
  *  - 2026-12-25: check:mcp-others-text, every catalog tool states the class of its answer (othersText), and the class agrees with what the tool takes.
@@ -130,6 +131,7 @@ export const FAST_CHECKS = [
     { script: 'check:feature-reach', label: 'Every MCP tool, served library and seeded package is named in the feature list, the capability list an AI reads' },
     { script: 'check:feature-list', label: 'Every section of the feature list was read against the code it describes, that code has not changed since, and every promise of a refusal or a limit is held by a test' },
     { script: 'check:everything', label: 'everything.json ↔ docs/AIMEAT-Feature-List.md in sync' },
+    { script: 'check:conformance', label: 'The Core evidence page and discovery\'s open list ↔ security/core-conformance.json, and a met requirement names its test' },
     { script: 'check:changelog', label: 'Landing change log parses + newest first' },
     { script: 'check:sdk', label: 'SDK-libs dist ↔ sources in sync' },
     { script: 'check:atelier', label: 'Atelier look matrix — every preset × palette × mode' },

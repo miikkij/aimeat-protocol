@@ -74,6 +74,7 @@
         "check:feature-list": 1,
         "check:feature-reach": 1,
         "check:everything": 1,
+        "check:conformance": 1,
         "check:atelier": 1,
         "check:atelier-parts": 1,
         "check:living-nodes": 1,

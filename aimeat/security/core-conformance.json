@@ -1,0 +1,1967 @@
+{
+  "note": "How the reference node meets each numbered requirement of the current AIMEAT Core edition: one row per requirement. Edit a row here, then run pnpm build:conformance: it writes the tables, the counts and the open list of the evidence page and the list discovery publishes as profile_gaps. status: met, partial, gap or n/a. A partial row says whether its difference is known (shortfall: known; the requirement is then open, and discovery lists it) or the code was not read on every path (shortfall: unverified). An open row has one sentence for the open list (open). A met row names the test that holds it. evidence and missing are Markdown, one line each. scripts/lib/core-conformance.ts has the rules; pnpm check:conformance holds them.",
+  "core": "docs/AIMEAT-Core-2027-01.md",
+  "page": "docs/AIMEAT-Core-2027-01-evidence.md",
+  "rows": [
+    {
+      "id": "ID-01",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/gaii.ts` (`resolveIdentity`, three cases); `aimeat/src/utils/gaii.ts` (`isOwnerInPerson`)",
+      "missing": ""
+    },
+    {
+      "id": "ID-02",
+      "section": 3,
+      "status": "met",
+      "evidence": "The node creates agents automatically: a default agent at e-mail verification `aimeat/src/routes/ghii/web-verify.ts` (`appAgentWithFreshKey`, the `POST /v1/ghii/verify-email` route) and at sign-in link verification (the `GET /v1/ghii/magic-link/verify` route), at setup `aimeat/src/routes/setup.ts` (the `POST /v1/setup/init` route), and the built-in chat agent under the owner `aimeat/src/services/chat/agent.ts` (`ensureChatAgent`). A connectivity key is a one-time key the owner issued for one agent `aimeat/src/routes/agents/registration.ts`. The anonymous `shared` agent is the node's own `aimeat/src/server-bootstrap/anonymous-identity.ts` (`setupAnonymousIdentity`). The owner lists every agent of the account `aimeat/src/routes/agents/profile-metadata.ts` (the `GET /v1/agents` route) and deletes any of them `aimeat/src/routes/agents/management.ts` (the `DELETE /v1/agents/:name` route). Same-owner approval: see AUTH-09",
+      "missing": "Met under the ruling of 2026-10-12 (Q3). The ruling's examples are hosted services and fleet management; the default agent at sign-up is read here as an automatic creation for the node's own chat and onboarding."
+    },
+    {
+      "id": "ID-03",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/repos/ghii-resolve.ts` (`resolveGhiiIn`); `aimeat/src/storage/providers/postgres-kysely/ghii-resolve.ts` (`resolveGhii`); `aimeat/src/routes/wallet.ts` (`balanceAnswer`, used by the `GET /v1/wallet` route)",
+      "missing": ""
+    },
+    {
+      "id": "ID-04",
+      "section": 3,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/utils/gaii.ts` (`callerPrincipal` gives `eco:{app}#owner@node` for role `app`)",
+      "missing": "The attribution function exists; not verified that every write path stores it."
+    },
+    {
+      "id": "ID-05",
+      "section": 3,
+      "status": "met",
+      "evidence": "Grammar `aimeat/src/utils/gaii.ts` (`AGENT_RE`, `OWNER_RE`, `NODE_RE`, `GAII_RE`, `GEAI_RE`); reserved list (`RESERVED_NAMES`); refusal 400 `INVALID_INPUT` at `aimeat/src/routes/agents/device-auth.ts` (the `POST /v1/agents/device-authorize` route), `aimeat/src/routes/ghii/register-login.ts` (the `POST /v1/ghii` route), `aimeat/src/routes/owners.ts` (the `POST /v1/owners` route)",
+      "missing": "v4.0's `RESERVED_NAME` code is not used; Core specifies 400 only."
+    },
+    {
+      "id": "ID-06",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/gaii.ts` (`parseGAII`, `isValidGAII`)",
+      "missing": ""
+    },
+    {
+      "id": "ID-07",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner-scope/owner-identity.ts` (`resolveOwnerIdentities`); `aimeat/src/services/db/memory-db-service.ts` (`MemoryDbService`: `listOwnerScope`, `getOwnerScope`, `searchOwnerScope`); `aimeat/src/services/access-guard.ts` (`authorizeRead`)",
+      "missing": ""
+    },
+    {
+      "id": "ID-08",
+      "section": 3,
+      "status": "met",
+      "evidence": "Writes go to the resolved identity (`resolveIdentity` in `aimeat/src/utils/gaii.ts`); the owner's write for an agent is the `agent` field `aimeat/src/models/schemas.ts` (`MemoryWriteSchema`)",
+      "missing": ""
+    },
+    {
+      "id": "ID-09",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner/lifecycle.ts` (`deactivateOwner`; one transaction: disable, sessions, PATs, app grants, device auths, enrolment grants, MCP refresh tokens, then tunnels); `aimeat/src/auth/jwt.ts` (`issueJWT`, `AccountDisabledError`); `aimeat/src/auth/credential-revoked.ts` (`accountRefuses`); SCIM `aimeat/src/services/sso/scim-users.ts` (`applyActive`, `declareScimResources`)",
+      "missing": ""
+    },
+    {
+      "id": "ID-10",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/ghii/web-verify.ts` (the verification tokens have a session row)",
+      "missing": "Closed 2026-10-12: deleting the agent revokes these tokens with its other sessions."
+    },
+    {
+      "id": "ID-11",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner/erasure.ts` (`eraseOwner`); organism content `aimeat/src/services/workspace/place-held.ts` (`movePlaceContent`, `scrubPlaceWriter`); `aimeat/src/storage/providers/sqlite/methods/identity.ts`; Postgres cascade `aimeat/src/storage/providers/postgres-kysely/methods/owner-cascade.ts`",
+      "missing": "Memberships are met since 2026-10-20: the `memberships` step reads the rows under the GHII and under the bare account name, and takes the name off every owners, admins and members list (`removeAccountFromOrganism`). Organism content is met since 2026-12-05: what the account wrote in a workspace moves to the organism, and the writer's name becomes a pseudonym in documents, comments, pictures, kept versions and the workspace list; board posts are deleted. Tests: `aimeat/test/e2e-workspace-survives-erasure.ts`, `aimeat/test/unit/place-held-erasure.test.ts`, `aimeat/test/unit/erased-names-in-others.test.ts`. A name that a person typed into free text is that text's content and stays."
+    },
+    {
+      "id": "ID-12",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/owners/export.ts` (the `GET /v1/owners/:name/export` route)",
+      "missing": "Files are exported as metadata, without bytes."
+    },
+    {
+      "id": "ID-13",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/parties/keys.ts` (32 random bytes, SHA-256, `timingSafeEqual`); `aimeat/src/services/parties/token.ts` (`typ: 'party'`, refused by `verifyJWT`); `aimeat/src/auth/middleware.ts` (`optionalAuth` answers 401 for a party token outside `PARTY_TOKEN_ROUTES`, `aimeat/src/services/parties/contract.ts`)",
+      "missing": "`aimeat/test/e2e-party.ts` (five node routes refuse a party token). Added 2026-11-01."
+    },
+    {
+      "id": "ID-14",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/audience.ts` (`isNodeAccount` refuses a reader with `party`); `aimeat/src/services/datapackage-record/audience.ts` (`datapackageReadable` admits a party only to the package its share names; `versionOpenTo` to the pinned version)",
+      "missing": "`aimeat/test/e2e-party.ts` D2.8, `aimeat/test/unit/party-contract.test.ts`."
+    },
+    {
+      "id": "ID-15",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/parties/verify.ts` (the `parties` record read per request, the token by uid and key id); `aimeat/src/services/parties/read-gate.ts` (the share per read)",
+      "missing": "`aimeat/test/e2e-party.ts` invariant 19, `aimeat/test/e2e-data-share.ts` (revoke with an earlier token)."
+    },
+    {
+      "id": "ID-16",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/parties.ts`, `aimeat/src/services/party-service/service.ts` (`party:manage`, outside every wildcard in `aimeat/src/utils/scope-coverage.ts`); read log `aimeat/src/services/parties/activity.ts`",
+      "missing": ""
+    },
+    {
+      "id": "ID-17",
+      "section": 3,
+      "status": "met",
+      "evidence": "`aimeat/src/services/party-service/admin.ts`; `POST /v1/admin/parties/{owner}/{name}/stop`",
+      "missing": "`aimeat/test/e2e-party.ts` D2.9."
+    },
+    {
+      "id": "AUTH-01",
+      "section": 4,
+      "status": "met",
+      "evidence": "Password `aimeat/src/routes/ghii/register-login.ts` (the `POST /v1/ghii/login` route); OIDC `aimeat/src/routes/oauth-login.ts` (the `GET /v1/ghii/login/{provider}`, `GET /v1/ghii/login/{provider}/callback` and `POST /v1/ghii/login/{provider}/finalize` routes); SAML `aimeat/src/routes/saml-login.ts` (the `GET /v1/ghii/login/saml/:id`, `POST /v1/ghii/login/saml/:id/acs` and `POST /v1/ghii/login/saml/:id/finalize` routes); passkeys `aimeat/src/routes/passkeys.ts` (the `POST /v1/ghii/login/passkey/options` and `POST /v1/ghii/login/passkey/verify` routes); sign-in link `aimeat/src/routes/ghii/web-verify.ts` (the `POST /v1/ghii/magic-link` route), `aimeat/src/routes/ghii/login-link-open.ts` (the `GET /v1/ghii/magic-link/open` route)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-02",
+      "section": 4,
+      "status": "met",
+      "evidence": "scrypt N=32768 r=8 p=1, `aimeat/src/services/sign-in/password.ts` (`SCRYPT_V2`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-03",
+      "section": 4,
+      "status": "met",
+      "evidence": "Password `aimeat/src/routes/ghii/register-login.ts` (the `POST /v1/ghii/login` route, `checkSecondFactor`); sign-in link gives a second-factor ticket `aimeat/src/routes/ghii/login-link-open.ts` (the `GET /v1/ghii/magic-link/open` route); passkey is its own method `aimeat/src/routes/passkeys.ts` (file header)",
+      "missing": "OIDC and SAML sign-ins do not ask the node's second factor (`aimeat/src/services/sso/external-login.ts`); Core allows that."
+    },
+    {
+      "id": "AUTH-04",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner/session.ts` (`REFRESH_COOKIE`, `setRefreshCookie`, `establishOwnerSession`, `checkSessionHolds`, `refreshOwnerSession`); access token 900 s `aimeat/src/config.ts` (`accessTtlSeconds` in `loadConfig`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-05",
+      "section": 4,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "the owner branch of `POST /v1/auth/token` in `aimeat/src/routes/auth.ts` answers 410 `OWNER_KEY_LOGIN_OFF` whatever `AIMEAT_OWNER_KEY_LOGIN` says (`OWNER_KEY_LOGIN_REMOVED_IN` in `aimeat/src/config/security.ts` holds the release); test `aimeat/test/unit/removals-4-0-0.test.ts`",
+      "missing": "The challenge from `GET /v1/auth/challenge` is still issued and never read."
+    },
+    {
+      "id": "AUTH-06",
+      "section": 4,
+      "status": "met",
+      "evidence": "Unknown account, an account without a password and a wrong password all answer 401 `AUTH_REQUIRED`, after one comparison of the same cost (`checkSignInPassword` in `aimeat/src/services/sign-in/password-check.ts`; the `POST /v1/ghii/login` route in `aimeat/src/routes/ghii/register-login.ts`; `WRONG` in `aimeat/src/services/sign-in/password-check.ts`); tarpit `aimeat/src/middleware/login-tarpit.ts` (`loginTarpit`)",
+      "missing": "With the account lock on (off by default), a locked account answers `PASSWORD_LOCKED`."
+    },
+    {
+      "id": "AUTH-07",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/credential-revoked.ts` (`credentialRevoked`: token, session, app grant, ecosystem app, account)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-08",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/effective-scopes.ts` (`intersectScopes`, `withCurrentScopes`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-09",
+      "section": 4,
+      "status": "met",
+      "evidence": "Owner approval `aimeat/src/routes/agents/device-auth.ts` (the `POST /v1/agents/verify` route). Same-owner approval `aimeat/src/routes/agents/device-auth.ts` (`autoApprovePrincipal`, `APPROVER_SCOPE`: the approver must be an agent of the same owner and hold `agent:write`; applications and ecosystem principals never approve), (the `POST /v1/agents/device-authorize` route: a scope beyond the approving agent's own leaves the request pending for the owner; `approvedBy` names the approver)",
+      "missing": "Met under the ruling of 2026-10-12 (Q4). The operator can switch same-owner approval off (`sameOwnerAutoApprove`, default on)."
+    },
+    {
+      "id": "AUTH-10",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents/constants.ts` (`DEVICE_AUTH_EXPIRY_MS`); `aimeat/src/routes/agents/device-auth.ts` (the `POST /v1/agents/device-authorize` and `POST /v1/agents/device-token` routes)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-11",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/auth.ts` (`spendSignature`)",
+      "missing": "Closed 2026-10-12: a renewal signature works once."
+    },
+    {
+      "id": "AUTH-12",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/services/ecosystem/refresh.ts` (`ECO_REAPPROVAL_SECONDS`, `ecosystemRefreshDecision`); `aimeat/src/routes/auth.ts` (the `POST /v1/auth/refresh` route); pin `aimeat/src/routes/ecosystem-apps.ts` (the `POST /v1/ecosystem-apps/:userCode/approve` route)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-13",
+      "section": 4,
+      "status": "met",
+      "evidence": "`ECO_REAPPROVAL_SECONDS` 365 days, `aimeat/src/services/ecosystem/refresh.ts` (`ECO_REAPPROVAL_SECONDS`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-14",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/middleware.ts` (`requireScope`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-15",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/enrolment.ts` (the `POST /v1/agents/v2/enrol` route)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-16",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/token.ts` (the `POST /v1/agents/v2/token` route: EdDSA JWS, `aud` = node id, `jti`, at most 300 s, `spendAssertion`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-17",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/card.ts` (`projectionOf`; the `POST /v1/agents/:gaii/card`, `GET /v1/agents/:gaii/card` and `GET /v1/agents/:gaii/jwks.json` routes)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-18",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/migrate.ts` (the `GET /v1/agents/v2/migrate` and `POST /v1/agents/v2/migrate` routes); `aimeat/src/routes/agents-v2/enrolment.ts` (the `POST /v1/agents/v2/enrol` route, its migration grant)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-19",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/app-grants.ts` (the `GET /v1/app-grants/authorize` and `POST /v1/app-grants/token` routes)",
+      "missing": "PKCE accepts `plain` as well as S256 (`verifyPkce` and the `GET /v1/app-grants/authorize` route in `aimeat/src/routes/app-grants.ts`)."
+    },
+    {
+      "id": "AUTH-20",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/app-grants.ts` (the `POST /v1/app-grants/token` route, its `refresh_token` grant)",
+      "missing": "The refresh token has no expiry and no reuse detection; Core does not require them."
+    },
+    {
+      "id": "AUTH-21",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/app-grants.ts` (`issueAccessToken`); `aimeat/src/auth/account-security.ts` (`isOwnerPrincipal`); `aimeat/src/auth/credential-revoked.ts` (`standingAppGrant`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-22",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/access-tokens.ts` (the `POST /v1/access/tokens` and `GET /v1/access/tokens` routes); `aimeat/src/services/owner/access-token.ts` (`PAT_PREFIX`, `resolvePat`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-23",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/ws-upgrade.ts` (`SOCKET_KINDS`, `SOCKET_TICKET_TTL_SECONDS`, `authenticateUpgrade`); `aimeat/src/routes/sse.ts` (the `POST /v1/ws/ticket` route)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-24",
+      "section": 4,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`authenticateUpgrade` in `aimeat/src/auth/ws-upgrade.ts` refuses `?token=` with `WS_QUERY_TOKEN_DISABLED` whatever `AIMEAT_WS_QUERY_TOKEN` says (`WS_QUERY_TOKEN_REMOVED_IN` in `aimeat/src/config/security.ts` holds the release); test `aimeat/test/unit/removals-4-0-0.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-25",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`uncoveredScopes`); `aimeat/src/routes/agents/device-auth.ts` (`APPROVER_SCOPE`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTH-26",
+      "section": 4,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents/management.ts` (the `POST /v1/agents/:name/scope-narrowing` and `PATCH /v1/agents/:name/scopes` routes); app grant revoke `aimeat/src/routes/app-grants-manage.ts` (the `DELETE /v1/app-grants/:grantId` route)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-01",
+      "section": 5,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "Refusal `aimeat/src/auth/deny.ts` (`denyScope403`: 403 `SCOPE_DENIED`, `WWW-Authenticate`). The 70 authenticated routes that asked no word use `requireRestScope` (`aimeat/src/auth/rest-scope-gate.ts`): refused from 4.0.0. Their MCP twins name the same word (catalog `scope`, `aimeat/src/tool-catalog/scopes.ts`). The other authenticated routes either ask a word in the handler or have a recorded reason why none applies (the caller's own record, the owner in person, no owner data) in `aimeat/security/route-scope-exemptions.json`, and `pnpm check:route-scopes` refuses a new route with neither. The new words `packages:read` and `agent:read` (the owner's agent list, `GET /v1/agents` and its two previews) were given once to every existing agent (`aimeat/src/services/scope/rest-scope-gates-migration.ts`). On a node's first start as 4.0.x, every agent and approved ecosystem app that existed before it gets every word the gates check and it lacks, the existing words included, and its owner is told on the activity feed (`aimeat/src/services/app/rest-scope-keep-working-migration.ts`). Tests: `aimeat/test/unit/rest-scope-gates.test.ts`, `aimeat/test/unit/rest-scope-gates-migration.test.ts`, `aimeat/test/unit/agent-read-scope.test.ts`, `aimeat/test/unit/rest-scope-keep-working.test.ts`, `aimeat/test/e2e-rest-scope-keep-working.ts`.",
+      "missing": "An app published before that start whose code calls a gated route its `aimeat-scopes` does not name keeps the word as declared (`aimeat/src/services/app/scope-allowance.ts`, read by `aimeat/src/services/app/scope-needs.ts`; `aimeat/test/e2e-app-scope-allowance.ts`). An app published after it keeps nothing: its publish answer warns, and the call is refused until its author declares the word."
+    },
+    {
+      "id": "AUTHZ-02",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/middleware.ts` (`requireRole`, `requireScope`); app role `aimeat/src/routes/app-grants.ts` (`issueAccessToken`); ecosystem role `aimeat/src/routes/ecosystem-apps.ts` (the `POST /v1/ecosystem-apps/:userCode/approve` route)",
+      "missing": "`requireAnyScope`'s owner bypass lacks the foreign check (`requireAnyScope` in `aimeat/src/auth/middleware.ts`); a federated token no longer contains `owner`, so the bypass does not apply to it."
+    },
+    {
+      "id": "AUTHZ-03",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`scopeIsCovered`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-04",
+      "section": 5,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "The words that the wildcard does not cover are published in the web app only, not in `openapi.yaml` or discovery.",
+      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`SCOPES_OUTSIDE_WILDCARD`: 35 words, the 19 it names and the 16 of `OWN_TICK_SCOPES`, a superset of the minimum in Core)",
+      "missing": "The list is published in the web app's scope model, not in `openapi.yaml` or discovery."
+    },
+    {
+      "id": "AUTHZ-05",
+      "section": 5,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "No one document publishes the whole vocabulary of scope words. Five words exist on MCP only.",
+      "evidence": "Per-operation scopes in `openapi.yaml`; tool scopes in `aimeat/src/tool-catalog/definitions/`",
+      "missing": "No single vocabulary document. Five words exist on MCP only (`commerce:psp`, `commerce:beneficiary-verify`, `consent:groups`, `social:members`, `messages:read-as-owner`)."
+    },
+    {
+      "id": "AUTHZ-06",
+      "section": 5,
+      "status": "met",
+      "evidence": "Password `aimeat/src/routes/ghii/recovery.ts` (the `POST /v1/ghii/password/change` route); TOTP `aimeat/src/routes/totp.ts` (the `POST /v1/ghii/totp/setup` route); sessions `aimeat/src/routes/auth.ts` (the `GET /v1/auth/sessions`, `DELETE /v1/auth/sessions/others`, `DELETE /v1/auth/sessions/:id` and `DELETE /v1/auth/sessions` routes); agent approval `aimeat/src/routes/agents-v2/agent-proposals.ts` (the `POST /v1/agents/v2/agent-proposals/:id/approve` and `POST /v1/agents/v2/agent-proposals/:id/decline` routes); delete `aimeat/src/routes/owners.ts` (the `DELETE /v1/owners/:name` route); export `aimeat/src/routes/owners/export.ts` (the `GET /v1/owners/:name/export` route); AI keys `aimeat/src/routes/ai-providers.ts` (the `PUT /v1/ai/providers/:id` route)",
+      "missing": "64 code uses of `requireOwnerPrincipal` in routes. The same-owner agent approval of AUTH-09 is the exception the requirement names."
+    },
+    {
+      "id": "AUTHZ-07",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/account-security.ts` (`isOwnerPrincipal`, `requireOwnerPrincipal`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-08",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/setup.ts` (the `POST /v1/setup/init` route); `aimeat/src/routes/ghii/register-login.ts` (the `POST /v1/ghii` route); `aimeat/src/routes/ghii/owner-session.ts` (`completeOwnerLogin`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-09",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/operator-gate.ts` (`requireOperatorPrincipal`); `aimeat/src/services/operator/principal.ts` (file header, `askOperator`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-10",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/operator/override.ts` (file header, `operatorOverride`; used in 25 files, for example `aimeat/src/services/consent/consent-read.ts` (`consentRecordFor`))",
+      "missing": "Not verified that every operator act on another owner's data goes through it."
+    },
+    {
+      "id": "AUTHZ-11",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/consent/write.ts` (`revokeConsent`); operator path `aimeat/src/services/consent/consent-read.ts` (`consentRecordFor`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-12",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/methods/consent.ts` (`findMatchingConsents`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-13",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/consent.ts` (the `GET /v1/data-wallet`, `GET /v1/consent` and `GET /v1/consent/audit` routes); `aimeat/src/services/consent/consent.ts` (`auditDataAccess`); retention 365 days `aimeat/src/config/data-access.ts` (`consentAuditRetentionDays` in `dataAccessDefaults`)",
+      "missing": ""
+    },
+    {
+      "id": "AUTHZ-14",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/consent.ts` (the `POST /v1/consent`, `GET /v1/data-wallet`, `GET /v1/consent`, `GET /v1/consent/audit`, `GET /v1/consent/:id` and `DELETE /v1/consent/:id` routes); `aimeat/src/services/consent/write.ts` (`gate`, called by `grantConsent`)",
+      "missing": "`consent:manage` is inside the wildcard."
+    },
+    {
+      "id": "AUTHZ-18",
+      "section": 5,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`aimeat/src/utils/consent-reach.ts` (`DEFAULT_CONSENT_REACH`, `consentReachProblem`, `consentReachOf`); `grantConsent` in `aimeat/src/services/consent/write.ts` takes `local`, `federation` and `auth`, refuses every other value with 400 `INVALID_INPUT` (`private` and `dmz` from node 5.0.0) and gives an absent reach `local`; both providers read a stored `private` or `dmz` as `local`; test `aimeat/test/unit/core-2026-11-from-4-0-0.test.ts`",
+      "missing": "The compliance roll-up (`consentFacets`) groups by the stored value."
+    },
+    {
+      "id": "AUTHZ-15",
+      "section": 5,
+      "status": "gap",
+      "open": "The text of `members` names the members of one organism or workspace. The node admits every signed-in account of the node. The next edition corrects the text ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)).",
+      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
+      "evidence": "`aimeat/src/services/access-guard.ts` (`authorizeRead`); `aimeat/src/services/consent/consent.ts` (`checkConsentForRead`)",
+      "missing": "Rule 6 names the members of the owning organism or workspace; the node admits every signed-in account of this node to `members`, as `openapi.yaml` and the tools say. For one organism a writer uses `organism:<id>`, for workspaces `workspace`. The next edition corrects the text ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). Boards and the organism key gate run their own consent checks (`aimeat/src/services/boards-read/read-access.ts` (`boardReadRefusal`), `aimeat/src/services/place/namespace-access.ts` (`checkOrganismNamespaceAccess`)); both are stricter, not looser."
+    },
+    {
+      "id": "AUTHZ-16",
+      "section": 5,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "Provenance answers one 404 (`aimeat/src/routes/ai-provenance.ts` (the `GET /v1/provenance/:id` route)); memory read 404",
+      "missing": "Not verified on every route."
+    },
+    {
+      "id": "AUTHZ-17",
+      "section": 5,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/middleware/refusal-recorder.ts`; `aimeat/src/auth/deny.ts`; `aimeat/src/services/security/auth-audit.ts`",
+      "missing": "Every HTTP 401 and 403 reaches the refusal log since 2026-10-16, including the 403s written directly in route handlers. A refusal inside an MCP tool is a tool result, not an HTTP status: it is noted on the agent's card, not in this log."
+    },
+    {
+      "id": "CLS-01",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/reader.ts` (show, useForAi, leave); gate `aimeat/security/classification-reach.json`",
+      "missing": ""
+    },
+    {
+      "id": "CLS-02",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/exceptions.ts` (file header, `addException`, `recordAutoException`: a person's exception with a reason; an application's automatic exception with the application and the act as its reason, on the same list; each making, use and withdrawal writes an audit row); `aimeat/src/services/classification/egress.ts`; `aimeat/src/services/classification/reader.ts` (`EgressDestination`)",
+      "missing": "Met under the ruling of 2026-10-12 (Q9)."
+    },
+    {
+      "id": "CLS-03",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/reader.ts` (`useForAi`)",
+      "missing": ""
+    },
+    {
+      "id": "CLS-04",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/refusals.ts` (`refuseClassified`)",
+      "missing": ""
+    },
+    {
+      "id": "CLS-05",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/levels.ts` (file header, `validateLayer`: `POLICY_DILUTES`)",
+      "missing": ""
+    },
+    {
+      "id": "CLS-06",
+      "section": 5,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "An AI credential with the permission `classification:decide`, which the owner gave it, loosens a label with no person. The next edition states this.",
+      "evidence": "`aimeat/src/services/classification/label-core.ts` (`decidesAlone`); `aimeat/src/services/classification/policy-admin.ts` (file header, `writePolicy`); owner in audience `aimeat/src/services/classification/audience.ts` (file header, `audienceCheck`)",
+      "missing": "A loosening asked by an AI credential waits for a person, unless the owner gave that credential the permission `classification:decide`, which no wildcard includes; the node's switch goes by `operator:admin` (Jouni, 2026-12-24). The next edition states this in the requirement."
+    },
+    {
+      "id": "CLS-07",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/audit.ts` (file header, `recordClassificationAudit`)",
+      "missing": ""
+    },
+    {
+      "id": "CLS-08",
+      "section": 5,
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/labels.ts` (`fileTarget`)",
+      "missing": ""
+    },
+    {
+      "fact": "Classification default off",
+      "section": 5,
+      "evidence": "`aimeat/src/config/data-access.ts` (file header, `ClassificationMode`, `parseClassificationMode`: `off`, `owner`, `all`)",
+      "missing": ""
+    },
+    {
+      "fact": "Built-in levels",
+      "section": 5,
+      "evidence": "`aimeat/src/services/classification/defaults.ts` (`DEFAULT_LABELS`: `julkinen` 0, `sisainen` 10 default, `luottamuksellinen` 20, `erittain-luottamuksellinen` 30)",
+      "missing": ""
+    },
+    {
+      "fact": "IAM not enforcing",
+      "section": 5,
+      "evidence": "`aimeat/src/services/iam/model.ts` (file header)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-01",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/methods/memory.ts` (`getMemory`: key per `ownerGaii`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-02",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/memory/key.ts` (the `PUT /v1/memory/:key` route)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-03",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory/write.ts` (`writeMemoryRecord`); `aimeat/src/routes/memory/key.ts` (the `PUT /v1/memory/:key` route)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-04",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/models/schemas.ts` (`MemoryUpdateSchema`); `aimeat/src/routes/memory/key.ts` (the `PUT /v1/memory/:key` route); `aimeat/src/services/memory/write.ts` (`writeMemoryRecord`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-05",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory/write.ts` (`writeMemoryRecord`: `setMemoryIfVersion`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-06",
+      "section": 6,
+      "status": "met",
+      "evidence": "The words in one place: `aimeat/src/utils/visibility-words.ts` (`STORED_VISIBILITY_WORDS`, six, for records and files); the refusals `aimeat/src/storage/memory-sharing.ts` (`memoryGroupRefusal`, `memoryWorkspaceRefusal`); test `aimeat/test/e2e-memory-workspace-visibility.ts`",
+      "missing": "Files: an upload, a chunked upload and `PATCH /v1/storage/{key}/visibility` take all six (`storedVisibilitySchema`). A write at `group` that names no group and finds none on the record is refused (`aimeat/src/services/memory/write.ts`, 2026-11-05). Records take `workspace` with `workspace_refs` since 2027-01-02 (`POST`, `PUT`, the bulk write, `aimeat_memory_write`), and a write that names no workspace and finds none on the record is refused. `PATCH` and the copy take no reference, so they refuse the word on a record that has none. A schedule's `output_visibility` has no place for a reference and refuses the word (`MEMORY_WRITE_VISIBILITIES`). Ruling of 2026-10-12 (Q10): one vocabulary of six on records and files."
+    },
+    {
+      "id": "DATA-07",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/visibility-words.ts` (`visibilityToZone`); `aimeat/src/services/memory/replication.ts` (`replicateMemoryToAllPeers`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-08",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/organisms/workspace-rows.ts` (the `GET /v1/organisms/:id/workspace/rows/:space` route)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-09",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/organisms/workspace-rows.ts` (the `DELETE /v1/organisms/:id/workspace/rows/:space` and `DELETE /v1/organisms/:id/workspace/rows/:space/:rowId` routes)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-10",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/workspace-rows/row-service.ts` (`sweepRows`)",
+      "missing": "Retention runs after an append only; no timer calls the sweep (`appendRows` in `aimeat/src/services/workspace-rows/row-service.ts`)."
+    },
+    {
+      "id": "DATA-11",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/storage-files-chunked.ts` (the `POST /v1/storage/upload/init`, `PUT /v1/storage/upload/:id/:chunk`, `POST /v1/storage/upload/:id/complete` and `DELETE /v1/storage/upload/:id` routes); `aimeat/src/services/stored-files/write.ts` (`writeStorageFile`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-12",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/http-range.ts` (`serveStoredFile`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-13",
+      "section": 6,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "When the operator switched the consent layer off, a file that is not public answers 404 also to a member who may read it.",
+      "evidence": "`aimeat/src/routes/storage-files.ts` (the `GET /v1/pub/:gaii/{*key}` route)",
+      "missing": "With the consent layer off, a non-public file answers 404 even to a member who could read it."
+    },
+    {
+      "id": "DATA-14",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/memory/key.ts` (the `PUT /v1/memory/:key` route); `aimeat/src/services/memory/write.ts` (`writeMemoryRecord`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-15",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/schema-lock/write.ts` (`writeSchemaLock`: `SCHEMA_LOCKED_BY_OTHER`; `removeSchemaLock`: `NOT_SCHEMA_OWNER`; `lapsedHold` for a setter who no longer manages the organism)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-29",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/schema-lock/account.ts` (`lockAccountFor`, `accountOfNamespace`); `aimeat/src/storage/schema-lock-match.ts` (`governingLock`); `aimeat/src/services/schema-lock/write.ts` (`readSchemaLock`, `listSchemaLocks`)",
+      "missing": "Since 2026-12-25. A lock from before that day whose account cannot be told stays as it was and is named on the operator's Security page."
+    },
+    {
+      "id": "DATA-16",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/spec.ts` (the `GET /v1/specs/:name` and `GET /docs/specs/:name` routes); `aimeat/src/services/node-docs/contract-docs.ts` (`PUBLIC_CONTRACTS`); `openapi.yaml` `/v1/specs/{name}`",
+      "missing": "`openapi.yaml` lists three names, the code serves five."
+    },
+    {
+      "id": "DATA-17",
+      "section": 6,
+      "status": "n/a",
+      "evidence": "Where the node reads its own records it checks `spec`: `aimeat/src/services/data-map/data-map-store.ts` (`readAppDataMap`), `aimeat/src/services/agent/ties.ts` (`asWorkplace`, `readAgentTies`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-18",
+      "section": 6,
+      "status": "n/a",
+      "evidence": "Editorial rule",
+      "missing": ""
+    },
+    {
+      "id": "DATA-19",
+      "section": 6,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "Read time `aimeat/src/routes/memory/key.ts`; the cross-owner listing filters in SQL (`liveSql` in `aimeat/src/storage/providers/postgres-kysely/methods/memory.ts`); job `memory-ttl-cleanup` (`runMemoryTtlCleanupJob` in `aimeat/src/services/core-jobs/core-jobs.ts`), one `deleteExpiredMemory` over every owner every five minutes on both providers, since 2026-10-16",
+      "missing": "Not verified that every list and search path on PostgreSQL leaves out a record that expired between two runs of the job."
+    },
+    {
+      "id": "DATA-20",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/methods/memory.ts` (`getMemory`: `deletedAt IS NULL`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-21",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/memory/key.ts` (the `GET /v1/memory/deleted` and `DELETE /v1/memory/:key` routes); `aimeat/src/config.ts` (`memoryDeleteGraceDays` in `loadConfig`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-22",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory-bin/sweep.ts`; started at `aimeat/src/server-bootstrap/service-init.ts` (`initializeServices`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-23",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory-bin/bin.ts` (`binRefusal`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-24",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/types/commerce.ts` (`MemoryRecord`); `aimeat/src/routes/memory/crud.ts` (the `GET /v1/memory` route)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-25",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/archive/archive.ts` (`archiveTarget`, `unarchiveTarget`: `archivedRoot`)",
+      "missing": ""
+    },
+    {
+      "id": "DATA-26",
+      "section": 6,
+      "status": "met",
+      "evidence": "413 `QUOTA_EXCEEDED` at `aimeat/src/services/memory/ceilings.ts` (`memoryCeilings`), and at memory copy (`aimeat/src/routes/memory/bulk.ts`) since 2026-10-12",
+      "missing": "Memory copy answered 429 until 2026-10-12. Not covered by a test that fills a quota."
+    },
+    {
+      "id": "DATA-27",
+      "section": 6,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "Deleted list uses the classification reader (the `GET /v1/memory/deleted` route in `aimeat/src/routes/memory/key.ts`)",
+      "missing": "Not verified that search applies classification to every result."
+    },
+    {
+      "id": "DATA-28",
+      "section": 6,
+      "status": "met",
+      "evidence": "`aimeat/src/services/event-bus.ts` (`emitChange`, `isOwnerOnlyChange`, `emitRecordChange`); `aimeat/src/routes/sse.ts` (the `POST /v1/events/ticket` and `GET /v1/events` routes)",
+      "missing": ""
+    },
+    {
+      "id": "COL-01",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/place/namespace-access.ts` (`checkOrganismNamespaceAccess`, `organismReadableRecords`); `aimeat/src/services/place/roles.ts` (file header)",
+      "missing": ""
+    },
+    {
+      "id": "COL-02",
+      "section": 7,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "Roles `aimeat/src/storage/types/organisms-federation.ts` (`OrganismMembershipRecord`); join `aimeat/src/routes/organisms/crud.ts` (the `POST /v1/organisms/:id/join` route); invitations `aimeat/src/routes/organisms/membership.ts` (the `POST /v1/organisms/:id/invitations` route)",
+      "missing": "Not verified that the last admin cannot leave; an operator repair word exists for organisms nobody can reach (`aimeat/src/utils/scope-coverage.ts` (`OPERATOR_ORGANISM_REPAIR_SCOPE`))."
+    },
+    {
+      "id": "COL-03",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/place/agent-access.ts` (file header, `agentBarred`, `barredAgentFor`); `aimeat/src/routes/organisms.ts` (`organismsRouter`, its agent check on `/v1/organisms/:id`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-04",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/place/namespace-access.ts` (content owned by the writer's identity)",
+      "missing": ""
+    },
+    {
+      "id": "COL-05",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/organism-transfer/export.ts` (header); `aimeat/src/routes/organisms/workspace-transfer.ts` (the `GET /v1/organisms/:id/export` and `POST /v1/organisms/import` routes)",
+      "missing": ""
+    },
+    {
+      "id": "COL-06",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/workspace/operations/gate.ts` (publish: `publishDraft` in `createOrganismGate`); `aimeat/src/config.ts` (`workspaceMaxVersions` in `loadConfig`, 20 versions)",
+      "missing": ""
+    },
+    {
+      "id": "COL-07",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/place/write-guards.ts` (`checkWriteGuard`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-08",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/place/write-guards.ts` (`checkWriteGuard`); `aimeat/src/routes/organisms/gates.ts` (the `POST /v1/organisms/:id/publish` route); `aimeat/src/services/memory-bin/bin.ts` (`binRefusal`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-09",
+      "section": 7,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/routes/organisms/workspace-access.ts` (the `POST /v1/organisms/:id/workspace-access/decision`, `POST /v1/organisms/:id/workspace-access/grant` and `POST /v1/organisms/:id/workspace-access/revoke` routes; `organism:invite`); `aimeat/src/services/place/roles.ts` (`grantWorkspaceRole`, `revokeWorkspaceRole`, `wsRoleOf`)",
+      "missing": "Not verified that an owner who is a plain member is refused."
+    },
+    {
+      "id": "COL-10",
+      "section": 7,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/routes/organisms/workspace-read.ts` (the `POST /v1/organisms/:id/comments`, `GET /v1/organisms/:id/comments`, `POST /v1/organisms/:id/comments/batch` and `DELETE /v1/organisms/:id/comments/:commentId` routes)",
+      "missing": "Read-gate inheritance not verified."
+    },
+    {
+      "id": "COL-11",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/organisms/gates.ts` (schema failure 422)",
+      "missing": ""
+    },
+    {
+      "id": "COL-12",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/boards.ts` (the `GET /v1/boards/:boardId/posts`, `GET /v1/boards/:boardId/posts/:postId` and `GET /v1/boards/:boardId/posts/:postId/replies` routes)",
+      "missing": ""
+    },
+    {
+      "id": "COL-13",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/boards/post.ts` (`DEFAULT_TTL_HOURS`, `createBoardPost`, `createBoardReply`); sweep `aimeat/src/services/core-jobs/job-seeding.ts` (`core:board-post-ttl-cleanup` in `seedCoreScheduledJobs`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-14",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/boards/write.ts` (`reactToBoardPost`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-15",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/boards-read/moderation.ts` (`hiddenBoardPostIds`); threshold `aimeat/src/config.ts` (`autoHideThreshold` in `loadConfig`)",
+      "missing": ""
+    },
+    {
+      "id": "COL-16",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/boards/internal/subscribers.ts` (`notifyBoardSubscribers`)",
+      "missing": "The SHOULD is not met: the push has no signature."
+    },
+    {
+      "id": "COL-17",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/boards/post.ts` (`boardPostToll`, `createBoardPost`)",
+      "missing": "A board's own amount is `rules.toll_morsels`; see PACE-11 for its old name."
+    },
+    {
+      "id": "COL-18",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/message/send.ts` (`sendDirectMessage`); `aimeat/src/routes/messages.ts` (the `GET /v1/messages/requests`, `POST /v1/messages/requests/:contactId/accept` and `POST /v1/messages/contacts/:contactId/block` routes)",
+      "missing": ""
+    },
+    {
+      "id": "COL-19",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/message-delivery/delivery.ts` (`deliverDirectMessage`, `startMessageRetryJob`); `aimeat/src/routes/federation-sync/messaging.ts` (the `POST /v1/federation/message` route)",
+      "missing": ""
+    },
+    {
+      "id": "COL-20",
+      "section": 7,
+      "status": "met",
+      "evidence": "`aimeat/src/services/message-group/group.ts`; `aimeat/src/storage/types/direct-messages.ts` (`ConversationRecord`)",
+      "missing": "Group threads are node-local, with one remote party allowed."
+    },
+    {
+      "id": "PACE-01",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/repos/ghii-resolve.ts` (`resolveGhiiIn`); `aimeat/src/utils/gaii.ts` (`ownerGhiiOf`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-02",
+      "section": 8,
+      "status": "met",
+      "evidence": "The core job `daily-allowance` (`runDailyAllowanceJob` in `aimeat/src/services/core-jobs/core-jobs.ts`) calls `runDailyAllowance` and `grantDailyAllowance` in `aimeat/src/services/morsel/daily-allowance.ts`; 50 a day, cap 500 (`dailyAllowance` and `dailyAllowanceCap` in `loadConfig`, `aimeat/src/config.ts`)",
+      "missing": "Since 2026-10-15 the allowance credits each person once a day, never once per agent, and writes a ledger row (PACE-04). Before that the job credited once per agent, so an owner with several agents got several credits up to the cap."
+    },
+    {
+      "id": "PACE-03",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/providers/sqlite/methods/wallet.ts` (`debitBalance`); `aimeat/src/storage/providers/postgres-kysely/methods/wallet.ts` (`debitBalance`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-04",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/morsel/daily-allowance.ts`",
+      "missing": "Closed 2026-10-15: the allowance credits each person once and writes a ledger row."
+    },
+    {
+      "id": "PACE-05",
+      "section": 8,
+      "status": "gap",
+      "open": "An open contract proposal on pacing is answered under the old name `new_price_per_call` too, until node 5.2.0.",
+      "wish": "wish-morselhinnan-sql-nimet-ja-kuolleet-sqlite-taulut-pois-4-0-0-",
+      "evidence": "`isMoneyCurrency` `aimeat/src/commerce/money.ts`; ACP and UCP refuse a non-money session `aimeat/src/commerce/protocol-money.ts` (`createMoneySession`, `assertMoneySession`); morsel handler removed `aimeat/src/commerce/payment-handlers.ts` (file header, `LEGACY_MORSEL_HANDLER_ID`)",
+      "missing": "A stored listing, contract or grant holds its pacing amount in `perCallMorsels` and 0 in its price field (`aimeat/src/services/metered/per-call-amount.ts`; older rows are moved once by `aimeat/src/services/exchange/pacing-form-once.ts`). Shortfall until node 5.2.0: an open contract proposal on pacing is stored as `newPricePerCall` and is answered under that old name beside `new_toll_morsels`. Test `aimeat/test/unit/pacing-apart-from-price.test.ts`."
+    },
+    {
+      "id": "PACE-06",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/commerce/pacing-pack.ts` (`pacingPackOffer`, `pacingPackSellableResolver`; inside the daily mint cap, `fulfill`)",
+      "missing": "Off by default."
+    },
+    {
+      "id": "PACE-07",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/models/offer-schemas.ts` (`tollMorsels` and `priceMoney` in `OfferSchema`); `aimeat/src/models/app-tool-schemas.ts` (`tollMorsels` and `priceMoney` in `AppToolSchema`); `aimeat/src/storage/types/organisms-federation.ts` (`ExtensionRecord`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-08",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/metered/settlement.ts` (`resolvePacingToll`: the provider's amount, the node default when none, clamped to the ceiling); ceiling `aimeat/src/config.ts` (`extensionMaxDebitPerCall` in `loadConfig`); `aimeat/src/models/offer-schemas.ts` (`TOLL_MORSELS_MAX`)",
+      "missing": "Node default 0 (`aimeat/src/config.ts` (`pacingTollDefault` in `loadConfig`))."
+    },
+    {
+      "id": "PACE-09",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/metered/settlement.ts` (`chargePacing`: one transaction; debit, burn at `burnRate`, an existing operator share (`feePercent`), the rest to the provider, every ledger row; `reverse` gives it all back); burn rate 10 % by default `aimeat/src/config.ts` (`burnRate` in `loadConfig`); chokepoint `aimeat/src/services/metered/access.ts` (`authoriseMeteredCall`); own use free `aimeat/src/services/extension-access/pacing.ts` (`burnPacingToll`)",
+      "missing": "The operator share applies only to flows that had a marketplace fee before the pacing ruling; with no operator account it burns."
+    },
+    {
+      "id": "PACE-10",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/commerce/pacing-pack.ts` (`insufficientMorselsMessage`: the daily allowance and, when the operator sells one, the pacing pack); used by checkout `aimeat/src/commerce/session-service.ts` (`completeSessionInner`) and by the metered refusal `aimeat/src/services/extension-access/metered-response.ts`; `aimeat/src/services/extension-access/pacing.ts` (`burnPacingToll`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-11",
+      "section": 8,
+      "status": "gap",
+      "open": "The last old names that call a pacing amount a cost or a price are taken until node 5.2.0 refuses them.",
+      "wish": "wish-morselhinnan-sql-nimet-ja-kuolleet-sqlite-taulut-pois-4-0-0-",
+      "evidence": "`aimeat/src/services/morsel/pacing-names.ts` (`PACING_NAMES`); `aimeat/src/config/pacing.ts` (`PACING_NAMES_REMOVED_IN`)",
+      "missing": "Capabilities exposed the pacing amount as `cost.morsels`; since 4.0.0 it is `cost.toll_morsels`, and the old name is refused from 5.0.0 (`aimeat/src/services/morsel/toll-morsels-names.ts`). Boards, proposals, grants and work between nodes have the names `toll_morsels`, `max_toll_morsels`, `new_toll_morsels`, `list_toll_morsels` and `PACING_CHANGED` since 2027-01-02. Shortfall until node 5.2.0: the old names (`post_cost`, `max_cost`, `new_price_per_call` on pacing, `list_price_per_call` on pacing, `PRICE_CHANGED` for pacing) are taken and answered with the Deprecation headers, and refused from 5.2.0. Test `aimeat/test/unit/pacing-names.test.ts`."
+    },
+    {
+      "id": "PACE-12",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/usage-metering/metering.ts` (`recordUsageEvent`, `recordTelemetryUsage`); `aimeat/src/services/ai/usage-record.ts` (`recordAiUsage`, `appendAiUsage`); `aimeat/src/routes/ledger.ts` (the `GET /v1/ledger/usage`, `GET /v1/ledger/usage/runs`, `GET /v1/ledger/usage/overview`, `GET /v1/ledger/usage/capabilities`, `GET /v1/ledger/budget` and `GET /v1/ledger/billing` routes)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-13",
+      "section": 8,
+      "status": "met",
+      "evidence": "No conversion path found",
+      "missing": ""
+    },
+    {
+      "id": "PACE-14",
+      "section": 8,
+      "status": "met",
+      "evidence": "`requireScope('ai:use')` in 14 places",
+      "missing": ""
+    },
+    {
+      "id": "PACE-15",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/ai/call-guards.ts` (`assertWithinBudget`); `aimeat/src/services/ai/daily-budget.ts` (`DEFAULT_DAILY_BUDGET_USD`); `aimeat/src/services/ai/completion.ts` (`planAiCall`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-16",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/services/ai/call-guards.ts` (`assertProviderAllowed`, `decryptOwnerKey`); `aimeat/src/services/ai/internal/route-plan.ts` (`planRoute`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-17",
+      "section": 8,
+      "status": "n/a",
+      "evidence": "A rule about profile claims",
+      "missing": ""
+    },
+    {
+      "id": "PACE-18",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/models/offer-schemas.ts` (`priceMoney` and `pricesMoney` in `OfferSchema`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-19",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/commerce.ts` (the `POST /v1/commerce/checkout-sessions` route); `PaymentHandler` with collect, payout, refund `aimeat/src/commerce/types.ts`",
+      "missing": ""
+    },
+    {
+      "id": "PACE-20",
+      "section": 8,
+      "status": "met",
+      "evidence": "`aimeat/src/commerce/agent-purchase-limit.ts` (`setPurchaseLimit`, `agentPurchaseRefusal`, `reserveAgentPurchase`)",
+      "missing": ""
+    },
+    {
+      "id": "PACE-21",
+      "section": 8,
+      "status": "met",
+      "evidence": "`payment_bindings` in `/.well-known/aimeat` and in `GET /` `this_node`, from `paymentBindings` in `aimeat/src/services/node-docs/core-discovery.ts` (`stripe`, `invoice`, `ucp`, `acp`, and `x402` when it is on; none while commerce is off). Binding documents: `/.well-known/x402.json` `aimeat/src/routes/agent-conventions.ts` (the `GET /.well-known/x402.json` route); `/.well-known/acp.json` `aimeat/src/routes/commerce-acp.ts` (the `GET /.well-known/acp.json` route); UCP profile in `aimeat/src/routes/wellknown.ts`",
+      "missing": "Listed in every release, not only from 4.0.0."
+    },
+    {
+      "fact": "Bindings",
+      "section": 8,
+      "evidence": "Stripe `aimeat/src/commerce/stripe-handler.ts` (file header, `stripePaymentHandler`); UCP `aimeat/src/routes/ucp-checkout.ts` (the `POST /ucp/2026-08-25/checkout-sessions` route); ACP `aimeat/src/routes/commerce-acp.ts` (the `POST /acp/v1/checkout_sessions` route); x402 `aimeat/src/commerce/x402.ts` (`paymentChallenge`, `x402ExactAccepts`); registry `aimeat/src/commerce/payment-handlers.ts` (`registerPaymentHandler`, `getPaymentHandler`, `listPaymentHandlers`), `aimeat/src/server-bootstrap/commerce-rails.ts` (`registerCommerceRails`)",
+      "missing": "A `test.money` handler exists for end-to-end tests and for testing the money path in production. It is registered whenever its flag is set; on a node whose base URL is not loopback, the start log and the Security page report it as critical (`aimeat/src/utils/test-money-guard.ts` (`testMoneyHandlerActive`, `testMoneyHandlerOnPublicNode`)). It is not a binding of Core §8.6."
+    },
+    {
+      "id": "FED-01",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-record/peer-gate.ts` (`gatePeer`, 403 `POLICY_DENIED`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-02",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-record/tiers.ts` (`tierCeiling`, `clampFlagsToTier`); `aimeat/src/routes/federation-peer/peers.ts` (the `PUT /v1/federation/peers/:nodeId` route)",
+      "missing": ""
+    },
+    {
+      "id": "FED-03",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-sync/catalogue-trust.ts` (the operator's `POST /v1/federation/trust-advisory` route, its `suspend` advisory)",
+      "missing": ""
+    },
+    {
+      "id": "FED-04",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-record/peer-gate.ts` (`peerTakesMessages`); `aimeat/src/services/memory/replication.ts` (`replicateMemoryToPeer`); `aimeat/src/routes/federation-sync/routing.ts` (the `POST /v1/federation/route` and `POST /v1/federation/cross-node/work` routes)",
+      "missing": ""
+    },
+    {
+      "id": "FED-05",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-peer/link-invites.ts` (`INVITABLE` in `registerLinkInviteRoutes`); `aimeat/src/routes/federation-peer/introduce.ts` (the `POST /v1/federation/peer/introduce` route)",
+      "missing": ""
+    },
+    {
+      "id": "FED-06",
+      "section": 9,
+      "status": "met",
+      "evidence": "Hash `aimeat/src/services/federation/link-invites.ts` (`hashToken`, SHA-256; the key is the hash); expiry (`expiresAt`, refused once past); single use: the used invite is written on the version that was read (`setMemoryIfVersion` in `consumeAtKey`), so of two introductions with one token one is admitted and the other is answered as a used invite",
+      "missing": "`aimeat/test/unit/atomic-once-limits.test.ts` runs two introductions with one token at once on both providers. Met since 2026-10-18."
+    },
+    {
+      "id": "FED-07",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-peer/introduce.ts` (the `POST /v1/federation/peer/introduce` route)",
+      "missing": ""
+    },
+    {
+      "id": "FED-08",
+      "section": 9,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "The notice of an emergency removal is sent to the other nodes without a signature. No node acts on it.",
+      "evidence": "`aimeat/src/services/signed-node-request.ts` (`checkNodeRequest`, `audienceRefusal`, `deliveryRefusal`, `signedMessageRefusalOnNode`, `signedGetRefusal`); window `aimeat/src/services/request/nonce.ts` (`NONCE_WINDOW_MS`). The template listing (`aimeat/src/routes/federation-sync/templates.ts`) and the service summary (`aimeat/src/routes/federation-peer/introduce.ts`) check signature, audience, window and single use since 2026-10-16; the settlement (`aimeat/src/routes/federation-settlements.ts`) checks its audience (`to_node`), its window and its tracking code once. Tests `aimeat/test/e2e-federation-settlements-sync.ts`, `aimeat/test/e2e-federation-contact-link.ts`",
+      "missing": "The replay cache is kept in the node's storage since 2026-11-04 (`aimeat/src/services/request/nonce.ts` (`nonceAccepted`)), so a nonce spent on one process of the node is refused on every other. The key exchange and the trust advisory are outside FED-08 as section 9.3 says. The emergency de-peering notice (`aimeat/src/services/federation/peer-remove.ts`) is sent unsigned to the receiving node's trust-advisory route, which asks for an operator credential, so no node acts on it."
+    },
+    {
+      "id": "FED-09",
+      "section": 9,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`audienceRefusal` and `deliveryRefusal` in `aimeat/src/services/signed-node-request.ts` refuse every message without the proof, and the environment cannot turn `federation.audience_required` off (`aimeat/src/config/federation.ts`); test `aimeat/test/unit/removals-4-0-0.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-10",
+      "section": 9,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`aimeat/src/middleware/relay-gate.ts` refuses every relayed request without a claim; `parsePeerRelayClaim` in `aimeat/src/services/federation/relay-claim-policy.ts` refuses `optional`, and the environment's `optional` reads as `required` (`aimeat/src/config/federation.ts`); test `aimeat/test/unit/removals-4-0-0.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-11",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/signed-node-request.ts` (`pinnedRefusal`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-12",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/protocol-version.ts` (`parseProtocolVersion`, `compareProtocolVersions`, `isBelowProtocolVersion`); `aimeat/src/services/federation/peer-version.ts` (`newcomerVersion`, `statedVersion`, `statedVersionKept`), asked at the introduction (`aimeat/src/routes/federation-peer/introduce.ts`), at the promotion (`aimeat/src/routes/federation-peer/promotion.ts`) and in the list of peers (`aimeat/src/routes/federation-peer/peers.ts`); tests `aimeat/test/unit/federation-peer-version.test.ts` (\"admits a node whose card states 2026-11 or a later version\", \"does not rank a version it cannot read below the minimum\", \"takes no version from a card of another node or under another key\")",
+      "missing": "Since 2027-01-02. The version is read from the discovery card of the peer, because an introduction carries none. Before that every peer read as `v1`. A peer whose card cannot be read, or states no version, waits for the operator."
+    },
+    {
+      "id": "FED-13",
+      "section": 9,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`peerUrlRefusal` in `aimeat/src/services/peer/url-policy.ts`, asked by the introduction, the peering request, the readiness test, adding and editing a peer, a re-admission, a genesis peering and the key exchange (`aimeat/src/services/federation/helpers.ts`); test `aimeat/test/unit/core-2026-11-from-4-0-0.test.ts`",
+      "missing": "A public node refuses a plain-http peer address from 4.0.0 (400 `PEER_HTTPS_REQUIRED`); a local node keeps plain http (ruling Q16). A peer row stored with an http address before 4.0.0 is not rewritten; the key exchange refuses it, and other outbound calls to such a row are not checked one by one."
+    },
+    {
+      "id": "FED-14",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-peer/peers.ts` (the `POST /v1/federation/peer/activate` route; `KEY_ROTATION_DENIED`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-15",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/peer-remove.ts` (`removePeer`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-16",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-auth.ts` (the `POST /v1/federation/auth/attest` and `POST /v1/federation/auth/verify` routes); `aimeat/src/services/federation/home-attestation.ts`; `aimeat/src/routes/ghii/login-federated.ts`; `aimeat/src/services/federation/auth-consent.ts` (`linkCarriesSignIn`); `aimeat/test/e2e-federated-sign-in-at-home.ts`",
+      "missing": "Since 2026-11-24 the home node answers a sign-in check, a memory list and a replicate only for a peer whose tier allows it AND whose own permission (`allow_federated_auth`) the operator turned on. Before, the tier alone decided. Nothing was granted on upgrade; the peers that lost the check are named once on the Security page (`aimeat/src/services/federation/signin-permission-step.ts`). Since 2026-12-13 the person signs in on the home node, which signs an attestation for the visited node alone (five minutes, once), and the password relay closed in 4.9.0 (decision 2026-12-13, P5; moved from 4.8.0 on 2026-12-20)."
+    },
+    {
+      "id": "FED-17",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/account-security.ts` (`isOwnerPrincipal`); `aimeat/src/auth/jwt.ts` (`asVisitor`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-18",
+      "section": 9,
+      "status": "met",
+      "evidence": "Same read decision path (`aimeat/src/services/access-guard.ts`, `authorizeRead`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-19",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/a2a/foreign.ts` (file header, `identifyForeignCaller`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-20",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory/replication.ts` (`isEligibleForReplication`, `replicateMemoryToPeer`); `aimeat/src/services/classification-answer/exits.ts` (`leaveMemoriesToPeer`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-21",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/visibility-words.ts` (`visibilityToZone`); `aimeat/src/services/memory/replication.ts` (`replicateMemoryToAllPeers`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-22",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/memory/replication.ts` (`replicateMemoryToPeer`)",
+      "missing": "The SHOULD is not met: the reference is outside the signed payload (the signed payload in `replicateMemoryToPeer`) and the receiver does not check it (`aimeat/src/routes/federation-sync/messaging.ts` (the `POST /v1/federation/replicate` route))."
+    },
+    {
+      "id": "FED-23",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/personal-node/personal-tunnel.ts` (`handleConnection`, `sendMailboxSummary` in `TunnelManager`)",
+      "missing": "`sendRequest` (in `TunnelManager`, `aimeat/src/services/personal-node/personal-tunnel.ts`) has no caller: no live forwarding, as Core says."
+    },
+    {
+      "id": "FED-24",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/ws-upgrade.ts` (`authenticateUpgrade`; personal and connect tunnels)",
+      "missing": "Accepts `?token=` before node 4.0.0 (AUTH-24)."
+    },
+    {
+      "id": "FED-25",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/connect-tunnel/manager.ts` (file header, `CONNECT_TUNNEL_PROTOCOL_VERSION`); `aimeat/src/services/connect-tunnel/forward.ts` (file header, `FORWARDABLE_HEADERS`, `forwardRequest`)",
+      "missing": "Opt-in, `aimeat/src/config.ts` (`connectTunnelEnabled` in `loadConfig`)."
+    },
+    {
+      "id": "FED-26",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/documents.ts` (`MEMBERSHIP_KIND`, `RULES_KIND`, `REVOCATIONS_KIND`, `signDocument`, `readSignedDocument`); the member keeps both of the hub's keys from its card (`readNodeCard`, `aimeat/src/services/node/card.ts`; `joinNetwork`, `aimeat/src/services/federation/network/member.ts`); tests `aimeat/test/e2e-federation-network.ts` (\"B refuses a credential not signed by K, and a real credential in a request another node signed\", \"A member checks the hub's post-quantum signature\") and `aimeat/test/unit/federation-network-documents.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-27",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/documents.ts` (`checkMembership`); `aimeat/src/services/federation/network/member.ts` (`connectRequestRefusal`, `connectToMember`); declared credential `network-connect` (`aimeat/src/auth/credential-kinds.ts`, `aimeat/src/auth/credential-strategies-node.ts`) on the `POST /v1/federation/network/connect` route (`aimeat/src/routes/federation-peer/network.ts`); test `aimeat/test/e2e-federation-network.ts` (\"B refuses a credential not signed by K, and a real credential in a request another node signed\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-28",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-peer/introduce.ts` (the `POST /v1/federation/peer/introduce` route, `peekInviteNetwork`, 409 `NETWORK_ROLE_GONE`); `aimeat/src/services/federation/link-invites.ts` (`mintLinkInvite` with `network` and `role`); `aimeat/src/services/federation/network/admission.ts` (`admitToNetwork`, `hubSideFlags`); `aimeat/src/services/federation-admin/network-operations.ts` (`rolesProblem`: no `genesis`); `aimeat/src/services/federation/network/member.ts` (`joinNetwork`); tests `aimeat/test/e2e-federation-network.ts` (\"A joins with a code naming the internal role\", \"A code is used once\", \"A code whose role is removed before use is refused, and stays unused\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-29",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/documents.ts` (`relationBetween`, with `clampFlagsToTier` from `aimeat/src/services/federation-record/tiers.ts`); `aimeat/src/services/federation/network/member.ts` (`linkPeer`, `acceptConnection`); test `aimeat/test/e2e-federation-network.ts` (\"B joins as partner, and A connects to B with no operator pressing anything\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-30",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/hub-requests.ts` (`memberRequestRefusal`), declared credential `network-member` on the `GET /v1/federation/networks/:id/documents` and `POST /v1/federation/networks/:id/renew` routes (`aimeat/src/routes/federation-peer/network.ts`); `aimeat/src/services/federation/network/member.ts` (`syncMemberships`, `parkNetworkPeers`); the five-minute round (`NETWORK_SYNC_MS` in `aimeat/src/server-bootstrap/service-init.ts`); `aimeat/src/services/federation-admin/network-operations.ts` (`revokeOp`); test `aimeat/test/e2e-federation-network.ts` (\"K withdraws B: K parks its link at once, A drops the network's link to B at its sync round, and B is no member to K\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-31",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/store.ts` (`renewCredential`, `issueCredential`); `aimeat/src/services/federation/network/member.ts` (`renewOwnCredential`); test `aimeat/test/e2e-federation-network.ts` (\"A live member renews its credential under the same key, through the step the sync round runs; a withdrawn one cannot\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-32",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-accounts/account.ts` (`findMemberAccount` by the `federation` external identity, `memberAccountName`, `ensureMemberAccount` with `noWelcomeBonus`); `aimeat/src/routes/ghii/login-federated.ts` (after `homeAttestationRefusal`); `aimeat/src/services/invitations.ts` (`resolveInvitee`); test `aimeat/test/e2e-federation-member-account.ts` (\"the first sign-in makes a member account on V\", \"V's organism admin adds the person by their home GHII\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-33",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-account/notice.ts` (`accountNoticeRefusal`), `aimeat/src/services/federation-accounts/apply-notice.ts` (`applyAccountNotice`), declared credential `account-notice` (`aimeat/src/auth/credential-kinds.ts`, `aimeat/src/auth/credential-strategies-node.ts`) on the `POST /v1/federation/account-notice` route (`aimeat/src/routes/federation-sync/account-notice.ts`); test `aimeat/test/e2e-federation-member-account.ts` (\"V refuses an unsigned notice, one from a node that is not its peer, and one in which H speaks for another node's person\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-34",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-accounts/apply-notice.ts` (`applyAccountNotice`: `eraseOwner`, and `reactivateOwner` only when `disabledBy` is the home); the home side `tellPeersAboutAccount` from `aimeat/src/services/owner/erasure.ts` and `aimeat/src/services/owner/lifecycle.ts`; test `aimeat/test/e2e-federation-member-account.ts` (\"the person's erasure on H erases the member account on V\", \"opening it on H opens the member account again; a closing V's operator made stays\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-35",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/home-attestation.ts` (`ghii_created_at` signed by the home); `aimeat/src/services/federation-accounts/account.ts` (`ensureMemberAccount` compares `federation_since`, `retireFormerAccount` closes the old account and keeps the home GHII as `federation_former`); test `aimeat/test/e2e-federation-member-account.ts` (\"a new person under a freed name on H gets a new member account on V, and the old one is closed\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-36",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-acts/act.ts` (`memberActRefusal`: `checkNodeRequest` over `actSignedFields` of `aimeat/src/services/federation/member-act/wire.ts`, `NOT_THEIR_PERSON`, `NOT_THEIR_AGENT`, `FORWARDING_CLOSED`, `NO_MEMBER_ACCOUNT`, `ACCOUNT_DISABLED`), declared credential `member-act` on `POST /v1/federation/act` (`aimeat/src/routes/federation-sync/member-act.ts`); test `aimeat/test/e2e-federation-member-act.ts` (the refusals: unsigned, a stranger, a changed input, widened scopes, sent twice, another node's person, another person's agent, no member account, a closed account, and a member account made for a former holder of the home name, by `ghii_created_at` against `federation_since`)",
+      "missing": ""
+    },
+    {
+      "id": "FED-37",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-acts/act.ts` (`runMemberAct`: a token of the relay agent of `aimeat/src/services/federation/member-act/relay-agent.ts` with role `agent`, `narrowedScopes` within the peer's `federationAuthScopes`, through `invokeNodeCapability`); `aimeat/src/services/classification/reader.ts` (`show()` keeps an item that may not leave its organism from a reader with `relay`); test `aimeat/test/e2e-federation-member-act.ts` (\"V's scope list for H narrows even the person in person\", \"what may not leave an organism stays on V\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-38",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-acts/forward.ts` (`forwardToolCall`: `scopeAllowsTool`, `hasActConsent` of `aimeat/src/services/federation-acts/internal/consent.ts`); `aimeat/src/services/federation/auth-consent.ts` (`isNodeAuthConsent` skips `ACT_CONSENT_PATTERN`); test `aimeat/test/e2e-federation-member-act.ts` (\"without the person's leave … CONSENT_REQUIRED\", \"the reader is refused the write at H\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-39",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-act/wire.ts` (`signReceipt`, `receiptValid`); `aimeat/src/services/federation-acts/forward.ts` (`BAD_RECEIPT`, the usage row with `home_signature` and `receipt_signature`); `aimeat/src/services/federation-acts/act.ts` (the usage row on B); test `aimeat/test/e2e-federation-member-act.ts` (\"both nodes recorded it with the other's signature\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-40",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-act/memberships.ts` (`membershipNoticeRefusal`, `recordMemberships` changes only the sending node's entry); declared credential `membership-notice` on `POST /v1/federation/membership-notice`, which takes it only for a person with a sign-in consent for that peer (`hasNodeAuthConsent`); the map routes only (`nodeOfOrganism`), B checks every call (FED-36); test `aimeat/test/e2e-federation-member-act.ts` (\"H refuses a membership notice that is unsigned or names a person of another node\", \"the organism leaves H's map\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-41",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-admin/member-status.ts` (`memberStatusRows` reads `softwareVersion` and `status` from the peer registry, which the signed heartbeat sets; `noteMemberSync` from the signed `GET /v1/federation/networks/{id}/documents`); test `aimeat/test/e2e-federation-network.ts` (\"K sees in one call which members are behind\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-42",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/identity-record/person-log.ts` (`personIdOf`, `verifyPersonLog`, `extendsLog`); `aimeat/src/services/identity-record/person-vouch.ts` (`vouchedPerson`); `aimeat/src/services/identity-record/person-store.ts` (`keepRemoteLog`: 409 `LOG_FORK`; `forgetHomeLog`); `aimeat/src/services/federation-accounts/account.ts` (`ensureMemberAccount`); tests `aimeat/test/unit/person-log.test.ts` (\"keeps a copy only while the next log extends it, and refuses a fork\", \"forgets the home log at an erasure, and the freed name gets a new identifier\") and `aimeat/test/e2e-federation-member-act.ts` (\"the persistent identifier: V finds the member account by the one H vouches for, and refuses one H does not\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-43",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/identity/in-person.ts` (403 `OWNER_IN_PERSON`), asked by `aimeat/src/routes/identity/person-move.ts` and `aimeat/src/mcp/account-move.ts`; `aimeat/src/services/identity/move-home.ts`, `aimeat/src/services/identity/move-new.ts` and `aimeat/src/services/identity/move-key.ts`; `aimeat/src/services/federation-accounts/moved-notice.ts`; `aimeat/src/services/message/federated-intake.ts` (410 `RECIPIENT_MOVED`); tests `aimeat/test/e2e-federation-home-move.ts` (\"a refusal: her agent cannot confirm the move, on REST or on MCP, and it still waits after\", \"a refusal: an agent with account:security and her owner access token take no step of the move, on REST or on MCP\", \"a message to her old address reaches her on N\") and `aimeat/test/unit/home-move-key.test.ts` (\"moves the person, and the old home follows the notice of the new home only\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-44",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/agreement.ts` (`mapProblem`, `readAgreement`, `readAgreementEnd`); `aimeat/src/services/federation/network/agreement-hub.ts` (`approveAgreement`, `receiveAnswer`: 409 `AGREEMENT_CHANGED`); `aimeat/src/services/federation/network/agreement-member.ts` (`partnerCredential`, `partnerRevocations`, `FREEZE_AFTER_MS` of 24 hours, `syncAgreementLinks`); tests `aimeat/test/e2e-federation-network-agreement.ts` (\"H connects to W across the agreement, and both hold the link\", \"Y, of a network with no agreement with A, cannot connect to H\", \"K ends the agreement; after their sync H and W drop the link across it\") and `aimeat/test/unit/network-agreement-freeze.test.ts` (\"drop for good a relation whose credential the partner withdrew\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-45",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/agreement-handover.ts` (`handOver`, `receiveHandover`, `handoverJoinRefusal`, `admitByHandover`, `handoversToFollow`, `receiveMoved`: 409 `NO_HANDOVER`; `retireMoved`); `aimeat/src/services/federation/network/store.ts` (`markMemberMoved`); tests `aimeat/test/e2e-federation-network-handover.ts` (\"W syncs: it joins A in the mapped role with no code, K counts it, and K2 marks it moved\", \"a withdrawn member does not move: K refuses V with CREDENTIAL_REVOKED\", \"K2 withdraws the moved; W then leaves B and stays a member of A\") and `aimeat/test/unit/network-handover-direction.test.ts` (\"does not mark its own member as moved to the partner network (FED-45)\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-46",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/relay-envelope.ts` (`buildEnvelope`, `openEnvelope`); `aimeat/src/services/federation/network/relay-hub.ts` (`lookupMember`, `relayEnvelope`); `aimeat/src/services/federation/network/relay-send.ts` (`relaySend`); `aimeat/src/services/federation/network/relay-hold.ts` (`HOLD_DAYS` of 7, `heldFor`, `dropHeld`, `dropAllHeld`); `aimeat/src/services/federation-intake/relay-receive.ts` (`relayRequestRefusal`, `receiveRelayed`); tests `aimeat/test/e2e-federation-hub-message.ts` (\"A writes to B: it arrives as a request through K\", \"B is away: A's message waits at K, reaches B on B's next sync, and a second sync brings it no second time\", \"refusals: D gets no route to A, an envelope without the hub's signature is refused, a blocked sender is undeliverable\") and `aimeat/test/unit/relay-hold.test.ts` (\"a withdrawn member's kept envelopes are deleted, and a node admitted again is handed none\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-47",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/relay-agreement.ts` (`lookupAcross`, `answerPartnerLookup`, `relayAcross`, `relayFromPartner`); `aimeat/src/services/federation/network/relay-envelope.ts` (`openEnvelope` checks the partner's credential with the key in the receiver's own copy of the agreement); `aimeat/src/services/federation/network/relay-attachments.ts` (the agreement is a signed field); tests `aimeat/test/e2e-federation-hub-message-across.ts` (\"A writes to W: it arrives through K and K2 as a request\", \"refusals: a role mapped to nothing, a network with no agreement, a relay without K's signature, an ended agreement\") and `aimeat/test/unit/federation-relay-across-prover.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-48",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/work/wire.ts` (`readWorkStep`: five minutes, and once); `aimeat/src/services/federation/work/requester.ts` (`createRemoteWork`, `receiveStatus`); `aimeat/src/services/federation/work/provider.ts` (`receiveRequest`, `tellRequesterHome`, `deliveryRoom`, `creditDelivery`); `aimeat/src/services/federation/work/dispute.ts` (`receiveDisputeStep`); `aimeat/src/services/federation/work/dispute-refund.ts` (`resolveAcross`, `acceptFaultAcross`); `aimeat/src/services/disputes-record/taken-share.ts` (`giveBackTaken`, `endAskedUnmade`); `aimeat/src/services/federation/work/outbox.ts`; `aimeat/src/services/federation/work/forget-party.ts` (`receiveForget`); tests `aimeat/test/e2e-federation-work-across.ts` (\"7. H's operator rules an escalated dispute: B takes the share back first, and H credits the requester\", \"8. Refusals\", \"9. A person of H erases their account\") and `aimeat/test/e2e-federation-work-settle.ts` (\"8. H ends an item while B is down: B's accept meets H's signed refusal through the hub, and B's row is cancelled too\"); `aimeat/test/unit/dispute-refund-across.test.ts` (\"the share has left the provider when the step reaches the requester's server, and it leaves once\", \"a step that never left this server, and a refusal there, give the share back\") and `aimeat/test/unit/prover-removal-during-ask.test.ts`",
+      "missing": "Since 2027-01-02 the provider's node takes the share back before the home credits the requester, for a ruling and for an accepted fault. Before that an accepted fault credited the requester first. When the refund was not made, the share goes back to the provider. A step that arrives again and changes nothing is acknowledged, and the first copy is the one that is kept."
+    },
+    {
+      "id": "FED-49",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-account/forward-home.ts` (`forwardToHome`, `memberAccountCopyAccepted`: the person's membership map and sign-in consent); `aimeat/src/services/message/federated-intake.ts` (the block and first-contact checks run for the person at home); tests `aimeat/test/e2e-federation-member-act.ts` (\"V5: a copy for the person's own member account whose sender is on a third node reaches their home\", \"V5: the home refuses a copy for a person whose map does not name V, and nothing lands\") and `aimeat/test/unit/member-map-and-copy-home.test.ts` (\"stops when the person withdraws the sign-in consent\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-50",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/work/settlement.ts` (`runWorkSettlement`, `proposeSettlement`, `receiveSettlement`: 409 `SETTLEMENT_DIFFERS`); the daily job `core:federation-work-settlement` (`aimeat/src/services/core-jobs/job-seeding.ts`); `aimeat/src/services/federation/work/internal/settlement-statements.ts` (`openPeriods`, `refusedPeriod`); `aimeat/src/services/federation/work/dispute-refund.ts` (`reopenAfterRefund`); `aimeat/src/services/federation/work/provider.ts` (`deliveryRoom`: 429 `AGREEMENT_CAP`); tests `aimeat/test/e2e-federation-work-settle.ts` (\"2. B proposes the settlement of two delivered items\", \"6b. Work a settlement took in is disputed afterwards: the refund comes in the next settlement as a correction\"), `aimeat/test/unit/federation-work-settlement.test.ts` (\"keeps a proposal whose answer did not arrive, and sends the same id and body in the next round\", \"holds a delivery of work another server asked for past the cap of the period, and lets one within it go\") and `aimeat/test/unit/federation-work-settlement-periods.test.ts` (\"refuses a period that has not ended, is no whole days, is too old, or is stated in part\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-51",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/anchor/operations.ts` (`vouchForNetwork` and `vouchForAnchor`: `SELF_VOUCH`; `revokeVouch`, `anchorPublication` on `GET /v1/federation/anchor`, `syncAnchors` in the federation round, at most once an hour); `aimeat/src/services/federation/anchor/internal/store.ts` (`growAnchorSet`, `networkVouchTier`, `STALE_MS` of seven days, `cappedForMembership`); the ceiling is asked for links, relayed messages and attachments (`aimeat/src/services/federation/network/relations.ts`, `relay-envelope.ts` and `relay-attachments.ts`); tests `aimeat/test/e2e-federation-anchors.ts` (\"4. A takes the vouch back: at H's next round the network and the link fall back to visiting\", \"5. Refusals\"), `aimeat/test/unit/federation-anchors.test.ts` (\"takes in a node two anchors vouch for, round after round, and nothing less\") and `aimeat/test/unit/federation-anchor-ceiling-prover.test.ts` (\"3. a connect across an agreement to a node another network already linked: the partner ceiling holds\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-52",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-act/pacing.ts` (`withLentHold`); `aimeat/src/services/settlement/ceiling.ts` (`withSettlementRoom`); `aimeat/src/services/ephemeral-claims.ts` (`takeLock`); `aimeat/src/services/federation/member-act/open-calls.ts`; `aimeat/src/services/federation/member-act/act-ledger.ts`; `aimeat/src/services/federation-acts/forward.ts` and `aimeat/src/services/federation-acts/act.ts` (`takeForwardedCall`, `receiptQueryRefusal`); tests `aimeat/test/e2e-federation-use-across.ts` (\"A.2 MCP: the paced tool on V costs the person on H the toll exactly; the hold comes back less what was used\", \"refusal: a day limit that leaves less than the toll is refused on V, and nothing moves on either node\") and `aimeat/test/unit/member-act-late-answer.test.ts` (\"keeps the hold and the money room taken until the other server says what the call used, and counts it once\"); `aimeat/test/unit/forwarded-use-two-process.test.ts` (\"a call in the other process cannot spend the hold lent to a running call of the same account\", \"two holds at once from one home do not both take the last of the day's room\", \"at home, two calls at once hold no more than the person's day limit leaves\") and `aimeat/test/unit/member-act-lent-hold-isolation.test.ts`",
+      "missing": "Since 2027-01-02 the calls of one person run one at a time on the whole node, whichever process runs them, and the daily room is taken before a call runs. Before that each process had its own queue."
+    },
+    {
+      "id": "FED-53",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/member-act/money.ts` (`withMemberMoney`, `memberMoneyRefusal`, `reserveMoneyRoom`, `settleMoneyRoom`), asked in `aimeat/src/services/metered/settlement.ts`; `aimeat/src/services/federation/member-act/open-calls.ts` (`allowedCharges`); tests `aimeat/test/e2e-federation-use-across.ts` (\"A.3: the money tool is charged on V, the receipt signs the charge\", \"refusal: a money limit that leaves less than the price is refused on V before anything is booked\"), `aimeat/test/unit/member-act-money-collector.test.ts` (\"a charge the failed call refunded is not in the charges the receipt signs\") and `aimeat/test/unit/member-act-money-room-concurrent.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-54",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/conversation/group-manage.ts` (`classifyMember`: `CROSS_NODE_UNSUPPORTED` without a member account); `aimeat/src/services/message-group/group.ts` (`fanOutToParticipants`) and `aimeat/src/services/boards/internal/subscribers.ts` (both call `forwardToHome`); test `aimeat/test/e2e-federation-use-across.ts` (\"B.2: the agent on H subscribes to the board on V through H; a new post there reaches the person at home\", \"B.3: a message in the group reaches the person at home, and the agent's answer through H lands in the group on V\", \"B.3 refusal: a person of another server with no member account here is refused from a group, and no group is made\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-55",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation-admin/own-nodes.ts` (`ownNodeCode`, `sweepOwnNodes`); `aimeat/src/services/federation-admin/network-operations.ts` (`ownNodesProblem`: the role is no higher than its holder's); `aimeat/src/services/federation/network/admission.ts` (`ownNodeAdmission`); `aimeat/src/services/federation/network/store.ts` (`issueCredential`: 409 `OWN_NODE_LIMIT`); test `aimeat/test/e2e-federation-own-nodes.ts` (\"refusals: a code past the room, a kind the rule does not allow, an agent without the word, another person removing it; nothing changes\", \"K's round: when K withdraws M, its person's own node O2 goes; when a person of K is closed, their node goes\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-56",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/network/visibility-reach.ts` (`networkWordsFor`); `aimeat/src/services/federation/network/directory.ts` (`DIRECTORY_FRESH_MS` of ten minutes, `directoryFor`); `aimeat/src/services/federation/network/admission.ts` (`openJoinInvite`); `aimeat/src/services/federation-admin/network-operations.ts` (`rolesProblem`: an open role is at the contact tier); tests `aimeat/test/e2e-federation-network-reach.ts` (\"C.2: K's capability for the network opens to the people of M and P, tag:eu only to M's, and neither to a person of K\", \"C.4: Q joins the open role with no code at contact tier\") and `aimeat/test/unit/network-directory-fresh.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "FED-57",
+      "section": 9,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "An invitation that names Google and was sent before the operator switched Google sign-in off is accepted with another sign-in, still for the invited address only.",
+      "evidence": "`aimeat/src/services/invitation/email.ts`; `aimeat/src/routes/invite-accept.ts` (403 `SIGN_IN_MISMATCH` before the invitation is taken); `aimeat/src/services/account/external.ts`; `aimeat/src/services/owner/external-round.ts` (`closeEndedExternals`); `aimeat/src/services/organism/lifecycle.ts` (403 `EXTERNAL_ACCOUNT` for a new organism and for an open one the outsider was not invited to); `aimeat/src/services/federation/network/role-calls.ts` (`roleCallsFor`), asked in `aimeat/src/services/federation-acts/act.ts` (403 `CALL_NOT_IN_ROLE`); `aimeat/src/routes/ghii/login-federated.ts` (403 `CALLS_ONLY`); tests `aimeat/test/e2e-federation-outsiders.ts` (\"D.1: a home invitation is taken by that person's member account, and refused to another person of the same home\", \"D.1: an outsider does not join an open organism they were not invited to, by themselves or through their agent; they may ask one that decides, and others join as before\", \"D.2: a person of P gets a member account on C but no session\") and `aimeat/test/unit/external-account-round.test.ts` (\"closes an ended mark, leaves a running one, and a later invitation only lengthens a mark\")",
+      "missing": "One shortfall, by design: an invitation that names Google and was sent before the operator switched Google sign-in off is accepted the ordinary way, still bound to the invited address, so that the person can still sign in (`aimeat/src/routes/invite-accept.ts`)."
+    },
+    {
+      "id": "FED-58",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/publications/documents.ts` (`verifyChain`, `narrowingProblem`, `holderIdOf`: a narrowed holder is named by its key); `aimeat/src/services/federation/publications/holder-ops.ts` (`holderGate`: `CREDENTIAL_REVOKED`, also for a credential older than the publication; `changesOp`, `sendFeedbackOp`, `statusOp`, `knownOp`); `aimeat/src/services/federation/publications/publisher.ts` (`issueCredential`, `revokeCredential`); tests `aimeat/test/e2e-federation-publications.ts` (\"K reads with its own key; another key and a forged credential are refused\", \"revoking A's credential ends A's and R's, and the list reads one live credential\"), `aimeat/test/unit/publication-chain.test.ts` (\"a wider narrowing, a narrowing of a credential that may not narrow, and a longer one are refused\") and `aimeat/test/unit/publication-holder-prover.test.ts` (\"a narrowed holder naming another partner's node does not read that partner's feedback status\", \"a credential of an erased person's publication does not open a new publication of the same name and id\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-59",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/home-link/ops.ts` (`readJoinRequest`, `approveHomeComputer`: 403 `OWNER_IN_PERSON`, `STOPPED_BY_OPERATOR`; `removeHomeComputer`, `forgetHomeComputersOf`); `aimeat/src/services/home-link/internal/known-names.ts` (`nameKnownElsewhere`, `nameHeldHere`); `aimeat/src/services/home-link/internal/hub.ts` (`HomeHub.admit`, `HomeHub.standingOf`); `aimeat/src/services/home-link-record/contract.ts` (`homeAnswers`), asked in `aimeat/src/services/home-link/internal/client.ts`; `aimeat/src/services/message-delivery/delivery.ts` (`WRITTEN_BEFORE_JOIN`); `aimeat/src/routes/wellknown.ts` (`home_computers`); tests `aimeat/test/e2e-home-computer.ts` (\"3. Refused, with nothing kept: nobody signed in, an agent, a changed request, a request for another AIMEAT\", \"12b. A ban by either operator ends the join\", \"15. alice erases her account: O keeps no peer, and H learns that it was removed\"), `aimeat/test/unit/home-link.test.ts` (\"answers nothing else, however the path is written\") and `aimeat/test/unit/home-name-taken.test.ts` (\"does not get a message that was written before it joined, and the sender is told; a new one goes\")",
+      "missing": ""
+    },
+    {
+      "id": "FED-60",
+      "section": 9,
+      "status": "met",
+      "evidence": "`aimeat/src/services/home-link/account-access.ts` (`approveHomeAccount`, `homeAccountFor`, asked at every call by `memberActRefusal` in `aimeat/src/services/federation-acts/act.ts`; `endHomeAccount`); `aimeat/src/services/home-link/home-account.ts` (`endAccountLink`, `forgetLinkedAccount`); `aimeat/src/services/home-link-record/account-rights.ts` (`rightOf`, `homeAccountWords`); `aimeat/src/services/home-link-record/store.ts` (`liveAccess`: ninety days from the last use); `aimeat/src/routes/federation-sync/member-act.ts` (a call another server sent is not forwarded: 403 `NOT_FORWARDED`); tests `aimeat/test/e2e-home-account.ts` (\"3. Only the administrator of H asks, and only alice, signed in, allows\", \"8. A right she turns off is refused at the next call, and search leaves her notes out\", \"9. What no right names is refused with every right on\", \"16. The account at home is erased: the permission ends on O\"), `aimeat/test/e2e-home-account-third-server.ts` (\"reach: an ordinary call from H to O does not read a team alice has on the third server\") and `aimeat/test/unit/home-account.test.ts` (\"ends it, counted from the last use\")",
+      "missing": ""
+    },
+    {
+      "fact": "Heartbeat states",
+      "section": 9,
+      "evidence": "`aimeat/src/services/federation.ts` (`HEARTBEAT_BASE_INTERVAL_MS`, `runHeartbeatCycle`) (active, degraded after 3 misses, offline after 10)",
+      "missing": "v4.0 said `unreachable`; the code writes `offline`."
+    },
+    {
+      "fact": "Relay shares unpaid",
+      "section": 9,
+      "evidence": "`docs/known_gaps.md` (GAP-001); `aimeat/src/services/morsel/morsel.ts` (`settlePayment`)",
+      "missing": ""
+    },
+    {
+      "fact": "Package repository uses signed node requests",
+      "section": 9,
+      "evidence": "`aimeat/src/services/packages/peer/package-pull.ts` (`pullPackage`, `checkUpstream`, `listRepositoryPackages`); `aimeat/src/services/packages/peer/package-node-auth.ts` (`verifyPackageNode`)",
+      "missing": "A request with no node headers returns null rather than a refusal."
+    },
+    {
+      "id": "PROV-01",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/ai-provenance.ts` (the `GET /v1/schemas/ai-provenance/v1.json` route); `aimeat/src/models/ai-provenance-schemas.ts` (`AiProvenanceSchema`, `aiProvenanceJsonSchema`)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-02",
+      "section": 10,
+      "status": "n/a",
+      "evidence": "Reader rule",
+      "missing": ""
+    },
+    {
+      "id": "PROV-03",
+      "section": 10,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "Stated at `aimeat/src/services/ai-provenance/provenance.ts` (`stampAutonomousOutput`), `aimeat/src/models/ai-provenance-schemas.ts` (`AI_HUMAN_INVOLVEMENT`)",
+      "missing": "Not verified that no publish path raises the value."
+    },
+    {
+      "id": "PROV-04",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/models/ai-provenance-schemas.ts` (camelCase record)",
+      "missing": "The MCP wrapper says `record_url`, the envelope wrapper `recordUrl`; both are wrappers, as Core allows."
+    },
+    {
+      "id": "PROV-05",
+      "section": 10,
+      "status": "n/a",
+      "evidence": "Editorial rule",
+      "missing": ""
+    },
+    {
+      "id": "PROV-06",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/storage/repositories/ai-provenance.repository.ts` (file header, `AiProvenanceRepository`: no update, no delete)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-07",
+      "section": 10,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`aiProvenanceFromEnv` in `aimeat/src/config/ai-label.ts`, read by `aimeat/src/config.ts`; the start-up check says the setting was refused (`aimeat/src/config/posture.ts`); test `aimeat/test/unit/core-2026-11-from-4-0-0.test.ts`",
+      "missing": "A public node records whatever `AIMEAT_AI_PROVENANCE` says; a local node keeps the switch (ruling Q17)."
+    },
+    {
+      "id": "PROV-08",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/services/app/serve-marks-strip.ts` (`stripServedMarks`); `aimeat/src/services/app/publish.ts` (`publishApp`); `aimeat/src/services/app/serve-marks.ts` (`applyServeMarks`, `ServeMarksSpec`)",
+      "missing": "HTML only."
+    },
+    {
+      "id": "PROV-09",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/services/ai/provenance-marks.ts` (`provenanceFrontmatter`, `provenanceMarkdownNote`)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-10",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/ai-provenance.ts` (`hashLookupRateLimit` and the `GET /v1/provenance/by-hash/:sha256` route: 60 a minute per address)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-11",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/ai-provenance.ts` (the `GET /v1/provenance/:id` route)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-12",
+      "section": 10,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/services/ai/provenance-marks.ts` (`setProvenanceHeaders`)",
+      "missing": "Not verified on every re-serialising route."
+    },
+    {
+      "id": "PROV-13",
+      "section": 10,
+      "status": "met",
+      "evidence": "`disclosure` computed in `aimeat/src/models/ai-provenance-schemas.ts`",
+      "missing": ""
+    },
+    {
+      "id": "PROV-14",
+      "section": 10,
+      "status": "met",
+      "evidence": "Served labels, `aimeat/src/config/ai-label.ts`",
+      "missing": ""
+    },
+    {
+      "id": "PROV-15",
+      "section": 10,
+      "status": "met",
+      "evidence": "`aimeat/src/config/ai-label.ts` (`aiLabelPublicFromEnv`: `off` becomes `strict` on a public node)",
+      "missing": ""
+    },
+    {
+      "id": "PROV-16",
+      "section": 10,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/routes/ai-transparency.ts` (the `GET /v1/ai-transparency` and `GET /v1/ai-transparency.md` routes)",
+      "missing": "Not verified that an unset authority reads as unstated."
+    },
+    {
+      "id": "HTTP-01",
+      "section": 11,
+      "status": "gap",
+      "open": "An endpoint that speaks another protocol answers in the format of that protocol, and 2027-01 makes no exception. The next edition does ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). Every other endpoint answers in the envelope.",
+      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
+      "evidence": "`aimeat/src/middleware/envelope.ts` (`AimeatResponse`, `success`, `error`); `aimeat/src/middleware/flat-answer.ts` (`besideEnvelope`); tests `aimeat/test/unit/answers-in-the-envelope.test.ts` (it reads every answer in `aimeat/src/` that is written by hand, and lists the files that speak another format) and `aimeat/test/unit/guard-refusals-are-envelopes.test.ts`",
+      "missing": "Since 2027-01-02 every answer of the node's own API is the envelope: the refusals of the middleware, the upload endpoints, the setup of the admin page, `GET /v1/build`, `GET /v1/libs` and the refusals of the discovery routes. Open: an endpoint that speaks another protocol (OAuth, MCP JSON-RPC, the commerce protocols, the Dataspace Protocol, key sets and the documents under `/.well-known`) answers in the format of that protocol, and 2027-01 makes no exception; the next edition does ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). `openapi.yaml` names these formats."
+    },
+    {
+      "id": "HTTP-02",
+      "section": 11,
+      "status": "gap",
+      "open": "The same endpoints: an error in the format of another protocol has no `hints`.",
+      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
+      "evidence": "`error()` always adds hints, `aimeat/src/middleware/envelope.ts` (`error`); tests `aimeat/test/unit/answers-in-the-envelope.test.ts` and `aimeat/test/unit/guard-refusals-are-envelopes.test.ts`",
+      "missing": "Every error in the envelope has hints, and since 2027-01-02 every error of the node's own API is in the envelope. Open for the same endpoints as HTTP-01: an error in the format of another protocol has no `hints`."
+    },
+    {
+      "id": "HTTP-03",
+      "section": 11,
+      "status": "met",
+      "evidence": "String codes at each call site",
+      "missing": "No central list; validation uses three codes (`INVALID_INPUT` 816 uses, `VALIDATION_ERROR` 73, `BAD_REQUEST` 45). Core names `INVALID_INPUT`."
+    },
+    {
+      "id": "HTTP-04",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/envelope.ts` (`EnvelopeMeta`)",
+      "missing": ""
+    },
+    {
+      "id": "HTTP-05",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/idempotency.ts` (`TTL_MS`, `MAX_CACHE_SIZE`, `cacheKeyFor`, `idempotency`)",
+      "missing": "The body of a reused key is not compared; the cache is in-process (10 000 entries, 24 hours)."
+    },
+    {
+      "id": "HTTP-06",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/rate-limit.ts` (`rateLimit`: `Retry-After`, `X-RateLimit-*`)",
+      "missing": ""
+    },
+    {
+      "id": "HTTP-07",
+      "section": 11,
+      "status": "met",
+      "evidence": "`GET /v1/wallet/history` (`aimeat/src/routes/wallet.ts`) answers with `Deprecation: true`, `Sunset` and the successor `Link`; the legacy AI settings routes (`aimeat/src/routes/openrouter.ts`, `legacyAiSettingsRoute`) answer 410 `GONE` with `Deprecation: true`, `X-AIMEAT-Removed-In` and the successor in the headers and the body",
+      "missing": "Both routes set the headers themselves. The shared helper `noteDeprecatedUse` (`aimeat/src/services/telemetry/deprecation.ts`), which also counts and logs a use, has had no caller since the features that used it were removed in 4.0.0; the next deprecation uses it."
+    },
+    {
+      "id": "HTTP-08",
+      "section": 11,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "A 4.0.0 removal has its own `*_REMOVED_IN` constant and is refused from that release whatever the configuration says: `aimeat/src/config/security.ts`, `aimeat/src/config/federation.ts`, `aimeat/src/config/pacing.ts`, `aimeat/src/config-ai-models.ts`, `aimeat/src/config/turn.ts`, `aimeat/src/mcp/oauth-binding.ts`; `costCapMorsels` has no constant and a save that sets it is refused by name (`aimeat/src/services/workflow/store.ts`); the environment defaults read off and the Config page refuses the value that would keep one on (`aimeat/src/services/config/schema-validators.ts`); test `aimeat/test/unit/removals-4-0-0.test.ts`",
+      "missing": ""
+    },
+    {
+      "id": "MCP-01",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/index.ts` (`handleMcpPostServed`; the `POST /v1/mcp`, `GET /v1/mcp` and `DELETE /v1/mcp` routes)",
+      "missing": ""
+    },
+    {
+      "id": "MCP-02",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/tool-catalog/surfaces.ts` (`V2_ROLES`); `aimeat/src/mcp/index.ts` (`v2Role`; the `/v2/mcp/:role` routes); listed in the bootstrap document `aimeat/src/routes/bootstrap.ts` (`mcp_connection.surfaces` in the `GET /` route)",
+      "missing": "Eight surfaces: appdev, agent, service, admin, commerce, primitives, chat, full."
+    },
+    {
+      "id": "MCP-03",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/legacy-sessions.ts` (`servePost`, the session-to-principal check); `aimeat/src/mcp/modern-endpoint.ts` (`serve`)",
+      "missing": "Since 2026-10-20 (erratum E1): a 2025-era session is bound to the principal that opened it; a 2026-07-28 request has no session and is authenticated on its own (`authenticate()` in `aimeat/src/mcp/index.ts`, then the agent admission in `aimeat/src/services/mcp/agent-admission.ts`), proven by `aimeat/test/e2e-mcp-modern.ts`."
+    },
+    {
+      "id": "MCP-04",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/unauthenticated-answer.ts` (`answerWithoutToken`)",
+      "missing": ""
+    },
+    {
+      "id": "MCP-05",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/oauth-metadata.ts` (the `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/v1/mcp`, `/mcp` and `/v2/mcp/{role}`, and `GET /.well-known/oauth-authorization-server` routes); `aimeat/src/services/subdomain/protected-resource.ts` (`MCP_RESOURCE_METADATA_PATH`, `mcpPathOf`, `mcpResourceMetadata`); `aimeat/test/e2e-mcp.ts` test 35d (each MCP address's 401 names its own document, whose `resource` is that address)",
+      "missing": ""
+    },
+    {
+      "id": "MCP-06",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/oauth-binding.ts`",
+      "missing": "Closed: S256 PKCE is required from 4.0.0."
+    },
+    {
+      "id": "MCP-07",
+      "section": 11,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "Binding: every MCP OAuth access token names the MCP endpoint as `aud`, a `resource` that is not this node's MCP endpoint is refused from 4.0.0 (`aimeat/src/mcp/oauth-binding.ts` `resourceRefusal`, `mcpResourceOf`). Refusal at the MCP endpoint: a token whose `aud` names another resource is refused in every release (`mcpAudienceRefusal`, called from `aimeat/src/mcp/index.ts` `authenticate`). Refusal on REST: a token bound to the MCP endpoint is refused from 4.0.0 with 401 `invalid_token` (`aimeat/src/auth/mcp-token-on-rest.ts`, asked by `optionalAuth` and `requireAuth` in `aimeat/src/auth/middleware.ts`); the node's own MCP tools that reach REST routes for the session send the request in process, on a connection marked for the token (`aimeat/src/services/request/injector.ts`, `aimeat/src/auth/injected-request.ts`). Tests: `aimeat/test/unit/mcp-oauth-binding.test.ts`, `aimeat/test/unit/mcp-token-on-rest.test.ts`, `aimeat/test/e2e-mcp-token-rest.ts`",
+      "missing": "A token without `aud` is not judged on REST, because the node's chat and the commerce fulfilment mint MCP-client tokens without one for REST use. The WebSocket upgrades and the connector tunnel attach verify tokens on their own and do not ask the audience."
+    },
+    {
+      "id": "MCP-08",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/mcp/oauth.ts` (the `POST /v1/mcp/register` route)",
+      "missing": ""
+    },
+    {
+      "id": "MCP-09",
+      "section": 11,
+      "status": "partial",
+      "shortfall": "known",
+      "open": "`AIMEAT_MCP_ENFORCE_SCOPES=false` switches the scope checks of MCP tools off, and no check compares the scope of a tool with the scope of its route.",
+      "evidence": "`aimeat/src/tool-catalog/definitions/types.ts` (`scope` in `AimeatToolDefinition`); `aimeat/src/tool-catalog/scopes.ts` (`TOOL_SCOPES`, `scopeAllowsTool`); `aimeat/src/mcp/index.ts` (`createMcpServer`)",
+      "missing": "A tool's scope equals its route's by declaration, and no check compares them. `AIMEAT_MCP_ENFORCE_SCOPES=false` switches scope checks off on MCP (`aimeat/src/config.ts`, `mcpEnforceScopes` in `loadConfig`)."
+    },
+    {
+      "id": "MCP-10",
+      "section": 11,
+      "status": "met",
+      "evidence": "All 430 catalog names begin `aimeat_`",
+      "missing": "No check enforces it."
+    },
+    {
+      "id": "MCP-11",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/tool-dispatch/index.ts` (`withDeclaredInputOnly`); `pnpm check:mcp-schemas`",
+      "missing": ""
+    },
+    {
+      "id": "MCP-12",
+      "section": 11,
+      "status": "partial",
+      "shortfall": "unverified",
+      "evidence": "`aimeat/src/mcp/tool-error.ts`",
+      "missing": "333 older failures keep three text shapes."
+    },
+    {
+      "id": "MCP-13",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/services/ai/provenance-result.ts`; `aimeat/src/services/ai/provenance-marks.ts` (`recordUrlFor`, `AiProvenanceItemBlock`, `provenanceItemBlock`)",
+      "missing": ""
+    },
+    {
+      "id": "MCP-14",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/services/mcp-client/hops.ts` (`MCP_VIA_HEADER`, `MAX_MCP_HOPS`, `parseVia`, `viaRefusal`); `aimeat/src/mcp/index.ts` (`handleMcpPost`)",
+      "missing": "Answers a JSON-RPC error, not HTTP 508."
+    },
+    {
+      "id": "DISC-01",
+      "section": 11,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`coreDiscoveryFields` in `aimeat/src/services/node-docs/core-discovery.ts`, spread into `/.well-known/aimeat` (`aimeat/src/routes/wellknown.ts`) and `GET /` `this_node` (`aimeat/src/routes/bootstrap.ts`); `endpoints.mcp` names the MCP endpoint, `endpoints.auth` stays a string and names the owner sign-in `/v1/ghii/login`, and the additive `endpoints.sign_in` object names each current way to get a token (changes inside v1 are additive, §0.2); `CORE_PROTOCOL_VERSION` in `aimeat/src/utils/protocol-version.ts`, held to `x-aimeat-protocol` in `openapi.yaml` by `aimeat/security/protocol-versions.json` (`aimeat-core`); test `aimeat/test/unit/core-2026-11-from-4-0-0.test.ts`",
+      "missing": "Both documents state `protocol_version` and the claimed profiles."
+    },
+    {
+      "id": "DISC-02",
+      "section": 11,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "`CORE_PROTOCOL_VERSIONS_ACCEPTED` in `aimeat/src/utils/protocol-version.ts`, stated by `coreDiscoveryFields` in `aimeat/src/services/node-docs/core-discovery.ts`; test `aimeat/test/unit/core-2026-11-from-4-0-0.test.ts`",
+      "missing": "The node lists `2026-11` and `2026-12`. A 3.x peer states no protocol version, so it has no edition the list could name."
+    },
+    {
+      "id": "DISC-03",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/services/credentials/did-document.ts` (`createDidDocumentService`); `aimeat/src/services/credentials/vc-issuer.ts` (`defaultIssuerDid`)",
+      "missing": "Since 2026-11-24 the default id is the did:web of the node's public address (`AIMEAT_BASE_URL`); a configured `AIMEAT_VC_ISSUER_DID` still wins. Until then it was `did:web:${nodeId}.aimeat.example`, which does not resolve; the node still accepts that id as the issuer of credentials it signed before."
+    },
+    {
+      "id": "DISC-04",
+      "section": 11,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/wellknown.ts` (the MCP server card)",
+      "missing": "Since 2026-10-20 the card declares MCP `2026-07-28`, the highest revision the node serves, and lists every served revision in `supportedProtocolVersions` (`aimeat/src/mcp/protocol-version.ts`, held to `server/discover` and `initialize` by `aimeat/test/unit/mcp-protocol-version.test.ts`). It said `2025-06-18` until 2026-10-19 and `2025-11-25` until 2026-10-20."
+    },
+    {
+      "id": "DISC-05",
+      "section": 11,
+      "status": "met",
+      "evidence": "Same as PACE-21",
+      "missing": ""
+    },
+    {
+      "id": "SEC-01",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/gaii.ts` (`resolveIdentity`)",
+      "missing": ""
+    },
+    {
+      "id": "SEC-02",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/reserved-keys.ts` (`RESERVED_OWNER_KEY_PREFIXES`, `isReservedServerKey`); `aimeat/src/utils/scope-coverage.ts` (`WRITE_RESERVED_SCOPE`)",
+      "missing": ""
+    },
+    {
+      "id": "SEC-03",
+      "section": 12,
+      "status": "met",
+      "from": "4.0.0",
+      "evidence": "Same as AUTHZ-01: every authenticated route that changes data asks a scope word (`requireScope`, `requireRestScope`), admits only the person (`requireOwnerPrincipal`, the owner or operator role), or has a recorded reason in `aimeat/security/route-scope-exemptions.json`; `pnpm check:route-scopes` enforces it.",
+      "missing": ""
+    },
+    {
+      "id": "SEC-04",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/utils/url-validator.ts`, `aimeat/src/utils/outbound-connect-guard.ts`, `aimeat/src/utils/blocked-ip.ts`",
+      "missing": "Every validated hop connects through a dispatcher whose lookup checks the address the socket opens to, so DNS rebinding is refused at connect time; the loopback exception is decided on an address, never on host text (QA audit S4-01, S4-02, 2026-10-16)."
+    },
+    {
+      "id": "SEC-05",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/services/signed-node-request.ts` (`checkNodeRequest`); `aimeat/src/routes/federation-auth.ts` (the `POST /v1/federation/auth/verify` route; the `federation-peer` credential strategy)",
+      "missing": ""
+    },
+    {
+      "id": "SEC-06",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner/session.ts` (`setRefreshCookie`); `aimeat/src/middleware/oauth-round-cookie.ts` (`setRoundBinding`); `aimeat/src/services/sso/external-login.ts` (`setPendingCookie`)",
+      "missing": "No check script enforces it."
+    },
+    {
+      "id": "SEC-07",
+      "section": 12,
+      "status": "met",
+      "evidence": "TOTP secret AES-256-GCM (`aimeat/src/services/sign-in/totp.ts`); provider keys decrypted at call time only (`aimeat/src/services/ai/call-guards.ts`, `decryptOwnerKey`)",
+      "missing": ""
+    },
+    {
+      "id": "SEC-08",
+      "section": 12,
+      "status": "met",
+      "evidence": "`aimeat/src/config.ts` (`securityProfile` in `loadConfig`); `aimeat/src/config/private-host.ts` (`isPrivateHost`, `defaultSecurityProfile`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-01",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/node-pq-key.ts` (`deriveNodeMlDsaKey`: HKDF-SHA512 from the Ed25519 seed, one-way)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-02",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/wellknown.ts` (`public_keys`, both entries with `alg`, the ML-DSA-65 one with `kid`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-03",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/credentials/did-document.ts` (`#key-pq-1`, `JsonWebKey`, in `authentication` and `assertionMethod`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-04",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/pq-request.ts` (`pqRequestHeaders`); added to every request to a peer in `aimeat/src/utils/peer-fetch.ts`",
+      "missing": ""
+    },
+    {
+      "id": "PQ-05",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/pq-request.ts` (`checkPqRequest`, five-minute window); `aimeat/src/services/signed-node-request.ts`",
+      "missing": ""
+    },
+    {
+      "id": "PQ-06",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/pq-peer.ts` (`learnPeerPqKey` reads the peer's discovery only when its `public_key` is the known one; `pqPeerRefusal` pins)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-07",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/federation/pq-peer.ts`; `aimeat/src/services/signed-node-request.ts`; `aimeat/src/auth/credential-strategies-node.ts` (the federation peer strategy); the package and sale checks give the pin to the signed-request check (`aimeat/src/services/packages/peer/package-node-auth.ts`, `aimeat/src/services/package-grants/package-sale-auth.ts`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-08",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/federation-peer/lifecycle.ts` (`signature_pq` on a key change; the pin dropped); `aimeat/src/routes/federation-peer/peers.ts` (an operator's key edit drops the pin)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-09",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/identity/internal/pq-assertion.ts`; `aimeat/src/routes/agents-v2/token.ts` (checked before the assertion is spent); `aimeat/src/services/identity/key-sign-in.ts` (the other sign-ins with the agent's key, since 2026-12-25)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-10",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/enrolment.ts` (enrolment, migration and move); `aimeat/src/routes/agents/rekey.ts` (the owner's rekey, since 2026-12-03); `aimeat/src/routes/ghii/web-verify.ts` (the `app` agent's new key at a verified sign-in, since 2026-12-25)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-11",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/routes/agents-v2/card.ts` (the agent's `jwks.json` lists the AKP key)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-12",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/docsign/statement.ts` (`seal.pq`); `aimeat/src/services/docsign/internal/verify-signatures.ts` (`sealPostQuantum`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-13",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/credentials/vc-issuer.ts` (`credentialPq`); `aimeat/src/routes/verification.ts` (`credential_pq`)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-14",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/node-signer.ts` (HS512 with 512-bit keys per purpose)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-15",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/auth/node-signer.ts` (`LEGACY_NODE_KEY_TOKENS_UNTIL`: tokens without a key id are refused from 2027-02-03)",
+      "missing": ""
+    },
+    {
+      "id": "PQ-16",
+      "section": 13,
+      "status": "met",
+      "evidence": "aimeat.io and its app addresses accept `X25519MLKEM768` since 2026-12-03, checked with a client that offers only that group; the operator guide is `docs/operations/production-deployment.md` (\"Post-quantum key exchange\")",
+      "missing": "A node an operator runs behind its own edge meets it only when that edge does; the Security page says which."
+    },
+    {
+      "id": "PQ-17",
+      "section": 13,
+      "status": "met",
+      "evidence": "`aimeat/src/services/security/internal/crypto-posture.ts`; the Security page section `aimeat/public/views/admin/security-tab.pq.js`; `aimeat_admin_security_overview`",
+      "missing": ""
+    }
+  ]
+}

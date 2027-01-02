@@ -842,7 +842,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:3a111f32fee6d028e16449ac",
+      "digest": "sha256:799e5b3328dfa98a316eca12",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -1287,7 +1287,7 @@
       "aimeat/src/services/help/report.ts": "d8d9aabc90c71a00"
     },
     "project:security-audit": {
-      "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
+      "aimeat/scripts/lib/ready-direct.ts": "8e98b2ce1c9ffbf9",
       "aimeat/test/run-e2e-ci.ts": "3a2f0b0239bb2a40"
     },
     "agent:browser-verifier": {

@@ -26,6 +26,7 @@
  *   const r = bringDirect(deps);
  *   if (!r.ok) console.error(r.reason);
  * @version-history
+ *   v1.1.1 — 2027-01-02 — AFTER_REBASE has check:conformance: two sessions can edit the Core rows at once.
  *   v1.1.0 — 2026-12-25 — readyArgs: a removed or unknown flag is refused with what to do instead.
  *   v1.0.1 — 2026-12-25 — --main-red also holds in the first run of check:fast, not only after a rebase.
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -33,7 +34,7 @@
 
 /** The checks two changes that were green apart can turn red together: read records, lists and built files. */
 export const AFTER_REBASE = [
-    'check:skill-reviews', 'check:feature-list', 'check:it-adoption', 'check:everything', 'check:changelog',
+    'check:skill-reviews', 'check:feature-list', 'check:it-adoption', 'check:everything', 'check:conformance', 'check:changelog',
     'check:openapi-routes', 'check:mcp-schemas', 'check:locales', 'check:imports-tracked', 'check:suite-hygiene',
 ];
 

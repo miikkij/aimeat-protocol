@@ -307,6 +307,7 @@ const RATCHETS: Ratchet[] = [
     { file: 'aimeat/security/picture-words-baseline.json', label: 'Code strings using a picture word', check: 'check:picture-words', count: raw => Object.keys(JSON.parse(raw) as Record<string, string>).length, open: () => 0 },
     ...['road', 'hand', 'room', 'wall', 'image'].map(w => ({ file: `aimeat/security/locale-${w}-baseline.json`, label: `Strings using "${w}" as a picture`, check: 'check:locales', count: (raw: string) => Object.keys(JSON.parse(raw) as Record<string, string>).length, open: () => 0 })),
     { file: 'aimeat/security/plain-language-baseline.json', label: 'Messages not in plain language', check: 'check:plain-language', count: listLength('messages'), open: listLength('messages') },
+    { file: 'aimeat/security/core-untested-baseline.json', label: 'Core requirements met, no test named', check: 'check:conformance', count: listLength('untested'), open: listLength('untested') },
     { file: 'aimeat/security/mcp-schema-single-source.json', label: 'MCP schemas written by hand', check: 'check:mcp-schemas', count: listLength('tools'), open: listLength('tools') },
     { file: 'aimeat/security/connector-own-handlers.json', label: 'Connector handlers off dispatch', check: 'check:mcp-schemas', count: listLength('tools'), open: listLength('tools') },
     {
