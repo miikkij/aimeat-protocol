@@ -6,6 +6,8 @@
  *   list packages shared with an organism, and read a package's reputation/quality signals.
  *   Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — GET /v1/knowledge/organism/:id reads the agents of the active members, not every agent
+ *     of the node. The list is the same.
  *   2026-12-27 — clone_count leaves out a clone kept from the public (consumer accounts phase 5).
  *   2026-12-13 — The reputation's clone_count counts the derived-from rows the clone route wrote, not a
  *     derived-from link any package adds (security review 2026-12-13, F-b46ff1cfaf).
@@ -139,14 +141,17 @@ export function registerOrganismRoutes(
       return;
     }
 
-    // Find consents granted to this organism for package data — one IN query for every agent's
-    // consents (was listConsents PER agent = O(agents) node-scan), and the active members' own: a
-    // person who imports in person files the share under their GHII, which members read through but
-    // this list never named (coherence review C3; services/catalogue/directory.ts read the same on 2026-09-08).
-    const allAgents = await storage.listAgents();
-    const memberGhiis = (await storage.listMembers(organismId, { status: 'active' }))
-      .map(m => (m.ghii.includes('@') ? m.ghii : `${m.ghii}@${config.nodeId}`));
-    const holders = [...new Set([...allAgents.map(a => a.gaii), ...memberGhiis])];
+    // Find consents granted to this organism for package data — one IN query for the consents of the
+    // active members' agents, and the members' own: a person who imports in person files the share
+    // under their GHII, which members read through but this list never named (coherence review C3;
+    // services/catalogue/directory.ts read the same on 2026-09-08). Only an active member's share counts
+    // (below), so no other account's agents are read. The agents keep the order they were made in.
+    const members = await storage.listMembers(organismId, { status: 'active' });
+    const memberGhiis = members.map(m => (m.ghii.includes('@') ? m.ghii : `${m.ghii}@${config.nodeId}`));
+    const memberAgents = Object.values(await storage.getAgentsByOwners([...new Set(members.map(m => localAccountName(m.ghii)))]))
+      .flat()
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    const holders = [...new Set([...memberAgents.map(a => a.gaii), ...memberGhiis])];
     const consentsByAgent = await storage.listConsentsForAgents(
       holders, { recipient: `organism.${organismId}`, status: 'active' },
     );

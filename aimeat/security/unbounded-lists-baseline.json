@@ -157,9 +157,6 @@
     "src/routes/finance-ledger.ts": {
       "listVatCodes": 1
     },
-    "src/routes/knowledge/organism.ts": {
-      "listAgents": 1
-    },
     "src/routes/libs.ts": {
       "listSsoConnections": 1
     },
