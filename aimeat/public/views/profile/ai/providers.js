@@ -13,6 +13,7 @@
  *   classifierRow · regionRows · secRouting · secPolicy
  * @usage import { secProviders, secRouting, secPolicy } from './ai/providers.js';
  * @version-history
+ *   v1.17.0 — 2027-01-02 — An openai-compatible provider has a choice of the header that carries its key.
  *   v1.16.0 — 2026-12-22 — The row of a provider of the node says that agents' keys for it are held, and
  *     has the button that allows them (security review portion 31).
  *   v1.15.1 — 2026-12-22 — The button that allows a held key has an id, so the focus can go to it.
@@ -220,6 +221,9 @@ function providerOpen(ctx, p) {
         ${hasKey ? html`<${Action} small soft tone="danger" onClick=${() => pv.removeKey(p.id)}>${x('pv.removeKey')}<//>` : null}` : null,
     });
   }
+  if (p.auth?.type === 'key' && p.type === 'openai-compatible') {
+    rows.push({ k: x('pv.keyHeader'), v: keyHeaderSelect(p.auth.header, (v) => pv.saveKeyHeader(p, v), pv.busy === 'key'), sub: x('pv.keyHeaderHint') });
+  }
   for (const c of serves) {
     const cfg = p.capabilities?.[c];
     const hl = p.health?.[c];
@@ -336,6 +340,12 @@ function opServes(ops, c) {
   return (ops || []).includes(op);
 }
 
+/** Which HTTP header carries the key, for an address the person gives. */
+function keyHeaderSelect(value, onChange, disabled = false) {
+  return html`<${Select} fit ariaLabel=${x('pv.keyHeader')} value=${value || ''} disabled=${disabled} onChange=${onChange}
+    options=${[['', 'Authorization: Bearer'], ['api-key', 'api-key']]} />`;
+}
+
 function addForm(ctx) {
   const pv = ctx.pv;
   const d = pv.draft;
@@ -352,6 +362,7 @@ function addForm(ctx) {
       sub: x('pv.extensionHint') } : null,
     d.type !== 'local' ? { k: x('keyLabel'), v: html`<${TextField} box unmanaged value=${d.apiKey} placeholder=${x('pv.keyPlaceholder')} ariaLabel=${x('keyLabel')} onInput=${(v) => pv.setDraft({ apiKey: v })} />`,
       sub: d.type === 'openai-compatible' ? x('pv.keyOptional') : d.type === 'extension' ? x('pv.extKeyHint') : x('pv.keyHint') } : null,
+    d.type === 'openai-compatible' && d.apiKey ? { k: x('pv.keyHeader'), v: keyHeaderSelect(d.keyHeader, (v) => pv.setDraft({ keyHeader: v })), sub: x('pv.keyHeaderHint') } : null,
     { k: x('pv.serves'), v: html`<${Line} wrap gap="medium">${PROVIDER_TYPES[d.type].map((c) => html`<${Check} inline key=${c} checked=${!!d.caps[c]} onChange=${(v) => pv.toggleDraftCap(c, v)}>${x('cap.' + c)}<//>`)}<//>`,
       sub: x('pv.servesHint') },
   ];

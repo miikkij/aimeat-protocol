@@ -19,11 +19,12 @@
  *   - transcriptionModel() — a TranscriptionModelV4 that keeps the transport's whole result
  *   - AimeatTranscriptionOptions — what the gateway passes in providerOptions.aimeat
  * @version-history
+ *   v1.2.0 — 2027-01-02 — The key goes in the header the provider takes it in (keyOfTarget).
  *   v1.1.0 — 2026-10-08 — The transport's timed segments reach the AI SDK result (aiprov plan, A13).
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
  */
 import type { TranscriptionModelV4 } from '@ai-sdk/provider';
-import type { AiTarget } from '../../../ai-record/types.js';
+import { keyOfTarget, type AiTarget } from '../../../ai-record/types.js';
 import { transcribe, type TranscriptionResult } from '../../openrouter.js';
 
 export interface AimeatTranscriptionOptions {
@@ -51,7 +52,7 @@ export function transcriptionModel(target: AiTarget, modelId: string): AimeatTra
       const data = typeof options.audio === 'string'
         ? Buffer.from(options.audio, 'base64')
         : Buffer.from(options.audio.buffer, options.audio.byteOffset, options.audio.byteLength);
-      const r = await transcribe(target.key, modelId, {
+      const r = await transcribe(keyOfTarget(target), modelId, {
         data,
         mime: opts.mime ?? options.mediaType,
         filename: opts.filename ?? 'audio',

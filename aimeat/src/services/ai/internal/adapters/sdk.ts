@@ -21,6 +21,7 @@
  *   - OPENROUTER_ATTRIBUTION — the two headers OpenRouter's own address receives
  *   - COMPATIBLE_OPTIONS_KEY — where extra body fields for an OpenAI-compatible provider are filed
  * @version-history
+ *   v1.4.0 — 2027-01-02 — A target's key may go in the api-key header (keyHeader).
  *   v1.3.1 — 2026-10-31 — The OpenRouter attribution headers go to the in-region hosts too (isOpenRouterApiUrl).
  *   v1.3.0 — 2026-10-08 — A missing key (NO_API_KEY), an operation the type does not serve here
  *     (INVALID_PROVIDER) and a misrouted extension (INTERNAL_ERROR) are the node's own refusals,
@@ -37,7 +38,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createXai } from '@ai-sdk/xai';
 import { createMistral } from '@ai-sdk/mistral';
 import type { EmbeddingModelV4, ImageModelV4, LanguageModelV4, TranscriptionModelV4 } from '@ai-sdk/provider';
-import { isOpenRouterApiUrl, type AiTarget } from '../../../ai-record/types.js';
+import { isOpenRouterApiUrl, keyHeadersOf, keyOfTarget, type AiTarget } from '../../../ai-record/types.js';
 import { aiFetch } from '../../fetch.js';
 import { AiCompletionError } from '../../../ai-record/errors.js';
 
@@ -63,6 +64,16 @@ function requireKey(target: AiTarget): string {
   return target.key;
 }
 
+/**
+ * The key of an OpenAI-compatible target as its factory takes it. A self-hosted server legitimately has
+ * no key; the factory then sends no Authorization at all. A key with a header of its own goes in that
+ * header, and the factory gets no apiKey, so the key is never sent twice.
+ */
+function compatibleKey(target: AiTarget): { apiKey?: string; headers?: Record<string, string> } {
+  if (!target.key) return {};
+  return target.keyHeader ? { headers: keyHeadersOf(keyOfTarget(target)) } : { apiKey: target.key };
+}
+
 /** A language model for this target. */
 export function languageModel(target: AiTarget, modelId: string): LanguageModelV4 {
   const common = { baseURL: target.baseUrl, fetch: fetchOf(target) };
@@ -81,9 +92,7 @@ export function languageModel(target: AiTarget, modelId: string): LanguageModelV
     case 'local':
     case 'openai-compatible':
       return createOpenAICompatible({
-        name: COMPATIBLE_OPTIONS_KEY, ...common,
-        // A self-hosted server legitimately has no key; the factory then sends no Authorization at all.
-        ...(target.key ? { apiKey: target.key } : {}),
+        name: COMPATIBLE_OPTIONS_KEY, ...common, ...compatibleKey(target),
       }).chatModel(modelId) as LanguageModelV4;
     case 'extension':
       // An extension has no package: adapters/extension.ts builds its model (adapterFor('extension')).
@@ -113,8 +122,7 @@ export function embeddingModel(target: AiTarget, modelId: string): EmbeddingMode
     case 'local':
     case 'openai-compatible':
       return createOpenAICompatible({
-        name: COMPATIBLE_OPTIONS_KEY, ...common,
-        ...(target.key ? { apiKey: target.key } : {}),
+        name: COMPATIBLE_OPTIONS_KEY, ...common, ...compatibleKey(target),
       }).embeddingModel(modelId);
     default:
       throw new AiCompletionError('INVALID_PROVIDER', 400, `A ${target.type} provider does not make embeddings.`);

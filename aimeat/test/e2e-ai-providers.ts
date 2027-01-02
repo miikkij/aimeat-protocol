@@ -23,6 +23,7 @@
  *   - R1-R3: the routing endpoint, the MCP tools and the deprecated routes
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-providers.ts
  * @version-history
+ *   2027-01-02 -- 1c: a key that goes in the api-key header.
  *   2026-12-25 -- 8 and R3 assert that the old settings routes are gone; the 3.x branches are gone.
  *   v1.4.0 -- 2026-11-20 -- M1-M2: one capability's model (PUT /v1/ai/providers/:id/model and
  *     aimeat_ai_provider_model_set): the owner applies, an agent proposes and applies only with the token
@@ -250,6 +251,26 @@ const toolText = (r: any) => String(r?.result?.content?.[0]?.text ?? '');
         assert(bearer(req) === `Bearer ${key}`, `${id} carried ${bearer(req)}`);
         assert(r.body.data.route.chosenBy === 'call-provider', `${id} chosen by the call: ${r.body.data.route.chosenBy}`);
       }
+    });
+
+    await test('1c. a provider that reads its key in the api-key header gets it there, and only there', async () => {
+      const body = { ...compat('azure', 'deployment-1'), auth: { type: 'key', header: 'api-key' } };
+      const p = await put(a, 'my-azure', body);
+      assert(p.status === 200 && p.body.data.provider.auth.header === 'api-key', `put ${p.status}: ${JSON.stringify(p.body?.error ?? p.body.data.provider.auth)}`);
+      assert((await setKey(a, 'my-azure', 'az-owner-a-key')).status === 200, 'key');
+      const r = await complete(a, { provider: 'my-azure' });
+      assert(r.status === 200, `complete ${r.status}: ${JSON.stringify(r.body?.error)}`);
+      const req = stub.requests.filter(at('azure')).pop();
+      assert(req?.headers['api-key'] === 'az-owner-a-key' && req.headers.authorization === undefined, `sent: ${JSON.stringify(req?.headers)}`);
+      const t = await testProv(a, 'my-azure');
+      assert(t.status === 200, `test ${t.status}: ${JSON.stringify(t.body?.error)}`);
+      assert(stub.requests.filter(at('azure')).every(q => q.headers.authorization === undefined), 'the provider test must not send the key as a bearer');
+
+      const wrong = await put(a, 'my-azure', { ...body, auth: { type: 'key', header: 'x-any-header' } });
+      assert(wrong.status === 400, `a header outside the two is refused: ${wrong.status}`);
+      const other = await put(a, 'my-openai', { title: 'my-openai', type: 'openai', auth: { type: 'key', header: 'api-key' }, capabilities: { text: { enabled: true, model: 'openai-stub-model' } } });
+      assert(other.status === 400, `a provider with a fixed address takes no header: ${other.status}`);
+      assert((await json('/v1/ai/providers/my-azure', { method: 'DELETE', headers: auth(a.token) })).status === 200, 'removed');
     });
 
     await test('5b. every round of one /v1/llm conversation reaches OpenRouter with the same session_id, so its prompt cache can hit', async () => {

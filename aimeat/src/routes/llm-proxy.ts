@@ -27,6 +27,7 @@
  *   - llmProxyRouter(config, storage) — POST /v1/llm/chat/completions, GET /v1/llm/models
  * @usage mounted in server-bootstrap/routes-loader.ts; an agent uses <node>/v1/llm as its base URL
  * @version-history
+ *   v1.16.1 -- 2027-01-02 -- The key goes in the header the provider takes it in (keyOfTarget).
  *   v1.16.0 -- 2026-12-29 -- A call of the built-in chat's process is held to the models its attached files left it
  *     (services/chat/model-holds.ts).
  *   v1.15.1 -- 2026-12-22 -- A call that is planned again checks its provider tools again (security review
@@ -113,7 +114,7 @@ import { outputCapOf } from '../services/ai/node-key-hold.js';
 import { chatCallInputTokens, sentTextTokens } from '../services/ai/call-size.js';
 import { heldModels, heldTo } from '../services/chat/model-holds.js';
 import { callCost, filledTokens } from '../services/ai-catalog/price.js';
-import type { CostSource } from '../services/ai-record/types.js';
+import { keyOfTarget, type CostSource } from '../services/ai-record/types.js';
 import { logger } from '../utils/logger.js';
 import { readJson } from '../utils/read-capped.js';
 import { servedProvenanceOf, setProvenanceHeaders, recordUrlFor } from '../services/ai/provenance-marks.js';
@@ -174,7 +175,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
             // A provider that does not speak this dialect has no OpenAI-shaped list: the model the
             // node would use is the one it lists.
             const models = speaksOpenAiChat(plan.providerType)
-                ? await listModels(plan.key, plan.baseUrl, 'chat')
+                ? await listModels(keyOfTarget(plan.target), plan.baseUrl, 'chat')
                 : [{ id: plan.model }];
             // OpenAI's shape, because that is what a client asking this URL parses.
             res.json({
@@ -330,7 +331,7 @@ export function llmProxyRouter(config: AimeatConfig, storage: Storage): Router {
                     ? { ...upstream, model: c.model, session_id: cacheSessionId(body), usage: { include: true } }
                     : { ...upstream, model: c.model };
                 const r = speaksOpenAiChat(c.provider.type)
-                    ? await chatCompletionRaw(c.target.key, c.target.baseUrl, routed, controller.signal)
+                    ? await chatCompletionRaw(keyOfTarget(c.target), c.target.baseUrl, routed, controller.signal)
                     : await openAiChat(c.target, c.model, { ...upstream, model: c.model } as OpenAiChatBody, controller.signal);
                 if (r.ok) return r;
                 // The reason by the one policy (services/ai-record/errors.ts): at most 4 KB read, the JSON

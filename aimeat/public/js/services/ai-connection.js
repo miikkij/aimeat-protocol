@@ -48,6 +48,7 @@
  *   import { readConnection } from '/js/services/ai-connection.js';
  *   const { settings } = await readConnection();
  * @version-history
+ *   v2.1.0 — 2027-01-02 — A provider's write keeps auth.header while its address stays the same.
  *   v2.0.0 — 2026-12-23 — legacyOr, legacyGone and isGone are gone: this file is served by the node it
  *     talks to, so the removed settings routes could only answer it 410 (security review portion 31, D2).
  *   v1.2.0 — 2026-12-22 — A key held back after a change of address is known: settingsOf() answers it as
@@ -136,7 +137,7 @@ function bodyOf(p, capabilities) {
   return {
     title: p.title, type: p.type,
     ...(p.type === 'openrouter' ? {} : { baseUrl: p.base_url }),
-    auth: { type: p.auth?.type === 'none' ? 'none' : 'key' },
+    auth: { type: p.auth?.type === 'none' ? 'none' : 'key', ...(p.auth?.header ? { header: p.auth.header } : {}) },
     capabilities,
   };
 }
@@ -299,7 +300,7 @@ export async function saveConnection(current, { provider, baseUrl, apiKey }) {
     await apiPut(`/v1/ai/providers/${id}`, {
       title: same ? current.title : TITLES[id], type,
       ...(type === 'openrouter' ? {} : { baseUrl: url }),
-      auth: { type: keyed ? 'key' : 'none' },
+      auth: { type: keyed ? 'key' : 'none', ...(keyed && sameAddress && current.auth?.header ? { header: current.auth.header } : {}) },
       capabilities: capabilitiesFor(type, same ? current : null, models),
     });
   }

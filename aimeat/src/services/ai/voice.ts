@@ -6,6 +6,7 @@
  * @structure streamReply, streamSpeech; bounded SSE parsing; speech price cache
  * @usage await streamReply(storage, config, principal, options, signal, emit)
  * @version-history
+ *   v1.16.2 - 2027-01-02 - The key goes in the header the provider takes it in (keyOfTarget).
  *   v1.16.1 - 2026-12-30 - A reply goes past a stream frame that is no object, and takes the provider's token
  *     counts only as numbers (security review portion 98, V3-10).
  *   v1.16.0 - 2026-12-26 - The reply and the speech pass the call's own word on `fallback` to the plan, as
@@ -72,7 +73,7 @@ import { SseLineReader, SseTooLargeError } from './sse.js';
 import type { AiCandidate } from './internal/route-plan.js';
 import { checkSpeechVoice, speechAudioOf, speechFormatHint, speechTakesNoVoice } from './internal/voice-audio.js';
 import { callCost, filledTokens, type CallPrice } from '../ai-catalog/price.js';
-import { isOpenRouterApiUrl } from '../ai-record/types.js';
+import { isOpenRouterApiUrl, keyOfTarget } from '../ai-record/types.js';
 import { servedProvenanceOf } from './provenance-marks.js';
 import { logger } from '../../utils/logger.js';
 import { cutText, numberValue, objectValue } from '../../utils/stored-value.js';
@@ -211,7 +212,7 @@ export async function streamReply(storage: Storage, config: AimeatConfig, gaii: 
       temperature: options.temperature, top_p: options.top_p, max_tokens: length,
       ...(options.reasoning ? { reasoning: options.reasoning } : {}), stream: true, stream_options: { include_usage: true } };
     const r = speaksOpenAiChat(c.provider.type)
-      ? await chatCompletionRaw(c.target.key, c.target.baseUrl, body, signal)
+      ? await chatCompletionRaw(keyOfTarget(c.target), c.target.baseUrl, body, signal)
       : await openAiChat(c.target, c.model, body, signal);
     if (!r.ok) throw await statusFailure(r, 'The conversation');
     if (!r.body) throw Object.assign(new Error('The conversation provider sent no body.'), { status: 502 });
@@ -264,7 +265,7 @@ async function speechPrice(plan: AiCallPlan): Promise<number | undefined> {
   if (!isOpenRouterApiUrl(plan.baseUrl)) return undefined;
   const key = plan.baseUrl + '/' + plan.model; const cached = speechPrices.get(key);
   if (cached && Date.now() - cached.at < 300000) return cached.price;
-  const models = await listModels(plan.key, plan.baseUrl, 'speech');
+  const models = await listModels(keyOfTarget(plan.target), plan.baseUrl, 'speech');
   const model = models.find(row => row.id === plan.model);
   const price = Number(model?.pricing?.prompt);
   if (!Number.isFinite(price) || price < 0) throw new AiCompletionError('NO_SPEECH_PRICE', 400, 'Select a speech model listed by the provider.');
@@ -331,7 +332,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
         const mime = typeof r.mimeType === 'string' && r.mimeType.startsWith('audio/') ? r.mimeType : options.response_format === 'mp3' ? 'audio/mpeg' : 'audio/pcm';
         return new Response(new Uint8Array(Buffer.from(r.audio, 'base64')), { headers: { 'content-type': mime } });
       })()
-      : await speechRaw(plan.key, plan.baseUrl, { model: c.model, input: options.input,
+      : await speechRaw(keyOfTarget(plan.target), plan.baseUrl, { model: c.model, input: options.input,
         ...(voice ? { voice } : {}), response_format: options.response_format, speed: options.speed,
         ...(options.instructions ? { provider: { options: { openai: { instructions: options.instructions } } } } : {}) }, signal);
     if (!response.ok) throw await statusFailure(response, 'The speech');
@@ -368,7 +369,7 @@ export async function streamSpeech(storage: Storage, config: AimeatConfig, gaii:
   } finally {
     await reader.cancel().catch(error => logger.debug('[voice] cancelled audio reader', { error: String(error) })); reader.releaseLock();
     if (generation) {
-      try { cost = await generationCost(plan.key, plan.baseUrl, generation); }
+      try { cost = await generationCost(keyOfTarget(plan.target), plan.baseUrl, generation); }
       catch (error) { logger.warn('[voice] exact speech cost unavailable; catalogue estimate retained', { error: String(error) }); }
     }
     // The provider's charge, the listed price, and else what the call held (catalog/price.ts settledCost).

@@ -10,6 +10,7 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2027-01-02 — An api-key header is dropped on a redirect to another origin, as Authorization is.
  *   2026-12-30 — stripTrailingSlashes moved to utils/trailing-slashes.ts, which the configuration imports.
  *   2026-12-29 — `unsigned`: a request that names no node is not signed with this node's key.
  *   2026-12-26 — A 307/308 that would resend a body from https to http is refused, also on the same host
@@ -205,7 +206,7 @@ export interface SafeFetchInit extends RequestInit {
  * signer error or null result leaves the request unsigned — signing must never break egress.
  */
 /** Dropped on every redirect that leaves the original origin, whatever the caller named. */
-const ALWAYS_SENSITIVE_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
+const ALWAYS_SENSITIVE_HEADERS = ['authorization', 'cookie', 'proxy-authorization', 'api-key'];
 
 type OutboundRequestSigner =(targetUrl: string) => Promise<Record<string, string> | null>;
 let outboundSigner: OutboundRequestSigner | null = null;

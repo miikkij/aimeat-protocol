@@ -17,6 +17,7 @@
  *   - imageModel() — an ImageModelV4 for any target the node's transport reaches
  *   - AimeatImageMetadata — what the adapter reports beside the bytes
  * @version-history
+ *   v1.3.0 — 2027-01-02 — The key goes in the header the provider takes it in (keyOfTarget).
  *   v1.2.0 — 2026-12-23 — The token counts a provider reports for a picture are passed on (security
  *     review portion 38, F-aac3d756a9).
  *   v1.1.0 — 2026-10-18 — The AI SDK's `files` and `mask` reach the transport as input pictures, in
@@ -24,7 +25,7 @@
  *   v1.0.0 — 2026-09-28 — Initial, with the gateway (V1 of the System 2 plan).
  */
 import type { ImageModelV4, ImageModelV4File } from '@ai-sdk/provider';
-import type { AiTarget } from '../../../ai-record/types.js';
+import { keyOfTarget, type AiTarget } from '../../../ai-record/types.js';
 import { generateImage } from '../../openrouter.js';
 
 /** Filed under `providerMetadata.aimeat.images[0]` for the one image a call makes. */
@@ -58,7 +59,7 @@ export function imageModel(target: AiTarget, modelId: string): ImageModelV4 {
     async doGenerate(options) {
       const references = (options.files ?? []).map(pictureOf);
       const mask = options.mask ? pictureOf(options.mask) : undefined;
-      const r = await generateImage(target.key, modelId, options.prompt ?? '', target.baseUrl, {
+      const r = await generateImage(keyOfTarget(target), modelId, options.prompt ?? '', target.baseUrl, {
         ...(options.size ? { size: options.size } : {}),
         ...(options.abortSignal ? { signal: options.abortSignal } : {}),
         // OpenRouter has its own image endpoint; local and custom servers copy the OpenAI images API.

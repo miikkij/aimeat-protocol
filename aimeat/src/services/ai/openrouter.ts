@@ -15,6 +15,8 @@
  *   - listModels(apiKey, baseUrl?, modality?) — fetch available models
  *   - sniffImage(bytes) — a picture's format and pixel size from its header
  * @version-history
+ *   v4.3.0 — 2027-01-02 — Every call takes the key with its header (ProviderKey), so a provider may get
+ *     it in api-key.
  *   v4.2.4 — 2026-12-23 — The provider kinds and default addresses of the removed AI settings routes,
  *     and the two model lists only they asked for, are gone (security review portion 31, D2).
  *   v4.2.3 — 2026-12-23 — A picture carries the token counts the provider reports (security review
@@ -82,7 +84,7 @@ import { logger } from '../../utils/logger.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
 import { httpStatusField, providerReason, providerReasonFromText, retryAfterHeader } from '../ai-record/errors.js';
-import { isOpenRouterApiUrl } from '../ai-record/types.js';
+import { isOpenRouterApiUrl, keyHeadersOf, type ProviderKey } from '../ai-record/types.js';
 
 /** The most of one answer this node reads from the AI provider: a model list, a transcript, images
  *  as base64. Read under a ceiling so the provider does not decide how much memory a call takes
@@ -217,7 +219,7 @@ function dataUrlOf(p: { data: Buffer; mime: string }): string {
 
 /** The headers and body of one image request, in the shape its wire takes (ImageInputs). */
 function imageRequestBody(
-  apiKey: string | undefined, baseUrl: string, model: string, prompt: string, size: string | undefined, inputs: ImageInputs | undefined,
+  apiKey: ProviderKey, baseUrl: string, model: string, prompt: string, size: string | undefined, inputs: ImageInputs | undefined,
 ): { headers: Record<string, string>; body: string | FormData } {
   const headers = providerHeaders(apiKey, baseUrl);
   if (!inputs) {
@@ -260,7 +262,7 @@ function imageRequestBody(
  * reported at once, because retrying a real error just makes the person wait longer for it.
  */
 export async function generateImage(
-  apiKey: string | undefined,
+  apiKey: ProviderKey,
   model: string,
   prompt: string,
   baseUrl: string = OPENROUTER_BASE,
@@ -376,9 +378,8 @@ const STT_TIMEOUT_MS = 120_000;
  * request itself rather than through the gateway, and two places building these by hand is how the
  * attribution headers end up on one route and not the other.
  */
-export function providerHeaders(apiKey: string | undefined, baseUrl: string): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+export function providerHeaders(apiKey: ProviderKey, baseUrl: string): Record<string, string> {
+  const headers = keyHeadersOf(apiKey);
   if (baseUrl === OPENROUTER_BASE || isOpenRouterApiUrl(baseUrl)) {
     headers['HTTP-Referer'] = 'https://aimeat.io';
     headers['X-Title'] = 'AIMEAT';
@@ -454,7 +455,7 @@ export interface CompletionOptions {
  * that is services/ai/completion.ts, and every caller of this goes through it first.
  */
 export async function chatCompletionRaw(
-  apiKey: string | undefined,
+  apiKey: ProviderKey,
   baseUrl: string,
   body: Record<string, unknown>,
   signal?: AbortSignal,
@@ -468,7 +469,7 @@ export async function chatCompletionRaw(
 }
 
 /** Speech transport shares the same guarded caller and never receives a client-selected URL. */
-export async function speechRaw(apiKey: string | undefined, baseUrl: string, body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+export async function speechRaw(apiKey: ProviderKey, baseUrl: string, body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
   return safeFetch(`${baseUrl}/audio/speech`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...providerHeaders(apiKey, baseUrl) },
     body: JSON.stringify(body), signal,
@@ -476,7 +477,7 @@ export async function speechRaw(apiKey: string | undefined, baseUrl: string, bod
 }
 
 /** OpenRouter reports the actual charge separately for binary speech responses. */
-export async function generationCost(apiKey: string | undefined, baseUrl: string, id: string): Promise<number | undefined> {
+export async function generationCost(apiKey: ProviderKey, baseUrl: string, id: string): Promise<number | undefined> {
   if (!isOpenRouterApiUrl(baseUrl)) return undefined;
   const response = await safeFetch(`${baseUrl}/generation?id=${encodeURIComponent(id)}`, {
     headers: providerHeaders(apiKey, baseUrl), signal: AbortSignal.timeout(5000),
@@ -488,7 +489,7 @@ export async function generationCost(apiKey: string | undefined, baseUrl: string
 }
 
 export async function transcribe(
-  apiKey: string | undefined,
+  apiKey: ProviderKey,
   model: string,
   audio: TranscriptionAudio,
   baseUrl: string = OPENROUTER_BASE,
@@ -574,12 +575,11 @@ export async function transcribe(
  * return their whole catalogue, which is the sane fallback.
  */
 export async function listModels(
-  apiKey: string | undefined,
+  apiKey: ProviderKey,
   baseUrl: string = OPENROUTER_BASE,
   modality: ModelModality = 'chat',
 ): Promise<OpenRouterModel[]> {
-  const headers: Record<string, string> = {};
-  if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+  const headers = keyHeadersOf(apiKey);
 
   const qs = modality === 'chat' ? '' : `?output_modalities=${encodeURIComponent(modality)}`;
   const resp = await safeFetch(`${baseUrl}/models${qs}`, { headers, signal: AbortSignal.timeout(MODEL_LIST_TIMEOUT_MS) });

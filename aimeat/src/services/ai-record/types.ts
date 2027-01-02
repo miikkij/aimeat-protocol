@@ -14,6 +14,7 @@
  *   - adapterTypeOf() — the owner's legacy provider setting mapped to an adapter type
  *   - CostSource — where the cost recorded for a call came from
  * @version-history
+ *   2027-01-02 — ProviderKey, keyHeadersOf and keyOfTarget: a key may go in the api-key header (AiTarget.keyHeader).
  *   2026-12-23 — CostSource comment: `estimate` is also a paid picture's, recording's or speech's held amount.
  *   2026-10-31 — OPENROUTER_API_HOSTS and isOpenRouterApiUrl: the global and the two in-region hosts.
  *   2026-10-16 — isLoopback reads a literal 127.0.0.0/8 address, not any host text starting with "127." (QA audit S4-01).
@@ -73,6 +74,23 @@ export function isOpenRouterApiUrl(url: string): boolean {
   return u.protocol === 'https:' && OPENROUTER_API_HOSTS.includes(u.hostname.toLowerCase());
 }
 
+/** The header a key goes in when it is not `Authorization: Bearer`. Azure AI and many API gateways read this one. */
+export type ProviderKeyHeader = 'api-key';
+
+/** A key as the transport takes it: alone it goes as `Authorization: Bearer`, with a header it goes in that one. */
+export type ProviderKey = string | undefined | { key: string; header: ProviderKeyHeader };
+
+/** The key headers of one request: none without a key. The one place that decides how a key is sent. */
+export function keyHeadersOf(key: ProviderKey): Record<string, string> {
+  if (!key) return {};
+  return typeof key === 'string' ? { Authorization: `Bearer ${key}` } : { [key.header]: key.key };
+}
+
+/** A target's key as the transport takes it. */
+export function keyOfTarget(t: Pick<AiTarget, 'key' | 'keyHeader'>): ProviderKey {
+  return t.key && t.keyHeader ? { key: t.key, header: t.keyHeader } : t.key;
+}
+
 /** One resolved destination for a call. Built by prepareAiCall, never from a request body. */
 export interface AiTarget {
   type: AiAdapterType;
@@ -80,6 +98,8 @@ export interface AiTarget {
   baseUrl: string;
   /** The decrypted key that pays. Undefined only for a provider that needs none. Never logged. */
   key: string | undefined;
+  /** The header the key goes in. Absent: `Authorization: Bearer`. Types openai-compatible and local only. */
+  keyHeader?: ProviderKeyHeader;
   /**
    * Private origins this call may reach: the operator's own local server at an origin they listed in
    * AIMEAT_AI_PROVIDER_EGRESS. Never set for an owner's provider (services/ai/providers.ts).

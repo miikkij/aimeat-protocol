@@ -36,6 +36,7 @@
  *   PROVIDER_PREFIX · fixedBaseUrlOf · typeAllowed · parseAiProvider · nodeAiProviders ·
  *   ownerProviderRecords · providerTarget · providerView
  * @version-history
+ *   2027-01-02 — auth.header 'api-key': an openai-compatible or local provider may take its key in that header.
  *   2026-12-22 — A stored record that names another id than its key is no provider, and an address is text (security review portion 31).
  *   2026-12-22 — legacy.ownKey: the owner decides the migrated provider's key (security review portion 31, F-b59ec4d154).
  *   2026-11-01 — The node's own OpenRouter provider exists only when nodeOpenRouterKey gives a key: none on the own-key choice (ai.region_mode own).
@@ -69,7 +70,7 @@ import {
 } from './provider-common.js';
 import {
   FIXED_BASE_URLS, FIXED_PROVIDER_TYPES, isFixedType,
-  type AiAdapterType, type AiCapability, type AiTarget, type FixedProviderType,
+  type AiAdapterType, type AiCapability, type AiTarget, type FixedProviderType, type ProviderKeyHeader,
 } from '../ai-record/types.js';
 import { nodeOpenRouterKey } from './node-openrouter-key.js';
 
@@ -78,9 +79,10 @@ export type AiProviderSource = 'node' | 'builtin' | 'owner';
 /**
  * How a provider is authorised. `key`: the owner's key stored beside the record (an owner's
  * provider only). `env`: the NAME of a variable on this node (the operator's only). `none`: nothing
- * is sent. `node`: the node's own key, and only `node-openrouter` has it.
+ * is sent. `node`: the node's own key, and only `node-openrouter` has it. `header`: the key goes in the
+ * `api-key` header and not as `Authorization: Bearer`, at an address the record names (openai-compatible, local).
  */
-export interface ProviderAuth { type: 'key' | 'env' | 'none' | 'node'; env?: string; optional?: boolean }
+export interface ProviderAuth { type: 'key' | 'env' | 'none' | 'node'; env?: string; optional?: boolean; header?: ProviderKeyHeader }
 
 /** How one provider serves one capability (docs/internal/llmproviderintegrations/11, section 4). */
 export interface ProviderCapabilityConfig {
@@ -455,6 +457,13 @@ export function parseAiProvider(
       : "auth: { type: 'key' } (the key is set separately, on the web page) or { type: 'none' }.");
   }
   if (type && isFixedType(type) && auth.type === 'none') problems.push(`auth: a ${type} provider needs a key.`);
+  // How the key is sent. 'bearer' is the default written out; any other name is refused, not read as one.
+  if (a.header !== undefined && a.header !== null && a.header !== 'bearer') {
+    if (a.header !== 'api-key') problems.push("auth.header: 'api-key', or nothing for Authorization: Bearer.");
+    else if (type !== 'openai-compatible' && type !== 'local') problems.push('auth.header: only an openai-compatible or local provider chooses it; every other type has its own.');
+    else if (auth.type === 'none') problems.push('auth.header: a provider without a key sends none.');
+    else auth.header = 'api-key';
+  }
 
   const capabilities = type ? parseCapabilities(raw.capabilities, type, problems) : {};
   if (problems.length || !type) return { provider: null, problems };
@@ -580,7 +589,10 @@ function allowOriginsOf(p: AiProvider, config: AimeatConfig): string[] {
 /** Where a call to this provider goes, with the key that pays. */
 export function providerTarget(p: AiProvider, config: AimeatConfig, key: string | undefined): AiTarget {
   const allow = allowOriginsOf(p, config);
-  return { type: p.type, baseUrl: p.baseUrl, key, ...(allow.length ? { allowOrigins: allow } : {}) };
+  return {
+    type: p.type, baseUrl: p.baseUrl, key, ...(p.auth.header ? { keyHeader: p.auth.header } : {}),
+    ...(allow.length ? { allowOrigins: allow } : {}),
+  };
 }
 
 /** A provider as an endpoint shows it: never a key, only whether one is set. */
@@ -589,7 +601,7 @@ export function providerView(p: AiProvider, hasKey?: boolean): Record<string, un
     id: p.id, title: p.title, type: p.type, source: p.source, base_url: p.baseUrl,
     ...(p.extension ? { extension: p.extension } : {}),
     auth: {
-      type: p.auth.type, ...(p.auth.env ? { env: p.auth.env } : {}),
+      type: p.auth.type, ...(p.auth.env ? { env: p.auth.env } : {}), ...(p.auth.header ? { header: p.auth.header } : {}),
       ...(p.source === 'owner' && p.auth.type === 'key' ? { has_key: !!hasKey } : {}),
     },
     leaves: p.leaves,

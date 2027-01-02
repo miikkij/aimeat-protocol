@@ -13,6 +13,8 @@
  *   askedFor · testableCapOf · untestedIn
  * @usage const pv = useProviders(); … renderProviders(ctx) reads ctx.pv
  * @version-history
+ *   v1.10.0 — 2027-01-02 — saveKeyHeader, and a draft's keyHeader: which HTTP header carries the key of an
+ *     openai-compatible provider. Every write of a provider keeps the stored one.
  *   v1.9.3 — 2026-12-29 — pv.power: whether a text call would run now, who pays, and which pocket of the node's key is empty.
  *   v1.9.2 — 2026-12-22 — A settingsUrl that names a provider of the node goes to the button that allows an
  *     agent's held key for it (security review portion 31).
@@ -119,7 +121,7 @@ export function slug(title) {
   return s.length >= 2 ? s : '';
 }
 
-const EMPTY_DRAFT = { type: 'openrouter', title: '', baseUrl: '', extension: '', apiKey: '', caps: { text: true } };
+const EMPTY_DRAFT = { type: 'openrouter', title: '', baseUrl: '', extension: '', apiKey: '', keyHeader: '', caps: { text: true } };
 /** A form's message: a success goes after six seconds, a failure stays until the next message, so
  *  the person can read what went wrong (a failed test said why for six seconds only). */
 const flashFor = (setter) => (text, error = false) => {
@@ -152,13 +154,16 @@ const scrollToTest = () => scrollWhenDrawn(() => document.querySelector(`[aria-l
 const scrollToKey = (id) => scrollWhenDrawn(() => keyControl(id), 'center');
 const scrollToProviders = () => scrollWhenDrawn(() => document.getElementById('ai-providers'), 'start');
 
+/** A provider's `auth` in a PUT body: the header is sent with a key only. */
+const authOf = (type, header) => ({ type, ...(type === 'key' && header ? { header } : {}) });
+
 /** A provider as the PUT body takes it back: its fields, with the capabilities as the record keeps them. */
 function bodyOf(p, capabilities) {
   return {
     title: p.title, type: p.type,
     ...(p.type === 'local' || p.type === 'openai-compatible' ? { baseUrl: p.base_url } : {}),
     ...(p.extension ? { extension: p.extension } : {}),
-    auth: { type: p.auth?.type === 'none' ? 'none' : 'key' },
+    auth: authOf(p.auth?.type === 'none' ? 'none' : 'key', p.auth?.header),
     capabilities,
   };
 }
@@ -403,7 +408,8 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
         title: draft.title.trim() || id, type: draft.type, capabilities,
         ...(draft.type === 'local' || draft.type === 'openai-compatible' ? { baseUrl: draft.baseUrl.trim() } : {}),
         ...(draft.type === 'extension' ? { extension: draft.extension.trim() } : {}),
-        auth: { type: draft.type === 'local' || (draft.type === 'openai-compatible' && !draft.apiKey) ? 'none' : 'key' },
+        auth: authOf(draft.type === 'local' || (draft.type === 'openai-compatible' && !draft.apiKey) ? 'none' : 'key',
+          draft.type === 'openai-compatible' ? draft.keyHeader : ''),
       };
       const r = await apiPut(`/v1/ai/providers/${id}`, body);
       if (r?.ok === false) throw r;
@@ -460,6 +466,19 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
         await load();
       } catch (e) { toast(errText(e, x('saveFailed')), true); }
     }, { danger: true });
+  };
+
+  /** Which header carries the key ('' for Authorization: Bearer), stored at once. The key stays. */
+  const saveKeyHeader = async (p, header) => {
+    const flash = flashFor(setKeyMsg);
+    setBusy('key');
+    try {
+      const r = await apiPut(`/v1/ai/providers/${p.id}`, bodyOf({ ...p, auth: { ...p.auth, header } }, capsOf(p)));
+      if (r?.ok === false) throw r;
+      flash(x('providerSaved'));
+      await load();
+    } catch (e) { flash(errText(e, x('saveFailed')), true); }
+    setBusy(false);
   };
 
   /** Turn one capability on or off, or give it a model, and store the provider at once. */
@@ -625,7 +644,7 @@ export function useProviders({ confirm, toast, reveal = () => {} }) {
   return {
     view, policy, classifier, power, decideProviders, ccDraft, setCcDraft, error, providers, owned, openId, adding, draft, keyDraft, modelDraft, testCap, models,
     routeDraft, rulesDraft, policyDraft, busy, msg, keyMsg, addMsg, routeMsg, policyMsg, off, failing,
-    load, toggle, showKey, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, allowKey, removeKey,
+    load, toggle, showKey, setAdding, setDraft, toggleDraftCap, add, setKeyDraft, saveKey, saveKeyHeader, allowKey, removeKey,
     setModelDraft: (c, patch) => setModelDraft((d) => ({ ...d, [c]: { ...(d[c] || capDraftOf(null)), ...patch } })), saveCap, changedCaps, saveAllCaps, setTestCap, test, testNow, remove, find,
     editRouting, setRoute, setRule, saveRouting, editPolicy, setPolicyField, savePolicy,
   };
