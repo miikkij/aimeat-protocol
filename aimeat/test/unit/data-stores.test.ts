@@ -16,6 +16,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/data-stores.test.ts
  * @version-history
  *   v1.0.0 — 2027-01-02 — Initial.
+ *   v1.0.1 — 2027-01-02 — A bar and a backslash stay inside their table cell.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { rmSync } from 'node:fs';
@@ -293,5 +294,11 @@ describe('pnpm check:data-stores', () => {
   it('writes a page that names every table and every reserved key', () => {
     const page = renderPage(register, code);
     for (const name of [...Object.keys(register.tables), ...Object.keys(register.memoryKeys)]) expect(page).toContain(`\`${name}\``);
+  });
+
+  it('a bar and a backslash in a register text stay inside their table cell', () => {
+    const edited = structuredClone(register);
+    edited.tables.Passkey.what = 'Ends with a backslash and a bar \\| here';
+    expect(renderPage(edited, code)).toContain('| Ends with a backslash and a bar \\\\\\| here |');
   });
 });

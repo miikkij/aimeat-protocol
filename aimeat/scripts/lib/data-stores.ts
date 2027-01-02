@@ -26,6 +26,7 @@
  * @usage const problems = problemsOf(readRegister(process.cwd()), facts);
  * @version-history
  *   v1.0.0 — 2027-01-02 — Initial.
+ *   v1.0.1 — 2027-01-02 — A backslash in a register text is escaped in its table cell, as the bar is.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -194,7 +195,7 @@ export function problemsOf(register: Register, facts: Facts): string[] {
 }
 
 const code = (s: string): string => `\`${s}\``;
-const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+const cell = (s: string): string => s.replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ').trim();
 
 /** What an erasure does with the table, in one cell. */
 function erasureCell(row: StoreRow): string {
