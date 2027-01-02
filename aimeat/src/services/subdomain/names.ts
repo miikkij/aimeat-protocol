@@ -12,6 +12,8 @@
  *            ensureAppSubdomain — the app's own label, created on first use.
  * @usage import { ensureAppSubdomain, SUBDOMAIN_RE } from './names.js';
  * @version-history
+ *   v1.1.4 — 2027-01-02 — ensureAppSubdomain reads the app's own labels and asks for one candidate at a time; it
+ *     read every label of the node each time an app's address was needed. The answers are the same.
  *   v1.1.3 — 2026-12-26 — A released label that another app took meanwhile is not answered as the first app's
  *     address (security review portion 60).
  *   v1.1.2 — 2026-12-25 — A held label the sweep released while its app came back is not answered as the
@@ -71,26 +73,28 @@ export function draftBaseLabel(label: string): string | null {
 export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig, ownerBare: string, filename: string): Promise<string | null> {
   if (!config.appHost) return null;
   const target = `${ownerBare}/${filename}`;
-  const sites = await storage.listSubdomainSites();
   // A mapping the operator turned OFF is an answer, not an absence. Matching only enabled rows
   // meant the next open of that app minted a SECOND label for the same target (`notes-2`), so
   // "off" was worked around by the node itself within minutes and the operator never saw why.
   // A disabled mapping now means this app has no address of its own, and the callers fall back
   // to the shared path form, which serves the same app.
-  let forTarget = sites.filter(s => s.kind === 'app' && s.target === target);
+  const appLabels = async () => (await storage.listSubdomainSitesByTarget(target)).filter(s => s.kind === 'app');
+  let forTarget = await appLabels();
   // A label held since its app went away (services/subdomain/held-app-labels.ts) is this target's own: the
   // owner published the same app again, so it is no longer held.
   // An operator's redirect that leads to it leads to an app again (./app-redirects.ts).
   const back = forTarget.filter(s => s.heldSince);
   // A label the sweep released since the read above is no longer there; it is free, and made again below. One
-  // that another app took after the release is that app's, and the create below finds it taken.
+  // that another app took after the release is that app's, and the lookup below finds it taken.
   const released = new Set<string>();
   for (const s of back) {
     const now = await storage.updateSubdomainSite(s.subdomain, { heldSince: null });
     if (now?.kind !== 'app' || now.target !== target) released.add(s.subdomain);
   }
   forTarget = forTarget.filter(s => !released.has(s.subdomain));
-  if (back.length) await clearRedirectMarks(storage, redirectsTo(sites, new Set(back.map(s => s.subdomain)), config));
+  // Every redirect is read here, and only here: which label one leads to is in its address, not in a column.
+  // This runs once, when an app comes back.
+  if (back.length) await clearRedirectMarks(storage, redirectsTo(await storage.listSubdomainSites(), new Set(back.map(s => s.subdomain)), config));
   // A forward held with the app when it was deleted (holdForwardsTo there) is one more address of the
   // app, never its own: the app keeps the origin its visitors' storage is on.
   const live = forTarget.filter(s => s.enabled);
@@ -98,18 +102,23 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
   if (own) return own.subdomain;
   if (forTarget.length > 0) return null;
 
-  const taken = new Set(sites.map(s => s.subdomain).filter(n => !released.has(n)));
+  const taken = new Set<string>();
   // A node name (login, account, pay...) is never an app's label, nor is a punycode one that a person
   // reads as a node name (services/subdomain/node-labels.ts).
-  const free = (n: string) => SUBDOMAIN_RE.test(n) && !RESERVED_SUBDOMAINS.has(n) && !isNodeApexLabel(n, config)
-    && !looksLikeNodeName(n, config, RESERVED_SUBDOMAINS) && !taken.has(n) && draftBaseLabel(n) === null;
+  const free = async (n: string) => SUBDOMAIN_RE.test(n) && !RESERVED_SUBDOMAINS.has(n) && !isNodeApexLabel(n, config)
+    && !looksLikeNodeName(n, config, RESERVED_SUBDOMAINS) && !taken.has(n) && draftBaseLabel(n) === null
+    && !await storage.getSubdomainSite(n);
+  const firstFree = async (names: string[]): Promise<string | null> => {
+    for (const n of names) if (await free(n)) return n;
+    return null;
+  };
   const candidates = autoLabelCandidates(ownerBare, filename);
   // Another account's apps may hold every candidate. The app then gets a label with a random tail, because
   // without one it is served on the address it shares with other apps (routes/subdomains.ts).
   const withTail = () => `${trimEndOf(candidates[1].slice(0, 50), '-')}-${randomBytes(4).toString('hex')}`;
 
   for (let i = 0; i < 3; i++) {
-    const name = [...candidates, withTail()].find(free);
+    const name = await firstFree([...candidates, withTail()]);
     if (!name) return null;
     const now = new Date().toISOString();
     try {
@@ -118,7 +127,7 @@ export async function ensureAppSubdomain(storage: Storage, config: AimeatConfig,
       return name;
     } catch {
       // Race: a concurrent request created the mapping — re-resolve, on the same terms as above.
-      const after = (await storage.listSubdomainSites()).find(s => s.enabled && s.kind === 'app' && s.target === target);
+      const after = (await appLabels()).find(s => s.enabled);
       if (after) return after.subdomain;
       // Another app took the label meanwhile: the next free one.
       taken.add(name);

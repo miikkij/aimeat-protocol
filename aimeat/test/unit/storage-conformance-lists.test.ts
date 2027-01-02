@@ -19,7 +19,8 @@
  *   ordered lists
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-lists.test.ts
  * @version-history
- *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
+ *   2027-01-02 — listSubdomainSitesByTarget: the mappings of exactly one target, in the whole list's order.
+ *   2026-12-16— Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-02 — listOperatorNames: only the active operator accounts, by name, within the limit.
  *   2026-10-26 — listDisabledOwnerNames: only the disabled accounts, oldest first, within the limit.
  *   2026-10-25 — Subdomain sites: listSubdomainSitesPage pages in byte order of the label, and origin
@@ -30,7 +31,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
-import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
+import type { Storage, MemoryRecord, SubdomainSiteRecord } from '../../src/storage/interface.js';
 import { createdAccountIsOperator } from '../../src/services/owner/provisioning.js';
 import { sameJson } from '../helpers/same-json.js';
 
@@ -267,5 +268,21 @@ describe('subdomain sites: the keyset page and the origin (secaudit2026oct22)', 
       return seen;
     });
     expect(same(r)).toEqual(['-a:operator', '-a-2:null', '-b:publisher', 'a:operator']);
+  });
+
+  it('by target: every mapping of exactly that target, of every kind, as the whole list gives them', async () => {
+    const r = await onEach(async (s, p) => {
+      const at = new Date().toISOString();
+      const target = `o${p}/Notes_1.html`;
+      const site = (label: string, over: Partial<SubdomainSiteRecord> = {}) => s.createSubdomainSite({ subdomain: `${p}t-${label}`,kind: 'app', target, enabled: true, createdBy: `o${p}@node`, createdAt: at, updatedAt: at, ...over });
+      await site('c'); await site('a', { enabled: false }); await site('b', { kind: 'redirect' }); await site('d', { heldSince: at, origin: 'publisher' });
+      // Another case, a longer name and a `_` read as any character are other targets.
+      await site('e', { target: `o${p}/notes_1.html` }); await site('f', { target: `${target}2` }); await site('g', { target: `o${p}/NotesX1.html` });
+      const mine = await s.listSubdomainSitesByTarget(target);
+      expect(mine).toEqual((await s.listSubdomainSites()).filter(x => x.target === target));
+      expect(await s.listSubdomainSitesByTarget(`o${p}/none.html`)).toEqual([]);
+      return mine.map(x => `${x.subdomain.slice(p.length + 2)}:${x.kind}:${x.enabled}:${!!x.heldSince}`);
+    });
+    expect(same(r)).toEqual(['a:app:false:false', 'b:redirect:true:false', 'c:app:true:false', 'd:app:true:true']);
   });
 });

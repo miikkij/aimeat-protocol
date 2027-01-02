@@ -39,6 +39,7 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   2027-01-02 — The owner's agents are read by owner, not picked out of every agent of the node.
  *   2026-12-27 — The tools of an app that was removed with its package are skipped with APP_REMOVED and their
  *     listings are taken down; so is a listing made by hand whose app and tool list are both gone.
  *   2026-12-26 — The tools of an app only its owner opens are skipped with APP_OWNER_ONLY and their
@@ -174,7 +175,7 @@ export async function desiredFromAppTools(
   let assignees: Set<string> | null = null;
   const canAssign = async (name: string): Promise<boolean> => {
     if (!assignees) {
-      assignees = new Set((await storage.listAgents()).filter(a => a.owner === ownerName).map(a => a.name));
+      assignees = new Set((await storage.getAgentsByOwner(ownerName)).map(a => a.name));
     }
     return assignees.has(name);
   };
@@ -319,7 +320,7 @@ async function desiredFromAgentOffers(
   storage: Storage, ownerName: string, only: string | undefined, skips: ReconcileChange[],
 ): Promise<DesiredListing[]> {
   const out: DesiredListing[] = [];
-  const agents = (await storage.listAgents()).filter(a => a.owner === ownerName && (!only || a.name === only));
+  const agents = (await storage.getAgentsByOwner(ownerName)).filter(a => !only || a.name === only);
   for (const agent of agents) {
     const rec = await storage.getMemory(agent.gaii, `agents.${agent.name}.offers`);
     if (!rec) continue;

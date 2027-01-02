@@ -32,6 +32,7 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2027-01-02 — listSkillLibrary reads the owner's agents by owner, not out of every agent of the node.
  *   2027-01-02 — resolveSkillRef: a skill of the node's library that the reader may not read answers NOT_FOUND, as a
  *     missing one does (Core 2027-01 AUTHZ-16).
  *   2026-12-30 — Every stored manifest is read through readSkillManifest (skill/types.ts). A record that is no manifest
@@ -669,7 +670,7 @@ export async function listSkillLibrary(
   if (opts.links && accessor.ownerName) {
     // Which of the owner's agents hold a ref to each skill. One keyed read per agent; a pinned
     // ref (`…@1.0.2`) counts for the skill it pins and keeps its pin in the answer.
-    const agents = (await storage.listAgents()).filter(a => a.owner === accessor.ownerName);
+    const agents = await storage.getAgentsByOwner(accessor.ownerName);
     const byRef = new Map<string, SkillSummary>();
     for (const s of [...library.node, ...library.user, ...library.workspace]) byRef.set(s.ref, s);
     for (const agent of agents) {

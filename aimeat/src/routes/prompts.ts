@@ -7,7 +7,7 @@
  *   more context to AI agents based on their authentication level.
  * @version-history
  *   2027-01-02 -- GET /v1/prompts/:tier keeps its two counts for up to 30 seconds, and a tier without them
- *     reads neither table.
+ *     reads neither table (services/node/standing-counts.ts).
  *   2026-12-26 -- GET /v1/prompts/hello-mcp?start=1 answers with the one start message of the new
  *     home (services/welcome/start-message.ts).
  *   2026-12-26 -- GET /v1/portal/prompts/:promptId lists the cortexes with services/prompt-defaults/cortex-list.ts,
@@ -100,8 +100,7 @@ import { MODEL_RECOMMENDATION } from '../services/ai/model-recommendation.js';
 import { logger } from '../utils/logger.js';
 import { registerAgentHandbook } from './prompts-agent-handbook.js';
 import { readHandbookModule } from '../services/prompts/handbook-module.js';
-import { standingActions, standingAgents } from '../storage/withheld.js';
-import { cached, TTL } from '../services/cache.js';
+import { standingCounts } from '../services/node/standing-counts.js';
 
 export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -457,19 +456,6 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
     ]));
   });
 
-  /**
-   * How many agents and actions the node shows in public. Anybody may ask for these prompts, and the two
-   * numbers were counted from both whole tables on every request. The numbers are kept as long as the
-   * public catalogue keeps its lists, and a change to an agent or an action drops them at once.
-   */
-  const standingCounts = async (): Promise<{ agents: number; actions: number }> => {
-    const [agents, actions] = await Promise.all([
-      cached(`prompts:agents:${config.nodeId}`, TTL.catalogue, async () => standingAgents(await storage.listAgents()).length, ['domain:agents']),
-      cached(`prompts:actions:${config.nodeId}`, TTL.catalogue, async () => standingActions(await storage.listActions()).length, ['domain:actions', 'domain:catalogue']),
-    ]);
-    return { agents, actions };
-  };
-
   // GET /v1/prompts/:tier — unified prompts endpoint (Tier 0)
   router.get('/v1/prompts/:tier', async (req, res) => {
     const tier = req.params.tier as string;
@@ -480,7 +466,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
         const record = await storage.getSystemPrompt('tier-0');
         if (!record || !record.active) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Prompt not available')); return; }
         const promptContent = resolvePromptContent(record, req.headers['accept-language'] as string);
-        const counts = await standingCounts();
+        const counts = await standingCounts(storage, config);
         const system_prompt = substituteVariables(promptContent, {
           node_url: config.baseUrl,
           node_id: config.nodeId,
@@ -511,7 +497,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
         const record = await storage.getSystemPrompt('tier-2');
         if (!record || !record.active) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Prompt not available')); return; }
         const promptContent = resolvePromptContent(record, req.headers['accept-language'] as string);
-        const counts = await standingCounts();
+        const counts = await standingCounts(storage, config);
         const system_prompt = substituteVariables(promptContent, {
           node_url: config.baseUrl,
           node_id: config.nodeId,

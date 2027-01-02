@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — GET /v1/agents/:gaii counts actions_published from the agent's own actions, not from every
+ *     action of the node. A private one is still not counted.
  *   2026-12-30 — The engagements' workspace names are read through registryEntriesOf (security review portion 98, V3-4).
  *   2026-12-27 — actions_published leaves out an action the node withholds (consumer accounts phase 5).
  *   2026-12-25 — GET /v1/agents/:gaii answers last_seen null when the agent's owner hides their presence
@@ -183,8 +185,8 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
     // The picture (services/agent/avatar.ts): a record that is there and cannot be shown says why, so an
     // agent that wrote its own avatar can read back what went wrong.
     const { agent, trust, avatar } = profile;
-    const actions = standingActions(await storage.listActions());
-    const actionsPublished = actions.filter(a => a.providerGaii === gaii).length;
+    // The same actions listActions() gives a public reader: none that is private, none the node withholds.
+    const actionsPublished = standingActions((await storage.listActionsByProvider(gaii)).filter(a => a.visibility !== 'private')).length;
     const hidden = await presence.hiddenAgents(presenceViewer(req.auth, config.nodeId), [agent.gaii]);
 
     res.json(success(config.nodeId, {

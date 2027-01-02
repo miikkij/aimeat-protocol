@@ -18,6 +18,8 @@
  *   2027-01-02 — GET /v1/build answers in the response envelope: the software version is `data.version`, and
  *     `version` is the envelope's. The other fields stay beside it for one release. An unknown platform's
  *     404 is the envelope too (Core 2027-01, HTTP-01).
+ *   2027-01-02 — GET /v1/portal/prompt/:platformId takes its two counts from services/node/standing-counts.ts,
+ *     which keeps them for up to 30 seconds, and reads neither table on every request.
  *   2026-12-27 — A prompt's counts leave out what the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The head of an app's feedback page names only an app that anyone may open (security review
  *     portion 64, F-a756387565).
@@ -178,7 +180,7 @@ import { operatorPlaceVars } from '../services/operator/place.js';
 import { renderPolicyNotSetPage } from './portal-policy-not-set.js';
 import { bootSeedsState } from '../server-bootstrap/boot-seed-lock.js';
 import { signedInOnly } from '../config/visibility.js';
-import { standingActions, standingAgents } from '../storage/withheld.js';
+import { standingCounts } from '../services/node/standing-counts.js';
 
 /**
  * Returns a Record<placeholder, value> for the templated static pages
@@ -501,10 +503,7 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
       return;
     }
 
-    const [agents, actions] = await Promise.all([
-      storage.listAgents().then(standingAgents),
-      storage.listActions().then(standingActions),
-    ]);
+    const counts = await standingCounts(storage, config);
 
     const path = variant?.path ?? 'prompt-package';
 
@@ -535,8 +534,8 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     let prompt = substituteVariables(promptContent, {
       node_url: config.baseUrl,
       node_id: config.nodeId,
-      agent_count: agents.length,
-      action_count: actions.length,
+      agent_count: counts.agents,
+      action_count: counts.actions,
       owner_name: '',
     });
 

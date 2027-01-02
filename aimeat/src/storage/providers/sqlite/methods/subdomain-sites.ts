@@ -8,6 +8,7 @@
  * @structure subdomainSiteMethods
  * @usage Object.assign(SqliteStorage.prototype, subdomainSiteMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2027-01-02 — listSubdomainSitesByTarget: the mappings of one app or address.
  *   v1.3.0 — 2026-12-25 — deleteSubdomainSite deletes a held label only while it carries the mark the
  *     caller read, when the caller gives it, mirroring Postgres (security review portion 60).
  *   v1.2.0 — 2026-10-25 — The `heldSince` column is written on create and update (null clears it) and
@@ -46,6 +47,12 @@ export const subdomainSiteMethods = {
   async listSubdomainSites(this: SqliteStorage): Promise<SubdomainSiteRecord[]> {
     const rows = this.db.prepare('SELECT * FROM subdomain_sites ORDER BY subdomain')
       .all() as Record<string, unknown>[];
+    return rows.map(r => this.deserializeSubdomainSite(r));
+  },
+
+  async listSubdomainSitesByTarget(this: SqliteStorage, target: string): Promise<SubdomainSiteRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM subdomain_sites WHERE target = ? ORDER BY subdomain')
+      .all(target) as Record<string, unknown>[];
     return rows.map(r => this.deserializeSubdomainSite(r));
   },
 

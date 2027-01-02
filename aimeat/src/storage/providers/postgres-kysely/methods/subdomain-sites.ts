@@ -5,6 +5,7 @@
  * @description Subdomain-site mapping domain for the Postgres+Kysely backend (SubdomainSite table, keyed
  *   by unique `subdomain`). Maps a subdomain to an app or redirect target. Translated 1:1 from Prisma.
  * @version-history
+ *   v1.4.0 — 2027-01-02 — listSubdomainSitesByTarget: the mappings of one app or address.
  *   v1.3.0 — 2026-12-25 — deleteSubdomainSite deletes a held label only while it carries the mark the
  *     caller read, when the caller gives it (security review portion 60).
  *   v1.2.0 — 2026-10-25 — The `heldSince` column (migration 0119) is written on create and update (null
@@ -42,6 +43,9 @@ export const subdomainSiteMethods = {
   },
   async listSubdomainSites(this: PostgresKyselyStorage): Promise<SubdomainSiteRecord[]> {
     return (await this.db.selectFrom('SubdomainSite').selectAll().orderBy('subdomain', 'asc').execute()).map(toSite);
+  },
+  async listSubdomainSitesByTarget(this: PostgresKyselyStorage, target: string): Promise<SubdomainSiteRecord[]> {
+    return (await this.db.selectFrom('SubdomainSite').selectAll().where('target', '=', target).orderBy('subdomain', 'asc').execute()).map(toSite);
   },
   async listSubdomainSitesPage(this: PostgresKyselyStorage, query: { after?: string; limit: number }): Promise<SubdomainSiteRecord[]> {
     const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);
