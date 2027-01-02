@@ -190,7 +190,7 @@
         "aimeat/src/services/ai-record/chat-shared-key.ts",
         "aimeat/src/services/decide/providers.ts"
       ],
-      "digest": "sha256:b1547b3964ea6f9f6dba24ae"
+      "digest": "sha256:4cb1f4a3afe6900db460021e"
     },
     "07-security.md": {
       "reviewedOn": "2027-01-02",
@@ -551,7 +551,7 @@
       "aimeat/src/services/federation/network/relay-hub.ts": "f0176c98ff9aa8d7",
       "aimeat/src/services/federation-intake/relay-receive.ts": "b17b2b2559d33874",
       "aimeat/src/services/federation/network/relay-attachments.ts": "39a924ebedb2dfb6",
-      "aimeat/src/utils/url-validator.ts": "c9e4bd8c508412fb",
+      "aimeat/src/utils/url-validator.ts": "01a6b260a720cf4a",
       "aimeat/src/utils/outbound-connect-guard.ts": "53ef4fd3afb28f38",
       "aimeat/src/utils/peer-fetch.ts": "a66e045a8df33344",
       "aimeat/src/services/sign-in/oidc-client.ts": "83d32e3d8dd69514",
@@ -650,14 +650,14 @@
       "aimeat/src/services/account/read-only.ts": "bda054109564dd4f"
     },
     "06-ai-and-models.md": {
-      "aimeat/src/services/ai/internal/adapters/audio.ts": "10a8e6a230a528ec",
+      "aimeat/src/services/ai/internal/adapters/audio.ts": "96944a0391345203",
       "aimeat/src/services/ai/internal/adapters/extension.ts": "a8bdd5f7fa4af772",
-      "aimeat/src/services/ai/internal/adapters/image.ts": "2b9c98269a80195c",
+      "aimeat/src/services/ai/internal/adapters/image.ts": "63ed574956acdcab",
       "aimeat/src/services/ai/internal/adapters/index.ts": "d531c07a9eecf8ab",
       "aimeat/src/services/ai/internal/adapters/openai-chat.ts": "0a3ffd19b6559d29",
-      "aimeat/src/services/ai/internal/adapters/sdk.ts": "2c2a6ab39d2a4186",
-      "aimeat/src/services/ai-record/types.ts": "01b2b201a24a5d93",
-      "aimeat/src/services/ai/providers.ts": "6ab55556d589fb74",
+      "aimeat/src/services/ai/internal/adapters/sdk.ts": "6244de4ca569d796",
+      "aimeat/src/services/ai-record/types.ts": "8756ea62a9a213d9",
+      "aimeat/src/services/ai/providers.ts": "d084a00fa4e085d5",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/node-model-rules.ts": "270cb40ab665ef61",
       "aimeat/src/services/ai/internal/call-plan.ts": "3bed893a5c73673f",
@@ -665,7 +665,7 @@
       "aimeat/src/services/ai/completion.ts": "59caf4d267ac4310",
       "aimeat/src/services/ai/gateway.ts": "316633355705f54a",
       "aimeat/src/services/ai/internal/route-plan.ts": "5211a0e7ff86d077",
-      "aimeat/src/routes/llm-proxy.ts": "66de523e7852459b",
+      "aimeat/src/routes/llm-proxy.ts": "a075a2ef92121f81",
       "aimeat/src/services/ai-record/chat-shared-key.ts": "be8b383d2d375b32",
       "aimeat/src/services/decide/providers.ts": "415480bad37ff169"
     },
@@ -702,7 +702,7 @@
       "aimeat/src/services/workspace/records-delete-op.ts": "84c3f3294d14f3d8",
       "aimeat/src/services/workspace/operations/delete-op.ts": "50c7a6e0a32df2ff",
       "aimeat/src/services/workspace/operations/doc-edit.ts": "ab89d638e3f6fb82",
-      "aimeat/src/services/workspace-rows/row-service.ts": "414f6071911a2cc8",
+      "aimeat/src/services/workspace-rows/row-service.ts": "a666ba92d8fde2d2",
       "aimeat/src/services/organism/member-remove.ts": "43f382fee4b9cc7e",
       "aimeat/src/routes/organisms/membership.ts": "0b9ad7d99c03e48a",
       "aimeat/src/cli/connect/mcp/local-admission.ts": "1367875c541a0014",

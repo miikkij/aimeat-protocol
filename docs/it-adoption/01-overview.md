@@ -103,7 +103,7 @@ What this means for you: there is no long-term support line. Plan to follow rele
 - Only the newest node release receives security fixes; there is no long-term support line (`.github/SECURITY.md`).
 - No support contract and no service level is published for AIMEAT.
 - The project has one named maintainer (`.github/SECURITY.md`). The MIT licence and the rules, checks and tests in the repository let an organisation continue the software itself ([17 Exit plan, continue it yourselves](17-exit-plan.md#continue-it-yourselves)).
-- Several processes on one PostgreSQL database are supported, as a standby or as more active processes. Request rate limits, the AI key hold, idempotency keys and requests through a tunnel stay per process, so several active processes divide the limits. The project records no test of several processes behind a load balancer ([18](18-scope-and-deployment-patterns.md#limits)).
+- Several processes on one PostgreSQL database are supported, as a standby or as more active processes. Request rate limits, the AI key hold and requests through a tunnel stay per process, so you divide the limits by the number of active processes ([18](18-scope-and-deployment-patterns.md#limits)). Two processes behind a load balancer were measured once ([18](18-scope-and-deployment-patterns.md#measured-two-processes-behind-a-load-balancer)).
 - `relay` and `mirror` node types are accepted, but the guide states that the names alone do not give working replication or a tested resource budget (`docs/coding-guidelines/environment-configs.md`).
 - The change log is in two places: `CHANGELOG.md` up to node 3.15.0, `aimeat/public/changelog.json` after it.
 - The repository holds no third-party certification or audit attestation.

@@ -15,8 +15,10 @@ flowchart TD
   D --> E
   E --> F[publish-mcp.yml: release gate<br/>tag = server.json = aimeat/package.json,<br/>commit on main, CI and nightly green]
   F --> G[MCP registry entry]
-  E --> H[npm publish by the maintainer<br/>prepublishOnly runs the same gate,<br/>licence check, build, shrinkwrap,<br/>pack contents check, pack smoke test]
-  H --> I[npm package aimeat]
+  E --> H[publish-npm.yml: the same gate,<br/>licence check, build, shrinkwrap,<br/>pack contents check, pack smoke test]
+  H --> J[SBOM and checksums<br/>on the GitHub release]
+  H --> K[The maintainer approves]
+  K --> I[npm package aimeat<br/>with provenance]
 ```
 
 | Step | Description | Source |
@@ -25,7 +27,7 @@ flowchart TD
 | Release gate | Refuses a release unless the commit is on the remote main branch and CI and the nightly E2E sweep each have a green run of it (a green nightly of an earlier commit started within 24 hours also counts). Without network it refuses | `aimeat/scripts/release-ready.mjs` |
 | Security release exception | A security release may go out over a red, missing or running nightly sweep when it names its reason (a `Red-Nightly:` line in the annotated tag message, or `AIMEAT_RELEASE_RED_REASON`). CI must still be green | `aimeat/scripts/release-ready.mjs` |
 | MCP registry | On a `v*` tag, the workflow checks that the tag, `server.json` and `aimeat/package.json` name the same version, runs the gate, then publishes `server.json` with a pinned, checksum-verified publisher. The registry key is an environment secret that only `v*` tags reach | `.github/workflows/publish-mcp.yml`, `server.json` |
-| npm package | `npm publish` runs `prepublishOnly`: the release gate, `pnpm check:licenses`, `pnpm gen:notices`, `pnpm build`, `pnpm gen:shrinkwrap`, `pnpm check:pack-contents` and a smoke test that installs the packed tarball in an empty folder and starts it | `aimeat/package.json`, `aimeat/scripts/check-pack-contents.mjs`, `aimeat/scripts/pack-smoke.mjs` |
+| npm package | On a `v*` tag, the workflow builds the package from the tagged commit, and a separate job that runs no code of the repository publishes it with provenance after the maintainer's approval. npm trusts the workflow's identity (OIDC), so no npm token is stored. It is new after 5.0.1: until the maintainer has registered it at npm, the publish step is skipped and the maintainer runs `npm publish`. Both ways run `prepublishOnly`: the release gate, `pnpm check:licenses`, `pnpm gen:notices`, `pnpm build`, `pnpm gen:shrinkwrap`, `pnpm check:pack-contents` and a smoke test that installs the packed tarball in an empty folder and starts it | `.github/workflows/publish-npm.yml`, `aimeat/package.json`, `aimeat/scripts/check-pack-contents.mjs`, `aimeat/scripts/pack-smoke.mjs` |
 | Change record | Shipped features, and fixes the maintainer chooses, have an entry in `aimeat/public/changelog.json` with a kind (`feature`, `fix`, `security`, `notice`). The maintainer decides which changes get one, so not every fix, security fixes included, has an entry. Fix and security entries have an impact sentence | `aimeat/public/changelog.json`, `.claude/rules/feature-documentation.md` (row 6) |
 
 ## What a release consists of
@@ -47,18 +49,18 @@ flowchart TD
 | Pinned dependency tree in the npm package | Exists (`npm-shrinkwrap.json`) | `aimeat/scripts/gen-shrinkwrap.mjs` |
 | Check that the published files all come from git | Exists | `aimeat/scripts/check-pack-contents.mjs` |
 | Smoke test of the packed tarball | Exists | `aimeat/scripts/pack-smoke.mjs` |
-| SBOM | Exists as a generator: `pnpm sbom` writes a CycloneDX 1.6 file covering the npm production tree and the browser libraries the node serves (`aimeat/public/lib/vendored-assets.json` and the committed library files). The weekly scan keeps one as a workflow artefact. It is not attached to npm releases | `aimeat/scripts/gen-sbom.ts`, `.github/workflows/vulnerability-scan.yml` |
+| SBOM | Exists as a generator: `pnpm sbom` writes a CycloneDX 1.6 file covering the npm production tree and the browser libraries the node serves (`aimeat/public/lib/vendored-assets.json` and the committed library files). The weekly scan keeps one as a workflow artefact. From the first release after 5.0.1 the release workflow attaches one to the GitHub release; 5.0.1 and earlier have none | `aimeat/scripts/gen-sbom.ts`, `.github/workflows/publish-npm.yml`, `.github/workflows/vulnerability-scan.yml` |
 | Pinned CI actions and checksum-verified tools | Exists: workflow actions are pinned by commit, downloaded scanners and publishers are checked by sha256 | `.github/workflows/vulnerability-scan.yml`, `.github/workflows/publish-mcp.yml` |
-| npm provenance attestation | Does not exist: no workflow publishes to npm and no `--provenance` flag is used. `npm publish` runs on the machine that publishes | `aimeat/package.json` |
-| Signatures or checksum files for the node release | Do not exist: the workflows hold no cosign, Sigstore or attestation step for the node | `.github/workflows/publish-mcp.yml` |
-| Signed git tags | Do not exist: no `v*` tag in the repository has a signature, the newest one (`v5.0.1`) included. `git cat-file tag v5.0.1` shows it | the repository's tags |
+| npm provenance attestation | The workflow is ready and no release has gone through it. 5.0.1 and earlier have none. A version that has one shows it on its npm page, and `npm audit signatures` checks it | `.github/workflows/publish-npm.yml` |
+| Checksum file for the node release | From the first release after 5.0.1: the SHA-256 of the package and of the SBOM, on the GitHub release | `.github/workflows/publish-npm.yml` |
+| Signed git tags | Decided, and not in use yet: no `v*` tag in the repository has a signature, the newest one (`v5.0.1`) included. `git cat-file tag v5.0.1` shows it. The release workflow reads whether GitHub verifies the tag's signature, warns when it does not, and refuses once the maintainer switches that on | `.github/workflows/publish-npm.yml`, the repository's tags |
 | Published Docker image | Does not exist | `aimeat/Dockerfile` |
 
 What you can verify yourself:
 
-- **The registry's signature.** The npm registry signs the packages it serves; `npm audit signatures` checks those signatures for an installed tree ([npm: verifying registry signatures](https://docs.npmjs.com/verifying-registry-signatures)). This proves the tarball came from the registry, not that it was built from a given commit.
+- **The registry's signature.** The npm registry signs the packages it serves; `npm audit signatures` checks those signatures for an installed tree ([npm: verifying registry signatures](https://docs.npmjs.com/verifying-registry-signatures)). This proves the tarball came from the registry. For a version with a provenance attestation the same command checks the attestation too, which names the commit and the workflow run that built the package.
 - **Source against tarball.** Build the tag from source and compare the result with the dist folder of the published package, or install from source and skip npm.
-- **Your own SBOM.** Run `pnpm sbom` on the tag you install and feed the file to your own scanner.
+- **The SBOM.** Take it from the GitHub release when the release has one, or run `pnpm sbom` on the tag you install, and feed the file to your own scanner.
 
 ## Continuous checks on the code
 
@@ -124,9 +126,8 @@ The rollback point is the backup. Its recovery point is the moment you took it: 
 ## Limits
 
 - Only the newest release receives security fixes, so every fix means moving to the newest version, including its other changes (`.github/SECURITY.md`).
-- The node release has no signature, checksum file or provenance attestation, and its git tag is not signed; the npm package is published from the maintainer's machine, not from a CI workflow. What ties a package to a commit is your own build of the tag, as described above.
+- 5.0.1 and earlier have no provenance attestation and no checksum file, and their git tags are not signed; they were published from the maintainer's machine. What ties such a package to a commit is your own build of the tag, as described above. The workflow that changes this is in the repository, and it has not made a release yet.
 - No Docker image is published; you build it from `aimeat/Dockerfile`.
-- The SBOM is generated on demand and kept as a weekly scan artefact; it is not attached to a release.
 - Database changes are forward only; rollback needs the backup taken before the update, and loses what was written after it.
 - The upgrade test covers one step, from the previous release to the new build; a jump over several releases is not tested in the repository (`aimeat/test/upgrade-from-release.ts`).
 - The update check is on by default. It calls `aimeat.io` at start and once a day, and tells how the node is set up and which AIMEAT tools are used, with no names and no content (`AIMEAT_UPDATE_CHECK_REPORT`).
@@ -135,4 +136,4 @@ The rollback point is the backup. Its recovery point is the moment you took it: 
 
 ## Open questions
 
-- OPEN: Will npm releases be published from CI with provenance attestations, and will the SBOM be attached to each release? The maintainer can answer.
+None.

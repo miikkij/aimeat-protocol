@@ -73,10 +73,4 @@ The "Checked against" line at the top of each page says which version and commit
 
 What the repository does not answer. Each one names who can answer it; most are for the maintainer named in `.github/SECURITY.md`. When one is answered, the page changes and the line leaves this list.
 
-### [06 AI and models](06-ai-and-models.md)
-
-- OPEN: Is support for an `api-key` header, for refreshing credentials (Entra ID tokens, short-term Bedrock keys) or for SigV4 planned? The maintainer can answer.
-
-### [12 Updates and releases](12-updates-releases.md)
-
-- OPEN: Will npm releases be published from CI with provenance attestations, and will the SBOM be attached to each release? The maintainer can answer.
+No question is open now (2027-01-02).

@@ -1,6 +1,6 @@
 # 06 AI and models
 
-> Checked against AIMEAT node 5.0.1 (commit 1b28c44fb) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 3f0ad2f33) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the architect and the security officer who decide which AI model sources the node may use, and for the administrator who connects them. It answers: which provider types exist and what each can do, who holds the keys, how the node limits where a key and a prompt may go, what data reaches a model and when, how data is kept to a local model, how spend is limited and measured, what the node does for EU AI Act transparency, and what IT prepares for each model source.
 
@@ -31,9 +31,9 @@ Every request goes out through the node's own fetch guard, so a provider record 
 |---|---|---|
 | `openrouter`, `openai`, `xai`, `mistral` | the vendor package's own header (`Authorization: Bearer <key>`) | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
 | `anthropic` | the Anthropic package's own header | `aimeat/src/services/ai/internal/adapters/sdk.ts` |
-| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is | `aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/ai/openrouter.ts` |
+| `openai-compatible`, `local` | `Authorization: Bearer <key>` when a key is set, nothing when none is. With `auth.header: "api-key"` in the record, the key goes in the `api-key` header and no `Authorization` header is sent | `aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/ai/openrouter.ts` |
 
-A provider record has no field for a custom header, an `api-key` header, a token that refreshes, or request signing (`aimeat/src/services/ai/providers.ts`, `ProviderAuth`). That decides what works for Azure and AWS below.
+A provider record chooses between these two headers only. It has no field for another header, a token that refreshes, or request signing (`aimeat/src/services/ai/providers.ts`, `ProviderAuth`). That decides what works for Azure and AWS below.
 
 ## Who holds the keys
 
@@ -178,12 +178,12 @@ How an operator adds a provider in all cases below: a record in `AIMEAT_AI_PROVI
 
 No native adapter. It connects as `openai-compatible` against Azure's v1 endpoint, `https://<resource>.openai.azure.com/openai/v1/` (or `https://<resource>.services.ai.azure.com/openai/v1/`), which needs no `api-version` parameter ([Microsoft: Azure OpenAI v1 API](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/api-version-lifecycle)).
 
-**Authentication.** AIMEAT sends `Authorization: Bearer <key>`. Microsoft documents two headers for a key on the v1 endpoint, `api-key` and `authorization`, and either is accepted ([v1 REST reference](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/latest), read 2027-01-02); the page does not show the value with the word `Bearer` in front. Its own examples also give an Azure key to the standard OpenAI client ([supported languages](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/supported-languages)), and that client sends the same header as AIMEAT. The v1 endpoint serves chat completions and [embeddings](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/embeddings) with a key; the pages read do not name audio transcription. AIMEAT cannot send `api-key`, and it cannot use Entra ID: it stores a static key and has no token refresh, while an Entra ID token expires. So the only path is an Azure API key that the resource accepts as a bearer value. Whether a given resource accepts it is to be verified by IT with one test call; the project has not tested it.
+**Authentication.** Set `auth.header` to `api-key` in the record: AIMEAT then sends the key in the `api-key` header. Microsoft documents two headers for a key on the v1 endpoint, `api-key` and `authorization`, and either is accepted ([v1 REST reference](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/latest), read 2027-01-02). Without the setting AIMEAT sends `Authorization: Bearer <key>`. The v1 endpoint serves chat completions and [embeddings](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/embeddings) with a key; the pages read do not name audio transcription. AIMEAT cannot use Entra ID: it stores a static key and has no token refresh, while an Entra ID token expires. So the path is an API key of the Azure resource. The project has not tested it against Azure; IT verifies it with one test call.
 
 | IT input | AIMEAT setting | Check |
 |---|---|---|
-| The resource endpoint with `/openai/v1` | `baseUrl` of a record in `AIMEAT_AI_PROVIDERS`, type `openai-compatible` | `curl -H "Authorization: Bearer $KEY" <endpoint>/chat/completions` with a deployment name answers 200 |
-| An API key of the resource (key-based authentication left enabled on it) | `AIMEAT_AI_KEY_<NAME>`, named in the record's `auth` | key rotation plan: change the variable and restart |
+| The resource endpoint with `/openai/v1` | `baseUrl` of a record in `AIMEAT_AI_PROVIDERS`, type `openai-compatible` | `curl -H "api-key: $KEY" <endpoint>/chat/completions` with a deployment name answers 200 |
+| An API key of the resource (key-based authentication left enabled on it) | `AIMEAT_AI_KEY_<NAME>`, named in the record's `auth`, with `"header": "api-key"` beside it | key rotation plan: change the variable and restart |
 | Deployment names per capability (chat, embeddings, transcription) | the `model` of each capability in the record; AIMEAT sends it as `model`, and Azure reads the deployment name there | AIMEAT uses chat completions, not the Responses API Microsoft recommends; check the deployment serves chat completions |
 | The host name | `AIMEAT_AI_PROVIDER_ALLOWLIST` | the posture check no longer warns |
 | Region and data zone of the deployment (Standard, Data Zone or Global deployment type) | the processor entry in the records of processing (`aimeat_compliance_register_write`) | the deployment type matches the transfer basis you record |
@@ -255,8 +255,8 @@ Native fixed types, reached only at the vendor's official address ([provider typ
 
 ## Limits
 
-- No provider record can send an `api-key` header, a custom header, a refreshing token or a SigV4 signature; every OpenAI-compatible call sends `Authorization: Bearer <key>` or nothing.
-- Azure OpenAI with Microsoft Entra ID authentication is not supported; only an Azure API key sent as `Authorization: Bearer <key>` can work. Microsoft documents a key in that header, and the project has not tested it: make one chat completion and one embeddings call before you choose it, and do not count on transcription there.
+- An OpenAI-compatible call sends its key as `Authorization: Bearer <key>` or in the `api-key` header. No provider record can send another header, a refreshing token or a SigV4 signature, and SigV4 is not planned.
+- Azure OpenAI with Microsoft Entra ID authentication is not supported; it is built when an organisation needs it. An Azure API key in the `api-key` header is the supported way, and the project has not tested it against Azure: make one chat completion and one embeddings call before you choose it, and do not count on transcription there.
 - AWS Bedrock works only with a long-term Bedrock API key on the Chat Completions endpoint; short-term keys and SigV4 are not supported, and AWS recommends against long-term keys in production.
 - AIMEAT calls Chat Completions, not the Responses API.
 - The project has not tested any model source in this page against the real service: Azure, Bedrock, vLLM, TGI, Ollama, LM Studio and llama.cpp are untested by the project.
@@ -275,4 +275,4 @@ Native fixed types, reached only at the vendor's official address ([provider typ
 
 ## Open questions
 
-- OPEN: Is support for an `api-key` header, for refreshing credentials (Entra ID tokens, short-term Bedrock keys) or for SigV4 planned? The maintainer can answer.
+None.
