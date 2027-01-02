@@ -269,7 +269,7 @@
         "aimeat/src/services/owner/session.ts",
         "aimeat/src/routes/registration-invites.ts"
       ],
-      "digest": "sha256:b898edfa0488e8b6092bbde6"
+      "digest": "sha256:f7196abfcdd70ffae55d7da1"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2027-01-02",
@@ -422,7 +422,7 @@
         "aimeat/src/auth/middleware.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:00dce9d1893d62f18087da5d"
+      "digest": "sha256:ca91bd29d65e4636db915dab"
     },
     "README.md": {
       "reviewedOn": "2027-01-02",
@@ -736,11 +736,11 @@
       "aimeat/src/services/hooks/hooks.ts": "0444eecd9313e7f5",
       "aimeat/src/services/agent/lifecycle-events.ts": "0f32b4bd988f87c9",
       "aimeat/src/services/agent/stop-report.ts": "8940ef5ac3990c95",
-      "aimeat/src/services/classification/reader.ts": "d170c10a531e068b",
+      "aimeat/src/services/classification/reader.ts": "56ece6b8cae7cdcd",
       "aimeat/src/storage/erased-account-records.ts": "a2c97b29b6e3a032",
       "aimeat/src/services/usage/archive-job.ts": "6c90498c2cb83dc7",
       "aimeat/src/services/core-jobs/core-jobs.ts": "2a34c5d048036e35",
-      "aimeat/src/services/owner/session.ts": "483c6e2f01850a88",
+      "aimeat/src/services/owner/session.ts": "28758f3c52694775",
       "aimeat/src/routes/registration-invites.ts": "2cadddbe130100f0"
     },
     "11-backup-recovery.md": {

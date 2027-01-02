@@ -19,6 +19,7 @@ import { workspaceTarget } from '../../src/services/classification/containers.js
 import { memoryTarget, rowTarget, targetId } from '../../src/services/classification/labels.js';
 import { rowSpaceTarget } from '../../src/services/classification/row-address.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
+import { addException } from '../../src/services/classification/exceptions.js';
 import { defaultPolicy } from '../../src/services/classification/defaults.js';
 import { listComments } from '../../src/services/organism/operations/comments.js';
 import { commentPrefix } from '../../src/services/place/comment-thread.js';
@@ -146,5 +147,47 @@ describe('who reads the thread of a classified document', () => {
     expect(await bodies(ai(), 'plan')).toEqual([]);
     expect(await bodies(ai(), 'open')).toEqual(['on open']);
     expect(await bodies(person('alice'), 'plan')).toEqual(['on plan']);
+  });
+
+  const except = (target: ContentLabelTarget, action: 'ai-send' | 'leave', label = HIDDEN_LABEL) => addException(deps(), {
+    by: ALICE, byKind: 'human', app: null, scope: target.scope, target, label, action, reason: 'the AI prepares the meeting', auto: false, until: null,
+  } as never);
+
+  it('the AI a person let read the document or the row reads its comments, and no other thread', async () => {
+    await hideFromAiOnNode(storage, N);
+    const row = rowTarget('o1', 'ws1', 'shared.events', 'r1');
+    await put(rowSpaceTarget('o1', 'ws1', 'shared.events'), HIDDEN_LABEL);
+    for (const instance of ['plan', 'budget']) { await put(docTarget(instance), HIDDEN_LABEL); await comment('note', instance); }
+    for (const instance of ['r1', 'r2']) await comment('event', instance);
+    const rows = async (instance: string) => (await listComments(storage, ai(), 'o1', 'ws1', 'event', instance)).map(c => c.body);
+    expect([await bodies(ai(), 'plan'), await rows('r1')], 'hidden without the exceptions').toEqual([[], []]);
+    await except(docTarget('plan'), 'ai-send');
+    await except(row, 'ai-send');
+    expect(await bodies(ai(), 'plan')).toEqual(['on plan']);
+    expect(await rows('r1')).toEqual(['on r1']);
+    expect([await bodies(ai(), 'budget'), await rows('r2')], 'the others stay hidden').toEqual([[], []]);
+  });
+
+  it('a comment with a stricter label than its document stays hidden, and so does one whose document was raised after the exception', async () => {
+    await hideFromAiOnNode(storage, N, ['luottamuksellinen', HIDDEN_LABEL]);
+    await put(docTarget('plan'), 'luottamuksellinen');
+    await except(docTarget('plan'), 'ai-send', 'luottamuksellinen');
+    await comment('note', 'plan');
+    await comment('note', 'plan', 'c2');
+    await put(commentTarget('note', 'plan', 'c2'), HIDDEN_LABEL);
+    expect(await bodies(ai(), 'plan'), 'only the comment that takes the document\'s label').toHaveLength(1);
+    await put(docTarget('plan'), HIDDEN_LABEL);
+    expect(await bodies(ai(), 'plan')).toEqual([]);
+  });
+
+  it('an exception that lets the document leave lets its comments leave with it', async () => {
+    await hideFromAiOnNode(storage, N);
+    await put(docTarget('plan'), HIDDEN_LABEL);
+    await put(docTarget('budget'), HIDDEN_LABEL);
+    await except(docTarget('plan'), 'leave');
+    const targets = [commentTarget('note', 'plan'), commentTarget('note', 'budget')];
+    const { kept, left } = await ai().leave(targets, t => t, { kind: 'export', organismId: 'o1' });
+    expect(kept).toEqual([targets[0]]);
+    expect(left.map(l => l.item)).toEqual([targets[1]]);
   });
 });

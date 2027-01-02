@@ -62,6 +62,7 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.17.0 — 2027-01-02 — A person's exception for a document or a row also opens the comments that take its label.
  *   v2.16.0 — 2026-12-30 — What useForAi() answers says which items go only protected, and protects the names
  *     of a record in a text taken out of it (security review portion 98).
  *   v2.15.0 — 2026-12-29 — show() takes `opts.asking`: which items this reader may see, with no audit row, exception
@@ -256,6 +257,8 @@ interface Decided {
   policy: ClassificationPolicy;
   /** Whether the label is the item's own or one of its containers' (effective.ts). */
   from: EffectiveFrom;
+  /** For a comment that takes the label of what it is on: that document or row (effective.ts). */
+  on?: ContentLabelTarget;
 }
 
 /**
@@ -302,7 +305,7 @@ async function decideAll(
       const floor = labelById(policy, atLeast?.[i]);
       const raised = !!floor && floor.status === 'active' && (!stored || floor.rank > stored.rank);
       const label = raised ? floor : stored;
-      if (label) out[i] = { target: t, label, policy, from: raised ? 'own' : e?.from ?? 'own' };
+      if (label) out[i] = { target: t, label, policy, from: raised ? 'own' : e?.from ?? 'own', ...(!raised && e?.on ? { on: e.on } : {}) };
     }
   }));
   return out;
@@ -341,24 +344,21 @@ function covers(decided: ReadonlyArray<Decided | null>, at: readonly number[]): 
 
 /**
  * The person's exceptions in force for these decided items, by exceptionKey(), one list read per
- * scope, each kept only while it still covers the item's current label (stillCovers). No items
- * reads nothing.
+ * scope, each kept only while it still covers the item's current label (stillCovers). A comment that
+ * takes the label of what it is on is opened by an exception for that document or row too: the person
+ * who let an AI read the document let it read the thread on it. No items reads nothing.
  */
 async function exceptionsFor(deps: ReaderDeps, decided: readonly Decided[]): Promise<Map<string, ClassificationException[]>> {
   const out = new Map<string, ClassificationException[]>();
   if (!decided.length) return out;
-  const byScope = new Map<string, Array<{ kind: ContentLabelTarget['kind']; key: string }>>();
-  const byKey = new Map<string, Decided>();
-  for (const d of decided) {
-    byScope.set(d.target.scope, [...(byScope.get(d.target.scope) ?? []), d.target]);
-    byKey.set(exceptionKey(d.target), d);
-  }
-  await Promise.all([...byScope].map(async ([scope, targets]) => {
-    for (const [id, list] of await activeExceptionsFor(deps, scope, targets)) {
-      const key = `${scope}\u0000${id}`;
-      const d = byKey.get(key);
-      const live = d ? list.filter(e => stillCovers(e, d)) : list;
-      if (live.length) out.set(key, live);
+  const byScope = new Map<string, Decided[]>();
+  for (const d of decided) byScope.set(d.target.scope, [...(byScope.get(d.target.scope) ?? []), d]);
+  await Promise.all([...byScope].map(async ([scope, items]) => {
+    const found = await activeExceptionsFor(deps, scope, items.flatMap(d => (d.on ? [d.target, d.on] : [d.target])));
+    for (const d of items) {
+      const list = [d.target, ...(d.on ? [d.on] : [])].flatMap(t => found.get(`${t.kind}\u0000${t.key}`) ?? []);
+      const live = list.filter(e => stillCovers(e, d));
+      if (live.length) out.set(exceptionKey(d.target), live);
     }
   }));
   return out;

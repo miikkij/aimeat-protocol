@@ -842,7 +842,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:25e54da57224534e494165b0",
+      "digest": "sha256:3a111f32fee6d028e16449ac",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -870,7 +870,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:e930b99608044c2f24cb4fd6",
+      "digest": "sha256:c3dbe8bfcb35d700e1e87f4c",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1288,7 +1288,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "ec6150c9bb6c6e75"
+      "aimeat/test/run-e2e-ci.ts": "3a2f0b0239bb2a40"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84",
@@ -1297,7 +1297,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "ec6150c9bb6c6e75"
+      "aimeat/test/run-e2e-ci.ts": "3a2f0b0239bb2a40"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

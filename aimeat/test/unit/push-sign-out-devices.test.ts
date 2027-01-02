@@ -9,6 +9,7 @@
  *   PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-sign-out-devices.test.ts
  * @version-history
+ *   2027-01-02 — A password change after the nightly removal of ended sessions.
  *   2026-12-25 — The person who registers a device has an account; no case changed.
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
@@ -19,6 +20,7 @@ import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { endPersonSessions, endPersonSessionsAfterPasswordChange } from '../../src/services/owner/session.js';
 import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../../src/services/notifications/sign-out-devices.js';
 import { registerDevice } from '../../src/services/notifications/push-devices.js';
+import { runSessionPrune, SESSION_KEEP_DAYS } from '../../src/services/sign-in/session-prune.js';
 import type { PushSubscriptionRecord } from '../../src/storage/interface.js';
 import { standingAccount } from '../helpers/standing-account.js';
 
@@ -89,6 +91,19 @@ describe.each(names)('push devices at a sign-out: %s', which => {
     await a.device('laptop', { sessionId: await a.signIn() });
     expect(await endPersonSessionsAfterPasswordChange(s, a.owner, here)).toBe(1);
     expect(await a.devices()).toEqual([kept]);
+  });
+
+  it('a password change ends the device of a sign-in the nightly removal already took, and no device of an app or from before', async () => {
+    const s = storageOf(which);
+    const a = account(s);
+    const here = await a.signIn();
+    const kept = await a.device('phone', { sessionId: here });
+    await a.device('library-computer', { sessionId: await a.signIn(-(SESSION_KEEP_DAYS + 1) * 24 * HOUR) });
+    const before = await a.device('from-before');
+    const app = await a.device('app', { appId: `${a.owner}/drums.html` });
+    expect(await runSessionPrune(s)).toBeGreaterThanOrEqual(1);
+    expect(await endPersonSessionsAfterPasswordChange(s, a.owner, here)).toBe(0);
+    expect(await a.devices()).toEqual([kept, before, app].sort());
   });
 
   it("signing out everywhere ends the browsers from before too, and keeps an app's and an agent's device", async () => {

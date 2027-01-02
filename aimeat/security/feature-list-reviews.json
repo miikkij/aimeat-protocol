@@ -282,7 +282,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:67ffc85186e37d3cb8cb571b"
+      "digest": "sha256:ac1e0aa3cde49deb51aa0a89"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2027-01-02",
@@ -1266,7 +1266,7 @@
       "aimeat/src/services/notifications/recipient-words.ts": "c4af5b665cfbabac",
       "aimeat/src/services/notifications/retention.ts": "88fc5f9d2df407c0",
       "aimeat/src/services/notifications/settings.ts": "3afdbd7cd75a4cf6",
-      "aimeat/src/services/notifications/sign-out-devices.ts": "71a41d0ad312405b",
+      "aimeat/src/services/notifications/sign-out-devices.ts": "33fbe8a0edde9b9d",
       "aimeat/src/services/notifications/sweeps.ts": "4595f6855fc735dd",
       "aimeat/src/services/notifications/templates.ts": "010f35cce517364e",
       "aimeat/src/services/notifications/withheld.ts": "a94bc4f970452cbe",

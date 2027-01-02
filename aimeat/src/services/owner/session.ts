@@ -12,6 +12,7 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2027-01-02 — A password change ends the device of a sign-in whose row the nightly removal took.
  *   2026-12-25 — The sign-in refusal rules (signInHomeOf, refuseSignIn, signInRefusalOf) moved to
  *     owner/sign-in-refusal.ts and re-exported here, so services/passkeys/passkeys.ts asks them too (security review portion 53).
  *   2026-12-24 — endPersonSessions ends the push devices of the sign-ins it ends, at a sign-out and at a
@@ -696,8 +697,10 @@ export async function endPersonSessionsAfterPasswordChange(storage: Storage, own
  *
  * The push devices of the ended sessions end with them, and with nothing kept every device the person's
  * browsers registered (services/notifications/sign-out-devices.ts): a browser whose sign-in ended must not
- * go on showing the account's notifications. The devices go first, so a stop between the two leaves a
- * session the person can still end; a device that could not be removed never keeps a session open.
+ * go on showing the account's notifications. With one kept and `liveOnly` off, that is every recorded
+ * sign-in but the kept one, also one whose row the nightly removal took. The devices go first, so a stop
+ * between the two leaves a session the person can still end; a device that could not be removed never
+ * keeps a session open.
  */
 export async function endPersonSessions(
   storage: Storage, owner: string, opts: { keep?: string; liveOnly?: boolean } = {},
@@ -706,7 +709,7 @@ export async function endPersonSessions(
   const mine = (await storage.listActiveSessions(owner)).filter(s => !isExternalPrincipal(s.gaii) && s.sessionId !== opts.keep
     && (!opts.liveOnly || new Date(s.expiresAt).getTime() > now));
   try {
-    await endDevicesOfSessions(storage, owner, opts.keep ? mine.map(s => s.sessionId) : 'all');
+    await endDevicesOfSessions(storage, owner, !opts.keep ? 'all' : opts.liveOnly ? mine.map(s => s.sessionId) : { except: opts.keep });
   } catch (err) {
     logger.warn('Push devices were not ended with the sign-ins', { error: String(err) });
   }

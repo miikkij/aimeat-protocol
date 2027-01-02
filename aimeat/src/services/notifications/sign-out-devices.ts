@@ -13,10 +13,11 @@
  *   - SignedOut: whose sign-out it is: the account, the sign-in and the app
  *   - signedOutBearer(auth): the bearer of a sign-out request as a SignedOut, or null
  *   - endDevicesAtSignOut(storage, signedOut, endpoint?): one sign-out request
- *   - endDevicesOfSessions(storage, ownerName, sessions): the ended sign-ins, or 'all'
+ *   - endDevicesOfSessions(storage, ownerName, sessions): the ended sign-ins, 'all', or all but one
  * @usage
  *   const ended = await endDevicesAtSignOut(storage, [{ ownerName: 'alice', sessionId, app: null }], endpoint);
  * @version-history
+ *   v1.1.0 — 2027-01-02 — endDevicesOfSessions takes { except }, for a sign-in whose row the nightly removal took.
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1; Jouni, 2026-12-24).
  */
 import type { Storage, PushSubscriptionRecord } from '../../storage/interface.js';
@@ -74,15 +75,22 @@ export async function endDevicesAtSignOut(
   return { namedEnded: named && signedOut.length ? all.includes(named) : null };
 }
 
+/** Which sign-ins ended: these, every one, or every one but the sign-in named. */
+export type EndedSignIns = readonly string[] | 'all' | { except: string };
+
 /**
  * The devices of the sign-ins that were just ended. 'all' is signing out everywhere: no sign-in of the
  * person is left, so every device a browser of theirs registered on the node's own pages ends, the ones
- * from before the sign-in was recorded too. An app's own device stays with the app, whose grant stays.
+ * from before the sign-in was recorded too. `except` ends the device of every recorded sign-in but one,
+ * read from the device itself: the row of a sign-in that ended long ago is gone (sign-in/session-prune.ts),
+ * so a list of rows does not name it. An app's own device stays with the app, whose grant stays.
  */
-export async function endDevicesOfSessions(storage: Storage, ownerName: string, sessions: readonly string[] | 'all'): Promise<number> {
-  if (sessions !== 'all' && !sessions.length) return 0;
-  const ended = await endWhere(storage, ownerName, s => (sessions === 'all'
-    ? !s.appId && !s.registeredBy
-    : !!s.sessionId && sessions.includes(s.sessionId)));
+export async function endDevicesOfSessions(storage: Storage, ownerName: string, sessions: EndedSignIns): Promise<number> {
+  if (Array.isArray(sessions) && !sessions.length) return 0;
+  const ended = await endWhere(storage, ownerName, s => {
+    if (sessions === 'all') return !s.appId && !s.registeredBy;
+    if (!s.sessionId) return false;
+    return 'except' in sessions ? s.sessionId !== sessions.except : sessions.includes(s.sessionId);
+  });
   return ended.length;
 }

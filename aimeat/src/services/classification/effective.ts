@@ -37,7 +37,8 @@
  *   const { label, from } = await effectiveLabel(deps, target);
  *   for (const l of decidingLabels(policy, row.label, eff.get(targetId(row))?.label)) ...
  * @version-history
- *   v1.3.0 — 2027-01-02 — A comment's label is at least that of the document or the row it is on (Core COL-10).
+ *   v1.3.0 — 2027-01-02 — A comment's label is at least that of the document or the row it is on (Core COL-10);
+ *     `on` names that content, so an exception made for it holds for its comments.
  *   v1.2.0 — 2026-12-22 — A row finds its space's label whatever the space is called (row-address.ts),
  *     and keeps it while a suggestion waits on the row.
  *   v1.1.0 — 2026-12-14 — decidingLabels(): the own label and the effective label, which the label
@@ -65,6 +66,17 @@ export interface EffectiveLabel {
 /** The effective label, with the content's own stored row (null when it has none). */
 export interface EffectiveRead extends EffectiveLabel {
   row: ContentLabelRow | null;
+  /**
+   * With `from` 'document': the document or the row whose label a comment takes, when one alone carries
+   * a label. An exception the person made for that content is asked for its comments too (reader.ts).
+   */
+  on?: ContentLabelTarget;
+}
+
+/** A label a comment takes, and the content a person makes an exception for to open it. */
+interface CommentedLabel {
+  label: string;
+  on: ContentLabelTarget;
 }
 
 /** The stored labels of containers, by targetId: one query per kind and scope; defaults left out. */
@@ -91,8 +103,8 @@ async function storedContainerLabels(storage: Storage, targets: readonly Content
  * document's (its copies folded in, label-rows.ts labelsFor), or the row's, or its row space's for a row
  * with none of its own. A list without comments reads nothing (comment-anchor.ts).
  */
-async function commentedLabels(storage: Storage, policy: ClassificationPolicy, targets: readonly ContentLabelTarget[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
+async function commentedLabels(storage: Storage, policy: ClassificationPolicy, targets: readonly ContentLabelTarget[]): Promise<Map<string, CommentedLabel[]>> {
+  const out = new Map<string, CommentedLabel[]>();
   const anchors = await commentAnchors(storage, targets);
   if (!anchors.size) return out;
   const asked = new Map<string, ContentLabelTarget>();
@@ -105,7 +117,10 @@ async function commentedLabels(storage: Storage, policy: ClassificationPolicy, t
     return isSetLabel(at?.row) ? at!.label : null;
   };
   for (const [id, list] of anchors) {
-    out.set(id, list.flatMap(a => [setOn(a.document), setOn(a.row) ?? setOn(rowSpaceOf(a.row))]).filter((l): l is string => l !== null));
+    out.set(id, list.flatMap(a => [
+      { label: setOn(a.document), on: a.document },
+      { label: setOn(a.row) ?? setOn(rowSpaceOf(a.row)), on: a.row },
+    ]).filter((l): l is CommentedLabel => l.label !== null));
   }
   return out;
 }
@@ -141,9 +156,10 @@ export async function effectiveLabels(
   targets.forEach((t, i) => {
     const mine = own.get(targetId(t));
     const ownId = unlabelled(t) ? ofSpace(t) : (mine?.label ?? policy.defaultLabel);
-    let best: EffectiveLabel = { label: ownId, from: 'own' };
-    for (const id of commented.get(targetId(t)) ?? []) {
-      if (rank(id) > rank(best.label)) best = { label: id, from: 'document' };
+    let best: Omit<EffectiveRead, 'row'> = { label: ownId, from: 'own' };
+    const onContent = commented.get(targetId(t)) ?? [];
+    for (const c of onContent) {
+      if (rank(c.label) > rank(best.label)) best = { label: c.label, from: 'document', ...(onContent.length === 1 ? { on: c.on } : {}) };
     }
     for (const c of floors[i]!) {
       const id = stored.get(targetId(c.target));
