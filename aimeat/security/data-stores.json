@@ -35,7 +35,7 @@
     "AppRow": { "of": "person", "what": "A row an app keeps for the person who wrote it.", "step": "app_rows", "columns": { "author": "deleted: ghii", "writtenBy": "with author" } },
     "Appeal": { "of": "person", "what": "An appeal against a decision about content.", "step": "moderation", "columns": { "appealedBy": "deleted: name, ghii, gaii", "reviewedBy": "pseudonym: name, ghii, gaii" } },
     "Board": { "of": "person", "what": "A discussion board.", "columns": { "allowedGaiis": "removed: ghii, gaii", "ownerGaii": "deleted: ghii, gaii" } },
-    "BoardPost": { "of": "person", "what": "A post on a board.", "columns": { "authorGaii": "deleted: ghii, gaii", "reactions": "removed: ghii, gaii" } },
+    "BoardPost": { "of": "person", "what": "A post on a board.", "columns": { "writtenByApp": "not an identity: the stable id of the app", "authorGaii": "deleted: ghii, gaii", "reactions": "removed: ghii, gaii" } },
     "BoardSubscription": { "of": "person", "what": "Which boards an identity follows.", "columns": { "gaii": "deleted: ghii, gaii" } },
     "Capability": { "of": "person", "what": "A service the person offers to others.", "step": "capabilities", "columns": { "ownerGhii": "deleted: ghii, gaii", "replacedBy": "not an identity: the id of the capability that took its place" } },
     "CapabilityLog": { "of": "person", "what": "A call the person made to a capability.", "step": "capability_use", "columns": { "callerGhii": "deleted: ghii, gaii" } },
@@ -148,7 +148,7 @@
     "SsoConnection": { "of": "node", "what": "A single sign-on connection the operator set up.", "columns": { "createdBy": "pseudonym: name, ghii, gaii" } },
     "StatsCounter": { "of": "node", "what": "A counter of the whole node." },
     "StatsDailyHistory": { "of": "node", "what": "Counters of the whole node by day." },
-    "StorageFile": { "of": "person", "what": "Stored files and their bytes.", "columns": { "ownerGaii": "deleted: ghii, gaii" }, "move": "The files of the person and their agents. The files of a workspace or an organism stay." },
+    "StorageFile": { "of": "person", "what": "Stored files and their bytes.", "columns": { "writtenByApp": "not an identity: the stable id of the app", "ownerGaii": "deleted: ghii, gaii" }, "move": "The files of the person and their agents. The files of a workspace or an organism stay." },
     "StorageStatsSnapshot": { "of": "node", "what": "How many rows the node had at a time." },
     "SubdomainSite": { "of": "node", "what": "An address under the node's own domain.", "columns": { "createdBy": "pseudonym: name, ghii, gaii" } },
     "SystemPrompt": { "of": "node", "what": "A prompt the node serves.", "columns": { "updatedBy": "pseudonym: name, ghii, gaii" } },
@@ -172,7 +172,7 @@
     "Work": { "of": "shared", "what": "Work one account asked of another.", "columns": { "providerGaii": "pseudonym: name, ghii, gaii", "requesterGaii": "pseudonym: name, ghii, gaii" }, "export": "work_provided, work_requested" },
     "WorkflowRun": { "of": "person", "what": "One run of a workflow.", "step": "workflow_runs", "columns": { "ownerGhii": "deleted: ghii" } },
     "WorkflowRunEvent": { "of": "person", "what": "What happened in a run.", "step": "workflow_runs", "columns": { "ownerGhii": "deleted: ghii", "actor": "kept: the log of another person's run, which is a hash chain", "onBehalfOf": "kept: the log of another person's run, which is a hash chain" } },
-    "WorkspaceRow": { "of": "shared", "what": "A row in a workspace's row space.", "columns": { "createdBy": "pseudonym: name, ghii, gaii", "updatedBy": "pseudonym: name, ghii, gaii" } },
+    "WorkspaceRow": { "of": "shared", "what": "A row in a workspace's row space.", "columns": { "writtenByApp": "not an identity: the stable id of the app", "createdBy": "pseudonym: name, ghii, gaii", "updatedBy": "pseudonym: name, ghii, gaii" } },
     "WorkspaceRowRevision": { "of": "shared", "what": "An earlier version of such a row.", "columns": { "createdBy": "pseudonym: name, ghii, gaii", "updatedBy": "pseudonym: name, ghii, gaii", "replacedBy": "pseudonym: name, ghii, gaii" } }
   },
   "memoryKeys": {
