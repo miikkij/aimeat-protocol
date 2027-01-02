@@ -30,6 +30,8 @@
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2027-01-02 — hiddenRecordRelabel asks about a named group and named workspaces too: they say who reads
+ *     a record as its level does.
  *   2026-12-29 — ownerRecordReaderOf: an app grant without memory:read reads only a public record in an
  *     answer that asked another word (security review portion 90, D-3).
  *   2026-12-24 — The two views note the records they give an agent that reads as the owner, for the
@@ -186,10 +188,16 @@ export async function sameOwnerReaderView<T extends { ownerGaii: string; visibil
  * owner pass. The words name memory:read-as-owner and where the owner ticks it.
  */
 export function hiddenRecordRelabel(
-  record: { key: string; ownerGaii: string; visibility: string } | null | undefined,
-  principal: string, readsAll: boolean, visibility: unknown,
+  record: { key: string; ownerGaii: string; visibility: string; groupId?: string | null; workspaceRef?: string | null } | null | undefined,
+  principal: string, readsAll: boolean, visibility: unknown, named: { groupId?: unknown; workspaceRef?: string } = {},
 ): string | null {
-  if (!record || readsAll || visibility === undefined || visibility === null || visibility === record.visibility) return null;
+  if (!record || readsAll) return null;
+  const sameLevel = visibility === undefined || visibility === null || visibility === record.visibility;
+  // At `group` and `workspace` the audience is the group and the workspaces, so naming others is a change
+  // of who may read the record while its level stays.
+  const sameReaders = !(record.visibility === 'group' && named.groupId && named.groupId !== record.groupId)
+    && !(record.visibility === 'workspace' && named.workspaceRef && named.workspaceRef !== record.workspaceRef);
+  if (sameLevel && sameReaders) return null;
   if (visibleToSameOwnerReader(record, principal)) return null;
   return `"${record.key}" is a record the owner or another of their agents keeps ${record.visibility}, and you read it as absent, `
     + `so changing who may read it is not yours to do. You may still change its value and tags. Changing its visibility needs the "${READ_AS_OWNER_SCOPE}" permission, `

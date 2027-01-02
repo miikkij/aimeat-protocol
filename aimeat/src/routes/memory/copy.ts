@@ -312,9 +312,8 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       res.status(capped.status).json(error(config.nodeId, capped.code, capped.message));
       return;
     }
-    let level: Pick<MemoryRecord, 'visibility' | 'groupId' | 'workspaceRef'> = {
-      visibility: closed.level, ...(closed.level === 'workspace' && existing?.workspaceRef ? { workspaceRef: existing.workspaceRef } : {}),
-    };
+    // The group or the workspaces of the record it lands on are kept by storage, as it writes.
+    let level: Pick<MemoryRecord, 'visibility' | 'groupId' | 'workspaceRef'> = { visibility: closed.level };
     let requester: Extract<ReturnType<typeof routePublishAsk>, { kind: 'ask' }>['requester'] | null = null;
     if (isRaiseToPublic(existing?.visibility, level.visibility)) {
       const ask = routePublishAsk({ storage, config }, req);

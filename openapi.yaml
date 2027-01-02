@@ -3298,7 +3298,8 @@ components:
             The workspaces whose members read the record, each "<organism id>/<workspace id>". Required
             when visibility is 'workspace', unless the record is at that level already, and then it keeps
             its workspaces. Refused with 400 INVALID_INPUT without one and with 400 VALIDATION_ERROR when an
-            address has another form. The record stays in the writer's memory and the members only read it.
+            address has another form. With another visibility it is refused with 400 INVALID_INPUT, and nothing is
+            written. The record stays in the writer's memory and the members only read it.
             A workspace the writer's account cannot read is stored too, and the answer's `warnings` has
             NOT_IN_WORKSPACE, the same for one that does not exist.
           example: [org-1/ws-1]
@@ -28942,7 +28943,8 @@ paths:
                   description: >-
                     With visibility `workspace`, the workspaces whose members read the record, as on
                     POST /v1/memory. Left out, a record at that level keeps its workspaces; any other is
-                    refused with 400 INVALID_INPUT.
+                    refused with 400 INVALID_INPUT. Named for a record at another level, it is refused the
+                    same way. An agent that may not read the record cannot name others: 403 SCOPE_DENIED.
                 workspace_ref:
                   type: string
                   maxLength: 2000

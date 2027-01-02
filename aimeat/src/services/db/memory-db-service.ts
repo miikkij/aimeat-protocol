@@ -178,8 +178,7 @@ export class MemoryDbService {
       // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota/quota.ts).
       if (projected > runningBytes && projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
 
-      const workspaceRef = item.workspaceRef
-        || (item.visibility === 'workspace' && existing?.visibility === 'workspace' ? existing.workspaceRef : undefined);
+      // An item that names no workspace keeps the row's own, which storage reads as it writes (resolveWorkspaceRef).
       staged.push({
         key,
         ownerGaii,
@@ -191,7 +190,7 @@ export class MemoryDbService {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         ...(item.groupId ? { groupId: item.groupId } : {}),
-        ...(workspaceRef ? { workspaceRef } : {}),
+        ...(item.workspaceRef ? { workspaceRef: item.workspaceRef } : {}),
       });
       results.push({ key, status: existing ? 'updated' : 'created' });
       if (checkedTags.leftOut) tagsLeftOut.set(key, { key, leftOut: checkedTags.leftOut, sent: tags.length + checkedTags.leftOut });

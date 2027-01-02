@@ -12,6 +12,7 @@
  *   - The record is read by alice and bob, and refused to carol, dave and a caller who is not signed in.
  *   - bob stops reading it when alice takes the workspace from him, and when the record goes private.
  *   - A write that names no workspace, or one of the wrong form, is refused and stores nothing.
+ *   - A write that names a workspace and another level, or no level, is refused and changes nothing.
  *   - A rewrite that names no workspace, an import included, keeps the ones the record has.
  *   - A share with a workspace the writer cannot read is stored, and the answer warns; it opens no more
  *     than that workspace.
@@ -118,6 +119,18 @@ await test('POST: no workspace, or one of the wrong form, is refused and nothing
   await absent(alice.token, 'none');
 });
 
+await test('a workspace named without the level is refused on every write, and nothing is stored or changed', async () => {
+  await send('POST', '/v1/memory', alice.token, { key: key('level'), value: 'kept', visibility: 'private' });
+  expectRefusal(await send('POST', '/v1/memory', alice.token, { key: key('no-level'), value: 1, workspace_refs: [ref] }), 400, 'INVALID_INPUT');
+  expectRefusal(await send('POST', '/v1/memory', alice.token, { key: key('no-level'), value: 1, visibility: 'owner', workspace_ref: ref }), 400, 'INVALID_INPUT');
+  expectRefusal(await send('PUT', `/v1/memory/${key('level')}`, alice.token, { value: 'changed', workspace_refs: [ref], version: 1 }), 400, 'INVALID_INPUT');
+  const bulk = await send('POST', '/v1/memory/bulk', alice.token, { entries: [{ key: key('no-level'), value: 1, workspace_refs: [ref] }] });
+  assert(bulk.body.data.created === 0 && bulk.body.data.failed[0]?.reason.startsWith('INVALID_INPUT'), `bulk: ${JSON.stringify(bulk.body.data)}`);
+  await absent(alice.token, 'no-level');
+  const kept = await json(`/v1/memory/${key('level')}`, { headers: bearer(alice.token) });
+  assert(kept.body.data.value === 'kept' && kept.body.data.visibility === 'private', `unchanged: ${JSON.stringify(kept.body.data)}`);
+});
+
 await test('a rewrite and a patch that name no workspace keep the ones the record has', async () => {
   const again = await send('POST', '/v1/memory', alice.token, { key: key('post'), value: 'second words', visibility: 'workspace' });
   assert(again.status === 200, `rewrite ${again.status}: ${JSON.stringify(again.body?.error)}`);
@@ -200,6 +213,9 @@ for (const [surface, call] of [
     await onlyTheWorkspaceReads(agent.gaii, name, `${name} words`);
     const none = await call({ key: key(`${name}-none`), value: 1, visibility: 'workspace' });
     assert(none.isError && /workspace_refs/.test(none.text), `no workspace is refused: ${none.text}`);
+    await absent(agent.token, `${name}-none`);
+    const level = await call({ key: key(`${name}-none`), value: 1, visibility: 'owner', workspace_refs: [ref] });
+    assert(level.isError && /"workspace" only/.test(level.text), `a workspace at another level is refused: ${level.text}`);
     await absent(agent.token, `${name}-none`);
     const patch = await call({ key: key(name), patch: { a: 1 }, workspace_refs: [ref] });
     assert(patch.isError && /takes no workspace_refs/.test(patch.text), `a patch takes none: ${patch.text}`);

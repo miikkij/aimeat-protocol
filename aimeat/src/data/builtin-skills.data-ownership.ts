@@ -448,7 +448,7 @@ What an export leaves out, and why:
   operator chose otherwise. An entry whose classification limits who may see it more narrowly than its
   visibility fails with \`LABEL_CAPS_AUDIENCE\`. An import names no group and no workspace, so an
   entry at \`group\` or \`workspace\` keeps those its record already has, and with none it is stored private
-  with its data kept. Share it afterwards with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the
+  with its data kept. Share it afterwards with \`PUT /v1/memory/{key}\`, the visibility and \`group_id\`, a group the
   writer owns or is in, or \`workspace_refs\`. A knowledge package manifest that
   the package schema refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and one that newly shares an entry with an organism the writer is not a member
   of fails as well. For the export of an account on another server, send \`content_only: true\`: old settings,

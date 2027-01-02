@@ -231,6 +231,7 @@ import { registerMemoryBinTools } from './core-memory-bin.js';
 import { registerMemoryHistoryTool } from './core-memory-history.js';
 import { patchFromWriteTool } from './core-memory-patch.js';
 import { normalizeWorkspaceRefs } from '../utils/workspace-ref.js';
+import { workspaceWithoutLevelRefusal } from '../storage/memory-sharing.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
 import { toolError } from './tool-error.js';
 import { registerCoreBoardTools } from './core-boards.js';
@@ -626,6 +627,9 @@ export function registerCoreTools(
             }
             // No visibility named: the node's starting level (plan V5.1), as POST /v1/memory.
             const visibility = givenVisibility ?? memoryVisibilityDefault(config);
+            const namedWorkspaces = normalizeWorkspaceRefs(workspace_refs, undefined);
+            const misplaced = workspaceWithoutLevelRefusal(visibility, namedWorkspaces);
+            if (misplaced) return { ...toolError(misplaced.code, misplaced.message) };
             // Left out: the record keeps its tags (services/memory/write.ts); `[]` clears them.
             const tags = givenTags;
             // ONE implementation, and it is not this one. services/memory/write.ts owns the scope
@@ -658,7 +662,7 @@ export function registerCoreTools(
                 gatePublic: true,
                 key, value, visibility,
                 groupId: visibility === 'group' ? group_id : undefined,
-                workspaceRef: visibility === 'workspace' ? normalizeWorkspaceRefs(workspace_refs, undefined) || undefined : undefined,
+                workspaceRef: visibility === 'workspace' ? namedWorkspaces || undefined : undefined,
                 tags, tagLimit: true,
                 ttlHours: ttl_hours ?? null,
                 expectedVersion: expected_version,

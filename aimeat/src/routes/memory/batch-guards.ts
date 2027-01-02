@@ -50,7 +50,7 @@ import type { CompanyFactsWriter } from '../../services/company/company-facts-ke
 import { resolveIdentity } from '../../utils/gaii.js';
 import { MemoryWriteSchema } from '../../models/schemas.js';
 import { MEMORY_WRITE_VISIBILITIES } from '../../utils/visibility-words.js';
-import { memoryWorkspaceRefusal } from '../../storage/memory-sharing.js';
+import { memoryWorkspaceRefusal, workspaceWithoutLevelRefusal } from '../../storage/memory-sharing.js';
 import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
 import { memoryTarget } from '../../services/classification/label-rows.js';
@@ -101,7 +101,10 @@ export function visibilityRefusal(visibility: unknown): string | null {
 export async function workspaceEntryRefusal(
   storage: Storage, gaii: string, key: string, entry: { visibility?: unknown; workspace_ref?: unknown; workspace_refs?: unknown },
 ): Promise<string | null> {
-  if (entry.visibility !== 'workspace') return null;
+  if (entry.visibility !== 'workspace') {
+    const misplaced = workspaceWithoutLevelRefusal(entry.visibility, normalizeWorkspaceRefs(entry.workspace_refs, entry.workspace_ref));
+    return misplaced ? `${misplaced.code}: ${misplaced.message}` : null;
+  }
   const shape = MemoryWriteSchema.pick({ workspace_ref: true, workspace_refs: true }).safeParse(entry);
   if (!shape.success) return `INVALID_INPUT: ${shape.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`;
   if (normalizeWorkspaceRefs(entry.workspace_refs, entry.workspace_ref)) return null;

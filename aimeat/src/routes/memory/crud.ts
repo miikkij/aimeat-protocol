@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Core memory CRUD routes: POST /v1/memory (write), GET /v1/memory (list), GET /v1/memory/search. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — POST /v1/memory takes visibility `workspace` with `workspace_refs`, and refuses them at
+ *     another level (Core DATA-06).
  *   2026-12-30 — GET /v1/memory, its count and GET /v1/memory/search leave a connected outside app's
  *     organism records out when no data area of the app covers them, as GET /v1/memory/:key refuses them.
  *   2026-12-29 — GET /v1/memory?count=true&newest=true adds `newest_updated_at`, the newest change among the
@@ -113,6 +115,7 @@
 import type { Router } from 'express';
 import type { MemoryRecord } from '../../storage/interface.js';
 import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
+import { workspaceWithoutLevelRefusal } from '../../storage/memory-sharing.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { numberQuery, singleQuery, wholeQuery } from '../../middleware/single-query.js';
@@ -258,6 +261,10 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // them: no size limit, no key limit, no byte budget, and archiving held on one surface only.
     // The service reads  itself, so this route no longer fetches it twice either.
 
+    const namedWorkspaces = normalizeWorkspaceRefs(workspace_refs, workspace_ref);
+    const misplaced = workspaceWithoutLevelRefusal(vis, namedWorkspaces);
+    if (misplaced) { res.status(misplaced.status).json(error(config.nodeId, misplaced.code, misplaced.message)); return; }
+
     // ONE implementation. services/memory/write.ts owns the schema lock, the version check, the
     // provenance stamp, the record shape and the change event — the same sequence the MCP tool runs,
     // because it is the same capability. What stays here is this door's own business: the quota
@@ -290,7 +297,7 @@ export function registerCrudRoutes(router: Router, ctx: MemoryRouteCtx): void {
       tagLimit: true,
       ttlHours: ttl_hours ?? null,
       ...(vis === 'group' && group_id ? { groupId: group_id } : {}),
-      ...(vis === 'workspace' ? { workspaceRef: normalizeWorkspaceRefs(workspace_refs, workspace_ref) } : {}),
+      ...(vis === 'workspace' ? { workspaceRef: namedWorkspaces } : {}),
       // The service's version check, the one the node's MCP has used since 2026-08-09.
       ...(typeof expected_version === 'number' ? { expectedVersion: expected_version } : {}),
       declaredProvenanceId: ai_provenance_id,

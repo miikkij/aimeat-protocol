@@ -5,7 +5,8 @@
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
  *   2027-01-02 — PUT takes visibility `workspace` with `workspace_refs` or `workspace_ref`; left out, the
- *     record keeps the workspaces it has (Core DATA-06).
+ *     record keeps the workspaces it has (Core DATA-06). An agent that reads a same-owner record as absent
+ *     names no other group or workspace for it: that changes who reads it, as its level does.
  *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-29 — GET /v1/memory/deleted with `owner_scope=true`: what the person and all their agents deleted,
  *     a page at a time, each with whose record it is; GET /v1/memory/deleted/:key: what one of them holds
@@ -150,6 +151,7 @@ import { ownerGhiiOf, isForeignPrincipal, isOwnerInPerson } from '../../utils/ga
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone } from './shared.js';
 import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
+import { workspaceWithoutLevelRefusal } from '../../storage/memory-sharing.js';
 import { logger } from '../../utils/logger.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner-scope/scope-read.js';
@@ -624,17 +626,20 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
 
     const who = callerOf(req, config.nodeId, storage);
+    const namedWorkspaces = normalizeWorkspaceRefs(workspace_refs, workspace_ref);
     // A sibling's record this caller reads as absent (GET answers 404 for it): the value and tags are
     // still its to edit, who may read the record is not. A relabel to 'owner' handed the agent the
     // record on its next read without memory:read-as-owner (secaudit2026oct26,
     // put-owner-scope-sibling-relabel-bypasses-read-as-owner). The owner in person and an app read as
     // the owner and pass, as does an agent holding the tick.
     const relabel = effectiveGaii === gaii || isOwnerInPerson(req.auth)
-      ? null : hiddenRecordRelabel(existing, gaii, readsAsOwner(who), visibility);
+      ? null : hiddenRecordRelabel(existing, gaii, readsAsOwner(who), visibility, { groupId: group_id, workspaceRef: namedWorkspaces });
     if (relabel) {
       denyScope403(req, res, [READ_AS_OWNER_SCOPE], relabel);
       return;
     }
+    const misplaced = workspaceWithoutLevelRefusal(visibility ?? existing.visibility, namedWorkspaces);
+    if (misplaced) { res.status(misplaced.status).json(error(config.nodeId, misplaced.code, misplaced.message)); return; }
 
     // From here the write is the shared one (services/memory/write.ts), the same sequence POST
     // /v1/memory and aimeat_memory_write run: the archive guard (record, workspace, organism), the
@@ -671,7 +676,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       ttlHours: ttl_hours !== undefined ? ttl_hours : existing.ttlHours ?? null,
       ...((visibility ?? existing.visibility) === 'group' && (group_id ?? existing.groupId) ? { groupId: group_id ?? existing.groupId } : {}),
       // None named: the shared writer keeps the workspaces of a record that is at this level already.
-      ...((visibility ?? existing.visibility) === 'workspace' ? { workspaceRef: normalizeWorkspaceRefs(workspace_refs, workspace_ref) || undefined } : {}),
+      ...((visibility ?? existing.visibility) === 'workspace' ? { workspaceRef: namedWorkspaces || undefined } : {}),
       expectedVersion: version,
       ...(ai_provenance_id ? { declaredProvenanceId: ai_provenance_id } : {}),
       // A visibility or tag edit is not new content: the record keeps the statement it has.

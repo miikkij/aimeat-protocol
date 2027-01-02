@@ -8,6 +8,8 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — A write at `workspace` that names no workspace keeps the ones the row has as it is written
+ *     (memory-sharing.ts resolveWorkspaceRef; Core DATA-06).
  *   2026-12-30 — listAllMemoryMeta and listAllDeletedMemory take leaveOutKeys (MemoryKeysLeftOut).
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).
  *   2026-12-27 — listAllMemory takes leaveOutWithheld (consumer accounts phase 5).
@@ -63,7 +65,7 @@ import type { MemoryRecord, ArchiveFilter } from '../../../interface.js';
 import type {
   BinPosition, MemoryKeysLeftOut, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow, VersionKey, VersionKeyPage,
 } from '../../../repositories/memory.repository.js';
-import { resolveGroupId } from '../../../memory-sharing.js';
+import { resolveGroupId, resolveWorkspaceRef } from '../../../memory-sharing.js';
 import { searchValueText } from '../../../search-text.js';
 import type { SqliteStorage } from '../index.js';
 import {
@@ -94,18 +96,18 @@ export const memoryMethods = {
     // The old value is not recoverable after this, and that is the right rule: the bin protects
     // against a DELETE, not against an overwrite, exactly as it never protected against one before.
     //
-    // The probe reads what this decides with (version, trackable, groupId); the value is read only for
+    // The probe reads what this decides with (version, trackable, level, groupId, workspaceRef); the value is read only for
     // a trackable key, whose history keeps it (codebase analysis 2026-11-03, item C3: every column,
     // value included, was read on every write). No read shows an expired row: the write replaces it.
-    let probe = this.db.prepare(`SELECT version, trackable, groupId, ${EXPIRED_SQL} AS expired FROM memory WHERE ownerGaii = ? AND key = ?`)
-      .get(new Date().toISOString(), record.ownerGaii, record.key) as { version: number; trackable: number; groupId: string | null; expired: number } | undefined;
+    let probe = this.db.prepare(`SELECT version, trackable, groupId, visibility, workspaceRef, ${EXPIRED_SQL} AS expired FROM memory WHERE ownerGaii = ? AND key = ?`)
+      .get(new Date().toISOString(), record.ownerGaii, record.key) as { version: number; trackable: number; groupId: string | null; visibility: string; workspaceRef: string | null; expired: number } | undefined;
     let binnedFlags = 0;
     if (probe?.expired) { binnedFlags = removeForNewRecord(this.db, record.ownerGaii, record.key); probe = undefined; }
-    const existing: MemoryRecord | Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'> | null = !probe ? null
+    const existing: MemoryRecord | Pick<MemoryRecord, 'version' | 'trackable' | 'groupId' | 'visibility' | 'workspaceRef'> | null = !probe ? null
       : probe.trackable
         ? this.deserializeMemory(this.db.prepare('SELECT * FROM memory WHERE ownerGaii = ? AND key = ?').get(record.ownerGaii, record.key) as Record<string, unknown>)
-        // The same mapping deserializeMemory gives these three columns.
-        : { version: probe.version, ...(probe.groupId ? { groupId: probe.groupId } : {}) };
+        // The same mapping deserializeMemory gives these columns.
+        : { version: probe.version, visibility: probe.visibility as MemoryRecord['visibility'], ...(probe.workspaceRef ? { workspaceRef: probe.workspaceRef } : {}), ...(probe.groupId ? { groupId: probe.groupId } : {}) };
     // Trackable is a property of the key: inherit the existing setting if the writer didn't specify, so
     // a generic rewrite never silently turns tracking off. Archiving keeps the PREVIOUS version.
     const trackable = record.trackable ?? existing?.trackable ?? false;
@@ -113,6 +115,8 @@ export const memoryMethods = {
     // Which group this lands in — shared with the Postgres provider so the rule cannot drift.
     const groupId = resolveGroupId(record, existing);
     record.groupId = groupId ?? undefined;
+    const workspaceRef = resolveWorkspaceRef(record, existing);
+    record.workspaceRef = workspaceRef ?? undefined;
     const valueStr = JSON.stringify(record.value);
     const byteSize = Buffer.byteLength(valueStr, 'utf8');   // cached for the O(1) total-size quota sum + ?include=meta
     // What the FTS index holds for this row: the scalar values to six levels, the PostgreSQL rule.
@@ -140,7 +144,7 @@ export const memoryMethods = {
          createdAt = ?, updatedAt = ?, ${own.set}, trackable = ?, byteSize = ?,
          aiProvenanceId = ?, writtenByApp = ?, searchValues = ?, deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ?`
       ).run(
-        valueStr, record.visibility, groupId, record.workspaceRef ?? null,
+        valueStr, record.visibility, groupId, workspaceRef,
         JSON.stringify(record.tags), record.ttlHours,
         record.version, record.createdAt, record.updatedAt,
         ...own.args, trackable ? 1 : 0, byteSize,
@@ -156,7 +160,7 @@ export const memoryMethods = {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         record.ownerGaii, record.key,
-        valueStr, record.visibility, groupId, record.workspaceRef ?? null,
+        valueStr, record.visibility, groupId, workspaceRef,
         JSON.stringify(record.tags), record.ttlHours,
         record.version, record.createdAt, record.updatedAt,
         record.flagCount ?? binnedFlags,

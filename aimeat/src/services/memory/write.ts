@@ -30,7 +30,7 @@
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
  *   2027-01-02 — A write at `workspace` that names no workspace is refused, unless the record is there
- *     already (storage/memory-sharing.ts memoryWorkspaceRefusal; Core DATA-06).
+ *     already (storage/memory-sharing.ts memoryWorkspaceRefusal; Core DATA-06). Storage keeps its workspaces.
  *   2026-12-30 — A key the database cannot index is answered 400 with a sentence (storage/key-index-limit.ts;
  *     security review portion 98).
  *   2026-12-30 — A new record's key is at most INPUT_LIMITS.key characters, and a value nests at most
@@ -755,11 +755,6 @@ async function writeOnVersionRead(
         : input.valueUnchanged
         ? existing?.writtenByApp ?? null
         : await stableIdOfAppRef(storage, config.nodeId, caller.app);
-    // A rewrite of a record shared with a workspace that names no workspace keeps the ones it has, as
-    // PUT and PATCH do: without them the record stays "workspace" and nobody but its owner reads it.
-    // The write of a knowledge package entry hands on the level alone (knowledge/package-entry.ts).
-    const workspaceRef = input.workspaceRef
-        || (existing?.visibility === 'workspace' && existing.workspaceRef ? existing.workspaceRef : input.workspaceRef);
     const prepared: MemoryRecord = {
         key: input.key,
         ownerGaii: caller.targetGaii,
@@ -768,7 +763,10 @@ async function writeOnVersionRead(
         ...(writtenByApp ? { writtenByApp } : {}),
         visibility: input.visibility,
         ...(input.visibility === 'group' && isNamedGroup(input.groupId) ? { groupId: input.groupId } : {}),
-        ...(input.visibility === 'workspace' && workspaceRef !== undefined ? { workspaceRef } : {}),
+        // A rewrite that names no workspace keeps the ones the row has as it is written, which storage
+        // reads (storage/memory-sharing.ts resolveWorkspaceRef). Taken from the read above, a workspace
+        // the owner removed since then came back.
+        ...(input.visibility === 'workspace' && input.workspaceRef ? { workspaceRef: input.workspaceRef } : {}),
         // Tags left out keep the record's tags, as PUT and PATCH have; `[]` clears them. Before
         // 2026-11-09 a whole rewrite without tags wiped them, so an AI that rewrote a context lost
         // the tags the person groups it by.

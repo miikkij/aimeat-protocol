@@ -454,7 +454,7 @@
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:d353aacecb026cb5f454a7f3"
+      "digest": "sha256:a41ee04a1efc0aa26d04be82"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2027-01-02",
@@ -462,7 +462,7 @@
         "aimeat/src/routes/memory/shared.ts",
         "aimeat/src/storage/memory-sharing.ts"
       ],
-      "digest": "sha256:3f9be6d2858d69dbde9f7c32"
+      "digest": "sha256:e58821c2819e5ee9e4db1619"
     },
     "node:add-a-crew-agent": {
       "reviewedOn": "2026-12-30",
@@ -628,7 +628,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:76c4f4fe4425de1a873cbc47",
+      "digest": "sha256:8af79604edb961b2fc033fa6",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1013,12 +1013,12 @@
       "aimeat/src/mcp/core-admin.ts": "93ade67754372e0d"
     },
     "node:manage-my-agents": {
-      "aimeat/src/mcp/core.ts": "ba3bdc81245f9beb",
+      "aimeat/src/mcp/core.ts": "cb040110b04c6370",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "502cf87d9708f58b"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a",
-      "aimeat/src/storage/memory-sharing.ts": "d4d8c8f21b1aa261"
+      "aimeat/src/storage/memory-sharing.ts": "c8e438837dac960c"
     },
     "node:add-a-crew-agent": {
       "aimeat/src/routes/agents/device-auth.ts": "1c9b13e0b4274ea5",
@@ -1172,7 +1172,7 @@
     },
     "node:aimeat-data-ownership": {
       "aimeat/src/routes/memory/bulk.ts": "742e46e5f5afed7d",
-      "aimeat/src/routes/memory/key.ts": "0ef9a75044ba623d",
+      "aimeat/src/routes/memory/key.ts": "3ef2ee9ddf3106e1",
       "aimeat/src/services/memory-bin/bin.ts": "51eded99f729c647",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",

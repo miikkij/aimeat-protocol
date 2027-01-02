@@ -7,16 +7,19 @@
  * @structure
  *   - resolveGroupId() — the group a record is bound to after this write, given the incoming
  *     record and the row it replaces (null when the record is not group-visible)
+ *   - resolveWorkspaceRef() — the workspaces a record is shared with after this write, by the same rules
  *   - isNamedGroup() — does a value from a request name a group at all
  *   - memoryGroupRefusal() — the refusal for a write that would leave a new group record with no group
  *   - unknownGroupRefusal() — the refusal for a group id that names no group, for records and files
  *   - memoryWorkspaceRefusal() — the refusal for a write that would leave a new workspace record with no workspace
+ *   - workspaceWithoutLevelRefusal() — the refusal for a write that names a workspace and another level
  * @usage
  *   import { resolveGroupId } from '../../../memory-sharing.js';
  *   const groupId = resolveGroupId(record, existing);
  * @version-history
  *   v1.4.0 -- 2027-01-02 -- memoryWorkspaceRefusal: a record at `workspace` names its workspace, as a record
- *     at `group` names its group (Core DATA-06).
+ *     at `group` names its group (Core DATA-06). resolveWorkspaceRef: a write that names no workspace keeps the
+ *     ones the record has as it is written, so one the owner took away in between stays away.
  *   v1.3.0 -- 2026-12-26 -- unknownGroupRefusal asks whether the writer may know the group: a group of
  *     others is refused as one that does not exist, and nothing is stored with its id.
  *   v1.2.0 -- 2026-11-05 -- unknownGroupRefusal: a group id naming no group is refused, on memory and files.
@@ -48,6 +51,18 @@ import type { MemoryRecord, SharingGroupRecord } from './interface.js';
 export function resolveGroupId(record: MemoryRecord, existing?: MemoryRecord | { groupId?: string | null } | null): string | null {
   if (record.visibility !== 'group') return null;
   return record.groupId ?? existing?.groupId ?? null;
+}
+
+/**
+ * The workspaces a record is shared with after this write, by the rules of resolveGroupId: named ones win,
+ * and a write at `workspace` that names none keeps those of a row that is at `workspace` as it is written.
+ * A row at another level passes none on, so closing a record ends the share.
+ */
+export function resolveWorkspaceRef(
+  record: Pick<MemoryRecord, 'visibility' | 'workspaceRef'>, existing?: { visibility?: string; workspaceRef?: string | null } | null,
+): string | null {
+  if (record.workspaceRef || record.visibility !== 'workspace') return record.workspaceRef ?? null;
+  return existing?.visibility === 'workspace' ? existing.workspaceRef ?? null : null;
 }
 
 /** A value from a request names a group only as a non-blank string. */
@@ -95,6 +110,19 @@ export function memoryWorkspaceRefusal(
       + '(aimeat_workspace_list lists yours). Without a workspace the record opens to nobody but its owner. '
       + 'Send it with POST /v1/memory, PUT /v1/memory/{key}, POST /v1/memory/bulk or the value of aimeat_memory_write; a write that takes no '
       + 'workspace_refs keeps the workspaces the record already has. To keep the record to yourself, send "private".',
+  };
+}
+
+/**
+ * The refusal for a write that names a workspace for a record at another level, or null. The record would be
+ * stored at that level and nobody in the workspace would read it, with no word of it in the answer.
+ */
+export function workspaceWithoutLevelRefusal(visibility: unknown, named: string): { status: 400; code: 'INVALID_INPUT'; message: string } | null {
+  if (visibility === 'workspace' || !named) return null;
+  return {
+    status: 400, code: 'INVALID_INPUT',
+    message: 'workspace_refs shares a record at visibility "workspace" only, and this write does not store it at that level. '
+      + 'Send visibility "workspace" to share it with that workspace, or leave workspace_refs out. Nothing was written.',
   };
 }
 

@@ -9,6 +9,8 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2027-01-02 — A write at `workspace` that names no workspace keeps the ones the row has as it is written
+ *     (memory-sharing.ts resolveWorkspaceRef; Core DATA-06).
  *   2026-12-30 — Every value goes to jsonb through jsonb() (helpers.ts).
  *   2026-12-30 — listAllMemoryMeta, listAllDeletedMemory and searchText take leaveOutKeys (../memory-rows.ts withoutKeys).
  *   2026-12-27 — A listing without a page has the page's order: a row written again moved in the list.
@@ -85,24 +87,16 @@ import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
 import type { BinPosition, KeyActivityRow, MemoryKeysLeftOut, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import type { PostgresKyselyStorage } from '../index.js';
-import { resolveGroupId } from '../../../memory-sharing.js';
+import { resolveGroupId, resolveWorkspaceRef } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
 import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord, withoutKeys } from '../memory-rows.js';
+import { annotation, archiveKept, flagsAndOrigins, insertCols } from '../memory-write-columns.js';
 import { likePrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
 import { withheldForSql } from '../../../withheld-state.js';
 
 type ListOpts = MemoryListOpts;
 type CountOpts = { prefix?: string; visibility?: string; archived?: ArchiveFilter; excludePrefixes?: string[]; excludeExpired?: boolean };
-
-/** Annotation reader — the archived history keeps who/what changed a value (value._actor / _event). */
-function annotation(value: unknown, field: '_actor' | '_event'): string | null {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const v = (value as Record<string, unknown>)[field];
-    if (typeof v === 'string') return v;
-  }
-  return null;
-}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function applyArchive(q: any, archived?: ArchiveFilter) {
@@ -202,32 +196,10 @@ function windowAll(q: any, opts: AllOpts | undefined) {
 }
 
 /** What setMemory reads of the current row before it writes: no value (codebase analysis 2026-11-03, item C3). */
-export type MemoryWriteProbe = Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'> & { expired?: boolean };
+export type MemoryWriteProbe = Pick<MemoryRecord, 'version' | 'trackable' | 'groupId' | 'visibility' | 'workspaceRef'> & { expired?: boolean };
 
 /** How many times setMemory reads again after another writer changed the row between its read and its write. */
 const WRITE_ATTEMPTS = 20;
-
-/** The columns a first write of a key stores, of setMemory and createMemoryIfAbsent alike. */
-const insertCols = (r: MemoryRecord) => ({
-  ownerGaii: r.ownerGaii, key: r.key, value: jsonb(r.value), visibility: r.visibility, tags: r.tags ?? [],
-  groupId: resolveGroupId(r, null), workspaceRef: r.workspaceRef ?? null, ttlHours: r.ttlHours,
-  version: r.version, createdAt: new Date(r.createdAt), updatedAt: new Date(r.updatedAt),
-  flagCount: r.flagCount ?? 0, allowedOrigins: r.allowedOrigins ?? null, trackable: r.trackable ?? false,
-  byteSize: byteSize(r.value), searchBlob: buildSearchBlob(r),
-  aiProvenanceId: r.aiProvenanceId ?? null, writtenByApp: r.writtenByApp ?? null,
-});
-
-/** An archive column of a row that is written: a deleted record that is written again is a live, active one. */
-const archiveKept = (column: 'archived' | 'archivedAt' | 'archivedBy' | 'archivedRoot') =>
-  sql`CASE WHEN "deletedAt" IS NULL THEN ${sql.ref(column)} ELSE ${column === 'archived' ? sql`false` : sql`NULL`} END`;
-
-/** The flag count and the CORS origins an UPDATE sets: the ones the record names, otherwise the row's own
- *  as it is now: the count of a row in the bin too, and none of its origins (repositories/memory.repository.ts setMemory). */
-const flagsAndOrigins = (record: MemoryRecord) => ({
-  flagCount: record.flagCount ?? sql<number>`"flagCount"`,
-  allowedOrigins: Object.hasOwn(record, 'allowedOrigins') ? record.allowedOrigins ?? null
-    : sql<string[] | null>`CASE WHEN "deletedAt" IS NULL THEN "allowedOrigins" ELSE NULL END`,
-});
 
 const META_COLS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'allowedOrigins',
   'aiProvenanceId', 'archived', 'tags', 'version', 'flagCount', 'byteSize', 'ttlHours', 'createdAt', 'updatedAt'] as const;
@@ -235,15 +207,15 @@ const META_COLS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 
 export const memoryMethods = {
   /**
    * The current row (any TTL, archive or bin state), as much of it as setMemory decides with: its
-   * version, whether the key keeps a history, and its group. The value and the search text stay in the
+   * version, whether the key keeps a history, its level, its group and its workspaces. The value and the search text stay in the
    * database; a trackable key's full row is read again FOR UPDATE below (codebase analysis 2026-11-03,
    * item C3: this read took every column, value included, on every write).
    */
   async _rawMemory(this: PostgresKyselyStorage, ownerGaii: string, key: string): Promise<MemoryWriteProbe | null> {
-    const r = await this.db.selectFrom('Memory').select(['version', 'trackable', 'groupId', expiredRow(new Date()).as('expired')])
+    const r = await this.db.selectFrom('Memory').select(['version', 'trackable', 'groupId', 'visibility', 'workspaceRef', expiredRow(new Date()).as('expired')])
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).executeTakeFirst();
-    // The same mapping rowToRecord gives the first three columns.
-    return r ? { version: r.version, trackable: r.trackable, ...(r.groupId ? { groupId: r.groupId } : {}), ...(r.expired ? { expired: true } : {}) } : null;
+    // The same mapping rowToRecord gives these columns.
+    return r ? { version: r.version, trackable: r.trackable, visibility: r.visibility as MemoryRecord['visibility'], ...(r.workspaceRef ? { workspaceRef: r.workspaceRef } : {}), ...(r.groupId ? { groupId: r.groupId } : {}), ...(r.expired ? { expired: true } : {}) } : null;
   },
 
   async setMemory(this: PostgresKyselyStorage, record: MemoryRecord): Promise<MemoryRecord> {
@@ -301,13 +273,14 @@ export const memoryMethods = {
       // could never be shared after creation, and moving one between groups changed nothing while
       // reporting success — the old audience kept reading it.
       const updGroupId = resolveGroupId(record, existing as { groupId?: string | null });
+      const updWorkspaceRef = resolveWorkspaceRef(record, existing);
       let q = this.db.updateTable('Memory').set({
         value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [], ttlHours: record.ttlHours,
         // Computed on the row as it is now, never from the read before it: a second writer that waited
         // for the first counts on from the first one's version.
         version: sql<number>`"version" + 1`, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
         ...flagsAndOrigins(record), trackable,
-        groupId: updGroupId, workspaceRef: record.workspaceRef ?? null,
+        groupId: updGroupId, workspaceRef: updWorkspaceRef,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         // Write-through, deliberately NOT inherited from `existing`: a new value is new content, and
         // keeping the old provenance id would assert something about bytes that no longer exist.
@@ -323,10 +296,15 @@ export const memoryMethods = {
       // The group taken from the read is stored only while the row still has it. An empty group reads as
       // none (rowToRecord), so it compares as none here too.
       if (record.visibility === 'group' && !record.groupId) q = q.where(sql<boolean>`COALESCE("groupId", '') = ${updGroupId ?? ''}`);
+      // The workspaces taken from the read likewise, and only from a row that is still at the level it had.
+      if (record.visibility === 'workspace' && !record.workspaceRef) {
+        q = q.where(sql<boolean>`COALESCE("workspaceRef", '') = ${updWorkspaceRef ?? ''} AND "visibility" = ${existing.visibility}`);
+      }
       const written = await q.returning('version').executeTakeFirst();
       if (!written) return null;
       record.version = written.version;
       record.groupId = updGroupId ?? undefined;
+      record.workspaceRef = updWorkspaceRef ?? undefined;
     } else {
       // Two concurrent first writes of one (ownerGaii, key) must not raise a unique violation: the
       // loser inserts nothing, and setMemory reads the row and writes over it as its next version.
@@ -384,11 +362,12 @@ export const memoryMethods = {
       }
       const newVersion = existing.version + 1;
       const cswGroupId = resolveGroupId(record, existing as { groupId?: string | null });
+      const cswWorkspaceRef = resolveWorkspaceRef(record, existing);
       await trx.updateTable('Memory').set({
         value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [], ttlHours: record.ttlHours,
         version: newVersion, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
         ...flagsAndOrigins(record), trackable,
-        groupId: cswGroupId, workspaceRef: record.workspaceRef ?? null,
+        groupId: cswGroupId, workspaceRef: cswWorkspaceRef,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -396,6 +375,7 @@ export const memoryMethods = {
       record.version = newVersion;
       record.trackable = trackable || undefined;
       record.groupId = cswGroupId ?? undefined;
+      record.workspaceRef = cswWorkspaceRef ?? undefined;
       return record;
     });
   },
