@@ -12,6 +12,7 @@
  *   eraseRecordsOfIdentitiesDb(db, ids, before) · eraseNamedPlacesDb(db, name, ghiis, holderSince, pseudonym)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   2027-01-02 — The form `ghii:<account>@<node>` of a consent's receiver, and a rule's own words stay.
  *   v1.8.0 — 2026-12-26 — eraseListedColumnsDb: the listed columns on their own, and up to a time for the
  *     rows an earlier holder of a name left (rows-left.ts; Jouni, 2026-12-26).
  *   v1.7.0 — 2026-12-26 — The product and the app in other accounts' usage rows name the pseudonym too
@@ -182,6 +183,7 @@ export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ id
     const column = sql.ref(rule.column);
     const time = writtenBefore(rule.pg, rule.column, before);
     for (const { identity, replacement } of ids) {
+      if (rule.words?.includes(identity)) continue;
       const r = rule.action === 'delete'
         ? await sql`DELETE FROM ${table} WHERE ${column} = ${identity} ${time}`.execute(db)
         : await sql`UPDATE ${table} SET ${column} = ${replacement} WHERE ${column} = ${identity} ${time}`.execute(db);
@@ -213,7 +215,8 @@ async function removedActorsDb(db: Kysely<DB>, name: string, ghiis: string[], kn
 export async function eraseListedColumnsDb(
   db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string, before: string | null,
 ): Promise<number> {
-  const actors = [...listed, ...await removedActorsDb(db, name, ghiis, listed)];
+  // A workspace role is a consent to `ghii:<account>@<node>` (services/place/roles.ts).
+  const actors = [...listed, ...await removedActorsDb(db, name, ghiis, listed), ...ghiis.map(g => `ghii:${g}`)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   await stopUsageRunsDb(db);
   // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.

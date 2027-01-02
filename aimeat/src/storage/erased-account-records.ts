@@ -34,6 +34,9 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   2027-01-02 — The receiver in another person's consents, the reader in their consent log, the sender in their
+ *     agents' messages and mailbox, and the operator on prompts, templates, trusted issuers and other people's
+ *     accounts, agents and apps. Found by the register of data stores (security/data-stores.json).
  *   2026-12-30 — Who filled, withdrew or is in the log of another person's secret share (security review
  *     portion 98).
  *   v1.15.0 — 2026-12-26 — An enrolment grant an operator opened for another person's agents is deleted with
@@ -90,6 +93,12 @@ export interface ErasedAccountRecordRule {
   column: string;
   /** delete: the row goes with the account. pseudonymise: the row stays and names the erasure's pseudonym. */
   action: 'delete' | 'pseudonymise';
+  /**
+   * Words the node itself writes in this column and a person can have as an account name: they name no
+   * account, so the rule leaves them. `erasure` marks a name an unfinished erasure keeps reserved
+   * (services/account/erasure-reservation.ts), `external-ended` an account the node closed on its end day.
+   */
+  words?: readonly string[];
 }
 
 /** In the order security/storage-owner-relations.json lists them. */
@@ -198,6 +207,23 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'SecretShare', sqlite: 'secret_shares', column: 'revokedBy', action: 'pseudonymise' },
   { pg: 'SecretShareEvent', sqlite: 'secret_share_events', column: 'actor', action: 'pseudonymise' },
   { pg: 'SecretShareEvent', sqlite: 'secret_share_events', column: 'onBehalfOf', action: 'pseudonymise' },
+  // Whom another person gave a consent, and who read that person's data under one. The consent was revoked
+  // before this (clearGrantsToIdentity), and both rows are the giver's record of their own data.
+  { pg: 'Consent', sqlite: 'consents', column: 'recipient', action: 'pseudonymise' },
+  { pg: 'ConsentAudit', sqlite: 'consent_audit', column: 'accessorGaii', action: 'pseudonymise' },
+  // Who wrote to another person's agent, or sent something into another person's mailbox.
+  { pg: 'AgentMessage', sqlite: 'agent_messages', column: 'senderGaii', action: 'pseudonymise' },
+  { pg: 'MailboxItem', sqlite: 'mailbox_items', column: 'fromGaii', action: 'pseudonymise' },
+  // What an operator did on the node and to other people's accounts, agents and apps. The act stands.
+  { pg: 'SystemPrompt', sqlite: 'system_prompts', column: 'updatedBy', action: 'pseudonymise' },
+  { pg: 'SystemPromptVersion', sqlite: 'system_prompt_versions', column: 'changedBy', action: 'pseudonymise' },
+  { pg: 'NotificationTemplate', sqlite: 'notification_templates', column: 'updatedBy', action: 'pseudonymise' },
+  { pg: 'TrustedIssuer', sqlite: 'trusted_issuers', column: 'addedBy', action: 'pseudonymise' },
+  { pg: 'Owner', sqlite: 'owners', column: 'disabledBy', action: 'pseudonymise', words: ['erasure', 'external-ended'] },
+  { pg: 'Owner', sqlite: 'owners', column: 'readOnlyBy', action: 'pseudonymise' },
+  { pg: 'Agent', sqlite: 'agents', column: 'stoppedBy', action: 'pseudonymise' },
+  { pg: 'App', sqlite: 'apps', column: 'operatorHiddenBy', action: 'pseudonymise' },
+  { pg: 'App', sqlite: 'apps', column: 'operatorSeoBlockedBy', action: 'pseudonymise' },
 ];
 
 /**

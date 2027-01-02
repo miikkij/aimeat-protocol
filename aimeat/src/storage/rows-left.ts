@@ -20,6 +20,8 @@
  *   LeftRowsPage · LeftRows · LeftRowGroup · foldLeftRows() · eventAccounts()
  * @usage for (const { id } of LEFT_ROW_PARTS) { const page = await storage.countLeftRows({ nodeId, part: id, … }); }
  * @version-history
+ *   2027-01-02 — The names in other people's consents, consent logs, agent messages and mailboxes, and an
+ *     operator's name on what they changed: their times, and PARTS_OF_2027_01 for the nodes that ran the step before.
  *   2026-12-30 — When a secret share was filled or withdrawn, and each event of its log (security review portion 98).
  *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill names an account too.
  *   v1.0.0 — 2026-12-26 — Initial (rows of older erasures; Jouni, 2026-12-26).
@@ -58,6 +60,10 @@ const TIMES: Readonly<Record<string, RowTime>> = {
   Msm: stamp('registeredAt'), Csm: stamp('registeredAt'), CsmVersion: stamp('createdAt'),
   RealtimeRoom: stamp('createdAt'), SubdomainSite: stamp('createdAt'), ReleasedComponentName: stamp('releasedAt'), ClassificationAudit: text('lastAt'),
   'SecretShare.depositedBy': text('depositedAt'), 'SecretShare.revokedBy': text('revokedAt'), SecretShareEvent: text('at'),
+  Consent: stamp('grantedAt'), ConsentAudit: stamp('timestamp'), AgentMessage: stamp('createdAt'), MailboxItem: stamp('createdAt'),
+  SystemPrompt: stamp('updatedAt'), SystemPromptVersion: stamp('changedAt'), NotificationTemplate: stamp('updatedAt'), TrustedIssuer: stamp('createdAt'),
+  'Owner.disabledBy': stamp('disabledAt'), 'Owner.readOnlyBy': stamp('readOnlyAt'), 'Agent.stoppedBy': text('stoppedAt'),
+  'App.operatorHiddenBy': stamp('operatorHiddenAt'), 'App.operatorSeoBlockedBy': stamp('operatorSeoBlockedAt'),
 };
 
 /**
@@ -79,7 +85,10 @@ const BARE_BESIDE_FULL = new Set([
   'AppFork.sourceOwnerName', 'AppFork.childOwnerName',
 ]);
 /** The columns where a bare name is an account of this node. */
-const BARE_IS_OURS = new Set(['Msm', 'Csm', 'CsmVersion']);
+const BARE_IS_OURS = new Set([
+  'Msm.registeredBy', 'Csm.registeredBy', 'CsmVersion.registeredBy', 'NotificationTemplate.updatedBy', 'TrustedIssuer.addedBy',
+  'App.operatorHiddenBy', 'App.operatorSeoBlockedBy',
+]);
 
 export interface LeftRowPart {
   id: string;
@@ -100,16 +109,18 @@ const WORDS: Readonly<Record<string, string>> = {
   UsageCall: 'usage rows', UsageCallArchive: 'usage rows', UsageRollup: 'usage rows', AgentUsageEvent: 'usage rows', AgentUsageEventArchive: 'usage rows',
   AccountEvent: 'account events', AccountEventArchive: 'account events', AppDraft: 'app drafts', App: 'copies of apps', AppFork: 'copies of apps',
   Package: 'packages', PackageInstance: 'installed packages', WorkspaceRow: 'workspace rows', WorkspaceRowRevision: 'workspace rows',
+  Consent: 'consents of other people', ConsentAudit: 'consents of other people', AgentMessage: 'messages to other people\'s agents', MailboxItem: 'mailbox items of other people',
+  Owner: 'limits set on other accounts', Agent: 'agents stopped', 'App.operatorHiddenBy': 'apps hidden', 'App.operatorSeoBlockedBy': 'apps kept out of search',
 };
-const wordOf = (table: string): string => WORDS[table] ?? 'other records';
+const wordOf = (table: string, column: string): string => WORDS[`${table}.${column}`] ?? WORDS[table] ?? 'other records';
 
 const part = (table: { pg: string; sqlite: string }, column: string, holds: LeftRowPart['holds'], at = timeOf(table.pg, column)): LeftRowPart[] =>
-  (at ? [{ id: `${table.pg}.${column}`, pg: table.pg, sqlite: table.sqlite, column, at, holds, word: wordOf(table.pg) }] : []);
+  (at ? [{ id: `${table.pg}.${column}`, pg: table.pg, sqlite: table.sqlite, column, at, holds, word: wordOf(table.pg, column) }] : []);
 
 /** The places whose value alone says that it names an account of this node. */
 const NAMING: readonly LeftRowPart[] = [
   ...ERASED_ACCOUNT_RECORDS.filter(r => !BARE_BESIDE_FULL.has(`${r.pg}.${r.column}`))
-    .flatMap(r => part(r, r.column, BARE_IS_OURS.has(r.pg) ? 'registrant' : 'identity')),
+    .flatMap(r => part(r, r.column, BARE_IS_OURS.has(`${r.pg}.${r.column}`) ? 'registrant' : 'identity')),
   ...ERASED_COUNTERPARTY_TABLES.flatMap(t => part(t, 'counterpartyGhii', 'identity')),
   ...SELLER_USAGE_TABLES.flatMap(t => part(t, 'coordinate', 'coordinate')),
   ...part({ pg: 'AppDraft', sqlite: 'app_drafts' }, 'ownerGaii', 'identity'),
@@ -124,6 +135,18 @@ const FOLLOWS: readonly LeftRowPart[] = [
 
 /** Every place, in the order they are read: the ones that need known names last. */
 export const LEFT_ROW_PARTS: readonly LeftRowPart[] = [...NAMING, ...FOLLOWS];
+
+/**
+ * The places added to the erasure's list after the first version of the start step (2026-12-26). A node that
+ * ran the step then has not read them, so the step reads these once more on their own. A rule added to
+ * ERASED_ACCOUNT_RECORDS later needs a list and a round of its own (rows-left-once.ts ROUNDS).
+ */
+export const PARTS_OF_2027_01: ReadonlySet<string> = new Set([
+  'SecretShare.depositedBy', 'SecretShare.revokedBy', 'SecretShareEvent.actor', 'SecretShareEvent.onBehalfOf',
+  'Consent.recipient', 'ConsentAudit.accessorGaii', 'AgentMessage.senderGaii', 'MailboxItem.fromGaii',
+  'SystemPrompt.updatedBy', 'SystemPromptVersion.changedBy', 'NotificationTemplate.updatedBy', 'TrustedIssuer.addedBy',
+  'Owner.disabledBy', 'Owner.readOnlyBy', 'Agent.stoppedBy', 'App.operatorHiddenBy', 'App.operatorSeoBlockedBy',
+]);
 
 /** Whether a part answers only for the names it is asked about. */
 export const needsNames = (p: LeftRowPart): boolean => p.holds === 'app' || p.holds === 'event';
@@ -164,7 +187,8 @@ function accountIn(p: LeftRowPart, value: unknown, nodeId: string): string | nul
   if (p.holds === 'registrant' && !value.includes('@')) return valid(value);
   const receiver = /^receiver:([^/@]+)\/[^@]+@(.+)$/.exec(value);
   if (receiver) return receiver[2] === nodeId ? valid(receiver[1]) : null;
-  return accountNamed(value, nodeId);
+  // A workspace role is a consent to `ghii:<account>@<node>` (services/place/roles.ts).
+  return accountNamed(value.startsWith('ghii:') ? value.slice('ghii:'.length) : value, nodeId);
 }
 
 const iso = (at: string | Date | null): string | null => {

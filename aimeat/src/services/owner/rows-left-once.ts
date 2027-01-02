@@ -28,13 +28,15 @@
  * @structure ROWS_LEFT_KEY · ROWS_LEFT_INCIDENT_TYPE · settleRowsLeftOnce(storage, config) · settleRowsEntry()
  * @usage queueAfterListen('rows of erased accounts', () => settleRowsLeftOnce(storage, config));
  * @version-history
+ *   2027-01-02 — ROUNDS: the places added to the erasure's list since the first version are read once on a
+ *     node that ran the step before, and a name the operator kept or has open here is not asked about again.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
  */
 import { setImmediate as breathe } from 'node:timers/promises';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
-import { LEFT_ROW_PARTS, needsNames, type LeftRowPart, type LeftRows } from '../../storage/rows-left.js';
+import { LEFT_ROW_PARTS, PARTS_OF_2027_01, needsNames, type LeftRowPart, type LeftRows } from '../../storage/rows-left.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { parseRecordedTime } from '../../utils/recorded-time.js';
@@ -50,6 +52,18 @@ import { NAMES_LEFT_INCIDENT_TYPE } from './names-left-once.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ROWS_LEFT_KEY = 'migrations.2026-12-26.rows-of-erased-accounts';
+
+/** The same for the places added since (storage/rows-left.ts PARTS_OF_2027_01). */
+export const ROWS_LEFT_KEY_2027_01 = 'migrations.2027-01-02.rows-of-erased-accounts';
+
+/**
+ * Each round runs once per node. The first reads every place, so a node that never ran the step asks about a
+ * name once, with all it has; the later one is for a node whose first round did not know the added places.
+ */
+const ROUNDS: ReadonlyArray<{ key: string; parts: readonly LeftRowPart[] }> = [
+  { key: ROWS_LEFT_KEY, parts: LEFT_ROW_PARTS },
+  { key: ROWS_LEFT_KEY_2027_01, parts: LEFT_ROW_PARTS.filter(p => PARTS_OF_2027_01.has(p.id)) },
+];
 
 /** The incident's type, which services/incident-acts/decisions.ts dispatches on. */
 export const ROWS_LEFT_INCIDENT_TYPE = 'erased_account_rows';
@@ -90,10 +104,10 @@ async function readPart(storage: Storage, nodeId: string, part: LeftRowPart, nam
 }
 
 /** Every place, read once. The places a bare name stands in are read for the names known by then. */
-async function findRows(storage: Storage, nodeId: string, erased: Iterable<string>): Promise<Map<string, Found>> {
+async function findRows(storage: Storage, nodeId: string, parts: readonly LeftRowPart[], erased: Iterable<string>): Promise<Map<string, Found>> {
   const found = new Map<string, Found>();
   const known = new Set(erased);
-  for (const part of LEFT_ROW_PARTS) {
+  for (const part of parts) {
     const names = needsNames(part) ? [...known] : null;
     if (names && !names.length) continue;
     for (const [name, rows] of await readPart(storage, nodeId, part, names, null)) {
@@ -116,8 +130,12 @@ async function holderSince(storage: Storage, nodeId: string, name: string): Prom
   return Number.isFinite(since) ? new Date(since).toISOString() : 'unclear';
 }
 
-/** The accounts the operator said the older rows of their name are: by name, the times they were registered. */
-async function namesGivenToHolder(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<(name: string, since: string) => boolean> {
+/**
+ * Whether the operator has answered for the older rows of a name, or has the question open. `since` is when its
+ * account was registered, null when nobody holds the name.
+ */
+async function namesAnswered(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<(name: string, since: string | null) => boolean> {
+  const open = new Set<string>(), kept = new Set<string>();
   const given = new Set<string>();
   const add = (name: unknown, at: number): void => { if (typeof name === 'string' && Number.isFinite(at)) given.add(`${name}@${new Date(at).toISOString()}`); };
   for (const r of await securityIncidentsOfType(storage, config, HELD_NAMES_INCIDENT_TYPE)) {
@@ -126,7 +144,15 @@ async function namesGivenToHolder(storage: Storage, config: Pick<AimeatConfig, '
   for (const r of await securityIncidentsOfType(storage, config, NAMES_LEFT_INCIDENT_TYPE)) {
     for (const e of (r.value as SecurityIncidentValue).entries ?? []) if (e.status === 'kept') add(e.params?.account, Date.parse(String(e.params?.registered ?? '')));
   }
-  return (name, since) => given.has(`${name}@${since}`);
+  // This step's own questions: 'delete' on an open one settles every place of the name, and 'keep' was the answer for all of them.
+  for (const r of await securityIncidentsOfType(storage, config, ROWS_LEFT_INCIDENT_TYPE)) {
+    for (const e of (r.value as SecurityIncidentValue).entries ?? []) {
+      const name = String(e.params?.account ?? '');
+      if (e.status === 'open') open.add(name);
+      if (e.status === 'kept') kept.add(`${name}@${String(e.params?.registered ?? '')}`);
+    }
+  }
+  return (name, since) => open.has(name) || kept.has(`${name}@${since ?? ''}`) || (since !== null && given.has(`${name}@${since}`));
 }
 
 /** Rows by their word, for the operator: "messages: 3, invoices: 1". */
@@ -203,10 +229,20 @@ async function cleanFreeName(storage: Storage, config: AimeatConfig, name: strin
 const reserve = (storage: Storage, nodeId: string, name: string, pseudonym: string): Promise<void> =>
   storage.transaction(() => reserveErasedName(storage, nodeId, { name, agents: [], pseudonym, steps: [EARLIER_ROWS], at: new Date().toISOString() }));
 
-/** Settle the rows older erasures left. Null when the step ran before or runs in another process. */
+/** Settle the rows older erasures left. Null when every round ran before or runs in another process. */
 export async function settleRowsLeftOnce(storage: Storage, config: AimeatConfig): Promise<RowsLeftResult | null> {
+  const ran: RowsLeftResult[] = [];
+  for (const round of ROUNDS) {
+    const r = await settleRound(storage, config, round);
+    if (r) ran.push(r);
+  }
+  const sum = (of: keyof RowsLeftResult): number => ran.reduce((n, r) => n + r[of], 0);
+  return ran.length ? { cleaned: sum('cleaned'), reserved: sum('reserved'), asked: sum('asked') } : null;
+}
+
+async function settleRound(storage: Storage, config: AimeatConfig, round: (typeof ROUNDS)[number]): Promise<RowsLeftResult | null> {
   const { nodeId } = config;
-  const claim = await claimOnceOnlyStep(storage, `system@${nodeId}`, ROWS_LEFT_KEY);
+  const claim = await claimOnceOnlyStep(storage, `system@${nodeId}`, round.key);
   if (!claim) return null;
   try {
     const out: RowsLeftResult = { cleaned: 0, reserved: 0, asked: 0 };
@@ -221,8 +257,8 @@ export async function settleRowsLeftOnce(storage: Storage, config: AimeatConfig)
 
     // The latest erasure of each name.
     const erased = new Map((await loggedErasures(storage, nodeId)).map(e => [e.name, e.at] as const));
-    const found = await findRows(storage, nodeId, erased.keys());
-    const given = await namesGivenToHolder(storage, config);
+    const found = await findRows(storage, nodeId, round.parts, erased.keys());
+    const answered = await namesAnswered(storage, config);
     const entries: IncidentEntry[] = [];
     for (const [name, places] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
       // On SQLite every storage call answers without a turn of the event loop, so the names would run as one.
@@ -233,12 +269,12 @@ export async function settleRowsLeftOnce(storage: Storage, config: AimeatConfig)
         const at = Date.parse(erased.get(name) ?? '');
         const known = Number.isFinite(at) && ![...places.values()].some(r => r.newest !== null && Date.parse(r.newest) > at);
         if (known && !(await loadOwnerAgents(storage, name)).length) clean(await cleanFreeName(storage, config, name, erasedPartyPseudonym()));
-        else entries.push(entryOf(nodeId, name, places, null));
+        else if (!answered(name, null)) entries.push(entryOf(nodeId, name, places, null));
         continue;
       }
-      if (given(name, since)) continue;
+      if (answered(name, since)) continue;
       const older: Found = new Map();
-      for (const part of LEFT_ROW_PARTS) {
+      for (const part of round.parts) {
         const oldest = places.get(part.id)?.oldest;
         if (!oldest || oldest >= since) continue;
         const rows = (await readPart(storage, nodeId, part, [name], since)).get(name);

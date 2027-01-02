@@ -12,6 +12,7 @@
  *   eraseRecordsOfIdentities(db, ids, before) · eraseNamedPlaces(db, name, ghiis, upTo, pseudonym)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   2027-01-02 — The form `ghii:<account>@<node>` of a consent's receiver, and a rule's own words stay.
  *   v1.8.0 — 2026-12-26 — eraseListedColumns: the listed columns on their own, and up to a time for the rows
  *     an earlier holder of a name left (rows-left.ts; Jouni, 2026-12-26). The meta of a usage row is parsed only
  *     when it holds the field `inspected`.
@@ -159,6 +160,7 @@ export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ ide
     if (before !== null && !timeOf(rule.pg, rule.column)) continue;
     const which = `WHERE ${rule.column} = @identity ${writtenBefore(rule.pg, rule.column, before)}`;
     for (const { identity, replacement } of ids) {
+      if (rule.words?.includes(identity)) continue;
       touched += rule.action === 'delete'
         ? db.prepare(`DELETE FROM ${rule.sqlite} ${which}`).run({ identity, ...time }).changes
         : db.prepare(`UPDATE ${rule.sqlite} SET ${rule.column} = @replacement ${which}`).run({ identity, replacement, ...time }).changes;
@@ -188,7 +190,8 @@ export function eraseListedColumns(
   db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string, before: string | null,
 ): number {
   const time = before === null ? {} : { before };
-  const actors = [...listed, ...removedActors(db, name, ghiis, listed)];
+  // A workspace role is a consent to `ghii:<account>@<node>` (services/place/roles.ts).
+  const actors = [...listed, ...removedActors(db, name, ghiis, listed), ...ghiis.map(g => `ghii:${g}`)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   stopUsageRuns(db);
   // A released `<account>/<name>` names the person and serves their reinstall alone; a bare one stays below.

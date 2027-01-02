@@ -12,6 +12,7 @@
  *   the rows of other files. Each column of the erasure's list is in account-records-erasure.test.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/rows-left-by-erasures.test.ts
  * @version-history
+ *   2027-01-02 — A node that ran the step before reads the places added since, and asks about a name once.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -26,7 +27,7 @@ import { appendRequest, readDoc } from '../../src/services/compliance-record/doc
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { ERASURE_NAME_INCIDENT_TYPE, readPendingErasure, reserveErasedName } from '../../src/services/owner/erasure-pending.js';
 import { NAMES_LEFT_INCIDENT_TYPE } from '../../src/services/owner/names-left-once.js';
-import { ROWS_LEFT_INCIDENT_TYPE, ROWS_LEFT_KEY, settleRowsLeftOnce } from '../../src/services/owner/rows-left-once.js';
+import { ROWS_LEFT_INCIDENT_TYPE, ROWS_LEFT_KEY, ROWS_LEFT_KEY_2027_01, settleRowsLeftOnce } from '../../src/services/owner/rows-left-once.js';
 
 requirePostgresWhenAsked('rows-left-by-erasures');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
@@ -288,6 +289,37 @@ describe.each(names)('rows an earlier version\'s account erasure left (%s)', whi
     const [reserved] = await n.incidents(ERASURE_NAME_INCIDENT_TYPE);
     expect(await n.decide(reserved!.id, alice, 'retry')).toMatchObject({ ok: true, data: { incident_status: 'resolved' } });
     expect(await s.getOwner(alice)).toBeNull();
+  }, 90_000);
+
+  it('in a place added since are settled on a node that ran the step before, and a name is asked about once', async () => {
+    const s = storageOf(which);
+    const n = await node(s);
+    const [gone, unknown, both, kept] = [`alice${tag()}`, `dave${tag()}`, `erin${tag()}`, `frank${tag()}`];
+    const consent = async (name: string) => {
+      const id = randomUUID(), at = ago(200 * HOUR);
+      await s.createConsent({ id, ownerGaii: n.bobGhii, dataPattern: 'choir.*', recipient: `${name}@${n.nodeId}`, purpose: 'reading', scope: 'local', expires: null, status: 'revoked', grantedAt: at, revokedAt: at } as never);
+      return async () => (await s.getConsent(id))?.recipient;
+    };
+    // The first round ran with the version that did not know the place, and the operator has two answers in it.
+    await n.rows(both, ago(200 * HOUR));
+    await n.rows(kept, ago(200 * HOUR));
+    expect(await n.settle()).toEqual({ cleaned: 0, reserved: 0, asked: 2 });
+    expect(await n.decide((await n.asked()).id, `rows/${kept}`, 'keep')).toMatchObject({ ok: true });
+    await s.deleteMemory(`system@${n.nodeId}`, ROWS_LEFT_KEY_2027_01, `system@${n.nodeId}`);
+
+    const [a, d, e, f] = [await consent(gone), await consent(unknown), await consent(both), await consent(kept)];
+    await n.logged(gone, ago(100 * HOUR));
+    expect(await settleRowsLeftOnce(s, n.config)).toEqual({ cleaned: 1, reserved: 0, asked: 1 });
+    expect(await a()).toMatch(PSEUDONYM);
+    expect([await d(), await e(), await f()]).toEqual([unknown, both, kept].map(name => `${name}@${n.nodeId}`));
+    const open = (await n.incidents(ROWS_LEFT_INCIDENT_TYPE)).flatMap(i => (i.entries ?? []).map(x => ({ incident: i.id, id: x.id, status: x.status, parts: x.params?.parts })))
+      .filter(x => [unknown, both, kept].some(name => x.id === `rows/${name}`));
+    expect(open.map(x => [x.id, x.status]).sort()).toEqual([[`rows/${unknown}`, 'open'], [`rows/${both}`, 'open'], [`rows/${kept}`, 'kept']].sort());
+    expect(open.find(x => x.id === `rows/${unknown}`)?.parts).toBe('consents of other people: 1');
+    // The question that was open before settles the added place too.
+    expect(await n.decide(open.find(x => x.id === `rows/${both}`)!.incident, `rows/${both}`, 'delete')).toMatchObject({ ok: true });
+    expect(await e()).toMatch(PSEUDONYM);
+    expect(await settleRowsLeftOnce(s, n.config)).toBeNull();
   }, 90_000);
 
   it('leave the incident without the name when the account of that name is erased too', async () => {

@@ -14,6 +14,7 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-records-erasure.test.ts
  * @version-history
+ *   2027-01-02 — A consent to `ghii:<account>@<node>`, and a word of the node that is an account name too.
  *   2026-12-26 — Every column once more for a name that was reused: the rows older than the account go or
  *     take the pseudonym by the operator's decision, and a column without a time is named (rows-left.ts).
  *   2026-12-25 — The rows it wrote into PostgreSQL are deleted when it ends. The rows of the other person
@@ -263,4 +264,28 @@ describe('account erasure decides the 28 identity columns (QA audit 2026-10-14, 
             }
         }
     }, 120_000);
+
+    it('a workspace role given to the person loses the name, and a word of the node in disabledBy stays', async () => {
+        const consent = { pg: 'Consent', sqlite: 'consents', column: 'recipient', action: 'pseudonymise' as const };
+        const closedBy = { pg: 'Owner', sqlite: 'owners', column: 'disabledBy', action: 'pseudonymise' as const };
+        for (const { name, storage } of provs) {
+            // The node writes 'external-ended' as the closer of an account; a person can have it as a name.
+            const owner = 'external-ended', ghii = `${owner}@${NODE}`, stranger = `ghii:stranger${Date.now().toString(36)}@${NODE}`;
+            const at = new Date().toISOString();
+            await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: at } as never);
+            await storage.createGHII({
+                username: owner, nodeId: NODE, ghii, displayName: owner, verificationLevel: 0,
+                ownerName: owner, totpEnabled: false, morselBalance: 0, loginCount: 0, createdAt: at, updatedAt: at,
+            } as never);
+            const mine = await seedRow(name, storage, consent, `ghii:${ghii}`);
+            const theirs = await seedRow(name, storage, consent, stranger);
+            const word = await seedRow(name, storage, closedBy, owner);
+            const agent = await seedRow(name, storage, closedBy, `bot#${ghii}`);
+            await storage.deleteOwner(owner);
+            expect.soft(await columnOf(name, storage, consent, mine), `${name}: the role still names the person`).toMatch(/^erased:[0-9a-f]{24}\.\d+$/);
+            expect.soft(await columnOf(name, storage, consent, theirs), `${name}: a role of another person changed`).toBe(stranger);
+            expect.soft(await columnOf(name, storage, closedBy, word), `${name}: the node's own word changed`).toBe(owner);
+            expect.soft(await columnOf(name, storage, closedBy, agent), `${name}: an agent of the person is still named`).toMatch(/^erased:/);
+        }
+    }, 60_000);
 });
