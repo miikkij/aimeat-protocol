@@ -33,6 +33,8 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2027-01-02 -- aimeat-first-conversation: Claude's connector window and ChatGPT's plans as the vendors
+ *     state them now. aimeat-paying-for-the-ai: the model's listed name, DeepSeek V4 Pro 0813.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 -- metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-23 -- aimeat-paying-for-the-ai: a provider of the person's with no key saved does not keep the node's key from answering (security review portion 31).
@@ -198,9 +200,9 @@ When they want to connect the AI they already pay for, start with the claude.ai 
 works on the free tier and needs nothing installed. One step at a time, waiting for them between
 steps:
 
-1. Open claude.ai → Settings → Connectors (on Pro and Max the path is Customize → Connectors).
-2. Click Add custom connector. Name: AIMEAT. URL: \`<this node>/v1/mcp\`. Leave both OAuth fields
-   empty — this node registers the client automatically.
+1. Open claude.ai → Customize → Connectors, click Add and then Add custom connector.
+2. URL: \`<this node>/v1/mcp\`, and the name AIMEAT if the window asks for one. Keep the sign-in
+   method Claude has chosen (this node registers the client automatically) and click Add.
 3. Sign in to this node in the tab that opens, with their own account.
 4. Start a NEW conversation there.
 
@@ -210,8 +212,9 @@ Say two things before they start, because each is the most common way this fails
 - A chat that was already open does not get the tools; a conversation started after connecting does.
 
 Recommend the model as part of the instructions, always with reasoning or thinking turned on:
-Claude → ${M.claude} or better; ChatGPT → ${M.chatgpt} with thinking (paid tier, browser only — say
-so before they invest time); Grok → its strongest model; a key of their own → a strong reasoning
+Claude → ${M.claude} or better; ChatGPT → ${M.chatgpt} or newer with thinking (Business, Enterprise or
+Edu, browser only; OpenAI does not say whether Pro and Plus can connect — say so before they invest
+time); Grok → its strongest model; a key of their own → a strong reasoning
 model such as DeepSeek V4 Pro. A strong model makes the setup go right the first time; the cheap
 default is where it goes wrong.
 
@@ -648,14 +651,14 @@ Two numbers worth giving them, because both change what they should expect:
   So a small one-off purchase is what makes the free tier actually usable, and it is theirs to spend
   on paid models too.
 
-A good first model to set: **DeepSeek v4 0813, with reasoning on**. Strong, cheap, and it handles
+A good first model to set: **DeepSeek V4 Pro 0813, with reasoning on**. Strong, cheap, and it handles
 tool calls properly — which the free models often do not.
 
 ## When this comes up in the person's chat on this node
 
 Point them at **Profile › OpenRouter** by name: the key field is at the top of that panel, and the
 two numbers worth repeating are the one-off $10 that lifts the free tier to 1000 requests a day, and
-DeepSeek v4 0813 with reasoning on as the first model to pick. One pointer and the numbers — the
+DeepSeek V4 Pro 0813 with reasoning on as the first model to pick. One pointer and the numbers — the
 panel does the rest.
 
 ## Option two: the subscription they already pay for

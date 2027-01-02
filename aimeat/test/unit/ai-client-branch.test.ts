@@ -12,6 +12,7 @@
  *        their own app requires.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-client-branch.test.ts
  * @version-history
+ *   2027-01-02 — "Grok Build", Cursor's new name, resolves to Cursor and not to the Grok chat.
  *   v1.3.0 — 2026-10-30 — Grok works on every tier (x.ai, docs.x.ai/grok/connectors): naming it goes to A.
  *   v1.2.0 — 2026-10-11 — The Gemini app is region-dependent (Jouni's ruling, 2026-10-11): naming
  *     it asks about Google's conditions, and only a "no" reaches B. The test that held "the Gemini
@@ -86,7 +87,7 @@ describe('every one of the eight resolves, in the spellings people actually writ
         chatgpt: ['chatgpt', 'ChatGPT', 'Chat GPT', 'OpenAI', 'openai chatgpt', 'GPT-5',
             'gpt-4o', 'ChatGPT Plus'],
         codex: ['codex', 'Codex CLI', 'codex-cli', 'OpenAI Codex'],
-        cursor: ['cursor', 'Cursor', 'Cursor IDE', 'cursor.ai', 'Cursor editor'],
+        cursor: ['cursor', 'Cursor', 'Cursor IDE', 'cursor.ai', 'Cursor editor', 'Grok Build', 'Grok Build (Cursor)'],
         vscode: ['vscode', 'VS Code', 'Visual Studio Code', 'GitHub Copilot', 'copilot',
             'VS Code (Copilot)', 'Copilot Chat'],
         grok: ['grok', 'Grok', 'grok.com', 'x.ai', 'xAI Grok'],

@@ -26,7 +26,7 @@ It returns an up-to-date JSON map of this node: identity, capabilities, the gett
 - `GET {{node_url}}/v1/ai-tools` has the exact steps per tool.
 - Never ask for a password, a sign-in link or an emailed code in chat. The person signs in only in their own browser. A person who is not signed in goes from the approval page to the front page, signs in or registers there, and comes back to the approval.
 - Choose one method and finish it. `GET {{node_url}}/` (`for_ai_agents.when_it_goes_wrong`) says what each failure means.
-- Available in ChatGPT via Developer mode. The Gemini consumer app connects a custom MCP server on its web app in the United States (Settings > Connected Apps > Add a custom app); outside the United States, and for Microsoft Copilot, use the copy-prompt method.
+- In ChatGPT it is added in the browser, at chatgpt.com/plugins (+ > Add custom MCP server). The Gemini consumer app connects a custom MCP server on its web app in the United States (Settings > Connected Apps > Add a custom app); outside the United States, and for Microsoft Copilot, use the copy-prompt method.
 
 ### B) Agent via Device Authorization (RFC 8628) — for a real agent/fleet
 The human owner approves a new agent, so the flow below waits on them. When one of the owner's agents that holds the `agent:write` scope makes the request, the node can approve it at once, with no more than that agent's own scopes:

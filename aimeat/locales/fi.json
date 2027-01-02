@@ -10899,7 +10899,7 @@
     "copyPrompt": "Kopioi kehote",
     "copyForAi": "Kopioi kehote tekoälyllesi",
     "connectAiCta": "Yhdistä tekoälysi →",
-    "aiWorksWith": "MCP-yhteydellä yhdistyvät Claude Pro -tasolla tai ylemmällä, maksullinen ChatGPT ja maksullinen Grok sekä Claude Code, Cursor, VS Code ja Codex CLI. Vain kopioidulla kehotteella toimivat Gemini, Microsoft 365 Copilot ja muut keskustelutekoälyt, joissa ei ole MCP-yhteyttä. Silloin liität kehotteen keskusteluun ja tuot vastauksen takaisin tänne.",
+    "aiWorksWith": "MCP-yhteydellä yhdistyvät Claude Pro -tasolla tai ylemmällä, maksullinen ChatGPT ja Grok sekä Claude Code, Cursor, VS Code ja Codex CLI. Vain kopioidulla kehotteella toimivat Gemini, Microsoft 365 Copilot ja muut keskustelutekoälyt, joissa ei ole MCP-yhteyttä. Silloin liität kehotteen keskusteluun ja tuot vastauksen takaisin tänne.",
     "copyLink": "Kopioi linkki",
     "copyUrl": "Kopioi URL",
     "loadFailed": "Sisältöä ei voitu ladata juuri nyt. Mitään ei poistettu. Yritä hetken päästä uudelleen.",
@@ -24544,7 +24544,7 @@
       "cliOneLiner": "Yksi komento terminaaliin, ja AIMEAT-työkalut ovat käytössä",
       "mcpSettings": "Lisää AIMEAT MCP-palvelimeksi asetuksiin",
       "consumerAppNoMcp": "Kuluttajasovelluksessa ei ole MCP:tä. Käytä kopioitavaa kehotetta tai yllä olevaa CLI-versiota",
-      "chatgptDevMode": "MCP-konnektorit toimivat Developer mode -tilassa maksullisissa tilauksissa"
+      "chatgptDevMode": "Omat MCP-palvelimet kuuluvat Business-, Enterprise- ja Edu-tilauksiin. OpenAI ei kerro, voiko muilla tilauksilla lisätä sellaisen"
     },
     "publish": {
       "title": "Julkaise sovelluksesi",
@@ -24733,8 +24733,8 @@
     "intro": "Yhdistä tekoälysi AIMEATiisi ja todista, että yhteys toimii. Sen jälkeen käytät koko järjestelmää siitä chatista, johon olet jo tottunut: muisti, yhteiset paikat, tehtävät ja agentit, samasta ikkunasta, ilman uuden työkalun opettelua. Kolme askelta, joista kolmas on nappi.",
     "pre": {
       "title": "Ennen kuin aloitat",
-      "paid": "Tarkista, mitä tasosi sallii. Claude vaatii Pro-tason tai ylemmän: ilmaiselle tilille mahtuu yksi oma konnektori, ja sen käyttörajat loppuvat oikeassa työssä nopeasti. ChatGPT vaatii Plus-, Pro-, Business-, Enterprise- tai Education-tason, ja vain selaimessa. Grok vaatii maksullisen tason. Väärä taso on yleisin yksittäinen syy siihen, että käyttöönotto epäonnistuu, ja silloin vika näyttää meidän vialtamme eikä puuttuvalta ominaisuudelta.",
-      "tools": "Tekoälytyökalu, joka tukee MCP:tä: Claude (sovellus tai web), Claude Code, ChatGPT kehittäjätilassa, Codex CLI, Cursor, VS Code + Copilot, Grok. Geminin kuluttajasovellus ja Microsoft Copilot eivät tue sitä, joten niissä kopioit kehotteen chattiin ja liität vastauksen takaisin tänne.",
+      "paid": "Tarkista, mitä tasosi sallii. Claude vaatii Pro-tason tai ylemmän: ilmaiselle tilille mahtuu yksi oma konnektori, ja sen käyttörajat loppuvat oikeassa työssä nopeasti. ChatGPT vaatii Business-, Enterprise- tai Edu-tason, ja vain selaimessa; OpenAI ei kerro, onnistuuko yhdistäminen Plus- ja Pro-tasoilla. Grok yhdistyy kaikilla tasoilla. Väärä taso on yleisin yksittäinen syy siihen, että käyttöönotto epäonnistuu, ja silloin vika näyttää meidän vialtamme eikä puuttuvalta ominaisuudelta.",
+      "tools": "Tekoälytyökalu, joka tukee MCP:tä: Claude (sovellus tai web), Claude Code, ChatGPT, Codex CLI, Cursor, VS Code + Copilot, Grok. Geminin kuluttajasovellus ja Microsoft Copilot eivät tue sitä, joten niissä kopioit kehotteen chattiin ja liität vastauksen takaisin tänne.",
       "time": "Noin viisi minuuttia ja kyky liittää yksi kehote chattiisi.",
       "public": "Osoite, johon työkalu saa yhteyden. Osa työkaluista yhdistää omasta pilvestään eikä sinun tietokoneeltasi, joten omalla tietokoneellasi (localhost) pyörivä asennus ei ole niiden saavutettavissa."
     },
@@ -24761,7 +24761,7 @@
       "s1": "Onko konnektori oikeasti yhdistetty? Avaa tekoälytyökalusi asetuksista Connectors ja katso, löytyykö AIMEAT. Jos se puuttuu tai näyttää virhettä, muulla tällä listalla ei ole väliä.",
       "s2": "Aloititko uuden keskustelun sen lisäämisen jälkeen? Vanhemmassa chatissa ei ole työkaluja.",
       "s3": "Mitä tekoäly oikeasti sanoi? Jos se kuvaili, mitä tekisi, tai tuotti koodia, sillä ei ole työkaluja ja se kertoi sen kiertäen. Kehote pyytää sanomaan sen suoraan, mutta osa malleista kaartelee silti.",
-      "s4": "Tukeeko tilauksesi konnektoreita? ChatGPT vaatii maksullisen tilauksen ja selaimen, Grok maksullisen tilauksen, ja ilmaisella Claude-tilillä voi olla vain yksi oma konnektori kerrallaan.",
+      "s4": "Tukeeko tilauksesi konnektoreita? ChatGPT vaatii maksullisen tilauksen ja selaimen, ja ilmaisella Claude-tilillä voi olla vain yksi oma konnektori kerrallaan.",
       "s5": "Yrityksen hallitsema tili? Ylläpitäjäsi saattaa joutua hyväksymään konnektorin, ennen kuin se toimii lainkaan.",
       "retry": "Korjaa yksi asia, aja kehote uudelleen ja paina tarkistusta uudestaan. Toistamisesta ei menetä mitään."
     },
@@ -34195,7 +34195,7 @@
       "statusNoKey": "Ei avainta",
       "whyLead": "Omalla avaimella tekoälytoiminnot täällä (sovellukset, agentit, ääniviestit, liitetyt kuvat) toimivat omalla budjetillasi ja itse valitsemallasi mallilla, ilman aloitussaldon rajaa. Sisäänrakennettu chat käyttää edelleen tämän palvelimen omaa avainta.",
       "whyCost": "Hinta riippuu mallista ja siitä, kuinka paljon käytät. Kertaluonteinen 10 $ lataus OpenRouteriin nostaa sen maksuttomat mallit 1000 pyyntöön päivässä.",
-      "whyModel": "Hyvä ensimmäinen valinta: DeepSeek v4 0813, päättely päällä.",
+      "whyModel": "Hyvä ensimmäinen valinta: DeepSeek V4 Pro 0813, päättely päällä.",
       "section": {
         "connection": "Yhteys",
         "models": "Mallit",

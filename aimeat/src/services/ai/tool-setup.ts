@@ -17,33 +17,38 @@
  *   a reader can check rather than trust, and so the page degrades honestly when a vendor moves
  *   their UI.
  *
- *   Sources. The menu paths and plans marked 2026-10-11 were checked on that day against the vendor's
- *   own pages; the rest were verified 2026-10-30, and the model names with them
- *   (MODEL_RECOMMENDATION.reviewedOn is the date the model names were checked, and moves only when
- *   they are; ChatGPT at https://help.openai.com/en/articles/20001354):
- *   - Claude connectors (2026-10-11) https://claude.com/docs/connectors/custom/add-unlisted and
+ *   Sources, all read again on 2027-01-02, the model names with them
+ *   (MODEL_RECOMMENDATION.reviewedOn is that date, and moves only when they are read; ChatGPT at
+ *   https://help.openai.com/en/articles/20001354):
+ *   - Claude connectors https://claude.com/docs/connectors/custom/add-unlisted and
  *     https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
  *   - Claude personalization https://support.claude.com/en/articles/10185728-understanding-claude-s-personalization-features
  *   - Claude Code MCP https://code.claude.com/docs/en/mcp
- *   - ChatGPT (2026-10-11) https://developers.openai.com/api/docs/guides/custom-mcp-server and
+ *   - ChatGPT https://developers.openai.com/api/docs/guides/custom-mcp-server and
  *     https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt
- *   - Codex MCP (2026-10-11) https://developers.openai.com/codex/mcp
- *   - Cursor MCP (2026-10-11) https://cursor.com/docs/mcp and https://cursor.com/pricing
+ *   - Codex MCP https://learn.chatgpt.com/docs/extend/mcp?surface=cli
+ *   - Grok Build, formerly Cursor https://docs.grok.com/build/agents-window/mcp (cursor.com redirects there)
  *   - VS Code MCP https://code.visualstudio.com/docs/agent-customization/mcp-servers
- *   - Grok connectors https://docs.x.ai/grok/connectors
- *   - Mistral (2026-10-11) https://docs.mistral.ai/le-chat/knowledge-integrations/connectors/mcp-connectors
- *   - LM Studio (2026-10-11) https://lmstudio.ai/docs/app/mcp and https://lmstudio.ai/changelog/lmstudio-v0.4.10
- *   - Gemini CLI (2026-10-11) https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md
- *   - Gemini app (2026-10-11) https://support.google.com/gemini/answer/17209137 and
+ *   - Grok connectors https://docs.grok.com/grok/connectors
+ *   - Mistral https://docs.mistral.ai/le-chat/knowledge-integrations/connectors/mcp-connectors
+ *   - LM Studio https://lmstudio.ai/docs/app/mcp and https://lmstudio.ai/changelog/lmstudio-v0.4.10
+ *   - Gemini CLI https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md
+ *   - Gemini app https://support.google.com/gemini/answer/17209137 and
  *     https://support.google.com/gemini/answer/15235603 (Gems)
- *   - Perplexity (2026-10-11) https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors
- *   - OpenClaw (2026-10-11) https://docs.openclaw.ai/cli/mcp/transports
- *   - Copilot Studio (2026-10-11) https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-add-existing-server-to-agent
+ *   - Perplexity https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors
+ *   - OpenClaw https://docs.openclaw.ai/cli/mcp/transports
+ *   - Copilot Studio https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-add-existing-server-to-agent
  * @structure buildAiToolSetup(config, { lang }) -> AiTool[] (strings already localized, URLs
  *   already resolved against this node's base URL). The branch decision that reads this list
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   v1.14.0 — 2027-01-02 — Every source read again. Changed at the vendors: Claude's connector window,
+ *     ChatGPT (no Developer mode, the plugin is installed, no page names Pro), Cursor is Grok Build,
+ *     VS Code lists servers under MCP Servers, Gemini CLI's free accounts moved to Antigravity CLI, the
+ *     Gemini app's History and Gems, Perplexity's Plugins page, Mistral's plans, Copilot Studio's
+ *     classic view. VS Code's link, command and file keep the `servers` format: VS Code calls it the
+ *     older one and passes such a server on to Copilot.
  *   v1.13.0 — 2026-12-26 — `mcp.quick` on claude.ai, ChatGPT and Grok: the plan in one line and three
  *     steps, for the new home's start card (tool-setup-quick.ts).
  *   2026-12-27 — An address loses its trailing slashes in one pass (CodeQL js/polynomial-redos).
@@ -269,10 +274,10 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
     };
 
     const oauthParam = (): AiToolParam => ({
-        label: 'Advanced settings: OAuth Client ID / Client Secret',
+        label: 'OAuth Client ID / Client Secret',
         value: '',
-        note: s(l, 'Leave both empty. This server registers the client automatically (RFC 7591), so there is nothing to paste. If the dialog asks instead which OAuth client to use, keep the default (Use Claude’s published identity) or choose Register automatically: both work here.',
-            'Jätä molemmat tyhjiksi. Tämä palvelin rekisteröi asiakasohjelman automaattisesti (RFC 7591), joten liitettävää ei ole. Jos ikkuna kysyy sen sijaan, mitä OAuth-asiakasohjelmaa käytetään, pidä oletus (Use Claude’s published identity) tai valitse Register automatically: kumpikin toimii tässä.'),
+        note: s(l, 'You do not need these. This server registers the client automatically (RFC 7591), so there is nothing to paste. If the window asks which OAuth client to use, keep the one Claude has chosen: Claude’s own client and automatic registration both work here.',
+            'Näitä ei tarvita. Tämä palvelin rekisteröi asiakasohjelman automaattisesti (RFC 7591), joten liitettävää ei ole. Jos ikkuna kysyy, mitä OAuth-asiakasohjelmaa käytetään, pidä Clauden valitsema vaihtoehto: Clauden oma asiakasohjelma ja automaattinen rekisteröinti toimivat molemmat.'),
     });
 
     const tools: AiTool[] = [
@@ -288,16 +293,16 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 steps: [
                     s(l, 'Open claude.ai and go to Customize, then Connectors.',
                         'Avaa claude.ai ja mene kohtaan Customize ja sieltä Connectors.'),
-                    s(l, 'Click Add custom connector.', 'Klikkaa Add custom connector.'),
-                    s(l, 'Fill the fields with the values below and click Add.',
-                        'Täytä kentät alla olevilla arvoilla ja klikkaa Add.'),
+                    s(l, 'Click Add, then Add custom connector.', 'Klikkaa Add ja valitse Add custom connector.'),
+                    s(l, 'Give the server URL below, and the name if the window asks for one. Click Continue if you see it, keep the sign-in method Claude has chosen, and click Add.',
+                        'Anna alla oleva palvelimen osoite ja nimi, jos ikkuna kysyy sitä. Klikkaa Continue, jos se näkyy, pidä Clauden valitsema kirjautumistapa ja klikkaa Add.'),
                     s(l, 'Sign in to this server in the tab that opens, with your own account.',
                         'Kirjaudu tälle palvelimelle avautuvassa välilehdessä omalla tililläsi.'),
                     s(l, 'Start a NEW conversation.', 'Aloita UUSI keskustelu.'),
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
-                plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold one custom connector, but its limits run out in real work, so use Pro or a higher plan. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
-                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä et voi lisätä sitä itse. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
+                plans: s(l, 'Pro, Max, Ultra, Team and Enterprise. A free account can hold one custom connector, but its limits run out in real work, so use Pro or a higher plan. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
+                    'Pro, Max, Ultra, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä et voi lisätä sitä itse. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
                     `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
                     `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
@@ -316,17 +321,17 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 steps: [
                     s(l, 'Open Claude Desktop and go to Customize, then Connectors.',
                         'Avaa Claude Desktop ja mene kohtaan Customize ja sieltä Connectors.'),
-                    s(l, 'Click Add custom connector.', 'Klikkaa Add custom connector.'),
-                    s(l, 'Fill the fields with the values below and click Add.',
-                        'Täytä kentät alla olevilla arvoilla ja klikkaa Add.'),
+                    s(l, 'Click Add, then Add custom connector.', 'Klikkaa Add ja valitse Add custom connector.'),
+                    s(l, 'Give the server URL below, and the name if the window asks for one. Click Continue if you see it, keep the sign-in method Claude has chosen, and click Add.',
+                        'Anna alla oleva palvelimen osoite ja nimi, jos ikkuna kysyy sitä. Klikkaa Continue, jos se näkyy, pidä Clauden valitsema kirjautumistapa ja klikkaa Add.'),
                     s(l, 'A browser tab opens for sign-in. Sign in to this server with your own account and approve the access it asks for.',
                         'Selaimeen avautuu välilehti kirjautumista varten. Kirjaudu tälle palvelimelle omalla tililläsi ja hyväksy pyydetyt käyttöoikeudet.'),
                     s(l, 'Start a NEW conversation. A chat that was already open does not get the tools.',
                         'Aloita UUSI keskustelu. Jo avoinna olleessa keskustelussa työkalut eivät ole käytettävissä.'),
                 ],
                 params: [nameParam(), { label: 'Remote MCP server URL', value: mcpUrl }, oauthParam()],
-                plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold exactly one custom connector, but its limits run out in real work, so use Pro or a higher plan.',
-                    'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää.'),
+                plans: s(l, 'Pro, Max, Ultra, Team and Enterprise. A free account can hold exactly one custom connector, but its limits run out in real work, so use Pro or a higher plan.',
+                    'Pro, Max, Ultra, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat eivät riitä varsinaiseen työhön, joten käytä Pro-tasoa tai ylempää.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
                     `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
                     `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
@@ -387,12 +392,12 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 steps: [
                     s(l, 'Open ChatGPT in a browser. The desktop and mobile apps cannot do this.',
                         'Avaa ChatGPT selaimessa. Työpöytä- ja mobiilisovellukset eivät tähän pysty.'),
-                    s(l, 'Go to chatgpt.com/plugins, click + and choose Add custom MCP server. On Business, Enterprise and Edu you can also start from Settings > Apps > Advanced settings: turn Developer mode on, then Apps > Create.',
-                        'Mene osoitteeseen chatgpt.com/plugins, klikkaa + ja valitse Add custom MCP server. Business-, Enterprise- ja Edu-tileillä voit aloittaa myös kohdasta Settings > Apps > Advanced settings: kytke Developer mode päälle ja valitse sitten Apps > Create.'),
+                    s(l, 'Go to chatgpt.com/plugins, click + and choose Add custom MCP server. You do not need to turn Developer mode on.',
+                        'Mene osoitteeseen chatgpt.com/plugins, klikkaa + ja valitse Add custom MCP server. Developer modea ei tarvitse kytkeä päälle.'),
                     s(l, 'Fill the fields with the values below and choose OAuth as the authentication. The URL must end in /v1/mcp; without the path it will not connect.',
                         'Täytä kentät alla olevilla arvoilla ja valitse tunnistautumiseksi OAuth. Osoitteen pitää päättyä merkkijonoon /v1/mcp. Ilman polkua yhteys ei toimi.'),
-                    s(l, 'Confirm with I understand and want to continue, then Create as a plugin, and complete the sign-in.',
-                        'Vahvista valinnalla I understand and want to continue, valitse sitten Create as a plugin ja vie kirjautuminen loppuun.'),
+                    s(l, 'Confirm with I understand and want to continue, choose Create as a plugin, and then install the plugin. Sign in when ChatGPT asks: during the installation, or the first time it uses a tool.',
+                        'Vahvista valinnalla I understand and want to continue, valitse Create as a plugin ja asenna sitten lisäosa. Kirjaudu, kun ChatGPT pyytää: asennuksen aikana tai kun se käyttää työkalua ensimmäisen kerran.'),
                     s(l, 'Start a new conversation and call it with @AIMEAT.',
                         'Aloita uusi keskustelu ja kutsu AIMEATia kirjoittamalla @AIMEAT.'),
                 ],
@@ -406,13 +411,13 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     },
                 ],
                 capability: 'plan-dependent',
-                plans: s(l, 'Business, Enterprise and Edu: read and write tools (OpenAI calls it a beta). Pro: tools that only read. OpenAI’s pages do not say whether Plus or the free tier can add one. Browser only, not in the apps.',
-                    'Business, Enterprise ja Edu: luku- ja kirjoitustyökalut (OpenAI kutsuu sitä betaksi). Pro: vain lukevat työkalut. OpenAI:n sivut eivät kerro, voiko Plus- tai ilmaisella tasolla lisätä palvelimen. Vain selaimessa, ei sovelluksissa.'),
+                plans: s(l, 'Business, Enterprise and Edu, with read and write tools. On Business an admin or owner adds it; on Enterprise and Edu also a member who has been given the permission. OpenAI’s pages do not say whether Pro, Plus or Free can add one: you can if + shows Add custom MCP server. Browser only, not in the apps.',
+                    'Business, Enterprise ja Edu, luku- ja kirjoitustyökalut. Business-tasolla sen lisää ylläpitäjä tai omistaja, Enterprise- ja Edu-tasoilla myös jäsen, joka on saanut siihen luvan. OpenAI:n sivut eivät kerro, voiko Pro-, Plus- tai ilmaisella tasolla lisätä palvelimen: voit, jos +-valikossa on Add custom MCP server. Vain selaimessa, ei sovelluksissa.'),
                 warn: s(l, 'OpenAI marks a custom MCP server as being for people who understand the risk: a server can carry tools that write as well as read. Their own warning is worth reading before you confirm it.',
                     'OpenAI:n mukaan oma MCP-palvelin on tarkoitettu niille, jotka ymmärtävät riskin: palvelimella voi olla myös kirjoittavia työkaluja. Lue OpenAI:n varoitus, ennen kuin vahvistat lisäyksen.'),
-                note: s(l, `Use ${MODEL.chatgpt} at the High thinking level or above. A strong model makes the setup and the first conversations go right the first time.`,
-                    `Käytä mallia ${MODEL.chatgpt} ajattelutasolla High tai korkeammalla. Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
-                    `Usa ${MODEL.chatgpt} con el nivel de razonamiento High o superior. Con un modelo potente, la configuración y las primeras conversaciones salen bien al primer intento.`),
+                note: s(l, `Use ${MODEL.chatgpt} or newer at the High reasoning level or above. A strong model makes the setup and the first conversations go right the first time.`,
+                    `Käytä mallia ${MODEL.chatgpt} tai uudempaa päättelytasolla High tai korkeammalla. Vahvalla mallilla yhdistäminen ja ensimmäiset keskustelut onnistuvat kerralla.`,
+                    `Usa ${MODEL.chatgpt} o un modelo más nuevo con el nivel de razonamiento High o superior. Con un modelo potente, la configuración y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
                 where: s(l, 'Settings > Personalization > Custom instructions, in the field for what ChatGPT should know about you.',
@@ -423,7 +428,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             id: 'codex',
             label: 'Codex CLI',
             mcp: {
-                docs: 'https://developers.openai.com/codex/mcp',
+                docs: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli',
                 steps: [
                     s(l, 'Run the command below in a terminal of your own. It writes the server into ~/.codex/config.toml and opens the approval in your browser.',
                         'Aja alla oleva komento omassa terminaalissasi. Se kirjoittaa palvelimen tiedostoon ~/.codex/config.toml ja avaa hyväksynnän selaimeesi.'),
@@ -457,42 +462,42 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             instructions: {
                 where: s(l, 'AGENTS.md at the root of the project. Codex reads it before it starts working, and it is part of the repository.',
                     'AGENTS.md projektin juuressa. Codex lukee sen, ennen kuin aloittaa työn, ja tiedosto on osa repositoriota.'),
-                docs: 'https://developers.openai.com/codex/concepts/customization',
+                docs: 'https://learn.chatgpt.com/docs/customization/overview',
             },
         },
         {
             id: 'cursor',
-            label: 'Cursor',
+            label: 'Grok Build (Cursor)',
             mcp: {
-                docs: 'https://cursor.com/docs/mcp',
+                docs: 'https://docs.grok.com/build/agents-window/mcp',
                 steps: [
-                    s(l, 'Use the one-click install button on this server’s connect page: it opens Cursor and pre-fills everything.',
-                        'Paina asennuspainiketta tämän palvelimen yhdistämissivulla: painike avaa Cursorin ja täyttää tiedot valmiiksi.'),
-                    s(l, 'Cursor asks for confirmation. Accept it, and complete the sign-in in the browser.',
-                        'Cursor pyytää vahvistuksen. Hyväksy se ja vie kirjautuminen loppuun selaimessa.'),
-                    s(l, 'By hand instead: open the Customize page in the sidebar and add an MCP server with the values below, or save the file below as mcp.json.',
-                        'Jos teet asennuksen käsin, avaa sivupalkista Customize-sivu ja lisää MCP-palvelin alla olevilla arvoilla, tai tallenna alla oleva tiedosto nimellä mcp.json.'),
+                    s(l, 'Cursor is now called Grok Build. Use the one-click install button on this server’s connect page: it opens the app and pre-fills everything.',
+                        'Cursorin nimi on nyt Grok Build. Paina asennuspainiketta tämän palvelimen yhdistämissivulla: painike avaa sovelluksen ja täyttää tiedot valmiiksi.'),
+                    s(l, 'The app asks for confirmation. Accept it, and complete the sign-in in the browser.',
+                        'Sovellus pyytää vahvistuksen. Hyväksy se ja vie kirjautuminen loppuun selaimessa.'),
+                    s(l, 'By hand instead: save the file below as mcp.json and restart the app. The server is then listed under Customize > MCPs.',
+                        'Jos teet asennuksen käsin, tallenna alla oleva tiedosto nimellä mcp.json ja käynnistä sovellus uudelleen. Palvelin näkyy sen jälkeen kohdassa Customize > MCPs.'),
                 ],
                 install: install('cursor',
                     s(l, 'Save it as mcp.json in the .cursor folder of your home directory, or in .cursor inside a project to keep it to that project.',
                         'Tallenna se nimellä mcp.json kotihakemistosi .cursor-kansioon, tai projektin .cursor-kansioon, jos haluat sen vain siihen projektiin.'),
-                    s(l, 'Add to Cursor', 'Lisää Cursoriin')),
+                    s(l, 'Add to Grok Build (Cursor)', 'Lisää Grok Buildiin (Cursor)')),
                 params: [
                     { label: s(l, 'Server name', 'Palvelimen nimi'), value: 'aimeat' },
                     {
                         label: s(l, 'Transport', 'Siirtotapa'), value: 'HTTP',
-                        note: s(l, 'Streamable HTTP. Cursor also takes SSE and stdio; this server speaks HTTP.',
-                            'Streamable HTTP. Cursor tukee myös SSE:tä ja stdiota; tämä palvelin käyttää HTTP:tä.'),
+                        note: s(l, 'Streamable HTTP. The app also takes SSE and stdio; this server speaks HTTP.',
+                            'Streamable HTTP. Sovellus tukee myös SSE:tä ja stdiota; tämä palvelin käyttää HTTP:tä.'),
                     },
                     { label: 'URL', value: mcpUrl },
                 ],
                 capability: 'plan-dependent',
-                plans: s(l, 'Paid plans (Individual and up). Cursor’s free Hobby plan does not list MCP.',
-                    'Maksulliset tasot (Individual ja ylemmät). Cursorin ilmainen Hobby-taso ei sisällä MCP:tä.'),
+                plans: s(l, 'A paid plan. Grok Build’s pages do not say whether the free plan includes MCP. Older Cursor plans continue.',
+                    'Maksullinen taso. Grok Buildin sivut eivät kerro, sisältääkö ilmainen taso MCP:n. Vanhat Cursor-tilaukset jatkuvat.'),
             },
             instructions: {
-                where: s(l, 'AGENTS.md at the root of the project, or Cursor Settings > Rules for a rule that applies to every project.',
-                    'AGENTS.md projektin juuressa, tai Cursor Settings > Rules, jos haluat säännön, joka koskee kaikkia projekteja.'),
+                where: s(l, 'AGENTS.md at the root of the project, or Customize > Rules for a rule that applies to every project.',
+                    'AGENTS.md projektin juuressa, tai Customize > Rules, jos haluat säännön, joka koskee kaikkia projekteja.'),
             },
         },
         {
@@ -507,8 +512,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                         'Valitse tyypiksi HTTP ja anna sitten alla olevat arvot.'),
                     s(l, 'Choose Global, then Copilot Global, to make it available everywhere.',
                         'Valitse Global ja sitten Copilot Global, niin se on käytössä kaikkialla.'),
-                    s(l, 'Complete the sign-in in the browser, then run Chat: Open Customizations and check the server is listed under Tools.',
-                        'Vie kirjautuminen loppuun selaimessa, aja sitten Chat: Open Customizations ja tarkista, että palvelin näkyy kohdassa Tools.'),
+                    s(l, 'Complete the sign-in in the browser, then run Chat: Open Customizations and check the server is listed under MCP Servers.',
+                        'Vie kirjautuminen loppuun selaimessa, aja sitten Chat: Open Customizations ja tarkista, että palvelin näkyy kohdassa MCP Servers.'),
                 ],
                 command: `code --add-mcp '{"name":"aimeat","type":"http","url":"${mcpUrl}"}'`,
                 install: install('vscode',
@@ -559,8 +564,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                             'Windowsissa sama tiedosto on %APPDATA%-kansion Block/goose-hakemistossa.'),
                     },
                 ],
-                note: s(l, 'Point goose at a strong reasoning model. DeepSeek v4 0813 via OpenRouter is a good pick, with reasoning enabled.',
-                    'Valitse gooseen vahva päättelymalli. Hyvä vaihtoehto on DeepSeek v4 0813 OpenRouterin kautta, päättely päällä.'),
+                note: s(l, 'Point goose at a strong reasoning model. DeepSeek V4 Pro 0813 via OpenRouter is a good pick, with reasoning enabled.',
+                    'Valitse gooseen vahva päättelymalli. Hyvä vaihtoehto on DeepSeek V4 Pro 0813 OpenRouterin kautta, päättely päällä.'),
             },
             instructions: {
                 where: s(l, '.goosehints at the root of the project, which goose reads at the start of every session there. For something that should apply everywhere, use a recipe instead.',
@@ -571,7 +576,7 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             id: 'grok',
             label: 'Grok',
             mcp: {
-                docs: 'https://docs.x.ai/grok/connectors',
+                docs: 'https://docs.grok.com/grok/connectors',
                 steps: [
                     s(l, 'Open grok.com/connectors.', 'Avaa grok.com/connectors.'),
                     s(l, 'Click New Connector and choose Custom.', 'Klikkaa New Connector ja valitse Custom.'),
@@ -616,8 +621,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     { label: 'Server URL', value: mcpUrl },
                     { label: 'Description', value: '', note: s(l, 'Optional.', 'Vapaaehtoinen.') },
                 ],
-                plans: s(l, 'Free, Pro and Student: the account owner adds it. On a team plan an administrator adds it. This server must answer over HTTPS with a valid certificate.',
-                    'Free, Pro ja Student: tilin omistaja lisää sen. Tiimitasolla sen lisää ylläpitäjä. Tämän palvelimen pitää vastata HTTPS:llä ja voimassa olevalla varmenteella.'),
+                plans: s(l, 'Free, Pro and Max: the account owner adds it. On a team plan an administrator adds it. This server must answer over HTTPS with a valid certificate.',
+                    'Free, Pro ja Max: tilin omistaja lisää sen. Tiimitasolla sen lisää ylläpitäjä. Tämän palvelimen pitää vastata HTTPS:llä ja voimassa olevalla varmenteella.'),
             },
             instructions: {
                 where: s(l, 'Context > Instructions in the sidebar. Applies to every new conversation; a Project has instructions of its own under Instructions > Customize.',
@@ -680,6 +685,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                             'Tiedostossa ~/.gemini/settings.json kentän nimi on httpUrl. Kenttä url tarkoittaa SSE:tä, jota tämä palvelin ei tue.'),
                     },
                 ],
+                plans: s(l, 'Gemini CLI works with Gemini Code Assist Standard or Enterprise, or with a paid API key. Google moved free accounts and Google AI Pro and Ultra to Antigravity CLI on 18 June 2026. There, run agy mcp add --type http aimeat and this server’s URL, then type /mcp, choose aimeat and then Authenticate.',
+                    'Gemini CLI toimii Gemini Code Assist Standard- ja Enterprise-tilauksilla tai maksullisella API-avaimella. Google siirsi ilmaiset tilit sekä Google AI Pro- ja Ultra-tilaukset Antigravity CLI:hin 18.6.2026. Aja siinä agy mcp add --type http aimeat ja tämän palvelimen osoite, kirjoita sitten /mcp, valitse aimeat ja lopuksi Authenticate.'),
             },
             instructions: {
                 where: s(l, 'GEMINI.md at the root of the project, which Gemini CLI reads with every prompt. For all your projects at once, ~/.gemini/GEMINI.md.',
@@ -701,8 +708,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                         'Avaa gemini.google.com tietokoneella. Omia sovelluksia lisätään vain verkkosovelluksessa, mutta lisäämisen jälkeen ne toimivat myös Geminin mobiilisovelluksessa.'),
                     s(l, 'Open Settings at the bottom and choose Connected Apps.',
                         'Avaa alareunasta Settings ja valitse Connected Apps.'),
-                    s(l, 'Under Custom apps, click Add a custom app and enter the address below as the MCP server URL. Click Next.',
-                        'Klikkaa Custom apps -kohdassa Add a custom app ja kirjoita alla oleva osoite kenttään MCP server URL. Klikkaa Next.'),
+                    s(l, 'Under Custom apps, enter the address below as the MCP server URL and click Next. If you have added an app before, click Add a custom app first.',
+                        'Kirjoita Custom apps -kohdassa alla oleva osoite kenttään MCP server URL ja klikkaa Next. Jos olet lisännyt sovelluksen jo aiemmin, klikkaa ensin Add a custom app.'),
                     s(l, 'Complete the sign-in as the screen asks.',
                         'Vie kirjautuminen loppuun näytön ohjeiden mukaan.'),
                     s(l, 'To make Gemini use this server in a prompt, type @ and choose the app.',
@@ -717,12 +724,12 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     },
                 ],
                 capability: 'region-dependent',
-                plans: s(l, 'Google offers custom apps only when you are in the United States, 18 or over, signed in with a personal Google Account (not a work or school account), using Gemini in English, with Keep Activity on. Google names no paid plan for it. Anywhere else, AIMEAT gives you a ready prompt: you paste it into Gemini and bring the answer back here.',
-                    'Google tarjoaa omat sovellukset vain, kun olet Yhdysvalloissa ja vähintään 18-vuotias, olet kirjautunut henkilökohtaisella Google-tilillä (et työ- tai koulutilillä), käytät Geminiä englanniksi ja Keep Activity on päällä. Maksullista tasoa Google ei mainitse. Muualla AIMEAT antaa sinulle valmiin kehotteen: liität sen Geminiin ja tuot vastauksen takaisin tänne.'),
+                plans: s(l, 'Google offers custom apps only when you are in the United States, 18 or over, signed in with a personal Google Account (not a work or school account), using Gemini in English, with History on (the setting was called Keep Activity). Google names no paid plan for it. Anywhere else, AIMEAT gives you a ready prompt: you paste it into Gemini and bring the answer back here.',
+                    'Google tarjoaa omat sovellukset vain, kun olet Yhdysvalloissa ja vähintään 18-vuotias, olet kirjautunut henkilökohtaisella Google-tilillä (et työ- tai koulutilillä), käytät Geminiä englanniksi ja History on päällä (asetuksen aiempi nimi on Keep Activity). Maksullista tasoa Google ei mainitse. Muualla AIMEAT antaa sinulle valmiin kehotteen: liität sen Geminiin ja tuot vastauksen takaisin tänne.'),
             },
             instructions: {
-                where: s(l, 'A Gem: in the left panel click Explore Gems, then New Gem, and write the instructions in its instructions box. Click Save.',
-                    'Gem: klikkaa vasemmasta paneelista Explore Gems ja sitten New Gem, ja kirjoita ohjeet sen ohjekenttään. Klikkaa Save.'),
+                where: s(l, 'A Gem: click Settings at the bottom, then Gems and New Gem, and write the instructions in its instructions box. Click Save.',
+                    'Gem: klikkaa alareunasta Settings, sitten Gems ja New Gem, ja kirjoita ohjeet sen ohjekenttään. Klikkaa Save.'),
                 docs: 'https://support.google.com/gemini/answer/15235603',
             },
         },
@@ -732,10 +739,10 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             mcp: {
                 docs: 'https://www.perplexity.ai/help-center/en/articles/13915507-adding-custom-remote-connectors',
                 steps: [
-                    s(l, 'Open Account settings > Connectors.', 'Avaa Account settings > Connectors.'),
-                    s(l, 'Click + Custom connector and choose Remote.', 'Klikkaa + Custom connector ja valitse Remote.'),
-                    s(l, 'Fill the fields with the values below and complete the sign-in.',
-                        'Täytä kentät alla olevilla arvoilla ja vie kirjautuminen loppuun.'),
+                    s(l, 'Open Plugins in the sidebar.', 'Avaa sivupalkista Plugins.'),
+                    s(l, 'Click Add custom, choose Add MCP connector, and then Remote.', 'Klikkaa Add custom, valitse Add MCP connector ja sitten Remote.'),
+                    s(l, 'Fill the fields with the values below, tick the box about the risk and click Add as plugin. Then click Connect and complete the sign-in.',
+                        'Täytä kentät alla olevilla arvoilla, rastita riskistä kertova ruutu ja klikkaa Add as plugin. Klikkaa sitten Connect ja vie kirjautuminen loppuun.'),
                 ],
                 params: [
                     nameParam(),
@@ -747,8 +754,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     },
                 ],
                 capability: 'plan-dependent',
-                plans: s(l, 'Perplexity files custom connectors under its Enterprise features, and its page does not say whether Pro or Free can add one. This server must be reachable from the public internet.',
-                    'Perplexity luettelee omat konnektorit Enterprise-ominaisuuksiinsa, eikä sen sivu kerro, voiko Pro- tai ilmaisella tasolla lisätä sellaisen. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
+                plans: s(l, 'You add it for your own account or for an Enterprise organization, where an admin first turns on Allow members to add custom connectors. Perplexity’s page does not say whether Pro or Free can add one. This server must be reachable from the public internet.',
+                    'Lisäät sen omalle tilillesi tai Enterprise-organisaatioon, jossa ylläpitäjä kytkee ensin päälle asetuksen Allow members to add custom connectors. Perplexityn sivu ei kerro, voiko Pro- tai ilmaisella tasolla lisätä sellaisen. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
             },
             instructions: {
                 where: s(l, 'Settings > Personalization > Custom instructions for your account; a Project has its own instructions in its settings (the gear beside its title).',
@@ -788,8 +795,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             mcp: {
                 docs: 'https://learn.microsoft.com/en-us/microsoft-copilot-studio/mcp-add-existing-server-to-agent',
                 steps: [
-                    s(l, 'Open the agent in Copilot Studio and go to Tools > Add a tool > New tool > Model Context Protocol.',
-                        'Avaa agentti Copilot Studiossa ja valitse Tools > Add a tool > New tool > Model Context Protocol.'),
+                    s(l, 'Open the agent in Copilot Studio and go to Tools > Add a tool > New tool > Model Context Protocol. If the page looks different, choose Open classic experience from the … menu first.',
+                        'Avaa agentti Copilot Studiossa ja valitse Tools > Add a tool > New tool > Model Context Protocol. Jos sivu näyttää erilaiselta, valitse ensin …-valikosta Open classic experience.'),
                     s(l, 'Give the server URL below, choose OAuth 2.0 and Dynamic discovery, and create the tool.',
                         'Anna alla oleva palvelimen osoite, valitse OAuth 2.0 ja Dynamic discovery ja luo työkalu.'),
                     s(l, 'Sign in to this server when the connection asks, then publish the agent again.',

@@ -10,6 +10,7 @@
  *   aiClientVariantOptions() · aiClientQuestionOptions()
  * @usage import { resolveAiClient, decideBranch } from './tool-branch.js';
  * @version-history
+ *   v1.3.2 — 2027-01-02 — "Grok Build" names Cursor, which the vendor renamed on 2026-11-30.
  *   v1.3.1 — 2026-11-05 — Moved unchanged from src/services/ai-tool-branch.ts to src/services/ai/tool-branch.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.3.0 — 2026-10-30 — Grok leaves the paid-tier set: x.ai opens connectors to every Grok user.
  *   v1.2.0 — 2026-10-11 — The consumer Gemini app (`gemini-app`) is region-dependent (Jouni's ruling,
@@ -45,12 +46,12 @@ export type AiToolId = typeof AI_TOOL_IDS[number];
  * Which tools need a paid tier. Everything else in the table works on its free one. The table's own
  * `capability` says the same per tool, and test/unit/ai-client-branch.test.ts holds the two equal.
  */
-// Grok left on 2026-10-30: x.ai opens connectors to every Grok user (docs.x.ai/grok/connectors).
+// Grok left on 2026-10-30: x.ai opens connectors to every Grok user (docs.grok.com/grok/connectors).
 const PLAN_DEPENDENT: ReadonlySet<string> = new Set<string>(['chatgpt', 'cursor', 'perplexity', 'copilot-studio']);
 
 /**
  * Which tools connect only where the vendor offers it, under conditions the table's `plans` line
- * names. The Gemini app: the United States, 18 or over, a personal account, English, Keep Activity
+ * names. The Gemini app: the United States, 18 or over, a personal account, English, History
  * on (Jouni's ruling, 2026-10-11; watch-gemini-kuluttajasovelluksen-mcp-euroopassa re-checks it
  * monthly). Held equal to the table by the same test as PLAN_DEPENDENT.
  */
@@ -113,6 +114,9 @@ export const AI_CLIENT_ALIASES: Readonly<Record<string, AiToolId>> = {
     cursorai: 'cursor',
     cursoride: 'cursor',
     cursoreditor: 'cursor',
+    // Cursor's name since 2026-11-30; without these the name resolves to the Grok chat.
+    grokbuild: 'cursor',
+    grokbuildcursor: 'cursor',
     // VS Code / Copilot
     vscode: 'vscode',
     visualstudiocode: 'vscode',

@@ -20,6 +20,7 @@
  * @structure storeWish · hasStoredWish · wishPath · hasJwt · sendWish · WishBox · ConnectInvite · BuildHero
  * @usage import { WishBox, ConnectInvite, BuildHero, storeWish, hasStoredWish, wishPath, sendWish } from './landing-doors.js';
  * @version-history
+ *   2027-01-02 — The line on which AIs connect: Grok does on every plan.
  *   v1.2.0 — 2026-12-26 — sendWish(): what WishBox does with the wish, exported for the new front page
  *     (landing-focus.js). WishBox behaves as before.
  *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
@@ -134,7 +135,7 @@ export function ConnectInvite({ onNavigate }) {
           <span class="ld-loop-arrow">→</span>
           <span class="ld-loop-step">③ ${tr('landing.connectLoop3', 'Your chat can now read and write your own space here')}</span>
         </div>
-        <p class="ld-connect-note">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT and Grok on a paid plan, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</p>
+        <p class="ld-connect-note">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')} ${tr('connectStory.guidedChecks', 'The guided path checks your setup at every step.')}</p>
         <div class="ld-connect-cta">
           <a class="btn-primary" href="/v1/connect-your-ai"
             onClick=${(e) => { e.preventDefault(); onNavigate('/v1/connect-your-ai'); }}>

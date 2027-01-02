@@ -12,6 +12,7 @@
  * @structure ToolQuickStart · quickStartOf(id, lang)
  * @usage mcp.quick on a tool of GET /v1/ai-tools (tool-setup.ts buildAiToolSetup)
  * @version-history
+ *   v1.0.1 — 2027-01-02 — The steps and plans as the vendors' pages have them now.
  *   v1.0.0 — 2026-12-26 — Initial: claude.ai, ChatGPT and Grok (the new home, first batch).
  */
 
@@ -38,30 +39,30 @@ const QUICK: Record<string, { name: string } & Words> = {
         name: 'Claude',
         en: {
             plan: 'Claude Pro or a higher plan connects here. With a free AI you copy a message and bring the answer back.',
-            steps: ['In Claude, open Customize and then Connectors.', 'Choose Add custom connector, paste this address and sign in here when it asks.', LAST_STEP.en],
+            steps: ['In Claude, open Customize and then Connectors.', 'Choose Add and Add custom connector, paste this address and sign in here when it asks.', LAST_STEP.en],
         },
         fi: {
             plan: 'Claude Pro tai sitä laajempi tilaus yhdistetään tänne. Ilmaisella tekoälyllä kopioit viestin ja tuot vastauksen takaisin.',
-            steps: ['Avaa Claudessa Customize ja sieltä Connectors.', 'Valitse Add custom connector, liitä tämä osoite ja kirjaudu tänne, kun se pyytää.', LAST_STEP.fi],
+            steps: ['Avaa Claudessa Customize ja sieltä Connectors.', 'Valitse Add ja Add custom connector, liitä tämä osoite ja kirjaudu tänne, kun se pyytää.', LAST_STEP.fi],
         },
         es: {
             plan: 'Claude Pro o un plan superior se conecta aquí. Con una IA gratuita copias un mensaje y traes la respuesta.',
-            steps: ['En Claude, abre Customize y luego Connectors.', 'Elige Add custom connector, pega esta dirección e inicia sesión aquí cuando lo pida.', LAST_STEP.es],
+            steps: ['En Claude, abre Customize y luego Connectors.', 'Elige Add y Add custom connector, pega esta dirección e inicia sesión aquí cuando lo pida.', LAST_STEP.es],
         },
     },
     chatgpt: {
         name: 'ChatGPT',
         en: {
-            plan: 'ChatGPT Business, Enterprise and Edu connect here. On Pro it can only read. With any other plan, choose "Free or other".',
-            steps: ['Open chatgpt.com/plugins in a browser.', 'Choose + and Add custom MCP server. Paste this address and choose OAuth.', LAST_STEP.en],
+            plan: 'ChatGPT Business, Enterprise and Edu connect here. OpenAI does not say whether other plans can. If yours cannot, choose "Free or other".',
+            steps: ['Open chatgpt.com/plugins in a browser.', 'Choose + and Add custom MCP server. Paste this address, choose OAuth, and create and install the plugin.', LAST_STEP.en],
         },
         fi: {
-            plan: 'ChatGPT Business, Enterprise ja Edu yhdistetään tänne. Pro-tilauksella se voi vain lukea. Jos sinulla on muu tilaus, valitse Ilmainen tai muu.',
-            steps: ['Avaa selaimessa chatgpt.com/plugins.', 'Valitse + ja Add custom MCP server. Liitä tämä osoite ja valitse OAuth.', LAST_STEP.fi],
+            plan: 'ChatGPT Business, Enterprise ja Edu yhdistetään tänne. OpenAI ei kerro, onnistuuko se muilla tilauksilla. Jos sinun tilauksellasi se ei onnistu, valitse Ilmainen tai muu.',
+            steps: ['Avaa selaimessa chatgpt.com/plugins.', 'Valitse + ja Add custom MCP server. Liitä tämä osoite, valitse OAuth, luo lisäosa ja asenna se.', LAST_STEP.fi],
         },
         es: {
-            plan: 'ChatGPT Business, Enterprise y Edu se conectan aquí. Con Pro solo puede leer. Si tienes otro plan, elige "Gratuita u otra".',
-            steps: ['Abre chatgpt.com/plugins en un navegador.', 'Elige + y Add custom MCP server. Pega esta dirección y elige OAuth.', LAST_STEP.es],
+            plan: 'ChatGPT Business, Enterprise y Edu se conectan aquí. OpenAI no dice si otros planes pueden. Si el tuyo no puede, elige "Gratuita u otra".',
+            steps: ['Abre chatgpt.com/plugins en un navegador.', 'Elige + y Add custom MCP server. Pega esta dirección, elige OAuth, y crea e instala el plugin.', LAST_STEP.es],
         },
     },
     grok: {

@@ -75,7 +75,7 @@ an AI may do in their name.
 
 ## Two ways to use AIMEAT
 
-- **An AI that can connect** (Claude, ChatGPT with Developer mode, Cursor, VS Code, Codex and
+- **An AI that can connect** (Claude, ChatGPT in the browser on a paid plan, Cursor, VS Code, Codex and
   similar): the person adds their AIMEAT as a connector, with the steps on the Connect page. After
   that, their AI works in AIMEAT directly and they only come to the page to approve, pay or look.
 - **An AI that cannot connect** (the Gemini app outside the United States, Microsoft Copilot, the free ChatGPT and similar):

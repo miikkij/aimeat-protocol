@@ -21,6 +21,8 @@
  * @structure MODEL_RECOMMENDATION · MODEL_QUALITY_ADVICE · MODEL_REVIEW_MAX_AGE_DAYS · modelReviewAgeDays()
  * @usage import { MODEL_RECOMMENDATION as M } from './model-recommendation.js';   // M.claude → 'Opus 5'
  * @version-history
+ *   v1.2.2 — 2027-01-02 — Checked at the vendors: Opus 5 is still offered (Opus 5.6 is the latest) and
+ *     GPT-6 can still be chosen (GPT-6.3 Astra is the newest), so both stay as the floor.
  *   v1.2.1 — 2026-11-08 — MODEL_QUALITY_ADVICE ends by suggesting a switch to a stronger model that
  *     handles complex work (Jouni).
  *   v1.2.0 — 2026-11-08 — MODEL_QUALITY_ADVICE: the builder's own-model rule, by quality and never by
@@ -35,10 +37,10 @@
 export const MODEL_RECOMMENDATION = {
   /** The weakest Claude model the setup steps recommend; read as "<name> or better". */
   claude: 'Opus 5',
-  /** The ChatGPT model the setup steps recommend, used with thinking on. */
+  /** The oldest ChatGPT model the setup steps recommend; read as "<name> or newer", at a high reasoning level. */
   chatgpt: 'GPT-6',
   /** ISO date the names and the vendors' menu paths were last checked at the source. */
-  reviewedOn: '2026-10-30',
+  reviewedOn: '2027-01-02',
 } as const;
 
 /**

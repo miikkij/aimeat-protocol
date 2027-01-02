@@ -162,11 +162,11 @@
       "digest": "sha256:40f7ba4d3455afa61b56fda4"
     },
     "node:aimeat-first-conversation": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/ai/model-recommendation.ts"
       ],
-      "digest": "sha256:5f8992546420f841faa6c3ef",
+      "digest": "sha256:58448117f92dc87df9495cf5",
       "note": "It names the recommended models; the rest is how to talk, which no file decides."
     },
     "node:aimeat-shared-matter": {
@@ -253,13 +253,13 @@
       "digest": "sha256:0dd61760316de97753a8b9bc"
     },
     "node:aimeat-activating-a-person": {
-      "reviewedOn": "2026-09-19",
+      "reviewedOn": "2027-01-02",
       "watches": [],
       "digest": "",
       "note": "How to talk; nothing in the code decides it."
     },
     "node:aimeat-offering-choices": {
-      "reviewedOn": "2026-09-26",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/public/components/Suggestion.js"
       ],
@@ -425,13 +425,13 @@
       "digest": "sha256:e732fe42896ae5b5198a8829"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/node-docs/first-steps.ts"
       ],
-      "digest": "sha256:f455b4195b9a5245bee106d8"
+      "digest": "sha256:d1bc04dc5f0e18dc568152e7"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-27",
@@ -513,7 +513,7 @@
       "digest": "sha256:a3b28ef80129d6026ef81313"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2027-01-01",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/app-record/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -523,7 +523,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:cf9297f0e702f6affc72ecb1"
+      "digest": "sha256:9120bcceee64a2cb67af45fd"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-30",
@@ -913,7 +913,7 @@
       "aimeat/src/services/open-items/open-items.ts": "1cd290a49702fd78"
     },
     "node:aimeat-first-conversation": {
-      "aimeat/src/services/ai/model-recommendation.ts": "6fcabd4bfc91255b"
+      "aimeat/src/services/ai/model-recommendation.ts": "33cddb55be512e8d"
     },
     "node:aimeat-welcome-pages": {
       "aimeat/src/mcp/portfolio.ts": "c91e775f48122d18"
@@ -1003,7 +1003,7 @@
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "1c9b13e0b4274ea5",
       "aimeat/src/routes/ghii/register-login.ts": "69efc3db892db137",
-      "aimeat/src/services/node-docs/first-steps.ts": "ce4fcd4576f51d22"
+      "aimeat/src/services/node-docs/first-steps.ts": "e675b03bc7cb8e2b"
     },
     "node:ai-transparency": {
       "aimeat/src/services/ai/provenance-input.ts": "63970d903123ec89",
@@ -1330,7 +1330,7 @@
       "aimeat/src/services/app-record/products.ts": "5fd3b0292d79936a",
       "aimeat/src/commerce/product-sale.ts": "350dd43a316c020b",
       "aimeat/src/services/app/internal/sale-readiness.ts": "dcd0e425adee8e3d",
-      "aimeat/src/routes/apps/products.ts": "244cc85bf6df32d1",
+      "aimeat/src/routes/apps/products.ts": "612aaa4ee394bdd5",
       "aimeat/src/static/sdk-libs/commerce/products.js": "06ae6386e4d2c87e",
       "aimeat/src/static/sdk-libs/_core/purchases.js": "4ee0b98c93f2bb83",
       "aimeat/src/static/sdk-libs/iam/membership.js": "c8ba7b5b9781bfdc"
