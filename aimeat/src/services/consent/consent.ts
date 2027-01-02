@@ -13,12 +13,15 @@
  *   - matchesRecipient() — pure recipient-pattern matcher (sync; organism.* resolved elsewhere)
  *   - consentToEveryoneKeptOut() — a consent to everyone does not open a knowledge package record
  *   - recipientMeansEveryone() — `*`, `domain:*` and `domain:**`: the recipients that name no reader
+ *   - readByVisibility() — who the record's own visibility names, with no consent asked
  *   - checkConsentForRead() — full read decision incl. async organism-membership resolution
  *   - auditDataAccess() — write a ConsentAuditEntry
  *   - expireConsents() / startConsentExpiryJob() — periodic expiry of stale grants
  * @usage
  *   import { checkConsentForRead, auditDataAccess } from './consent.js';
  * @version-history
+ *   2027-01-02 — readByVisibility: the steps that ask no consent, extracted unchanged from
+ *     checkConsentForRead, so that the guard can ask them alone when the consent layer is off.
  *   2026-12-27 — auditDataAccess moved to consent-audit/audit.ts (folder boundaries).
  *   2026-12-27 — A consent to everyone opens nothing of a closed account the node withholds (consumer accounts phase 5).
  *   2026-12-26 — The audit policy names the one allowed read it keeps (ctx.person).
@@ -91,24 +94,17 @@ export function recipientMeansEveryone(recipient: string): boolean {
 }
 
 /**
- * Check if an accessor has consent to read a specific memory key.
- *
- * Logic:
- * 1. If visibility is 'public' → always allow
- * 2. If accessor is the data owner → always allow
- * 3. If visibility is 'owner' → allow if same owner
- * 4. If visibility is 'group' → allow a member of the sharing group with read permission
- * 5. Otherwise: find a matching active consent → allow; a consent to everyone does not count for a
- *    knowledge package record (consentToEveryoneKeptOut)
+ * The part of the read decision that asks no consent: what the record's own visibility says about this
+ * reader. Null when the visibility names nobody here, so that only a consent could open the record. The
+ * guard asks it alone when the consent layer is off (services/access-guard.ts).
  */
-export async function checkConsentForRead(
+export async function readByVisibility(
   storage: Storage,
-  memoryKey: string,
   ownerGaii: string,
   accessorGaii: string,
   visibility: string,
   groupId?: string,
-): Promise<{ allowed: boolean; consentId?: string; reason?: string }> {
+): Promise<{ allowed: boolean; reason: string } | null> {
   // Public data is always accessible
   if (visibility === 'public') {
     return { allowed: true, reason: 'public_data' };
@@ -157,6 +153,32 @@ export async function checkConsentForRead(
     if (!perms.read) return { allowed: false, reason: 'no_read_permission' };
     return { allowed: true, reason: 'group_member' };
   }
+
+  return null;
+}
+
+/**
+ * Check if an accessor has consent to read a specific memory key.
+ *
+ * Logic:
+ * 1. If visibility is 'public' → always allow
+ * 2. If accessor is the data owner → always allow
+ * 3. If visibility is 'owner' → allow if same owner
+ * 4. If visibility is 'group' → allow a member of the sharing group with read permission
+ * 5. Otherwise: find a matching active consent → allow; a consent to everyone does not count for a
+ *    knowledge package record (consentToEveryoneKeptOut)
+ * Steps 1 to 4 are readByVisibility().
+ */
+export async function checkConsentForRead(
+  storage: Storage,
+  memoryKey: string,
+  ownerGaii: string,
+  accessorGaii: string,
+  visibility: string,
+  groupId?: string,
+): Promise<{ allowed: boolean; consentId?: string; reason?: string }> {
+  const named = await readByVisibility(storage, ownerGaii, accessorGaii, visibility, groupId);
+  if (named) return named;
 
   // Private data requires explicit consent. A consent to everyone does not open a knowledge package
   // record that is not public: its visibility is the owner's word on who reads it.

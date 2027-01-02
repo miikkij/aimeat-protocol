@@ -22,6 +22,8 @@
  *   const d = await readStoredRecord({ storage, config }, { auth: req.auth, accessorGaii, hasReadWord }, stored);
  *   if (d.ok) send(d.record); else if (d.refusal === 'miss') miss(); …
  * @version-history
+ *   2027-01-02 — With the consent layer off the guard still decides, so a record is read by whom its
+ *     visibility names; it answered 'miss' to all of them, the owner of the agent that wrote it included.
  *   2026-12-28 — An organism's members read on a closed account's public and members records under the
  *     organism's keys (security review portion 85, B-4).
  *   2026-12-27 — A record decided against, and a closed account's public and members records, answer 'miss'
@@ -149,8 +151,9 @@ export async function readStoredRecord(
         const kept = await keptInside('to the members of an organism');
         if (kept) return kept;
     } else {
-        // Non-public data: without the consent layer, absent.
-        if (!config.consentEnabled) return { ok: false, refusal: 'miss' };
+        // A closed account's record is opened by a share or a consent only while the consent layer is on,
+        // as a closed account's file is (routes/storage-files.ts).
+        if (visibility !== stored.visibility && !config.consentEnabled) return { ok: false, refusal: 'miss' };
         // The shared guard decides and audits the attempt. A 'workspace' record names its workspace
         // and the accessor's sub and owner, so a workspace member is recognised; group membership and
         // consent grants are keyed under the resolved identity (accessorGaii).

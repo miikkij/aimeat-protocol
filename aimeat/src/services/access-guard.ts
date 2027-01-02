@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   2027-01-02 -- With the consent layer off a record is still read by whom its visibility names: the
+ *     owner's agents ('owner') and a group's members ('group'). Only consents stop (Core DATA-13).
  *   2026-12-28 -- canReadWorkspaceRecords: an agent the organism does not admit reads nothing by its owner's
  *     grant, as the refusal in front of the organism routes had it (security review portion 87).
  *   2026-12-28 -- A withheld file that an organism shows stays open to the members who may read the place
@@ -83,7 +85,7 @@
  */
 import type { Storage, OrganismRecord, MemoryRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
-import { checkConsentForRead } from './consent/consent.js';
+import { checkConsentForRead, readByVisibility } from './consent/consent.js';
 import { auditDataAccess } from './consent-audit/audit.js';
 import { isKeyShared } from './sharing-groups/group-shares.js';
 import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
@@ -143,7 +145,8 @@ export interface AuthorizeReadArgs {
  * Semantics (kept identical to memory's reference read path):
  * - `public`            → always allowed; NOT audited (auditing access to public data has no
  *                         consent value and was a large share of the unbounded audit growth).
- * - consent layer off   → non-public denied with reason `consent_disabled`, NOT audited
+ * - consent layer off   → the record's own visibility decides (readByVisibility), and what only a
+ *                         consent would open is denied with reason `consent_disabled`; NOT audited
  *                         (the caller decides the HTTP mapping, e.g. 404 vs 403).
  * - otherwise           → delegate to `checkConsentForRead`; audit ONLY when the read is
  *                         DENIED. Allowed reads are no longer audited (see consent-audit-buffer).
@@ -246,8 +249,11 @@ export async function authorizeRead(
     return { allowed: false, reason: 'workspace_denied' };
   }
 
+  // With the consent layer off no consent opens anything, and the record's own visibility still does:
+  // 'owner' names the owner's other agents and 'group' the members of the group.
   if (!config.consentEnabled) {
-    return { allowed: false, reason: 'consent_disabled' };
+    const named = withheld ? null : await readByVisibility(storage, ownerGaii, accessorGaii, visibility, groupId);
+    return named ?? { allowed: false, reason: 'consent_disabled' };
   }
 
   const result = await checkConsentForRead(storage, resourceKey, ownerGaii, accessorGaii, withheld ? 'private' : visibility, groupId);

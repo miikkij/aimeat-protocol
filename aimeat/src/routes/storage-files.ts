@@ -11,6 +11,8 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2027-01-02 -- GET /v1/pub asks the read decision with the consent layer off too; it answered 404 to
+ *     every reader of a file that is not public, its owner included (Core DATA-13).
  *   2026-12-30 -- POST /v1/storage with a raw body asks the sign-in, the permissions and the target again when
  *     the body has arrived, and stores the file only while the accounts it is for stand.
  *   2026-12-30 -- POST /v1/storage with owner_scope and no visibility leaves the level to the write: a replaced
@@ -236,7 +238,7 @@ import { authorizeRead, PLACE_KEEPS } from '../services/access-guard.js';
 import { decodeStrictBase64 } from '../utils/base64.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../services/resource-events.js';
 import { resolveIdentity, isForeignPrincipal, localAccountName } from '../utils/gaii.js';
-import { isOrganismVisibilityWord, STORED_VISIBILITY_WORDS } from '../utils/visibility-words.js';
+import { STORED_VISIBILITY_WORDS } from '../utils/visibility-words.js';
 import { isStoredVisibility } from '../services/place/visibility.js';
 import { callerOf } from '../middleware/caller.js';
 import { resolveFileWriteTarget } from '../services/stored-files/owner-target.js';
@@ -802,11 +804,8 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         const mailboxReader = req.auth?.sub && !isAnonymousPrincipal(req.auth) ? mailboxReaderOf(req.auth, config.nodeId) : null;
         const viaMailbox = mailboxReader ? await mailboxAttachmentReadable(storage, mailboxReader, gaii, key) : false;
 
-        // Consent layer off → preserve the legacy existence-hiding behavior. An 'organism:<id>' file is
-        // decided by membership, not consent, so it goes on to the guard either way.
-        // So does a closed account's file, for the members of an organism that shows it (below).
-        if (!config.consentEnabled && !viaMailbox && !withheld && !isOrganismVisibilityWord(file.visibility)) { absent(); return; }
-
+        // The guard decides with the consent layer off too: it then opens the file to whom its visibility
+        // names and to nobody by a consent, and a reader it refuses gets the answer of a missing file.
         // Same access decision + audit as memory, threading file.groupId (visibility:'group'),
         // file.workspaceRef + the accessor's sub/owner (visibility:'workspace' → canReadWorkspace).
         // An anonymous caller holding a matching grant can still be allowed (parity with the prior
