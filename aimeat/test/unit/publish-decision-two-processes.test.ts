@@ -102,6 +102,7 @@ describe('one publish request decided in two processes at once', () => {
   it('a record nothing waits on is deleted without the lease, and one that waits is settled', async () => {
     const taken = vi.spyOn(storage, 'createMemoryIfAbsent');
     expect(await a.store.settleRequestsForBinnedRecord(a.ctx, ALICE, ALICE, 'notes.x')).toBe(0);
+    expect(await a.store.settleRequestsForRemovedAgent(a.ctx, ALICE, 'crew-model', { agent: 'claude' }, 'claude', AGENT)).toBe(0);
     expect(taken).not.toHaveBeenCalled();
     const now = new Date().toISOString();
     await storage.setMemory({ key: 'notes.x', ownerGaii: ALICE, value: 'v', visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });

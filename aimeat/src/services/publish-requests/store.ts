@@ -33,6 +33,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2027-01-02 — A removal that no request waits on takes no lease (settleRequestsForRemovedAgent).
  *   2027-01-02 — inPublishQueue moved to queue.ts, where it orders the processes that share the database too.
  *   2026-12-30 — Every request that binds content carries `revision` in its summary and in its Approve
  *     button; the binding fields and contentMoved moved to revision.ts (security review portion 98).
@@ -873,11 +874,14 @@ type RemovedTargetKind = 'skill' | 'intake-form' | 'cortex' | 'workflow-step' | 
 export async function settleRequestsForRemovedAgent(
   ctx: PublishStoreCtx, ownerGhii: string, kind: RemovedTargetKind, where: Record<string, string>, what: string, gone?: string,
 ): Promise<number> {
-  return inPublishQueue(ctx, ownerGhii, async () => {
+  const waitingOnIt = async (): Promise<PublishRequest[]> => {
     const now = Date.now();
-    const waiting = (await listPublishRequests(ctx.storage, ownerGhii))
+    return (await listPublishRequests(ctx.storage, ownerGhii))
       .filter(r => r.kind === kind && r.state === 'awaiting_owner' && !publishRequestExpired(r, now)
         && Object.entries(where).every(([field, value]) => String(r.target[field] ?? '') === value));
+  };
+  return await inPublishQueue(ctx, ownerGhii, async () => {
+    const waiting = await waitingOnIt();
     for (const r of waiting) {
       await settlePublishRequest(ctx, ownerGhii, r, 'outdated', {
         by: null, outcome: { reason: `${what} was removed after the request was made` },
@@ -885,5 +889,5 @@ export async function settleRequestsForRemovedAgent(
       });
     }
     return waiting.length;
-  });
+  }, async () => (await waitingOnIt()).length > 0) ?? 0;
 }

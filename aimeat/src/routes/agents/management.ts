@@ -300,7 +300,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       return;
     }
 
-    const newGaii =buildGAII(agentData.name, agentData.owner, config.nodeId);
+    const newGaii = buildGAII(agentData.name, agentData.owner, config.nodeId);
     const existing = await storage.getAgent(newGaii);
     if (existing) {
       res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Agent "${agentData.name}" already exists on this node`));
