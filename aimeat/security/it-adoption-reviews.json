@@ -70,7 +70,7 @@
         "aimeat/src/services/file-store/internal/file-store-specs.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:24343867944ceb495c167c57"
+      "digest": "sha256:9956bd3898025a81a8074f0a"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2027-01-02",
@@ -237,7 +237,7 @@
         "aimeat/src/cli/connect/mcp/local-admission.ts",
         "aimeat/src/cli/connect/home-access.ts"
       ],
-      "digest": "sha256:46f64d57ddd418b2a446ce7f"
+      "digest": "sha256:28c545783dcc5cd621679bea"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2027-01-02",
@@ -269,7 +269,7 @@
         "aimeat/src/services/owner/session.ts",
         "aimeat/src/routes/registration-invites.ts"
       ],
-      "digest": "sha256:f7196abfcdd70ffae55d7da1"
+      "digest": "sha256:0b199cd85f3153c56610f86e"
     },
     "11-backup-recovery.md": {
       "reviewedOn": "2027-01-02",
@@ -291,7 +291,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:f510c32168cb44dc35e503d5"
+      "digest": "sha256:43652db94beb2987a5efeaed"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2027-01-02",
@@ -371,7 +371,7 @@
         "aimeat/src/services/workflow/internal/run-log-chain.ts",
         "aimeat/src/services/disputes-record/audit.ts"
       ],
-      "digest": "sha256:805679fe84e069a1b3730135"
+      "digest": "sha256:0c0e6d88ff5523f922224a56"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2027-01-02",
@@ -541,7 +541,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "31c86353fe546cc2",
       "aimeat/src/config/visibility.ts": "4896328eca1ca7a9",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "71a8c8f43a0017fd",
-      "aimeat/src/services/core-jobs/job-seeding.ts": "5ddab52b036be2d1",
+      "aimeat/src/services/core-jobs/job-seeding.ts": "9725d1558c739c04",
       "aimeat/src/services/packages/catalogue/internal/place-buy.ts": "2e7efcbfe6d8ae4a",
       "aimeat/src/services/agent/identities.ts": "3a193632d8519a75",
       "aimeat/src/services/federation/network/agreement-hub.ts": "5a6cdcdfd92d137f",
@@ -696,7 +696,7 @@
       "aimeat/src/services/page/html-page.ts": "c7c6ca9da6f507c0",
       "aimeat/src/services/visibility/analytics-tags.ts": "31c86353fe546cc2",
       "aimeat/src/services/connect-tunnel/recheck.ts": "932ed8e27d8fbdac",
-      "aimeat/src/services/access-guard.ts": "fb14012290dadfd7",
+      "aimeat/src/services/access-guard.ts": "c4eacf18ba700997",
       "aimeat/src/services/place/namespace-access.ts": "51e3337e04c9bbe9",
       "aimeat/src/services/place/write-role.ts": "07db0ae6daace3fb",
       "aimeat/src/services/workspace/records-delete-op.ts": "84c3f3294d14f3d8",
@@ -739,7 +739,7 @@
       "aimeat/src/services/classification/reader.ts": "56ece6b8cae7cdcd",
       "aimeat/src/storage/erased-account-records.ts": "a2c97b29b6e3a032",
       "aimeat/src/services/usage/archive-job.ts": "6c90498c2cb83dc7",
-      "aimeat/src/services/core-jobs/core-jobs.ts": "2a34c5d048036e35",
+      "aimeat/src/services/core-jobs/core-jobs.ts": "7d029a68cc3389a5",
       "aimeat/src/services/owner/session.ts": "28758f3c52694775",
       "aimeat/src/routes/registration-invites.ts": "2cadddbe130100f0"
     },
@@ -755,7 +755,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "84db3e2c0df5fa8f"
+      "docs/operations/upgrading.md": "ea4c258545be7706"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
@@ -824,7 +824,7 @@
       "aimeat/src/services/visibility/analytics-tags.ts": "31c86353fe546cc2",
       "aimeat/src/config/visibility.ts": "4896328eca1ca7a9",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "71a8c8f43a0017fd",
-      "aimeat/src/services/core-jobs/job-seeding.ts": "5ddab52b036be2d1",
+      "aimeat/src/services/core-jobs/job-seeding.ts": "9725d1558c739c04",
       "aimeat/src/services/workflow/internal/run-log-chain.ts": "82dc42e6c4c457f1",
       "aimeat/src/services/disputes-record/audit.ts": "e09e7cd4489da022"
     },
