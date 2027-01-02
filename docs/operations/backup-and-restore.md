@@ -82,11 +82,23 @@ changed since sends nothing until its secret is set again.
 and the server erases it again at the next start, before it answers anybody. The page and the command say
 how many such accounts there were. The server finds them in two places: its own log of erasures in the
 database it replaces, and the file `erased-accounts.txt` in the backup folder, which answers when that
-database is lost. The file has one line for each erased account, a checksum of its name and the time it was
-made, and no name. It is in no backup, so copy it when you move to a new machine. When every backup from
-before an erasure is thrown away, the line is no longer needed, and you may delete the file. Somebody who
-registered a freed name before the backup was made keeps the account. When an erasure cannot finish at the
-start, the account stays closed and the Security page shows it.
+database is lost. The file has one line for each erased account: a checksum of its name and the time it was
+made, the time of the erasure, and which apps the person chose to delete or to leave on the server, as
+checksums too. It has no name in it, but a person who can read it can test whether a name they guess was
+erased, so protect it as you protect the backups. It is in no backup, so copy it when you move to a new
+machine. When every backup from before an erasure is thrown away, the line is no longer needed, and you may
+delete the file. When an erasure cannot finish at the start, the account stays closed, the Security page
+shows it, and every start tries again.
+
+Only an erasure from after the backup counts. Somebody who registered a freed name before the backup was
+made keeps the account, and so does an account that was brought back before it. The person's own choice for
+each app is followed. An app they gave to somebody goes to the operator, who can give it again.
+
+**When the erasure itself was wrong** (a mistake, or somebody else did it), a restore on the server can
+bring the accounts back: `aimeat restore <file> --with-erased-accounts`. It brings back every account that
+was erased after that backup, prints their names, and leaves their lines out of the log of erasures. A
+person who asked for the erasure has a right to it, so erase that account again. The Maintenance page and
+`--url` do not offer this.
 
 A name that was erased and taken again is another account. When the backup has the earlier account, it is
 erased again as above. The later holder is not in that backup, so that account and its sessions end with

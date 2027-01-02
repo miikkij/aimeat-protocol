@@ -137,6 +137,9 @@ export interface RestoreOptions {
   expected?: string;
   env?: Env;
   say?: (line: string) => void;
+  /** Bring back the accounts that were erased after the backup. Only the command on the server offers it: an
+   *  erasure can be a mistake or an attacker's act, and nobody undoes one from the network. */
+  withErasedAccounts?: boolean;
 }
 
 export interface RestoreDone {
@@ -149,6 +152,8 @@ export interface RestoreDone {
   tables_kept: string[];
   /** Accounts of the backup that were erased after it: they open nothing, and the next start erases them again. */
   erased_again: number;
+  /** The names of the accounts that came back because withErasedAccounts was asked. */
+  erased_brought_back: string[];
   /** The file the settings went into, null when none were written. */
   env_file: string | null;
   plan: SettingsPlan;
@@ -210,9 +215,12 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
   let left: RestoreLeft | null = null;
   const history = historyWith(readRestores(config), check.past, { made_here: check.made_here, left: readLeft(config) });
   let erasedAgain = 0;
+  let broughtBack: string[] = [];
+  const erasedList = erasedAccountsListed(config);
   const keep = {
     nodeId: header.node_id, history, opens: secretOpens(plan, env, config), onLeft: (l: RestoreLeft | null) => { left = l; },
-    erased: erasedAccountsListed(config), onErased: (n: number) => { erasedAgain = n; },
+    erased: (name: string, made: number) => erasedList(name, made)?.at ?? null, bringBackErased: opts.withErasedAccounts === true,
+    onErased: (n: number, back: string[]) => { erasedAgain = n; broughtBack = back; },
   };
   const undo: Array<() => void> = [];
   const settingsIn = () => {
@@ -262,7 +270,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     undo.length = 0;
     try { noteRestore(config, check.past, left); } catch (err) { logger.warn('restore: the list of restores was not written, so the next restore may end access made before this one', { error: String(err) }); }
     await keepNewestSafetyCopies(config).catch((err: unknown) => logger.warn('restore: the older copies of what was replaced were not removed', { error: String(err) }));
-    return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, erased_again: erasedAgain, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
+    return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, erased_again: erasedAgain, erased_brought_back: broughtBack, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
   } catch (err) {
     for (const back of undo.reverse()) back();
     throw err;

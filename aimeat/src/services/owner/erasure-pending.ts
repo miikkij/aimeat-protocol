@@ -26,9 +26,10 @@
  *   the MCP tool aimeat_admin_incident_resolve or its CLI twin; "keep" leaves the name reserved. Erasing
  *   the reserved name again on the Accounts page runs the same erasure.
  * @structure ERASURE_PENDING_PREFIX · ERASURE_NAME_INCIDENT_TYPE · PendingErasure ·
- *   readPendingErasure · reserveErasedName · forgetPendingErasure · reportReservedName
+ *   readPendingErasure · reserveErasedName · markPendingErasure · forgetPendingErasure · reportReservedName
  * @usage if (failed.length) await reserveErasedName(storage, nodeId, { name, agents, pseudonym, steps, at });
  * @version-history
+ *   2027-01-02 — markPendingErasure, for an erasure that a restore asks again (erasure-after-restore.ts).
  *   2026-12-29 — forgetPendingErasure deletes for good, not to the bin (security review portion 92, part K).
  *   2026-12-27 — isErasureReservation moved to erasure-reservation.ts, which imports no other service.
  *   2026-12-15 — Initial (F-2eeac82ed3; the developer's decision of 2026-12-15).
@@ -38,6 +39,7 @@ import type { Storage } from '../../storage/interface.js';
 import { recordSecurityIncident } from '../security-incident.js';
 import { ERASURE_RESERVED_BY } from '../account/erasure-reservation.js';
 import { refreshWithheld } from '../moderation/withheld.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 
 /** The record under `system@<nodeId>` that names what an erasure left: `<prefix><name>`. */
@@ -84,6 +86,14 @@ export async function reserveErasedName(storage: Storage, nodeId: string, p: Pen
     key: `${ERASURE_PENDING_PREFIX}${p.name}`, ownerGaii: systemOwner(nodeId), value: p as unknown as Record<string, unknown>,
     visibility: 'private', tags: ['erasure'], ttlHours: null, version: 1, createdAt: p.at, updatedAt: p.at,
   });
+}
+
+/** Name one more step on the record, for a later run to know by. A name with no record gets none. */
+export async function markPendingErasure(storage: Storage, nodeId: string, name: string, step: string): Promise<void> {
+  await updateRecord<PendingErasure | undefined>(
+    storage, systemOwner(nodeId), `${ERASURE_PENDING_PREFIX}${name}`, v => v as PendingErasure | undefined,
+    cur => (!cur || cur.steps.includes(step) ? UNCHANGED : { ...cur, steps: [...cur.steps, step] }), { tag: 'erasure' },
+  );
 }
 
 /**

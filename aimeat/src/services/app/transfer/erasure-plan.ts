@@ -82,7 +82,7 @@ export async function otherUsersOf(storage: Storage, app: AppIdentityRow): Promi
 }
 
 /** The choice for every app that has none of its own. No app has this name. */
-const EVERY_APP = '*';
+export const EVERY_APP = '*';
 
 /** The `apps` field of an erasure request, read: per file name, one choice. A malformed entry is a refusal. */
 export function readErasureChoices(raw: unknown): Record<string, ErasureChoice> | string {

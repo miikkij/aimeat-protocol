@@ -11,12 +11,15 @@
  *   BACK INTO THE STORE. A restore puts the bytes beside the backups first, and the started node hands
  *   each file to its store. An object that is still there is left alone. A file whose store does not
  *   answer waits on the disk and is tried again at the next start, so no byte of a backup is dropped.
+ *   A file that no row of the database names any more is not put back: the account it was of was erased again
+ *   at the start (storage/backup/erased-accounts.ts), or the file was deleted since.
  *   A restore that fails takes away the files it put there, and only those: a file somebody removed
  *   after the backup must not go back into the store when the database did not go back.
  * @structure writeFiles · receiveFiles · waitingFiles · returnFiles
  * @usage await writeFiles(config, counts, sink);   // while the backup is made
  *   await returnFiles({ storage, config });          // after listen, at every start
  * @version-history
+ *   v1.0.3 — 2027-01-02 — A waiting file that no row names goes away in place of into its store.
  *   v1.0.2 — 2026-12-26 — A large file goes back into its store in pieces. It was read whole into memory
  *     first, and a file over 2 GiB could not be read that way at all, so it waited on the disk for good.
  *   v1.0.1 — 2026-12-25 — A start only reads the backup folder. It made it, and a node that may not
@@ -175,6 +178,11 @@ export async function returnFiles(ctx: { storage: Storage; config: AimeatConfig 
     try {
       const it = JSON.parse(readFileSync(join(dir, name), 'utf8')) as { ref: string; type: string; size: number };
       const at = parseBlobRef(it.ref);
+      if (at && !(await ctx.storage.storageFileBlobRefsIn([it.ref])).length) {
+        rmSync(path, { force: true });
+        rmSync(join(dir, name), { force: true });
+        continue;
+      }
       const store = at && (await storeTargetOf(ctx, at.storeId))?.store;
       if (!at || !store) throw new Error(`the file store ${at?.storeId ?? it.ref} is not connected`);
       const there = await store.getRange(at.objectKey, Math.max(0, it.size - 1), 1);

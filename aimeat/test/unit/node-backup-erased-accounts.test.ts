@@ -11,7 +11,8 @@
  *   name. The same when the database that knew it cannot be read, and on a new machine with the old backup folder.
  *   Usage: bob's data comes back. Somebody who registered the freed name before the backup keeps the account. An
  *   account that an operator brought back with an earlier restore is not taken again. A name the server keeps from
- *   new holders stays kept.
+ *   new holders stays kept. An account that is in a backup from after its erasure lives and is never taken. The
+ *   command on the server brings erased accounts back when it is asked to.
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-backup-erased-accounts.test.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/node-backup-erased-accounts.test.ts
  * @version-history
@@ -37,7 +38,10 @@ import { ERASED_LIST_FILE } from '../../src/services/node-backup/erased-list.js'
 import { accountNameTaken } from '../../src/services/account-name/account-name.js';
 import { resetPseudonymKey } from '../../src/services/security/pseudonym-key.js';
 import { loggedErasures } from '../../src/services/compliance/logged-erasures.js';
+import type { ErasureChoice } from '../../src/services/app/transfer/erasure-plan.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { readPendingErasure } from '../../src/services/owner/erasure-pending.js';
+import { retryReservedName } from '../../src/services/owner/erasure-retry.js';
 import { finishErasuresAfterRestore } from '../../src/services/owner/erasure-after-restore.js';
 
 requirePostgresWhenAsked('node-backup-erased-accounts');
@@ -83,9 +87,14 @@ async function on<T>(s: Server, fn: (st: Storage) => Promise<T>): Promise<T> {
 
 let files = 0;
 const backup = async (s: Server) => { const path = join(dir, `b${files++}.aimeat-backup`); await createBackup(s.config, { path, envFile: null, env: {} }); return path; };
-const restore = (s: Server, path: string) =>
-  restoreFromFile(s.config, { path, envFile: existsSync(s.envFile) ? s.envFile : null, writeEnvTo: s.envFile, env: { AIMEAT_NODE_ID: NODE }, say: () => { /* quiet */ } });
-const erase = (s: Server, name: string) => on(s, st => eraseOwner(st, NODE, name, s.config));
+const restore = (s: Server, path: string, more: { withErasedAccounts?: boolean } = {}) =>
+  restoreFromFile(s.config, { ...more, path, envFile: existsSync(s.envFile) ? s.envFile : null, writeEnvTo: s.envFile, env: { AIMEAT_NODE_ID: NODE }, say: () => { /* quiet */ } });
+const erase = (s: Server, name: string, apps?: Record<string, ErasureChoice>) => on(s, st => eraseOwner(st, NODE, name, s.config, { apps }));
+/** The database is lost: the server has the backup folder and nothing else. */
+async function loseDatabase(s: Server): Promise<void> {
+  if (s.kind === 'sqlite') writeFileSync(s.config.sqlitePath, 'this is not a database any more, whatever it was before'.repeat(200));
+  else (s.config as { dbUrl: string }).dbUrl = await database();
+}
 /** What the next start does before it answers anybody. */
 const nextStart = (s: Server) => on(s, st => finishErasuresAfterRestore(st, s.config));
 
@@ -183,12 +192,116 @@ describe.each(kinds)('an account erased after the backup, on %s', (kind) => {
     expect(list.trim().split('\n')).toHaveLength(1);
     expect(list, 'the list does not say whose account it was').not.toMatch(/alice/);
 
-    if (kind === 'sqlite') writeFileSync(s.config.sqlitePath, 'this is not a database any more, whatever it was before'.repeat(200));
-    else (s.config as { dbUrl: string }).dbUrl = await database();
+    await loseDatabase(s);
     expect((await restore(s, file)).erased_again).toBe(1);
     await nextStart(s);
     await nothingOf(s, 'alice');
-    await on(s, async st => expect(await st.getOwner('bob')).not.toBeNull());
+    await on(s, async st => {
+      expect(await st.getOwner('bob')).not.toBeNull();
+      // The log that had the proof of the erasure is lost, so the line is written again with its time.
+      expect(await loggedErasures(st, NODE)).toEqual([{ name: 'alice', at: list.split(' ')[1]!.trim() }]);
+    });
+  });
+
+  it('is found on the list after a line that is not whole', async () => {
+    const s = await server(kind);
+    await on(s, st => person(st, 'alice'));
+    const file = await backup(s);
+    writeFileSync(join(backupDir(s.config), ERASED_LIST_FILE), 'cut-off-by-a-full-d');
+    await erase(s, 'alice');
+    await loseDatabase(s);
+    expect((await restore(s, file)).erased_again).toBe(1);
+  });
+
+  it.each(['the list', 'the log'])('leaves an account that a later backup holds, whatever %s says of an erasure before it', async where => {
+    const s = await server(kind);
+    await on(s, st => person(st, 'alice'));
+    await erase(s, 'alice');
+    // Brought back with the database's own tools: the same account, made at the same moment.
+    await on(s, st => person(st, 'alice'));
+    await new Promise(done => setTimeout(done, 5));
+    const file = await backup(s);
+    if (where === 'the list') await loseDatabase(s);
+    else await on(s, async st => { await st.deleteOwner('alice'); });
+    expect((await restore(s, file)).erased_again).toBe(0);
+    expect(await nextStart(s)).toEqual({ erased: 0, left: 0 });
+    await on(s, async st => {
+      expect(await st.getOwner('alice')).toMatchObject({ roles: ['owner'] });
+      expect((await st.getMemory(ghii('alice'), 'notes.one'))?.value).toEqual({ note: "alice's" });
+    });
+  });
+
+  it('comes back when the command on the server asks for it, and stays', async () => {
+    const s = await server(kind);
+    await on(s, async st => { await person(st, 'alice'); await person(st, 'bob'); });
+    const file = await backup(s);
+    await erase(s, 'alice');
+    expect(await restore(s, file, { withErasedAccounts: true })).toMatchObject({ erased_again: 0, erased_brought_back: ['alice'] });
+    expect(await nextStart(s)).toEqual({ erased: 0, left: 0 });
+    const there = () => on(s, async st => {
+      expect(await st.getOwner('alice')).toMatchObject({ roles: ['owner'] });
+      expect((await st.getOwner('alice'))?.disabledBy ?? null).toBeNull();
+      expect((await st.getMemory(ghii('alice'), 'notes.one'))?.value).toEqual({ note: "alice's" });
+      expect(await loggedErasures(st, NODE), 'here the erasure is undone').toEqual([]);
+    });
+    await there();
+    // A plain restore of the same backup, and one of a backup made since, leave her too.
+    expect((await restore(s, file)).erased_again).toBe(0);
+    await there();
+    const later = await backup(s);
+    await loseDatabase(s);
+    expect((await restore(s, later)).erased_again).toBe(0);
+    await there();
+  });
+
+  it.each(['the next start', 'the operator\'s retry'])('is erased by %s with the person\'s word on each app', async how => {
+    const s = await server(kind, { appLegalRecords: 'export-and-consent' });
+    const files = ['remove.html', 'leave.html', 'plain.html'];
+    const ids = await on(s, async st => {
+      // bob runs the server, so what is left to it has a holder.
+      await person(st, 'alice'); await person(st, 'bob', LONG_AGO, ['owner', 'operator']);
+      const out: string[] = [];
+      for (const filename of files) {
+        await st.createApp({
+          ownerGaii: ghii('alice'), ownerName: 'alice', filename, versionNumber: 1, mimeType: 'text/html', size: 4, data: Buffer.from('test'), createdAt: LONG_AGO,
+          manifest: { name: filename, description: 'x', version: '1', category: 'tool', tags: [], authorDisplay: 'alice', usesCortex: [] },
+        } as never);
+        out.push((await st.ensureAppIdentity({ ownerGhii: ghii('alice'), ownerName: 'alice', filename, appId: `app_${filename}`, createdAt: LONG_AGO })).appId);
+      }
+      // bob uses the one she removes, so without her word the server would keep it.
+      await st.createAppGrant({ grantId: 'g-1', owner: 'bob', gaii: ghii('bob'), app: 'alice/remove.html', appName: 'x', appOrigin: 'https://x.test', scopes: ['memory:read'], refreshTokenHash: 'h', createdAt: LONG_AGO, lastUsedAt: LONG_AGO, revoked: false } as never);
+      return out;
+    });
+    const custody = () => on(s, st => Promise.all(ids.map(async id => (await st.getAppIdentity(id))?.custody ?? null)));
+    const file = await backup(s);
+    await erase(s, 'alice', { 'remove.html': 'delete', 'leave.html': 'operator' });
+    const first = await custody();
+    expect(first.slice(0, 2)).toEqual([null, 'operator']);
+    const list = readFileSync(join(backupDir(s.config), ERASED_LIST_FILE), 'utf8');
+    expect(list, 'the list names no app').not.toMatch(/remove|leave|plain/);
+
+    expect((await restore(s, file)).erased_again).toBe(1);
+    if (how === 'the next start') expect(await nextStart(s)).toEqual({ erased: 1, left: 0 });
+    else expect(await on(s, st => retryReservedName(st, s.config, { id: 'alice' } as never))).toMatch(/the name is free/);
+    await nothingOf(s, 'alice');
+    expect(await custody()).toEqual(first);
+  });
+
+  it('is tried again at every start until no step fails', async () => {
+    const s = await server(kind);
+    await on(s, st => person(st, 'alice'));
+    const file = await backup(s);
+    await erase(s, 'alice');
+    await restore(s, file);
+    const failing = () => on(s, st => {
+      st.deletePasskeysByOwner = async () => { throw new Error('the store is not answering'); };
+      return finishErasuresAfterRestore(st, s.config);
+    });
+    for (let i = 0; i < 2; i++) expect(await failing()).toEqual({ erased: 0, left: 1 });
+    await on(s, async st => expect((await readPendingErasure(st, NODE, 'alice'))?.steps.sort()).toEqual(['passkeys', 'restored_from_backup']));
+    expect(await nextStart(s)).toEqual({ erased: 1, left: 0 });
+    await nothingOf(s, 'alice');
+    await on(s, async st => expect((await loggedErasures(st, NODE)).map(e => e.name), 'one erasure, one line').toEqual(['alice']));
   });
 
   it('leaves alone somebody who registered the freed name before the backup, and who is there now', async () => {

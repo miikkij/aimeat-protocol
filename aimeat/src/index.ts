@@ -84,6 +84,7 @@ const { values, positionals } = parseArgs({
     token: { type: 'string' },
     password: { type: 'string' },
     code: { type: 'string' },
+    'with-erased-accounts': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
   },
@@ -346,14 +347,19 @@ if (subcommand === 'config') {
   if (subcommand === 'backup') {
     process.exit(urlFlag ? await backupFrom({ baseUrl: urlFlag, token, file, password }) : await backupHere(config, { file, password, envFile }));
   }
+  const withErasedAccounts = values['with-erased-accounts'] === true;
   if (!file) {
-    console.error('Usage: aimeat restore <file> [--password <password>] [--url <server> --token <operator token> [--code <code>]]');
+    console.error('Usage: aimeat restore <file> [--password <password>] [--with-erased-accounts | --url <server> --token <operator token> [--code <code>]]');
+    process.exit(1);
+  }
+  if (urlFlag && withErasedAccounts) {
+    console.error('Restore not done: --with-erased-accounts works only on the server itself, without --url.');
     process.exit(1);
   }
   if (!existsSync(file) || await isWholeBackup(file)) {
     process.exit(urlFlag
       ? await restoreTo({ baseUrl: urlFlag, token, file, password, code: stringFlag(values.code) })
-      : await restoreHere(config, { file, password, envFile, writeEnvTo: resolve('.env') }));
+      : await restoreHere(config, { file, password, envFile, writeEnvTo: resolve('.env'), withErasedAccounts }));
   }
   // Refused before a node is started when there is no token: the run would only end in a 401.
   if (urlFlag || !token) process.exit(await runRestore({ baseUrl: urlFlag ?? 'http://localhost', token, inFile: file }));

@@ -27,7 +27,7 @@
         "LICENSE",
         "aimeat/src/index-help.ts"
       ],
-      "digest": "sha256:f8dad72cf40780ff28090685"
+      "digest": "sha256:12ac13b1a659d832f2869a0d"
     },
     "02-architecture.md": {
       "reviewedOn": "2027-01-02",
@@ -284,7 +284,7 @@
         "aimeat/src/storage/backup/erased-accounts.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:42fce49f151da1fc0d092744"
+      "digest": "sha256:1ec8c38ac4da2871bc8ce84c"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2027-01-02",
@@ -385,7 +385,7 @@
         "docs/operations/backup-and-restore.md",
         "aimeat/test/e2e-node-backup.ts"
       ],
-      "digest": "sha256:ad758f0628157029901f2787"
+      "digest": "sha256:8b4d946aacad33178ab47ce7"
     },
     "18-scope-and-deployment-patterns.md": {
       "reviewedOn": "2027-01-02",
@@ -518,7 +518,7 @@
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "docs/coding-guidelines/environment-configs.md": "597869a205e445e5",
       "LICENSE": "125eb0733ed6fbb1",
-      "aimeat/src/index-help.ts": "464ec6f161299c95"
+      "aimeat/src/index-help.ts": "8c4bd0846375a7ad"
     },
     "02-architecture.md": {
       "aimeat/src/services/federation/network/member.ts": "ba7e75d6ae977a98",
@@ -745,14 +745,14 @@
       "aimeat/src/routes/registration-invites.ts": "2cadddbe130100f0"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "5cef303a58fca48a",
+      "docs/operations/backup-and-restore.md": "1874fdc6943a5b4c",
       "aimeat/src/auth/node-keys.ts": "9772669613ce429e",
       "aimeat/src/services/encryption.ts": "1268928a1d755471",
       "docs/operations/database-high-availability.md": "47d1ca6a907b6e8d",
       "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "b574b05d198bd318",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "0099b2de06885d95",
       "aimeat/src/storage/backup/ended-rights.ts": "ff916c048599ef5f",
-      "aimeat/src/storage/backup/erased-accounts.ts": "5b10a883f4c288ac",
+      "aimeat/src/storage/backup/erased-accounts.ts": "75c9e43b3ec2568d",
       "aimeat/scripts/perf/measure-capacity.ts": "1bfe46b4c0ce47dc"
     },
     "12-updates-releases.md": {
@@ -831,12 +831,12 @@
       "aimeat/src/services/disputes-record/audit.ts": "e09e7cd4489da022"
     },
     "17-exit-plan.md": {
-      "docs/data-ownership.md": "de2ea2fc84fb3ed1",
+      "docs/data-ownership.md": "3fe4eaa8c3ab61d0",
       "LICENSE": "125eb0733ed6fbb1",
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
       "aimeat/src/routes/owners/exports.ts": "95b2ae7f0de0c56c",
-      "aimeat/src/services/app/transfer/erasure-plan.ts": "4e4c02a34c7f6751",
-      "docs/operations/backup-and-restore.md": "5cef303a58fca48a",
+      "aimeat/src/services/app/transfer/erasure-plan.ts": "c657916bd24d0cd1",
+      "docs/operations/backup-and-restore.md": "1874fdc6943a5b4c",
       "aimeat/test/e2e-node-backup.ts": "64fbd023582314c9"
     },
     "README.md": {

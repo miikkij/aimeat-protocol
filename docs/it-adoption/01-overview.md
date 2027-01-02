@@ -1,6 +1,6 @@
 # 01 Overview
 
-> Checked against AIMEAT node 5.0.1 (commit 1c387e8c4) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 404bae700) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page tells an evaluating IT or security team what AIMEAT is, what it is not, under which licence it comes, how its versions work, which versions get security fixes, who maintains it, and which organisations it fits. Read it first. The other pages of this package go deeper on each subject.
 

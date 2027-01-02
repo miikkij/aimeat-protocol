@@ -11,8 +11,12 @@
  *   and the time, and never shortens that part of the list. An account of the backup that was made before its
  *   name's erasure is the erased one; one made after it is a later holder's. Beside it `listed` answers from
  *   the list in the backup folder (services/node-backup/erased-list.ts), for a database that cannot be read.
- *   An account the replaced database HOLDS, made at the same moment, was brought back on purpose by an earlier
- *   restore, and it stays.
+ *
+ *   AN ACCOUNT THAT LIVES STAYS. Only an erasure done after the backup was made counts: an account that is in a
+ *   backup from after its erasure was brought back on purpose, and so was one the replaced database holds, made
+ *   at the same moment. And an operator may ask for the erased accounts (`bringBack`, the command line only):
+ *   an erasure can be a mistake or somebody else's act, and a backup is then the one way back. Their lines in
+ *   the log stay out of the restored database, because there the erasure is undone.
  *
  *   WHAT A RESTORE DOES WITH IT. The account goes in as the reservation an erasure leaves on a name
  *   (services/owner/erasure-pending.ts): no role, deactivated by `erasure`, and a record of what is left to do. So
@@ -23,10 +27,10 @@
  *   WHAT COMES OVER. The log's own lines of erasures, so the next restore knows them too and the proof of the
  *   request is not lost. And the names a server keeps from new holders (services/account-name/account-name.ts)
  *   with the key they are hashed with, when the backup has none.
- * @structure RESTORED_ERASURE_STEP · Erasures · readErasures · keepErased
+ * @structure RESTORED_ERASURE_STEP · Erasures · readErasures · KeepErased · keepErased
  * @usage
  *   const erased = await readErasures(db, nodeId);           // before the tables are dropped
- *   const again = await keepErased(db, nodeId, erased, listed); // after the backup's rows are in, before the rights
+ *   const { again } = await keepErased(db, nodeId, erased, { madeAt, listed }); // after the backup's rows are in, before the rights
  * @version-history
  *   v1.0.0 — 2027-01-02 — Initial: an account erased after the backup is erased again.
  */
@@ -118,14 +122,14 @@ async function addRecord(db: RightsDb, row: Row): Promise<boolean> {
 }
 
 /** The log's erasures and the kept names of the replaced database go into the restored one, each once. */
-async function carryRecords(db: RightsDb, nodeId: string, erased: Erasures): Promise<void> {
+async function carryRecords(db: RightsDb, nodeId: string, erased: Erasures, undone: ReadonlySet<string>): Promise<void> {
   const there = await recordsOf(db, nodeId);
   const put = async (key: string, merged: Record<string, unknown> | null): Promise<void> => {
     const [row, now] = [erased.records.get(key)!, there.get(key)];
     if (!now) await addRecord(db, merged ? { ...row, value: JSON.stringify(merged) } : row);
     else if (merged) await db.update(memory(db), { ownerGaii: now.ownerGaii, key }, { value: JSON.stringify(merged) });
   };
-  const lines = linesOf(erased.records.get(LOG));
+  const lines = linesOf(erased.records.get(LOG)).filter(l => !undone.has(localAccountName(String(l.subject))));
   if (lines.length) {
     const has = new Set(linesOf(there.get(LOG)).map(l => l.id));
     const items = valueOf(there.get(LOG))?.items;
@@ -145,24 +149,38 @@ async function carryRecords(db: RightsDb, nodeId: string, erased: Erasures): Pro
   }
 }
 
+/** What keepErased asks beside the replaced database. */
+export interface KeepErased {
+  /** When the backup was made (milliseconds). */
+  madeAt: number;
+  /** When the account of this name, made at this moment, was erased, by the list in the backup folder; null when it is not on it. */
+  listed: (name: string, made: number) => number | null;
+  /** Bring the erased accounts back with what the backup has of them. */
+  bringBack?: boolean;
+}
+
 /**
  * Reserve every restored account that was erased after the backup, and carry what the server knows of
  * erasures. Called before the ended rights are applied, so an erased account is never picked as the operator
- * that has to be left. Answers how many accounts the next start erases.
+ * that has to be left. Answers how many accounts the next start erases, and which ones `bringBack` let in.
  */
 export function keepErased(
-  db: RightsDb, nodeId: string, erased: Erasures, listed: (name: string, made: number) => boolean,
-): Promise<number> {
+  db: RightsDb, nodeId: string, erased: Erasures, how: KeepErased,
+): Promise<{ again: number; broughtBack: string[] }> {
   return runAsNode(nodeId, async () => {
     const cols = await db.columns(owners(db));
     const at = new Date().toISOString();
     const system = `system@${nodeId}`;
     const empty = (c: string, on: Map<string, { type: string }>): Value => (/\[\]$/.test(on.get(c)?.type ?? '') ? '{}' : '[]');
     let again = 0;
+    const broughtBack: string[] = [];
     for (const row of cols.has('disabledBy') ? await db.rows(owners(db), ['name', 'createdAt', 'disabledBy']) : []) {
       const [name, made] = [localAccountName(String(row.name)), whenMs(row.createdAt)];
       if (row.disabledBy === RESERVED_BY || erased.held.has(who(name, made))) continue;
-      if (!((erased.at.get(name) ?? 0) >= made) && !listed(name, made)) continue;
+      // The later of the two: one of them may know only an erasure from before the account was brought back.
+      const when = Math.max(erased.at.get(name) ?? 0, how.listed(name, made) ?? 0);
+      if (when < made || when < how.madeAt || when === 0) continue;
+      if (how.bringBack) { broughtBack.push(name); continue; }
       await db.update(owners(db), { name: row.name }, { roles: empty('roles', cols), disabledAt: at, disabledBy: RESERVED_BY });
       const tags = empty('tags', await db.columns(memory(db)));
       const key = `${PENDING}${name}`;
@@ -173,8 +191,9 @@ export function keepErased(
       });
       again++;
     }
-    await carryRecords(db, nodeId, erased);
+    await carryRecords(db, nodeId, erased, new Set(broughtBack));
     if (again) logger.warn('restore: accounts of the backup were erased after it was made, so they open nothing, and the next start erases them again', { accounts: again });
-    return again;
+    if (broughtBack.length) logger.warn('restore: accounts that were erased after the backup came back, as the command asked', { accounts: broughtBack.length });
+    return { again, broughtBack };
   });
 }

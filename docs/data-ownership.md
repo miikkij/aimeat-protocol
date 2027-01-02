@@ -248,8 +248,9 @@ on, adds levels that decide what an AI may read and what may leave a group, with
 **The operator's backup.** A backup of the node ([backup and restore](operations/backup-and-restore.md))
 holds everything, including what people deleted until the bin's window passed and what they deleted
 after the backup was taken. A restore brings that back. An account that was erased after the backup stays
-erased: the restore erases it again before the node answers anybody
-(`aimeat/src/services/owner/erasure-after-restore.ts`). Access that ended after the backup was made, such
+erased: the restore erases it again before the node answers anybody, with the person's own choice for each
+app (`aimeat/src/services/owner/erasure-after-restore.ts`). Only the operator, with a command on the server
+itself, can bring such an account back, for an erasure that was a mistake. Access that ended after the backup was made, such
 as a revoked token, a withdrawn consent or a removed passkey, stays ended when the restore runs on the
 same server.
 

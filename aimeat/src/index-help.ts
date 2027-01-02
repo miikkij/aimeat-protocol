@@ -90,6 +90,8 @@ USAGE
                                  --password <pw> or AIMEAT_BACKUP_PASSWORD protects the file.
   aimeat restore <FILE>          Put a backup back; also on a new machine. Stop the server first.
                                  What was there is kept in the backup folder, so you can go back.
+                                 An account erased after the backup stays erased. To undo a wrong
+                                 erasure: --with-erased-accounts (on the server itself only).
                                  --url <server> does either on a running server, with an operator's
                                  token: --token <token> or AIMEAT_OP_TOKEN.
 

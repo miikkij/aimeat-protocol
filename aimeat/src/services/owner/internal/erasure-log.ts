@@ -16,9 +16,8 @@ import type { Storage } from '../../../storage/interface.js';
 import { logger } from '../../../utils/logger.js';
 import { appendRequest } from '../../compliance-record/docs.js';
 
-/** Never throws: the erasure is done, and a line that was not written is in the log of the server. */
-export async function logErasure(storage: Storage, nodeId: string, name: string): Promise<void> {
-  const at = new Date().toISOString();
+/** `at`: when the erasure was done (ISO), now without it. Never throws: the erasure is done, and a line that was not written is in the log of the server. */
+export async function logErasure(storage: Storage, nodeId: string, name: string, at = new Date().toISOString()): Promise<void> {
   await appendRequest(storage, nodeId, { kind: 'node' }, {
     kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
   }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));

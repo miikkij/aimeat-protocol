@@ -46,15 +46,19 @@ export interface KeepOptions {
   opens?: Opens;
   /** Told what the restore leaves different. Not called when the present database could not be read. */
   onLeft?: (left: RestoreLeft | null) => void;
-  /** Is the account of this name, made at this moment (milliseconds), on the list of erased ones in the backup folder. */
-  erased?: (name: string, made: number) => boolean;
-  /** Told how many accounts of the backup the next start erases again. */
-  onErased?: (accounts: number) => void;
+  /** When the account of this name, made at this moment (milliseconds), was erased, by the list in the backup folder. */
+  erased?: (name: string, made: number) => number | null;
+  /** Bring the accounts back that were erased after the backup (erased-accounts.ts). */
+  bringBackErased?: boolean;
+  /** Told how many accounts of the backup the next start erases again, and the names of those that came back. */
+  onErased?: (accounts: number, broughtBack: string[]) => void;
 }
 
 const erasedAgain = async (db: RightsDb, opts: KeepOptions, erased: Erasures): Promise<void> => {
-  const again = await keepErased(db, opts.nodeId, erased, opts.erased ?? (() => false));
-  opts.onErased?.(again);
+  const { again, broughtBack } = await keepErased(db, opts.nodeId, erased, {
+    madeAt: (opts.history ?? SAME_HISTORY).madeAt, listed: opts.erased ?? (() => null), bringBack: opts.bringBackErased,
+  });
+  opts.onErased?.(again, broughtBack);
 };
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);

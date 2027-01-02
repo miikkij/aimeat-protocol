@@ -1096,7 +1096,7 @@ export async function eraseOwner(
     for (const release of releases) release();
   }
   // A restore of a backup from before finds the account here when this database is lost (node-backup/erased-list.ts).
-  if (holder && !pending) noteErasedAccount(config, name, holder.createdAt);
+  if (holder && !pending) noteErasedAccount(config, name, holder.createdAt, opts.apps);
   // Whether step 3a reserved the name in the transaction; a sweep below that fails reserves it after.
   const reservedInCascade = failed.length > 0;
   // What was written beside the cascade goes once more, now that the commit is done (erasure-sweeps.ts).

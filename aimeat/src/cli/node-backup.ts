@@ -14,6 +14,7 @@
  * @structure backupHere · restoreHere · backupFrom · restoreTo · isWholeBackup
  * @usage process.exit(await backupHere(config, { file, password, envFile }));
  * @version-history
+ *   v1.2.0 — 2027-01-02 — restore --with-erased-accounts, on the server only.
  *   v1.1.0 — 2026-12-25 — A short password is refused before a backup over the network and warned about on
  *     the server; a refused download says the server's reason; a restore says which waiting one it withdrew.
  *   v1.0.1 — 2026-12-25 — A backup folder that cannot be made is said as "Backup not made", not as a stack trace.
@@ -75,14 +76,14 @@ async function isRunning(config: AimeatConfig): Promise<boolean> {
 }
 
 /** Put a backup back on this server. Returns the exit code. */
-export async function restoreHere(config: AimeatConfig, opts: { file: string; password?: string; envFile: string | null; writeEnvTo: string }): Promise<number> {
+export async function restoreHere(config: AimeatConfig, opts: { file: string; password?: string; envFile: string | null; writeEnvTo: string; withErasedAccounts?: boolean }): Promise<number> {
   if (!existsSync(opts.file)) { console.error(`Restore not done: there is no file ${opts.file}`); return 1; }
   if (await isRunning(config)) {
     console.error(`Restore not done: the server is running on port ${config.port}. Stop it, run the restore again, then start it. Or restore on its Maintenance page: ${config.baseUrl}/v1/admin?tab=maintenance`);
     return 1;
   }
   try {
-    const done = await restoreFromFile(config, { path: resolve(opts.file), password: opts.password, envFile: opts.envFile, writeEnvTo: opts.writeEnvTo, say: line => console.log(`  ${line}`) });
+    const done = await restoreFromFile(config, { path: resolve(opts.file), password: opts.password, envFile: opts.envFile, writeEnvTo: opts.writeEnvTo, withErasedAccounts: opts.withErasedAccounts, say: line => console.log(`  ${line}`) });
     console.log(`Restored: this is the server ${done.header.node_id} as it was on ${done.header.created_at}, ${done.tables} tables with ${done.rows} rows.`);
     if (done.safety_copy) console.log(`  What was here before is in ${join(backupDir(config), done.safety_copy)}. To go back: aimeat restore "${join(backupDir(config), done.safety_copy)}"`);
     if (done.set_aside) console.log(`  The database that was here could not be read. Its file is kept: ${done.set_aside}`);
@@ -91,7 +92,9 @@ export async function restoreHere(config: AimeatConfig, opts: { file: string; pa
     if (done.plan.kept.length) console.log(`  This server has its own value for these, and kept it: ${done.plan.kept.join(', ')}`);
     if (done.plan.unwritable.length) console.log(`  Set these by hand, a .env file cannot hold their values: ${done.plan.unwritable.join(', ')}`);
     if (done.settings.machine.length) console.log(`  The old server also had these settings of its own machine. Set them here if this server needs them: ${done.settings.machine.join(', ')}`);
-    if (done.erased_again) console.log(`  Accounts in the backup that were erased after it was made: ${done.erased_again}. Nobody can sign in with them, and the next start erases them again.`);
+    if (done.erased_again) console.log(`  Accounts in the backup that were erased after it was made: ${done.erased_again}. Nobody can sign in with them, and the next start erases them again. If an erasure was a mistake, run the same command with --with-erased-accounts.`);
+    if (done.erased_brought_back.length) console.log(`  Accounts that were erased after the backup and are back with their data: ${done.erased_brought_back.join(', ')}. A person who asked for the erasure has a right to it: erase that account again.`);
+    else if (opts.withErasedAccounts) console.log('  No account of the backup was erased after it, so --with-erased-accounts changed nothing.');
     if (done.tables_kept.length) console.log(`  Tables that are not the server's were left as they are: ${done.tables_kept.join(', ')}`);
     if (done.withdrawn) console.log(`  The restore of ${done.withdrawn} that was asked for on the Maintenance page and waited for the next start is withdrawn. To do it all the same, ask for it again.`);
     console.log('  Start the server: aimeat start');
