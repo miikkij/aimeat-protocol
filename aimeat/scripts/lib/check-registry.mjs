@@ -243,6 +243,9 @@ export const FAST_CHECKS = [
     // a key several identities hold, after the readers of the copy that counts existed.
     { script: 'check:first-copy-reads', label: 'No code takes the first holder\'s copy of a key listed across holders, beyond the listed ones; the list only shrinks' },
     { script: 'check:storage-parity', label: 'Owner-scoped tables are in both deletion cascades' },
+    // The storage parity check asks whether a table with an owner column is in the cascade. This one asks
+    // every table, every column that can name a person and every reserved memory key for an answer (2027-01-02).
+    { script: 'check:data-stores', label: 'Every table, name column and reserved memory key has its row in the register of data stores' },
     // Secaudit 2026-10, M8: claimScheduledFire lived in postgres-kysely/methods/schedules.ts and in
     // sqlite/methods/federation-oauth.ts, so a fix in one provider could not find its twin.
     { script: 'check:storage-file-parity', label: 'A storage method lives in the methods file of the same name in both providers' },

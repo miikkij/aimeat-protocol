@@ -19,6 +19,7 @@
  *   cd aimeat && pnpm check:storage-parity --strict   # the hook/CI gate
  *   cd aimeat && pnpm check:storage-parity --seed     # rewrite the exemption file
  * @version-history
+ *   2027-01-02 — The comment on the columns outside OWNER_COLUMNS says where their decisions are.
  *   v1.1.0 — 2026-09-04 — SQLITE_NAME_OVERRIDES: the second way this gate goes blind. A table the two
  *     providers NAME differently can never match the case/plural candidates, so its SQLite side is
  *     permanently absent and the exemption silencing it reads like a decision. MemoryVersion (SQLite:
@@ -51,18 +52,11 @@ const OWNER_COLUMNS = [
 ];
 
 /**
- * NOT YET IN THE LIST ABOVE, and the reason is scope rather than doubt. Adding `ownerGhii`,
- * `publisher`, `createdBy` and `authorGhii` was tried on 2026-08-29 and turned this gate red with
- * eighteen tables at once: Capability, DirectMessage, ContactConsent, Conversation, Company,
- * WorkspaceRow, Package, PublishAttempt, UsageCall(+Archive), UsageRollup, AccountEvent(+Archive),
- * AiProvenance and the four Finance tables.
- *
- * They do not share an answer. Some must be deleted and are not. Some must SURVIVE their owner —
- * the finance tables because accounting law requires six years, the provenance records because they
- * answer "who made this?" for content that outlives the account — and those need an exemption with
- * the reason written down, not a deletion. Working through eighteen judgement calls belongs in its
- * own change with the developer, so the names stay out until then rather than being exempted in a
- * batch, which would turn the gate into a list of things nobody looked at.
+ * `ownerGhii`, `publisher`, `createdBy` and `authorGhii` are not in the list above, because their tables
+ * do not share an answer: some rows go with the account, and some stay under the erasure's pseudonym
+ * (bookkeeping, provenance, a shared conversation). Each of those columns has its decision in
+ * security/storage-owner-relations.json, which this check holds too, and every column that can name a
+ * person has its fate in security/data-stores.json (check:data-stores).
  */
 
 interface ExemptionFile { note: string; exempt: Record<string, string> }

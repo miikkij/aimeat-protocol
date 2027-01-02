@@ -188,7 +188,11 @@ There is no repository barrel file; `interface.ts` is the one place repositories
 
 ### Step 6: The deletion cascade
 
-If the table holds data that belongs to one person, add it to both cascades: `providers/sqlite/methods/owner-cascade.ts` and the Postgres `owner-cascade.ts` or `identity-erasure.ts`. If a row must outlive its owner, record why in `aimeat/security/storage-parity-exemptions.json`. `pnpm check:storage-parity` fails until one of the two is done, but only for the owner columns on its `OWNER_COLUMNS` list. `ownerGhii` is not on that list yet (the script says why), so for an `ownerGhii` table nothing fails and the cascade is your job. Extend `test/unit/storage-conformance.test.ts` when the table has behaviour both providers must agree on.
+If the table holds data that belongs to one person, add it to both cascades: `providers/sqlite/methods/owner-cascade.ts` and the Postgres `owner-cascade.ts` or `identity-erasure.ts`. If a row must outlive its owner, record why in `aimeat/security/storage-parity-exemptions.json`. `pnpm check:storage-parity` fails until one of the two is done, but only for the owner columns on its `OWNER_COLUMNS` list.
+
+Then answer for the table in `aimeat/security/data-stores.json`: whose data it holds, and for every column that can name a person, whether an erasure deletes the row, replaces the name with a pseudonym or keeps it and why, whether the account export holds it, and what an account move does with it. `pnpm check:data-stores` fails for a table, a name column or a reserved memory key without an answer, and for an answer the code does not follow. `test/unit/data-stores.test.ts` erases an account on both databases and compares every column with its answer. Run `pnpm build:data-stores` after a change, which writes [docs/data-stores.md](../data-stores.md) again.
+
+Extend `test/unit/storage-conformance.test.ts` when the table has behaviour both providers must agree on.
 
 A row that gives somebody a right or stores a credential is written through `accountsNow()` in `src/services/account/late-write.ts`, which names every account the row gives something to or takes something from: the giver and the receiver. Without it a write that lands beside an account erasure stays under the freed name, and the next person to register that name gets it. A stored file takes the same condition as a parameter (`createStorageFile` and `replaceStorageFile`, `whileStanding`), because its bytes can go to an object store before its row: the upload routes read the accounts with `fileAccountsNow()` (`src/services/stored-files/accounts.ts`) before the body arrives.
 
@@ -258,6 +262,7 @@ What proves a storage change, from fastest to slowest:
 | `pnpm typecheck` | a wrong record type or method signature |
 | `pnpm check:storage-file-parity` | a method in a different file, or in one provider only |
 | `pnpm check:storage-parity` | an owner-scoped table that one cascade leaves behind |
+| `pnpm check:data-stores` | a table, a column with a person's name or a reserved memory key that has no answer in `aimeat/security/data-stores.json` |
 | `pnpm check:migration-hashes` | an edited migration, or a new one without its hash line |
 | `test/unit/storage-conformance.test.ts`, `test/unit/storage-conformance-lists.test.ts` | the two providers returning different results, or the same rows in a different order, for the same scenario |
 | `--test=<suite>` on both `.env.test.*` files | the feature's own behaviour on each backend |

@@ -196,6 +196,8 @@ instead. While an app is in custody its paid calls, sales and AI use are refused
 person decides, what the erasure would do to each app and why (`aimeat/src/services/owner/erasure.ts`,
 `aimeat/src/services/app/transfer/`).
 
+[Data stores](data-stores.md) lists every table and every reserved memory key with what the erasure does to it.
+
 What stays, under a pseudonym (`erased:<hash>`), because it is someone else's record too: finished work
 and disputes with their logs, the outputs a new delivery replaced included (the other party's evidence), other people's ledger lines and receipts, AI provenance
 records, write counts inside other people's records, and the classification labels the person set and the approvals they asked for or decided. The task this node made from a work request the
@@ -244,8 +246,10 @@ on, adds levels that decide what an AI may read and what may leave a group, with
 ([data classification](data-classification.md)).
 
 **The operator's backup.** A backup of the node ([backup and restore](operations/backup-and-restore.md))
-holds everything, including what people deleted until the bin's window passed and what they erased
-after the backup was taken. A restore brings that back. Access that ended after the backup was made, such
+holds everything, including what people deleted until the bin's window passed and what they deleted
+after the backup was taken. A restore brings that back. An account that was erased after the backup stays
+erased: the restore erases it again before the node answers anybody
+(`aimeat/src/services/owner/erasure-after-restore.ts`). Access that ended after the backup was made, such
 as a revoked token, a withdrawn consent or a removed passkey, stays ended when the restore runs on the
 same server.
 

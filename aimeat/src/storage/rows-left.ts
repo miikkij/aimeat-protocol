@@ -60,7 +60,7 @@ const TIMES: Readonly<Record<string, RowTime>> = {
   Msm: stamp('registeredAt'), Csm: stamp('registeredAt'), CsmVersion: stamp('createdAt'),
   RealtimeRoom: stamp('createdAt'), SubdomainSite: stamp('createdAt'), ReleasedComponentName: stamp('releasedAt'), ClassificationAudit: text('lastAt'),
   'SecretShare.depositedBy': text('depositedAt'), 'SecretShare.revokedBy': text('revokedAt'), SecretShareEvent: text('at'),
-  Consent: stamp('grantedAt'), ConsentAudit: stamp('timestamp'), AgentMessage: stamp('createdAt'), MailboxItem: stamp('createdAt'),
+  Consent: stamp('grantedAt'), ConsentAudit: stamp('timestamp'), AgentMessage: stamp('createdAt'), MailboxItem: stamp('createdAt'), ValueKey: stamp('producedAt'),
   SystemPrompt: stamp('updatedAt'), SystemPromptVersion: stamp('changedAt'), NotificationTemplate: stamp('updatedAt'), TrustedIssuer: stamp('createdAt'),
   'Owner.disabledBy': stamp('disabledAt'), 'Owner.readOnlyBy': stamp('readOnlyAt'), 'Agent.stoppedBy': text('stoppedAt'),
   'App.operatorHiddenBy': stamp('operatorHiddenAt'), 'App.operatorSeoBlockedBy': stamp('operatorSeoBlockedAt'),
@@ -109,7 +109,7 @@ const WORDS: Readonly<Record<string, string>> = {
   UsageCall: 'usage rows', UsageCallArchive: 'usage rows', UsageRollup: 'usage rows', AgentUsageEvent: 'usage rows', AgentUsageEventArchive: 'usage rows',
   AccountEvent: 'account events', AccountEventArchive: 'account events', AppDraft: 'app drafts', App: 'copies of apps', AppFork: 'copies of apps',
   Package: 'packages', PackageInstance: 'installed packages', WorkspaceRow: 'workspace rows', WorkspaceRowRevision: 'workspace rows',
-  Consent: 'consents of other people', ConsentAudit: 'consents of other people', AgentMessage: 'messages to other people\'s agents', MailboxItem: 'mailbox items of other people',
+  Consent: 'consents of other people', ConsentAudit: 'consents of other people', AgentMessage: 'messages to other people\'s agents', MailboxItem: 'mailbox items of other people', ValueKey: 'use counts of workspace records',
   Owner: 'limits set on other accounts', Agent: 'agents stopped', 'App.operatorHiddenBy': 'apps hidden', 'App.operatorSeoBlockedBy': 'apps kept out of search',
 };
 const wordOf = (table: string, column: string): string => WORDS[`${table}.${column}`] ?? WORDS[table] ?? 'other records';
@@ -143,7 +143,7 @@ export const LEFT_ROW_PARTS: readonly LeftRowPart[] = [...NAMING, ...FOLLOWS];
  */
 export const PARTS_OF_2027_01: ReadonlySet<string> = new Set([
   'SecretShare.depositedBy', 'SecretShare.revokedBy', 'SecretShareEvent.actor', 'SecretShareEvent.onBehalfOf',
-  'Consent.recipient', 'ConsentAudit.accessorGaii', 'AgentMessage.senderGaii', 'MailboxItem.fromGaii',
+  'Consent.recipient', 'ConsentAudit.accessorGaii', 'AgentMessage.senderGaii', 'MailboxItem.fromGaii', 'ValueKey.producer',
   'SystemPrompt.updatedBy', 'SystemPromptVersion.changedBy', 'NotificationTemplate.updatedBy', 'TrustedIssuer.addedBy',
   'Owner.disabledBy', 'Owner.readOnlyBy', 'Agent.stoppedBy', 'App.operatorHiddenBy', 'App.operatorSeoBlockedBy',
 ]);

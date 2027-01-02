@@ -36,7 +36,7 @@
  * @version-history
  *   2027-01-02 — The receiver in another person's consents, the reader in their consent log, the sender in their
  *     agents' messages and mailbox, and the operator on prompts, templates, trusted issuers and other people's
- *     accounts, agents and apps. Found by the register of data stores (security/data-stores.json).
+ *     accounts, agents and apps, and who made a counted workspace record. Found by the register of data stores (security/data-stores.json).
  *   2026-12-30 — Who filled, withdrew or is in the log of another person's secret share (security review
  *     portion 98).
  *   v1.15.0 — 2026-12-26 — An enrolment grant an operator opened for another person's agents is deleted with
@@ -214,6 +214,8 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   // Who wrote to another person's agent, or sent something into another person's mailbox.
   { pg: 'AgentMessage', sqlite: 'agent_messages', column: 'senderGaii', action: 'pseudonymise' },
   { pg: 'MailboxItem', sqlite: 'mailbox_items', column: 'fromGaii', action: 'pseudonymise' },
+  // Who made a record of an organism's workspace, in the use counts of that record, which has no owner there.
+  { pg: 'ValueKey', sqlite: 'value_keys', column: 'producer', action: 'pseudonymise' },
   // What an operator did on the node and to other people's accounts, agents and apps. The act stands.
   { pg: 'SystemPrompt', sqlite: 'system_prompts', column: 'updatedBy', action: 'pseudonymise' },
   { pg: 'SystemPromptVersion', sqlite: 'system_prompt_versions', column: 'changedBy', action: 'pseudonymise' },

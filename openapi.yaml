@@ -60150,7 +60150,8 @@ paths:
         a restore of what it replaced, uploaded), `created_at`, `node_id`, `version`, `storage`, `size`
         and `password` (whether the file has one). `running` is the job that runs now
         (`{ what: backup | restore | account_check | account_restore, owner (for the two of one account), id, phase, done, of, started_at }`) or null, `last_problem` why the
-        last job did not succeed, `last_restore` how the last restore went and what it wrote,
+        last job did not succeed, `last_restore` how the last restore went and what it wrote (its
+        `erased_again` counts the accounts that were erased after the backup and were erased again),
         `restore_waiting` whether one waits for the next start, `files_waiting` files that wait for their
         file store. `restore_with` is page, or command_line when several processes serve the node.
         A change is announced on the live stream as node-backups. Same as aimeat_admin_backup.
