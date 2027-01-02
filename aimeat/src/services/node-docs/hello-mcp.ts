@@ -25,6 +25,7 @@
  *   buildInstructionBlocks() (CLAUDE.md · AGENTS.md · chat instructions field)
  * @usage import { HELLO_MCP_KEY, buildHelloMcpPrompt } from './hello-mcp.js';
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2026-12-26 — The organism's, a workspace's and a space's name go into the instruction block as one line
  *     each: a line break in a name another member wrote started a line of its own in the person's
  *     instructions (security review portion 62, F-4a7606a0bb).
@@ -275,16 +276,16 @@ export function buildInstructionBlocks(
     const placement = l === 'fi'
         ? {
             claudeMd: 'Projektin juureen tiedostoon CLAUDE.md. Claude Code lukee sen joka istunnossa.',
-            agentsMd: 'Projektin juureen tiedostoon AGENTS.md. Codex, Cursor ja muut agenttityökalut lukevat sen.',
+            agentsMd: 'Projektin juureen tiedostoon AGENTS.md. Codex, Grok Build (Cursor) ja muut agenttityökalut lukevat sen.',
             chatInstructions: 'AI-chatin asetuksiin, instructions- tai custom instructions -kenttään. Koskee kaikkia keskusteluja, ei vain yhtä projektia.',
         }
         : opts.lang === 'es' ? {
             claudeMd: 'En el archivo CLAUDE.md, en la raíz de tu proyecto. Claude Code lo lee en cada sesión.',
-            agentsMd: 'En el archivo AGENTS.md, en la raíz de tu proyecto. Codex, Cursor y otras herramientas de agentes lo leen.',
+            agentsMd: 'En el archivo AGENTS.md, en la raíz de tu proyecto. Codex, Grok Build (Cursor) y otras herramientas de agentes lo leen.',
             chatInstructions: 'En la configuración de tu chat de IA, en el campo de instrucciones o instrucciones personalizadas. Se aplica a todas las conversaciones, no solo a un proyecto.',
         } : {
             claudeMd: 'Into CLAUDE.md at the root of your project. Claude Code reads it every session.',
-            agentsMd: 'Into AGENTS.md at the root of your project. Codex, Cursor and other agent tools read it.',
+            agentsMd: 'Into AGENTS.md at the root of your project. Codex, Grok Build (Cursor) and other agent tools read it.',
             chatInstructions: 'Into your AI chat settings, the instructions or custom instructions field. It applies to every conversation, not just one project.',
         };
 

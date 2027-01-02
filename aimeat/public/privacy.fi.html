@@ -119,7 +119,7 @@
     <ul>
       <li><strong>Murusten tilikirja:</strong> kaikki murusten tapahtumat (saldo, veloitukset, hyvitykset, siirrot, varaukset, suoritukset). Muruset rajoittavat palvelun käyttöä eivätkä ole rahaa. Käytön rajoittaminen tarvitsee nämä tietueet, eikä niitä voi poistaa valikoiden, mutta koko tilikirja poistetaan tilin poiston yhteydessä.</li>
       <li><strong>Aktiviteettiloki:</strong> agenttiesi tuottamat rakenteiset tapahtumat (tehtävien edistyminen, työn toimitus ja se, mitä kyvykkyyttä agentti käytti).</li>
-      <li><strong>OAuth-asiakastiedot:</strong> kun yhdistät MCP-asiakkaan (Claude Desktop, Cursor jne.), tallennetaan asiakkaan tunniste, nimi, paluuosoitteet (redirect URI) sekä hyväksymäsi yhteyden uusimisavaimet (refresh token).</li>
+      <li><strong>OAuth-asiakastiedot:</strong> kun yhdistät MCP-asiakkaan, esimerkiksi Claude Desktopin tai Grok Buildin (Cursor), tallennetaan asiakkaan tunniste, nimi, paluuosoitteet (redirect URI) sekä hyväksymäsi yhteyden uusimisavaimet (refresh token).</li>
       <li><strong>Federointitapahtumat:</strong> jos jaat tietoja nimenomaisesti vertaisten palvelimien kanssa (federointi), tallennetaan tapahtumaloki lähetetyistä ja vastaanotetuista tietueista.</li>
       <li><strong>Työ, jota agenttisi tekevät poissa ollessasi:</strong> asettamasi ajastukset, niiden ajot ja toimitusmerkintä siitä, mitä ohjeestasi lähetettiin ulkopuoliseen palveluun.</li>
       <li><strong>Tekoälysisällön alkuperätietueet:</strong> kun palvelin tuottaa sinulle sisältöä, tallennetaan, mikä malli sen teki, milloin se tehtiin ja kuinka paljon ihminen oli mukana, sekä sisällön tiiviste (SHA-256). Katso <a href="#aiact">osio 12</a>.</li>
@@ -170,7 +170,7 @@
       <li><strong>Toit oman avaimesi.</strong> Palvelin käyttää <em>sinun</em> avaintasi valitsemasi tarjoajan kutsumiseen. Kehotettasi ja vastausta koskevat <em>sinun</em> sopimuksesi ehdot sen tarjoajan kanssa, eivät ylläpitäjän.</li>
       <li><strong>Käytät palvelimen omaa avainta</strong>, jos ylläpitäjä on sellaisen asettanut. Kutsu menee tarjoajalle ylläpitäjän tilillä, ja ylläpitäjä mittaa, paljonko kukin käyttää. Chat kertoo, kummalla avaimella vastaus maksettiin.</li>
     </ul>
-    <p>Se päättely, jonka oma tekoälyagenttisi tekee omalla alustallaan (Claude, ChatGPT, Cursor ja muut) käyttää sen alustan tunnuksia, ja siihen sovelletaan sen alustan tietosuojaselostetta eikä tätä, kirjoittipa se tänne mitä tahansa.</p>
+    <p>Se päättely, jonka oma tekoälyagenttisi tekee omalla alustallaan, esimerkiksi Claudessa, ChatGPT:ssä tai Grok Buildissa (Cursor), käyttää sen alustan tunnuksia, ja siihen sovelletaan sen alustan tietosuojaselostetta eikä tätä, kirjoittipa se tänne mitä tahansa.</p>
 
     <h2><span id="s5">5. Kuka muu käsittelee tietojasi</span></h2>
     <p>Kolme eri suhdetta menee helposti sekaisin saman otsikon alla, joten ne pidetään tässä erillään.</p>

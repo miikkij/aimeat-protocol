@@ -66,7 +66,7 @@ goose takes its model from OpenRouter, so you pick the model per session and pay
 ## Client configuration from the desktop app
 
 A person who does not want a terminal uses the aimeat-desktop app instead of the CLI. It lists the
-AI tools installed on the computer and attaches Claude Code, Cursor and VS Code to their AIMEAT with
+AI tools installed on the computer and attaches Claude Code, Grok Build (Cursor) and VS Code to their AIMEAT with
 one click, by editing each tool's own MCP settings; nothing it writes holds a secret, because the
 node signs the tool in over OAuth. Codex keeps its servers in a TOML file, so the app gives the lines
 to paste. Claude Desktop takes a remote MCP server in its own settings (Settings, Connectors, Add

@@ -9,6 +9,7 @@
  * @structure m · rel · day · toolLabel · initials · mayWord · buildRows · crumb · pageLinks · goTab
  * @usage import { m, buildRows, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   v1.1.0 — 2026-09-26 — The crumb and the rail's page links are data for SettingsPage (Crumb, Rail);
  *     openTab is the Rail's (component plan C9).
  *   v1.0.0 — 2026-09-02 — Initial (design canvas "AIMEAT MCP-sivu", direction A).
@@ -28,7 +29,7 @@ export const rel = (iso) => { if (!iso) return ''; const d = new Date(iso); retu
 /** The tool an MCP client id stands for, as a person names it. */
 const TOOL_LABELS = {
   claude: 'Claude', 'claude-code': 'Claude Code', 'claude-desktop': 'Claude Desktop', 'claude-web': 'claude.ai',
-  chatgpt: 'ChatGPT', copilot: 'GitHub Copilot', cursor: 'Cursor', gemini: 'Gemini', grok: 'Grok',
+  chatgpt: 'ChatGPT', copilot: 'GitHub Copilot', cursor: 'Grok Build (Cursor)', gemini: 'Gemini', grok: 'Grok',
   codex: 'Codex CLI', vscode: 'VS Code', goose: 'goose', dify: 'Dify', 'aimeat-chat': 'AIMEAT-chat',
 };
 export function toolLabel(id) {

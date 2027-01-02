@@ -16,6 +16,7 @@
  * @structure GoalsTab (default) · GoalRules({ goal, agents, onSaved, confirm, showToast }) · goalSections(goal)
  * @usage Registered in profile.js TABS as { id: 'goals', component: GoalsTab }.
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   v1.5.1 — 2026-12-13 — Label fallbacks are common nouns (Division of work and participants,
  *     Coordinator absence, Coordinator permissions, Schedule, Assignee).
  *   v1.5.0 — 2026-11-26 — The page is the SettingsPage and leads with where things stand. The list has
@@ -73,7 +74,7 @@ const csv = (s) => String(s ?? '').split(',').map((x) => x.trim()).filter(Boolea
 const PERMISSIONS = [
   ['subgoals', 'pSubgoals', 'Make subgoals within the spending limit'],
   ['assign', 'pAssign', 'Give work to your agents and as open work'],
-  ['own_ai', 'pOwnAi', 'Give work to your own AI (Claude Code, Codex, Cursor)'],
+  ['own_ai', 'pOwnAi', 'Give work to your own AI: Claude Code, Codex or Grok Build (Cursor)'],
   ['workflows', 'pWorkflows', 'Start your workflows'],
   ['app_tools', 'pAppTools', 'Use your apps\' free tools'],
   ['propose_agent', 'pPropose', 'Propose a new agent (you still approve the agent)'],

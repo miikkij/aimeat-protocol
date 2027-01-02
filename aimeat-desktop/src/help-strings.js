@@ -7,6 +7,7 @@
  *   A figure is data: `flow` is boxes with arrows, `hub` is many boxes around one, `rings` is one
  *   inside another, `table` compares. `link` is one address outside the app, opened in the browser. The words in a figure are ordinary text, so they translate.
  * @version-history 2026-12-23: first version.
+ *   2027-01-02: Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2026-12-24: finding data and content, and sharing a folder of this computer.
  *   2026-12-25: an AI on this computer can slow it down, and how to turn it off.
  *   2026-12-27: what a person without an account sees on a server that other devices reach.
@@ -41,7 +42,7 @@ const DESKTOP_HELP = {
       {
         id: 'benefit', title: 'What you get',
         text: ['Each AI tool normally keeps its own chats and its own notes. When you change tools, you start from the beginning. AIMEAT is the place between them: your AI tools read from it and save to it, and you open the same things in your browser.'],
-        figure: { type: 'hub', caption: 'Every AI uses the same AIMEAT. You see the same content in the browser.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['Your AIMEAT', 'Memory, apps and shared places'], below: ['You', 'in the browser'] },
+        figure: { type: 'hub', caption: 'Every AI uses the same AIMEAT. You see the same content in the browser.', around: ['Claude Code', 'Grok Build (Cursor)', 'VS Code', 'Codex'], centre: ['Your AIMEAT', 'Memory, apps and shared places'], below: ['You', 'in the browser'] },
         list: [
           ['No more starting over', 'Ask one AI to save something. Another AI finds it, so you do not explain the same thing twice.'],
           ['What you make stays with you', 'Notes, research and small apps are kept in your AIMEAT. They do not disappear with a chat or when you change to another AI.'],
@@ -114,7 +115,7 @@ const DESKTOP_HELP = {
         figure: { type: 'table', caption: 'Which AI tools can use the AIMEAT on this computer.', head: ['', 'Works', 'How'], rows: [
           ['Claude Code', 'Yes', 'Add the address in this app. Then write /mcp in Claude Code and sign in.'],
           ['Codex', 'Yes', 'Add the address in this app. Then run the sign-in command that this app shows in the Codex row.'],
-          ['Cursor and VS Code', 'Yes', 'Add the address in this app. Then sign in from the tool’s list of MCP servers.'],
+          ['Grok Build (Cursor) and VS Code', 'Yes', 'Add the address in this app. Then sign in from the tool’s list of MCP servers.'],
           ['Claude Desktop, Code tab', 'Yes', 'It has the same settings as Claude Code. Add the address to Claude Code.'],
           ['Claude Desktop, ordinary chat', 'Yes', 'Press Connect in the Claude Desktop row and approve the connection in your browser. Then quit Claude Desktop completely and open it again.'],
           ['Claude, ChatGPT or Gemini in the browser', 'No', 'Use aimeat.io with them.'],
@@ -201,7 +202,7 @@ const DESKTOP_HELP = {
       {
         id: 'benefit', title: 'Mitä saat',
         text: ['Tavallisesti jokainen tekoälyohjelma säilyttää omat keskustelunsa ja muistiinpanonsa. Kun vaihdat ohjelmaa, aloitat alusta. AIMEAT on ohjelmien yhteinen paikka: tekoälysi hakevat sieltä tietoa ja tallentavat sinne uutta, ja sinä näet saman selaimessa.'],
-        figure: { type: 'hub', caption: 'Kaikki tekoälyt käyttävät samaa AIMEATia. Sinä näet saman sisällön selaimessa.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['AIMEATisi','Muisti, sovellukset ja yhteiset paikat'], below: ['Sinä', 'selaimessa'] },
+        figure: { type: 'hub', caption: 'Kaikki tekoälyt käyttävät samaa AIMEATia. Sinä näet saman sisällön selaimessa.', around: ['Claude Code', 'Grok Build (Cursor)', 'VS Code', 'Codex'], centre: ['AIMEATisi','Muisti, sovellukset ja yhteiset paikat'], below: ['Sinä', 'selaimessa'] },
         list: [
           ['Et aloita alusta', 'Pyydä yhtä tekoälyä tallentamaan asia. Toinen löytää sen, joten sinun ei tarvitse selittää samaa kahdesti.'],
           ['Työsi jää sinulle', 'Muistiinpanot, selvitykset ja pienet sovellukset säilyvät AIMEATissasi. Ne ovat tallessa, vaikka poistaisit keskustelun tai vaihtaisit tekoälyä.'],
@@ -274,7 +275,7 @@ const DESKTOP_HELP = {
         figure: { type: 'table', caption: 'Mitkä tekoälyt voivat käyttää tämän koneen AIMEATia.', head: ['', 'Toimiiko', 'Näin yhdistät'], rows: [
           ['Claude Code', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Kirjoita sitten Claude Codessa /mcp ja kirjaudu.'],
           ['Codex', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Suorita sitten kirjautumiskomento, jonka sovellus näyttää Codexin kohdalla.'],
-          ['Cursor ja VS Code', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Kirjaudu sitten ohjelman MCP-palvelinten luettelosta.'],
+          ['Grok Build (Cursor) ja VS Code', 'Kyllä', 'Lisää osoite tässä sovelluksessa. Kirjaudu sitten ohjelman MCP-palvelinten luettelosta.'],
           ['Claude Desktopin Code-välilehti', 'Kyllä', 'Siinä on samat asetukset kuin Claude Codessa. Lisää osoite Claude Codeen.'],
           ['Claude Desktopin tavallinen keskustelu', 'Kyllä', 'Paina Claude Desktopin kohdalla Yhdistä ja hyväksy yhteys selaimessa. Sulje sitten Claude Desktop kokonaan ja avaa se uudelleen.'],
           ['Claude, ChatGPT tai Gemini selaimessa', 'Ei', 'Käytä niiden kanssa palvelua aimeat.io.'],
@@ -361,7 +362,7 @@ const DESKTOP_HELP = {
       {
         id: 'benefit', title: 'Qué obtienes',
         text: ['Normalmente cada herramienta de IA guarda sus propios chats y sus propias notas. Cuando cambias de herramienta, empiezas de cero. AIMEAT está entre ellas: tus IA leen de ahí y guardan ahí, y tú abres lo mismo en el navegador.'],
-        figure: { type: 'hub', caption: 'Todas las IA usan el mismo AIMEAT. Tú ves el mismo contenido en el navegador.', around: ['Claude Code', 'Cursor', 'VS Code', 'Codex'], centre: ['Tu AIMEAT', 'Memoria, apps y lugares compartidos'], below: ['Tú', 'en el navegador'] },
+        figure: { type: 'hub', caption: 'Todas las IA usan el mismo AIMEAT. Tú ves el mismo contenido en el navegador.', around: ['Claude Code', 'Grok Build (Cursor)', 'VS Code', 'Codex'], centre: ['Tu AIMEAT', 'Memoria, apps y lugares compartidos'], below: ['Tú', 'en el navegador'] },
         list: [
           ['No empiezas de cero', 'Pídele a una IA que guarde algo. Otra lo encuentra, así que no explicas lo mismo dos veces.'],
           ['Lo que haces se queda contigo', 'Las notas, las investigaciones y las apps pequeñas se guardan en tu AIMEAT. No desaparecen con un chat ni cuando cambias de IA.'],
@@ -434,7 +435,7 @@ const DESKTOP_HELP = {
         figure: { type: 'table', caption: 'Qué IA pueden usar el AIMEAT de esta computadora.', head: ['', 'Funciona', 'Cómo'], rows: [
           ['Claude Code', 'Sí', 'Agrega la dirección en esta app. Después escribe /mcp en Claude Code e inicia sesión.'],
           ['Codex', 'Sí', 'Agrega la dirección en esta app. Después ejecuta el comando de inicio de sesión que esta app muestra en la fila de Codex.'],
-          ['Cursor y VS Code', 'Sí', 'Agrega la dirección en esta app. Después inicia sesión desde la lista de servidores MCP de la herramienta.'],
+          ['Grok Build (Cursor) y VS Code', 'Sí', 'Agrega la dirección en esta app. Después inicia sesión desde la lista de servidores MCP de la herramienta.'],
           ['Claude Desktop, pestaña Code', 'Sí', 'Tiene la misma configuración que Claude Code. Agrega la dirección a Claude Code.'],
           ['Claude Desktop, chat normal', 'Sí', 'Presiona Conectar en la fila de Claude Desktop y aprueba la conexión en el navegador. Después cierra Claude Desktop por completo y ábrelo de nuevo.'],
           ['Claude, ChatGPT o Gemini en el navegador', 'No', 'Con ellas usa aimeat.io.'],

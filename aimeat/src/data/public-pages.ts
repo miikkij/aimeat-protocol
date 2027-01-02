@@ -34,6 +34,7 @@
  *   import { sitemapPages } from '../data/public-pages.js';
  *   for (const page of sitemapPages()) { ... }
  * @version-history
+ *   2027-01-02 - /v1/connect: Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2026-12-26 - /v1/all, the page with the sections the new front page leaves out; not in the llms.txt
  *     index. /v1/how-an-app-builds says the public list of published apps, which is on the front page
  *     only while the classic front page is shown.
@@ -322,7 +323,7 @@ full manual.
     priority: '0.7',
     markdown: `How to connect an AI assistant to your AIMEAT account.
 
-Any MCP-capable client — Claude Desktop, claude.ai, Cursor and others — attaches to the node's MCP
+Any MCP-capable client — Claude Desktop, claude.ai, Grok Build (Cursor) and others — attaches to the node's MCP
 server at \`{{BASE_URL}}/v1/mcp\` with OAuth 2.1. The server card is at
 [/.well-known/mcp.json]({{BASE_URL}}/.well-known/mcp.json).
 

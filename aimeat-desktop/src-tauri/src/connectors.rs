@@ -53,7 +53,7 @@ struct ClientSpec {
 const SPECS: &[ClientSpec] = &[
     ClientSpec { id: "claude-code", name: "Claude Code", key: "mcpServers", with_type: true, method: "file" },
     ClientSpec { id: "claude-desktop", name: "Claude Desktop", key: "mcpServers", with_type: true, method: "cloud" },
-    ClientSpec { id: "cursor", name: "Cursor", key: "mcpServers", with_type: false, method: "file" },
+    ClientSpec { id: "cursor", name: "Grok Build (Cursor)", key: "mcpServers", with_type: false, method: "file" },
     ClientSpec { id: "vscode", name: "VS Code", key: "servers", with_type: true, method: "file" },
     ClientSpec { id: "codex", name: "Codex", key: "mcp_servers", with_type: false, method: "file" },
 ];

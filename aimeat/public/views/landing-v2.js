@@ -21,7 +21,7 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
- *   2027-01-02 — The line on which AIs connect: Grok does on every plan.
+ *   2027-01-02 — The line on which AIs connect: Grok does on every plan, and Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2026-12-26 — Steps2 is exported: the page /v1/all (landing-all.js) shows the steps too.
  *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   v1.7.0 - 2026-12-13 - The hero shows the product film (landing-film.js) in place of the
@@ -68,7 +68,7 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
 // The one name of the action that connects the visitor's AI, and the one statement of which AIs
 // connect: the same keys every public page reads (common.connectAiCta, common.aiWorksWith).
 const CONNECT_AI = 'Connect your AI →';
-const AI_WORKS_WITH = 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
+const AI_WORKS_WITH = 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT on a paid plan, Grok, Claude Code, Grok Build (Cursor), VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.';
 
 const hasJwt = () => {
   try { const raw = localStorage.getItem('aimeat_session'); return !!(raw && JSON.parse(raw)?.jwt); }

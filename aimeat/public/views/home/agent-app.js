@@ -25,6 +25,7 @@
  * @structure default AgentAppView({ navigate })
  * @usage routed at /v1/home?agent=<name>&new-app=1[&say=<sentence>] by spa.html
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   v1.0.3 — 2026-12-26 — A sentence in the address alone fills the box; the model writes the options after
  *     a press (security review portion 81).
  *   v1.0.2 — 2026-12-25 — Signed out, "Sign in" opens the sign-in dialog on this page; it went to the front page.
@@ -228,7 +229,7 @@ export default function AgentAppView({ navigate }) {
         <${Note} kind="quiet">${p('builderLead', 'An AI builds the app. Choose which one. You read the prompt before any AI gets it.')}<//>
         <${Choice} boxed cols=${1} ariaLabel=${p('builderTitle', 'Builder')} value=${builder} onChange=${setBuilder}
           options=${[
-            { value: 'own', label: p('builderOwn', 'Your own connected AI'), hint: p('builderOwnHint', 'Claude Code, Codex, Cursor or another connected AI. It builds and publishes the app itself.') },
+            { value: 'own', label: p('builderOwn', 'Your own connected AI'), hint: p('builderOwnHint', 'Claude Code, Codex, Grok Build (Cursor) or another connected AI. It builds and publishes the app itself.') },
             ...(chatOn ? [{ value: 'chat', label: p('builderChat', 'This AIMEAT\'s chat'), hint: p('builderChatHint', 'The prompt opens in the chat, ready. You read it and send it. Nothing is sent before you press.') }] : []),
             { value: 'other', label: p('builderOther', 'AI without a connection'), hint: p('builderOtherHint', 'For example ChatGPT or Gemini without a connection. You copy the prompt, the AI writes the app, and you bring it back here.') },
           ]} />

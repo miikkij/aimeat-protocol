@@ -84,7 +84,7 @@ Pregunta más a quien gestiona el servidor con un mensaje a support@operators.
 
 Puedes traer a tu AIMEAT IA y agentes de otros sitios. Usan la misma memoria, los mismos agentes y las mismas aplicaciones que tú. Cuantas más IA trabajan contigo, más consigue tu AIMEAT.
 
-**Una IA que ya usas.** Claude, ChatGPT, Grok y Cursor se conectan por MCP. MCP (Model Context Protocol) es un estándar abierto con el que una IA se conecta a otros servicios. Más información en [modelcontextprotocol.io](https://modelcontextprotocol.io) (en inglés). Abre [Conecta tu IA](/v1/profile?tab=mcp) y elige tu IA: la página te muestra los pasos. Al final tu AIMEAT te pregunta qué puede hacer la IA, y tú apruebas la conexión.
+**Una IA que ya usas.** Claude, ChatGPT, Grok y Grok Build (Cursor) se conectan por MCP. MCP (Model Context Protocol) es un estándar abierto con el que una IA se conecta a otros servicios. Más información en [modelcontextprotocol.io](https://modelcontextprotocol.io) (en inglés). Abre [Conecta tu IA](/v1/profile?tab=mcp) y elige tu IA: la página te muestra los pasos. Al final tu AIMEAT te pregunta qué puede hacer la IA, y tú apruebas la conexión.
 
 **Un agente que funciona en otro sitio**, por ejemplo un bot de Grok o un agente de CrewAI. Las instrucciones están en la [página de Agentes](/v1/profile?tab=agents), en Conecta tu IA. El agente pide acceso, y la solicitud aparece en la misma página, en Solicitudes de agentes pendientes. Tú la apruebas.
 

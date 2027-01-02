@@ -84,7 +84,7 @@ Kysy lisää ylläpitäjältä viestillä osoitteeseen support@operators.
 
 Voit tuoda AIMEATiisi tekoälyjä ja agentteja muualta. Ne käyttävät samaa muistia, samoja agentteja ja samoja sovelluksia kuin sinä. Mitä useampi tekoäly tekee työtä kanssasi, sitä enemmän AIMEATisi saa aikaan.
 
-**Tekoäly, jota jo käytät.** Claude, ChatGPT, Grok ja Cursor yhdistyvät MCP:llä. MCP (Model Context Protocol) on avoin standardi, jolla tekoäly saa yhteyden muihin palveluihin. Lue lisää: [modelcontextprotocol.io](https://modelcontextprotocol.io) (englanniksi). Avaa [Yhdistä tekoälysi](/v1/profile?tab=mcp) ja valitse tekoälysi, niin sivu näyttää vaiheet. Lopuksi AIMEATisi kysyy, mitä tekoäly saa tehdä, ja sinä hyväksyt yhteyden.
+**Tekoäly, jota jo käytät.** Claude, ChatGPT, Grok ja Grok Build (Cursor) yhdistyvät MCP:llä. MCP (Model Context Protocol) on avoin standardi, jolla tekoäly saa yhteyden muihin palveluihin. Lue lisää: [modelcontextprotocol.io](https://modelcontextprotocol.io) (englanniksi). Avaa [Yhdistä tekoälysi](/v1/profile?tab=mcp) ja valitse tekoälysi, niin sivu näyttää vaiheet. Lopuksi AIMEATisi kysyy, mitä tekoäly saa tehdä, ja sinä hyväksyt yhteyden.
 
 **Agentti, joka toimii muualla**, esimerkiksi Grok-botti tai CrewAI-agentti. Ohjeet ovat [Agentit-sivulla](/v1/profile?tab=agents) kohdassa Yhdistä tekoälysi. Agentti pyytää pääsyä, ja pyyntö näkyy samalla sivulla kohdassa Odottavat agenttipyynnöt. Sinä hyväksyt sen.
 

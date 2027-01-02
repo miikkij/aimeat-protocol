@@ -11,6 +11,7 @@
  *   - vscodeAdapter — per-platform user mcp.json, `servers` with `type: http`.
  * @usage Registered in clients/registry.ts as `cursor` and `vscode`.
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   v1.0.0 — 2026-08-02 — Initial creation: one-command client connect.
  */
 
@@ -41,7 +42,7 @@ function vscodeConfigPath(): string {
 
 export const cursorAdapter: ClientAdapter = {
     id: 'cursor',
-    label: 'Cursor',
+    label: 'Grok Build (Cursor)',
     transport: 'http',
     configPath: cursorConfigPath,
 
@@ -62,8 +63,8 @@ export const cursorAdapter: ClientAdapter = {
             written: [file, ...scripts],
             backedUp: bak ? [bak] : [],
             nextSteps: [
-                `Cursor must see AIMEAT_AGENT_TOKEN in its environment. Launch it with:  ${scripts[0]}`,
-                'Or export the variable in your shell profile and start Cursor normally.',
+                `Grok Build (Cursor) must see AIMEAT_AGENT_TOKEN in its environment. Launch it with:  ${scripts[0]}`,
+                'Or export the variable in your shell profile and start Grok Build (Cursor) normally.',
                 'Check it under Settings > MCP: the server should list its tools.',
             ],
         };

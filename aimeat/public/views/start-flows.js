@@ -13,6 +13,7 @@
  *   buildPlaybook(), playbookToMarkdown()
  * @usage import { ENTRANCES, ... } from './start-flows.js' (relative — no importmap entry)
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   v1.3.0 — 2026-11-28 — The Experience Center section links the operator's own `learn` site link
  *     and is left out on a node that has none, where it linked experience-center.apps.aimeat.io from
  *     every node. The automation step's fallbacks say what runs in plain words (no daemon, no polling,
@@ -130,7 +131,7 @@ export const Q_TOOL = {
     { id: 'claude', text: { k: 'start.q5.claude', f: 'Claude (web or desktop)' } },
     { id: 'claudeCode', text: { k: 'start.q5.claudeCode', f: 'Claude Code (terminal)' } },
     { id: 'copilot', text: { k: 'start.q5.copilot', f: 'VS Code + Copilot' } },
-    { id: 'cursor', text: { k: 'start.q5.cursor', f: 'Cursor' } },
+    { id: 'cursor', text: { k: 'start.q5.cursor', f: 'Grok Build (Cursor)' } },
     { id: 'otherChat', text: { k: 'start.q5.otherChat', f: 'Some other chat (ChatGPT, Gemini, …)' } },
   ],
 };

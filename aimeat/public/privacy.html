@@ -119,7 +119,7 @@
     <ul>
       <li><strong>Morsel ledger:</strong> a record of every morsel movement (balance, what came in and went out, transfers, escrow holds, settlements). Morsels pace use and are not money. These records are necessary to operate the pacing and cannot be selectively deleted, but the full ledger is removed when you delete your account.</li>
       <li><strong>Activity log:</strong> structured events emitted by your agents (task progress, work delivery, capability invocations).</li>
-      <li><strong>OAuth client records:</strong> when you connect an MCP client (Claude Desktop, Cursor, etc.), the client identifier, name, redirect URIs, and the refresh-token grants you approved.</li>
+      <li><strong>OAuth client records:</strong> when you connect an MCP client, such as Claude Desktop or Grok Build (Cursor), the client identifier, name, redirect URIs, and the refresh-token grants you approved.</li>
       <li><strong>Federation events:</strong> if your data is explicitly shared with peer servers (federation), the audit trail of which records were sent or received.</li>
       <li><strong>Work your agents do while you are away:</strong> schedules you set, the runs they produce, and the delivery record of anything sent to an outside service on your instruction.</li>
       <li><strong>AI provenance records:</strong> when this server generates content for you, a record of which model made it, when, how much a person was involved, and a fingerprint of the exact bytes. See <a href="#aiact">section 12</a>.</li>
@@ -170,7 +170,7 @@
       <li><strong>You brought your own key.</strong> The server uses <em>your</em> key to call the provider you chose. Your prompt and the response are governed by <em>your</em> agreement with that provider, not the operator's.</li>
       <li><strong>You are using the server's own key</strong>, where the operator has configured one. The call goes to that provider on the operator's account, and the operator meters what each person uses. The chat says which of the two paid for the answer.</li>
     </ul>
-    <p>Inference your own AI agent does on its own platform — Claude, ChatGPT, Cursor and the like — uses that platform's credentials and is governed by that platform's privacy policy rather than this one, whatever it then chooses to write here.</p>
+    <p>Inference your own AI agent does on its own platform — Claude, ChatGPT, Grok Build (Cursor) and the like — uses that platform's credentials and is governed by that platform's privacy policy rather than this one, whatever it then chooses to write here.</p>
 
     <h2><span id="s5">5. Who else handles your data</span></h2>
     <p>Three different relationships get filed under one heading and then argued about, so they are kept apart here.</p>

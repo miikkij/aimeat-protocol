@@ -25,7 +25,7 @@
  * @structure parseAppPath · exampleInput · prompts · ToolRow · SkillRow · default export UseWithAi
  * @usage routed at /v1/use-with-ai/<owner>/<file> by spa.html; served by routes/portal.ts
  * @version-history
- *   2027-01-02 — The line on which AIs connect: Grok does on every plan.
+ *   2027-01-02 — The line on which AIs connect: Grok does on every plan, and Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2026-12-23 — The connect action is named "Connect your AI", the name it has on every other page.
  *   2026-12-16 -- The listing is read with the session when there is one: the node describes an app
  *     opened to signed-in people or to one organism only to the readers its audience admits.
@@ -288,7 +288,7 @@ export default function UseWithAi({ navigate }) {
           <span class="bs-num">1</span>
           <h2 class="ld-sh-h2"><span>${tr('useWithAi.mcpTitle1', 'Use')}</span><span class="ld-sh-accent">${tr('useWithAi.mcpTitle2', 'with an MCP connection')}</span></h2>
           <p class="ld-sh-text">${tr('useWithAi.mcpText', 'An AI chat that connects over MCP calls the app tools itself. You need an account here: your AI connects to it, and you approve the connection once. Then paste the text below into your chat.')}</p>
-          <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT on a paid plan, Grok, Claude Code, Cursor, VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
+          <div class="ld-sh-box poster-aside">${tr('common.aiWorksWith', 'Connect over MCP: Claude on Pro or a higher plan, ChatGPT on a paid plan, Grok, Claude Code, Grok Build (Cursor), VS Code and Codex CLI. Only with a copied prompt: Gemini, Microsoft 365 Copilot and other AI chats without MCP. You paste the prompt into the chat and bring the answer back here.')}</div>
           <div class="cs-door-actions">
             ${signedIn
               ? html`<a class="ld-sh-btn showroom-slab ld-sh-btn--hot showroom-slab--hot" href="/v1/connect-your-ai" onClick=${signIn('signin')}>${tr('common.connectAiCta', 'Connect your AI →')}</a>`

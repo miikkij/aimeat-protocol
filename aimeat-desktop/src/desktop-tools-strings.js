@@ -3,6 +3,7 @@
  * @description English, Finnish and Spanish words for Desktop preferences and local diagnostics.
  * @version-history 2026-11-09: background operation, local checks and a previewable support report.
  *   2026-12-21: Spanish (es), every key in the same shape as English.
+ *   2027-01-02: Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  */
 const DESKTOP_TOOLS_STRINGS = {
   en: {
@@ -33,7 +34,7 @@ const DESKTOP_TOOLS_STRINGS = {
     noBackend: 'Open this page in AIMEAT Desktop to use these controls.',
     ok: 'OK', info: 'Information', warningStatus: 'Check this', error: 'Needs attention',
     runtime: 'Installed files', settings: 'Local settings', node: 'Your local AIMEAT', port: 'Local address',
-    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code', codex: 'Codex',
+    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Grok Build (Cursor)', vscode: 'VS Code', codex: 'Codex',
     lm_studio: 'LM Studio', ollama: 'Ollama', tools: 'AI tools',
     runtime_present: 'The files needed to run AIMEAT are present.', runtime_missing: 'Some files needed to run AIMEAT are missing.',
     config_readable: 'The local settings can be read.', config_missing: 'Your local AIMEAT has not been set up yet.',
@@ -84,7 +85,7 @@ const DESKTOP_TOOLS_STRINGS = {
     noBackend: 'Avaa tämä sivu AIMEAT Desktopissa, niin voit käyttää näitä toimintoja.',
     ok: 'Kunnossa', info: 'Tieto', warningStatus: 'Tarkista', error: 'Vaatii huomiota',
     runtime: 'Asennetut tiedostot', settings: 'Paikalliset asetukset', node: 'Oma AIMEAT', port: 'Paikallinen osoite',
-    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code', codex: 'Codex',
+    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Grok Build (Cursor)', vscode: 'VS Code', codex: 'Codex',
     lm_studio: 'LM Studio', ollama: 'Ollama', tools: 'Tekoälyohjelmat',
     runtime_present: 'AIMEATin tarvitsemat tiedostot löytyvät.', runtime_missing: 'Osa AIMEATin tarvitsemista tiedostoista puuttuu.',
     config_readable: 'Paikalliset asetukset voidaan lukea.', config_missing: 'Omaa AIMEATia ei ole vielä otettu käyttöön tällä koneella.',
@@ -135,7 +136,7 @@ const DESKTOP_TOOLS_STRINGS = {
     noBackend: 'Abre esta página en AIMEAT Desktop para usar estos controles.',
     ok: 'Correcto', info: 'Información', warningStatus: 'Revisar', error: 'Necesita atención',
     runtime: 'Archivos instalados', settings: 'Ajustes locales', node: 'Tu AIMEAT local', port: 'Dirección local',
-    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Cursor', vscode: 'VS Code', codex: 'Codex',
+    claude_code: 'Claude Code', claude_desktop: 'Claude Desktop', cursor: 'Grok Build (Cursor)', vscode: 'VS Code', codex: 'Codex',
     lm_studio: 'LM Studio', ollama: 'Ollama', tools: 'Herramientas de IA',
     runtime_present: 'Están los archivos que AIMEAT necesita para funcionar.', runtime_missing: 'Faltan algunos archivos que AIMEAT necesita para funcionar.',
     config_readable: 'Los ajustes locales se pueden leer.', config_missing: 'Tu AIMEAT local todavía no está configurado.',

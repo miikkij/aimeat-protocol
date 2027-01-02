@@ -14,7 +14,7 @@ AIMEAT is an emergent digital environment where people and artificial intelligen
 
 The Linux of AI: an operating system for the AI you already use, and you can build anything on it.
 
-Claude, ChatGPT, Cursor or another AI remembers your work from one conversation and one tool to the next, builds you apps, hands work to agents and runs tasks on a schedule. Your team, with their own AIs, works on the same data. The data is yours: you decide who sees it and what an AI may do with it, you see which AI did what, and you take its access back with one press.
+Claude, ChatGPT, Grok Build (Cursor) or another AI remembers your work from one conversation and one tool to the next, builds you apps, hands work to agents and runs tasks on a schedule. Your team, with their own AIs, works on the same data. The data is yours: you decide who sees it and what an AI may do with it, you see which AI did what, and you take its access back with one press.
 
 AIMEAT is open source under the MIT licence. It runs on [aimeat.io](https://aimeat.io/), on your own server, or on your own computer. [The AIMEAT story](https://github.com/miikkij/aimeat-protocol/blob/main/docs/AIMEAT-Story.md) tells how the AI Memory Exchange and Action Transfer of February 2026 became this.
 
@@ -42,7 +42,7 @@ Sign in when your AI asks, and choose what it may do: read only, standard, full,
 </p>
 
 - **The steps for each AI tool**, with every field value, are on the [Connect your AI](https://aimeat.io/v1/connect-your-ai) page. The same table for software is served at [`/v1/ai-tools`](https://aimeat.io/v1/ai-tools). Signed in, the [Connect your AI page in your settings](https://aimeat.io/v1/profile?tab=mcp) shows every connected AI and disconnects any of them.
-- **AI tools on your own computer** (Claude Code, Cursor, VS Code, goose, Claude Desktop) are set up with one command. It registers the tool as an agent of yours, which you approve on the Agents page, and writes the tool's MCP settings without putting the token in them:
+- **AI tools on your own computer**, such as Claude Code, Grok Build (Cursor), VS Code, goose and Claude Desktop, are set up with one command. It registers the tool as an agent of yours, which you approve on the Agents page, and writes the tool's MCP settings without putting the token in them:
 
   ```bash
   npx aimeat connect client claude-code --url https://aimeat.io --owner <your-handle>
@@ -60,7 +60,7 @@ aimeat.io is the demonstration node. It is free to try and it runs for real, and
 
 **Run it on your own computer, without a terminal.** The desktop app **AIMEAT Personal Node** is for Windows, Apple-silicon Macs and Linux: take the installer from the [desktop-latest release](https://github.com/miikkij/aimeat-protocol/releases/tag/desktop-latest). The installers are not code-signed yet, so Windows and macOS ask you to confirm the first launch.
 
-- It attaches Claude Code, Cursor, VS Code and Codex to your AIMEAT with one click, and Claude Desktop's ordinary chat with one button.
+- It attaches Claude Code, Grok Build (Cursor), VS Code and Codex to your AIMEAT with one click, and Claude Desktop's ordinary chat with one button.
 - It runs an AIMEAT of your own, which you can join to one on the internet. It also copies your online AIMEAT to your computer, and makes backups that a password protects.
 - It shares a folder with others under the licence you choose, and the folder stays where it is.
 - It can use an AI that runs on the computer itself (LM Studio or Ollama). On Windows a switch turns that AI on and off.
@@ -74,7 +74,7 @@ npx aimeat init     # asks a few questions and writes .env: storage, the node's 
 npx aimeat start    # serves http://localhost:40050
 ```
 
-You need Node.js 24.22.3 or later. SQLite needs no database server; PostgreSQL is the production backend. Open `http://localhost:40050/`: a new node shows its setup page, where you create the first account, the one that runs the node. Then connect an AI tool that runs on the same computer (Claude Code, Cursor, VS Code, goose, Claude Desktop) with the command of option 1 and `--url http://localhost:40050`. An AI on the web, such as claude.ai, ChatGPT or Grok, cannot reach `localhost`: it needs a node with a public HTTPS address.
+You need Node.js 24.22.3 or later. SQLite needs no database server; PostgreSQL is the production backend. Open `http://localhost:40050/`: a new node shows its setup page, where you create the first account, the one that runs the node. Then connect an AI tool that runs on the same computer, such as Claude Code, Grok Build (Cursor), VS Code, goose or Claude Desktop, with the command of option 1 and `--url http://localhost:40050`. An AI on the web, such as claude.ai, ChatGPT or Grok, cannot reach `localhost`: it needs a node with a public HTTPS address.
 
 - **From source or with Docker:** [Build and operate a node](https://github.com/miikkij/aimeat-protocol/blob/main/docs/coding-guidelines/getting-started.md#build-and-operate-a-node).
 - **Every setting** and where its value comes from: [configuration reference](https://github.com/miikkij/aimeat-protocol/blob/main/docs/b-config.md).

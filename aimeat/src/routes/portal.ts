@@ -14,6 +14,7 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2027-01-02 — Cursor is named Grok Build (Cursor), its name since 2026-11-30.
  *   2027-01-02 — GET /v1/build answers in the response envelope: the software version is `data.version`, and
  *     `version` is the envelope's. The other fields stay beside it for one release. An unknown platform's
  *     404 is the envelope too (Core 2027-01, HTTP-01).
@@ -332,9 +333,9 @@ const PLATFORMS: AIPlatform[] = [
     ],
   },
   {
-    id: 'cursor', name: 'Cursor', vendor: 'Anysphere',
+    id: 'cursor', name: 'Grok Build (Cursor)', vendor: 'Anysphere',
     variants: [
-      { id: 'mcp', name: 'Cursor (MCP)', tier: 'A', path: 'mcp', notes: 'mcpSettings' },
+      { id: 'mcp', name: 'Grok Build (Cursor, MCP)', tier: 'A', path: 'mcp', notes: 'mcpSettings' },
     ],
   },
   {
