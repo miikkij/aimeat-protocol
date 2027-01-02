@@ -266,7 +266,7 @@ export function idempotency(nodeId: string) {
         remember(cacheKey, entry);
         // A caller with an account also reserves the key in the node's storage. Past the account's daily
         // room, and without an account, the key stays in this process's memory.
-        const account = entry.share.startsWith('p:') ? req.auth!.owner || req.auth!.sub : null;
+        const account = entry.share.startsWith('p:') ? req.auth!.owner : null;
         if (!account || !sharedStoreReady() || !takeSharedRoom(account)) {
             keepWhenDone(res, cacheKey, entry, null);
             next();
