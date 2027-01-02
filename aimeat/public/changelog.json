@@ -4,6 +4,28 @@
     {
       "date": "2027-01-02",
       "kind": "feature",
+      "id": "2027-01-02-use-an-ai-service-that-takes-its-key-in-the-api-key-header",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Use an AI service that takes its key in the api-key header",
+        "fi": "Käytä tekoälypalvelua, joka lukee avaimen api-key-otsakkeesta"
+      },
+      "body": {
+        "en": "When you add an OpenAI-compatible AI provider, you can now choose how its key is sent. Choose api-key if the service asks for it, as Azure AI and some company gateways do. You find the choice on the AI models page, under Fine-tuning. The providers you already have work as before.",
+        "fi": "Kun lisäät OpenAI-yhteensopivan tekoälyn tarjoajan, voit nyt valita, miten sen avain lähetetään. Valitse api-key, jos palvelu pyytää sitä, kuten Azure AI ja jotkin yritysten yhdyskäytävät. Valinta on Tekoälymallit-sivulla kohdassa Hienosäätö. Nykyiset tarjoajasi toimivat kuten ennen."
+      },
+      "summary": {
+        "en": "You can choose how the key of an AI provider is sent, for example to Azure AI.",
+        "fi": "Voit valita, miten tekoälyn tarjoajan avain lähetetään, esimerkiksi Azure AI:lle."
+      }
+    },
+    {
+      "date": "2027-01-02",
+      "kind": "feature",
       "id": "2027-01-02-share-a-memory-record-with-a-workspace",
       "highlight": false,
       "audience": [
