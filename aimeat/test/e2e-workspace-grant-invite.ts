@@ -8,9 +8,10 @@
  *   Covers: the grant to an outsider sends the organism invitation and says so; a second grant says
  *   the invitation is pending; the role works after the person accepts; a grant to a member says
  *   member and sends nothing; a workspace creator who is not an organism admin cannot invite
- *   (needs_admin, no invitation made); an unknown account is refused by name; and the MCP grant
- *   tool gives the same answer.
+ *   (needs_admin, no invitation made); an unknown account is refused by name; the MCP grant
+ *   tool gives the same answer; and a plain member neither grants nor revokes (Core COL-09).
  * @version-history
+ *   2027-01-02 — A plain member's grant and revoke are refused over REST and MCP, and change no role.
  *   2026-11-09 — Initial.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-grant-invite
@@ -118,6 +119,31 @@ await test('8. The MCP grant tool gives the same answer and sends the invitation
     assert((await invitationsFor(dave.token)) === 1, 'dave has the invitation');
     const again = await callTool(s, 'aimeat_workspace_member_grant', { organism_id: orgId, ws: ws1, grantee: bob.name, role: 'viewer' });
     assert(((again.data ?? {}) as any).organism_member === true, `a member reads as member: ${again.text}`);
+});
+
+await test('9. A plain member neither grants nor revokes, over REST or MCP, and no role changes', async () => {
+    const readsTable = async () => (await json(`/v1/organisms/${orgId}/workspace?ws=${ws1}`, { headers: auth(bob.token) })).body.data?.manifest?.name === 'Table';
+    assert(await readsTable(), 'bob reads the workspace before the try');
+    // carol is a member and the creator of another workspace; that gives her nothing here.
+    const grant = await post(carol.token, `/v1/organisms/${orgId}/workspace-access/grant`, { ws: ws1, grantee: carol.name, role: 'contributor' });
+    assert(grant.status === 403 && grant.body.error?.code === 'ACCESS_DENIED', `grant ${grant.status}: ${JSON.stringify(grant.body)}`);
+    const revoke = await post(carol.token, `/v1/organisms/${orgId}/workspace-access/revoke`, { ws: ws1, grantee: bob.name });
+    assert(revoke.status === 403 && revoke.body.error?.code === 'ACCESS_DENIED', `revoke ${revoke.status}: ${JSON.stringify(revoke.body)}`);
+    const agent = await makeAgent(BASE, carol, ['organism:read', 'organism:write', 'organism:invite']);
+    const s = await openSession(BASE, agent.token);
+    for (const [tool, input] of [
+        ['aimeat_workspace_member_grant', { organism_id: orgId, ws: ws1, grantee: carol.name, role: 'contributor' }],
+        ['aimeat_workspace_member_revoke', { organism_id: orgId, ws: ws1, grantee: bob.name }],
+    ] as const) {
+        const r = await callTool(s, tool, input);
+        assert(r.offered !== false && r.isError, `${tool} must be offered and refused: ${r.text}`);
+    }
+    const own = await json(`/v1/organisms/${orgId}/workspace?ws=${ws1}`, { headers: auth(carol.token) });
+    assert(!own.body.data?.manifest, `carol still does not read the workspace: ${own.status}`);
+    assert(await readsTable(), 'bob still reads the workspace');
+    // The designed use still works: the workspace's creator takes the role away.
+    const done = await post(alice.token, `/v1/organisms/${orgId}/workspace-access/revoke`, { ws: ws1, grantee: bob.name });
+    assert(done.status === 200 && !(await readsTable()), `alice revokes: ${done.status}`);
 });
 
 finish();

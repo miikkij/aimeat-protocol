@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Real-provider discovery pagination and value-free listing contracts.
  * @version-history
+ *   2027-01-02 — A search leaves out a record whose time has passed (Core DATA-19).
  *   2026-11-04 — getMemoryMeta answers the row getMemory answers, without the value (codebase analysis
  *     2026-11-03, item C2).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
@@ -76,6 +77,18 @@ describe.each(names)('%s memory reads', name => {
     expect(meta.map(r => r.key)).toEqual(full.map(r => r.key));
     expect(meta.every(r => !('value' in r))).toBe(true);
     expect((await storage.listMemoryMetaForOwners([owner], opts)).map(r => r.key)).toEqual(full.map(r => r.key));
+  });
+
+  it('a search leaves out a record whose time has passed, for one owner and across owners', async () => {
+    const storage = providers.get(name)!;
+    const owner = `search-${randomUUID()}@node`;
+    const word = `harbour${randomUUID().slice(0, 8)}`;
+    await storage.bulkSetMemory!([
+      row(owner, 'live', { value: { title: word } }),
+      row(owner, 'expired', { value: { title: word }, ttlHours: 1, createdAt: '2020-01-01T00:00:00.000Z' }),
+    ]);
+    expect((await storage.searchMemory(owner, word)).map(r => r.key)).toEqual(['live']);
+    expect((await storage.searchText(word, { ownerGaiis: [owner] })).map(hit => hit.record.key)).toEqual(['live']);
   });
 
   it('getMemoryMeta answers the row getMemory answers, without the value (codebase analysis 2026-11-03, C2)', async () => {
