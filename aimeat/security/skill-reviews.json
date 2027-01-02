@@ -787,18 +787,18 @@
       "digest": "sha256:b1cec6f0bd4a11e8931ef143"
     },
     "project:aimeat-organism-records": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/exchange/odps.ts",
         "aimeat/src/static/sdk-libs/exchange/odps-completeness.js",
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:1c347eeb4230d2e1df3a8a38",
+      "digest": "sha256:e01b9e3f02f003658013890e",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/caller-context.ts",
         "aimeat/src/utils/gaii.ts",
@@ -807,7 +807,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:b8506560a8002a5723e7d991",
+      "digest": "sha256:47fc422c7e1fa6123d99c18a",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -882,12 +882,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:41fcc23951a28c45b826f234",
+      "digest": "sha256:5aa789bed534e21f7fd98665",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -1094,7 +1094,7 @@
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "a9d50b6677447921",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "43404ab929709a72",
-      "docs/known_gaps.md": "8e266456582a65b1",
+      "docs/known_gaps.md": "f8974553a537bd92",
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
@@ -1304,7 +1304,7 @@
     },
     "agent:note-writer": {
       "docs/pitfalls.md": "bfa6f9d573424b28",
-      ".claude/skills/aimeat-organism-records/SKILL.md": "c5638f56721da9f9"
+      ".claude/skills/aimeat-organism-records/SKILL.md": "f21e912d2d692170"
     },
     "agent:ui-conformance": {
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84"
@@ -1389,7 +1389,7 @@
       "aimeat/src/services/caller-context.ts": "56eebc7f4dda5f8c",
       "aimeat/src/utils/gaii.ts": "6d964ee49df71e06",
       "aimeat/src/services/record-cas.ts": "c84655df5c3eb368",
-      "aimeat/src/utils/scope-coverage.ts": "5a0e19ca6d8316d2",
+      "aimeat/src/utils/scope-coverage.ts": "6d7f0e335e988d2c",
       "aimeat/.dependency-cruiser.cjs": "76b6d76daa52d7cc",
       ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "53388451a78ecf20"
     },
