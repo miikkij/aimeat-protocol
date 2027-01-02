@@ -25,7 +25,7 @@
  *   road with the request id as its context. When one of the owner's agents decided rather than the
  *   owner, the owner is told: a person must see when their AI acted for them.
  * @structure PUBLISH_REQUEST_PREFIX · PublishKind · PublishRequest · PublishRequester ·
- *   inPublishQueue · readPublishRequest · listPublishRequests · effectiveState · summarizePublishRequest ·
+ *   readPublishRequest · listPublishRequests · effectiveState · summarizePublishRequest ·
  *   filePublishRequest · settlePublishRequest · settleRequestsForBinnedRecord ·
  *   settleRequestsForRemovedTarget · settleRequestsForRemovedAgent · memoryValueDigest ·
  *   requesterName · approveUrl · PublishApplyResult · PublishApplier
@@ -33,6 +33,7 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2027-01-02 — inPublishQueue moved to queue.ts, where it orders the processes that share the database too.
  *   2026-12-30 — Every request that binds content carries `revision` in its summary and in its Approve
  *     button; the binding fields and contentMoved moved to revision.ts (security review portion 98).
  *   2026-12-30 — A question about an extension's code carries `revision` in its summary and in its Allow
@@ -154,7 +155,7 @@ import { approverGhiis, closeQuestion, tellAsker, type Approver, type ApprovalOu
 /** The ref a request's notices carry, so its decision closes them (services/notifications/answers.ts). */
 const questionRef = (id: string) => `publish-request:${id}`;
 import { stableStringify } from '../../utils/stable-json.js';
-import { serialByKey } from '../../utils/serial-by-key.js';
+import { inPublishQueue } from './queue.js';
 import { logger } from '../../utils/logger.js';
 import { stripTrailingSlashes } from '../../utils/url-validator.js';
 import { PUBLISH_REQUEST_DAYS, publishRequestExpired } from './policy.js';
@@ -326,11 +327,6 @@ async function withdrawQuestion(ctx: PublishStoreCtx, ownerGhii: string, request
   });
 }
 
-/** One filing or decision at a time per owner, in this process: two taps cannot both approve. */
-export function inPublishQueue<T>(ownerGhii: string, work: () => Promise<T>): Promise<T> {
-  return serialByKey(`publish-requests ${ownerGhii}`, work);
-}
-
 /** Where the owner answers: the Notifications page, which shows Approve and Decline. */
 export function approveUrl(baseUrl: string): string {
   return `${stripTrailingSlashes(baseUrl)}/v1/profile?tab=notifications`;
@@ -471,7 +467,7 @@ export async function filePublishRequest(
   const fingerprint = sha256(stableStringify({
     kind: draft.kind, by: draft.requested_by.principal, target: where, to: draft.change.to,
   }));
-  return inPublishQueue(ownerGhii, async () => {
+  return inPublishQueue(ctx, ownerGhii, async () => {
     const now = Date.now();
     const all = await listPublishRequests(storage, ownerGhii);
     for (const old of all.filter(r => r.state === 'awaiting_owner' && publishRequestExpired(r, now))) {
@@ -823,17 +819,20 @@ export async function settleRequestsForBinnedRecord(
   ctx: PublishStoreCtx, ownerGhii: string, namespace: string, key: string,
 ): Promise<number> {
   try {
-    return await inPublishQueue(ownerGhii, async () => {
+    const waitingOnIt = async (): Promise<PublishRequest[]> => {
       const now = Date.now();
-      const waiting = (await listPublishRequests(ctx.storage, ownerGhii))
+      return (await listPublishRequests(ctx.storage, ownerGhii))
         .filter(r => r.state === 'awaiting_owner' && !publishRequestExpired(r, now) && namesRecord(r, namespace, key));
+    };
+    return await inPublishQueue(ctx, ownerGhii, async () => {
+      const waiting = await waitingOnIt();
       for (const r of waiting) {
         await settlePublishRequest(ctx, ownerGhii, r, 'outdated', {
           by: null, outcome: { reason: `the record ${key} was deleted after the request was made` },
         });
       }
       return waiting.length;
-    });
+    }, async () => (await waitingOnIt()).length > 0) ?? 0;
   } catch (err) {
     logger.warn('Publish request: could not settle the requests on a deleted record', { owner: ownerGhii, namespace, key, error: String(err) });
     return 0;
@@ -874,7 +873,7 @@ type RemovedTargetKind = 'skill' | 'intake-form' | 'cortex' | 'workflow-step' | 
 export async function settleRequestsForRemovedAgent(
   ctx: PublishStoreCtx, ownerGhii: string, kind: RemovedTargetKind, where: Record<string, string>, what: string, gone?: string,
 ): Promise<number> {
-  return inPublishQueue(ownerGhii, async () => {
+  return inPublishQueue(ctx, ownerGhii, async () => {
     const now = Date.now();
     const waiting = (await listPublishRequests(ctx.storage, ownerGhii))
       .filter(r => r.kind === kind && r.state === 'awaiting_owner' && !publishRequestExpired(r, now)

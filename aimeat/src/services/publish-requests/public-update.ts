@@ -54,10 +54,11 @@ import { updateMemoryRecord } from '../record-cas.js';
 import { adoptStorageObject } from '../../storage/blob/file-store-wrap.js';
 import { publishAskOf } from './ask.js';
 import {
-  filePublishRequest, readPublishRequest, putRequest, inPublishQueue, approveUrl, listPublishRequests,
+  filePublishRequest, readPublishRequest, putRequest, approveUrl, listPublishRequests,
   memoryValueDigest, requesterName, sameRequester, effectiveState, settlePublishRequest,
   type PublishRequest, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
+import { inPublishQueue } from './queue.js';
 import { refreshPublicUpdateNotice } from './public-update-notice.js';
 import { HELD_OWNER_TAG, sweepHeldPublicUpdates } from './public-update-content.js';
 import {
@@ -140,7 +141,7 @@ async function holdItem(
     updates: [full],
   });
   if (!filed.ok) return { ok: false, status: 409, code: 'TOO_MANY_REQUESTS', message: `${filed.message} The public version stays as it is.` };
-  const joined = await inPublishQueue(ownerGhii, async () => {
+  const joined = await inPublishQueue(ctx, ownerGhii, async () => {
     const r = await readPublishRequest(ctx.storage, ownerGhii, filed.request.id);
     if (!r || effectiveState(r) !== 'awaiting_owner') return null;
     const others = (r.updates ?? []).filter(u => u.id !== full.id);
@@ -285,7 +286,7 @@ export async function holdFileUpdate(
  */
 export async function sweepPublicUpdates(ctx: PublishStoreCtx): Promise<number> {
   return sweepHeldPublicUpdates(ctx, async (ownerGhii, requestId) => {
-    await inPublishQueue(ownerGhii, async () => {
+    await inPublishQueue(ctx, ownerGhii, async () => {
       const r = await readPublishRequest(ctx.storage, ownerGhii, requestId);
       if (r && r.state === 'awaiting_owner' && effectiveState(r) === 'expired') {
         await settlePublishRequest(ctx, ownerGhii, r, 'expired', { by: null });

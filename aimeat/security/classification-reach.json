@@ -4586,10 +4586,10 @@
     },
     "src/services/process-lease.ts": {
       "reads": {
-        "getMemory": 5,
+        "getMemory": 6,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-11-04 (codebase analysis wave 3, HA stage 2), the node's own read: the process leases and the held and sweep leases under lease.*, owned by the node's system identity; no person's content is read and nothing read here reaches a caller."
+      "why": "Reviewed 2026-11-04 (codebase analysis wave 3, HA stage 2), the node's own read: the process leases and the held and sweep leases under lease.*, owned by the node's system identity; no person's content is read and nothing read here reaches a caller. The sixth read, heldElsewhere (2027-01-02), asks whether another live process holds one of those leases."
     },
     "src/services/process/bus-relay.ts": {
       "reads": {

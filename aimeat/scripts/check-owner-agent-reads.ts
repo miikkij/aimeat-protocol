@@ -24,6 +24,7 @@
  * @usage
  *   cd aimeat && pnpm check:owner-agent-reads
  * @version-history
+ *   v1.0.1 — 2027-01-02 — BASELINE 39.
  *   v1.0.0 — 2026-11-10 — Initial (performance work, architecture item 1).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -35,7 +36,7 @@ const SERVICES = path.join(ROOT, 'src', 'services');
 const ALLOWED = path.join(SERVICES, 'owner-scope', 'owner-identity.ts');
 
 /** The direct calls on 2026-11-10, after the overview, the Home agents band and the Memory page moved over. It may only fall. */
-const BASELINE = 40;
+const BASELINE = 39;
 
 /** Every direct call in src/services/, as `file:line`. */
 function directReads(dir = SERVICES, out: string[] = []): string[] {

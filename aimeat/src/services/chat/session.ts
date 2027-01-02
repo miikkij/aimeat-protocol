@@ -33,6 +33,8 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   2027-01-02 — The tokens of an earlier run are revoked only when no other process of the node is alive: during
+ *     a deploy without a gap the new process ended the tokens the old one still answered turns with.
  *   2026-12-30 — withoutToolMarkers takes the parameter pieces out in one pass (internal/tool-markers.ts; security review portion 98).
  *   v1.23.0 -- 2026-12-29 -- A file that only a model of this server (or a named one) may read reaches a chat that
  *     has such a model: the person's process is held to it from then on (./model-holds.ts). A file no model of
@@ -149,6 +151,7 @@ import { systemReader } from '../classification/reader.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { rememberPersonZone } from '../account-facts/person-zone.js';
 import { logger } from '../../utils/logger.js';
+import { otherProcessAlive } from '../process-lease.js';
 import { chatAgentHealth, noteChatAgentDown, noteChatAgentUp } from './internal/agent-health.js';
 import { withoutToolParameters } from './internal/tool-markers.js';
 
@@ -271,7 +274,7 @@ async function startPersonalAgent(
     storage: Storage, config: AimeatConfig, ownerName: string,
 ): Promise<PoolStart<GooseAcpClient>> {
     const identity = await ensureChatAgent(storage, config, ownerName);
-    await revokeEarlierRunTokens(storage, identity.gaii);
+    await revokeEarlierRunTokens({ storage, config }, identity.gaii);
     const { token, sessionId, expiresAt } = await mintChatAgentToken(storage, config, identity, 'rest');
     const revoke = () => {
         // The list of models goes only after the token it holds: a token that is still good keeps its list.
@@ -398,23 +401,33 @@ function endClientTokens(storage: Storage, client: GooseAcpClient): void {
     }
 }
 
-/** The chat agents whose tokens from an earlier run of the node this run has revoked, once each. */
-const earlierRunsEnded = new Map<string, Promise<void>>();
+/**
+ * The chat agents whose tokens from an earlier run of the node this run has revoked, once each. `before`
+ * is the time this run first asked, which is before its own first token of the agent; `done` is set once
+ * the tokens are revoked, and stays away while another process of the node is alive.
+ */
+// process-local: what this process asked about its own start; the tokens are rows every process reads.
+const earlierRunsEnded = new Map<string, { before: string; done?: Promise<void> }>();
 
 /**
  * Revoke a chat agent's tokens minted by an earlier run of this node, before this run mints its first.
  * The processes that held them were this node's children and ended with it, so nothing uses them; only
  * this run's own tokens are minted after it.
+ *
+ * While another process of this node is alive (a deploy without a gap, or several processes), its tokens
+ * answer turns that run now, and no row says which process holds it. So nothing is revoked then, and the
+ * next session or process that starts here asks again: the tokens up to `before` end once it has gone.
  */
-function revokeEarlierRunTokens(storage: Storage, agentGaii: string): Promise<void> {
-    let done = earlierRunsEnded.get(agentGaii);
-    if (!done) {
-        done = storage.revokeSessionsByGaii(agentGaii).then((n) => {
+async function revokeEarlierRunTokens({ storage, config }: ChatDeps, agentGaii: string): Promise<void> {
+    let asked = earlierRunsEnded.get(agentGaii);
+    if (!asked) earlierRunsEnded.set(agentGaii, asked = { before: new Date(Date.now() - 1).toISOString() });
+    if (!asked.done) {
+        if (await otherProcessAlive(storage, config)) return;
+        asked.done ??= storage.revokeSessionsByGaii(agentGaii, asked.before).then((n) => {
             if (n > 0) logger.info(`[chat] revoked ${n} token(s) of ${agentGaii} from an earlier run of the node`);
         }, (e: Error) => { logger.warn(`[chat] could not revoke earlier tokens of ${agentGaii}: ${e.message}`); });
-        earlierRunsEnded.set(agentGaii, done);
     }
-    return done;
+    await asked.done;
 }
 
 /** A goose session id is only meaningful for the process that issued it. */
@@ -486,7 +499,7 @@ async function sessionFor(
     if (existing) logger.warn(`[chat] thread ${threadId} of ${gaii} named a session this node did not open for it; opening a new one`);
 
     const identity = await ensureChatAgent(storage, config, ownerName);
-    await revokeEarlierRunTokens(storage, identity.gaii);
+    await revokeEarlierRunTokens(deps, identity.gaii);
     const { token, sessionId: row } = await mintChatAgentToken(storage, config, identity, 'mcp');
 
     let sessionId: string;

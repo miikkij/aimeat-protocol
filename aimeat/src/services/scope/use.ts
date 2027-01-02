@@ -28,13 +28,15 @@
  *   (utils/reserved-keys.ts): no memory route writes, restores or deletes it, so no agent can forge
  *   its own history.
  * @structure SCOPE_USE_KEY · OBSERVE_DAYS · noteScopeUse() · flushScopeUse() · initScopeUse() ·
- *   shutdownScopeUse() · holdScopeUseForErasure() · readScopeUse() · writeScopeUse() · wildcardStatus()
+ *   shutdownScopeUse() · holdScopeUseForErasure() · readScopeUse() · changeScopeUse() · writeScopeUse() · wildcardStatus()
  *   (the narrowing itself is services/scope/narrowing.ts: this file is imported by the auth
  *   middleware and must not reach the connector, which reaches the middleware back)
  * @usage
  *   noteScopeUse(req.auth.sub, ['memory:read']);
  *   const status = wildcardStatus(agent, (await readScopeUse(storage, ownerGhii)).agents[agent.name]);
  * @version-history
+ *   v1.3.2 — 2027-01-02 — changeScopeUse: the record is written on the version that was read, so the flush of
+ *     another process, or a narrowing at the same moment, no longer drops a noted word.
  *   v1.3.1 — 2026-12-22 — readScopeUse answers a map without a prototype: an agent called `constructor`
  *     stopped the write for every agent of that round (security review portion 43).
  *   v1.3.0 — 2026-11-14 — holdScopeUseForErasure: before the erasure cascade, the account's noted words
@@ -52,6 +54,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { isOutsideWildcard } from '../../utils/scope-coverage.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';
+import { UNCHANGED, updateRecord } from '../record-cas.js';
 
 export const SCOPE_USE_KEY = 'scope-use.agents';
 /** How long the record must run before its narrowing is worth offering: two weeks catches a weekly job twice. */
@@ -91,13 +94,30 @@ export function noteScopeUse(principal: string, words: readonly string[]): void 
 }
 
 export async function readScopeUse(storage: Storage, ownerGhii: string): Promise<ScopeUseRecord> {
-    const v = (await storage.getMemory(ownerGhii, SCOPE_USE_KEY))?.value as ScopeUseRecord | undefined;
+    return parseScopeUse((await storage.getMemory(ownerGhii, SCOPE_USE_KEY))?.value);
+}
+
+function parseScopeUse(value: unknown): ScopeUseRecord {
+    const v = value as ScopeUseRecord | undefined;
     // No prototype: an agent may be called `constructor`, and it has no record until one is written.
     const agents: ScopeUseRecord['agents'] = Object.create(null);
     if (v && typeof v === 'object' && v.agents && typeof v.agents === 'object') Object.assign(agents, v.agents);
     return { agents };
 }
 
+/**
+ * Change the record on the version that was read. `change` gets the stored record, changes it in place
+ * and answers whether it did; it runs again on a fresh read when another writer was first, so every
+ * agent's words stay. The flush of each process and the narrowing write this one record.
+ */
+export async function changeScopeUse(
+    storage: Storage, ownerGhii: string, change: (record: ScopeUseRecord) => boolean | Promise<boolean>,
+): Promise<void> {
+    await updateRecord(storage, ownerGhii, SCOPE_USE_KEY, parseScopeUse,
+        async record => (await change(record)) ? record : UNCHANGED, { tag: 'scope-use' });
+}
+
+/** Store a whole record, whatever was there. A change of a stored one is changeScopeUse. */
 export async function writeScopeUse(storage: Storage, ownerGhii: string, record: ScopeUseRecord): Promise<void> {
     const now = new Date().toISOString();
     await storage.setMemory({
@@ -123,19 +143,21 @@ export async function flushScopeUse(storage: Storage | null = storageRef): Promi
 async function writeBatch(storage: Storage, batch: Map<string, Map<string, Set<string>>>): Promise<void> {
     try {
         for (const [owner, agents] of batch) {
-            const record = await readScopeUse(storage, owner);
             const now = new Date();
-            let changed = false;
-            for (const [name, words] of agents) {
-                const agent = await storage.getAgent(`${name}#${owner}`);
-                if (!agent || !(agent.defaultScopes ?? []).includes('*')) continue;
-                const use = record.agents[name] ?? (changed = true, record.agents[name] = { since: now.toISOString(), words: {} });
-                for (const w of words) {
-                    const last = use.words[w];
-                    if (!last || now.getTime() - Date.parse(last) > REFRESH_MS) { use.words[w] = now.toISOString(); changed = true; }
+            await changeScopeUse(storage, owner, async (record) => {
+                let changed = false;
+                for (const [name, words] of agents) {
+                    // Read here, so a second try finds an agent that was narrowed or removed meanwhile.
+                    const agent = await storage.getAgent(`${name}#${owner}`);
+                    if (!agent || !(agent.defaultScopes ?? []).includes('*')) continue;
+                    const use = record.agents[name] ?? (changed = true, record.agents[name] = { since: now.toISOString(), words: {} });
+                    for (const w of words) {
+                        const last = use.words[w];
+                        if (!last || now.getTime() - Date.parse(last) > REFRESH_MS) { use.words[w] = now.toISOString(); changed = true; }
+                    }
                 }
-            }
-            if (changed) await writeScopeUse(storage, owner, record);
+                return changed;
+            });
         }
     } catch (err) {
         logger.warn('scope-use: the record could not be written; this batch is lost', { error: String(err) });

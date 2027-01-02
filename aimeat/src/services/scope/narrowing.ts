@@ -16,6 +16,8 @@
  * @structure NarrowOutcome · narrowAgent()
  * @usage const out = await narrowAgent(storage, `${owner}@${nodeId}`, agent);
  * @version-history
+ *   2027-01-02 — The narrowed agent leaves the use record as it is stored then (changeScopeUse): a word another
+ *     agent's use had added since the read was written over.
  *   2026-12-15 — The narrowed list is written only over the list that was read (changeScopeList), so
  *     an owner's edit of the agent's permissions landing between the read and the write is read again
  *     and kept; the narrowing had written its list over it and given back a word the owner removed
@@ -29,7 +31,7 @@
  *   v1.0.0 — 2026-10-02 — Extracted from services/scope-use.ts before its first commit.
  */
 import type { Storage, AgentRecord } from '../../storage/interface.js';
-import { flushScopeUse, readScopeUse, writeScopeUse, wildcardStatus, type WildcardStatus } from './use.js';
+import { changeScopeUse, flushScopeUse, readScopeUse, wildcardStatus, type WildcardStatus } from './use.js';
 import { changeScopeList } from './list-swap.js';
 import { emitChange } from '../event-bus.js';
 import { emitToolListChanged } from '../resource-events.js';
@@ -68,8 +70,7 @@ async function narrowNow(storage: Storage, ownerGhii: string, gaii: string): Pro
     if (!agent) return { ok: false, code: 'NOT_FOUND', message: 'Agent not found' };
     // What the agent did a moment ago counts: the buffer is written before it is read.
     await flushScopeUse(storage);
-    const record = await readScopeUse(storage, ownerGhii);
-    const use = record.agents[agent.name];
+    const use = (await readScopeUse(storage, ownerGhii)).agents[agent.name];
     const notWildcard = { ok: false, code: 'NOT_WILDCARD', message: `${agent.name} does not hold "*", so there is nothing to narrow.` } as const;
     let status = wildcardStatus(agent, use);
     if (!status.holds) return notWildcard;
@@ -86,8 +87,12 @@ async function narrowNow(storage: Storage, ownerGhii: string, gaii: string): Pro
     if (!written) return (await storage.getAgent(gaii)) ? notWildcard : { ok: false, code: 'NOT_FOUND', message: 'Agent not found' };
     const updated = await storage.getAgent(gaii);
     if (!updated) return { ok: false, code: 'NOT_FOUND', message: 'Agent not found' };
-    delete record.agents[agent.name];
-    await writeScopeUse(storage, ownerGhii, record);
+    // On the record as it is now: what another agent used since the read above stays.
+    await changeScopeUse(storage, ownerGhii, (now) => {
+        if (!now.agents[agent.name]) return false;
+        delete now.agents[agent.name];
+        return true;
+    });
     emitToolListChanged(updated.gaii);
     nodeContext().tunnel?.notifyScopesChanged(updated.gaii);
     emitChange('agents');

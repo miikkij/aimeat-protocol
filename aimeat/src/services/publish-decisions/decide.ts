@@ -19,6 +19,8 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   2027-01-02 — One decision of an account at a time across the node's processes (publish-requests/queue.ts):
+ *     an approval and a decline in two processes were both carried out.
  *   2026-12-30 — An approval that names an earlier revision is refused with 409 REQUEST_CHANGED for every
  *     kind that binds content, an extension's code first (publish-requests/revision.ts; security review
  *     portion 98, F1).
@@ -59,9 +61,10 @@ import { callerPrincipal } from '../../utils/gaii.js';
 import type { CallerContext } from '../caller-context.js';
 import {
   settlePublishRequest, readPublishRequest, listPublishRequests, summarizePublishRequest,
-  effectiveState, inPublishQueue, requesterName, sameRequester,
+  effectiveState, requesterName, sameRequester,
   type PublishRequest, type PublishRequestFail, type PublishStoreCtx,
 } from '../publish-requests/store.js';
+import { inPublishQueue } from '../publish-requests/queue.js';
 import { publishDecisionRefusal, approvalDecisionRefusal, publishRequestExpired } from '../publish-requests/policy.js';
 import { PUBLISH_APPLIERS, PUBLISH_DECLINERS } from './internal/appliers.js';
 import { accountGhii } from '../publish-requests/ask.js';
@@ -174,7 +177,7 @@ export async function decidePublishRequest(
   const where = await accountFor(ctx, decider, account);
   if (!where) return fail(404, 'NOT_FOUND', 'No such request on this account.');
   const ownerGhii = where.ghii;
-  return inPublishQueue(ownerGhii, async () => {
+  return inPublishQueue(ctx, ownerGhii, async () => {
     const request = await readPublishRequest(ctx.storage, ownerGhii, id);
     if (!request || (where.foreign ? !operatorsQuestion(request) : !visibleTo(ctx, decider, request))) {
       return fail(404, 'NOT_FOUND', 'No such request on this account.');

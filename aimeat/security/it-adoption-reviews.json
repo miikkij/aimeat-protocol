@@ -17,7 +17,7 @@
         "aimeat/src/services/owner/provisioning.ts",
         "aimeat/src/config/operator.ts"
       ],
-      "digest": "sha256:6a424b1915854b3387accb7d"
+      "digest": "sha256:b175df3a5731a024fbbd05b7"
     },
     "01-overview.md": {
       "reviewedOn": "2027-01-02",
@@ -423,7 +423,7 @@
         "aimeat/src/auth/middleware.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:e03ed6ca51314c5d1ebe68a6"
+      "digest": "sha256:554eee505c28a5893ec1e75e"
     },
     "README.md": {
       "reviewedOn": "2027-01-02",
@@ -508,7 +508,7 @@
       "aimeat/src/services/config/internal/schema-seo.ts": "8274eb90864296a7",
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/services/sign-in/sign-in-policy.ts": "3b860b3b87e1850a",
-      "aimeat/src/routes/admin/setup-register.ts": "6f173d5f2327f1ae",
+      "aimeat/src/routes/admin/setup-register.ts": "6bb4037dc6622e43",
       "aimeat/src/cli/init-wizard/presets.ts": "3ea36836ad8de277",
       "aimeat/src/cli/totp-reset.ts": "9ba9152ada00bff7",
       "aimeat/src/services/owner/provisioning.ts": "eb0c9172900f3a12",
@@ -887,14 +887,14 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "537327cc0b7a7f63",
       "docs/coding-guidelines/environment-configs.md": "597869a205e445e5",
-      "aimeat/security/process-local-baseline.json": "8fd8660d11d7f6b9",
+      "aimeat/security/process-local-baseline.json": "fb70eec9e48b53a1",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",
       "aimeat/src/services/notifications/sweeps.ts": "4595f6855fc735dd",
       "aimeat/src/services/process/bus-relay.ts": "5f1049a0ec2d4410",
       "aimeat/src/server-bootstrap/bus-relay-start.ts": "0099b2de06885d95",
-      "aimeat/src/services/process-lease.ts": "4f52d483a1fd321e",
+      "aimeat/src/services/process-lease.ts": "31c38cd1e2b27fca",
       "aimeat/src/services/ai-jobs/internal/reclaim.ts": "11a438ee86efd9e0",
       "aimeat/src/services/process/run-lock.ts": "8b8f276790a4e1d9",
       "aimeat/src/services/ephemeral-claims.ts": "b458e7e76e92644f",

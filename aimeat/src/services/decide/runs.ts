@@ -25,7 +25,10 @@
  *   The record of a run, its size, how many are kept and for how long: run-store.ts.
  *
  *   ONE WORKER PER RUN. A start and a resume claim the run in this process in one step, before anything
- *   is awaited, so of two resumes one works and the other answers with the run it works on.
+ *   is awaited, so of two resumes one works and the other answers with the run it works on. The worker also
+ *   holds the lease `decide-run.<id>` (process-lease.ts) until its last save, so a second process of the
+ *   node (a deploy without a gap, or several processes) reads the run as running and starts no second
+ *   worker, which would ask and pay every item again. A stop reaches the worker only in its own process.
  *
  *   WHO STARTED IT IS ASKED AGAIN before every item (run-starter.ts): an agent that was removed or lost
  *   "ai:use" sends nothing more.
@@ -46,6 +49,8 @@
  *   const run = await startDecideRun(storage, config, caller, { questions, keys, fields });
  *   const run = await getDecideRun(storage, caller.gaii, id, runViewerOf(caller));
  * @version-history
+ *   2027-01-02 — A worked run holds a lease: a resume in another process of the node started a second worker,
+ *     and the items left were asked and paid twice (test/unit/decide-run-two-processes.test.ts).
  *   2026-12-30 — A stored run is read by its form (runOf), so one of another form does not stop the list
  *     (security review portion 98, V3-11).
  *   2026-12-28 — A record is read for the decision model that will be asked, and the decision is held to it
@@ -110,7 +115,8 @@ import { Semaphore } from '../../utils/semaphore.js';
 import { isReservedServerKey } from '../../utils/reserved-keys.js';
 import { readAiRecords, AiInputHeldError, type AiInputRecord } from '../ai-inputs/inputs.js';
 import { systemReader, readerForCaller, warningsNote, type ContentReader } from '../classification/reader.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
+import { heldElsewhere, releaseHeldLease, takeHeldLease } from '../process-lease.js';
 import { ClassificationError } from '../classification/labels.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
 import { ownerScopeView, READ_AS_OWNER_NOTE } from '../owner-scope/scope-read.js';
@@ -145,7 +151,22 @@ export interface StartRunInput {
 interface Working { stop: boolean; ending?: Promise<void> }
 
 /** Runs this process is working on right now, by id. A run is in it from its claim to its last save. */
+// process-local: the worker of a run and its stop flag live here; another process reads the run's lease.
 const active = new Map<string, Working>();
+
+/** The lease the worker of a run holds, so that no other process of the node works it too. */
+const runLease = (id: string): string => `decide-run.${id}`;
+
+/** Does nobody work this stored run: not this process, and not another live one? */
+async function workedByNobody(storage: Storage, owner: string, id: string): Promise<boolean> {
+  return !active.has(id) && !await heldElsewhere(storage, parseGaiiLoose(owner).node, runLease(id));
+}
+
+/** The claim of a run ends: in this process, and for the others. */
+async function giveBack(storage: Storage, config: AimeatConfig, id: string): Promise<void> {
+  await releaseHeldLease(storage, config, runLease(id));
+  active.delete(id);
+}
 
 /** What a hidden record and an absent one answer to a caller that does not read as the owner: the same. */
 const NOT_YOURS_OR_GONE = `No such record. ${READ_AS_OWNER_NOTE}`;
@@ -328,12 +349,12 @@ async function work(storage: Storage, config: AimeatConfig, starter: DecideCalle
     run.state = 'interrupted';
     logger.error('[decide] run failed', { id: run.id, error: String(err) });
   } finally {
-    // The run is given back after its last save, so a resume does not write between the two.
+    // The run is given back after its last save, so a resume does not write between the two. Both are
+    // the end a resume waits for: one that came between them found the run claimed and worked nothing.
     flag.ending = keep().catch(err => {
       logger.error('[decide] run final save failed', { id: run.id, error: String(err) });
-    });
+    }).then(() => giveBack(storage, config, run.id));
     await flag.ending;
-    active.delete(run.id);
   }
 }
 
@@ -444,10 +465,11 @@ export async function startDecideRun(
   // Claimed before it is stored, so a resume that finds the record finds its worker too.
   const flag: Working = { stop: false };
   active.set(run.id, flag);
+  await takeHeldLease(storage, config, runLease(run.id));
   try {
     await saveRun(storage, caller.gaii, run);
   } catch (err) {
-    active.delete(run.id);
+    await giveBack(storage, config, run.id);
     throw err;
   }
   await pruneRuns(storage, caller.gaii, caller.principal, id => active.has(id)).catch(err =>
@@ -492,7 +514,7 @@ function runOf(raw: unknown): DecideRun | null {
 }
 
 /**
- * One run as stored. A `running` run this process is not working on reads as `interrupted`. With a
+ * One run as stored. A `running` run that no live process is working on reads as `interrupted`. With a
  * viewer, a run it may not see reads as absent. The REST routes and the MCP tool always pass one.
  */
 export async function getDecideRun(storage: Storage, owner: string, id: string, viewer?: RunViewer): Promise<DecideRun | null> {
@@ -501,7 +523,7 @@ export async function getDecideRun(storage: Storage, owner: string, id: string, 
   if (!run) return null;
   // A run another same-owner principal started is a private owner record: hidden as the memory route hides it.
   if (!viewerSees(viewer, run)) return null;
-  if (run.state === 'running' && !active.has(id)) run.state = 'interrupted';
+  if (run.state === 'running' && await workedByNobody(storage, owner, id)) run.state = 'interrupted';
   return run;
 }
 
@@ -523,9 +545,11 @@ export async function listDecideRuns(storage: Storage, owner: string, viewer?: R
     .map(r => runOf(r.value))
     .filter((r): r is DecideRun => !!r);
   const shown = all.filter(r => viewerSees(viewer, r));
+  const ended = new Set<string>();
+  for (const r of shown) if (r.state === 'running' && await workedByNobody(storage, owner, r.id)) ended.add(r.id);
   return {
     runs: shown
-      .map(r => ({ ...runSummary(r), state: r.state === 'running' && !active.has(r.id) ? 'interrupted' as const : r.state }))
+      .map(r => ({ ...runSummary(r), state: ended.has(r.id) ? 'interrupted' as const : r.state }))
       .sort((a, b) => b.created_at.localeCompare(a.created_at)),
     omitted: all.length - shown.length,
   };
@@ -550,11 +574,17 @@ export async function resumeDecideRun(
   if (active.has(id)) return getDecideRun(storage, caller.gaii, id, viewer);
   const flag: Working = { stop: false };
   active.set(id, flag);
+  // The same claim against the node's other processes. A lease that cannot be read counts as held, because
+  // a second worker would pay the items again.
+  if (!await takeHeldLease(storage, config, runLease(id), { onError: 'refuse' })) {
+    active.delete(id);
+    return getDecideRun(storage, caller.gaii, id, viewer);
+  }
   try {
     // Read again under the claim: the run as its last worker left it.
     const run = await getDecideRun(storage, caller.gaii, id, viewer);
     if (!run || run.state === 'done') {
-      active.delete(id);
+      await giveBack(storage, config, id);
       return run;
     }
     // A resume starts the work again: counted once, as the start was, before anything is written.
@@ -567,7 +597,7 @@ export async function resumeDecideRun(
     void work(storage, config, caller, run, flag);
     return run;
   } catch (err) {
-    active.delete(id);
+    await giveBack(storage, config, id);
     throw err;
   }
 }

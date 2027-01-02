@@ -534,7 +534,7 @@
     },
     "src/routes/apps-backup.ts :: map :: backupCache": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "An uploaded backup of a person's apps between its check and its restore; a restore that reaches another process is refused and the person uploads it again (IT adoption page 18)."
     },
     "src/routes/chat.ts :: interval :: chatRouter": {
       "count": 1,
@@ -880,7 +880,7 @@
     },
     "src/services/telemetry/call-timing.ts :: map :: pending": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The call timings this process has not written yet; two processes that write one record at the same moment can lose samples, never a call or its charge (IT adoption page 18)."
     },
     "src/services/federation-sync/catalogue-sync.ts :: map :: peerSyncStates": {
       "count": 1,
@@ -900,11 +900,11 @@
     },
     "src/services/chat/session.ts :: map :: earlierRunsEnded": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "What this process asked about its own start. The tokens are rows in storage, and it ends the earlier ones only when no other process of the node is alive (IT adoption page 18)."
     },
     "src/services/chat/session.ts :: map :: sessionTokens": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The token each conversation of this process works with. One deleted through another process holds until it runs out or its process stops (IT adoption page 18)."
     },
     "src/services/chat/session.ts :: let :: sharedClient": {
       "count": 1,
@@ -1040,7 +1040,7 @@
     },
     "src/services/connections/media-handoff.ts :: map :: held": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A file held while Instagram fetches it; a fetch that reaches another process gets 404 and the publishing fails (IT adoption page 18)."
     },
     "src/services/connector/registry.ts :: let :: onFirstConnect": {
       "count": 1,
@@ -1100,7 +1100,7 @@
     },
     "src/services/contact/handles.ts :: map :: handles": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A contact a person picked for an app, ten minutes; another process answers it as expired and the person picks again (IT adoption page 18)."
     },
     "src/services/content/intake.ts :: let :: dropped": {
       "count": 1,
@@ -1164,7 +1164,7 @@
     },
     "src/services/content/internal/scan.ts :: map :: scans": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The progress of a content scan; another process does not know it, and a second scan of the account can start there (IT adoption page 18)."
     },
     "src/services/component-address/bundled-cortex-names.ts :: let :: shipped": {
       "count": 1,
@@ -1172,7 +1172,7 @@
     },
     "src/services/crews/ops.ts :: map :: tries": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The trial runs of crews, kept 15 minutes; another process answers that it does not know one (IT adoption page 18)."
     },
     "src/services/data-intermediation-rule/gate.ts :: let :: running": {
       "count": 1,
@@ -1224,7 +1224,7 @@
     },
     "src/services/dataproduct/on-change.ts :: map :: nodes": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The products that run when a source changes, read at start and kept current by this process's own definitions; one defined on another process is watched for there (IT adoption page 18)."
     },
     "src/services/dataspace/did-resolve.ts :: map :: cache": {
       "count": 1,
@@ -1260,11 +1260,11 @@
     },
     "src/services/decide/internal/pacer.ts :: map :: windows": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The model requests of the last minute per key; each process counts its own, so N processes allow N times decide.requests_per_minute (IT adoption page 18)."
     },
     "src/services/decide/runs.ts :: map :: active": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The worker of a run and its stop flag. A second process sees the run's lease and starts no second worker; a stop reaches the worker only in its own process (IT adoption page 18)."
     },
     "src/services/dependency-map.ts :: let :: packNeedles": {
       "count": 1,
@@ -1304,7 +1304,7 @@
     },
     "src/services/catalogue/directory.ts :: let :: directoryNotifier": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The directory of this process, rebuilt on this process's own changes; another one keeps its copy until it rebuilds. A person who withdrew is left out at every read (IT adoption page 18)."
     },
     "src/services/catalogue/directory.ts :: let :: nodeDirectoryService": {
       "count": 1,
@@ -1328,11 +1328,11 @@
     },
     "src/services/docsign/eudi.ts :: map :: sessions": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A signature with an EU wallet in progress, 15 minutes; another process answers it as not found and the person starts again (IT adoption page 18)."
     },
     "src/services/docsign/records.ts :: map :: pendingIntents": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A passkey signature of a document in progress, 5 minutes; another process answers it as expired and the person starts again (IT adoption page 18)."
     },
     "src/services/docsign/internal/revocation.ts :: let :: fetchBytes": {
       "count": 1,
@@ -1516,11 +1516,11 @@
     },
     "src/services/headless/slots.ts :: let :: running": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The pages this process renders now; N processes render up to N times apps.renders_at_once (IT adoption page 18)."
     },
     "src/services/hooks/internal/hook-log.ts :: let :: chain": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders this process's own lines of the hook log; a line written by another process at the same moment can be lost (IT adoption page 18)."
     },
     "src/services/intake/daily-count.ts :: map :: chains": {
       "count": 1,
@@ -1528,7 +1528,7 @@
     },
     "src/services/intake/thread-retention.ts :: map :: chains": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders this process's own changes to the list of intake forms; of two changes on two processes at the same moment one can be lost (IT adoption page 18)."
     },
     "src/services/app-domains-record/registry.ts :: let :: applied": {
       "count": 1,
@@ -1666,7 +1666,7 @@
     },
     "src/services/notify.ts :: map :: throttle": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The push window of one sender; each process sends its own first push of a window (IT adoption page 18)."
     },
     "src/services/onboarding/funnel.ts :: set :: seenActivatedOwners": {
       "count": 1,
@@ -1742,7 +1742,7 @@
     },
     "src/services/parties/activity.ts :: map :: windows": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "A party's reads of this minute; N processes allow N times consent.party_reads_per_minute (IT adoption page 18)."
     },
     "src/services/parties/token.ts :: let :: _privateKey": {
       "count": 1,
@@ -1754,7 +1754,7 @@
     },
     "src/services/account-facts/person-zone.ts :: map :: zones": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The time zone a person's browser last sent this process; another one writes the time without the local one (IT adoption page 18)."
     },
     "src/services/personal-node/personal-tunnel.ts :: interval :: startHeartbeatMonitor": {
       "count": 1,
@@ -1786,7 +1786,7 @@
     },
     "src/services/quota/alarm.ts :: map :: lastNotified": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "When this process last told an owner of a nearly full quota; each process can tell it once a day (IT adoption page 18)."
     },
     "src/services/rate-buckets.ts :: interval :: rateBuckets": {
       "count": 1,
@@ -1798,7 +1798,7 @@
     },
     "src/services/refinery/runs.ts :: map :: runs": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The progress of a refinery batch; another process does not know it, and a second batch of the account can start there (IT adoption page 18)."
     },
     "src/services/request/injector.ts :: map :: targets": {
       "count": 1,
@@ -1833,7 +1833,7 @@
     },
     "src/services/scope/narrowing.ts :: map :: queue": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders this process's own narrowings of one agent; the use record is written on its version, so another process's use is kept."
     },
     "src/services/operator-services/read-log.ts :: interval :: initServiceReadLog": {
       "count": 1,
@@ -1909,23 +1909,23 @@
     },
     "src/services/scope/use.ts :: interval :: initScopeUse": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Writes this process's own uses once a minute, on the record's version, so two processes lose none."
     },
     "src/services/scope/use.ts :: let :: inFlight": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The write of this process's own uses that runs now; another process writes its own on the record's version."
     },
     "src/services/scope/use.ts :: let :: pending": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The uses this process saw and has not written yet, at most a minute of them; each process adds its own on the record's version."
     },
     "src/services/scope/use.ts :: let :: storageRef": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "This process's handle on the shared storage."
     },
     "src/services/scope/use.ts :: let :: timer": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The timer that writes this process's own uses."
     },
     "src/services/headless/screenshot-capture.ts :: interval :: startScreenshotAutoCapture": {
       "count": 1,
@@ -1945,7 +1945,7 @@
     },
     "src/services/headless/screenshot-capture.ts :: map :: onDemandHistory": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The screenshots an owner asked of this process in the last hour; N processes allow N times the number (IT adoption page 18)."
     },
     "src/services/secret/records.ts :: set :: SECRET_RECORD_KEYS": {
       "count": 1,
@@ -1981,7 +1981,7 @@
     },
     "src/services/stats.ts :: interval :: init": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Writes this process's own totals of the request counters over the other's, so the stored figures are those of one process; the usage reports are not affected (IT adoption page 18)."
     },
     "src/services/stats.ts :: let :: _instance": {
       "count": 1,
@@ -1989,7 +1989,7 @@
     },
     "src/services/structure/snapshot.ts :: map :: structureLocks": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders this process's own snapshots of one organism; two processes at the same moment can write one version twice (IT adoption page 18)."
     },
     "src/services/surface-layout/registry.ts :: map :: BY_ID": {
       "count": 1,
@@ -2021,7 +2021,7 @@
     },
     "src/services/schedule/system-fault-report.ts :: map :: seen": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The failing routes this process reported in the last hour; each process reports a route once (IT adoption page 18)."
     },
     "src/services/task/start-migrations.ts :: set :: BASIC_NAMES": {
       "count": 1,
@@ -2053,7 +2053,7 @@
     },
     "src/services/activity/telemetry-buffer.ts :: let :: statsDeltas": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "An agent's tokens and AI calls this process has not added to its 30-day sums yet; two processes that add at the same moment can lose one addition. The usage reports are not affected (IT adoption page 18)."
     },
     "src/services/activity/telemetry-buffer.ts :: let :: storageRef": {
       "count": 1,
@@ -2065,7 +2065,7 @@
     },
     "src/services/themes/font-registry.ts :: let :: added": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The fonts the operator added, as this process read them at start or wrote them itself; another process serves a new one after its next start or font write (IT adoption page 18)."
     },
     "src/services/themes/internal/fonts-base.ts :: let :: cache": {
       "count": 1,
@@ -2073,11 +2073,11 @@
     },
     "src/services/themes/fonts.ts :: map :: locks": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders this process's own writes of one added font; of two uploads on two processes at the same moment one file can be missing (IT adoption page 18)."
     },
     "src/services/themes/service.ts :: let :: snapshotCache": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "The themes as this process last read them; another process shows a change after its own next theme or setting change, or a start (IT adoption page 18)."
     },
     "src/services/themes/service.ts :: set :: RESERVED_IDS": {
       "count": 1,
@@ -2297,7 +2297,7 @@
     },
     "src/services/workflow-authority/trigger-authority.ts :: map :: locks": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders the refused triggers of one workflow in this process; two processes at the same moment can write two refused runs and two notices. The list itself is written on its version (IT adoption page 18)."
     },
     "src/storage/node-key-at-rest.ts :: let :: configured": {
       "count": 1,
@@ -2357,7 +2357,7 @@
     },
     "src/utils/serial-by-key.ts :: map :: pending": {
       "count": 1,
-      "reason": "DEBT"
+      "reason": "Orders work on one key in this process only. A user whose write must hold across processes also writes on the record's version or holds a lease; the others are on IT adoption page 18."
     },
     "src/utils/url-validator.ts :: let :: outboundSigner": {
       "count": 1,

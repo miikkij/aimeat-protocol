@@ -19,6 +19,7 @@
  *   import { skillsRouter } from '../routes/skills.js';
  *   app.use(skillsRouter(config, storage));
  * @version-history
+ *   2027-01-02 -- GET /v1/skills?include=links reads the caller's own agents and gives them to the library.
  *   2027-01-02 -- GET /v1/skills/:name/zip names the skill's provenance record in the headers (Core 2027-01 PROV-12).
  *   2026-12-30 -- GET /v1/skills/:name and GET /v1/agents/:name/skills record which skills an agent or an app loaded
  *     (services/skill/load-usage.ts).
@@ -126,6 +127,7 @@ import { callerOf } from '../middleware/caller.js';
 import { boundAppRefusal, readerOfCaller } from '../services/app-access/read-gate.js';
 import { skillPublishAsk, userSkillState, fileSkillAsk, closedSkillLevel, boundSkillLevel } from '../services/skill/publish-gate.js';
 import { closedNodeWarnings } from '../services/closed-node-level.js';
+import { loadOwnerAgents } from '../services/owner-scope/owner-identity.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 
 export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -226,7 +228,8 @@ export function skillsRouter(config: AimeatConfig, storage: Storage): Router {
       const scope = (req.query.scope as string) ?? 'library';
       if (scope === 'library') {
         // ?include=links: each skill also says which of the caller's agents hold a ref to it.
-        const library = await listSkillLibrary(storage, config, accessor, { links: req.query.include === 'links' });
+        const linkAgents = req.query.include === 'links' && accessor.ownerName ? await loadOwnerAgents(storage, accessor.ownerName) : undefined;
+        const library = await listSkillLibrary(storage, config, accessor, linkAgents ? { linkAgents } : {});
         res.json(success(config.nodeId, { library }));
         return;
       }

@@ -154,7 +154,7 @@
         "aimeat/src/services/agent/basic-agents.ts",
         "aimeat/src/services/node/connected-daemons.ts"
       ],
-      "digest": "sha256:6bd115a151badcfe56f9ca8b"
+      "digest": "sha256:f763ecf4205c6bdd696b9314"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2027-01-01",
@@ -205,7 +205,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:877e03b315afff214617e62d"
+      "digest": "sha256:558495e9a298b6582a9e0199"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-30",
@@ -282,7 +282,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:5768225452b2582e5d0984ec"
+      "digest": "sha256:2c3fb45b05e0a2c78d42cc90"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2027-01-02",
@@ -367,10 +367,10 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:560b72cddbbcd6c041de8d52"
+      "digest": "sha256:372365bf015374f17580d5ed"
     },
     "19. Operating a node": {
-      "reviewedOn": "2026-12-31",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/node-admin",
         "aimeat/src/routes/admin/security.ts",
@@ -386,7 +386,7 @@
         "aimeat/src/services/telemetry/prometheus.ts",
         "aimeat/src/services/config/consul-config.ts"
       ],
-      "digest": "sha256:83d22806e0910da5c80ead45"
+      "digest": "sha256:3deab95841321726123cbecb"
     },
     "20. Security": {
       "reviewedOn": "2027-01-02",
@@ -1062,7 +1062,7 @@
       "aimeat/src/services/agent/task-rules.ts": "c5adde0871c0822f",
       "aimeat/src/services/agent/task-start-write.ts": "2a095f815e78e8a1",
       "aimeat/src/services/agent/stop.ts": "a36a929f36c39e95",
-      "aimeat/src/services/agent/proposals.ts": "fbd50e0f73b8d630",
+      "aimeat/src/services/agent/proposals.ts": "0b98625c19368054",
       "aimeat/src/services/task/start-op.ts": "c3b920c90ef535f8",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "ffef75b4fb1ff00d",
       "aimeat/src/tool-catalog/definitions/goals.ts": "72837d9c607b3fe8",
@@ -1146,7 +1146,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "c8c9d498d261c015",
       "aimeat/src/services/ai/voice.ts": "39e2c39c535aabfe",
-      "aimeat/src/routes/ai.ts": "3b5697dda2df88ea",
+      "aimeat/src/routes/ai.ts": "289533a43475f528",
       "aimeat/src/routes/llm-proxy.ts": "a075a2ef92121f81",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/routes/ai-decide.ts": "65a176e0929e779f",
@@ -1270,9 +1270,9 @@
       "aimeat/src/services/notifications/sweeps.ts": "4595f6855fc735dd",
       "aimeat/src/services/notifications/templates.ts": "010f35cce517364e",
       "aimeat/src/services/notifications/withheld.ts": "a94bc4f970452cbe",
-      "aimeat/src/routes/push.ts": "5ded11f6b9d6627b",
+      "aimeat/src/routes/push.ts": "f0858551eed13f6b",
       "aimeat/src/routes/presence.ts": "7d29e6cd5e567a73",
-      "aimeat/src/routes/realtime.ts": "b6ac762620ffddae",
+      "aimeat/src/routes/realtime.ts": "20f03eb321113c4d",
       "aimeat/src/services/moderation/flags.ts": "c2d22991a01e43be",
       "aimeat/src/routes/flags.ts": "a534f370a319a24d",
       "aimeat/src/routes/appeals.ts": "149ebe75d9d293c5",
@@ -1414,7 +1414,7 @@
       "aimeat/src/routes/federation-peer/network.ts": "71454ab3cc5f9a1b",
       "aimeat/src/routes/federation-peer/overview.ts": "155951823865d763",
       "aimeat/src/routes/federation-peer/own-nodes.ts": "3b987fa46e907f7c",
-      "aimeat/src/routes/federation-peer/peers.ts": "346a51085d7c3f61",
+      "aimeat/src/routes/federation-peer/peers.ts": "cefc7bb1ce950c2a",
       "aimeat/src/routes/federation-peer/policy-book.ts": "cb6b3172da053ce8",
       "aimeat/src/routes/federation-peer/promotion.ts": "be3e803864042912",
       "aimeat/src/routes/federation-peer/publications.ts": "4cbdaa112a65a015",
@@ -1474,7 +1474,7 @@
       "aimeat/src/routes/admin/node-update.ts": "81c94864111bc0c9",
       "aimeat/src/routes/admin/cors.ts": "f79360328e27e131",
       "aimeat/src/routes/admin/maintenance.ts": "86f3e80108bf76bf",
-      "aimeat/src/routes/admin/usage.ts": "16236294348990ee",
+      "aimeat/src/routes/admin/usage.ts": "06c75f74c7422f23",
       "aimeat/src/routes/admin/economy.ts": "eac0311865339d42",
       "aimeat/src/services/key-reencrypt/internal/reseal.ts": "792ba8e92fd13c3f",
       "aimeat/src/services/key-reencrypt/internal/sources.ts": "f5495e271cb35185",

@@ -484,13 +484,13 @@
       "digest": "sha256:a4c3706a806b4a7c4f3c5521"
     },
     "node:configure-routing": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/ai.ts",
         "aimeat/src/routes/ai-providers.ts",
         "aimeat/src/services/ai/routing.ts"
       ],
-      "digest": "sha256:856cc407790c8ac1e0e0cc54"
+      "digest": "sha256:7c2f3522cf490527930a0d8f"
     },
     "node:aimeat-ai-model-policy": {
       "reviewedOn": "2026-12-27",
@@ -683,7 +683,7 @@
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:1f73236dc8d76298c74ecace"
+      "digest": "sha256:c092edcca331380606533bea"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-12-27",
@@ -1032,12 +1032,12 @@
       "aimeat/src/services/workflow/lifecycle.ts": "91eaebef9d04a2af"
     },
     "node:configure-routing": {
-      "aimeat/src/routes/ai.ts": "3b5697dda2df88ea",
+      "aimeat/src/routes/ai.ts": "289533a43475f528",
       "aimeat/src/routes/ai-providers.ts": "76e7200239a2d1f1",
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "e462384f34eecd49"
+      "aimeat/src/routes/skills.ts": "9a444e695a01f462"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "f015d05023f879c3"

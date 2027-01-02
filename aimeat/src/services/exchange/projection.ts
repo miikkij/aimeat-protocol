@@ -95,6 +95,7 @@ import { AppToolsDocSchema, appToolsKey, toolsOfRemovedApp } from '../../models/
 import { OffersDocSchema, normalizeOfferPacing, type Offer } from '../../models/offer-schemas.js';
 import { ensureInterfaceVersion, getLatestInterface } from '../app-record/tool-interfaces.js';
 import { ownerOnlyAppsAmong } from '../app-access/access.js';
+import { loadOwnerAgents } from '../owner-scope/owner-identity.js';
 import {
   appToolCoordinate, agentWorkCoordinate, listAllOfferings, newOfferingId, putOffering,
   type Offering, type OfferingPlan,
@@ -175,7 +176,7 @@ export async function desiredFromAppTools(
   let assignees: Set<string> | null = null;
   const canAssign = async (name: string): Promise<boolean> => {
     if (!assignees) {
-      assignees = new Set((await storage.getAgentsByOwner(ownerName)).map(a => a.name));
+      assignees = new Set((await loadOwnerAgents(storage, ownerName)).map(a => a.name));
     }
     return assignees.has(name);
   };
@@ -320,7 +321,7 @@ async function desiredFromAgentOffers(
   storage: Storage, ownerName: string, only: string | undefined, skips: ReconcileChange[],
 ): Promise<DesiredListing[]> {
   const out: DesiredListing[] = [];
-  const agents = (await storage.getAgentsByOwner(ownerName)).filter(a => !only || a.name === only);
+  const agents = (await loadOwnerAgents(storage, ownerName)).filter(a => !only || a.name === only);
   for (const agent of agents) {
     const rec = await storage.getMemory(agent.gaii, `agents.${agent.name}.offers`);
     if (!rec) continue;

@@ -45,12 +45,14 @@
  *   switched to `multiple` at its next start finds every process named.
  * @structure ProcessRef · thisProcess · sameProcess · singleProcess · startProcessLease · processLeaseReady ·
  *   releaseProcessLease · holderAlive · leaseKeeper · processEnded · otherProcessAlive · takeHeldLease · waitForHeldLease ·
- *   releaseHeldLease · claimSweepTick · claimedSweep · PROCESS_LEASE_MS · PROCESS_RENEW_MS
+ *   releaseHeldLease · heldElsewhere · claimSweepTick · claimedSweep · PROCESS_LEASE_MS · PROCESS_RENEW_MS
  * @usage
  *   await startProcessLease(storage, config);                     // at boot, before any claim
  *   if (await takeHeldLease(storage, config, 'scheduler.activate')) runActivateJobs();
  *   setInterval(claimedSweep(storage, config, 'memory-bin', HOUR, () => { void sweep(); }), HOUR);
  * @version-history
+ *   v1.4.0 -- 2027-01-02 -- heldElsewhere: a reader asks whether another live process works something
+ *     (a decision run, services/decide/runs.ts).
  *   2026-12-26 -- Comment only: a schedule's fire claim no longer fails open (services/schedule/fire-claim.ts).
  *   v1.3.0 -- 2026-12-26 -- leaseKeeper and processEnded: a once-only step's claim names its process and is
  *     taken over when that process ended (once-only-step.ts; security review portion 77, F-5b6f8e418d).
@@ -303,6 +305,18 @@ export async function releaseHeldLease(storage: Storage, config: LeaseConfig, na
     } catch (err) {
         logger.warn(`process lease: could not release ${key}`, { error: String(err) });
     }
+}
+
+/**
+ * Whether another live process holds `lease.<name>`, for a caller that has the node's id and no config.
+ * Never, with one process per node (singleProcess), and never where this process keeps no lease for the
+ * node, such as a CLI command.
+ */
+export async function heldElsewhere(storage: Storage, nodeId: string, name: string): Promise<boolean> {
+    const k = keepers.get(nodeId);
+    if (!k || singleProcess(k.config)) return false;
+    const held = asRef((await storage.getMemory(systemOwner(nodeId), `${LEASE_PREFIX}${name}`))?.value);
+    return !!held && held.name !== k.me.name && await holderAlive(storage, k.config, held);
 }
 
 // ── sweep ticks ──────────────────────────────────────────────────────────────

@@ -32,7 +32,7 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
- *   2027-01-02 — listSkillLibrary reads the owner's agents by owner, not out of every agent of the node.
+ *   2027-01-02 — listSkillLibrary takes the owner's agents from its caller (`linkAgents`) and lists no agent of the node.
  *   2027-01-02 — resolveSkillRef: a skill of the node's library that the reader may not read answers NOT_FOUND, as a
  *     missing one does (Core 2027-01 AUTHZ-16).
  *   2026-12-30 — Every stored manifest is read through readSkillManifest (skill/types.ts). A record that is no manifest
@@ -661,19 +661,19 @@ export async function listSkillsByBinding(
  * the node-wide library, the owner's personal registry, and the skills of every
  * organism workspace the accessor's owner is an active member of. This is how an
  * agent knows which scopes it is working with and what is available to load.
+ * `linkAgents`, the accessor's own agents, adds to each skill which of them hold a ref to it.
  */
 export async function listSkillLibrary(
   storage: Storage, config: AimeatConfig, accessor: SkillAccessor,
-  opts: { links?: boolean } = {},
+  opts: { linkAgents?: ReadonlyArray<{ name: string }> } = {},
 ): Promise<{ node: SkillSummary[]; user: SkillSummary[]; workspace: SkillSummary[] }> {
   const library = await listSkillLibraryPlain(storage, config, accessor);
-  if (opts.links && accessor.ownerName) {
+  if (opts.linkAgents && accessor.ownerName) {
     // Which of the owner's agents hold a ref to each skill. One keyed read per agent; a pinned
     // ref (`…@1.0.2`) counts for the skill it pins and keeps its pin in the answer.
-    const agents = await storage.getAgentsByOwner(accessor.ownerName);
     const byRef = new Map<string, SkillSummary>();
     for (const s of [...library.node, ...library.user, ...library.workspace]) byRef.set(s.ref, s);
-    for (const agent of agents) {
+    for (const agent of opts.linkAgents) {
       const links = await getAgentSkillLinks(storage, config, accessor.ownerName, agent.name);
       for (const link of links) {
         const skill = byRef.get(link.ref.replace(/@\d+\.\d+\.\d+$/, ''));
