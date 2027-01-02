@@ -20,6 +20,7 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2027-01-02 — A package with an MSM part asks msm.install_role before anything registers, on a dry run too.
  *   2026-12-30 — A memory part with an entry that does not fit is 400 INVALID_MEMORY_ENTRY before anything
  *     registers, on a dry run too (security review portion 98, V4-4).
  *   2026-12-28 — A cortex part is registered when no other change of that cortex runs (partInTurn; portion 87, C-4).
@@ -164,7 +165,7 @@ import type { Scheduler } from '../../scheduler.js';
 import { logger } from '../../../utils/logger.js';
 import { isOwnerInPerson } from '../../../utils/gaii.js';
 import { accountsNow, ACCOUNT_GONE, AccountGoneError, type AccountsNow } from '../../account/late-write.js';
-import { installRoleRefusal } from '../../extension-record/install-role.js';
+import { installRoleRefusal, msmInstallRoleRefusal } from '../../extension-record/install-role.js';
 import { packageLockCaller, cortexLockRuleRefusal, packageLockLimitRefusal } from '../../component/package-schema-lock.js';
 import { cortexComponentsOf } from '../../component-memory/package-component-collisions.js';
 import { shelfRefusal } from '../../cortex-record/library.js';
@@ -444,6 +445,9 @@ export async function installPackage(
     // Asked before anything is written: an install without its extension or library would not work.
     const partOff = componentTypeOff(config, pkg.components.map(c => c.type));
     if (partOff) return partOff;
+    // The same for a service integration only the operator registers on this node, on a dry run too.
+    const msmRefused = pkg.components.some(c => c.type === 'msm') ? await msmInstallRoleRefusal(storage, config, owner) : null;
+    if (msmRefused) return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `${msmRefused} Nothing was installed.` };
 
     // Sort components by dependency order for installation
     const componentOrder = sortByDependencies(pkg.components);

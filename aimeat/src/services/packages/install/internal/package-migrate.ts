@@ -30,6 +30,7 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2027-01-02 — An update that adds an MSM part is refused before anything changes when only the operator registers one.
  *   2026-12-30 — A memory part with an entry that does not fit is 400 INVALID_MEMORY_ENTRY before anything
  *     moves, for a part the update adds too (security review portion 98, V4-4).
  *   2026-12-28 — What the owner set on a part since the install stays through its update: who may open or read
@@ -126,6 +127,7 @@
  */
 import type { AimeatConfig } from '../../../../config.js';
 import { featureOff, componentTypeOff } from '../../../feature-switch/switch.js';
+import { msmInstallRoleRefusal } from '../../../extension-record/install-role.js';
 import { limitsFor } from '../../../quota-record/own-limits.js';
 import { validateComponentContent } from '../../../component/content-check.js';
 import type {
@@ -486,6 +488,8 @@ async function migrateNow(
             // a library moved the other parts and the version number, and the new part never came.
             const partOff = action.action === 'install_new' && target ? componentTypeOff(config, [target.type]) : null;
             if (partOff) return { ...partOff, message: `Component "${compId}" cannot be installed now. ${partOff.message} Nothing was changed.` };
+            const msmRefused = action.action === 'install_new' && target?.type === 'msm' ? await msmInstallRoleRefusal(storage, config, owner) : null;
+            if (msmRefused) return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `Component "${compId}" cannot be installed now. ${msmRefused} Nothing was changed.` };
             const content = action.action === 'install_new' ? (target?.content ?? '') : (action.content ?? target?.content ?? '');
             const reserved = reservedKeysInComponent(type, content, nameFor(compId, type));
             if (reserved.length > 0) {

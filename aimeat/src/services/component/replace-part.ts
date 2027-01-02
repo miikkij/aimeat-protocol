@@ -18,6 +18,7 @@
  *   const { result, stays } = await replacePart({ storage, config }, { existing, pkg, input });
  *   await partInTurn({ storage, config }, [type], { name: registeredAs, owner }, () => registerComponent(storage, input));
  * @version-history
+ *   2027-01-02 — An MSM part of the account that is there counts as replaced, so msm.install_role is not asked.
  *   2026-12-29 — The config carried into the new version names every field its owner set (portion 92, H-1).
  *   v1.0.1 — 2026-12-28 — partInTurn takes the owner: a cortex's turn is per installing account.
  *   v1.0.0 — 2026-12-28 — Out of packages/install/internal/package-migrate.ts, with the old version put back
@@ -90,6 +91,7 @@ async function replaceNow(deps: Deps, { existing, pkg, input, installedContent }
   // Whether the part is there now: the replacement of a part that is there adds nothing to what the account
   // holds, and after the delete nobody can tell.
   const replaces = existing?.type === type && (!!previousExtension || !!previousCortex
+    || (type === 'msm' && (await storage.getMsm(registeredAs))?.registeredBy === owner)
     || (type === 'app' && await storage.getLatestVersionNumber(ownerGaii, registeredAs) > 0));
   const old = existing
     ? await deleteKeepingPart(deps, { type: existing.type, registeredAs, ownerGhii: ownerGaii, pkg, next: { type, content: input.content } }) : null;

@@ -91,8 +91,9 @@ curl -X POST https://your-node/v1/msm \
 ```
 
 A change of `AIMEAT_MSM_INSTALL_ROLE` (`msm.install_role` on the admin Config page) takes effect as soon as it
-is saved. With `operator`, a package that brings a new manifest is refused for an account that is not the
-operator's (403 `ACCESS_DENIED`); a manifest the account already registered is still updated by its package.
+is saved. With `operator`, the install of a package that brings a manifest, its preview, and an update that adds
+one are refused whole for an account that is not the operator's (403 `ACCESS_DENIED`). A manifest the account
+already registered is still updated by its package.
 
 There is no MCP tool for MSM yet. An AI connected over MCP registers a manifest through the REST
 route above, with the owner's token.
