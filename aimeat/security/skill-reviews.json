@@ -462,7 +462,7 @@
         "aimeat/src/routes/memory/shared.ts",
         "aimeat/src/storage/memory-sharing.ts"
       ],
-      "digest": "sha256:e58821c2819e5ee9e4db1619"
+      "digest": "sha256:fecb0964ec6d63acbb8df389"
     },
     "node:add-a-crew-agent": {
       "reviewedOn": "2026-12-30",
@@ -1018,7 +1018,7 @@
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a",
-      "aimeat/src/storage/memory-sharing.ts": "c8e438837dac960c"
+      "aimeat/src/storage/memory-sharing.ts": "27b51210a4eb6143"
     },
     "node:add-a-crew-agent": {
       "aimeat/src/routes/agents/device-auth.ts": "1c9b13e0b4274ea5",

@@ -8,7 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
- *   2027-01-02 — A write at `workspace` that names no workspace keeps the ones the row has as it is written
+ *   2027-01-02 — A write at `workspace` that leaves the workspaces out keeps the ones the row has as it is written
  *     (memory-sharing.ts resolveWorkspaceRef; Core DATA-06).
  *   2026-12-30 — listAllMemoryMeta and listAllDeletedMemory take leaveOutKeys (MemoryKeysLeftOut).
  *   2026-12-27 — A record written over a deleted one in the bin keeps its flag count (security review portion 72/73, 72-3).

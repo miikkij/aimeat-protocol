@@ -7,7 +7,8 @@
  * @structure
  *   - resolveGroupId() — the group a record is bound to after this write, given the incoming
  *     record and the row it replaces (null when the record is not group-visible)
- *   - resolveWorkspaceRef() — the workspaces a record is shared with after this write, by the same rules
+ *   - resolveWorkspaceRef() — the workspaces a record is shared with after this write
+ *   - leavesOutWorkspaces() — does a write leave that question to the row it lands on
  *   - isNamedGroup() — does a value from a request name a group at all
  *   - memoryGroupRefusal() — the refusal for a write that would leave a new group record with no group
  *   - unknownGroupRefusal() — the refusal for a group id that names no group, for records and files
@@ -18,8 +19,9 @@
  *   const groupId = resolveGroupId(record, existing);
  * @version-history
  *   v1.4.0 -- 2027-01-02 -- memoryWorkspaceRefusal: a record at `workspace` names its workspace, as a record
- *     at `group` names its group (Core DATA-06). resolveWorkspaceRef: a write that names no workspace keeps the
- *     ones the record has as it is written, so one the owner took away in between stays away.
+ *     at `group` names its group (Core DATA-06). resolveWorkspaceRef: a write that leaves the field out
+ *     keeps the workspaces the record has as it is written, so one the owner took away in between stays
+ *     away; a write that gives the field empty clears them.
  *   v1.3.0 -- 2026-12-26 -- unknownGroupRefusal asks whether the writer may know the group: a group of
  *     others is refused as one that does not exist, and nothing is stored with its id.
  *   v1.2.0 -- 2026-11-05 -- unknownGroupRefusal: a group id naming no group is refused, on memory and files.
@@ -54,14 +56,22 @@ export function resolveGroupId(record: MemoryRecord, existing?: MemoryRecord | {
 }
 
 /**
- * The workspaces a record is shared with after this write, by the rules of resolveGroupId: named ones win,
- * and a write at `workspace` that names none keeps those of a row that is at `workspace` as it is written.
+ * Whether a write at `workspace` leaves the workspaces to the row it lands on: the record has no
+ * `workspaceRef` field at all. A field that is there and empty says "none", as `allowedOrigins` does.
+ */
+export function leavesOutWorkspaces(record: Pick<MemoryRecord, 'visibility' | 'workspaceRef'>): boolean {
+  return record.visibility === 'workspace' && !Object.hasOwn(record, 'workspaceRef');
+}
+
+/**
+ * The workspaces a record is shared with after this write: the ones the record names, and for a write that
+ * leaves the field out (leavesOutWorkspaces) those of a row that is at `workspace` as it is written.
  * A row at another level passes none on, so closing a record ends the share.
  */
 export function resolveWorkspaceRef(
   record: Pick<MemoryRecord, 'visibility' | 'workspaceRef'>, existing?: { visibility?: string; workspaceRef?: string | null } | null,
 ): string | null {
-  if (record.workspaceRef || record.visibility !== 'workspace') return record.workspaceRef ?? null;
+  if (!leavesOutWorkspaces(record)) return record.workspaceRef ?? null;
   return existing?.visibility === 'workspace' ? existing.workspaceRef ?? null : null;
 }
 

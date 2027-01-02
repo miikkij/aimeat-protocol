@@ -9,7 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
- *   2027-01-02 — A write at `workspace` that names no workspace keeps the ones the row has as it is written
+ *   2027-01-02 — A write at `workspace` that leaves the workspaces out keeps the ones the row has as it is written
  *     (memory-sharing.ts resolveWorkspaceRef; Core DATA-06).
  *   2026-12-30 — Every value goes to jsonb through jsonb() (helpers.ts).
  *   2026-12-30 — listAllMemoryMeta, listAllDeletedMemory and searchText take leaveOutKeys (../memory-rows.ts withoutKeys).
@@ -87,7 +87,7 @@ import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
 import type { BinPosition, KeyActivityRow, MemoryKeysLeftOut, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import type { PostgresKyselyStorage } from '../index.js';
-import { resolveGroupId, resolveWorkspaceRef } from '../../../memory-sharing.js';
+import { leavesOutWorkspaces, resolveGroupId, resolveWorkspaceRef } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
 import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, flagsInBin, versionKeysWithoutRecord, withoutKeys } from '../memory-rows.js';
 import { annotation, archiveKept, flagsAndOrigins, insertCols } from '../memory-write-columns.js';
@@ -297,7 +297,7 @@ export const memoryMethods = {
       // none (rowToRecord), so it compares as none here too.
       if (record.visibility === 'group' && !record.groupId) q = q.where(sql<boolean>`COALESCE("groupId", '') = ${updGroupId ?? ''}`);
       // The workspaces taken from the read likewise, and only from a row that is still at the level it had.
-      if (record.visibility === 'workspace' && !record.workspaceRef) {
+      if (leavesOutWorkspaces(record)) {
         q = q.where(sql<boolean>`COALESCE("workspaceRef", '') = ${updWorkspaceRef ?? ''} AND "visibility" = ${existing.visibility}`);
       }
       const written = await q.returning('version').executeTakeFirst();

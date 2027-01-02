@@ -18,6 +18,9 @@
  * @structure CHAT_LIST_MAX_CHARS · CHAT_TOOL_TEXT · listedForChat(json, params) · shortenChatTools(mcp, names)
  * @usage in createMcpServer, for role 'chat', after keepOnly(): shortenChatTools(mcp, toolsForSurface('chat'))
  * @version-history
+ *   2027-01-02 — aimeat_memory_write's `workspace_refs` stays off the chat listing, as `group_id` does, and its
+ *     short text names the level: the new parameter took the start set to 26 979 characters, over 26 800.
+ *     aimeat_memory_list's filters, which its short text names, carry no words of their own.
  *   2026-12-28 — aimeat_handbook_get and aimeat_app_publish name the start of a new app that keeps records;
  *     handbook_get's other words are fewer, because the set had reached 26 817 characters, over 26 800.
  *   2026-12-28 — aimeat_memory_read gets a short text: the notice about others' text, which it carries
@@ -90,14 +93,14 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
         unlisted: ['owner', 'spec_token', 'spec_ack', 'ai_provenance_id', 'content_base64', 'cortex_agents', 'version', 'icon', 'tags', 'category'],
     },
     aimeat_memory_write: {
-        description: 'Save a memory entry (any JSON) under `key`; writing the same key again updates it. `visibility`: private (default), owner, members, public, group (with group_id) or organism:<id>.',
+        description: 'Save a memory entry (any JSON) under `key`; the same key updates it. `visibility`: private (default), owner, members, public, group (with group_id), workspace (with workspace_refs) or organism:<id>.',
         params: {
-            ai_provenance: 'When a model wrote it: { level: "ai-generated", model: your own model id }; text a person wrote: { level: "original" }.',
-            key: 'Such as "notes/today".',
+            ai_provenance: 'A model wrote it: { level: "ai-generated", model: your own model id }; a person did: { level: "original" }.',
+            key: 'Like notes/today.',
             value: '', patch: '', visibility: '', tags: '',
         },
         fields: PROVENANCE_FIELDS,
-        unlisted: ['ai_provenance_id', 'group_id', 'ttl_hours', 'owner_scope', 'expected_version'],
+        unlisted: ['ai_provenance_id', 'group_id', 'workspace_refs', 'ttl_hours', 'owner_scope', 'expected_version'],
         // Any JSON, and one of the visibility words the description names.
         plain: { value: {}, patch: {}, visibility: { type: 'string' } },
     },
@@ -133,6 +136,7 @@ export const CHAT_TOOL_TEXT: Record<string, ChatToolText> = {
     },
     aimeat_memory_list: {
         description: 'List your memory entries: metadata only, read a value with aimeat_memory_read. `owner_scope: true` adds the owner\'s and same-owner agents\' memory. Filter with `prefix`, `visibility` and `tags`; pass `limit` on a large store.',
+        params: { prefix: '', visibility: '', tags: '' },
     },
     // The page size stays off the chat listing: the default page is what a chat reads, and `q` and
     // `cursor` reach the rest. The parameters the description names carry few words of their own.
