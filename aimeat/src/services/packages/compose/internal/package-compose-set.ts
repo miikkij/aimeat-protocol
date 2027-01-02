@@ -22,6 +22,8 @@
  *   problem the dry run would list, before anything is written.
  * @structure ComposeSetInput · ComposeSetResult · composeSet(deps, caller, input)
  * @version-history
+ *   2027-01-02 — A description or category that is not text, and tags that are not a list of text, are refused
+ *     before the first package is written.
  *   2026-12-30 — Reads a long run of spaces or marks in one pass (utils/trim-end.ts; security review portion 98).
  *   2026-12-26 — The composing account is read once, before the first app: every package of the set and
  *     the bundle are stored only while it stands, 410 ACCOUNT_GONE (security review portion 60).
@@ -52,6 +54,7 @@ import type { AppWorkspaceDeclaration } from '../../../app/workspaces.js';
 import { appDisplayName } from '../../../app-record/app-ref.js';
 import { accountsNow } from '../../../account/late-write.js';
 import { trimOf } from '../../../../utils/trim-end.js';
+import { isTextList, notText } from '../../../../utils/text-fields.js';
 
 export interface ComposeSetInput {
     /** The set's package name; with the owner it forms the bundle's group id. */
@@ -134,6 +137,10 @@ export async function composeSet(deps: PackageComposeDeps, who: PackageComposeCa
     if (!Array.isArray(input.apps) || input.apps.length === 0) return fail(400, 'INVALID_INPUT', 'apps lists the filenames of your apps the set contains.');
     if (input.apps.length > MAX_APPS) return fail(400, 'INVALID_INPUT', `A set contains at most ${MAX_APPS} apps.`);
     if (new Set(input.apps).size !== input.apps.length) return fail(400, 'INVALID_INPUT', 'An app is listed twice.');
+    // The bundle is written last, so what it cannot store is refused here, before the apps' packages are.
+    const wrongText = notText(input, ['description', 'category']);
+    if (wrongText) return fail(400, 'INVALID_INPUT', `${wrongText} must be text.`);
+    if (input.tags != null && !isTextList(input.tags)) return fail(400, 'INVALID_INPUT', 'tags must be a list of text.');
     const name = input.name.trim();
     const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim().slice(0, 200) : name;
     const orgKey = input.organism?.key ?? 'main';

@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2027-01-02 — A visibility that is not one of the levels is refused, 400 INVALID_INPUT, as the other writers refuse it.
  *   2027-01-02 — A copy at `workspace` lands on a record that has a workspace, and keeps it (Core DATA-06).
  *   2026-12-30 — A copy a write guard refused names no schema address (it read `undefined`).
  *   2026-12-29 — A stored package manifest with the old pacing name is copied (node 5.0.0).
@@ -115,7 +116,8 @@ import { crewModelWriteRefusal } from '../../services/crews-record/llm-guard.js'
 import { classifyAfterWrite } from '../../services/classification/classify-on-write.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
-import { organismVisibilityRefusal } from '../../services/place/visibility.js';
+import { isStoredVisibility, organismVisibilityRefusal } from '../../services/place/visibility.js';
+import { STORED_VISIBILITY_WORDS } from '../../utils/visibility-words.js';
 import { memoryGroupRefusal, memoryWorkspaceRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publishing/publish-gate.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
@@ -144,6 +146,11 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
 
     if (!source_gaii || !key) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'source_gaii and key are required'));
+      return;
+    }
+    // None given (an empty one too) means private, below.
+    if (targetVis && !isStoredVisibility(targetVis)) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `visibility must be one of: ${STORED_VISIBILITY_WORDS.join(', ')}, or "organism:<organism id>"`));
       return;
     }
     // Anonymous namespace enforcement, as POST /v1/memory (crud.ts): the copy lands under the caller's

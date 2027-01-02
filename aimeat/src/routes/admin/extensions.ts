@@ -13,6 +13,7 @@
  *   - /scaffold, /:name/actions, GET|PUT /:name/scripts/:actionId: authoring endpoints
  *
  * @version-history
+ *   2027-01-02 -- A script write without a body answers 400 VALIDATION_ERROR.
  *   2026-12-23 -- An install, a scaffold, a script written, an action added and a reinstall write the
  *     operator's usage line, and a reinstall of another account's extension is on that person's account
  *     feed (security review portion 45, F-337154b7e4).
@@ -515,7 +516,7 @@ actions:
       const actionsDir = extensionsPath(name, 'actions');
       const scriptPath = isSafeSegment(actionId) ? extensionsPath(name, 'actions', `${actionId}.js`) : null;
       if (!extDir || !actionsDir || !scriptPath) { res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Invalid extension name or action id')); return; }
-      const body = req.body as Record<string, unknown>;
+      const body = (req.body ?? {}) as Record<string, unknown>;
       const scriptContent = body.scriptContent as string;
 
       if (!scriptContent || typeof scriptContent !== 'string') {

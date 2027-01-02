@@ -19,6 +19,7 @@
  * @structure registerSetupRegisterRoute(router, deps) — the route, with the admin check passed in
  * @usage registerSetupRegisterRoute(router, { config, storage, rateLimiter: adminAuthLimit, admitAdmin });
  * @version-history
+ *   2027-01-02 -- A display_name that is not text is refused, 400 INVALID_INPUT, before the account is made.
  *   2027-01-02 -- Every answer is the response envelope (Core 2027-01, HTTP-01). A success keeps its earlier
  *     top-level fields and a refusal its top-level `code`, for one release; `error` is the envelope's object.
  *   2026-12-23 -- The account is written through createAccountRows: of two registrations at once one
@@ -48,6 +49,7 @@ import { hashPassword } from '../../services/sign-in/password.js';
 import { emitChange } from '../../services/event-bus.js';
 import { validatePasswordStrength } from '../../utils/password-validation.js';
 import { logger } from '../../utils/logger.js';
+import { notText } from '../../utils/text-fields.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { adminSetupSecretDir, removeAdminSetupSecretFile } from '../../services/node-admin/setup-secret.js';
 import { createAccountRows, recordAccountCreated, OperatorExistsError, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
@@ -94,6 +96,10 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
         const { name, display_name, password } = req.body ?? {};
         if (!name || typeof name !== 'string') {
             refuse(res, 400, 'INVALID_INPUT', 'name is required');
+            return;
+        }
+        if (notText(req.body, ['display_name'])) {
+            refuse(res, 400, 'INVALID_INPUT', 'display_name must be text');
             return;
         }
 

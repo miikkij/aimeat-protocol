@@ -5,6 +5,7 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — POST /v1/federation/peers refuses a node_id or url that is not text, 400 INVALID_INPUT.
  *   2027-01-02 — A promotion measures the protocol version the peer's card states (services/federation/peer-version.ts, Core FED-12).
  *   2026-12-26 — A peer is not measured against the default criteria when the network policy cannot be read:
  *     it is not eligible, `policy_unreadable`, and `force` still promotes it (security review portion 66, F-b3dace63b9).
@@ -121,6 +122,7 @@ import { noteSupportUpstreamChoice } from '../../services/federation/support-ups
 import { recordSupportMove, setSupportUpstream, supportStanding, supportUpstreamRefusal, takeSupportFromOthers } from '../../services/federation-admin/support-switch.js';
 import { recordPeeringDecision } from '../../services/operator-record/access-audit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
+import { notText } from '../../utils/text-fields.js';
 
 export function registerPeersRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // GET /v1/admin/peering/requests — list pending peering requests (operator)
@@ -431,6 +433,11 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
         if (!node_id || !url) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'node_id and url are required'));
+            return;
+        }
+        const wrongField = notText(req.body, ['node_id', 'url']);
+        if (wrongField) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${wrongField} must be text`));
             return;
         }
         if (node_id === config.nodeId) {

@@ -28,6 +28,8 @@
  *   import { adminUsageRouter } from './routes/admin/usage.js';
  *   app.use(adminUsageRouter(config, storage));
  * @version-history
+ *   v1.7.2 — 2027-01-02 — The archive prune takes only a day that exists: the timestamps are compared as
+ *     text, so 2026-13-01 covered every row of 2026.
  *   v1.7.1 — 2026-12-30 — /summary passes the config, which the value report asks a workspace's read gate with.
  *   v1.6.2 — 2026-12-22 — /house: a call an agent reports is under `own`, never under `node`
  *     (services/usage-read/key-scope.ts; security review portion 31).
@@ -67,6 +69,7 @@ import { resolveOwnerAppRef } from '../../services/app-record/app-ref.js';
 import { nodeGatewayView, type NodeGatewayView } from '../../services/mcp-client/gateway-view.js';
 import { buildUsagePage } from '../../services/usage/page.js';
 import { chatUsesSharedKey } from '../../services/ai-record/chat-shared-key.js';
+import { isRealDay } from '../../services/finance/business-day.js';
 import { freeModelOf } from '../../services/ai/openrouter-region.js';
 import { nodeOpenRouterKey } from '../../services/ai/node-openrouter-key.js';
 import { logger } from '../../utils/logger.js';
@@ -359,9 +362,9 @@ export function adminUsageRouter(config: AimeatConfig, storage: Storage): Router
     requireAuth(), requireOperator(storage),
     async (req: Request, res: Response) => {
       const before = typeof req.body?.before === 'string' ? req.body.before : '';
-      if (!ISO_DAY.test(before)) {
+      if (!isRealDay(before)) {
         return res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-          'before is required, as YYYY-MM-DD. This destroys archived usage records and is never defaulted.'));
+          'before is required, as YYYY-MM-DD, and has to be a day that exists. This destroys archived usage records and is never defaulted.'));
       }
       if (req.body?.confirm !== true) {
         return res.status(400).json(error(config.nodeId, 'CONFIRMATION_REQUIRED',

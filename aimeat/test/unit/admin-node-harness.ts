@@ -8,6 +8,7 @@
  * @structure AdminNode · startAdminNode(name, routers, tools?, moreScopes?)
  * @usage const node = await startAdminNode('trail', (config, storage) => [adminSeo(config, storage)]);
  * @version-history
+ *   v1.1.0 — 2027-01-02 — call() takes a content type, for a request without a parsed body.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 45).
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -42,7 +43,8 @@ export interface AdminNode {
   /** A session of alice, who is no operator. */
   aliceToken: string;
   addAgent(name: string, owner: string, over?: Partial<AgentRecord>): Promise<string>;
-  call(method: string, path: string, token: string, body?: unknown): Promise<Answer>;
+  /** `contentType` other than JSON reaches the handler with no parsed body at all. */
+  call(method: string, path: string, token: string, body?: unknown, contentType?: string): Promise<Answer>;
   /** Runs a registered MCP tool as the operator's agent; `text` is the answer the tool gave. */
   tool(name: string, args: Record<string, unknown>): Promise<{ isError: boolean; text: string }>;
   /** The operator's usage rows of one coordinate, oldest first. */
@@ -119,9 +121,9 @@ export async function startAdminNode(
   const opGhii = `opal@${nodeId}`;
   return {
     nodeId, config, storage, opGhii, agentGaii, opToken, agentToken, aliceToken, addAgent,
-    async call(method, path, token, body) {
+    async call(method, path, token, body, contentType = 'application/json') {
       const res = await fetch(`${base}${path}`, {
-        method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        method, headers: { 'Content-Type': contentType, Authorization: `Bearer ${token}` },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const text = await res.text();

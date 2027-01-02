@@ -12,6 +12,7 @@
  *   - GET    /v1/push/vapid-key  — public VAPID key (no auth)
  * @usage app.use(pushRouter(config, storage, pushService));
  * @version-history
+ *   2027-01-02 — A registration without a body answers 400 VALIDATION_ERROR.
  *   2026-12-24 — A device a person's own browser registers is stored with its sign-in, so signing out
  *     ends it (security review, item 32.1).
  *   2026-12-22 — A registration has bounded sizes (services/notifications/push-devices.ts), names the agent that made
@@ -128,7 +129,7 @@ export function pushRouter(config: AimeatConfig, storage: Storage, pushService: 
       // devices) rather than GHII-scoped, so this is the account layer on purpose; it is never read
       // from the request body, which is what keeps one principal out of another's stream.
       const ownerName = req.auth!.owner;
-      const { endpoint, keys } = req.body;
+      const { endpoint, keys } = req.body ?? {};
       if (!endpoint || !keys?.p256dh || !keys?.auth) {
         res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'Missing endpoint or keys (p256dh, auth)'));
         return;

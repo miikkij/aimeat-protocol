@@ -32,6 +32,7 @@
  * @usage
  *   const out = await proposeAgent({ config, storage }, principal, { name, purpose, scopes });
  * @version-history
+ *   2027-01-02 — A purpose or display_name that is not text is refused, 400 INVALID_INPUT.
  *   2026-12-29 — The choice of the computer moved to internal/proposal-computer.ts.
  *   2026-12-29 — A proposal, what its page shows and what its approval gives stay within the most an
  *     agent may hold on this node (config.maxAgentScopes, node-scope-limit.ts), and the warning
@@ -136,6 +137,7 @@ import { withInvitesSentence } from './internal/invites.js';
 import { isValidCron } from '../schedule-record/gate.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { serviceNameRefusal } from '../operator-services-record/service-key.js';
+import { notText } from '../../utils/text-fields.js';
 
 /**
  * The warning for a proposal whose permissions hold every task of the agent for the owner's OK
@@ -475,6 +477,9 @@ export async function proposeAgent(
     return fail(400, 'INVALID_INPUT',
       'An agent name is 3 to 40 characters, lowercase letters, digits and hyphens, starting with a letter.');
   }
+  // The owner decides from these two, so they are shown as the proposer wrote them.
+  const wrongText = notText(input, ['purpose', 'display_name']);
+  if (wrongText) return fail(400, 'INVALID_INPUT', `${wrongText} must be text.`);
   const purpose = String(input.purpose ?? '').trim();
   if (purpose.length < 10) {
     return fail(400, 'INVALID_INPUT',

@@ -108137,7 +108137,7 @@ paths:
       description: >-
         Deliberately not a scheduled job. Archived rows are what answers a billing dispute or a legal
         question months later, so the date is required, is never defaulted, and confirm true is
-        required alongside it.
+        required alongside it. A day that does not exist (2026-02-30) is refused with 400.
       tags: [Admin]
       security:
         - BearerAuth: []

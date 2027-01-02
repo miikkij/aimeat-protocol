@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — An import whose display_name, description or capabilities are not text, and a port to an address
+ *     that is not http or https, answer 400 INVALID_INPUT before anything is written or taken.
  *   2026-12-27 — An import past the account's number of agents is refused, 409 AGENT_LIMIT, and an imported agent is never a computer's anchor (consumer accounts phase 6).
  *   2026-12-26 — The actions of an imported bundle are held to the number, the trust score, the pacing
  *     ceiling and the field lengths a publish asks, and the refused ones are named in
@@ -180,6 +182,8 @@ import { removedNameRefusal } from '../../services/agent/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
 import { agentLimitRefusal, storeNewAgent } from '../../services/agent/agent-limit.js';
 import { originListRefusal } from '../../utils/origin-list.js';
+import { isTextList, notText } from '../../utils/text-fields.js';
+import { isHttpUrl } from '../../utils/blocked-ip.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 /** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
@@ -287,8 +291,16 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
       return;
     }
+    // These go into the agent's record, which the public catalogue searches as text.
+    const wrongField = notText(agentData, ['display_name', 'description'])
+      ?? (agentData.capabilities == null || isTextList(agentData.capabilities) ? null : 'capabilities');
+    if (wrongField) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+        `agent.${wrongField} must be ${wrongField === 'capabilities' ? 'a list of text' : 'text'}`));
+      return;
+    }
 
-    const newGaii = buildGAII(agentData.name, agentData.owner, config.nodeId);
+    const newGaii =buildGAII(agentData.name, agentData.owner, config.nodeId);
     const existing = await storage.getAgent(newGaii);
     if (existing) {
       res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Agent "${agentData.name}" already exists on this node`));
@@ -462,6 +474,11 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const { target_node_url, target_node_id } = req.body ?? {};
     if (!target_node_url) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_node_url is required'));
+      return;
+    }
+    // Asked before the fee: a pointer to an address that does not parse sends nobody anywhere.
+    if (typeof target_node_url !== 'string' || !isHttpUrl(target_node_url)) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_node_url must be the address of the other node, starting with https:// or http://'));
       return;
     }
 

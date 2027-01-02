@@ -5,6 +5,8 @@
  * @description Federation catalogue sync (signed upsert of peer actions) + trust-advisory routes
  *   (warning/suspend/ban with tier demotion and peer purge). Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — The operator's own advisory refuses a target_node, reason or evidence_hash that is not text,
+ *     400 INVALID_INPUT.
  *   2026-12-28 — A signed trust notice of a person's home computer is refused (security review, portion 88).
  *   2026-12-24 — A ban removes the peer through removePeer (services/federation/peer-remove.ts), as every
  *     other removal: its work is cancelled, its stored copies go, and a home computer's join ends.
@@ -62,6 +64,7 @@ import { storePeerCatalogue, type StoredCatalogue } from '../../services/federat
 import { settleAfterStore } from '../../services/federation/peer-end.js';
 import { PeerStoreBusy } from '../../services/federation/peer-store-turn.js';
 import { removePeer } from '../../services/federation/peer-remove.js';
+import { notText } from '../../utils/text-fields.js';
 
 export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // POST /v1/federation/catalogue-sync — Receive catalogue updates from peer
@@ -235,6 +238,12 @@ export function registerCatalogueTrustRoutes(router: Router, config: AimeatConfi
 
         if (!(TRUST_ADVISORY_TYPES as readonly string[]).includes(advisory_type)) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `advisory_type must be one of: ${TRUST_ADVISORY_TYPES.join(', ')}`));
+            return;
+        }
+
+        const wrongField = notText(req.body, ['target_node', 'reason', 'evidence_hash']);
+        if (wrongField) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${wrongField} must be text`));
             return;
         }
 

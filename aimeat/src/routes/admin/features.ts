@@ -12,6 +12,8 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2027-01-02 — The group mail refuses a subject or body that is not text, and a push template
+ *     saved without a body answers 400 VALIDATION_ERROR.
  *   2026-12-26 — The directory statistics count what a signed-in account may be shown, as the directory does
  *     (services/catalogue/directory.ts DirectoryReader; security review portion 63).
  *   2026-12-25 — PUT /v1/admin/ghii/:ghii/cors takes a bare owner name too, as aimeat_admin_cors_set promises on every surface.
@@ -90,6 +92,7 @@ import { clearProfileContent, deleteLeftoverProfile, readProfileContent } from '
 import { deleteCsmAs } from '../../services/csm/csm-service.js';
 import { callerOf } from '../../middleware/caller.js';
 import { recordVerification } from '../../services/account/verification-history.js';
+import { notText } from '../../utils/text-fields.js';
 
 function param(p: string | string[]): string {
     return Array.isArray(p) ? p[0] : p;
@@ -337,6 +340,11 @@ export function adminFeaturesRouter(
             res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'subject and body are required'));
             return;
         }
+        const wrongField = notText(req.body, ['subject', 'body']);
+        if (wrongField) {
+            res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `${wrongField} must be text`));
+            return;
+        }
         // The request is judged before the service state: a group that does not exist is a bad
         // request whether or not this node can send, and answering EMAIL_DISABLED to it sends the
         // caller to fix the wrong thing.
@@ -566,7 +574,7 @@ export function adminFeaturesRouter(
             res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', `Invalid locale. Valid: ${SUPPORTED_LOCALES.join(', ')}`));
             return;
         }
-        const { fields } = req.body;
+        const { fields } = req.body ?? {};
         if (!fields || typeof fields.body !== 'string') {
             res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'fields.body is required'));
             return;

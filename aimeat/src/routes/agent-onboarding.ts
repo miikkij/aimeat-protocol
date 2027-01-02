@@ -12,6 +12,7 @@
  *   - DELETE /v1/agents/:name/onboarding/override    -- Clear readiness override
  *   - DELETE /v1/agents/:name/onboarding           -- Cancel onboarding
  * @version-history
+ *   2027-01-02 — PUT /v1/agents/:name/onboarding/override refuses a reason that is not text, 400 INVALID_INPUT.
  *   2026-12-25 — A restart clears the previous run's completion date, score and level on PostgreSQL too: they
  *     stayed there until the new run wrote its own (security review portion 58, coherence remark 4).
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
@@ -86,6 +87,7 @@ import { detectPlatform } from '../services/agent/platform-detector.js';
 import { createT, detectLocale } from '../i18n.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { logger } from '../utils/logger.js';
+import { notText } from '../utils/text-fields.js';
 import { buildPostOnboardingChecklist } from '../services/onboarding/post-checklist.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
@@ -399,6 +401,10 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
     const validLevels = ['basic', 'standard', 'full', 'expert'];
     if (!level || !validLevels.includes(level)) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', t(req, 'agentOnboarding.errors.invalidLevel')));
+      return;
+    }
+    if (notText(req.body, ['reason'])) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reason must be text'));
       return;
     }
 

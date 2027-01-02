@@ -13,6 +13,7 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2027-01-02 — A trust advisory refuses an evidence_hash that is not text, 400 INVALID_INPUT.
  *   2026-12-29 — A revoked operator's own address leaves the list of the mailed compliance report (security
  *     review portion 90, C-3).
  *   2026-12-27 — The role routes give and take the moderator role too (consumer accounts phase 5).
@@ -103,6 +104,7 @@ import { accountsOverQuota } from '../../services/quota/over-quota.js';
 import { takeEndedOperatorOffReportMail } from '../../services/compliance-record/report-mail-list.js';
 import { sendTrustNotice, type TrustAdvisoryType } from '../../services/federation/trust-notice.js';
 import { logger } from '../../utils/logger.js';
+import { notText } from '../../utils/text-fields.js';
 
 export function adminMonitoringRouter(
     config: AimeatConfig,
@@ -459,6 +461,10 @@ export function adminMonitoringRouter(
         if (typeof target_node !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(target_node)
             || typeof reason !== 'string' || reason.length > 1000) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'target_node must be a node id and the reason at most 1000 characters.'));
+            return;
+        }
+        if (notText(req.body, ['evidence_hash'])) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'evidence_hash must be text'));
             return;
         }
 

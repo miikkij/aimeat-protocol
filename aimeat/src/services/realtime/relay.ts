@@ -21,6 +21,7 @@
  *   const relays = new FederationRelays(config, (roomId, msg) => broadcast(roomId, msg));
  *   relays.connect(localRoomId, 'https://other.example', remoteRoomId, token);
  * @version-history
+ *   2027-01-02 — The address is built before the link is registered, so one that cannot be built leaves no link.
  *   2026-12-24 — A home computer is not asked for its rooms.
  *   2026-12-22 — Initial (moved from manager.ts; security review portion 32).
  */
@@ -106,14 +107,15 @@ export class FederationRelays {
   connect(localRoomId: string, remoteNodeUrl: string, remoteRoomId: string, token: string): void {
     const key = `${localRoomId}:${remoteRoomId}`;
     if (this.links.has(key)) return;
-    const link: RelayLink = { localRoomId, ws: null, ended: false };
-    this.links.set(key, link);
 
     // The token is one the REMOTE node issued, and it travels in the Authorization header: in the URL
     // it was written to the remote reverse proxy's access log (secrets audit 2026-10-09, d3). A
     // node-side client can set a header, so it needs no ticket, and every node version accepts the
     // header on this upgrade.
     const wsUrl = remoteNodeUrl.replace(/^http/, 'ws') + `/v1/realtime/ws?room=${encodeURIComponent(remoteRoomId)}&nick=${encodeURIComponent(`relay:${this.config.nodeId}`)}`;
+
+    const link: RelayLink = { localRoomId, ws: null, ended: false };
+    this.links.set(key, link);
 
     // Imported here to avoid bundling issues.
     import('ws').then(({ default: WsConstructor }) => {

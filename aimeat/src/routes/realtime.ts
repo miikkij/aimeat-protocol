@@ -13,6 +13,8 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2027-01-02 — POST /v1/realtime/relay refuses a field that is not text and an address that is not http, https,
+ *     ws or wss, 400 INVALID_INPUT.
  *   2026-12-28 — A room whose maker's content is kept from the public (moderation.hide_closed_content) is in no
  *     open list, and its own answer leaves out the name, the tags and the maker (security review portion 85, B-6).
  *   2026-12-25 — DELETE /v1/realtime/rooms/:roomId is open to every agent and app of the account that made
@@ -71,6 +73,7 @@ import { callerOf } from '../middleware/caller.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { signedInOnly } from '../config/visibility.js';
+import { notText } from '../utils/text-fields.js';
 
 export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeManager: RealtimeManager, peers?: Map<string, PeerInfo>): Router {
   const router = Router();
@@ -417,6 +420,15 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     const { local_room_id, remote_node_url, remote_room_id, token } = req.body ?? {};
     if (!local_room_id || !remote_node_url || !remote_room_id || !token) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'local_room_id, remote_node_url, remote_room_id, and token are required'));
+      return;
+    }
+    const wrongField = notText(req.body, ['local_room_id', 'remote_node_url', 'remote_room_id', 'token']);
+    if (wrongField) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${wrongField} must be text`));
+      return;
+    }
+    if (!/^(?:https?|wss?):\/\//i.test(remote_node_url) || !URL.canParse(remote_node_url)) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'remote_node_url must be the address of the other node, starting with https:// or http://'));
       return;
     }
 

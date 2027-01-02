@@ -12,6 +12,7 @@
  *
  *   Design: docs/internal/telemetria/02-design.md
  * @version-history
+ *   2027-01-02 -- The archive prune refuses a day that does not exist.
  *   2026-12-25 -- Rule 2b: the summary still holds its rows after the refused rebuild.
  *   v1.2.1 -- 2026-11-15 -- Audit L124: the setup's agent create must answer 201, not 200 or 409.
  *   v1.2.0 -- 2026-11-14 -- apps-used rows carry last_bucket, the day the reader last used the app,
@@ -287,6 +288,18 @@ await test('Archive prune refuses without an explicit date and an explicit confi
     });
     assert(noConfirm.status === 400, `no confirm: expected 400, got ${noConfirm.status}`);
     assert(noConfirm.body.error?.code === 'CONFIRMATION_REQUIRED', `names why, got ${noConfirm.body.error?.code}`);
+});
+
+await test('Archive prune refuses a day that does not exist, and takes a real one', async () => {
+    const prune = (before: string) => json('/v1/admin/usage/archive/prune', {
+        method: 'POST', headers: authOp(), body: JSON.stringify({ before, confirm: true }),
+    });
+    for (const day of ['2026-13-01', '2026-02-30', '2026-00-10']) {
+        const refused = await prune(day);
+        assert(refused.status === 400, `${day}: expected 400, got ${refused.status}`);
+    }
+    const real = await prune('2020-02-29');
+    assert(real.status === 200, `a real day: expected 200, got ${real.status} ${JSON.stringify(real.body.error)}`);
 });
 
 await test('A rebuild past the hot window is refused rather than deleting what it cannot refill', async () => {

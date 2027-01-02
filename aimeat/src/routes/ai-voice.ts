@@ -6,6 +6,7 @@
  * @structure registerVoiceRoutes; voiceAppId binds app tokens to their signed identity
  * @usage registerVoiceRoutes(router, config, storage)
  * @version-history
+ *   2027-01-02 - voiceAppId refuses an app_id that is not text, 400 INVALID_BODY.
  *   2026-12-29 - The call's limit is read from ROUTE_WAIT_MS, which its callers wait for; the value is the same.
  *   2026-11-04 - The asking agent is the request's caller's (`callerOf(req).payer`), the answer aiPayerOf
  *     gave (codebase analysis 2026-11-03, item B1).
@@ -45,6 +46,10 @@ import { namesSignedApp } from '../services/ai/app-id.js';
 import { setProvenanceHeaders, envelopeMeta, type ServedProvenance } from '../services/ai/provenance-marks.js';
 import { toIetfHeader } from '../services/ai/provenance-adapters.js';
 import { AI_PROVENANCE_SPEC_V1 } from '../models/ai-provenance-schemas.js';
+import { notText } from '../utils/text-fields.js';
+
+/** What every AI route answers, with 400 INVALID_BODY, to an app_id that is not text. */
+export const APP_ID_NOT_TEXT = 'app_id must be text: the app\'s file name, or leave it out.';
 
 /**
  * The `AI-Disclosure` value a stream sends before its record exists: the IETF structured field for a
@@ -71,6 +76,7 @@ function withRecordUrl(event: Record<string, unknown>): Record<string, unknown> 
  * attributed to the signed reference either way.
  */
 export function voiceAppId(req: Request, requested?: string): string | undefined {
+  if (notText({ app_id: requested }, ['app_id'])) throw new AiCompletionError('INVALID_BODY', 400, APP_ID_NOT_TEXT);
   if (req.auth?.roles.includes('app')) {
     const trusted = req.auth.app;
     if (!trusted) throw new AiCompletionError('APP_ID_REQUIRED', 403, 'The app token has no application identity.');
