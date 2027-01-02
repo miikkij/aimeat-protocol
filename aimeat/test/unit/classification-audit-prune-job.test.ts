@@ -5,9 +5,11 @@
  * @description The classification audit log and the exceptions list age on every node, whether or
  *   not consent is on. Until 2026-09-30 their prune ran inside core:consent-audit-prune, which is
  *   seeded and registered only when AIMEAT_CONSENT is on, so a node with consent off kept both for
- *   ever (TARGET-082).
+ *   ever (TARGET-082). The consent audit itself ages on every node too.
  *
  * @version-history
+ *   2027-01-02 — core:consent-audit-prune is expected with consent off. The old assertion held a defect:
+ *     refused reads were audited there and nothing deleted the rows.
  *   v1.0.0 — 2026-09-30 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -30,7 +32,8 @@ describe('the classification audit prune runs with consent off', () => {
     } as unknown as Storage;
     await seedCoreScheduledJobs(consentOff, storage);
     expect(created).toContain('core:classification-audit-prune');
-    expect(created).not.toContain('core:consent-audit-prune');
+    expect(created).toContain('core:consent-audit-prune');
+    expect(created).not.toContain('core:consent-expiry');
   });
 
   it('has its handler registered', () => {
@@ -38,6 +41,7 @@ describe('the classification audit prune runs with consent off', () => {
     const scheduler = { registerCoreHandler: (name: string) => { handlers.push(name); } } as unknown as Scheduler;
     registerCoreHandlers(scheduler, consentOff, { getTableRowCounts: async () => ({}) } as unknown as Storage);
     expect(handlers).toContain('classification-audit-prune');
-    expect(handlers).not.toContain('consent-audit-prune');
+    expect(handlers).toContain('consent-audit-prune');
+    expect(handlers).not.toContain('consent-expiry');
   });
 });

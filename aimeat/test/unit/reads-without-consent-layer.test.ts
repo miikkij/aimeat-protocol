@@ -28,6 +28,7 @@ import { initDownloadTokenKeys } from '../../src/services/stored-files/download-
 import { storageFilesRouter } from '../../src/routes/storage-files.js';
 import { authorizeRead } from '../../src/services/access-guard.js';
 import { readStoredRecord } from '../../src/services/memory/record-read.js';
+import { flushConsentAudit, initConsentAuditBuffer } from '../../src/services/consent-audit/audit-buffer.js';
 
 const NODE = 'no-consent-node';
 const AT = '2026-06-01T00:00:00.000Z';
@@ -56,6 +57,10 @@ async function put(owner: string, key: string, visibility: string, more: Record<
 }
 const status = async (owner: string, key: string, who?: string): Promise<number> =>
   (await fetch(`${base}/v1/pub/${encodeURIComponent(owner)}/${key}`, { headers: who ? { 'x-as': who } : {} })).status;
+
+const shareWithFriends = (pattern: string) => storage.createGroupShare({
+  id: `s-${pattern}`, ownerGaii: ghii('alice'), keyPattern: pattern, groupId: 'g-1', createdAt: AT, createdBy: ghii('alice'),
+} as never);
 
 beforeAll(async () => {
   setThisNodeId(NODE);
@@ -140,6 +145,14 @@ describe('a file with the consent layer off', () => {
     setWithheldState(['alice'], []);
     expect(await status(ghii('alice'), 'members.png', 'dave')).toBe(404);
   });
+
+  it('of a closed account is still read by the group it was shared with by name', async () => {
+    await shareWithFriends('storage:members.png');
+    setWithheldState(['alice'], []);
+    // Red before the fix: 404, while the same share opened the account's private files.
+    expect(await status(ghii('alice'), 'members.png', 'bob')).toBe(200);
+    expect(await status(ghii('alice'), 'members.png', 'dave')).toBe(404);
+  });
 });
 
 describe('a memory record with the consent layer off', () => {
@@ -168,6 +181,27 @@ describe('a memory record with the consent layer off', () => {
     expect(await read('dave', 'a.members')).toBe(true);
     setWithheldState(['alice'], []);
     expect(await read('dave', 'a.members')).toBe(false);
+    // A share by name opens it, as it opens the account's private records. Red before the fix.
+    await write('a.public', 'public');
+    await shareWithFriends('a.public');
+    expect([await read('bob', 'a.public'), await read('dave', 'a.public')]).toEqual([true, false]);
+  });
+
+  it('writes an audit row for each refused read and none for an allowed one (AUTHZ-13)', async () => {
+    initConsentAuditBuffer(storage);
+    await flushConsentAudit();
+    await write('b.group', 'group', { groupId: 'g-1' });
+    await write('b.private', 'private');
+    await read('bob', 'b.group');
+    await read('dave', 'b.group');
+    await read('dave', 'b.private');
+    await flushConsentAudit();
+    // The buffer is the process's own: rows of the tests above may be in it too.
+    const rows = (await storage.listConsentAudit(ghii('alice'))).filter(r => r.memoryKey.startsWith('b.'));
+    // Red before the fix: no row for either refusal.
+    expect(rows.map(r => [r.accessorGaii, r.memoryKey, r.allowed]).sort()).toEqual([
+      [ghii('dave'), 'b.group', false], [ghii('dave'), 'b.private', false],
+    ]);
   });
 });
 

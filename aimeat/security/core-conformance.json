@@ -397,7 +397,7 @@
       "id": "AUTHZ-13",
       "section": 5,
       "status": "met",
-      "evidence": "`aimeat/src/routes/consent.ts` (the `GET /v1/data-wallet`, `GET /v1/consent` and `GET /v1/consent/audit` routes); `aimeat/src/services/consent-audit/audit.ts` (`auditDataAccess`); retention 365 days `aimeat/src/config/data-access.ts` (`consentAuditRetentionDays` in `dataAccessDefaults`)",
+      "evidence": "`aimeat/src/routes/consent.ts` (the `GET /v1/data-wallet`, `GET /v1/consent` and `GET /v1/consent/audit` routes); `aimeat/src/services/consent-audit/audit.ts` (`auditDataAccess`); retention 365 days `aimeat/src/config/data-access.ts` (`consentAuditRetentionDays` in `dataAccessDefaults`), on every node (`seedCoreScheduledJobs` in `aimeat/src/services/core-jobs/job-seeding.ts`); tests `aimeat/test/unit/reads-without-consent-layer.test.ts` and `aimeat/test/unit/classification-audit-prune-job.test.ts`",
       "missing": ""
     },
     {

@@ -12,7 +12,7 @@
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
  *   2027-01-02 -- GET /v1/pub asks the read decision with the consent layer off too; it answered 404 to
- *     every reader of a file that is not public, its owner included (Core DATA-13).
+ *     every reader of a file that is not public, its owner included (Core DATA-13). A share by name opens a closed account's file then too.
  *   2026-12-30 -- POST /v1/storage with a raw body asks the sign-in, the permissions and the target again when
  *     the body has arrived, and stores the file only while the accounts it is for stand.
  *   2026-12-30 -- POST /v1/storage with owner_scope and no visibility leaves the level to the write: a replaced
@@ -840,8 +840,6 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // (f-2026-11-26-public-memory-read-private-record-existence). The guard's audit row keeps the reason.
         if (!result.allowed) { absent(); return; }
         const placeKeeps = result.reason === PLACE_KEEPS;
-        // Without the consent layer nothing else opens a closed account's file.
-        if (withheld && !placeKeeps && !viaMailbox && !config.consentEnabled) { absent(); return; }
         // A signed-in caller the guard admits, that is not the account holder in person, reads a file
         // that is not public only with storage:read, the word GET /v1/storage/{key} asks. An app grant
         // resolves to its owner's GHII, so authorizeRead answers `owner` for it, and an app granted one

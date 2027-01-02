@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2027-01-02 — consent-audit-prune is registered on every node, with the consent layer off too.
  *   2027-01-02 — session-prune: sessions that ended more than 30 days ago.
  *   2026-12-25 — compliance-report-prune: the stored compliance reports past their retention (security
  *     review, item 52.3; Jouni, 2026-12-24).
@@ -249,8 +250,9 @@ export function registerCoreHandlers(
   });
   if (config.consentEnabled) {
     scheduler.registerCoreHandler('consent-expiry', () => runConsentExpiryJob(storage));
-    scheduler.registerCoreHandler('consent-audit-prune', () => runConsentAuditPruneJob(config, storage));
   }
+  // Refused reads are audited on every node, consent on or off, so their rows age on every node.
+  scheduler.registerCoreHandler('consent-audit-prune', () => runConsentAuditPruneJob(config, storage));
   // The classification audit log and the exceptions list age on every node, consent on or off.
   scheduler.registerCoreHandler('classification-audit-prune', () => runClassificationAuditPruneJob(config, storage));
   // Webhook and mail retries kept in the stored outbox whose holder stopped or died: resumed here,

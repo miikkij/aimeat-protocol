@@ -21,7 +21,7 @@
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
  *   2027-01-02 -- With the consent layer off a record is still read by whom its visibility names: the
- *     owner's agents ('owner') and a group's members ('group'). Only consents stop (Core DATA-13).
+ *     owner's agents ('owner') and a group's members ('group'). Only consents stop (Core DATA-13). A refused read is audited then too (AUTHZ-13).
  *   2026-12-28 -- canReadWorkspaceRecords: an agent the organism does not admit reads nothing by its owner's
  *     grant, as the refusal in front of the organism routes had it (security review portion 87).
  *   2026-12-28 -- A withheld file that an organism shows stays open to the members who may read the place
@@ -146,8 +146,8 @@ export interface AuthorizeReadArgs {
  * - `public`            → always allowed; NOT audited (auditing access to public data has no
  *                         consent value and was a large share of the unbounded audit growth).
  * - consent layer off   → the record's own visibility decides (readByVisibility), and what only a
- *                         consent would open is denied with reason `consent_disabled`; NOT audited
- *                         (the caller decides the HTTP mapping, e.g. 404 vs 403).
+ *                         consent would open is denied with reason `consent_disabled`; the denial is
+ *                         audited as with the layer on (AUTHZ-13; the caller decides the HTTP mapping).
  * - otherwise           → delegate to `checkConsentForRead`; audit ONLY when the read is
  *                         DENIED. Allowed reads are no longer audited (see consent-audit-buffer).
  *
@@ -253,6 +253,8 @@ export async function authorizeRead(
   // 'owner' names the owner's other agents and 'group' the members of the group.
   if (!config.consentEnabled) {
     const named = withheld ? null : await readByVisibility(storage, ownerGaii, accessorGaii, visibility, groupId);
+    if (named?.allowed) return named;
+    if (!args.noAudit) await auditDataAccess(storage, null, ownerGaii, accessorGaii, resourceKey, action, false);
     return named ?? { allowed: false, reason: 'consent_disabled' };
   }
 

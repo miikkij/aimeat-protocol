@@ -109,7 +109,9 @@ listing in `toll_morsels` only. It no longer carries `base_price` with morsels i
 - **With the consent layer off, visibility still decides who reads.** On a node with `AIMEAT_CONSENT_ENABLED=false`,
   a record or a file now opens to the readers its visibility names, for example the owner's other agents or the members
   of a group. Before, such a node answered these readers as if the record did not exist. A consent opens nothing while
-  the layer is off, as before. A node with the consent layer on, which is the default, does not change.
+  the layer is off, as before. Refused reads are kept in the consent audit on such a node too, and the nightly job
+  `core:consent-audit-prune` now runs there and deletes the rows past `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS`. A node
+  with the consent layer on, which is the default, does not change.
 - **The permission words are published.** `openapi.yaml` lists every permission word of the node, and which wider word
   covers which narrower one, in `x-aimeat-scopes`.
 

@@ -13,6 +13,8 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2027-01-02 — core:consent-audit-prune is seeded on every node: refused reads are audited with the
+ *     consent layer off too, and nothing deleted those rows there.
  *   2027-01-02 — Seed core:session-prune (nightly, 03:31): sessions that ended more than 30 days ago.
  *   2026-12-25 — Seed core:publish-waiting (every ten minutes): posts that wait or that nobody finished.
  *   2026-12-25 — Seed core:compliance-report-prune (nightly, 03:33; security review, item 52.3; Jouni, 2026-12-24).
@@ -168,9 +170,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
 
   if (config.consentEnabled) {
     jobs.push({ id: 'core:consent-expiry', name: 'Consent Expiry', coreHandler: 'consent-expiry', cron: '*/10 * * * *' });
-    // Prune consent-audit entries past the retention window (config.consentAuditRetentionDays). Daily at 03:30.
-    jobs.push({ id: 'core:consent-audit-prune', name: 'Consent Audit Prune', coreHandler: 'consent-audit-prune', cron: '30 3 * * *' });
   }
+  // Prune consent-audit entries past the retention window (config.consentAuditRetentionDays). Daily at
+  // 03:30, on every node: a refused read is audited with the consent layer off too.
+  jobs.push({ id: 'core:consent-audit-prune', name: 'Consent Audit Prune', coreHandler: 'consent-audit-prune', cron: '30 3 * * *' });
 
   if (config.personalNodesEnabled) {
     jobs.push({ id: 'core:mailbox-cleanup', name: 'Mailbox Cleanup', coreHandler: 'mailbox-cleanup', cron: '*/10 * * * *' });
@@ -246,7 +249,7 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   jobs.push({ id: 'core:classification-queue', name: 'Classification Queue', coreHandler: 'classification-queue', cron: '25 * * * *' });
   // The classification audit log and the exceptions list past the retention in the node's
   // classification policy. Nightly at 03:35, on every node: until 2026-09-30 it ran inside
-  // core:consent-audit-prune, which is seeded only with consent on.
+  // core:consent-audit-prune, which was seeded only with consent on then.
   jobs.push({ id: 'core:classification-audit-prune', name: 'Classification Audit Prune', coreHandler: 'classification-audit-prune', cron: '35 3 * * *' });
   // Apps open to the internet on a closed node (services/internet-opening/): an opening past its end
   // closes, its owner is reminded a week before, a request nobody decided lapses. Hourly at :12, on
