@@ -390,8 +390,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // The ATTACHED half of AI provenance (TARGET-058). null = UNSTATED, which is not the same as
       // "a human wrote it" — resolve it at /v1/provenance/:id to find out what was actually claimed.
       ai_provenance_id: record.aiProvenanceId ?? null,
-      // The stable id of the app whose grant wrote the current value; null when no app wrote it.
-      written_by_app: record.writtenByApp ?? null,
+      // The app whose grant wrote the value, null when none did. Left out on a shared place's record: another member can be its last writer.
+      ...(record.key.startsWith('organism.') ? {} : { written_by_app: record.writtenByApp ?? null }),
       // TARGET-082: an AI shown a warning-classified record is told so, on this door as on MCP.
       ...warningField(record),
       ...(risk ? { content_risk: risk } : {}),

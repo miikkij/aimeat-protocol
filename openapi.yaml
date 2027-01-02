@@ -3595,7 +3595,8 @@ components:
           nullable: true
           description: >
             The stable id (`app_<uuidv7>`) of the app whose grant wrote the current value, so a person
-            can see what one app wrote in their memory. Null when no app wrote it.
+            can see what one app wrote in their memory. Null when no app wrote it. Left out on a record of an
+            organism or a workspace (`organism.*`), whose last writer can be another member.
         pending_publish_request:
           type: string
           description: >

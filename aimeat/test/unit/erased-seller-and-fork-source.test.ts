@@ -12,6 +12,7 @@
  *   extension that has the name. On both storage providers, through the real erasure.
  * @usage cd aimeat && pnpm exec vitest run test/unit/erased-seller-and-fork-source.test.ts
  * @version-history
+ *   v1.2.0 — 2027-01-02 — The app that made a call for another person, in the recent and the older calls.
  *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
  */
@@ -79,6 +80,24 @@ describe.each(names)('a seller\'s name in the buyer\'s usage and events, after t
       { coordinate: `skill:${pseudonym}/notes`, appId: '' },
     ]);
     for (const [id, row] of before) expect(after.get(id), 'every other field').toMatchObject({ ts: row.ts, chargedUnits: row.chargedUnits, currency: row.currency, surface: row.surface, durationMs: 7 });
+  }, 60_000);
+
+  it('goes from the app that made a call for another person, and every other app keeps its name', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    const old = '2020-01-02T10:00:00.000Z';
+    const by = (app: string, over: Partial<UsageCallRecord> = {}) => call(p.bobGhii, { actorKind: 'ecosystem', surface: 'http', coordinate: 'POST /v1/memory', meta: { target: 'note.1', app }, ...over });
+    await s.appendUsageCall([by(`${p.alice}/shop.html`, { ts: old })]);
+    await s.archiveUsageRows({ before: '2020-01-03T00:00:00.000Z', pruneHourBefore: '2000-01-01T00:00:00.000Z', batch: 1000 });
+    const rows = [by(`${p.alice}/shop.html`), by(`${p.alice}2/shop.html`), by(`${p.bob}/shop.html`), call(p.bobGhii, { surface: 'http', coordinate: 'POST /v1/memory', meta: { target: `${p.alice}/shop.html` } })];
+    await s.appendUsageCall(rows);
+    await eraseOwner(s, NODE, p.alice, config);
+    const after = await calls(s, p.bobGhii);
+    const [gone, ...kept] = rows.map(r => after.get(r.id)!.meta);
+    expect(gone).toMatchObject({ target: 'note.1', app: expect.stringMatching(/^erased:[0-9a-f]{24}\/shop\.html$/) as unknown });
+    expect(kept).toEqual(rows.slice(1).map(r => r.meta));
+    const archived = await s.listOwnerUsageCalls({ ownerGhii: p.bobGhii, archive: true, limit: 10 } as never);
+    expect(archived.map(r => r.meta)).toEqual([gone]);
   }, 60_000);
 
   it('goes from the archive and the summaries too, which keep their numbers', async () => {

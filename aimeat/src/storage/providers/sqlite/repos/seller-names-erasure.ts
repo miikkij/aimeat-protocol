@@ -11,6 +11,7 @@
  *   eraseForkSources(db, name, ghiis, who)
  * @usage touched += renameSellerInUsage(db, name, ghiis, pseudonym, null);
  * @version-history
+ *   v1.1.0 — 2027-01-02 — The app that made a call for another person (`meta.app`).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni; security review U3-3, U3-4).
  */
 import type Database from 'better-sqlite3';
@@ -39,6 +40,11 @@ export function renameSellerInUsage(db: Db, name: string, ghiis: string[], pseud
     const names = `${holds} AND (substr(t.appId, 1, length(@own)) = @own OR ${prefixes.map((_, i) => `substr(t.coordinate, 1, length(@p${i})) = @p${i}`).join(' OR ')})`;
     const params = { before, own, ...Object.fromEntries(prefixes.map((p, i) => [`p${i}`, p])) };
     const found = db.prepare(`SELECT DISTINCT surface, coordinate, appId, counterpartyGhii FROM ${t.sqlite} AS t WHERE ${names} AND ${time}`).all(params) as SellerSide[];
+    if (t.at === 'ts') {
+      const app = "CASE WHEN instr(t.meta, '\"app\"') > 0 AND json_valid(t.meta) THEN json_extract(t.meta, '$.app') END";
+      touched += db.prepare(`UPDATE ${t.sqlite} AS t SET meta = json_set(t.meta, '$.app', @pseudonym || substr(${app}, length(@own))) WHERE substr(${app}, 1, length(@own)) = @own AND ${time}`)
+        .run({ pseudonym, own, before }).changes;
+    }
     const map = found.flatMap(r => {
       const left = usageWithoutSeller(r, name, ghiis, pseudonym);
       return left ? [[r.surface, r.coordinate, r.appId, r.counterpartyGhii, left.coordinate, left.appId]] : [];

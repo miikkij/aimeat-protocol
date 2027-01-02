@@ -11,6 +11,7 @@
  *   eraseForkSourcesDb(db, name, ghiis, whoNow)
  * @usage touched += await renameSellerInUsageDb(db, name, ghiis, pseudonym, null);
  * @version-history
+ *   v1.1.0 — 2027-01-02 — The app that made a call for another person (`meta.app`).
  *   v1.0.0 — 2026-12-26 — Initial (Jouni; security review U3-3, U3-4).
  */
 import { sql, type Kysely } from 'kysely';
@@ -36,6 +37,11 @@ export async function renameSellerInUsageDb(db: Kysely<DB>, name: string, ghiis:
     const table = sql.table(t.pg);
     const time = before === null ? sql`TRUE` : t.at === 'ts' ? sql`t."ts" < ${before}` : sql`t."bucket" < left(${before}::text, length(t."bucket"))`;
     const { rows } = await sql<SellerSide>`SELECT DISTINCT t."surface", t."coordinate", t."appId", t."counterpartyGhii" FROM ${table} AS t WHERE ${names} AND ${time}`.execute(db);
+    if (t.at === 'ts') {
+      const acted = await sql`UPDATE ${table} AS t SET "meta" = jsonb_set(t."meta", '{app}', to_jsonb(${pseudonym}::text || substr(t."meta"->>'app', ${own.length}::int)))
+        WHERE left(t."meta"->>'app', ${own.length}::int) = ${own} AND ${time}`.execute(db);
+      touched += Number(acted.numAffectedRows ?? 0);
+    }
     const map = rows.flatMap(r => { const left = usageWithoutSeller(r, name, ghiis, pseudonym); return left ? [{ r, left }] : []; });
     if (!map.length) continue;
     const column = (pick: (m: typeof map[number]) => string) => sql`${map.map(pick)}::text[]`;

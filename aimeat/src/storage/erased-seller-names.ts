@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description What becomes of an erased account's name where it stands inside an address in somebody
  *   else's record: the product a call used (`apptool:<name>/shop.html/quote`, `datapkg:<name>/prices/read`),
- *   the skill it loaded (`skill:<name>/notes`), the app it was made in (`<name>/shop.html`), the same in the lines of a person's event list, and the
+ *   the skill it loaded (`skill:<name>/notes`), the app it was made in (`<name>/shop.html`), the app that
+ *   acted for the person (`meta.app` of a call), the same in the lines of a person's event list, and the
  *   app a fork was made from (`manifest.forkedFrom.owner`). The name becomes the erasure's pseudonym and
  *   the rest of the address stays, so the same product still reads as one product, with its sums and times.
  *
@@ -19,6 +20,7 @@
  *   usageWithoutSeller(row, name, ghiis, pseudonym) · EventNames · eventPatterns(name, ghiis) · eventWithoutParty(row, who)
  * @usage const left = usageWithoutSeller(row, 'alice', ['alice@node'], pseudonym); // { coordinate, appId } | null
  * @version-history
+ *   v1.2.0 — 2027-01-02 — The app that made a call for the person (`meta.app`, middleware/trail-recorder.ts).
  *   v1.1.0 — 2026-12-30 — The coordinate of a loaded skill too.
  *   v1.0.0 — 2026-12-26 — Initial (Jouni; security review U3-3, U3-4).
  */
@@ -30,7 +32,7 @@ import { ACCOUNT_NAME_FIELDS, mapJsonStrings, type ErasedNames } from './erased-
 /** When a row of a usage table was written: a time as text, or the bucket (a day or an hour) it counts. */
 export type UsageTime = 'ts' | 'bucket';
 
-/** The usage tables whose rows name a product and an app, in coordinate, appId and the other party. */
+/** The usage tables whose rows name a product and an app, in coordinate, appId and the other party. A call (`ts`) also has `meta.app`. */
 export const SELLER_USAGE_TABLES: ReadonlyArray<{ pg: string; sqlite: string; at: UsageTime }> = [
   { pg: 'UsageCall', sqlite: 'usage_calls', at: 'ts' },
   { pg: 'UsageCallArchive', sqlite: 'usage_calls_archive', at: 'ts' },

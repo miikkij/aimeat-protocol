@@ -13,6 +13,7 @@
  *   author's own account only.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-identity
  * @version-history
+ *   2027-01-02 — A shared record does not tell one member which app another member used.
  *   2027-01-02 — The mark on files, bulk entries and board posts (Core 2027-01 ID-04).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -153,6 +154,35 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
     const trail = await json('/v1/build-with-you/trail?limit=100', { headers: auth(alice.token) });
     const by = (trail.body?.data?.entries as { actorKind: string; app?: string }[] ?? []).filter(e => e.actorKind === 'app' && e.app === `${alice.name}/${grantApp}`);
     assert(by.length >= 3, `the trail must name the app on its changes: ${JSON.stringify((trail.body?.data?.entries ?? []).slice(0, 6))}`);
+  });
+
+  await test('a shared record another member changed through an app does not tell its holder which app that was', async () => {
+    const stamp = Date.now();
+    const post = (path: string, token: string, body: unknown) => json(path, { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
+    const done = async (what: string, call: ReturnType<typeof json>) => {
+      const r = await call;
+      assert(r.status === 200 || r.status === 201, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+      return r.body.data;
+    };
+    const grantApp = `shared${stamp}.html`;
+    const token = await appGrantToken(bob, grantApp, 'memory:read memory:write organism:read organism:write', page(grantApp, 1));
+    const made = await done('organism', post('/v1/organisms', alice.token, { name: `Shared ${stamp}`, description: 'd', purpose: 'p', visibility: 'private', join_policy: 'invite' }));
+    const org = made.organism?.id ?? made.id;
+    await done('member', post(`/v1/organisms/${org}/members`, alice.token, { ghii: bob.name }));
+    const { ws } = await done('workspace', post(`/v1/organisms/${org}/workspaces`, alice.token, { name: 'Notes', manifest: { objectTypes: [{ name: 'note', namespace: 'notes', mode: 'records', writeRole: 'member' }] } }));
+    await done('role', post(`/v1/organisms/${org}/workspace-access/grant`, alice.token, { ws, ghii: bob.ghii, grantee: bob.ghii, role: 'contributor' }));
+    const publishNote = async (t: string, text: string) => {
+      await done('draft', post(`/v1/organisms/${org}/workspace/drafts`, t, { ws, space: 'note', id: 'n1', value: { title: 'A', text } }));
+      await done('publish', post(`/v1/organisms/${org}/publish`, t, { ws, namespace: 'notes', id: 'n1' }));
+    };
+    const key = `organism.${org}.w.${ws}.notes.n1.latest`;
+    await publishNote(alice.token, 'by alice');
+    await publishNote(token, 'by the app');
+    const read = await json(`/v1/memory/${key}`, { headers: auth(alice.token) });
+    assert(read.status === 200 && read.body.data.value.text === 'by the app', `the holder reads the new text: ${read.status} ${JSON.stringify(read.body?.data?.value)}`);
+    assert(!('written_by_app' in read.body.data), `the holder must not be told which app the member uses: ${JSON.stringify(read.body.data.written_by_app)}`);
+    const trail = await json('/v1/build-with-you/trail?limit=100', { headers: auth(bob.token) });
+    assert((trail.body.data.entries as { app?: string }[]).some(e => e.app === `${bob.name}/${grantApp}`), 'the member sees the app in their own trail');
   });
 
   await test('a deleted app takes its id with it: the same name published again gets a new one', async () => {
