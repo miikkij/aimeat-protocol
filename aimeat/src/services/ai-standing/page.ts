@@ -9,10 +9,12 @@
  * @usage const link = standingPageUrl(config.baseUrl, 'publish:public');
  * @version-history
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-toimii-itsen-isesti-omistajan-asetuksella-salli-aina-ja-k).
+ *   v1.0.1 — 2027-01-02 — The address loses its trailing slashes in one pass (stripTrailingSlashes; CodeQL #2003).
  */
+import { stripTrailingSlashes } from '../../utils/trailing-slashes.js';
 
 /** The Agents page opened at the "Allow always" section, with `words` (comma-separated) picked out. */
 export function standingPageUrl(baseUrl: string, words?: string): string {
   const q = new URLSearchParams({ tab: 'agents', section: 'allow-always', ...(words ? { word: words } : {}) });
-  return `${baseUrl.replace(/\/+$/, '')}/v1/profile?${q.toString()}`;
+  return `${stripTrailingSlashes(baseUrl)}/v1/profile?${q.toString()}`;
 }

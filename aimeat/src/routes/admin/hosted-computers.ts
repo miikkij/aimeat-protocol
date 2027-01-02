@@ -17,6 +17,8 @@
  * @usage router.use(adminHostedComputersRouter(config, storage)); in routes/admin.ts
  * @version-history
  *   v1.0.0 — 2026-12-29 — Initial (consumer accounts phase 9).
+ *   v1.0.1 — 2027-01-02 — The account and the reference are two named arguments. As a spread, CodeQL took the
+ *     request for the config argument beside them and reported unrelated code (#2003).
  */
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
@@ -52,7 +54,8 @@ export function adminHostedComputersRouter(config: AimeatConfig, storage: Storag
     res.status(out.status).json(success(config.nodeId, { ...out.view, changed: out.changed, ...(out.ended ? { ended: out.ended } : {}) }));
   };
   const actor = (req: Request) => operatorActor(resolveIdentity(req.auth!, config.nodeId));
-  const which = (req: Request): [string, string] => [req.params.name as string, req.params.ref as string];
+  const owner = (req: Request) => req.params.name as string;
+  const ref = (req: Request) => req.params.ref as string;
 
   router.get('/v1/admin/computers', operator, async (req: Request, res: Response) => {
     res.json(success(config.nodeId, await hostedComputersPage(deps, {
@@ -61,19 +64,19 @@ export function adminHostedComputersRouter(config: AimeatConfig, storage: Storag
   });
 
   router.get('/v1/admin/owners/:name/computers/:ref', operator, async (req: Request, res: Response) => {
-    answer(res, await hostedComputerView(deps, ...which(req)));
+    answer(res, await hostedComputerView(deps, owner(req), ref(req)));
   });
 
   router.put('/v1/admin/owners/:name/computers/:ref', operator, validateBody(ComputerSchema, config.nodeId), async (req: Request, res: Response) => {
-    answer(res, await addHostedComputer(deps, actor(req), ...which(req), req.body as z.infer<typeof ComputerSchema>));
+    answer(res, await addHostedComputer(deps, actor(req), owner(req), ref(req), req.body as z.infer<typeof ComputerSchema>));
   });
 
   router.put('/v1/admin/owners/:name/computers/:ref/key', operator, validateBody(KeySchema, config.nodeId), async (req: Request, res: Response) => {
-    answer(res, await replaceHostedKey(deps, actor(req), ...which(req), (req.body as z.infer<typeof KeySchema>).public_key));
+    answer(res, await replaceHostedKey(deps, actor(req), owner(req), ref(req), (req.body as z.infer<typeof KeySchema>).public_key));
   });
 
   router.delete('/v1/admin/owners/:name/computers/:ref', operator, async (req: Request, res: Response) => {
-    answer(res, await endHostedComputer(deps, actor(req), ...which(req)));
+    answer(res, await endHostedComputer(deps, actor(req), owner(req), ref(req)));
   });
 
   return router;
