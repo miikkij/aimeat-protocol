@@ -117,7 +117,7 @@ export const SHARED_ENTRIES: UiEntryWritten[] = [
             shape: 'ClassificationBadge({ label, from, conflict, conflictTitle, excepted, exceptedTitle })',
             fields: {
                 label: 'a classification as the policy or the exposure report returns it: { id, name: { fi, en, es }, color }',
-                from: "where it came from: 'own', or 'workspace' | 'organism' | 'board' | 'app' when a container raised it",
+                from: "where it came from: 'own', or 'workspace' | 'organism' | 'board' | 'app' when a container raised it, or 'document' when what a comment is on did",
                 conflict: 'the thing is open to more people than its classification allows: the danger Status after the tag',
                 excepted: 'the owner\'s exception keeps it open more widely: the plain Status after the tag',
             },

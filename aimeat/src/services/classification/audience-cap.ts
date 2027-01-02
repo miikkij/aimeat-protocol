@@ -35,6 +35,7 @@
  *   const cap = await audienceCapOf({ storage, config }, memoryTarget(owner, key), 'public', { from: 'private' });
  *   if (cap.kind === 'refused') return { ok: false, status: cap.status, code: cap.code, message: cap.message };
  * @version-history
+ *   2027-01-02 — The refusal says when a comment's classification comes from what it is on.
  *   2026-12-24 — The header says who makes an audience exception now (security review, item 50.5d).
  *   v1.2.0 — 2026-12-14 — An audience exception also lapses when the item's new label has a narrower
  *     cap than the label the exception was made for, as the reader's stillCovers already decides. A
@@ -90,7 +91,7 @@ const hasAddress = (s: CapSubject): s is ContentLabelTarget => 'key' in s && 'ki
 
 /** The refusal's words: the label, where it came from, its cap, and the level asked for. */
 export function capMessage(label: ClassificationLabel, from: string, cap: AudienceLevel, level: AudienceLevel): string {
-  const via = from === 'own' ? '' : ` (it is in a ${from} classified so)`;
+  const via = from === 'own' ? '' : from === 'document' ? ' (it is a comment on content classified so)' : ` (it is in a ${from} classified so)`;
   return `This is classified "${label.name.en}"${via}, which may be shown to at most ${AUDIENCE_LEVEL_WORDS[cap]} ("${cap}"). `
     + `This change would show it to ${AUDIENCE_LEVEL_WORDS[level]} ("${level}"), so nothing was changed. `
     + `Choose "${cap}" or a narrower level. The owner, or their agent allowed to decide on classifications, may allow a wider level for this one item `

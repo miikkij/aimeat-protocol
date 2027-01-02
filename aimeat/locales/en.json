@@ -14590,6 +14590,7 @@
   "classification.exc.act.audience": "may be shown more widely",
   "classification.badge.title": "Classification: {label}",
   "classification.badge.titleFrom": "Classification: {label}, because that is the classification of {from}",
+  "classification.badge.from.document": "what it comments on",
   "classification.badge.from.workspace": "its workspace",
   "classification.badge.from.organism": "its shared place",
   "classification.badge.from.board": "its board",

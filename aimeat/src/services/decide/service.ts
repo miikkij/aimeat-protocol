@@ -57,6 +57,7 @@
  *   const r = await decideForOwner(storage, config, { gaii, principal, appId, isOwner }, { state, questions });
  *   const g = await decideForOwner(storage, config, caller, { state, rule: 'send-reply' });
  * @version-history
+ *   2027-01-02 — An owner's provider outside the operator's host list is refused before the call (Core PACE-16).
  *   2026-12-28 — `models` on the caller: a decision is refused (CLASSIFIED) when the content read for it may not
  *     go to the provider that decides (decide/call-models.ts; security review portion 89).
  *   2026-12-24 — An answer that cannot be used is metered when the provider reported its usage; the caller gets
@@ -145,7 +146,8 @@ import { holdDecision, readDecisionMoney, type DecisionCall, type DecisionMoney 
 import { checkDecideRequest, DEFAULT_DECIDE_LIMITS, estimateTokens, type JevQuestion } from './limits.js';
 import { callSystemOne, SystemOneError, type SystemOnePaid } from './internal/systemone-client.js';
 import {
-  selectProvider, decisionModelRef, providerViolations, assertProviderReachable, providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
+  selectProvider, decisionModelRef, providerViolations, assertOwnerProviderAllowed, assertProviderReachable,
+  providerAllowOrigins, readOwnerProviderKey, ownerProviderKeyState, envKeyOf,
   type DecisionProvider, type ProviderChosenBy,
 } from './providers.js';
 import { takeSlot } from './internal/pacer.js';
@@ -592,6 +594,7 @@ export async function decideForOwner(
 
   // 6 ── the key, and what the call may cost, held until it is metered (call-hold.ts): of the decisions
   //      sent side by side, each sees the ones still running. A local provider costs nothing.
+  assertOwnerProviderAllowed(provider, config);
   assertProviderReachable(provider, config);
   const { key, scope, node } = await resolveProviderKey(storage, config, caller.gaii, agent, provider);
   const estimateUsd = (estimateTokens({ state, questions: sent }) / 1_000_000) * provider.pricePerMtok;

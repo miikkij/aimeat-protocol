@@ -15378,6 +15378,7 @@
   "classification.exc.act.audience": "saa näkyä laajemmin",
   "classification.badge.title": "Luokitus: {label}",
   "classification.badge.titleFrom": "Luokitus: {label}, koska {from} on tämä luokitus",
+  "classification.badge.from.document": "sisällöllä, jota se kommentoi,",
   "classification.badge.from.workspace": "sen työtilalla",
   "classification.badge.from.organism": "sen yhteisellä paikalla",
   "classification.badge.from.board": "sen ilmoitustaululla",

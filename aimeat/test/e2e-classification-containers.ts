@@ -11,6 +11,8 @@
  *       record of a Confidential workspace on this node, and serves it before;
  *     - a container label hidden from AI hides the workspace's records from the owner's agent, and
  *       its reader audience hides them from a member it leaves out; the person in it still reads them;
+ *     - a comment reads as the record it is on (`from` is `document`): hidden from an AI and from a member
+ *       outside the audience in the thread, the batch, the MCP tool and the export;
  *     - a board's label reaches its posts (the agent reads none once it hides them from AI), and an
  *       app's label reaches the app's data (`from` is `app`);
  *     - the refusals: a member who is not the creator or an admin sets neither the organism's nor a
@@ -21,6 +23,7 @@
  *   The operator (the suite's first account) turns classification on for every owner and off at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-classification-containers
  * @version-history
+ *   v1.1.0 — 2027-01-02 — A comment follows the classification of the record it is on, on every read of a thread.
  *   v1.0.2 — 2026-12-30 — What the person follows in a workspace hidden from AI stays out of their agent's list.
  *   v1.0.1 — 2026-10-18 — The setup takes the default audience caps off, which a new node carries from
  *     plan doc-mvdipuyqraas L5.1; the suite tests the containers' labels, not the caps.
@@ -251,6 +254,49 @@ await test('FOLLOWS: what alice follows in the hidden workspace is in no page, n
     assert(!stopOpen.isError && stopOpen.data.was_following === true, `the agent stops the open one: ${stopOpen.text}`);
     const after = await call('GET', '/v1/workspace-follows', alice.token);
     assert(after.body.data.total === 0, `both ended: ${JSON.stringify(after.body.data)}`);
+});
+
+await test('COMMENTS: a comment on a record hidden from AI and kept to alice reaches neither her agent nor bob, in the thread, the batch, the tool, the export and the memory read; she reads it, and the comment on an open record reaches all three', async () => {
+    const more = await call('POST', `/v1/organisms/${orgId}/workspace/records/publish`, alice.token, { ws: ws1, namespace: 'shared.items', records: [{ id: 'r3', value: { name: 'record r3' } }] });
+    assert(more.status === 200 && more.body.data.published === 1, `publish r3: ${more.status} ${JSON.stringify(more.body?.data ?? more.body?.error)}`);
+    const SECRET = `about the closed record ${stamp}`;
+    const OPEN = `about the open record ${stamp}`;
+    // One comment names the space by its name, one by its namespace: both are on r1.
+    for (const [space, instance_id, body] of [['item', 'r1', SECRET], ['shared.items', 'r1', SECRET], ['item', 'r3', OPEN]] as const) {
+        const c = await call('POST', `/v1/organisms/${orgId}/comments`, alice.token, { ws: ws1, space, instance_id, body });
+        assert(c.status === 201, `comment on ${instance_id}: ${c.status} ${JSON.stringify(c.body?.error)}`);
+    }
+    const thread = async (token: string, space: string, instance_id: string): Promise<string[]> => {
+        const r = await call('GET', `/v1/organisms/${orgId}/comments?${q({ ws: ws1, space, instance_id })}`, token);
+        assert(r.status === 200, `thread of ${instance_id}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        return (r.body.data.comments as Body[]).map(c => c.body as string);
+    };
+    for (const who of [bot, bob]) assert((await thread(who.token, 'item', 'r1')).includes(SECRET), 'POSITIVE CONTROL: the comment is read before');
+    const set = await setLabelAs(alice.token, REC(ws1, 'r1'), 'johto');
+    assert(set.status === 200 && set.body.data.applied === true, `label of r1: ${set.status} ${JSON.stringify(set.body?.error ?? set.body?.data)}`);
+
+    const instances = [{ ws: ws1, space: 'item', instance_id: 'r1' }, { ws: ws1, space: 'shared.items', instance_id: 'r1' }, { ws: ws1, space: 'item', instance_id: 'r3' }];
+    for (const [name, token] of [['the agent', bot.token], ['bob', bob.token]] as const) {
+        for (const space of ['item', 'shared.items']) assert((await thread(token, space, 'r1')).length === 0, `${name} still reads the thread of r1 (${space})`);
+        assert((await thread(token, 'item', 'r3')).includes(OPEN), `${name} no longer reads the thread of r3`);
+        const batch = await call('POST', `/v1/organisms/${orgId}/comments/batch`, token, { instances });
+        assert(batch.status === 200 && !JSON.stringify(batch.body).includes(SECRET) && JSON.stringify(batch.body).includes(OPEN), `${name}, batch: ${batch.status} ${JSON.stringify(batch.body).slice(0, 500)}`);
+        const counts = await call('POST', `/v1/organisms/${orgId}/comments/batch`, token, { instances, countsOnly: true });
+        const totals = Object.entries(counts.body.data.comments as Record<string, { total: number }>).map(([k, v]) => `${k.split('\u0000').slice(1).join('/')}=${v.total}`);
+        assert(totals.join() === 'item/r1=0,shared.items/r1=0,item/r3=1', `${name}, counts: ${totals.join()}`);
+    }
+    const out = await call('GET', `/v1/organisms/${orgId}/workspace/export?${q({ ws: ws1 })}`, bot.token);
+    assert(out.status === 200 && !JSON.stringify(out.body).includes(SECRET), `the agent's export: ${out.status} ${JSON.stringify(out.body?.error ?? 'holds the comment')}`);
+    const tool = await callTool(botMcp, 'aimeat_workspace_comments', { organism_id: orgId, ws: ws1, space: 'item', instance_id: 'r1' });
+    assert(!tool.isError && tool.data.total === 0 && !tool.text.includes(SECRET), `node MCP, r1: ${tool.text.slice(0, 300)}`);
+    const openTool = await callTool(botMcp, 'aimeat_workspace_comments', { organism_id: orgId, ws: ws1, space: 'item', instance_id: 'r3' });
+    assert(!openTool.isError && openTool.text.includes(OPEN), `node MCP, r3: ${openTool.text.slice(0, 300)}`);
+
+    assert((await thread(alice.token, 'item', 'r1')).includes(SECRET) && (await thread(alice.token, 'shared.items', 'r1')).includes(SECRET), 'alice, in the audience, does not read the comments');
+    const listed = await call('GET', `/v1/organisms/${orgId}/comments?${q({ ws: ws1, space: 'item', instance_id: 'r1' })}`, alice.token);
+    const key = `organism.${orgId}.w.${ws1}.meta.comments.item~r1.${(listed.body.data.comments as Body[])[0].id as string}`;
+    const label = await labelOf(alice.token, { kind: 'memory', key });
+    assert(label.status === 200 && label.body.data.effective.label === 'johto' && label.body.data.effective.from === 'document', `the comment's classification: ${label.status} ${JSON.stringify(label.body?.data?.effective ?? label.body?.error)}`);
 });
 
 // ─── 5. A board and an app ───

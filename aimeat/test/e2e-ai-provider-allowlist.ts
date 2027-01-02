@@ -20,6 +20,7 @@
  *   "got past the gate" is proved by a connection failure rather than by reaching a real provider.
  * @usage cd aimeat && pnpm exec node --import tsx test/run-e2e-ci.ts --test=e2e-ai-provider-allowlist
  * @version-history
+ *   2027-01-02 -- An owner's own decision provider: refused at the save and at the call, kept at a listed host.
  *   2026-12-25 -- The old model picker is asserted gone; the branches for a 3.x node are gone.
  *   2026-12-15 -- Rule 2b: the provider saved inside the allowlist is read back on GET /v1/ai/providers.
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -194,6 +195,44 @@ async function main() {
 
             const r = await json('/v1/openrouter/models', { headers: auth(token) });
             assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        });
+
+        console.log('\nPhase 3: An owner\'s own decision provider follows the same list');
+
+        const decider = (url: string) => json('/v1/ai/decide/providers/allow-decider', {
+            method: 'PUT', headers: auth(token),
+            body: JSON.stringify({ title: 'Own decider', kind: 'local', url, model: 'stub-1', auth: { type: 'none' } }),
+        });
+        const ask = () => json('/v1/ai/decide', {
+            method: 'POST', headers: auth(token),
+            body: JSON.stringify({ provider: 'allow-decider', state: 'The sky was clear.', questions: { sky: { type: 'noul', instructions: 'The sky was clear.' } }, cache: false }),
+        });
+        const deciders = async () => ((await json('/v1/ai/decide/providers', { headers: auth(token) })).body.data.providers as any[]).filter(p => p.id === 'allow-decider');
+
+        await test('a decision provider at a host outside the list is refused, and nothing is stored', async () => {
+            const r = await decider('http://127.0.0.1:28421/v1/systemone');
+            assert(r.status === 403 && r.body.error?.code === 'PROVIDER_NOT_ALLOWED', `expected 403 PROVIDER_NOT_ALLOWED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(String(r.body.error.message).includes('127.0.0.1'), `the message names the host: ${r.body.error.message}`);
+            assert((await deciders()).length === 0, 'the refused provider was stored anyway');
+        });
+
+        await test('one at a listed host is saved, read back and called: the closed port answers, not the list', async () => {
+            const r = await decider('http://localhost:28421/v1/systemone');
+            assert(r.status === 200, `save: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert((await deciders()).length === 1, 'the saved provider does not read back');
+            const a = await ask();
+            assert(a.status >= 500 && a.body.error?.code !== 'PROVIDER_NOT_ALLOWED', `call: ${a.status} ${JSON.stringify(a.body?.error)}`);
+        });
+
+        await test('one stored with an address outside the list is refused at the call', async () => {
+            const row = (await json('/v1/memory/decide.providers.allow-decider', { headers: auth(token) })).body.data;
+            const w = await json('/v1/memory', {
+                method: 'POST', headers: auth(token),
+                body: JSON.stringify({ key: 'decide.providers.allow-decider', visibility: 'private', value: { ...row.value, url: 'http://127.0.0.1:28421/v1/systemone' } }),
+            });
+            assert(w.status === 200, `storing the row directly: ${w.status} ${JSON.stringify(w.body?.error)}`);
+            const a = await ask();
+            assert(a.status === 403 && a.body.error?.code === 'PROVIDER_NOT_ALLOWED', `call: ${a.status} ${JSON.stringify(a.body?.error)}`);
         });
     } finally {
         await stopServer(server);

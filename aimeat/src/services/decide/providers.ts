@@ -41,6 +41,7 @@
  *   const { provider, chosenBy } = await selectProvider(storage, config, { ownerGhii, agent, named });
  *   const problems = providerViolations(provider, state, questions);
  * @version-history
+ *   2027-01-02 — assertOwnerProviderAllowed: an owner's provider follows the operator's host list (Core PACE-16).
  *   2026-12-28 — decisionModelRef: a decision model as the rules of the content name it (security review portion 89).
  *   2026-12-23 — The provider choice is written on its version, so two agents' choices made at the same moment
  *     both stay (security review portion 42, F-fc88ca3eb5).
@@ -95,6 +96,8 @@ import { updatePrivateRecord, upsertPrivateRecord } from '../record/private-reco
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { recordAiKeyChanged } from '../ai/settings-trail.js';
+import { assertProviderAllowed } from '../ai/call-guards.js';
+import { AiCompletionError } from '../ai-record/errors.js';
 import { logger } from '../../utils/logger.js';
 import { isValidAgentName } from '../../utils/gaii.js';
 import {
@@ -580,6 +583,21 @@ export function assertProviderReachable(provider: DecisionProvider, config?: Aim
     : `The decision provider '${provider.id}' is at ${host}, on this machine. The operator lets the node reach it by adding ${new URL(provider.url).origin} to AIMEAT_DECIDE_PROVIDER_EGRESS.`);
 }
 
+/**
+ * An owner's provider may point only at a host the operator's AIMEAT_AI_PROVIDER_ALLOWLIST names, by the
+ * rule every AI key's address follows (ai/call-guards.ts assertProviderAllowed); an empty list limits
+ * nothing. Asked when the provider is saved and before each call, so one saved before the list was set
+ * sends neither its key nor the question. A provider of the node is the operator's own choice.
+ */
+export function assertOwnerProviderAllowed(provider: Pick<DecisionProvider, 'source' | 'url'>, config: AimeatConfig): void {
+  if (provider.source !== 'owner') return;
+  try { assertProviderAllowed(config, provider.url); }
+  catch (e) {
+    if (e instanceof AiCompletionError) throw new DecideError(e.code, e.status, e.message);
+    throw e;
+  }
+}
+
 /** An owner's provider, as far as its key needs it: the record it is stored under and where it goes. */
 type KeyedProvider = Pick<DecisionProvider, 'id' | 'title' | 'url'>;
 
@@ -684,6 +702,7 @@ export async function putOwnerProvider(
   if (nodeProviders(config).some(n => n.id === id)) {
     throw new DecideError('PROVIDER_ID_TAKEN', 409, `'${id}' is one of this node's providers. Give yours another id.`);
   }
+  assertOwnerProviderAllowed(p.provider, config);
   const key = `${PROVIDER_PREFIX}${id}`;
   const existing = await storage.getMemory(ownerGhii, key);
   const tooMany = () => new DecideError('TOO_MANY_PROVIDERS', 409, `An account holds at most ${MAX_OWNER_PROVIDERS} decision providers of its own.`);

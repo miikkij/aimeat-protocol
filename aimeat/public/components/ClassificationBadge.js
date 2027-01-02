@@ -5,7 +5,7 @@
  * @description How sensitive one thing of the person's is, said on a tag beside the AudienceBadge (plan
  *   doc-mvdipuyqraas, L4.2): the classification's name in the reader's language, after a square in
  *   the classification's own colour. The tooltip says it in a sentence, and where the classification
- *   came from when a workspace, a shared place, a board or an app raised it. The catalogue entry is
+ *   came from when a workspace, a shared place, a board or an app raised it, or what a comment is on. The catalogue entry is
  *   `classification-badge`.
  *
  *   THE COLOUR IS DATA. A classification's colour is the one its policy holds (#rrggbb, checked by the
@@ -24,6 +24,7 @@
  *   html`<${ClassificationBadge} label=${item.classification} from=${item.classification.from} />`
  *   html`<${ClassificationBadge} label=${c} conflict conflictTitle=${sentence} />`
  * @version-history
+ *   v1.1.0 — 2027-01-02 — The tooltip names what a comment is on, when that raised its classification.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L4.2).
  */
 import { h } from 'preact';
@@ -33,7 +34,7 @@ import { labelName } from '/js/services/classification.js';
 
 const html = htm.bind(h);
 const HEX = /^#[0-9a-fA-F]{6}$/;
-const FROM = ['workspace', 'organism', 'board', 'app'];
+const FROM = ['document', 'workspace', 'organism', 'board', 'app'];
 
 /** The square in the classification's colour: 10px on a 10px grid, framed in the words' colour. */
 const swatch = (color) => html`<svg class="classification-badge-swatch" viewBox="0 0 10 10" aria-hidden="true" focusable="false">

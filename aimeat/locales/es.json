@@ -15378,6 +15378,7 @@
   "classification.exc.act.audience": "puede mostrarse a más personas",
   "classification.badge.title": "Clasificación: {label}",
   "classification.badge.titleFrom": "Clasificación: {label}, porque es la clasificación de {from}",
+  "classification.badge.from.document": "aquello que comenta",
   "classification.badge.from.workspace": "su espacio de trabajo",
   "classification.badge.from.organism": "su lugar compartido",
   "classification.badge.from.board": "su tablón",

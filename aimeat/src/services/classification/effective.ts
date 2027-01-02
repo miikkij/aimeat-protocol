@@ -7,6 +7,7 @@
  *   containers it sits in, with where it came from.
  *     organism or workspace content, a row, a file shared into a workspace:
  *                       own, its workspace's, its organism's
+ *     a comment:        the same, and the label of the document or the row it is on (comment-anchor.ts)
  *     a workspace:      own, its organism's
  *     a board post:     the default raised to its board's (a post has no label of its own)
  *     an app's data:    own, its app's (containers.ts, AN APP'S DATA)
@@ -36,6 +37,7 @@
  *   const { label, from } = await effectiveLabel(deps, target);
  *   for (const l of decidingLabels(policy, row.label, eff.get(targetId(row))?.label)) ...
  * @version-history
+ *   v1.3.0 — 2027-01-02 — A comment's label is at least that of the document or the row it is on (Core COL-10).
  *   v1.2.0 — 2026-12-22 — A row finds its space's label whatever the space is called (row-address.ts),
  *     and keeps it while a suggestion waits on the row.
  *   v1.1.0 — 2026-12-14 — decidingLabels(): the own label and the effective label, which the label
@@ -49,10 +51,11 @@ import { labelById, type ClassificationLabel, type ClassificationPolicy } from '
 import { isSetLabel, labelsFor, targetId } from './label-rows.js';
 import { rowSpaceOf } from './row-address.js';
 import { containersOf, type ContainerFrom } from './containers.js';
+import { commentAnchors } from './comment-anchor.js';
 import { policyFor } from './policy.js';
 
-/** Where an effective label came from: the content itself, or one of its containers. */
-export type EffectiveFrom = 'own' | ContainerFrom;
+/** Where an effective label came from: the content itself, the document or row a comment is on, or a container. */
+export type EffectiveFrom = 'own' | 'document' | ContainerFrom;
 
 export interface EffectiveLabel {
   label: string;
@@ -84,6 +87,30 @@ async function storedContainerLabels(storage: Storage, targets: readonly Content
 }
 
 /**
+ * The labels someone set on what each comment among the targets is on, by the comment's targetId: the
+ * document's (its copies folded in, label-rows.ts labelsFor), or the row's, or its row space's for a row
+ * with none of its own. A list without comments reads nothing (comment-anchor.ts).
+ */
+async function commentedLabels(storage: Storage, policy: ClassificationPolicy, targets: readonly ContentLabelTarget[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const anchors = await commentAnchors(storage, targets);
+  if (!anchors.size) return out;
+  const asked = new Map<string, ContentLabelTarget>();
+  for (const list of anchors.values()) {
+    for (const a of list) for (const t of [a.document, a.row, rowSpaceOf(a.row)]) asked.set(targetId(t), t);
+  }
+  const found = await labelsFor(storage, policy, [...asked.values()]);
+  const setOn = (t: ContentLabelTarget): string | null => {
+    const at = found.get(targetId(t));
+    return isSetLabel(at?.row) ? at!.label : null;
+  };
+  for (const [id, list] of anchors) {
+    out.set(id, list.flatMap(a => [setOn(a.document), setOn(a.row) ?? setOn(rowSpaceOf(a.row))]).filter((l): l is string => l !== null));
+  }
+  return out;
+}
+
+/**
  * The effective label of each target under `policy` (the policy of the targets' scope; a target's
  * containers share it: the organism's for organism content, the owner's for personal content). A
  * row with no label of its own takes its row space's (decided 2026-09-29; row-address.ts rowSpaceOf),
@@ -108,11 +135,16 @@ export async function effectiveLabels(
   for (const list of floors) for (const c of list) distinct.set(targetId(c.target), c.target);
   const stored = distinct.size ? await storedContainerLabels(storage, [...distinct.values()]) : new Map<string, string>();
 
+  const commented = await commentedLabels(storage, policy, targets);
+
   const rank = (id: string) => labelById(policy, id)?.rank ?? -1;
   targets.forEach((t, i) => {
     const mine = own.get(targetId(t));
     const ownId = unlabelled(t) ? ofSpace(t) : (mine?.label ?? policy.defaultLabel);
     let best: EffectiveLabel = { label: ownId, from: 'own' };
+    for (const id of commented.get(targetId(t)) ?? []) {
+      if (rank(id) > rank(best.label)) best = { label: id, from: 'document' };
+    }
     for (const c of floors[i]!) {
       const id = stored.get(targetId(c.target));
       if (id && rank(id) > rank(best.label)) best = { label: id, from: c.from };

@@ -694,7 +694,8 @@ components:
       type: object
       description: >-
         An exposed item's classification, where classification is on for it: its effective label (its
-        own, or the workspace, organism, board or app whose label raised it), the label's audience cap,
+        own, or the workspace, organism, board or app whose label raised it, or for a comment the
+        document or row it is on), the label's audience cap,
         and whether the item's level is over it.
       required: [label, name, color, from, max_audience, conflict]
       properties:
@@ -706,7 +707,7 @@ components:
             en: { type: string }
             es: { type: string }
         color: { type: string, description: '#rrggbb, as the policy holds it.' }
-        from: { type: string, enum: [own, workspace, organism, board, app] }
+        from: { type: string, enum: [own, document, workspace, organism, board, app] }
         max_audience:
           type: string
           nullable: true
@@ -28284,6 +28285,7 @@ paths:
         changes. `effective` is what the content has: the highest of its own label and its
         containers' (its workspace's and organism's; a board post's board; what an app keeps in its
         own namespace, the app's), with `from` naming which (own, workspace, organism, board, app).
+        A workspace comment reads as at least the document or the row it is on (`from` document).
         Personal content is always the caller's own; organism content needs membership. A container
         is named by kind: organism (organism_id), workspace (organism_id and ws), board (board_id),
         app (app). Any member reads an organism's or a workspace's; a board's and an app's owner reads
@@ -31387,7 +31389,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '403':
-          description: '`DATAMAP_REQUIRED` — the calling app, hosted here or an outside app, has not declared TypeSafe in its data map; `RULE_NOT_FOR_CALLER` — the rule''s `use` does not admit this kind of caller; or no `ai:use`.'
+          description: '`DATAMAP_REQUIRED` — the calling app, hosted here or an outside app, has not declared TypeSafe in its data map; `RULE_NOT_FOR_CALLER` — the rule''s `use` does not admit this kind of caller; `PROVIDER_NOT_ALLOWED` — the owner''s own provider is at a host the operator''s list does not name; or no `ai:use`.'
           content:
             application/json:
               schema:
@@ -31469,6 +31471,8 @@ paths:
         provider could send the owner's states anywhere. A saved key is bound to the host of the address
         it was saved for: without a new `api_key`, a change of host keeps the key and does not send it
         (`auth.key_held` in the answer) until the owner allows it; a change of path alone changes nothing.
+        Where the operator limits the hosts of AI providers (AIMEAT_AI_PROVIDER_ALLOWLIST), an address
+        at another host is refused here and at each call (403 `PROVIDER_NOT_ALLOWED`).
       tags: [Memory]
       security:
         - BearerAuth: []
