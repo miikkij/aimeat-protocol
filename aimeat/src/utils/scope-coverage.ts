@@ -31,6 +31,7 @@
  *   const added = uncoveredScopes(agent.defaultScopes ?? [], proposed.scopes);
  *   if (added.length > 0) return err(`…${added.join(', ')}`);
  * @version-history
+ *   2027-01-02 — COVERED_BY_WIDER_WORD is exported: openapi.yaml publishes it (Core AUTHZ-03).
  *   2026-12-29 — storage:write-as-owner (STORAGE_WRITE_AS_OWNER_SCOPE) joins the own-tick family: an agent
  *     stores a file under its owner's name (owner_scope on POST /v1/storage and aimeat_storage_upload).
  *   2026-12-27 — operator:moderate (OPERATOR_MODERATE_SCOPE), outside the wildcard: an agent moderates content
@@ -527,8 +528,11 @@ export function isOutsideWildcard(scope: string): boolean {
  * exchange:invoke calls an app tool under what the owner already accepted, and was part of
  * exchange:write until 2026-11-02 (Jouni, 10.25); exchange:write still accepts paid contracts. So an
  * agent holding exchange:write loses nothing, and exchange:invoke opens no contract.
+ *
+ * Core AUTHZ-03 lets a wider word cover a narrower one only when the node publishes it: openapi.yaml
+ * `x-aimeat-scopes.covered_by` says the same, and test/unit/scope-vocabulary-published.test.ts holds the two.
  */
-const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
+export const COVERED_BY_WIDER_WORD: Readonly<Record<string, readonly string[]>> = {
     'exchange:invoke': ['exchange:write'],
     // Managing receivers includes seeing them: an agent ticked only receivers:manage reads the list too.
     'receivers:read': ['receivers:manage'],

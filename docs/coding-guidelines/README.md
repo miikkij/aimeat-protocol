@@ -59,6 +59,6 @@ The actual checks are defined in
 
 [The documentation index](../README.md) covers both documentation trees.
 [OpenAPI](../../openapi.yaml) is the API contract. The conceptual specifications
-are [AIMEAT Core 2027-01](../AIMEAT-Core-2027-01.md), current since 2026-12-28, and the
+are [AIMEAT Core 2027-02](../AIMEAT-Core-2027-02.md), current since 2027-01-02, and the
 [Platform reference](../AIMEAT-Platform-reference.md).
 Plans and build notes live on the node, in the AIMEAT development organism.

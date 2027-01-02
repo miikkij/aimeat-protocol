@@ -1,7 +1,7 @@
 {
   "note": "How the reference node meets each numbered requirement of the current AIMEAT Core edition: one row per requirement. Edit a row here, then run pnpm build:conformance: it writes the tables, the counts and the open list of the evidence page and the list discovery publishes as profile_gaps. status: met, partial, gap or n/a. A partial row says whether its difference is known (shortfall: known; the requirement is then open, and discovery lists it) or the code was not read on every path (shortfall: unverified). An open row has one sentence for the open list (open). A met row names the test that holds it. evidence and missing are Markdown, one line each. scripts/lib/core-conformance.ts has the rules; pnpm check:conformance holds them.",
-  "core": "docs/AIMEAT-Core-2027-01.md",
-  "page": "docs/AIMEAT-Core-2027-01-evidence.md",
+  "core": "docs/AIMEAT-Core-2027-02.md",
+  "page": "docs/AIMEAT-Core-2027-02-evidence.md",
   "rows": [
     {
       "id": "ID-01",
@@ -148,11 +148,9 @@
     {
       "id": "AUTH-04",
       "section": 4,
-      "status": "partial",
-      "evidence": "`aimeat/src/services/owner/session.ts` (`REFRESH_COOKIE`, `setRefreshCookie`, `establishOwnerSession`, `checkSessionHolds`, `refreshOwnerSession`); access token 900 s `aimeat/src/config.ts` (`accessTtlSeconds` in `loadConfig`)",
-      "missing": "A refresh credential that was already rotated does not end the session at once. `checkSessionHolds` accepts the previous one for 60 seconds (`refreshGraceMs` in `aimeat/src/config.ts`), and once in a session for five minutes more when the same browser sends it (`SAME_BROWSER_RECOVERY_MS`, `sameBrowserMayRecover`). After that its use ends the whole session. This is by design: two tabs of one browser, or a lost answer, sign nobody out.",
-      "shortfall": "known",
-      "open": "A refresh credential that was just replaced is still accepted for 60 seconds, and once more for five minutes in the same browser. Its use after that ends the session."
+      "status": "met",
+      "evidence": "`aimeat/src/services/owner/session.ts` (`REFRESH_COOKIE`, `setRefreshCookie`, `establishOwnerSession`, `checkSessionHolds`, `refreshOwnerSession`); access token 900 s `aimeat/src/config.ts` (`accessTtlSeconds` in `loadConfig`); tests `aimeat/test/unit/refresh-recovery-window.test.ts` and `aimeat/test/unit/refresh-recovery-replay.test.ts`",
+      "missing": "The stated time: `checkSessionHolds` accepts the credential that was just replaced for 60 seconds (`refreshGraceMs` in `aimeat/src/config.ts`), and once in the five minutes after that from the same browser (`SAME_BROWSER_RECOVERY_MS`, `sameBrowserMayRecover`). After that its use ends the whole session. 2027-02 allows such a time; 2027-01 did not."
     },
     {
       "id": "AUTH-05",
@@ -328,29 +326,23 @@
     {
       "id": "AUTHZ-03",
       "section": 5,
-      "status": "partial",
-      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`scopeIsCovered`: the same word, `*`, or `domain:*`)",
-      "missing": "Seven more cases cover: `COVERED_BY_WIDER_WORD` lets `exchange:write` cover `exchange:invoke`, `receivers:manage` cover `receivers:read`, `memory:write` and `memory:*` cover `skills:write` and `rules:write`, `packages:write` cover `packages:publish` and `operator:admin` cover `operator:moderate`; and `storage:read` or `storage:*` covers the word for one data package (`packageOfReadScope`). In each case the covering word is the wider one, so nobody gets more than the wider word already gave. The Core names three ways only.",
-      "shortfall": "known",
-      "open": "Seven scope words cover a narrower word in a way the edition does not name. The covering word is the wider one in each case."
+      "status": "met",
+      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`scopeIsCovered`, `COVERED_BY_WIDER_WORD`; `packageOfReadScope` for the word of one data package); the pairs are published in `openapi.yaml` (`x-aimeat-scopes.covered_by`); tests `aimeat/test/unit/scope-vocabulary-published.test.ts` (a reader of the published lists alone answers every pair of words as the node does) and `aimeat/test/unit/scope-coverage.test.ts`",
+      "missing": "2027-02 lets a published wider word cover a narrower one. The node has seven such words."
     },
     {
       "id": "AUTHZ-04",
       "section": 5,
-      "status": "partial",
-      "open": "The words that the wildcard does not cover are published in the web app only, not in `openapi.yaml` or discovery.",
-      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`SCOPES_OUTSIDE_WILDCARD`: 37 words, the 20 it names and the 17 of `OWN_TICK_SCOPES`, a superset of the minimum in Core)",
-      "missing": "The list is published in the web app's scope model (`aimeat/public/js/scope-model.js`), not in `openapi.yaml` or discovery.",
-      "shortfall": "known"
+      "status": "met",
+      "evidence": "`aimeat/src/utils/scope-coverage.ts` (`SCOPES_OUTSIDE_WILDCARD`: 37 words, the 20 it names and the 17 of `OWN_TICK_SCOPES`, a superset of the minimum in Core); published in `openapi.yaml` (`x-aimeat-scopes.outside_wildcard`) since 2027-01-02; test `aimeat/test/unit/scope-vocabulary-published.test.ts`",
+      "missing": ""
     },
     {
       "id": "AUTHZ-05",
       "section": 5,
-      "status": "partial",
-      "open": "No one document publishes the whole vocabulary of scope words, and four words are not in `openapi.yaml`.",
-      "evidence": "Per-operation scopes in `openapi.yaml`; tool scopes in `aimeat/src/tool-catalog/definitions/`",
-      "missing": "No single vocabulary document. Four words are in the code and not in `openapi.yaml`: `commerce:psp`, `commerce:beneficiary-verify`, `exchange:read` and `work:accept`.",
-      "shortfall": "known"
+      "status": "met",
+      "evidence": "`openapi.yaml` (`x-aimeat-scopes`: `words`, `app_words`, `connector_words`, `ecosystem_words`, `patterns`) since 2027-01-02, from `aimeat/src/utils/scope-vocabulary.ts` (`SCOPE_VOCABULARY`); tool scopes in `aimeat/src/tool-catalog/definitions/`; test `aimeat/test/unit/scope-vocabulary-published.test.ts` (each list equals the code, and every word that a route or a tool asks is published)",
+      "missing": ""
     },
     {
       "id": "AUTHZ-06",
@@ -426,11 +418,9 @@
     {
       "id": "AUTHZ-15",
       "section": 5,
-      "status": "gap",
-      "open": "The text of `members` names the members of one organism or workspace. The node admits every signed-in account of the node. The next edition corrects the text ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)).",
-      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
-      "evidence": "`aimeat/src/services/access-guard.ts` (`authorizeRead`); `aimeat/src/services/consent/consent.ts` (`checkConsentForRead`)",
-      "missing": "Rule 6 names the members of the owning organism or workspace; the node admits every signed-in account of this node to `members`, as `openapi.yaml` and the tools say. For one organism a writer uses `organism:<id>`, for workspaces `workspace`. The next edition corrects the text ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). Boards and the organism key gate run their own consent checks (`aimeat/src/services/boards-read/read-access.ts` (`boardReadRefusal`), `aimeat/src/services/place/namespace-access.ts` (`checkOrganismNamespaceAccess`)); both are stricter, not looser."
+      "status": "met",
+      "evidence": "`aimeat/src/services/access-guard.ts` (`authorizeRead`); `aimeat/src/services/consent/consent.ts` (`checkConsentForRead`); `aimeat/src/services/place/visibility.ts` (`organismVisibilityAdmits`, for `organism:<id>`); tests `aimeat/test/unit/access-guard-visitor.test.ts`, `aimeat/test/unit/reads-without-consent-layer.test.ts` and `aimeat/test/e2e-audience-memory-files.ts`",
+      "missing": "2027-02 corrected condition 6 (`members` is every signed-in account of this node) and names `organism:<id>` in condition 7. Boards and the organism key gate run their own consent checks (`aimeat/src/services/boards-read/read-access.ts` (`boardReadRefusal`), `aimeat/src/services/place/namespace-access.ts` (`checkOrganismNamespaceAccess`)); both are stricter, not looser."
     },
     {
       "id": "AUTHZ-16",
@@ -487,11 +477,9 @@
     {
       "id": "CLS-06",
       "section": 5,
-      "status": "partial",
-      "shortfall": "known",
-      "open": "An AI credential with the permission `classification:decide`, which the owner gave it, loosens a label with no person. The next edition states this.",
-      "evidence": "`aimeat/src/services/classification/label-core.ts` (`decidesAlone`); `aimeat/src/services/classification/policy-admin.ts` (file header, `writePolicy`); owner in audience `aimeat/src/services/classification/audience.ts` (file header, `audienceCheck`)",
-      "missing": "A loosening asked by an AI credential waits for a person, unless the owner gave that credential the permission `classification:decide`, which no wildcard includes; the node's switch goes by `operator:admin` (Jouni, 2026-12-24). The next edition states this in the requirement."
+      "status": "met",
+      "evidence": "`aimeat/src/services/classification/label-core.ts` (`decidesAlone`); `aimeat/src/services/classification/policy-admin.ts` (file header, `writePolicy`); owner in audience `aimeat/src/services/classification/audience.ts` (file header, `audienceCheck`); tests `aimeat/test/unit/classification-decide-reach.test.ts` and `aimeat/test/e2e-agent-acts-alone.ts`",
+      "missing": "A loosening asked by an AI credential waits for a person, unless the owner gave that credential `classification:decide`, which no wildcard includes. The policy of the whole node asks `operator:admin` as well, and the node's switch goes by `operator:admin`. 2027-02 states this exception."
     },
     {
       "id": "CLS-07",
@@ -612,11 +600,9 @@
     {
       "id": "DATA-13",
       "section": 6,
-      "status": "partial",
-      "open": "When the operator switched the consent layer off, a file that is not public answers 404 also to a member who may read it.",
-      "evidence": "`aimeat/src/routes/storage-files.ts` (the `GET /v1/pub/:gaii/{*key}` route)",
-      "missing": "With the consent layer off, a file that is not public answers 404 even to a member who could read it, except a file of an organism and a file attached to a message.",
-      "shortfall": "known"
+      "status": "met",
+      "evidence": "`aimeat/src/routes/storage-files.ts` (the `GET /v1/pub/:gaii/{*key}` route); `aimeat/src/services/access-guard.ts` (`authorizeRead`); tests `aimeat/test/unit/reads-without-consent-layer.test.ts` and `aimeat/test/e2e-audience-memory-files.ts`",
+      "missing": "Until 2027-01-02 a file or a record that was not public was answered as missing to everyone but its own principal while the operator had the consent layer off. Its visibility decides now, and only what a consent alone would open stays closed."
     },
     {
       "id": "DATA-14",
@@ -905,11 +891,9 @@
     {
       "id": "PACE-05",
       "section": 8,
-      "status": "gap",
-      "open": "An open contract proposal on pacing is answered under the old name `new_price_per_call` too, until node 5.2.0.",
-      "wish": "wish-morselhinnan-sql-nimet-ja-kuolleet-sqlite-taulut-pois-4-0-0-",
-      "evidence": "`isMoneyCurrency` `aimeat/src/commerce/money.ts`; ACP and UCP refuse a non-money session `aimeat/src/commerce/protocol-money.ts` (`createMoneySession`, `assertMoneySession`); morsel handler removed `aimeat/src/commerce/payment-handlers.ts` (file header, `LEGACY_MORSEL_HANDLER_ID`)",
-      "missing": "A stored listing, contract or grant holds its pacing amount in `perCallMorsels` and 0 in its price field (`aimeat/src/services/metered/per-call-amount.ts`; older rows are moved once by `aimeat/src/services/exchange/pacing-form-once.ts`). Shortfall until node 5.2.0: an open contract proposal on pacing is stored as `newPricePerCall` and is answered under that old name beside `new_toll_morsels`. Test `aimeat/test/unit/pacing-apart-from-price.test.ts`."
+      "status": "met",
+      "evidence": "`isMoneyCurrency` `aimeat/src/commerce/money.ts`; ACP and UCP refuse a non-money session `aimeat/src/commerce/protocol-money.ts` (`createMoneySession`, `assertMoneySession`); morsel handler removed `aimeat/src/commerce/payment-handlers.ts` (file header, `LEGACY_MORSEL_HANDLER_ID`); test `aimeat/test/unit/pacing-apart-from-price.test.ts`",
+      "missing": "A stored listing, contract or grant holds its pacing amount in `perCallMorsels` and 0 in its price field (`aimeat/src/services/metered/per-call-amount.ts`; older rows are moved once by `aimeat/src/services/exchange/pacing-form-once.ts`). An open contract proposal on pacing is answered under its old name `new_price_per_call` too, beside `new_toll_morsels`, until node 5.2.0: a transition 2027-02 allows."
     },
     {
       "id": "PACE-06",
@@ -951,11 +935,9 @@
     {
       "id": "PACE-11",
       "section": 8,
-      "status": "gap",
-      "open": "The last old names that call a pacing amount a cost or a price are taken until node 5.2.0 refuses them.",
-      "wish": "wish-morselhinnan-sql-nimet-ja-kuolleet-sqlite-taulut-pois-4-0-0-",
-      "evidence": "`aimeat/src/services/morsel/pacing-names.ts` (`PACING_NAMES`); `aimeat/src/config/pacing.ts` (`PACING_NAMES_REMOVED_IN`)",
-      "missing": "Capabilities exposed the pacing amount as `cost.morsels`; since 4.0.0 it is `cost.toll_morsels`, and the old name is refused from 5.0.0 (`aimeat/src/services/morsel/toll-morsels-names.ts`). Boards, proposals, grants and work between nodes have the names `toll_morsels`, `max_toll_morsels`, `new_toll_morsels`, `list_toll_morsels` and `PACING_CHANGED` since 2027-01-02. Shortfall until node 5.2.0: the old names (`post_cost`, `max_cost`, `new_price_per_call` on pacing, `list_price_per_call` on pacing, `PRICE_CHANGED` for pacing) are taken and answered with the Deprecation headers, and refused from 5.2.0. Test `aimeat/test/unit/pacing-names.test.ts`."
+      "status": "met",
+      "evidence": "`aimeat/src/services/morsel/pacing-names.ts` (`PACING_NAMES`); `aimeat/src/config/pacing.ts` (`PACING_NAMES_REMOVED_IN`); test `aimeat/test/unit/pacing-names.test.ts`",
+      "missing": "The pacing amount of a capability is `cost.toll_morsels` since 4.0.0 (`aimeat/src/services/morsel/toll-morsels-names.ts`), and boards, proposals, grants and work between nodes have the names `toll_morsels`, `max_toll_morsels`, `new_toll_morsels`, `list_toll_morsels` and `PACING_CHANGED` since 2027-01-02. The old names (`post_cost`, `max_cost`, `new_price_per_call` on pacing, `list_price_per_call` on pacing, `PRICE_CHANGED` for pacing) are in the transition that 2027-02 allows: taken and answered with the Deprecation headers, and refused from 5.2.0."
     },
     {
       "id": "PACE-12",
@@ -1085,11 +1067,9 @@
     {
       "id": "FED-08",
       "section": 9,
-      "status": "partial",
-      "open": "The notice of a publication does not name its receiver, because the publisher signs one document for every follower. The signature, the window and single use are checked.",
-      "evidence": "`aimeat/src/services/signed-node-request.ts` (`checkNodeRequest`, `audienceRefusal`, `deliveryRefusal`, `signedMessageRefusalOnNode`, `signedGetRefusal`); window `aimeat/src/services/request/nonce.ts` (`NONCE_WINDOW_MS`). The template listing (`aimeat/src/routes/federation-sync/templates.ts`) and the service summary (`aimeat/src/routes/federation-peer/introduce.ts`) check signature, audience, window and single use since 2026-10-16; the settlement (`aimeat/src/routes/federation-settlements.ts`) checks its audience (`to_node`), its window and its tracking code once. Tests `aimeat/test/e2e-federation-settlements-sync.ts`, `aimeat/test/e2e-federation-contact-link.ts`",
-      "missing": "The replay cache is kept in the node's storage since 2026-11-04 (`aimeat/src/services/request/nonce.ts` (`nonceAccepted`)), so a nonce spent on one process of the node is refused on every other. Every route that takes a message from a peer was read on 2027-01-02. One does not ask the audience: the notice of a publication (`noticeRefusal` in `aimeat/src/services/federation/publications/follower.ts`) checks the signature, the window and single use, because the publisher signs one document for every follower. The key exchange is outside FED-08 as section 9.3 says. The trust advisory is signed since the notice of a removed peer became a signed message (`sendTrustNotice` in `aimeat/src/services/federation/trust-notice.ts`), and its receiver checks it as any other (`aimeat/src/routes/federation-sync/catalogue-trust.ts`); section 9.3 still says that it is not a message from a peer.",
-      "shortfall": "known"
+      "status": "met",
+      "evidence": "`aimeat/src/services/signed-node-request.ts` (`checkNodeRequest`, `audienceRefusal`, `deliveryRefusal`, `signedMessageRefusalOnNode`, `signedGetRefusal`); window `aimeat/src/services/request/nonce.ts` (`NONCE_WINDOW_MS`). The template listing (`aimeat/src/routes/federation-sync/templates.ts`) and the service summary (`aimeat/src/routes/federation-peer/introduce.ts`) check signature, audience, window and single use since 2026-10-16; the settlement (`aimeat/src/routes/federation-settlements.ts`) checks its audience (`to_node`), its window and its tracking code once. Tests `aimeat/test/e2e-federation-settlements-sync.ts`, `aimeat/test/e2e-federation-contact-link.ts`; the notice of a publication `noticeRefusal` in `aimeat/src/services/federation/publications/follower.ts`, test `aimeat/test/unit/publication-notices.test.ts`",
+      "missing": "The replay cache is kept in the node's storage since 2026-11-04 (`aimeat/src/services/request/nonce.ts` (`nonceAccepted`)), so a nonce spent on one process of the node is refused on every other. Every route that takes a message from a peer was read on 2027-01-02. One does not ask the audience: the notice of a publication, which 2027-02 excepts, because its publisher signs one document for every follower. Its signature, window and single use are checked, and the change itself is fetched with a signed request. The key exchange is outside FED-08 as section 9.3 says. A trust advisory is a signed message that its receiver checks as any other (`sendTrustNotice` in `aimeat/src/services/federation/trust-notice.ts`, `aimeat/src/routes/federation-sync/catalogue-trust.ts`)."
     },
     {
       "id": "FED-09",
@@ -1433,11 +1413,9 @@
     {
       "id": "FED-57",
       "section": 9,
-      "status": "partial",
-      "shortfall": "known",
-      "open": "An invitation that names Google and was sent before the operator switched Google sign-in off is accepted with another sign-in, still for the invited address only.",
-      "evidence": "`aimeat/src/services/invitation/email.ts`; `aimeat/src/routes/invite-accept.ts` (403 `SIGN_IN_MISMATCH` before the invitation is taken); `aimeat/src/services/account/external.ts`; `aimeat/src/services/owner/external-round.ts` (`closeEndedExternals`); `aimeat/src/services/organism/lifecycle.ts` (403 `EXTERNAL_ACCOUNT` for a new organism and for an open one the outsider was not invited to); `aimeat/src/services/federation/network/role-calls.ts` (`roleCallsFor`), asked in `aimeat/src/services/federation-acts/act.ts` (403 `CALL_NOT_IN_ROLE`); `aimeat/src/routes/ghii/login-federated.ts` (403 `CALLS_ONLY`); tests `aimeat/test/e2e-federation-outsiders.ts` (\"D.1: a home invitation is taken by that person's member account, and refused to another person of the same home\", \"D.1: an outsider does not join an open organism they were not invited to, by themselves or through their agent; they may ask one that decides, and others join as before\", \"D.2: a person of P gets a member account on C but no session\") and `aimeat/test/unit/external-account-round.test.ts` (\"closes an ended mark, leaves a running one, and a later invitation only lengthens a mark\")",
-      "missing": "One shortfall, by design: an invitation that names Google and was sent before the operator switched Google sign-in off is accepted the ordinary way, still bound to the invited address, so that the person can still sign in (`aimeat/src/routes/invite-accept.ts`)."
+      "status": "met",
+      "evidence": "`aimeat/src/services/invitation/email.ts`; `aimeat/src/routes/invite-accept.ts` (403 `SIGN_IN_MISMATCH` before the invitation is taken); `aimeat/src/services/account/external.ts`; `aimeat/src/services/owner/external-round.ts` (`closeEndedExternals`); `aimeat/src/services/organism/lifecycle.ts` (403 `EXTERNAL_ACCOUNT` for a new organism and for an open one the outsider was not invited to); `aimeat/src/services/federation/network/role-calls.ts` (`roleCallsFor`), asked in `aimeat/src/services/federation-acts/act.ts` (403 `CALL_NOT_IN_ROLE`); `aimeat/src/routes/ghii/login-federated.ts` (403 `CALLS_ONLY`); tests `aimeat/test/e2e-federation-outsiders.ts` (\"D.1: a Google invitation kept from before Google sign-in was switched off is accepted the ordinary way\", \"D.1: a home invitation is taken by that person's member account, and refused to another person of the same home\", \"D.1: an outsider does not join an open organism they were not invited to, by themselves or through their agent; they may ask one that decides, and others join as before\", \"D.2: a person of P gets a member account on C but no session\") and `aimeat/test/unit/external-account-round.test.ts` (\"closes an ended mark, leaves a running one, and a later invitation only lengthens a mark\")",
+      "missing": "An invitation that names Google and was sent before the operator switched Google sign-in off is accepted the ordinary way, still bound to the invited address (`inviteWay` in `aimeat/src/routes/invite-accept.ts`). 2027-02 allows it."
     },
     {
       "id": "FED-58",
@@ -1596,20 +1574,16 @@
     {
       "id": "HTTP-01",
       "section": 11,
-      "status": "gap",
-      "open": "An endpoint that speaks another protocol answers in the format of that protocol, and 2027-01 makes no exception. The next edition does ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). Every other endpoint answers in the envelope.",
-      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
-      "evidence": "`aimeat/src/middleware/envelope.ts` (`AimeatResponse`, `success`, `error`); `aimeat/src/middleware/flat-answer.ts` (`besideEnvelope`); tests `aimeat/test/unit/answers-in-the-envelope.test.ts` (it reads every answer in `aimeat/src/` that is written by hand, and lists the files that speak another format) and `aimeat/test/unit/guard-refusals-are-envelopes.test.ts`",
-      "missing": "Since 2027-01-02 every answer of the node's own API is the envelope: the refusals of the middleware, the upload endpoints, the setup of the admin page, `GET /v1/build`, `GET /v1/libs` and the refusals of the discovery routes. Open: an endpoint that speaks another protocol (OAuth, MCP JSON-RPC, the commerce protocols, the Dataspace Protocol, key sets and the documents under `/.well-known`) answers in the format of that protocol, and 2027-01 makes no exception; the next edition does ([proposal](AIMEAT-Core-proposal-members-and-other-formats.md)). `openapi.yaml` names these formats."
+      "status": "met",
+      "evidence": "`aimeat/src/middleware/envelope.ts` (`AimeatResponse`, `success`, `error`); `aimeat/src/middleware/flat-answer.ts` (`besideEnvelope`); tests `aimeat/test/unit/answers-in-the-envelope.test.ts` (it reads every answer in `aimeat/src/` that is written by hand, and lists the files that speak another format) and `aimeat/test/unit/guard-refusals-are-envelopes.test.ts`; the endpoints of other protocols are named in `openapi.yaml` (\"Answers in another protocol's format\")",
+      "missing": "Since 2027-01-02 every answer of the node's own API is the envelope. An endpoint that speaks another protocol (OAuth, MCP JSON-RPC, the commerce protocols, the Dataspace Protocol, key sets and the documents under `/.well-known`) answers in the format of that protocol, as 2027-02 asks."
     },
     {
       "id": "HTTP-02",
       "section": 11,
-      "status": "gap",
-      "open": "The same endpoints: an error in the format of another protocol has no `hints`.",
-      "wish": "wish-core-luonnoksen-pienemm-t-aukot-tilin-poisto-peerit-http-ll-",
+      "status": "met",
       "evidence": "`error()` always adds hints, `aimeat/src/middleware/envelope.ts` (`error`); tests `aimeat/test/unit/answers-in-the-envelope.test.ts` and `aimeat/test/unit/guard-refusals-are-envelopes.test.ts`",
-      "missing": "Every error in the envelope has hints, and since 2027-01-02 every error of the node's own API is in the envelope. Open for the same endpoints as HTTP-01: an error in the format of another protocol has no `hints`."
+      "missing": "Every error in the envelope has hints, and every error of the node's own API is in the envelope. 2027-02 asks no hints of an error in the format of another protocol."
     },
     {
       "id": "HTTP-03",
@@ -1718,11 +1692,9 @@
     {
       "id": "MCP-09",
       "section": 11,
-      "status": "partial",
-      "shortfall": "known",
-      "open": "`AIMEAT_MCP_ENFORCE_SCOPES=false` switches the scope checks of MCP tools off, and no check compares the scope of a tool with the scope of its route.",
-      "evidence": "`aimeat/src/tool-catalog/definitions/types.ts` (`scope` in `AimeatToolDefinition`); `aimeat/src/tool-catalog/scopes.ts` (`TOOL_SCOPES`, `scopeAllowsTool`); `aimeat/src/mcp/index.ts` (`createMcpServer`)",
-      "missing": "A tool's scope equals its route's by declaration, and no check compares them. `AIMEAT_MCP_ENFORCE_SCOPES=false` switches scope checks off on MCP (`aimeat/src/config.ts`, `mcpEnforceScopes` in `loadConfig`)."
+      "status": "met",
+      "evidence": "`aimeat/src/tool-catalog/definitions/types.ts` (`scope` in `AimeatToolDefinition`); `aimeat/src/tool-catalog/scopes.ts` (`TOOL_SCOPES`, `scopeAllowsTool`); `aimeat/src/mcp/index.ts` (`createMcpServer`); tests `aimeat/test/unit/tool-route-scopes.test.ts` (each tool asks the words of its route, or the pair is listed with its reason) and `aimeat/test/unit/core-open-requirements.test.ts`",
+      "missing": "Met while the scope check of MCP tools is on, which is the default. On a node whose operator set `AIMEAT_MCP_ENFORCE_SCOPES=false` (the measuring mode) discovery lists MCP-09 as open (`profileGaps` in `aimeat/src/services/node-docs/core-discovery.ts`)."
     },
     {
       "id": "MCP-10",

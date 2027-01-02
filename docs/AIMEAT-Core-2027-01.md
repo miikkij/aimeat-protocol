@@ -2,9 +2,13 @@
 
 **AI Memory Exchange and Action Transfer: the Core protocol**
 
+> Historical document.
+>
+> **Superseded on 2027-01-02 by [AIMEAT Core 2027-02](AIMEAT-Core-2027-02.md)**, which keeps every requirement below under the same id and corrects ten of them: AUTH-04, AUTHZ-03, AUTHZ-15, CLS-06, PACE-05, PACE-11, FED-08, FED-57, HTTP-01 and HTTP-02. A node of 2027-02 accepts messages from a node of this edition.
+
 | | |
 |---|---|
-| Status | Current. Published 2026-12-28. The reference node reports `protocol_version` `2027-01` in discovery from the first release after 4.9.0, and lists `2026-11` and `2026-12` in `protocol_versions_accepted`. |
+| Status | Superseded on 2027-01-02 by [AIMEAT Core 2027-02](AIMEAT-Core-2027-02.md). Published 2026-12-28. The reference node releases 5.0.0 and 5.0.1 report `protocol_version` `2027-01` in discovery, and list `2026-11` and `2026-12` in `protocol_versions_accepted`. |
 | Replaces | [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md) |
 | Released with | the first reference node release after 4.9.0 |
 | API path version | `v1` |
@@ -19,7 +23,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core, published on 2026-12-28; AUTHZ-18 got its present text on 2026-12-29, before any released node stated the edition. It is Core 2026-12 with 36 new requirements and three changed ones, which §0.4 lists. The new requirements are FED-26 to FED-60 (networks of nodes, member accounts, forwarded calls, work between nodes, home moves and home computers) and DATA-29 (whose records a schema lock governs). The changed requirements are AUTHZ-18, DATA-15 and FED-16. Every other requirement of 2026-12 is here with the same id and the same meaning. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This edition is superseded: [AIMEAT Core 2027-02](AIMEAT-Core-2027-02.md) replaced it on 2027-01-02. It was published on 2026-12-28; AUTHZ-18 got its present text on 2026-12-29, before any released node stated the edition. It is Core 2026-12 with 36 new requirements and three changed ones, which §0.4 lists. The new requirements are FED-26 to FED-60 (networks of nodes, member accounts, forwarded calls, work between nodes, home moves and home computers) and DATA-29 (whose records a schema lock governs). The changed requirements are AUTHZ-18, DATA-15 and FED-16. Every other requirement of 2026-12 is here with the same id and the same meaning. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
 
 ### 0.2 Three version numbers
 

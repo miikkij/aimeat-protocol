@@ -3,7 +3,7 @@
 A node can exchange catalogues and consented memory with approved cross-federation peers: the genesis
 servers of other federations. Until 2026-12-15 they were called genesis peers, and the routes, settings
 and records keep that name (`genesis-peer`, `AIMEAT_MAX_GENESIS_PEERS`). An anchor, which vouches for
-networks (federation phase 5.5, [Core](AIMEAT-Core-2027-01.md) FED-51), is a different thing and does
+networks (federation phase 5.5, [Core](AIMEAT-Core-2027-02.md) FED-51), is a different thing and does
 not count against the limit.
 The implemented routes and authorization are in
 [federation-genesis.ts](../aimeat/src/routes/federation-genesis.ts), and the answering half of the

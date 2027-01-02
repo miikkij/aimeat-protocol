@@ -67,11 +67,20 @@ info:
     the first request may have done its work. Check the result before a deliberate retry.
     PATCH and DELETE are not covered by this header.
 
+    ## Permission words
+    `x-aimeat-scopes` lists the scope words. `words` are those an owner gives an agent; `app_words`,
+    `connector_words` and `ecosystem_words` are held only by an app, by a connector's own credential and
+    by an ecosystem app; `patterns` are words that name one thing. `*` covers every word and `domain:*`
+    every word of its domain, except those in `outside_wildcard`, which only the word itself gives. A word
+    of `patterns` has no `domain:*`.
+    `covered_by` names, for a narrower word, the wider words that give it too. It goes one way only.
+
     ## Versions and removals
     `info.version` is the node's software version. `x-aimeat-protocol` names the edition of AIMEAT
-    Core this contract is written to (docs/AIMEAT-Core-2027-01.md); a node states it in discovery as
+    Core this contract is written to (docs/AIMEAT-Core-2027-02.md); a node states it in discovery as
     `protocol_version` from node 4.0.0, the release in which Core became normative, and lists the
-    earlier editions whose peers it accepts in `protocol_versions_accepted` (`2026-11`, `2026-12`).
+    earlier editions whose peers it accepts in `protocol_versions_accepted` (`2026-11`, `2026-12`,
+    `2027-01`).
     A form that a release removes is refused from that release whatever the node's configuration
     says. Before it, each use is answered with `Deprecation: true`, `X-AIMEAT-Removed-In: <release>`
     and, where one exists, `Link: <successor>; rel="successor-version"`, and is counted in
@@ -91,7 +100,53 @@ info:
     alone (403 `SCOPE_DENIED`); and the publish of a network's rules without the digest of its preview
     (400 `DIGEST_REQUIRED`).
   version: 5.0.1
-  x-aimeat-protocol: '2027-01'
+  x-aimeat-protocol: '2027-02'
+  # The scope words of AIMEAT Core AUTHZ-03, AUTHZ-04 and AUTHZ-05. test/unit/scope-vocabulary-published.test.ts
+  # holds each list to the code.
+  x-aimeat-scopes:
+    words: [
+        memory:read, memory:write, memory:delete, memory:purge, memory:read-as-owner,
+        memory:write-as-owner, memory:write-reserved, storage:read, storage:write, storage:write-as-owner,
+        ai:use, work:request, work:read, work:accept, work:publish, social:read, social:write,
+        social:members, messages:send, messages:read, messages:send-as-owner, messages:read-as-owner,
+        messages:delete-as-owner, messages:organize-as-owner, contacts:read, wallet:read, consent:manage,
+        consent:read-as-owner, consent:groups, share:manage, tunnel:connect, catalogue:read, task:read,
+        task:write, workflow:read, workflow:write, finance:read, finance:write, outbound:send,
+        signals:read, signals:write, company:read, company:write, connections:read, connections:write,
+        connections:use, connections:read-through, connections:read-as-owner, mcp:read, mcp:use,
+        mcp:manage, notifications:send, exchange:read, exchange:invoke, exchange:write, exchange:grant,
+        exchange:beneficiary, commerce:sell, commerce:buy, commerce:psp, commerce:beneficiary-verify,
+        organism:read, organism:write, organism:invite, organism:rows, organism:direct, provenance:write,
+        cortex:write, ext:write, ext:invoke, packages:read, packages:publish, packages:write,
+        packages:install-code, skills:write, secrets:manage, secrets:share, help:ask, help:answer,
+        help:decide, classification:decide, matters:write, matters:agree, rules:write, rules:approve,
+        publish:public, party:manage, csm:write, receivers:read, receivers:manage, agent:read, agent:write,
+        agent:permissions, agent:permissions-add, agent:delete, app:write, app:manage, capability:write,
+        account:security, operator:organism-repair, operator:admin, operator:service-provision,
+        operator:moderate, compliance:read, compliance:write, site:layout-write, site:theme-write
+      ]
+    app_words: [knowledge:read, contract:spend, push:receive, organism:join]
+    connector_words: [agent:enrol]
+    ecosystem_words: [events:emit]
+    patterns: ['datapackage:read:<name>']
+    outside_wildcard: [
+        memory:write-reserved, account:security, operator:organism-repair, operator:admin,
+        operator:service-provision, compliance:read, compliance:write, site:layout-write, site:theme-write,
+        secrets:manage, secrets:share, mcp:manage, help:ask, help:answer, matters:write, matters:agree,
+        rules:approve, help:decide, classification:decide, operator:moderate, commerce:psp,
+        commerce:beneficiary-verify, agent:permissions, consent:groups, share:manage, social:members,
+        messages:delete-as-owner, messages:read-as-owner, messages:organize-as-owner, memory:read-as-owner,
+        connections:read-as-owner, consent:read-as-owner, publish:public, agent:permissions-add,
+        party:manage, receivers:manage, storage:write-as-owner
+      ]
+    covered_by:
+      'exchange:invoke': ['exchange:write']
+      'receivers:read': ['receivers:manage']
+      'skills:write': ['memory:write', 'memory:*']
+      'rules:write': ['memory:write', 'memory:*']
+      'packages:publish': ['packages:write']
+      'operator:moderate': ['operator:admin']
+      'datapackage:read:<name>': ['storage:read', 'storage:*']
   contact:
     name: Jouni Miikki
     email: jouni.miikki@overscalesolutions.com
@@ -46435,7 +46490,7 @@ paths:
       operationId: nodeDiscovery
       summary: Node discovery endpoint
       description: |
-        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2027-01 DISC-01). No
+        Standard well-known endpoint for AIMEAT node discovery (AIMEAT Core 2027-02 DISC-01). No
         authentication. `data` contains `node_id`, `type`, `protocol` (`aimeat`), `version` (the API
         path version, `v1`), `software_version`, `public_key` (the node's Ed25519 key, base64),
         `public_keys` (every signing key of the node, each `{ alg, public_key, kid? }`: `Ed25519`, and
@@ -46444,13 +46499,13 @@ paths:
         encryption keys `{ node_id, x25519, ml_kem_768, signature }`, base64, signed with its Ed25519 key
         over `aimeat-encryption-bundle/v1`, node id, x25519 and ml_kem_768 joined by newlines; another
         network member seals a message relayed through the hub for this node with them), the capability
-        set, the federation settings and `endpoints`. It also includes `protocol_version` (`2027-01` from
-        the first release after 4.9.0, `2026-12` from 4.6.0, `2026-11` before),
+        set, the federation settings and `endpoints`. It also includes `protocol_version` (`2027-02` from
+        the first release after 5.0.1, `2027-01` from 5.0.0, `2026-12` from 4.6.0, `2026-11` before),
         `protocol_versions_accepted` (the earlier editions whose peers
-        the node hears: `["2026-11", "2026-12"]`), `profiles` (the Core profiles the node claims, Post-quantum
+        the node hears: `["2026-11", "2026-12", "2027-01"]`), `profiles` (the Core profiles the node claims, Post-quantum
         among them) and `profile_gaps` (for each claimed profile
         with a requirement the node does not meet in full, the requirement ids, e.g.
-        `{"Classification": ["CLS-06"]}`; Core §0.3: a client reads a listed requirement as not met).
+        `{"MCP": ["MCP-09"]}`; Core §0.3: a client reads a listed requirement as not met).
         A node older than 4.0.0 states none of the four. `payment_bindings` lists the payment
         bindings the node accepts (`stripe`, `invoice`, `ucp`, `acp`, `x402`), empty while commerce
         is off. `home_computers` (from 2026-12-24) says whether a person with an account here can join the

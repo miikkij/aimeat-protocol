@@ -2,12 +2,12 @@
 
 > Historical document. It records Core v4.0 as published and is not maintained; the lines below about building against it describe the time before node 4.0.0.
 
-> **Superseded.** The current Core is [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md) (since 2026-12-28; before it, [Core 2026-12](AIMEAT-Core-2026-12.md) from 2026-12-03 and [Core 2026-11](AIMEAT-Core-2026-11.md) from node 4.0.0 on 2026-10-13), and the platform is described by the [Platform reference](AIMEAT-Platform-reference.md). This document is kept unchanged as the historical v4.0 text. Do not build against it.
+> **Superseded.** The current Core is [AIMEAT Core 2027-02](AIMEAT-Core-2027-02.md) (since 2027-01-02; before it, [Core 2027-01](AIMEAT-Core-2027-01.md) from 2026-12-28, [Core 2026-12](AIMEAT-Core-2026-12.md) from 2026-12-03 and [Core 2026-11](AIMEAT-Core-2026-11.md) from node 4.0.0 on 2026-10-13), and the platform is described by the [Platform reference](AIMEAT-Platform-reference.md). This document is kept unchanged as the historical v4.0 text. Do not build against it.
 
 ## AI Memory Exchange and Action Transfer — Core Protocol
 
 **Status:** v4.0 (Two-Layer Re-baseline: Core Protocol)
-**Successor:** [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md), the current edition. Core 2026-11 replaced this document at node 4.0.0, and this document is kept as history.
+**Successor:** [AIMEAT Core 2027-02](AIMEAT-Core-2027-02.md), the current edition. Core 2026-11 replaced this document at node 4.0.0, and this document is kept as history.
 **Errata:** known errata and pending changes are listed in [AIMEAT-RFC-v4.0-errata.md](AIMEAT-RFC-v4.0-errata.md). Read it before you build against this document.
 **Date:** 2026-07-12
 **Author:** Jouni Miikki (Overscale Solutions Oy)

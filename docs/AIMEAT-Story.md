@@ -37,7 +37,7 @@ AIMEAT began at the end of February 2026 (the first commit is dated 2026-02-25) 
 Exchange and Action Transfer**: a
 protocol through which an AI keeps what it learns, exchanges it, and passes actions on. That was a
 good name for what it was then. The Core protocol still has that name and those parts
-([AIMEAT-Core-2027-01.md](AIMEAT-Core-2027-01.md)), and they are still underneath everything.
+([AIMEAT-Core-2027-02.md](AIMEAT-Core-2027-02.md)), and they are still underneath everything.
 
 ## What it grew into
 

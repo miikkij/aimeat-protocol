@@ -99,10 +99,19 @@ listing in `toll_morsels` only. It no longer carries `base_price` with morsels i
   background after the start. What a call takes does not change. During a deploy without a gap the
   older process reads 0 pacing from a moved record: for that time it takes no pacing from a call, and
   it refuses a new contract on a free listing. Money listings and contracts are not touched.
-- **Discovery lists more open requirements.** `profile_gaps` in `GET /.well-known/aimeat` names every
-  requirement of AIMEAT Core that the node is known not to meet in full. Seven of them were in the
-  evidence file only. The node works as before for these seven. The reasons are in "Open requirements" of the
-  [conformance evidence](../AIMEAT-Core-2027-01-evidence.md#open-requirements).
+- **The node states Core 2027-02.** `protocol_version` in discovery is `2027-02`, and a peer on 2026-11,
+  2026-12 or 2027-01 is still accepted. The edition corrects ten requirements and adds none, and no message between
+  nodes changes ([what changed](../AIMEAT-Core-2027-02.md#04-what-changed-from-2027-01)).
+- **Discovery lists the open requirements exactly.** `profile_gaps` in `GET /.well-known/aimeat` names every
+  requirement of AIMEAT Core that the node is known not to meet in full. The reasons are in "Open requirements" of the
+  [conformance evidence](../AIMEAT-Core-2027-02-evidence.md#open-requirements). A node that runs with
+  `AIMEAT_MCP_ENFORCE_SCOPES=false` also lists MCP-09, because its MCP surface does not check permission words.
+- **With the consent layer off, visibility still decides who reads.** On a node with `AIMEAT_CONSENT_ENABLED=false`,
+  a record or a file now opens to the readers its visibility names, for example the owner's other agents or the members
+  of a group. Before, such a node answered these readers as if the record did not exist. A consent opens nothing while
+  the layer is off, as before. A node with the consent layer on, which is the default, does not change.
+- **The permission words are published.** `openapi.yaml` lists every permission word of the node, and which wider word
+  covers which narrower one, in `x-aimeat-scopes`.
 
 ### Answers that move into the response envelope in 5.1.0
 
@@ -365,7 +374,7 @@ These are not removals, but each takes effect from 4.0.0.
 | **A consent made without a reach** | it is `local`: the recipient reads on this node, and nothing is replicated because of it | it is `federation`. `local` is accepted already, and `private` and `dmz` are stored and answered as `local` (with the Deprecation headers; 5.0.0 refuses them) | `DEFAULT_CONSENT_REACH` (`aimeat/src/utils/consent-reach.ts`) |
 | **A plain-http peer address on a public node** | refused with 400 `PEER_HTTPS_REQUIRED`; a local node keeps plain http | taken, with the Deprecation headers | none; `peerUrlRefusal` (`aimeat/src/services/peer/url-policy.ts`) |
 | **`AIMEAT_AI_PROVENANCE=false` on a public node** | has no effect; the start-up check says it was refused. A local node keeps the switch | switches recording off, and the start-up check says it stops working in 4.0.0 | `aiProvenanceFromEnv` (`aimeat/src/config/ai-label.ts`) |
-| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition: `2027-01` from 5.0.0, `2026-12` from 4.6.0 to 4.9.0) and the Core profiles the node claims | leaves both out | `coreDiscoveryFields` (`aimeat/src/services/node-docs/core-discovery.ts`) |
+| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition: `2027-02` from 5.1.0, `2027-01` in 5.0.0 and 5.0.1, `2026-12` from 4.6.0 to 4.9.0) and the Core profiles the node claims | leaves both out | `coreDiscoveryFields` (`aimeat/src/services/node-docs/core-discovery.ts`) |
 | **The REST routes that asked no scope word** (70 of them: organism membership and invitations, task creation for another agent and the v2 task roster, schedules, extension actions and instances, cortex reads, knowledge package writes, installs, appeals, checkout completion and a few more; `x-aimeat-scope` in `openapi.yaml` names each one's word) | an agent, an app or an ecosystem app without the word is refused with 403 `SCOPE_DENIED`. The owner in person needs no word, and an agent acting on its own record (its own tasks, offers and reports) needs none either | the call is allowed, answers with the Deprecation headers, and is counted per word in `GET /v1/stats` (`deprecated_use_by_type`, `rest_scope_missing:<word>`). The same holds for their MCP twins (`aimeat_workspace_list`, `aimeat_organism_invitations`, `aimeat_organism_invitation_respond`, `aimeat_skill_list`, `aimeat_package_instances`, `aimeat_v2_task_list`, `aimeat_v2_task_get`), and for `ext:invoke` on `aimeat_app_tool_invoke`, which runs the app tool's extension action and asks `exchange:write` on every release | none; the refusal is `requireRestScope` (`aimeat/src/auth/rest-scope-gate.ts`) |
 | **The owner's agent list** (`GET /v1/agents`, `GET /v1/agents/v2/basic-agents`, `GET /v1/agents/v2/migrate`, and the MCP tools `aimeat_agents_list` and `aimeat_agent_basics_get`) | an agent, an app or an ecosystem app without `agent:read` is refused with 403 `SCOPE_DENIED` | allowed with the Deprecation headers and counted under `rest_scope_missing:agent:read` | none; the same `requireRestScope` |
 
@@ -426,8 +435,8 @@ The versions of outside protocols the node declares (MCP, A2A, OAuth metadata an
 `aimeat/security/protocol-versions.json`. A new node version can raise a declared version; a client
 that pins an older one should read that file in the release it upgrades to.
 
-AIMEAT Core itself is the `aimeat-core` row there: the edition the node is written to (`2027-01`,
-[AIMEAT Core 2027-01](../AIMEAT-Core-2027-01.md)), held to `x-aimeat-protocol` in `openapi.yaml`. Core is normative since node 4.0.0, and a node
+AIMEAT Core itself is the `aimeat-core` row there: the edition the node is written to (`2027-02`,
+[AIMEAT Core 2027-02](../AIMEAT-Core-2027-02.md)), held to `x-aimeat-protocol` in `openapi.yaml`. Core is normative since node 4.0.0, and a node
 from that release states its edition in discovery as `protocol_version` and the earlier editions whose
 peers it hears as `protocol_versions_accepted`. A new edition needs no step from the operator. `openapi.yaml` `info.version` and the MCP `serverInfo.version` are the
 node's own version.

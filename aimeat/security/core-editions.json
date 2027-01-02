@@ -15,6 +15,11 @@
       "published": "2026-12-28",
       "requirements": 267,
       "sha256": "088759739ee6fcfcdba487843bed457ff8d57da2267317cd210af21a311cb244"
+    },
+    "docs/AIMEAT-Core-2027-02.md": {
+      "published": "2027-01-02",
+      "requirements": 267,
+      "sha256": "4249253a86f93e6666904b4c8092641282561d450fe9bc920291636527414f0d"
     }
   }
 }

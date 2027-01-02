@@ -4,12 +4,14 @@
  *   Core §0.3 lets a node claim a profile while a requirement of it is open only when discovery and
  *   the evidence file both list that requirement. Both are written from security/core-conformance.json
  *   (pnpm build:conformance), so this test reads neither the data file nor its generator for the first
- *   part: it reads the tables of docs/AIMEAT-Core-2027-01-evidence.md and the text of the edition as a
+ *   part: it reads the tables of docs/AIMEAT-Core-2027-02-evidence.md and the text of the edition as a
  *   reader does, and asks discovery. Every MUST that the page does not call met has to be in
  *   `profile_gaps` or say that nobody has read every code path.
  *   The second part holds the rules of the data file (scripts/lib/core-conformance.ts) on small rows.
  * @usage pnpm exec vitest run test/unit/core-open-requirements.test.ts
  * @version-history
+ *   v2.1.0 — 2027-01-02 — Reads Core 2027-02, the edition discovery states. MCP-09 is open exactly on a node that
+ *     runs its tools without the scope check.
  *   v2.0.0 — 2027-01-02 — Reads every row of the tables, not the numbered list of gaps. A partial row with a
  *     known difference was no gap in that list, and seven of them were missing from discovery.
  *   v1.3.0 — 2026-12-28 — Reads the evidence of Core 2027-01, the edition discovery states.
@@ -24,8 +26,8 @@ import { coreDiscoveryFields, CORE_PROFILES } from '../../src/services/node-docs
 import { conformanceProblems, openByProfile, shrinkUntested, type Conformance, type ConformanceRow, type Requirement } from '../../scripts/lib/core-conformance.js';
 
 const doc = (name: string): string => readFileSync(join(import.meta.dirname, '..', '..', '..', 'docs', name), 'utf8');
-const EVIDENCE = doc('AIMEAT-Core-2027-01-evidence.md');
-const CORE = doc('AIMEAT-Core-2027-01.md');
+const EVIDENCE = doc('AIMEAT-Core-2027-02-evidence.md');
+const CORE = doc('AIMEAT-Core-2027-02.md');
 
 /** Each requirement's status as the tables of sections 3 to 13 print it. */
 const printed = new Map<string, string>();
@@ -56,6 +58,12 @@ describe('the Core claim and its evidence', () => {
             expect(fields.profiles).toContain(profile);
             for (const id of ids) expect(CORE, id).toMatch(new RegExp(`^\\| ${id} \\| [\\d.]+ \\| [^|]*${profile}[^|]* \\|`, 'm'));
         }
+    });
+
+    it('a node that runs its MCP tools without the scope check says that it does not meet MCP-09', () => {
+        const node = { nodeType: 'full', personalNodesEnabled: false, commerceEnabled: false, x402Enabled: false } as const;
+        expect(coreDiscoveryFields({ ...node, mcpEnforceScopes: false }).profile_gaps.MCP).toContain('MCP-09');
+        expect(coreDiscoveryFields({ ...node, mcpEnforceScopes: true }).profile_gaps.MCP ?? []).not.toContain('MCP-09');
     });
 
     it('a node publishes no open requirement of a profile it does not claim', () => {

@@ -18,7 +18,7 @@ AIMEAT multiplies what AI can do and makes those powers easy to use, so people a
 | MCP server | The interface for AI clients (Claude, ChatGPT, Cursor, VS Code and others) | `aimeat/src/mcp/index.ts`, `aimeat/src/tool-catalog/definitions.ts` |
 | REST API | The documented HTTP contract | `openapi.yaml` |
 | CLI | `aimeat start`, `aimeat init`, `aimeat validate`, `aimeat backup`, `aimeat restore`, `aimeat totp-reset`, `aimeat connect` and others | `aimeat/bin/aimeat.ts`, `aimeat/src/index-help.ts` |
-| Protocol specification | AIMEAT Core, normative since node 4.0.0; edition 2027-01 since 2026-12-28 | `docs/AIMEAT-Core-2027-01.md`, `docs/AIMEAT-Platform-reference.md` |
+| Protocol specification | AIMEAT Core, normative since node 4.0.0; edition 2027-02 since 2027-01-02 | `docs/AIMEAT-Core-2027-02.md`, `docs/AIMEAT-Platform-reference.md` |
 | CrewAI package | A Python package that connects CrewAI agents to a node, with its own version line | `python/aimeat-crewai/pyproject.toml` |
 | Desktop app | A packaged personal node, with its own version line | `aimeat-desktop/package.json` |
 
@@ -51,7 +51,7 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 | Change log up to node 3.15.0 | Markdown file in the repository | `CHANGELOG.md` |
 | Change log from 3.16 onwards | JSON file, served by every node at `/changelog.json` and as a page at `/v1/changelog`; each entry has a kind (`feature`, `fix`, `security`, `notice`) | `aimeat/public/changelog.json` |
 | Removals in a major version | A removal is first deprecated: it answers with `Deprecation: true` and `X-AIMEAT-Removed-In`, is counted in `GET /v1/stats`, and is removed in the named major version | [Upgrading](../operations/upgrading.md) |
-| Declared outside protocol versions | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2027-01`, [AIMEAT Core 2027-01](../AIMEAT-Core-2027-01.md)) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
+| Declared outside protocol versions | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2027-02`, [AIMEAT Core 2027-02](../AIMEAT-Core-2027-02.md)) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
 | CrewAI package versions | Own version line and change log | `python/aimeat-crewai/CHANGELOG.md` |
 
 ## Supported versions

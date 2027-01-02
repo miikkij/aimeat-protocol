@@ -18,7 +18,7 @@ Route to the organism where that product's roadmap lives. Platform design work (
 
 **A ruling is not an organism record.** When the developer decides something (a decision, a rule, a "we do it this way"), record it in organism AIMEAT CODING CENTRAL with the Lifecycle Central tool `decision_record` (`aimeat_app_tool_invoke { owner: "happydude500001", app: "lifecycle-central.html", tool: "decision_record", input }`, as agent note-writer does), where every project and session sees it. The dev organism's older `decision` records are history to read, not the place to add a new one.
 
-**Canonical in the repo:** `openapi.yaml`, the Core (`docs/AIMEAT-Core-2027-01.md`), the Platform reference (`docs/AIMEAT-Platform-reference.md`), the guides in `docs/coding-guidelines/`, `CLAUDE.md`, `docs/known_gaps.md`.
+**Canonical in the repo:** `openapi.yaml`, the Core (`docs/AIMEAT-Core-2027-02.md`), the Platform reference (`docs/AIMEAT-Platform-reference.md`), the guides in `docs/coding-guidelines/`, `CLAUDE.md`, `docs/known_gaps.md`.
 
 **Publishing a design record is a gate.** Draft freely; publish a design spec, a plan, a roadmap item or a milestone only on the developer's explicit go-ahead in this session. A development note, a wish record and a ruling he gave are published without a question.
 

@@ -10,11 +10,15 @@
  *   is its mirror, and test/unit/scope-vocabulary-mirror.test.ts asserts the two hold the same words:
  *   a word added to one and not the other fails that test.
  *
+ *   openapi.yaml publishes the same words in `x-aimeat-scopes` (Core AUTHZ-05), held by
+ *   test/unit/scope-vocabulary-published.test.ts.
+ *
  *   Read by the operator-services validator (config/operator-services.ts), which refuses an entry word
  *   the vocabulary does not know.
  * @structure SCOPE_VOCABULARY_DOMAINS · SCOPE_VOCABULARY · isVocabularyWord
  * @usage if (!isVocabularyWord(word)) refuse();
  * @version-history
+ *   2027-01-02 — The words are published in openapi.yaml. No word changed.
  *   2026-12-29 — storage:write-as-owner, as the agent page's storage row now lists it.
  *   2026-12-27 — operator:moderate, as the agent page's operator row now lists it.
  *   v1.6.0 — 2026-12-24 — classification:decide and help:decide, as the agent page lists them (security

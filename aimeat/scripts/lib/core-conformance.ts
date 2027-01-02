@@ -21,6 +21,7 @@
  *   conformanceProblems() · renderPage() · renderDiscovery()
  * @usage import { conformanceProblems, renderPage } from './lib/core-conformance.js'; (scripts/build-conformance.ts)
  * @version-history
+ *   v1.0.1 — 2027-01-02 — An open list with nothing in it says "None."
  *   v1.0.0 — 2027-01-02 — Initial.
  */
 
@@ -161,7 +162,7 @@ function counts(data: Conformance, core: Requirement[], reqs: Map<string, Requir
     `Core has ${core.length} numbered requirements. ${core.length - should.length} of them contain a MUST or MUST NOT, and ${should.length} are SHOULD only (${should.join(', ')}).`,
     '',
     `- **${met.length} are met.** ${met.filter(namesTest).length} of those rows name the test that holds them. The other ${met.filter((r) => !namesTest(r)).length} were read in the code and name no test.`,
-    `- **${n((r) => isOpen(r, reqs.get(r.id)!))} are open**: ${open.map(([p, ids]) => `${ids.join(', ')} (${p})`).join('; ')}. A client reads each of them as not met.`,
+    `- **${n((r) => isOpen(r, reqs.get(r.id)!))} are open**${open.length > 0 ? `: ${open.map(([p, ids]) => `${ids.join(', ')} (${p})`).join('; ')}. A client reads each of them as not met.` : '.'}`,
     `- **${n((r) => r.status === 'partial' && !reqs.get(r.id)!.should && r.shortfall === 'unverified')} are not verified on every code path.** No difference from the text is known.`,
     `- **${n((r) => r.status === 'partial' && reqs.get(r.id)!.should)} are SHOULD** requirements with a stated shortfall.`,
     `- **${n((r) => r.status === 'n/a')} are n/a**: rules for readers or editors, with no node behaviour to check.`,
@@ -169,9 +170,10 @@ function counts(data: Conformance, core: Requirement[], reqs: Map<string, Requir
 }
 
 function openTable(data: Conformance, reqs: Map<string, Requirement>): string[] {
+  const open = requirementRows(data).filter((r) => isOpen(r, reqs.get(r.id)!));
+  if (open.length === 0) return ['None.'];
   return ['| ID | Profile | What the node does not do | Wish |', '|---|---|---|---|',
-    ...requirementRows(data).filter((r) => isOpen(r, reqs.get(r.id)!))
-      .map((r) => line(r.id, reqs.get(r.id)!.profiles.join(', '), r.open ?? '', r.wish ? `\`${r.wish}\`` : 'none yet'))];
+    ...open.map((r) => line(r.id, reqs.get(r.id)!.profiles.join(', '), r.open ?? '', r.wish ? `\`${r.wish}\`` : 'none yet'))];
 }
 
 /** Replace what stands between `<!-- generated:NAME -->` and `<!-- /generated:NAME -->`. */

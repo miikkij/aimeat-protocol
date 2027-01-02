@@ -360,6 +360,6 @@ propose-then-confirm tokens.
 workspace WRITE rule**, because a workspace skill is workspace content stored under
 `organism.{org}.w.{ws}.skills.*` that every member's agents load as instructions: publishing or
 deleting it needs the workspace's registered creator, an organism manager, or an active
-`workspace-contributor` grant (`services/skill/workspace-gate.ts`, Core 2027-01 COL-09). A `viewer`
+`workspace-contributor` grant (`services/skill/workspace-gate.ts`, Core 2027-02 COL-09). A `viewer`
 grant reads and does not write. The delete removes every member's copies for the creator and an
 organism manager; a contributor removes their own.

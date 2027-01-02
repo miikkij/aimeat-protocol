@@ -7,7 +7,7 @@
 - **Core**: a thin, generic protocol that nodes can federate. It has three principals (human GHII, agent GAII, ecosystem app GEAI), consent-governed memory and file storage, an authorization stack (consent, access guard, IAM and scoped delegation), collaboration primitives (organisms and workspaces), an economy of *meters* (morsels and real-currency metering) behind an optional payment interface, and federation, whose live use is cross-node identity and login.
 - **Platform (aimeat.io)**: what is built on the Core. The app platform (app grants and H-2 origin isolation), the agent fleet plane, sandboxed compute with metered AI (extensions, cortex, scheduler, workflows), and skills and capabilities. Most of the value a person gets is here, because AI-generated apps on generic APIs replace purpose-built protocol features.
 
-The specification is [AIMEAT Core 2027-01](../AIMEAT-Core-2027-01.md), current since 2026-12-28, with its [conformance evidence](../AIMEAT-Core-2027-01-evidence.md). It is the earlier edition [Core 2026-12](../AIMEAT-Core-2026-12.md) with 36 new requirements and three changed ones, which its §0.4 lists; before that, [Core 2026-11](../AIMEAT-Core-2026-11.md) was normative from node 4.0.0. A published edition is not edited: a new or changed requirement goes into the next one (§0.2). The [Platform reference](../AIMEAT-Platform-reference.md) describes what the node builds on it. [Core v4.0](../AIMEAT-RFC-v4.0-Core-full.md) and [Platform v4.0](../AIMEAT-RFC-v4.0-Platform-full.md), with their [errata](../AIMEAT-RFC-v4.0-errata.md), were the specification until node 4.0.0 and are kept as history. The API contract is [openapi.yaml](../../openapi.yaml). This repository holds the specification and the reference implementation, a Node.js and TypeScript server under `aimeat/`.
+The specification is [AIMEAT Core 2027-02](../AIMEAT-Core-2027-02.md), current since 2027-01-02, with its [conformance evidence](../AIMEAT-Core-2027-02-evidence.md). It is the earlier edition [Core 2027-01](../AIMEAT-Core-2027-01.md) with ten corrected requirements, which its §0.4 lists; before that, [Core 2026-12](../AIMEAT-Core-2026-12.md) was current from 2026-12-03, and [Core 2026-11](../AIMEAT-Core-2026-11.md) was normative from node 4.0.0. A published edition is not edited: a new or changed requirement goes into the next one (§0.2). The [Platform reference](../AIMEAT-Platform-reference.md) describes what the node builds on it. [Core v4.0](../AIMEAT-RFC-v4.0-Core-full.md) and [Platform v4.0](../AIMEAT-RFC-v4.0-Platform-full.md), with their [errata](../AIMEAT-RFC-v4.0-errata.md), were the specification until node 4.0.0 and are kept as history. The API contract is [openapi.yaml](../../openapi.yaml). This repository holds the specification and the reference implementation, a Node.js and TypeScript server under `aimeat/`.
 
 ---
 
@@ -137,7 +137,7 @@ Two backends are valid: PostgreSQL with Kysely (production) and SQLite (personal
 
 ## Core vs Platform (v4.0 two-layer)
 
-The boundary test is *"would a second, different service also use this?"*. If yes, it is Core; if only aimeat.io uses it, it is Platform. [Core 2027-01](../AIMEAT-Core-2027-01.md) and the [Platform reference](../AIMEAT-Platform-reference.md) have the full detail. File names below are under `aimeat/src/routes/` unless the row says otherwise; a large domain has a directory of the same name beside its file.
+The boundary test is *"would a second, different service also use this?"*. If yes, it is Core; if only aimeat.io uses it, it is Platform. [Core 2027-02](../AIMEAT-Core-2027-02.md) and the [Platform reference](../AIMEAT-Platform-reference.md) have the full detail. File names below are under `aimeat/src/routes/` unless the row says otherwise; a large domain has a directory of the same name beside its file.
 
 ### Core (generic, federatable protocol)
 
@@ -169,7 +169,7 @@ The boundary test is *"would a second, different service also use this?"*. If ye
 
 ## Subsystem Reference
 
-Short notes on the subsystems that handle most real use. [Core 2027-01](../AIMEAT-Core-2027-01.md) has the normative detail; this section is the map.
+Short notes on the subsystems that handle most real use. [Core 2027-02](../AIMEAT-Core-2027-02.md) has the normative detail; this section is the map.
 
 ### Collaboration: Organisms and Workspaces (Core)
 
@@ -356,8 +356,8 @@ Translations are in `aimeat/locales/`, not under `public/`. See the [frontend gu
 
 | Path | Purpose |
 |------|---------|
-| `docs/AIMEAT-Core-2027-01.md`, `docs/AIMEAT-Core-2027-01-evidence.md` | The specification and its conformance evidence |
-| `docs/AIMEAT-Core-2026-12.md`, `docs/AIMEAT-Core-2026-11.md` | The earlier editions: 2026-12 until 2026-12-28, 2026-11 from node 4.0.0 until 2026-12-03 |
+| `docs/AIMEAT-Core-2027-02.md`, `docs/AIMEAT-Core-2027-02-evidence.md` | The specification and its conformance evidence |
+| `docs/AIMEAT-Core-2027-01.md`, `docs/AIMEAT-Core-2026-12.md`, `docs/AIMEAT-Core-2026-11.md` | The earlier editions: 2027-01 until 2027-01-02, 2026-12 until 2026-12-28, 2026-11 from node 4.0.0 until 2026-12-03 |
 | `docs/AIMEAT-Platform-reference.md` | The architecture note of the platform on top of Core |
 | `docs/AIMEAT-RFC-v4.0-*.md` | The v4.0 specification (Core, Platform, errata), superseded since node 4.0.0 and kept as history |
 | `docs/a-endpoints.md`, `docs/b-config.md` | API reference and configuration reference |
