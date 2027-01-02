@@ -105,7 +105,7 @@ describe('a catalog row checked before its source changed is stale', () => {
     });
     it('fails a guide whose source changed more than 30 days after the reading, and never on the 30th day', () => {
         const row = (changed: string) => ({ path: 'docs/a.md', checked: '2026-10-01', source: 'aimeat/src/a.ts', changed });
-        expect(overdueCatalogRows([row('2026-10-05'), row('2026-10-31'), row('2026-11-01')]).map(r => r.changed)).toEqual(['2026-11-01']);
+        expect(overdueCatalogRows([row('2026-10-05'), row('2026-10-31'), row('2026-11-01')]).map((r: { changed: string }) => r.changed)).toEqual(['2026-11-01']);
     });
 });
 

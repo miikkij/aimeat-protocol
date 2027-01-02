@@ -7,6 +7,7 @@
  *   the prev-token-after-grace reuse path is testable without a 60s wait.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-session-refresh
  * @version-history
+ *   2027-01-02 — The job core:session-prune leaves a live session renewing.
  *   2026-12-14 — An app page's revoke (Sec-Fetch-Site same-site, an app Origin) leaves the cookie
  *     session renewing; the node's own page still ends it (lead routes/auth.ts:674).
  *   2026-12-12 — Phase 3: the reuse replay comes from another User-Agent; the same browser past its
@@ -472,6 +473,22 @@ async function main() {
         assert(res.status === 200, `revoke: ${res.status}`);
         const after = await call('/v1/auth/refresh', { cookie: l.rt, csrf: true });
         assert(after.status === 401, `refresh after the node's own sign-out should be 401, got ${after.status}`);
+    });
+
+    // test/unit/session-prune.test.ts has the sessions that ended long ago; a suite cannot age one.
+    await test('core:session-prune keeps a live session, and only an operator starts it', async () => {
+        const l = await login(username, password);
+        const other = await login(otherUsername, otherPassword);
+        const path = '/v1/admin/scheduler/jobs/core:session-prune/trigger';
+        const refused = await call(path, { jwt: other.token });
+        assert(refused.status === 403, `another owner starts no job, got ${refused.status}`);
+        // The first account of the node is its operator.
+        const ran = await call(path, { jwt: l.token });
+        assert(ran.status === 200 && ran.data.data.job.lastRunResult === 'success', `the job: ${ran.status} ${JSON.stringify(ran.data?.data?.job ?? ran.data?.error)}`);
+        const after = await call('/v1/auth/refresh', { cookie: l.rt, csrf: true });
+        assert(after.status === 200, `the live session must still renew, got ${after.status} ${after.data?.error?.code}`);
+        const list = await call('/v1/auth/sessions', { method: 'GET', jwt: after.data.data.token });
+        assert(list.status === 200 && list.data.data.sessions.some((x: any) => x.session_id === l.sessionId), `the live session is still listed: ${list.status}`);
     });
 
     finish();

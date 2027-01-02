@@ -66,6 +66,12 @@ await test('over the network the password alone is refused, and no operator rese
     assert(bare.status === 401 && bare.body.error?.code === 'TOTP_REQUIRED', `password alone: ${bare.status} ${JSON.stringify(bare.body?.error)}`);
     const own = await call('DELETE', `/v1/admin/owners/${op.name}/totp`, op.token);
     assert(own.status === 400 && own.body.error?.code === 'INVALID_INPUT', `own reset: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    const other = await call('DELETE', `/v1/admin/owners/${op.name}/totp`, plain.token);
+    assert(other.status === 403, `another account resets nobody: ${other.status} ${JSON.stringify(other.body?.error)}`);
+    const ev = await call('GET', '/v1/account/events?limit=50', op.token);
+    assert(ev.status === 200 && !(ev.body.data.events as Body[]).some(e => e.kind === 'two_factor_reset_by_operator'), `nothing was reset: ${ev.status} ${JSON.stringify(ev.body?.data)}`);
+    const again = await signIn(op.password);
+    assert(again.status === 401 && again.body.error?.code === 'TOTP_REQUIRED', `the second factor is still on: ${again.status}`);
 });
 
 await test('a wrong command changes nothing and ends with status 1', async () => {
@@ -83,7 +89,7 @@ await test('the command on the server takes it off, and the password signs the o
     const r = await reset('--account', op.name);
     assert(r.code === 0, `exit ${r.code}: ${r.out.slice(-400)}`);
     const wrong = await signIn(`${op.password}x`);
-    assert(wrong.status === 401 && wrong.body.error?.code !== 'TOTP_REQUIRED', `a wrong password: ${wrong.status} ${JSON.stringify(wrong.body?.error)}`);
+    assert(wrong.status === 401 && wrong.body.error?.code === 'AUTH_REQUIRED', `a wrong password: ${wrong.status} ${JSON.stringify(wrong.body?.error)}`);
     const back = await signIn(op.password);
     assert(back.status === 200, `the password: ${back.status} ${JSON.stringify(back.body?.error)}`);
     op.token = back.body.data.token;

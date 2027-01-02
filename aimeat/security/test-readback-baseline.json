@@ -339,7 +339,7 @@
     "e2e-ai-provider-allowlist": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/providers/{id}/test (2).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/providers/{id}/test": 2
+        "refusal-no-read :: POST /v1/ai/providers/{id}/test": 1
       }
     },
     "e2e-ai-provider-stub": {

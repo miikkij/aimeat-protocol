@@ -45,7 +45,6 @@
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-core-jobs.ts
  * @version-history
- *   2027-01-02 -- core:session-prune is seeded, fires, and keeps a live sign-in.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- Rule 2b: a refused trigger leaves the daily-allowance job's lastRunAt as it was.
  *   2026-11-19 -- Comment: EUDIW no longer refuses to boot; FTN stays the flow this suite turns on.
@@ -309,7 +308,6 @@ async function run(): Promise<void> {
             'core:mailbox-cleanup', 'core:consent-expiry', 'core:nonce-cleanup',
             'core:designbook-aging', 'core:capability-aggregation', 'core:dispute-timeout',
             'core:mcp-onboarding-rescue', 'core:inactivity-nudge', 'core:mcp-client-cleanup', 'core:held-label-release',
-            'core:session-prune',
         ];
         // The node seeds its jobs after it starts answering (background-jobs.ts does not await it), so
         // the list is read until the seeding is done. On PostgreSQL it ends seconds after the first
@@ -509,22 +507,6 @@ async function run(): Promise<void> {
         // classification policy and a fresh node's rows are seconds old, so what is pinned is that
         // the job exists and completes.
         await fire('core:classification-audit-prune');
-    });
-
-    await test('core:session-prune keeps a live sign-in: it still renews afterwards', async () => {
-        // test/unit/session-prune.test.ts has the sessions that ended; a suite cannot age one.
-        const signIn = await fetch(`${BASE}/v1/ghii/login`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username: opName, password: OWNER_PASSWORD }),
-        });
-        assert(signIn.status === 200, `sign-in: ${signIn.status}`);
-        const cookie = signIn.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
-        assert(cookie.length > 0, 'the sign-in set no refresh cookie');
-        await fire('core:session-prune');
-        const renewed = await json('/v1/auth/refresh', { method: 'POST', headers: { Cookie: cookie, 'X-AIMEAT-Refresh': '1' } });
-        assert(renewed.status === 200, `the live session did not renew after the job: ${renewed.status} ${short(renewed.body)}`);
-        const me = await json('/v1/auth/sessions', { headers: bearer(renewed.body.data.token as string) });
-        assert(me.status === 200, `the renewed token was refused: ${me.status} ${short(me.body)}`);
     });
 
     let organismId = '';

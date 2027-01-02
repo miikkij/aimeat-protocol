@@ -79,7 +79,7 @@
       "digest": "sha256:bb4500fabb89561232939885"
     },
     "node:aimeat-decide": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/static/sdk-libs/decide/index.js",
         "aimeat/src/services/decide/service.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/services/decide/settings.ts",
         "aimeat/src/services/app/internal/decide-posture.ts"
       ],
-      "digest": "sha256:cd2869fcbdf5ab218f01f9b4"
+      "digest": "sha256:ed5949f9a311d8e80297ce9b"
     },
     "node:aimeat-refinery": {
       "reviewedOn": "2026-12-28",
@@ -842,7 +842,7 @@
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:e086ec2b084c3fceea81883e",
+      "digest": "sha256:25e54da57224534e494165b0",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -870,7 +870,7 @@
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:4dcacc40b973971c1c79e7cd",
+      "digest": "sha256:e930b99608044c2f24cb4fd6",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1117,7 +1117,7 @@
     },
     "node:aimeat-decide": {
       "aimeat/src/static/sdk-libs/decide/index.js": "2a8b0d383f6a6de8",
-      "aimeat/src/services/decide/service.ts": "33f2da822e7c3fab",
+      "aimeat/src/services/decide/service.ts": "add7153e905d3b88",
       "aimeat/src/services/decide/limits.ts": "cd7cbc969ff9c8da",
       "aimeat/src/services/decide/settings.ts": "493e33c9efe33301",
       "aimeat/src/services/app/internal/decide-posture.ts": "a447757e1282f955"
@@ -1288,7 +1288,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "1ced8419c7b9dbff"
+      "aimeat/test/run-e2e-ci.ts": "ec6150c9bb6c6e75"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84",
@@ -1297,7 +1297,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "1ced8419c7b9dbff"
+      "aimeat/test/run-e2e-ci.ts": "ec6150c9bb6c6e75"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

@@ -221,7 +221,7 @@ async function main() {
             assert(r.status === 200, `save: ${r.status} ${JSON.stringify(r.body?.error)}`);
             assert((await deciders()).length === 1, 'the saved provider does not read back');
             const a = await ask();
-            assert(a.status >= 500 && a.body.error?.code !== 'PROVIDER_NOT_ALLOWED', `call: ${a.status} ${JSON.stringify(a.body?.error)}`);
+            assert(a.status === 502 && a.body.error?.code === 'PROVIDER_ERROR', `call: ${a.status} ${JSON.stringify(a.body?.error)}`);
         });
 
         await test('one stored with an address outside the list is refused at the call', async () => {
@@ -231,6 +231,8 @@ async function main() {
                 body: JSON.stringify({ key: 'decide.providers.allow-decider', visibility: 'private', value: { ...row.value, url: 'http://127.0.0.1:28421/v1/systemone' } }),
             });
             assert(w.status === 200, `storing the row directly: ${w.status} ${JSON.stringify(w.body?.error)}`);
+            const stored = await json('/v1/memory/decide.providers.allow-decider', { headers: auth(token) });
+            assert(stored.body.data.value.url.includes('127.0.0.1'), `the row holds the other address: ${JSON.stringify(stored.body.data?.value)}`);
             const a = await ask();
             assert(a.status === 403 && a.body.error?.code === 'PROVIDER_NOT_ALLOWED', `call: ${a.status} ${JSON.stringify(a.body?.error)}`);
         });

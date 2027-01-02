@@ -102,13 +102,15 @@ try {
         const code = /Setup code:\s*(\S+?)\.\s/.exec(log)?.[1];
         assert(!!code && log.includes('/v1/setup/wizard'), `the start log shows the code and the wizard: ${log.slice(-600)}`);
         const made = await init(code);
-        assert(made.status === 200 || made.status === 201, `with the code: ${why(made)}`);
+        assert(made.status === 201, `with the code: ${why(made)}`);
     });
 
     await test('the operator signs in with the password, sets two-step sign-in up, and is in', async () => {
         const first = await call('POST', '/v1/ghii/login', undefined, { username: operator, password: PASSWORD });
         assert(first.status === 403 && first.body.error?.code === 'TWO_STEP_SETUP_REQUIRED', `password alone: ${why(first)}`);
         const setupToken = first.body.error.details?.setup_token;
+        const early = await call('GET', '/v1/stats', setupToken);
+        assert(early.status === 401, `the setup token is no session: ${why(early)}`);
         const begun = await call('POST', '/v1/ghii/login/two-step/start', undefined, { setup_token: setupToken });
         assert(begun.status === 200, `start: ${why(begun)}`);
         const code = new TOTP({ secret: Secret.fromBase32(begun.body.data.secret), algorithm: 'SHA1', digits: 6, period: 30 }).generate();
@@ -116,6 +118,9 @@ try {
         assert(done.status === 200, `finish: ${why(done)}`);
         opToken = done.body.data.token;
         assert(tokenRoles(opToken).includes('operator'), 'the session is the operator\'s');
+        const mine = await call('GET', '/v1/auth/sessions', opToken);
+        // The setup wizard signed the first person in, and this sign-in is the second.
+        assert(mine.status === 200 && mine.body.data.sessions.length === 2, `the refused password left no session of its own: ${why(mine)} ${JSON.stringify(mine.body.data)}`);
     });
 
     await test('nobody registers alone, and an invitation makes an account', async () => {
@@ -133,7 +138,7 @@ try {
 
     await test('what the operator publishes opens to the member and not to a caller with no account', async () => {
         const wrote = await call('POST', '/v1/memory', opToken, { key: RECORD, value: { text: `hello ${STAMP}` }, visibility: 'public' });
-        assert(wrote.status === 200 || wrote.status === 201, `write: ${why(wrote)}`);
+        assert(wrote.status === 201, `write: ${why(wrote)}`);
         const path = `/v1/memory/${encodeURIComponent(`${operator}@${NODE_ID}`)}/${encodeURIComponent(RECORD)}`;
         const read = await call('GET', path, memberToken);
         assert(read.status === 200 && JSON.stringify(read.body.data).includes(`hello ${STAMP}`), `the member: ${why(read)}`);
@@ -143,7 +148,7 @@ try {
 
     await test('no statistics for an outsider or a member, and no search engine', async () => {
         const [outside, asMember, asOperator] = await Promise.all([call('GET', '/v1/stats'), call('GET', '/v1/stats', memberToken), call('GET', '/v1/stats', opToken)]);
-        assert([401, 403].includes(outside.status), `outsider: ${why(outside)}`);
+        assert(outside.status === 401, `outsider: ${why(outside)}`);
         assert(asMember.status === 403, `member: ${why(asMember)}`);
         assert(asOperator.status === 200, `operator: ${why(asOperator)}`);
         const robots = await call('GET', '/robots.txt');
@@ -160,8 +165,12 @@ try {
         };
         const asMember = await call('POST', '/v1/extensions', memberToken, body);
         assert(asMember.status === 403, `member: ${why(asMember)}`);
+        const absent = await call('GET', `/v1/extensions/orgext${STAMP}`, opToken);
+        assert(absent.status === 404, `the refused install left nothing: ${why(absent)}`);
         const asOperator = await call('POST', '/v1/extensions', opToken, body);
         assert(asOperator.status === 201, `operator: ${why(asOperator)}`);
+        const present = await call('GET', `/v1/extensions/orgext${STAMP}`, opToken);
+        assert(present.status === 200, `the operator's install reads back: ${why(present)}`);
     });
 } finally {
     await stop();
