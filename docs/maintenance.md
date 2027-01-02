@@ -56,8 +56,11 @@ The rules are in `aimeat/scripts/lib/doc-rules.mjs`.
 
 Every catalog row says how it stays true. A row that says "checked YYYY-MM-DD" and names a source
 file is listed as a warning when that file's last commit is newer than the date, with a count at
-the end of the output. The warning does not fail the check: read the guide against the change, then
-move the date. Name the narrowest source that decides what the guide says, so a warning means that
+the end of the output. Read the guide against the change, then move the date. For 30 days after the
+reading this is a warning. A source that changes later than that fails the check until somebody reads
+the guide, so the commit that changes a source after a long time also reads its guide. The days are
+counted from the reading to the change and never to today, so no guide fails by itself. CI fetches no
+history and cannot compare; `pnpm check:fast` and `pnpm ready` can. Name the narrowest source that decides what the guide says, so a warning means that
 something the guide describes changed. A row that says "held by <check>" names a test, a check
 script or a ledger under `aimeat/test/`, `aimeat/scripts/` or `aimeat/security/` as its source and
 has no date (a runtime asset's loader test, the it-adoption ledger). The check refuses a holder
@@ -83,8 +86,9 @@ The root `README.md` has rules of its own, in `aimeat/scripts/lib/readme-rules.m
 with absolute URLs. A link or a picture of this repository must name a tracked file and an existing
 heading, every file in `assets/screenshots/` must be shown, and the Node.js version must be the one
 `aimeat/package.json` asks for. A new area in the feature list fails the check until the README links
-it or `LEFT_OUT_SECTIONS` names it with the reason. The README's catalog row names `aimeat/package.json`
-as its source, so a release after the date is a warning: read the README, then move the date.
+it or `LEFT_OUT_SECTIONS` names it with the reason. The README's catalog row names `server.json`
+as its source, the file whose version a node release changes, so a release after the date is a warning:
+read the README, then move the date.
 
 It does not contact external URLs, run example integrations, verify Markdown
 heading anchors in other files, certify security or legal compliance, or prove that every prose

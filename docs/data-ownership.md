@@ -92,6 +92,17 @@ agent or app holding `memory:purge` does. Any other write is refused there and t
 (`aimeat/src/services/quota/bin-room.ts`, `aimeat/src/services/quota/room.ts`). A delete is never
 refused for it.
 
+**When a restore waits.** An agent's restore that would open something to other people again (a
+welcome page anyone can open, a public form) follows the rule its first publication did: where the
+owner decides, the node refuses it with `PUBLISH_NOT_ALLOWED` until the owner approves. A record that
+a moderator decided against, or that is part of a skill or a package a moderator decided against,
+stays in the bin until a moderator changes the decision (`DECIDED_BY_MODERATOR`).
+
+**A delete of what the agent may not read.** The right to delete and the right to read are two
+permissions, so an agent can delete a record that its classification hides from it. The delete goes
+through, and the owner gets one notice that names the agent, the address and the last day the record
+can be restored (`aimeat/src/services/classification/unread-delete.ts`).
+
 **What skips the window, by design:** workspace rows, a whole workspace, deleting an organism and
 removing a Design Book part (all four need the `memory:purge` permission, the first three `organism:write`
 beside it, and a task of an agent that holds `memory:purge` waits for an OK until the person lets the

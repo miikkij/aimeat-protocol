@@ -130,7 +130,7 @@ An explicit value always wins over the profile. What each knob is for, and what 
 
 - Never build a file path from user input without validation.
 - The storage layer uses validated keys, not raw user paths.
-- The node answers 403 to any request path with a dotfile segment (`.env`, `.git/config`) before the static handlers run (`src/server-bootstrap/static-files.ts`).
+- The node answers 403 to any request path with a dotfile segment (`.env`, `.git/config`) before the static handlers run (`src/server-bootstrap/static-files.ts`). The guard skips paths under `/v1/`, `/local/` and `/.well-known/`, and the exact path `/.md`, which the routes answer themselves.
 
 ### SQL Injection
 
@@ -157,15 +157,17 @@ The node's own pages get this policy, with a new nonce per request (`res.locals.
 
 ```
 default-src 'self'
-script-src 'self' 'nonce-<per request>'
+script-src 'self' 'nonce-<per request>' <blob:, only for a WebKit older than 16.4>
 style-src 'self' 'unsafe-inline'
 connect-src 'self' wss: ws:
 img-src 'self' data: blob:
 font-src 'self'
-frame-src 'self' blob: data: <the app host family, when the app origin is on> <the page host, when set>
+frame-src 'self' blob: data: <the app host family, when the app origin is on> <the page host, when set> <the signage screen's origin, when the operator set one>
 object-src 'none'
 base-uri 'self'
 ```
+
+A WebKit older than 16.4 has no import maps. The polyfill it gets runs modules from `blob:` addresses, so that browser's policy allows them (`src/utils/old-webkit.ts`); every other browser gets the policy without `blob:`.
 
 Exceptions, each set in its own handler:
 

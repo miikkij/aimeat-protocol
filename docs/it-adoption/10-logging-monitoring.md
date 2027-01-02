@@ -1,6 +1,6 @@
 # 10 Logging and monitoring
 
-> Checked against AIMEAT node 5.0.1 (commit ea912bab1) on 2026-12-31. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit ad30531bc) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the sysadmin and the SOC that must watch a node. It lists what the node records, where each record lives and how long it is kept, what the process log looks like and what it masks, how to get the records into a SIEM, which health and metrics endpoints exist, what to alert on, and which compliance reports the node keeps. The operator's own monitoring guide is [aimeat/docs/observability-guide.md](../../aimeat/docs/observability-guide.md); health checks are in [Production deployment](../operations/production-deployment.md#health-checks).
 
@@ -38,8 +38,8 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 | Source addresses in the refusal log, the SIEM export and the usage watch | written with as many leading bits as set; by default the whole address | `AIMEAT_IP_PRECISION_V4` (8 to 32), `AIMEAT_IP_PRECISION_V6` (16 to 128) | `aimeat/src/utils/ip-precision.ts` |
 | Consent audit | 365 days | `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` (1 to 3650) | `aimeat/src/config/data-access.ts` |
 | Classification audit | 365 days, or none (keep all) | the classification policy's audit retention | `aimeat/src/services/core-jobs/core-jobs.ts` |
-| Account events | the newest 100 per account in the live window, of which one app's own events hold at most a fifth; older ones are archived, not deleted | `AIMEAT_ACCOUNT_EVENT_WINDOW` | `aimeat/src/services/account/events.ts` |
-| Usage rows (trail, AI usage, operator actions) | 90 days in the report tables, then moved to the archive. No scheduled job deletes them; an operator deletes archived rows before a chosen date with `POST /v1/admin/usage/archive/prune`. Hourly figures are kept 30 days | `AIMEAT_USAGE_HOT_DAYS`, `AIMEAT_USAGE_HOUR_ROLLUP_DAYS` | `aimeat/.env.example`, `aimeat/src/services/config/internal/schema-runtime.ts`, `aimeat/src/routes/admin/usage.ts` |
+| Account events | the newest 100 per account in the live window, of which one app's own events hold at most a fifth; older ones are archived. The archive has no time limit and nothing prunes it: no setting, job or tool does. Erasing the account deletes the live events and the archive together | `AIMEAT_ACCOUNT_EVENT_WINDOW` | `aimeat/src/services/account/events.ts`, `aimeat/src/storage/erased-account-records.ts` |
+| Usage rows (trail, AI usage, operator actions) | 90 days in the report tables, then moved to the archive. No scheduled job deletes them; an operator deletes archived rows before a chosen date with `POST /v1/admin/usage/archive/prune`. Hourly figures are kept 30 days. Daily figures and the per-day AI usage record of each account have no end date and no prune | `AIMEAT_USAGE_HOT_DAYS`, `AIMEAT_USAGE_HOUR_ROLLUP_DAYS` | `aimeat/.env.example`, `aimeat/src/services/usage/archive-job.ts`, `aimeat/src/services/config/internal/schema-runtime.ts`, `aimeat/src/routes/admin/usage.ts` |
 | AI job logs | 30 days | `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` | `aimeat/.env.example` |
 | Workflow and action run log | 30 days | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` | `aimeat/src/config/data-access.ts` |
 | Capability call log (who called, the input, the error) | 365 days, or 0 to keep all | `AIMEAT_CAPABILITY_LOG_RETENTION_DAYS` (0 to 3650) | `aimeat/src/services/capabilities/log-prune.ts` |
@@ -60,6 +60,19 @@ Records in the database are in every database backup, so the backup retention in
 - **Level:** `AIMEAT_LOG_LEVEL` (default `info`) for the first lines; then `node.log_level` from the admin Config tab, changeable without a restart (`aimeat/src/utils/logger.ts`). Run `info` or `warn` in production ([Deployment checklist](../security/deployment-checklist.md)).
 - **Masking:** a field whose name is a credential's (any case, any depth, including `Authorization` and `client_secret`) is masked, and key-shaped text inside every string, a stack included, is replaced (`aimeat/src/utils/logger.ts`).
 - **Context:** each line written during a request contains `requestId` and the caller's identity (`gaii`), so a line can be joined to the trail and to the error the caller saw.
+
+### Personal data in the logs
+
+| Where | Personal data in it | How long |
+|---|---|---|
+| Process log | The account or agent name of the caller on each line written during a request, and account names inside messages. Masking covers credentials only, so an e-mail address in an error text stays as it is. The node writes no line per request. It writes an IP address in these cases, found by reading the code: a refresh token used again (`aimeat/src/services/owner/session.ts`), a registration invitation asked for (`aimeat/src/routes/registration-invites.ts`) and a payment webhook with a wrong signature (`aimeat/src/routes/commerce-webhooks.ts`) | as long as journald or the container runtime keeps it; set that time yourself |
+| Refusal log | IP address (shortened by `AIMEAT_IP_PRECISION_V4` and `AIMEAT_IP_PRECISION_V6`), route, browser or program name (User-Agent), credential digest | by size and not by time: two files of `AIMEAT_AUTH_LOG_MAX_BYTES` each |
+| Registration invitation that nobody used (database) | The e-mail address, and the IP address and User-Agent of the person who asked for it | deleted 7 days after it expires (`aimeat/src/services/core-jobs/core-jobs.ts`) |
+| Usage watch findings (database, off by default) | Account, caller, source network | `AIMEAT_USAGE_WATCH_RETENTION_DAYS`, 14 days by default |
+| Trail, account events, consent and classification audit (database) | Account and agent names with what was done and on which target | the table above |
+| Reverse proxy's access log | IP address and address of every request | outside the node; set the time in the proxy |
+
+To find one person's lines, search the process log for the account name. Erasing an account does not change log files that are already written.
 
 ## Export to a SIEM
 
@@ -176,6 +189,7 @@ The compliance register and records of processing are described in [Data classif
 - The rows about what an operator service's agent read wait in memory for five seconds, and the counts of repeated reads for up to ten minutes. A stop of the node writes them first; a kill or a crash loses what waits.
 - Rate limit hits are counters only; there is no per-hit log line that names the caller.
 - Allowed reads of records are not audited by the consent audit. The classification audit records shows and uses only for labels with audit on, and only while classification is on (off by default).
+- A person who reads content in their own session leaves no record in the node, whatever the content's label is, Confidential included. The classification audit records a show only when an AI or a reader without an account gets the content (`aimeat/src/services/classification/reader.ts`), and the trail records changes, not reads. Two kinds of reading by a person are recorded: a read that a label refused, and an operator's read of another person's data. Where policy asks for evidence of human reads, keep the reverse proxy's access log, which shows the address requested and not the record's label, or keep such content in a system that records reads.
 - Every record listed is stored on the node itself, where an operator with host or database access can change it. Tamper resistance needs an export to a store outside the operator's reach: the SIEM export above, sent to a SIEM the node's operator does not administer.
 - No scheduled job deletes usage rows, so watch their growth. The operator deletes archived rows before a chosen date with `POST /v1/admin/usage/archive/prune` (`aimeat/src/routes/admin/usage.ts`). When to do that is the organisation's decision.
 - `/v1/health` answers 200 when degraded; a check that reads only the status code misses it. `/v1/health/ready` answers 503 instead, but it checks only that the process takes requests and reaches its database.
@@ -187,5 +201,4 @@ The compliance register and records of processing are described in [Data classif
 
 ## Open questions
 
-- OPEN: Are human (non-AI) reads of Confidential content recorded anywhere the operator can export? (the maintainer)
-- OPEN: How long does the account event archive keep entries, and does an account erasure remove them? (the maintainer)
+None.

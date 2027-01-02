@@ -286,11 +286,14 @@ aimeat-protocol/                  pnpm workspace (root package.json proxies to a
 │   ├── eslint-rules/             custom lint rules (file header, file length, layer rules)
 │   ├── security/                 ratchet ledgers the gates read
 │   ├── tools/                    developer tools (synthtraces and others)
+│   ├── deploy/                   systemd units and the certificate script for apps' own domains
+│   ├── resources/, types/        data files the node reads (Finvoice), extra type declarations
 │   ├── docs/                     implementation-local guides
 │   └── Dockerfile, docker-compose.yml (Postgres + Kysely), docker-compose.sqlite.yml
 ├── python/aimeat-crewai/         pip-installable CrewAI liaison (own version line)
 ├── aimeat-desktop/               Tauri desktop app (src/ and src-tauri/)
 ├── packages/                     hosted app and package SOURCE, plus build-*.mjs; built .zip files are gitignored
+├── skills/                       sources of the node-scope skills that a node does not seed itself
 ├── scripts/                      repository-level scripts (git-commit.sh, gen_image.py, eval-skill.mjs)
 ├── security/                     the semantic security audit rules
 ├── tools/                        kits for outside tools (OpenHands, local decision models)
@@ -435,11 +438,21 @@ do not collide. Global data omits the owner segment.
 
 **Tags:** tag entries with `domain:<d>` (and `owner:<owner>:<d>` when identity-scoped) for each domain
 whose writes should drop the entry. `initProcessBuffers()` in `server-bootstrap/process-buffers.ts`
-subscribes to the event bus and turns every `emitChange(domain, ownerGaii?)` into
-`invalidateTag('domain:<d>')`, plus the owner-scoped tag when the write names an owner. The TTL is
-the backstop and the tags are the precise drop. Many write paths call `emitChange(domain)` *without*
-an owner, so always include the broad `domain:<d>` tag. Cache health (entries, tags, evictions) is
-in the `GET /v1/stats` gauges.
+subscribes to the event bus and gives every `emitChange(domain, ownerGaii?)` to `dropCachesForChange()`
+in `services/process/cache-invalidation.ts`, which drops `domain:<d>`, plus the owner-scoped tag when
+the write names an owner. The TTL is the backstop and the tags are the precise drop. Many write paths
+call `emitChange(domain)` *without* an owner, so always include the broad `domain:<d>` tag. Cache
+health (entries, tags, evictions) is in the `GET /v1/stats` gauges.
+
+Two exceptions for the domain `memory`, so that one agent's private writes do not empty everybody's
+cache:
+
+- A change that touched only records their owner alone reads (`private` or `owner`; the event says
+  `ownerOnly`) leaves the `domain:memory` entries in place. It drops the owner's own entries and the
+  entries tagged `MEMORY_ANY_LEVEL_TAG`. So a cached read that counts or lists records of every
+  level across owners must have that tag.
+- An entry tagged `MEMORY_PACKAGES_TAG` holds what was read from `packages/` records. A memory change
+  that names its keys drops it only when one of them is under `packages/`.
 
 ---
 

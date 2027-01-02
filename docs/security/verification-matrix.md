@@ -42,8 +42,9 @@ are not part of this repository. What they established that still holds:
 
 - **Dotfile paths are refused by the node itself**, not only by the reverse proxy: the guard
   middleware in [static-files.ts](../../aimeat/src/server-bootstrap/static-files.ts) answers 403 to any
-  path with a dot-segment before the static handlers, with `.well-known/*` the one exception, and
-  `test/e2e-static-hardening.ts` asserts it on both backends.
+  path with a dot-segment before the static handlers, and `test/e2e-static-hardening.ts` asserts it on
+  both backends. It skips paths under `/v1/`, `/local/` and `/.well-known/`, and the exact path `/.md`
+  (the root page's markdown copy), which the routes answer themselves.
 - **No live credential is committed** (gitleaks over the full history and the working tree, every hit
   triaged to a fixture, a vendored library or a placeholder).
 - **An adopting organisation's security team has tested its production node** (reported by the

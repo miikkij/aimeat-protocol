@@ -2,7 +2,7 @@
 
 *Anchor your own personal node to an operator node and keep it reachable through a tunnel.*
 
-**Checked against:** the code of node 4.3.1, 2026-11-15 (routes, frames, settings and error codes; the commands were last run against node 3.26.1 on 2026-10-11)
+**Checked against:** the code of node 5.0.1, 2027-01-02 (routes, frames, settings and error codes). Every command of sections 2.1, 3, 5.1, 6, 7 and 8 was run that day against a local node 5.0.1, with the tunnel client of section 3.4, and answered as written here
 **License:** MIT
 
 ---
@@ -524,6 +524,11 @@ The full contract is in `openapi.yaml` and at `$OPERATOR/v1/docs`. It also lists
 ### `PERSONAL_NODE_LIMIT` on registration
 
 - Your account already anchors as many nodes as `AIMEAT_PERSONAL_NODE_MAX_PER_OWNER` allows. Deregister one you no longer use (section 8).
+
+### `CONFLICT` on registration
+
+- You have already anchored a node with this ID here. To anchor it again, deregister it first (section 8).
+- Or the ID cannot be used here. Choose another ID for your node. The message says which of the two it is.
 
 ### The node shows `degraded`
 

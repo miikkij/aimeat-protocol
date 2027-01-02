@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** Active
-**Date:** 2026-03-03, checked against the code on 2026-10-12; §4.1 and §8.3 checked again on 2026-12-11; §4 to §6 on 2026-12-28
+**Date:** 2026-03-03, checked against the code of node 5.0.1 on 2027-01-02
 
 ---
 
@@ -389,7 +389,7 @@ A consent's `scope` is its reach, one of three values (`aimeat/src/utils/consent
 | `federation` | As `local`, and the matching records that are also `public` may be replicated to federated peer nodes, and the person is listed in the directory. |
 | `auth`       | Another node may sign the person in with the credentials this node holds. |
 
-`private` and `dmz` are older names for `local`. The node accepts them on a write through the 4.x releases and answers `local`.
+`private` and `dmz` were older names for `local`. Since node 5.0.0 a write that sends one is refused with 400, and the message says to send `local`. A consent stored with an old name reads as `local`.
 
 ### 5.5 Consent Without Profile Data
 

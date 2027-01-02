@@ -86,6 +86,7 @@ assets/             (optional)
 - **Single-use, and durable:** the first PUT spends the token by filing it in the revoked-token table (`storage.revokeTokenIfAbsent`, one conditional insert) until the token's own expiry. A reused token gets 409, also after a restart and on another process over the same database. Of two concurrent requests with one token, exactly one spends it.
 - **Short handle, stored:** the handle-to-token map is kept in the node's storage until the token expires, so a URL works after a restart and on another process over the same database.
 - **Ends with its credential:** when the session, app grant or token that asked for the URL is signed out or revoked, the upload is refused.
+- **The permission is asked again at the PUT:** the node checks that the principal may still act and still holds the permission the upload needs, before it reads the body and again after the body arrived. An upload under the owner's name (`owner_scope`) asks for `storage:write-as-owner` again.
 - **60-minute TTL:** an expired token gets 410.
 - **Type-bound:** the token names its upload type, so an app token cannot upload a storage file.
 - **Size-capped:** the token's `maxBytes` is enforced on the upload; over the cap is 413.

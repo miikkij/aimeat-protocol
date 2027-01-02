@@ -241,7 +241,8 @@ sequenceDiagram
 ## Graceful degradation
 
 The tunnel is **opt-in** on the node (`AIMEAT_CONNECT_TUNNEL_ENABLED`, off by
-default). If a node has it disabled or is too old, `serve` falls back
+default; a node in consumer mode, `AIMEAT_NODE_MODE=consumer`, has it on unless the
+operator turned it off). If a node has it disabled or is too old, `serve` falls back
 transparently — direct HTTP transport + the legacy poll loop — so crews keep
 working. When the operator turns it off on the Config page, the node closes the
 open tunnels within about a second (close code 1001, reason `FEATURE_DISABLED`)

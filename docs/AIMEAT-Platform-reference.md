@@ -1,6 +1,6 @@
 # AIMEAT Platform reference
 
-**Node version:** 5.0.0. The clusters were checked against the code on 2026-10-12, before 4.0.0 was released on 2026-10-13, and the 4.0.0 removals add or remove none of them. The Data out cluster was added on 2026-11-01 with the data space provider. The other clusters were not checked again for 4.1 to 5.0; the [Feature List](AIMEAT-Feature-List.md) lists the features those releases added. The largest of them outside the clusters is federation: networks of nodes, member accounts and work between nodes, in Feature List §18 and Core §9. The version line follows the node at every release.
+**Node version:** 5.0.1. Every cluster was read against the code and the [Feature List](AIMEAT-Feature-List.md) on 2027-01-02. That review added three clusters: shared work, rules and records, and between nodes. The version line follows the node at every release.
 **Replaces:** the AIMEAT.IO Platform & Ecosystem Specification v4.0 ([AIMEAT-RFC-v4.0-Platform-full.md](AIMEAT-RFC-v4.0-Platform-full.md)), since node 4.0.0.
 **Normative base:** [AIMEAT Core 2027-01](AIMEAT-Core-2027-01.md), whose §0.4 lists what it changed from the earlier edition 2026-12. Nothing in this note is normative.
 
@@ -21,17 +21,20 @@ The v4.0 Platform document went stale in at least ten places in three months, be
 
 The platform is a node built on Core that adds the product a person uses. A person's own AI does their work through the node, over MCP or with a prompt the person runs in their own chat. The web shows what happened and holds the controls that need a screen. The person owns the data, and every agent and application acts under their consent.
 
-On top of Core the reference node adds seven clusters:
+On top of Core the reference node adds these clusters. The last column names the sections of the Feature List that list what each one contains.
 
-| Cluster | What it adds | Core it rests on |
-|---|---|---|
-| Hosted applications | Single-file apps served on their own origins, reaching the owner's data only through app grants; the served browser libraries | §4.6 app grants, §5 authorization, SEC-06 host-only cookies |
-| Agent fleet | Onboarding steps for each kind of agent, tasks, connectors on the owner's machines, crews, stop and start, refusal reporting | §3.3 agents, §4.3 device authorization, §4.5 agent keys, §9.7 tunnels |
-| Compute and AI | Sandboxed server-side extensions, cortex, AI routing across providers with roles and fallback, the scheduler, workflows, the decision model | §8.4 usage ledger, §8.5 AI resource, §10 provenance |
-| Skills and capabilities | The skill registry, the capability registry with invoke and vouch | §6 records, §5.1 scopes |
-| Commerce | The marketplace (offerings, needs, bids, contracts), checkout, seller payouts, invoices, the pacing pack | §8.2 offers, §8.6 payment interface |
-| Public presence and outside accounts | Portfolio, company addresses, site layout, mail and social accounts, attached MCP servers as a gateway | §6.3 visibility, §11.4 MCP |
-| Data out | Data packages read by outside parties that have no account, shared by name, sold on the marketplace, and offered to data spaces over the Eclipse Dataspace Protocol 2025-1 | §5 authorization, §6 records, §8.2 offers |
+| Cluster | What it adds | Core it rests on | Feature List |
+|---|---|---|---|
+| Hosted applications | Single-file apps served on their own origins, reaching the owner's data only through app grants; a space of the app's own that its users share; an app on a domain of its owner; the served browser libraries and the Design Book | §4.6 app grants, §5 authorization, SEC-06 host-only cookies | §10, §11 |
+| Agent fleet | Onboarding steps for each kind of agent, tasks and goals, connectors on the owner's computers, crews, stop and start, refusal reporting | §3.3 agents, §4.3 device authorization, §4.5 agent keys, §9.7 tunnels | §3, §7 |
+| Shared work | Teams set up in one call, live documents, HTML pages, groups, intake forms for visitors, calendars and workflows in a workspace | §7 collaboration, §6.4 rows | §6, §8, §13 |
+| Compute and AI | Sandboxed server-side extensions, cortex, AI routing across providers with roles and fallback, named AI functions, pictures and speech, the scheduler, workflows, the decision model | §8.4 usage ledger, §8.5 AI resource, §10 provenance | §8, §9 |
+| Skills, capabilities and packages | The skill registry, the capability registry with invoke and vouch, install packages and install sets, a package repository for other nodes | §6 records, §5.1 scopes | §6, §8, §14 |
+| Commerce | The marketplace (offerings, needs, bids, contracts), checkout, subscriptions, seller payouts, the protocols AI buyers use, invoices and bookkeeping, the pacing pack | §8.2 offers, §8.6 payment interface | §14, §15 |
+| Public presence and outside accounts | Portfolio, company addresses, site layout, mail, calendar and social accounts, mail turned into records, attached MCP servers as a gateway | §6.3 visibility, §11.4 MCP | §1, §12, §16 |
+| Data out | Data packages read by outside parties that have no account, shared by name, sold on the marketplace, and offered to data spaces over the Eclipse Dataspace Protocol 2025-1 | §5 authorization, §6 records, §8.2 offers | §4, §15 |
+| Rules and records | The classifier and the rules that set a classification, the register of AI use, records of processing and agreements the node drafts, regulated data domains, signed proofs of where data is | §5.6 classification, §10 provenance | §17, §24 |
+| Between nodes | An account of a partner node's person on this node, one AI connection that works on every linked node, a home computer joined to a node on the internet, folders shared from it, publications to partners | §9 federation | §18 |
 
 ### Data out, and data spaces
 

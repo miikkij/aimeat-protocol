@@ -1,6 +1,6 @@
 # Template: organisation profile
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -89,7 +89,7 @@ Classification is off on a new node (`AIMEAT_CLASSIFICATION`, values `off`, `own
 
 ## 7. Applicable regulations
 
-The node has question sets for eight of the regulations below (GDPR, NIS2, DORA, Cyber Resilience Act, European Accessibility Act, Digital Services Act, HIPAA, export control) and reads an unanswered set as unclassified, never as "does not apply" (`aimeat/src/data/compliance-frameworks.ts`). The AI Act row belongs to the AI use-case register (`aimeat_compliance_register_read`, part `usecases`); sector rules and national law have no question set. Mark each one and keep the answers on the admin Compliance page (`aimeat_compliance_register_write`, part `frameworks`).
+The node has question sets for these of the regulations below: GDPR, NIS2, DORA, Cyber Resilience Act, European Accessibility Act, Digital Services Act, anti-money-laundering, HIPAA and export control. It reads an unanswered set as unclassified, never as "does not apply" (`aimeat/src/data/compliance-frameworks.ts`). The AI Act row belongs to the AI use-case register (`aimeat_compliance_register_read`, part `usecases`); sector rules and national law have no question set. Mark each one and keep the answers on the admin Compliance page (`aimeat_compliance_register_write`, part `frameworks`).
 
 | Regulation | Applies | Who decided, and when |
 |---|---|---|
@@ -100,6 +100,7 @@ The node has question sets for eight of the regulations below (GDPR, NIS2, DORA,
 | European Accessibility Act | [ORGANIZATION] *yes if the node offers a covered service to consumers.* | [ORGANIZATION] *Name, date.* |
 | Digital Services Act | [ORGANIZATION] *yes if the node hosts content for the public.* | [ORGANIZATION] *Name, date.* |
 | EU AI Act (Regulation (EU) 2024/1689), Article 50 transparency | [ORGANIZATION] *yes if AI-generated content is published.* | Platform mechanism: [AI transparency](../../ai-transparency.md) |
+| Anti-money-laundering (Regulation (EU) 2024/1624) | [ORGANIZATION] *not in scope, or obliged entity (for example accounting, trust or financial services).* | [ORGANIZATION] *Name, date.* |
 | HIPAA (United States) | [ORGANIZATION] *yes or no.* | [ORGANIZATION] *Name, date.* |
 | Export control (ITAR, EAR, EU dual-use) | [ORGANIZATION] *yes or no.* | [ORGANIZATION] *Name, date.* |
 | Sector rules (medical devices, GMP, finance, public sector) | [ORGANIZATION] *List them; then fill the [regulated-sector addendum](regulated-sector-addendum.md).* | [ORGANIZATION] *Name, date.* |

@@ -1,6 +1,6 @@
 # 09 Hardening guide
 
-> Checked against AIMEAT node 5.0.0 (commit 1c9e394fa) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is the hardening checklist for the sysadmin and the security officer who take a node into production. Its section 0 holds the node-level items every deployment runs first (they were the separate security deployment checklist until 2026-12-11); the order of the whole go-live is [00 Go-live checklist](00-go-live-checklist.md), and the proxy, TLS and health-check detail is in [Production deployment](../operations/production-deployment.md). This page adds the decisions an organisation makes on top of those, and says for each item whether the shipped default already does it or the operator must change something. The reasons behind each default are in [07 Security](07-security.md); the threats they answer are in [08 Threat model](08-threat-model.md).
 
@@ -9,6 +9,8 @@ Marks used below:
 - **[default]** the shipped default does this; check that nobody turned it off.
 - **[change]** the operator must set or do something.
 - **[decide]** a choice the organisation makes; the default may be right for some nodes.
+
+**A new node can start with many of these set.** In `aimeat init`, choose "organisation" when it asks what the node is for. The wizard then writes the values this page recommends for who gets in and who sees what: the `public` security profile, accounts by invitation only, content for signed-in people only, two-step sign-in for operators, account lockout, data classification, extensions installed by the operator only, statistics for the operator only, no search engine indexing, and no listing of accounts and agents to strangers (`ORGANISATION_SETTINGS` in `aimeat/src/cli/init-wizard/presets.ts`). It changes only the file it writes, so a node that runs already keeps its settings. Your identity provider, TLS, mail, backups and the items marked **[decide]** are still yours to set. The first account of such a node is made in the setup wizard with the setup code from the start log, because nobody can register alone.
 
 ## 0. Before the checklist
 
@@ -76,7 +78,7 @@ Marks used below:
 ## 5. Federation
 
 - [ ] **[default]** Federation off in practice: role `standalone`, open join off, federated sign-in `disabled` (`AIMEAT_FEDERATION_ROLE`, `AIMEAT_FEDERATION_OPEN_JOIN`, `AIMEAT_FEDERATION_AUTH_POLICY`; `aimeat/src/config.ts`). Peering requests wait for an operator. Member accounts for people of other nodes are off (`AIMEAT_FEDERATION_MEMBER_ACCOUNTS=false`): turned on, a person of a member peer who signs in through their home gets an account of this node, and that peer may then forward the person's tool calls to it, within the peer's scope list (`federation_auth_scopes`).
-- [ ] **[decide]** If the node must never federate, keep the defaults and decline every peering request on the admin Federation tab (`aimeat_admin_federation`). There is no setting that removes the federation routes; see Open questions about blocking them at the proxy.
+- [ ] **[decide]** If the node must never federate, keep the defaults and decline every peering request on the admin Federation tab (`aimeat_admin_federation`). There is no setting that removes the federation routes. The reverse proxy can refuse `/v1/federation/` for everyone, with one exception: let `POST /v1/federation/packages/pull` through, because the Apps view and `aimeat_package_pull` use it to fetch a package from the package repository, also on a node with no peer (`aimeat/public/js/services/packages.js`, `aimeat/src/routes/federation-sync/packages.ts`). What stops working behind such a block: the admin Federation tab, peering and networks of nodes, messages and sign-ins between nodes, member accounts, moving a person's home to or from this node, publications to other nodes, selling packages to other nodes, and people's home computers and shared folders. So set `AIMEAT_HOME_COMPUTERS_ENABLED=false` with it. The node's own outbound calls do not pass the proxy, so the block does not stop them. This list comes from reading the routes and their callers; the project has no test with the prefix blocked, so try your own features once after you add the rule.
 - [ ] **[decide]** `AIMEAT_CROSS_FEDERATION_ENABLED` is `true` by default; set `false` when the node has no cross-federation peer (until 2026-12-15 called a genesis peer) ([Federation](../operations/federation.md)). It takes effect at once, without a restart; only the background rounds of a node that started with it off begin after the next restart. It does not stop the round that keeps the networks this node belongs to up to date: a member withdrawn by its hub loses its access with the switch off too (`aimeat/src/server-bootstrap/federation-rounds.ts`).
 - [ ] **[default]** What one peer may leave on this node is bounded: `AIMEAT_FEDERATION_CATALOGUE_MAX_PER_PEER` (5000 entries), `AIMEAT_FEDERATION_REPLICAS_MAX_PER_PEER` (50 000 records), `AIMEAT_FEDERATION_REPLICATES_PER_MINUTE` (6000) and `AIMEAT_FEDERATION_BROADCASTS_PER_HOUR` (60); 0 is no limit. **[decide]** Lower them when a peer is run by someone else ([Federation](../operations/federation.md#how-much-one-peer-may-send)).
 - [ ] **[decide]** `AIMEAT_FEDERATION_UNVOUCHED_NETWORK_TIER` is `member` by default, which leaves every network's own rules as they are. Set `visiting` or `contact` when this node joins networks its operator does not know, and trust the anchors whose vouches lift a network back to `member` (Federation page section 10, `aimeat_federation_network`; `aimeat/src/services/federation/anchor/internal/store.ts`).
@@ -94,7 +96,7 @@ Marks used below:
 
 ## 7. Logging, backup and checks
 
-- [ ] **[change]** Set `NODE_ENV=production` in the process environment so the log is JSON, one object per line. Why: the logger writes JSON only under `NODE_ENV=production` (`aimeat/src/utils/logger.ts`); the Docker image sets it (`aimeat/Dockerfile`), the systemd unit does not (`aimeat/deploy/aimeat.service`).
+- [ ] **[change]** Set `NODE_ENV=production` in the process environment so the log is JSON, one object per line. Why: the logger writes JSON only under `NODE_ENV=production` (`aimeat/src/utils/logger.ts`); the Docker image sets it (`aimeat/Dockerfile`), the systemd unit does not (`aimeat/deploy/aimeat.service`). In the node's own code the log format is the only thing the variable changes. In the libraries it changes two things: Express keeps compiled view templates, which the node does not use, and Express's own last error answer leaves out the stack trace. The node puts its own error answer in front of that one, as JSON without a stack trace, whatever the variable says (`aimeat/src/middleware/fallback-handlers.ts`), so Express's answer is the second line of defence. Nothing was found that the value `production` turns off for the people on the node.
 - [ ] **[change]** Log export to the SIEM: set `AIMEAT_SIEM_SYSLOG` (syslog over UDP or TCP) or `AIMEAT_SIEM_OTLP_URL` (OTLP logs over HTTP), or both, so the node pushes its security events as they happen; both are empty by default, and then nothing is sent (`aimeat/src/services/siem/siem-export.ts`). Also ship the process log (journald or the container log) and scrape `/v1/metrics`. Details and alert rules: [10 Logging and monitoring](10-logging-monitoring.md).
 - [ ] **[change]** Backups of the database, the `.env` and the node key, off the machine and encrypted; a restore tested once a month ([11 Backup and recovery](11-backup-recovery.md); [Backup and restore](../operations/backup-and-restore.md)).
 - [ ] **[change]** Run `aimeat validate` before every start after a configuration change. It checks the environment offline and exits 1 on an error, for example an invalid storage type, an app origin without a host, no data key set (none of `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_TOTP_ENCRYPTION_KEY` and `AIMEAT_ENCRYPTION_KEY_1`), a second data key that is not 64 hex characters, or `AIMEAT_ENCRYPTION_KEY_CURRENT=1` without the second key. Dev mode, `http://` on a public host and a short admin password are warnings and do not change the exit code; read them too (`aimeat/src/utils/env-validator.ts`, dispatched from `aimeat/src/index.ts`).
@@ -106,13 +108,12 @@ Marks used below:
 
 - The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` leaves it on (`aimeat/src/services/sign-in-mail/login-link.ts`).
 - A passkey or an IdP sign-in satisfies required two-step sign-in without the node's TOTP code, by design; on the IdP path MFA is the IdP's (`aimeat/src/services/sign-in/sign-in-policy.ts`).
-- The node has no outbound proxy setting; egress is controlled only by firewall destinations.
+- The node has no outbound proxy setting, and Node.js's own one does not reach most of its calls; egress is controlled by firewall destinations ([02 Architecture](02-architecture.md#an-outbound-http-proxy)).
 - The shipped systemd unit does not set `NODE_ENV=production`, so its log is coloured text, not JSON, until the operator adds it.
-- There is no setting that removes the federation routes.
+- There is no setting that removes the federation routes. Blocking them at the reverse proxy needs one exception and ends the features that section 5 names.
 - `aimeat validate` does not read the security profile and does not report the posture warnings the start log reports.
 - The node does not send an HSTS `preload` directive.
 
 ## Open questions
 
-- OPEN: Can an operator block `/v1/federation/` at the reverse proxy on a node that must never federate, without breaking any other feature? (the maintainer named in `.github/SECURITY.md`)
-- OPEN: Should `aimeat/deploy/aimeat.service` set `NODE_ENV=production`? (the maintainer)
+None.

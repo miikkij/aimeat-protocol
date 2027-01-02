@@ -7,12 +7,15 @@
  *   The docs audit of 2026-10-11 found five dead references the link check never read, because they
  *   were code spans: two deleted plans, a deleted tunnel design and two gitignored internal notes.
  *   staleCatalogRows: a docs/catalog.md row that says "checked YYYY-MM-DD" and names a source file is
- *   stale when that file's last commit is newer than the date. It is a report, never a failure: a
- *   source changes for many reasons that leave its guide true, and only a reader can tell which.
+ *   stale when that file's last commit is newer than the date. That alone is a report: a source changes
+ *   for many reasons that leave its guide true, and only a reader can tell which.
+ *   overdueCatalogRows: the stale rows whose source changed more than 30 days after the reading. Those
+ *   fail, because a report alone let 39 guides wait for months.
  * @structure inlineCodeSpans, backtickPathProblems (with the path index it builds once per file
- *   list), catalogRows, staleCatalogRows, holderNamesDoc.
+ *   list), catalogRows, staleCatalogRows, overdueCatalogRows, holderNamesDoc.
  * @usage import { backtickPathProblems, staleCatalogRows } from './lib/doc-rules.mjs' (check-docs.mjs)
  * @version-history
+ *   v1.2.0 - 2027-01-02 - overdueCatalogRows.
  *   v1.1.0 - 2026-11-15 - holderNamesDoc: a catalog row "held by" a file is refused when that file
  *     does not name the doc.
  *   v1.0.0 - 2026-10-12 - Initial (docs audit phase 5b, "Pysyvät suojat").
@@ -162,6 +165,19 @@ export function staleCatalogRows(rows, { isFile, lastChange }) {
     if (changed && changed > row.checked) stale.push({ ...row, changed });
   }
   return stale;
+}
+
+/** Days between the day a guide was last read and a change of its source, before the change asks for a reading. */
+export const GUIDE_READING_DAYS = 30;
+
+/**
+ * The stale rows that fail the check: the source changed more than GUIDE_READING_DAYS after the guide
+ * was last read. The two dates are compared with each other and never with today, so a guide becomes
+ * overdue through a commit to its source and not by itself on some later day, on everybody's push.
+ * @param {ReturnType<typeof staleCatalogRows>} stale
+ */
+export function overdueCatalogRows(stale) {
+  return stale.filter(row => Date.parse(row.changed) - Date.parse(row.checked) > GUIDE_READING_DAYS * 86_400_000);
 }
 
 /**

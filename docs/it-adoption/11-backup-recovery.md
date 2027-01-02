@@ -1,6 +1,6 @@
 # 11 Backup and recovery
 
-> Checked against AIMEAT node 5.0.0 (commit fa96bdf46) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the sysadmin who owns backups and the continuity planner who sets recovery targets. It says how the node backs itself up into one file, lists what must be backed up for a node to come back as the same node, gives the procedure in short, proposes RTO and RPO values for the organisation to decide, and describes the restore test. The commands for each storage backend are in [Backup and restore](../operations/backup-and-restore.md), which stays the single home for them.
 
@@ -70,7 +70,21 @@ The online SQLite backup, the stopped-node copy and the PostgreSQL dump and rest
 
 ## Proposed RTO and RPO
 
-These are proposals. The organisation decides them from its own business impact analysis and records them in [templates/organization-profile.md](templates/organization-profile.md). The repository contains no restore-time measurement at production size, so measure RTO in the first restore test ([Database high availability](../operations/database-high-availability.md#time-a-restore-at-production-size) gives the steps).
+These are proposals. The organisation decides them from its own business impact analysis and records them in [templates/organization-profile.md](templates/organization-profile.md). The measurement below fits inside each tier, but it is one computer and one size, so measure RTO in the first restore test ([Database high availability](../operations/database-high-availability.md#time-a-restore-at-production-size) gives the steps).
+
+### Measured backup and restore
+
+Measured on 2027-01-02 with `aimeat/scripts/perf/measure-capacity.ts --part=restore`: the node's own backup on PostgreSQL 17.11, on the laptop described on [02 Architecture](02-architecture.md#measured-load), with other programs using about a third of the processor at the start. The node held 200 000 records of about 1.7 kB and 1000 files of 300 kB, with the file bytes in the database.
+
+| Step | Result |
+|---|---|
+| Size of the database | 2.4 GB |
+| `aimeat backup` | 46 s, a file of 471 MB |
+| `aimeat restore` into an empty database | 244 s |
+| First start after the restore, until `GET /v1/health/ready` answers 200 | 19 s |
+| Read back | 200 000 of 200 000 records, 1000 of 1000 files |
+
+So this restore brought back service in about 4.5 minutes, without the time to prepare a host and to fetch the backup. A record took about 10 kB in the database, search index included; its text was random words, which need the largest index. A file takes its own size. Plan the disk from your own number of records and files, with room for two backups.
 
 | Tier | RPO (data loss) | Method | RTO (time to service) | Rationale |
 |---|---|---|---|---|
@@ -111,7 +125,7 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 - Restoring a newer backup onto an older node version is not supported.
 - Losing `AIMEAT_ENCRYPTION_KEY` makes every stored secret unreadable, with no recovery path in the node.
 - Losing both the key passphrase and the key file stops the node from starting as the same node.
-- No restore-time figure at production size exists in the repository; RTO values here are proposals until measured.
+- The restore is timed once, at 2.4 GB, with the node's own backup and on one computer ([Measured backup and restore](#measured-backup-and-restore)). `pg_restore` and a restore from WAL archives are not timed, and the RTO values here are proposals until you measure your own.
 - PostgreSQL WAL archiving and standby replication are described in [Database high availability](../operations/database-high-availability.md) and not exercised by the repository's tests. The project records no failover drill.
 - During a database failover, writes fail and the node does not retry them; a read is retried once, and only one built by the node's query builder outside a transaction (`aimeat/src/storage/providers/postgres-kysely/read-retry.ts`).
 - The node knows one database address (`DATABASE_URL`), sends no read to a replica, and does not support a connection pooler in transaction mode in that address ([Database high availability](../operations/database-high-availability.md#a-connection-pooler)).
@@ -120,4 +134,4 @@ The repository records one exercised restore, on 2026-10-12 on SQLite with a san
 
 ## Open questions
 
-- OPEN: Has a restore been timed on a PostgreSQL database of production size, and what did it take? (the maintainer named in `.github/SECURITY.md`)
+None.

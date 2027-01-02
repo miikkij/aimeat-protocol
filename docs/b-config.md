@@ -3,10 +3,9 @@
 What a node actually reads, where each value comes from, and how an operator changes it.
 
 This appendix used to contain an aspirational JSON schema from the v1 era, with roughly seventy-five
-settings that exist nowhere in the code. It now describes the reference implementation, checked
-against `aimeat/src/services/config/schema.ts` and `aimeat/.env.example` on 3 September 2026. The
-field groups were checked again on 11 December 2026 against `schema.ts` and the `schema-*.ts` files
-beside it.
+settings that exist nowhere in the code. It now describes the reference implementation, node 5.0.1,
+checked on 2 January 2027 against `aimeat/src/services/config/schema.ts`, the field files it loads
+from `aimeat/src/services/config/internal/`, and `aimeat/.env.example`.
 
 **One sentence version:** every setting has a dot path (`morsel_policy.daily_allowance`) and an
 environment variable (`AIMEAT_DAILY_ALLOWANCE`); `aimeat config` prints what the CLI process
@@ -54,6 +53,12 @@ Two kinds of setting stand outside that order:
 and from every source that gives text (the environment, a config file, Consul). An empty value means the
 default. Any other text is set aside: the node starts on the setting's default, says so in its log and
 lists the setting on the Security page.
+
+Every other kind of setting is treated the same way when its value is not one the node accepts, with
+two exceptions. The node does not start on a wrong `AIMEAT_STORAGE`, `AIMEAT_NODE_TYPE`,
+`AIMEAT_REGISTRATION_MODE` or `AIMEAT_NODE_MODE`, because their default is not safe in place of a
+typing error. A wrong `AIMEAT_UPDATE_CHECK_REPORT` starts as `off`, not as its default, so that a typing
+error sends nothing. `aimeat validate` checks every value without starting the node.
 
 ### A number's range: recommended or allowed
 
@@ -139,7 +144,7 @@ The dot path's first segment is the group. The configuration schema lists the cu
 
 | Group | What it governs |
 |---|---|
-| `site` | The node's public face: front page, links, content signals, whether AI training is allowed |
+| `site` | The node's public face: front page, links, content signals, whether AI training is allowed, and a copy of another node's portal (`site.lb_*`) |
 | `security` | Login and registration rate limits, password lockout, the login tarpit, body size limits, the auth log |
 | `ai` | The node's own model key, per-person free allowance, and the default model per role |
 | `operator` | Who runs this node, as a GDPR data controller. Required, or `/v1/privacy` answers 503 |
@@ -153,7 +158,7 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `eudiw` | Wallet verification settings; off by default, not yet tested with a production wallet |
 | `realtime` | P2P rooms: how many, how big, how long idle |
 | `federation_sync` | What is replicated to peers, how often, how large a batch |
-| `node` | Id, port, type, base URL, sealed keys, and the dev, test and anonymous modes |
+| `node` | Id, port, type, mode, base URL, sealed keys, the dev, test and anonymous modes, and the version check: who is asked for a new AIMEAT, what this node tells about itself, and what it recommends to the nodes that ask it |
 | `totp` | Two-factor: period, window, failed-attempt ceiling |
 | `extensions` | The QuickJS-WASM sandbox: memory, timeout, outbound call budget |
 | `push` | Web push and its VAPID keys |
@@ -169,8 +174,8 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `consent`, `cortex`, `portfolio`, `cookies`, `cross_federation` | Consent retention; cortex install limits; portfolio size; cookie banner; genesis peers |
 | `features`, `stats`, `metrics`, `scopes`, `sso`, `tasks` | Feature switches, who may read stats and metrics, default and maximum agent scopes, organisation sign-in, task auto-archive |
 | `storage`, `boards`, `apps`, `cors`, `mcp`, `moderation`, `registration`, `setup`, `msm`, `indexing`, `echat`, `proactive`, `account_events` | Settings for backend type, public boards per owner, app SEO mode, allowed origins, MCP session idle, when reports hide content and whether a moderator's decision needs a reason, registration mode and protected account names, setup IP allowlist, MSM install role, IndexNow key, anonymous encrypted chat, proactive guidance, the account-event window |
-| `agents` | Rules for every agent on the node: approval of an agent its own owner connects, how many one account may have, approved clients, mandates and their longest validity, the outside services every person gets an agent of, stopping every agent at once, the loosest AI autonomy level, and the acts every agent asks a person before |
-| `visibility` | Counting of AI and visitor traffic, owners' own analytics tags, the merchant feed, on-page behaviour, the answer test, who may read content without signing in, receivers, the publish gate, opening an app to the internet, and the visibility a new memory, file, board, organism, share, data package or agent gets |
+| `agents` | Rules for every agent on the node: approval of an agent its own owner connects, how many one account may have, how long a workflow step waits for a computer that is switched off, approved clients, mandates and their longest validity, the outside services every person gets an agent of, stopping every agent at once, the loosest AI autonomy level, and the acts every agent asks a person before |
+| `visibility` | Counting of AI and visitor traffic, owners' own analytics tags, the merchant feed, on-page behaviour, the answer test, who may read content without signing in, whether an account or an unlisted agent is hidden from strangers, receivers, the publish gate, opening an app to the internet, and the visibility a new memory, file, board, organism, share, data package or agent gets |
 | `messages` | How many people one account may write to before they accept it, a lower number for a new account, and whether one message waits until it is accepted; no limit by default |
 | `usage_watch` | The usage watch: `off` (the default), `shadow` or `live`, how long a finding is kept, known automation, rules, and which steps it takes by itself |
 | `support`, `reuse` | Where the Support form and `support@operators` go; which open data catalogues a search for material also asks |
@@ -237,6 +242,10 @@ Defaults as shipped in `.env.example`.
 | `registration.mode` | `AIMEAT_REGISTRATION_MODE` | `open` | Who may create an account: `open`, `oauth`, `invite`, `provisioned` or `closed`. → `docs/organisation-node-sign-in.md` |
 | `node.mode` | `AIMEAT_NODE_MODE` | `standard` | What the node is for: `standard`, or `consumer` for a node that sells accounts to people who do not know each other. A mode gives other defaults and nothing else; a setting you set wins. → `docs/it-adoption/18-scope-and-deployment-patterns.md`, and step by step `docs/operations/consumer-node.md` |
 | `node.sealed_config_keys` | `AIMEAT_SEALED_CONFIG_KEYS` | empty | Paths this node's host makes read-only |
+| `node.update_check` | `AIMEAT_UPDATE_CHECK` | `true` | Ask for a newer AIMEAT when the node starts and once a day, and show operators a notice when there is one. `false`: nobody is asked and nothing is told |
+| `node.update_check_node` | `AIMEAT_UPDATE_CHECK_NODE` | `https://aimeat.io` | The AIMEAT server that is asked. Empty: the node reads registry.npmjs.org and unpkg.com itself |
+| `node.update_check_report` | `AIMEAT_UPDATE_CHECK_REPORT` | `usage` | What the check tells about this node: `off`, `basic` (how the node is set up) or `usage` (also size classes, the optional features that are on and which tools were used). No level sends names, addresses, identifiers or content |
+| `node.update_check_source` | `AIMEAT_UPDATE_CHECK_SOURCE` | empty | A package mirror that is asked in place of the AIMEAT server. A mirror is told nothing |
 
 **The security posture is environment-only.** `AIMEAT_SECURITY_PROFILE` takes `local` or `public`.
 When unset, `config.ts` selects `local` for a private base URL or a personal node, and `public`

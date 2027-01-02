@@ -1,6 +1,6 @@
 # Template: application register entry
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -11,7 +11,7 @@ Copy the rows into your application register, CMDB or ISMS form; most such forms
 | Field | Answer | Source |
 |---|---|---|
 | Application name | AIMEAT node | `aimeat/package.json` |
-| Version | 5.0.0 at the time of checking; the running version is in `GET /v1/build` | `aimeat/package.json`, [upgrading](../../operations/upgrading.md) |
+| Version | 5.0.1 at the time of checking; the running version is in `GET /v1/build` | `aimeat/package.json`, [upgrading](../../operations/upgrading.md) |
 | Short description | A self-hosted store for the knowledge people and their AI agents bring and own: records, files, shared workspaces, small web apps and agents, used mainly through AI chat over MCP and through web pages for status and settings | [01 Overview](../01-overview.md) |
 | Purpose in this organisation | [ORGANIZATION] *The business use, e.g. "shared knowledge base for project teams, used through their own AI assistants".* | |
 | Business owner | [ORGANIZATION] *Person and unit accountable for the use.* | |

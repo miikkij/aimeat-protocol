@@ -1,6 +1,6 @@
 # Template: record of processing activities (GDPR Article 30)
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -42,7 +42,8 @@ The five registers below are drafted for the installation with the operator as c
 | Data subjects | Account holders; visitors who try to sign in (draft) | same |
 | Personal data | Account name, IP address, time, refused requests (draft) | same |
 | Source | The node, when a request is made (draft) | same |
-| Retention | [ORGANIZATION] *The draft states none. The refusal log file rotates at a size ceiling and keeps one older generation (`aimeat/src/services/security/auth-audit.ts`); add your log platform's retention.* | Open question below |
+| Retention | [ORGANIZATION] *The draft states none. The log is a file on the server, not in the database. It is limited by size, not by time: it rotates at `AIMEAT_AUTH_LOG_MAX_BYTES` (5 MiB unless set) and one older file is kept, so how long an entry stays depends on how many refusals there are. To state a period here, send the log to your log platform and set the period there.* | `aimeat/src/services/security/auth-audit.ts`, `aimeat/src/config/security.ts`, [10 Logging and monitoring](../10-logging-monitoring.md#personal-data-in-the-logs) |
+| Sign-in sessions, which the draft does not name | The database has one row for each session: the account, the times and the browser's own description of itself. A nightly job deletes the row 30 days after the session could last be used; no setting changes the 30 days. Add this to the record you store | `aimeat/src/services/sign-in/session-prune.ts` |
 
 ### B3. Consent ledger
 
@@ -62,7 +63,7 @@ The five registers below are drafted for the installation with the operator as c
 | Legal basis | Contract (draft) | same |
 | Data subjects | Account holders and their agents (draft) | same |
 | Personal data | Who called which model, tokens, cost, time (draft) | same |
-| Retention | [ORGANIZATION] *The draft states none.* | Open question below |
+| Retention | [ORGANIZATION] *The draft states none. Single calls are 90 days in the report tables (`AIMEAT_USAGE_HOT_DAYS`) and then in an archive that no scheduled job empties; hourly figures are kept 30 days (`AIMEAT_USAGE_HOUR_ROLLUP_DAYS`). Write the period you decide, and have an operator delete archived rows older than that with `POST /v1/admin/usage/archive/prune`. Daily figures and each account's per-day AI usage record have no end date and no prune.* | `aimeat/src/services/usage/archive-job.ts`, `aimeat/src/routes/admin/usage.ts`, `aimeat/src/services/ai/usage-record.ts` |
 
 ### B5. Content people keep in their own account
 
@@ -124,4 +125,4 @@ The node lists as processors the AI providers whose prompts leave the server, th
 
 ## Open questions
 
-- OPEN: How long does the node keep the sign-in and security log and the AI usage ledger in its database, and is either one pruned by a scheduled job? The node's drafts for `node-security-log` and `node-ai-usage` state no retention (`aimeat/src/services/compliance/derived.ts`). The maintainer named in `.github/SECURITY.md` can answer.
+None.

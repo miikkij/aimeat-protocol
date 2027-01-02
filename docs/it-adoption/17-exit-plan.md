@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 5.0.0 (commit 74b9db5ab) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -49,6 +49,15 @@ An organism is a group with members; a workspace is a shared space inside it.
 | Backup of the node | `aimeat backup`, or the admin Maintenance page | One file with the database, the stored files, the node key and the settings. It restores on any machine that runs AIMEAT with the same database kind; for a move to another system use the database itself | [Backup and restore](../operations/backup-and-restore.md) |
 | Admin JSON export | `GET /v1/admin/backup` | Partial: accounts, agents, actions, boards and each agent's memory. Not an exit format on its own | [Backup and restore](../operations/backup-and-restore.md#what-is-not-a-backup) |
 
+### Moving the whole node
+
+| Move | How | What to know |
+|---|---|---|
+| To another server, provider or data centre | Make the last backup when the old server no longer takes changes. On the new machine install AIMEAT, set a database of the same kind, run `aimeat restore <file>` before the first start, start the node and point the DNS name to it ([A new machine](../operations/backup-and-restore.md#the-backup-one-file-with-the-whole-node)) | It is the same node: the same node id, address, accounts, agents' tokens and stored secrets. Do not run the old server beside it. The project tests the backup and the restore on a new machine on both databases (`aimeat/test/e2e-node-backup.ts`) |
+| Into another AIMEAT node that already has people | There is no such move. A restore replaces the content of the node it runs on, and nothing merges two nodes | Move it in parts: each person moves their own home between linked nodes or exports and imports their own data, and each organism owner exports and imports the organism (tables above and Limits below). Accounts, organism memberships and apps do not come along as a whole. Plan it per person and per organism |
+
+The node id is fixed for the node's life, and every identity on the node names it. An organisation that takes a node over from a partner therefore takes it as it is, with its id, and can change its operator, its settings and its server.
+
 ## Shutting down a node
 
 | Step | Action | Source |
@@ -74,7 +83,7 @@ Once the node key and the process are gone, every token the node issued to peopl
 | Node key | `~/.aimeat/nodes/<node id>/node-key.json`, or `AIMEAT_NODE_KEY_PATH`; a sealed copy is in the database | Delete the file; the database copy goes with the database | [Backup and restore](../operations/backup-and-restore.md#what-a-node-is) |
 | Secrets | `.env` or the process manager's environment: `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_ENCRYPTION_KEY_1` and `AIMEAT_ENCRYPTION_KEY_CURRENT` where a second data key was set, `AIMEAT_TOTP_ENCRYPTION_KEY`, `AIMEAT_KEY_PASSPHRASE`, provider keys | Delete. Without the data keys (`AIMEAT_ENCRYPTION_KEY` and `AIMEAT_ENCRYPTION_KEY_1`, or `AIMEAT_TOTP_ENCRYPTION_KEY` where the first was never set), nobody can read the encrypted secrets in any remaining copy | [Backup and restore](../operations/backup-and-restore.md#what-a-node-is) |
 | Backups | Wherever your backups go | Delete each copy when its retention ends. A backup holds what people deleted or erased after it was taken | [Data ownership](../data-ownership.md#8-the-operator-is-accountable) |
-| Logs | The node log (journald with the systemd unit, the container log with Docker) and the proxy's access log | Delete by your log retention policy | `aimeat/deploy/aimeat.service`, [10 Logging and monitoring](10-logging-monitoring.md) |
+| Logs | The node log (journald with the systemd unit, the container log with Docker), the refusal log file (`AIMEAT_AUTH_LOG_PATH`) with its one older generation, the proxy's access log, and what was sent to a SIEM. What personal data each holds, and for how long, is in [10 Logging and monitoring](10-logging-monitoring.md#personal-data-in-the-logs) | Delete the two refusal log files with the server; delete the others by your log retention policy | `aimeat/deploy/aimeat.service`, [10 Logging and monitoring](10-logging-monitoring.md) |
 | Federation peers | Records replicated to peers under a federation consent | The node sends a signed retraction (`POST /v1/federation/retract`) for a record that is deleted, made non-public, loses its federation consent or belongs to an erased account. The node keeps the record of what it sent in memory only, so it can miss a retraction that falls across a restart. A receiving AIMEAT node then drops the copy by itself, 168 hours after it last received it; a node that is closed sends nothing again, so its copies end within that time. A peer run by another operator decides itself whether it deletes, and a node that is already gone sends nothing | `aimeat/src/services/memory/replication.ts` |
 | AI providers | Prompts and answers that the node or people's AI clients sent | Under each provider's own retention terms, outside the node | [06 AI and models](06-ai-and-models.md) |
 
@@ -142,5 +151,4 @@ The steps:
 
 ## Open questions
 
-- OPEN: Which personal data does the node log, and for how long, so that log destruction can be scoped? See [10 Logging and monitoring](10-logging-monitoring.md); if that page leaves it open, the maintainer can answer.
-- OPEN: Is there a documented way to migrate a whole node (all accounts) to another AIMEAT node other than restoring its database there? The maintainer can answer.
+None.

@@ -101,8 +101,10 @@ restored database lacks, as after any restore.
 
 ## Time a restore at production size
 
-The repository holds no restore time measured at production size, so the RTO tiers on page 11 are
-proposals until you measure your own. Measure both kinds of restore you may need, on a copy of the
+The project timed one restore: the node's own backup of a 2.4 GB database came back in 244 seconds
+on one laptop ([page 11](../it-adoption/11-backup-recovery.md#measured-backup-and-restore)). Your
+size and your hardware differ, and `pg_restore` and WAL replay were not timed, so the RTO tiers on
+page 11 are proposals until you measure your own. Measure both kinds of restore you may need, on a copy of the
 production database:
 
 1. Note the size: `SELECT pg_size_pretty(pg_database_size(current_database()));` and the row count of

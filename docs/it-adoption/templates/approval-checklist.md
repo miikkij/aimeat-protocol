@@ -1,6 +1,6 @@
 # Template: approval checklist before production
 
-> Checked against AIMEAT node 5.0.0 (commit 3d5b936ee) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 ## How to use
 
@@ -32,9 +32,9 @@ IT and information security go through this list once before the node takes prod
 | # | Check | How to check (source) | Responsible | Done: date and evidence |
 |---|---|---|---|---|
 | B1 | Single sign-on works with your IdP, and only your tenants or connections are admitted | [Organisation node sign-in](../../organisation-node-sign-in.md); `AIMEAT_ENTRA_ALLOWED_TENANTS` or `aimeat_admin_sso_list` | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, test sign-in from an outside tenant refused* |
-| B2 | Registration mode is set deliberately (`open` is the default) | `AIMEAT_REGISTRATION_MODE` | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, value* |
+| B2 | Registration mode is set deliberately (`open` is the default; the "organisation" choice of `aimeat init` writes `invite`) | `AIMEAT_REGISTRATION_MODE` | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, value* |
 | B3 | Deprovisioning works: a leaver in the IdP loses access | SCIM (`aimeat_admin_sso_scim_token`) or the manual procedure; [04 Identity and access](../04-identity-access.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, test account* |
-| B4 | Every operator account has a second factor; the list of operators is approved | TOTP or passkey per account; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it (`aimeat/src/services/sign-in/sign-in-policy.ts`, [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in)) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, operator list* |
+| B4 | Every operator account has a second factor; the list of operators is approved; it is known who removes a lost factor | TOTP or passkey per account; `AIMEAT_TWO_STEP_REQUIRED=operators` makes the node enforce it (`aimeat/src/services/sign-in/sign-in-policy.ts`, [09 Hardening guide](../09-hardening-guide.md#2-identity-and-sign-in)). Another operator removes a lost factor; with one operator only, a person with access to the server runs `aimeat totp-reset --account <name>` (`aimeat/src/cli/totp-reset.ts`) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, operator list* |
 | B5 | The first-operator setup is closed | `/v1/admin/setup/register` answers 410 once an operator exists unless `AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR` is true (`aimeat/.env.example`) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, response* |
 | B6 | A rule for which permissions agents may hold, and a review interval | `AIMEAT_MAX_AGENT_SCOPES`, `AIMEAT_DEFAULT_AGENT_SCOPES`; `aimeat_admin_agents`; [13 Apps, agents and endpoints](../13-apps-agents-endpoints.md) | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, rule* |
 | B7 | A rule for the connector on workstations: who may install it, on which devices | [Connector forward tunnel](../../connector-forward-tunnel.md); [risk assessment](risk-assessment.md), C5 | [ORGANIZATION] *Role* | [ORGANIZATION] *Date, rule* |

@@ -22,6 +22,10 @@ The parser reads only the keys this document lists. A key it does not read
 (for example `pattern`, or a whole `economy` block) parses without an error
 and has no effect.
 
+A definition may be at most 1024 kB and 200 000 YAML keys, values and signs, and a
+key written twice in one map is refused. YAML text over a limit answers 400
+`PARSE_ERROR` with the reason.
+
 The seven templates in `aimeat/docs/csm-examples` are the ones the node loads at boot.
 
 ## Registering a CSM on a node: name, visibility, versions

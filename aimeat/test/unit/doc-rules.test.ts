@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-10-12 — Initial (docs audit phase 5b, "Pysyvät suojat").
  */
 import { describe, expect, it } from 'vitest';
-import { backtickPathProblems, catalogRows, staleCatalogRows, inlineCodeSpans, holderNamesDoc } from '../../scripts/lib/doc-rules.mjs';
+import { backtickPathProblems, catalogRows, staleCatalogRows, overdueCatalogRows, inlineCodeSpans, holderNamesDoc } from '../../scripts/lib/doc-rules.mjs';
 
 const tracked = new Set([
     'docs/catalog.md',
@@ -102,6 +102,10 @@ describe('a catalog row checked before its source changed is stale', () => {
     it('reports the row whose source file changed after the date, and only that one', () => {
         const stale = staleCatalogRows(catalogRows(catalog), { isFile, lastChange: (p: string) => lastChange[p] ?? null });
         expect(stale).toEqual([{ path: 'docs/a.md', checked: '2026-10-01', source: 'aimeat/src/a.ts', changed: '2026-10-05' }]);
+    });
+    it('fails a guide whose source changed more than 30 days after the reading, and never on the 30th day', () => {
+        const row = (changed: string) => ({ path: 'docs/a.md', checked: '2026-10-01', source: 'aimeat/src/a.ts', changed });
+        expect(overdueCatalogRows([row('2026-10-05'), row('2026-10-31'), row('2026-11-01')]).map(r => r.changed)).toEqual(['2026-11-01']);
     });
 });
 

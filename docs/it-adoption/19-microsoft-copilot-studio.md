@@ -1,6 +1,6 @@
 # 19 Microsoft Copilot Studio as an MCP client
 
-> Checked against AIMEAT node 5.0.0 (commit fa96bdf46) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 How an organisation connects a Microsoft Copilot Studio agent to its node over MCP, so that each person who talks to the agent signs in to the node with their own account and the agent works in that person's name. Written from the first adoption on an organisation node on 2026-12-18. The node side is read from the code; the Microsoft side is what was observed that day, with Microsoft's documentation under [Sources](#sources). Microsoft changes its products without notice, so treat the Microsoft-side steps as observations with a date.
 
@@ -130,13 +130,13 @@ Reading the handbook at the start of each conversation adds about 10 credits to 
 
 ## Limits
 
-- The two Microsoft DLP checks are separate, and the runtime's cache decides when a DLP change takes effect. Microsoft does not document how long that cache lives; it was about two hours here.
+- The two Microsoft DLP checks are separate, and the runtime's cache decides when a DLP change takes effect. Microsoft says a changed data policy is in full force within an hour in most cases and within 24 hours in the most extreme ones ([latency considerations](https://learn.microsoft.com/en-us/power-platform/admin/wp-data-loss-prevention), read 2027-01-02). It names no separate time for the connector runtime's cache; it was about two hours here. Plan a day between the policy change and the first use.
 - Copilot Studio shows only a status code for a refused MCP call. The real reason needs the console method above.
 - The node cannot see a request that Microsoft refuses before it leaves Microsoft, so the node's logs cannot diagnose pitfalls 4 to 8.
 
 ## Open questions
 
-- OPEN: How long does the Copilot Studio connector runtime keep a tenant DLP policy in its cache before a change takes effect? Microsoft's documentation does not say; Microsoft support can answer.
+None.
 
 ## Sources
 

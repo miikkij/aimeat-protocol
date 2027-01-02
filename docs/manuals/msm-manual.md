@@ -2,7 +2,7 @@
 
 *AIMEAT Protocol: a guide for people and for the AI that writes the manifest*
 
-Checked against the node's code on 2026-10-11: the parser and validator in
+Checked against the code of node 5.0.1 on 2027-01-02: the parser and validator in
 `aimeat/src/services/csm/msm-parser.ts`, the routes in `aimeat/src/routes/msm.ts`, and the ten shipped
 examples in [`docs/msm-examples/`](../msm-examples/).
 
@@ -95,6 +95,9 @@ is saved. With `operator`, the install of a package that brings a manifest, its 
 one are refused whole for an account that is not the operator's (403 `ACCESS_DENIED`). A manifest the account
 already registered is still updated by its package.
 
+A manifest may be at most 1024 kB and 200 000 YAML keys, values and signs, and a key written twice in
+one map is refused. Each of these answers 400 `PARSE_ERROR` with the reason.
+
 There is no MCP tool for MSM yet. An AI connected over MCP registers a manifest through the REST
 route above, with the owner's token.
 
@@ -139,10 +142,10 @@ The tables say, for each field, what the parser keeps and what the validator ref
 
 | Field | Validator | Notes |
 |---|---|---|
-| `id` | Required | Kebab-case, unique within the manifest |
+| `id` | Required | Write it in kebab-case and once per manifest; the validator checks only that it is there |
 | `display_name` | Required | |
 | `description` | Required | When to use the action |
-| `endpoint.method` | Required | `GET`, `POST`, `PUT`, `DELETE` |
+| `endpoint.method` | Defaults to `GET` | `GET`, `POST`, `PUT`, `DELETE`. Kept as written, not checked |
 | `endpoint.url` | Required | `{input.<name>}` placeholders for path and query values |
 | `endpoint.content_type` | Optional | `application/json`, `application/x-www-form-urlencoded`, `multipart/form-data` |
 | `input` | Optional map | Each field: `type`, `required`, `description`, `enum`, `items`, `properties`. Kept, not checked. A `default` is dropped by the parser |
@@ -157,7 +160,7 @@ The tables say, for each field, what the parser keeps and what the validator ref
 | Field | Validator | Notes |
 |---|---|---|
 | `endpoint` | Required when `health` is present | Kept |
-| `method` | Required when `health` is present | Kept |
+| `method` | Defaults to `GET` | Kept |
 | `interval_seconds`, `expected_status` | Optional | Kept |
 
 Nothing on the node runs a health check. If the integration should watch the service, the extension

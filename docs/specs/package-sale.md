@@ -1,6 +1,6 @@
 # Package sale: the node-to-node contract
 
-Status: current, checked against the code on 2026-12-28. Every node serves this file at
+Status: current, checked against the code on 2027-01-02. Every node serves this file at
 `GET /v1/specs/package-sale.md`.
 
 This is what a node needs to sell, buy or serve a private install package together with another

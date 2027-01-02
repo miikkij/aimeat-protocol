@@ -51,7 +51,7 @@ flowchart TD
 | Pinned CI actions and checksum-verified tools | Exists: workflow actions are pinned by commit, downloaded scanners and publishers are checked by sha256 | `.github/workflows/vulnerability-scan.yml`, `.github/workflows/publish-mcp.yml` |
 | npm provenance attestation | Does not exist: no workflow publishes to npm and no `--provenance` flag is used. `npm publish` runs on the machine that publishes | `aimeat/package.json` |
 | Signatures or checksum files for the node release | Do not exist: the workflows hold no cosign, Sigstore or attestation step for the node | `.github/workflows/publish-mcp.yml` |
-| Signed git tags | Not stated in the repository | none |
+| Signed git tags | Do not exist: no `v*` tag in the repository has a signature, the newest one (`v5.0.1`) included. `git cat-file tag v5.0.1` shows it | the repository's tags |
 | Published Docker image | Does not exist | `aimeat/Dockerfile` |
 
 What you can verify yourself:
@@ -109,23 +109,22 @@ The rollback point is the backup. Its recovery point is the moment you took it: 
 | Response aim | Acknowledge within 48 hours, assess within a week, fix within two weeks | `.github/SECURITY.md` |
 | How a fix ships | In a new release; only the newest release receives fixes | `.github/SECURITY.md` |
 | How it is announced | A change log entry of kind `security` in `aimeat/public/changelog.json` when the maintainer writes one, shown on every node that has the version. The update notice tells operators of older nodes that a newer version exists | `aimeat/public/changelog.json`, `aimeat/src/services/node/update-check.ts` |
+| GitHub security advisories and CVE records | None was published when this page was last checked (2027-01-02), so a scanner or a feed that reads only those says nothing about AIMEAT. Follow the releases of the repository on GitHub, and read the entries of kind `security` in the change log | the repository's Security and Releases pages on GitHub, `aimeat/public/changelog.json` |
 | A release that cannot wait | May go out over a red nightly sweep with a named reason; CI must be green | `aimeat/scripts/release-ready.mjs` |
 
 ## Limits
 
 - Only the newest release receives security fixes, so every fix means moving to the newest version, including its other changes (`.github/SECURITY.md`).
-- The node release has no signature, checksum file or provenance attestation; the npm package is published from the maintainer's machine, not from a CI workflow.
+- The node release has no signature, checksum file or provenance attestation, and its git tag is not signed; the npm package is published from the maintainer's machine, not from a CI workflow. What ties a package to a commit is your own build of the tag, as described above.
 - No Docker image is published; you build it from `aimeat/Dockerfile`.
 - The SBOM is generated on demand and kept as a weekly scan artefact; it is not attached to a release.
 - Database changes are forward only; rollback needs the backup taken before the update, and loses what was written after it.
 - The upgrade test covers one step, from the previous release to the new build; a jump over several releases is not tested in the repository (`aimeat/test/upgrade-from-release.ts`).
 - The update check is on by default. It calls `aimeat.io` at start and once a day, and tells how the node is set up and which AIMEAT tools are used, with no names and no content (`AIMEAT_UPDATE_CHECK_REPORT`).
 - The desktop installers are not code-signed for Windows or macOS; only the updater files are signed (`.github/workflows/release-desktop.yml`).
-- The repository describes no process for publishing GitHub security advisories or CVE identifiers for fixed vulnerabilities.
+- On 2027-01-02 the repository had no published GitHub security advisory, and it describes no process for publishing one or for asking a CVE identifier. It names no mailing list for security fixes either. An operator learns of a fix from the change log, the update notice and the releases on GitHub, and has to check them as a regular task.
 
 ## Open questions
 
-- OPEN: Are fixed vulnerabilities published as GitHub security advisories or CVE records, and is there a list that operators can subscribe to? The maintainer named in `.github/SECURITY.md` can answer.
-- OPEN: Are the `v*` release tags signed, and with which key? The maintainer can answer.
 - OPEN: Will npm releases be published from CI with provenance attestations, and will the SBOM be attached to each release? The maintainer can answer.
 - OPEN: How much notice does an operator get before a release that removes something (a major version)? The repository shows the removal table per major version but no notice period; the maintainer can answer.

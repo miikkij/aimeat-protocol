@@ -7,9 +7,11 @@ The interactive setup wizard starts in `src/cli/init-wizard.ts` (`runInitWizard`
 | `steps-core.ts` | `askCoreSettings()`: node identity, storage, admin password, modes, federation, SMTP, push, metrics, site and cookie-consent settings |
 | `steps-advanced.ts` | `askEconomySettings()` and `askAllAdvancedSettings()` |
 | `steps-operator.ts` | `askOperatorSettings()`: the operator fields the privacy page needs |
-| `presets.ts` | the use-case presets (`public`, `personal`, `dev`, `custom`) and `CONFIG_DEFAULTS` |
+| `presets.ts` | the use-case presets (`public`, `personal`, `dev`, `custom`), `ORGANISATION_SETTINGS` and `CONFIG_DEFAULTS` |
 | `generate.ts` | the `.env`, JSON and INI writers |
 | `helpers.ts` | input validators and cancel handling |
+
+The wizard offers a fifth choice, `organisation`. It asks the questions of `public` and adds `ORGANISATION_SETTINGS`, the stricter values of [09 Hardening guide](../it-adoption/09-hardening-guide.md); a value already in the `.env` stays. A new setting whose safe value for an organisation differs from its default goes there too, and `test/e2e-init-organisation.ts` starts a node with the result.
 
 When you add a config option, touch every layer below. A setting that misses one does not appear in the wizard, the written `.env`, `aimeat config`, or the admin Config tab, and two of the misses fail the gate.
 

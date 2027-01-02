@@ -1,6 +1,6 @@
 # 01 Overview
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page tells an evaluating IT or security team what AIMEAT is, what it is not, under which licence it comes, how its versions work, which versions get security fixes, who maintains it, and which organisations it fits. Read it first. The other pages of this package go deeper on each subject.
 
@@ -17,7 +17,7 @@ AIMEAT multiplies what AI can do and makes those powers easy to use, so people a
 | Web UI | A Preact single-page app served by the node; a production build bundles its modules into a few files | `aimeat/public/spa.html`, `aimeat/scripts/bundle-spa.mjs` |
 | MCP server | The interface for AI clients (Claude, ChatGPT, Cursor, VS Code and others) | `aimeat/src/mcp/index.ts`, `aimeat/src/tool-catalog/definitions.ts` |
 | REST API | The documented HTTP contract | `openapi.yaml` |
-| CLI | `aimeat start`, `aimeat init`, `aimeat validate`, `aimeat connect` and others | `aimeat/bin/aimeat.ts` |
+| CLI | `aimeat start`, `aimeat init`, `aimeat validate`, `aimeat backup`, `aimeat restore`, `aimeat totp-reset`, `aimeat connect` and others | `aimeat/bin/aimeat.ts`, `aimeat/src/index-help.ts` |
 | Protocol specification | AIMEAT Core, normative since node 4.0.0; edition 2027-01 since 2026-12-28 | `docs/AIMEAT-Core-2027-01.md`, `docs/AIMEAT-Platform-reference.md` |
 | CrewAI package | A Python package that connects CrewAI agents to a node, with its own version line | `python/aimeat-crewai/pyproject.toml` |
 | Desktop app | A packaged personal node, with its own version line | `aimeat-desktop/package.json` |
@@ -33,7 +33,7 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 | A TLS terminator | The node speaks plain HTTP. A reverse proxy holds the certificates | [Production deployment](../operations/production-deployment.md) |
 | A data processing platform | A node keeps refined knowledge and the state apps show. High-volume processing runs in separate services that read from and write to the node | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#what-a-node-is-for) |
 | A cluster manager | A node runs as one process, or as several processes on one PostgreSQL database, active or standby; page 18 lists what stays per process. Growth beyond one node is more nodes, each with its own database, connected by federation | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md) |
-| A backup system | Database, secrets and node key are yours to back up | [Backup and restore](../operations/backup-and-restore.md) |
+| A backup schedule | `aimeat backup` and the admin Maintenance page put the whole node into one file, and the node makes one only when asked. The schedule, the copies off the machine and the restore test are yours | [11 Backup and recovery](11-backup-recovery.md) |
 | A certified product | The repository holds no certification or audit attestation by a third party | [14 Compliance mapping](14-compliance-mapping.md) |
 
 ## Licence

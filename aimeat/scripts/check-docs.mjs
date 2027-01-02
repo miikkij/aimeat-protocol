@@ -5,9 +5,12 @@
  * @description Check documentation coverage, local links, backtick repository paths, asset syntax
  *   and package help parity, and report catalog rows checked before their source last changed.
  * @structure Git file inventory, catalog validation, links, backtick paths and data syntax,
- *   duplicate check, the root README's own rules, the published Core editions, catalog staleness report (a warning, never a failure).
+ *   duplicate check, the root README's own rules, the published Core editions, catalog staleness (a
+ *   warning for 30 days after the reading, a failure after them).
  * @usage pnpm check:docs
  * @version-history
+ *   v1.9.0 - 2027-01-02 - A guide whose source changed more than 30 days after the guide was last read
+ *     fails; it was a warning only. Not in a shallow clone, which has no dates to compare.
  *   v1.8.0 - 2026-12-28 - A published Core edition keeps its requirements: security/core-editions.json
  *     holds their number and hash (scripts/lib/core-editions.mjs).
  *   v1.7.0 - 2026-12-28 - The root README.md is in the inventory and the catalog, and its absolute
@@ -40,7 +43,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
-import { backtickPathProblems, catalogRows, holderNamesDoc, staleCatalogRows } from './lib/doc-rules.mjs';
+import { backtickPathProblems, catalogRows, GUIDE_READING_DAYS, holderNamesDoc, overdueCatalogRows, staleCatalogRows } from './lib/doc-rules.mjs';
 import { readmeProblems } from './lib/readme-rules.mjs';
 import { CORE_LEDGER, coreEditionProblems } from './lib/core-editions.mjs';
 
@@ -186,14 +189,23 @@ for (const problem of readmeProblems({ content: read('README.md'), tracked: trac
 }
 
 // A row that says when it was checked, against a source file that changed after that day, is a guide
-// someone should read again. Reported and counted; a changed source often leaves its guide true.
+// someone should read again. Reported and counted, because a changed source often leaves its guide
+// true; it fails when the source changed more than 30 days after the reading. A shallow clone, as
+// CI's, has one commit and dates every file by it, so there nothing is compared: pnpm check:fast and
+// pnpm ready run this where the history is.
+const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: ROOT, encoding: 'utf8' }).trim() === 'true';
 const lastChange = path => execFileSync('git', ['log', '-1', '--format=%cs', '--', path], { cwd: ROOT, encoding: 'utf8' }).trim() || null;
 const rows = catalogRows(read('docs/catalog.md'));
-const stale = staleCatalogRows(rows, { isFile: path => trackedFiles().has(path), lastChange });
+const stale = shallow ? [] : staleCatalogRows(rows, { isFile: path => trackedFiles().has(path), lastChange });
+const overdue = new Set(overdueCatalogRows(stale));
 const dated = rows.filter(row => row.checked).length;
-for (const row of stale) warnings.push(`Catalog row checked ${row.checked}, source changed ${row.changed}: ${row.path} (${row.source})`);
+for (const row of stale) {
+  const text = `Catalog row checked ${row.checked}, source changed ${row.changed}: ${row.path} (${row.source})`;
+  if (overdue.has(row)) errors.push(`${text}. More than ${GUIDE_READING_DAYS} days: read the guide against the source, correct it, and set the row's date in docs/catalog.md`);
+  else warnings.push(text);
+}
 if (warnings.length) console.warn(warnings.join('\n'));
-console.log(`Catalog: ${dated} of ${rows.length} rows say when they were checked, ${heldRows} are held by a test, a check or a ledger; ${stale.length} dated rows predate their source's last commit (warning only).`);
+console.log(`Catalog: ${dated} of ${rows.length} rows say when they were checked, ${heldRows} are held by a test, a check or a ledger; ${shallow ? 'their sources were not compared, because this clone has no history' : `${stale.length} dated rows predate their source's last commit, ${overdue.size} of them by more than ${GUIDE_READING_DAYS} days`}.`);
 
 if (errors.length) {
   console.error(errors.join('\n'));

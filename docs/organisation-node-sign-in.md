@@ -3,8 +3,8 @@
 *How to run one AIMEAT node for your company and the partner companies you approve, with Microsoft
 Entra ID as the sign-in method.*
 
-**Version:** 1.6. Read against node 4.6.0: section 5a (required two-step sign-in, password sign-in, lockout), invitations when password sign-in is limited, the levels `aimeat init` writes and the code defaults (6b step 5), MCP Enterprise-Managed Authorization and the SCIM agent list (section 7)
-**Date:** 2026-12-11
+**Version:** 1.7. The whole guide was read against the code of node 5.0.1; the steps in Microsoft Entra ID were not run for that review.
+**Date:** 2027-01-02
 **License:** MIT
 
 ---
@@ -34,6 +34,12 @@ organisation node wants.
 | `closed` | no | no | no |
 
 Existing accounts sign in under every mode. The mode decides account CREATION only.
+
+The mode also holds for the first account of a new node: under `invite` the registration form refuses
+it. Make that account in the setup wizard at `/v1/setup/wizard`, with the setup code the node prints in its
+start log while it has no operator. It becomes the operator, and it can then invite the others.
+`aimeat init` has a choice "organisation" that writes `invite` and the other settings of section 6b
+that fit every organisation.
 
 An invitation is accepted in one of two ways. With a password, the invited person chooses a name and
 a password; this is refused with 403 `PASSWORD_SIGN_IN_OFF` while password sign-in is `operators` or

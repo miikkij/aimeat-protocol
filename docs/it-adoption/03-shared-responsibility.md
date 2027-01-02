@@ -1,6 +1,6 @@
 # 03 Shared responsibility
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page says who does what when an organisation runs AIMEAT as its own system. It is for the security officer, the architect and the DPO who must sign off the split before go-live. Each row names what the software does by itself, what the operator (the organisation's IT) must provide, what organism admins (the admins of a shared group space) decide, and what each user decides. The detail for each row is on pages 04 to 18; this page is the map. When the organisation runs more than one node (per unit, partner or person), each node has its own operator and this split applies per node ([18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#many-nodes)).
 
@@ -64,9 +64,9 @@ This page says who does what when an organisation runs AIMEAT as its own system.
 - The node has no built-in backup schedule.
 - The process log goes to standard output only. Security events, not the process log, go to the syslog, OTLP and webhook targets an operator sets (`aimeat/src/services/siem/siem-export.ts`).
 - Any account can publish an app inside the node; there is no operator approval before an app is visible to the audience its owner chose. Approval exists only for opening an app to the internet on a closed node and, with `AIMEAT_PUBLISH_GATE`, for an agent or app making something public or changing a record or file that is public already.
-- No node key rotation procedure was found in the code. A leaked node key lets its holder sign tokens the node accepts until the key is replaced, and replacing it ends every issued token, because the token keys are derived from it ([Key rotation](../operations/key-rotation.md)).
+- The node key (`AIMEAT_NODE_KEY_PATH`) and its passphrase (`AIMEAT_KEY_PASSPHRASE`) have no rotation procedure. A leaked node key lets its holder sign tokens the node accepts until the key is replaced. A new node key ends every issued token, because the token keys are derived from it, and every federation peer that pinned the old key refuses the node. So protect the key file and every backup that holds it, set the passphrase before the first start, and treat a replacement as an incident: everybody signs in again, agents and programs get new tokens, and the operators of the peers have to be involved. The data key that encrypts stored secrets can be replaced while the node runs ([Key rotation](../operations/key-rotation.md), `aimeat/src/auth/node-keys.ts`).
 - Several safe values are not the code defaults: `AIMEAT_REGISTRATION_MODE` is `open`, `AIMEAT_CONTENT_ACCESS` is `open`, `AIMEAT_PUBLISH_GATE` is `off` and `AIMEAT_CLASSIFICATION` is `off` unless the operator sets them (`aimeat/.env.example`). `aimeat init` writes `AIMEAT_PUBLISH_GATE=agents-and-apps` when the variable is not set (`aimeat/src/cli/init-wizard/steps-core.ts`).
 
 ## Open questions
 
-- OPEN: Is there a supported procedure to rotate the node's Ed25519 key (`AIMEAT_NODE_KEY_PATH`) without breaking every issued token and every federation peer? The maintainer named in `.github/SECURITY.md` can answer.
+None.

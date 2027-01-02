@@ -1,6 +1,6 @@
 # 02 Architecture
 
-> Checked against AIMEAT node 5.0.0 (commit fa96bdf46) on 2026-12-30. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the architect and the network or firewall owner. It names the components a node is made of, the traffic that comes in, every outbound destination the code can reach with the setting that turns it on, the egress guards, the resource figures the repository gives, and what changes between an on-premises and a cloud installation. The outbound tables are written so that you can copy them into a firewall request. How many nodes and processes to run, and what runs beside a node, is on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md).
 
@@ -206,6 +206,19 @@ The tables above list the calls the node makes. A person's browser makes calls o
 | `AIMEAT_CAPABILITY_WEBHOOK_DOMAIN_ALLOWLIST` | Domains capability webhooks may call in `allowlist_only` mode | `aimeat/.env.example` |
 | Federation carve-out | Calls to peers go to operator-approved addresses and may reach private networks, so that nodes inside one network can federate. A peer whose name this node has once reached at a public address is never reached at a private one later, until the operator saves the peer's address again; the peer's record keeps this over a restart. An address another party names (joining a network, connecting to another member, an agreement between networks, an envelope a hub sends on to a member, a file asked of the sender's node, a trust anchor's publication) is never reached at a private address, also when its name starts to answer one between the check and the call. Each such call site has a written reason | `aimeat/src/utils/peer-fetch.ts`, `aimeat/src/utils/peer-fetch-named.ts`, `aimeat/src/utils/public-origin.ts`, `aimeat/scripts/check-outbound-fetch.ts`, `aimeat/security/outbound-fetch-exemptions.json` |
 
+### An outbound HTTP proxy
+
+The node has no setting for an outbound HTTP proxy. Node.js itself has one: with `NODE_USE_ENV_PROXY=1` it reads `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` for its built-in `fetch`. That reaches only a part of the node's traffic, because most outbound calls open their own guarded connection.
+
+| Outbound traffic | Goes through a proxy set in the environment |
+|---|---|
+| Every call through `safeFetch`: AI providers, the package catalogue, the update check, webhooks, extensions, connected accounts, attached MCP servers, link previews, SSO metadata, push messages, S3 or Azure Blob at the provider's standard address, a storage a person connected. The guard looks up the name on the node and connects to the address it checked, with a connection pool of its own (`aimeat/src/utils/url-validator.ts`, `aimeat/src/utils/outbound-connect-guard.ts`) | No |
+| Federation peers at a public address (`aimeat/src/utils/peer-fetch.ts`) | No |
+| PostgreSQL, SMTP, syslog, and the WebSocket a node opens to another AIMEAT node. These are not calls of the built-in `fetch` | No |
+| The calls that use the built-in `fetch` as it is: sign-in through Google, Microsoft Entra ID or Casdoor (`aimeat/src/services/sign-in/oidc-client.ts`), Consul (`aimeat/src/services/config/consul-config.ts`), the site mirror (`aimeat/src/services/site/site-sync.ts`), a federation peer at a private address, and an origin the operator named, such as a model server in `AIMEAT_AI_PROVIDER_EGRESS` or the node's own file store in `AIMEAT_FILE_STORE_S3_ENDPOINT` (`aimeat/src/services/file-store/internal/file-store-specs.ts`) | These are the only ones the Node.js setting can reach |
+
+So a network that lets traffic out only through an HTTP proxy does not fit the node as it is. Open the destinations the node needs at the firewall, and let the node resolve their names. Put any private address that the last row names into `NO_PROXY` when the setting is on. The project tested both kinds of call against a proxy on 2027-01-02, on Node.js 24.24: with the setting on, the built-in `fetch` went through the proxy, and a call through `safeFetch` went straight to its destination. So on a network where only the proxy gets out, the calls in the first rows fail.
+
 ## Resources and scaling
 
 | Item | Value | Source |
@@ -217,7 +230,31 @@ The tables above list the calls the node makes. A person's browser makes calls o
 | Database versions tested | PostgreSQL 16 and 17 | `aimeat/src/storage/providers/postgres-kysely/server-version.ts` |
 | Restart policy | Restart after 5 s; stop after five starts in five minutes; 30 s stop timeout. On a stop signal the node refuses new connections, answers readiness 503, ends the live streams and the MCP notification streams (their clients reconnect), gives requests in flight up to 5 s (the operator's `AIMEAT_SHUTDOWN_DRAIN_SECONDS`, 1-600; a longer one needs a longer stop timeout), writes its buffers and exits 0 ([production deployment](../operations/production-deployment.md#process-manager)) | `aimeat/deploy/aimeat.service`, `aimeat/src/server-bootstrap/drain.ts`, `aimeat/src/config/runtime.ts` |
 
-The repository documents no minimum CPU, memory or disk size.
+### Measured load
+
+Measured on 2027-01-02 with `aimeat/scripts/perf/measure-capacity.ts --part=load` on the built 5.0.1 node: one laptop (Intel Core Ultra 7 258V, 8 cores, 31 GB, Windows 11), PostgreSQL 17.11 in WSL on the same computer, 40 accounts, each step 12 s, about 80 % reads and 20 % writes of records. The node, the database, the load generator and the computer's other work shared the processor, so a server of its own can give other figures. Run the script on your own hardware before you decide.
+
+| Situation | Requests per second | Response time: median / 95th / 99th percentile | Errors | Node memory |
+|---|---|---|---|---|
+| At rest after the first start on an empty database (the start took 24 s) | 0 | | | 506 MB |
+| One process, 8 clients at the same time | 202 | 37 / 60 / 78 ms | 0 of 2429 | 752 MB |
+| One process, 32 clients | 181 | 159 / 270 / 357 ms | 0 of 2190 | 868 MB |
+| One process, 128 clients | 192 | 539 / 1142 / 1403 ms | 0 of 2408 | 947 MB |
+| Two active processes, 32 clients | 264 | 103 / 272 / 448 ms | 0 of 3218 | 627 and 711 MB |
+
+One request took about 5 ms of processor time in the node, so one process serves about 200 of these requests per second, and more clients then wait longer. A client here sends its next request at once; a person does not, so the number of clients is not a number of people.
+
+### Recommended sizes
+
+These sizes are a recommendation from the figures above and the shipped limits, not a tested limit for a number of people. The node's use of models does not add to them, because model calls run at the provider.
+
+| Node | Processor | Memory | Disk |
+|---|---|---|---|
+| Smallest: a personal or trial node, the database on the same machine | 2 cores | 4 GB | see [11 Backup and recovery](11-backup-recovery.md#measured-backup-and-restore) for the size of records and files |
+| An organisation's node, the database on the same machine | 4 cores | 16 GB, because the systemd unit lets the node take up to 8 GB | the same, and room for two backups |
+| The database on its own server, or two node processes | 2 cores for each process | 8 GB for each process with the systemd unit's limits | the database server holds the data |
+
+Watch the processor time and the memory of the node process, and add a second process or a larger machine when the response times at your busiest hour are too long.
 
 **Scale one node up first, then scale out with more nodes.** One process serves a node in the shape the guides describe. Several processes on one PostgreSQL database are supported too, as a standby or as more active processes, because the processes share what they must in the database: a scheduled job fires once (`aimeat/src/services/schedule/fire-claim.ts`), a once-per-node start step runs once (`aimeat/src/services/once-only-step.ts`), the processes take one node key, the short sign-in steps, the replay caches of signed requests and the per-account limits are kept in the database (`aimeat/src/services/ephemeral-claims.ts`), live updates and cache clears reach every process over the event bus (`aimeat/src/services/process/bus-relay.ts`), and AI jobs, workflow runs and sweeps run under leases (`aimeat/src/services/process-lease.ts`), which hold across processes when `AIMEAT_NODE_PROCESSES=multiple` is set on every process. What stays in each process is listed with its consequence on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#several-node-processes-on-one-database); in short:
 
@@ -238,14 +275,14 @@ For availability, use a process manager restart, a second process as a standby o
 
 ## Limits
 
-- Several active node processes divide the request rate limits and the AI key hold, which stay per process, and a request through a tunnel works only on the process holding it. The project records no test of several processes behind a load balancer ([18](18-scope-and-deployment-patterns.md#limits)).
-- The repository documents no minimum CPU, memory or disk size; the only figures are the heap ceilings and memory limits in `aimeat/deploy/aimeat.service` and `aimeat/Dockerfile` and one measured trace.
+- Several active node processes divide the request rate limits and the AI key hold, which stay per process, and a request through a tunnel works only on the process holding it ([18](18-scope-and-deployment-patterns.md#limits)).
+- The load figures are from one laptop and one mix of requests, and the recommended sizes name no number of people and agents that a node holds ([Measured load](#measured-load)). Search, AI calls, file transfers and extensions were not in the mix.
 - With `AIMEAT_STORAGE` unset, the node runs on an in-memory database and loses all data at restart; `aimeat validate` warns but the node starts (`aimeat/src/utils/env-validator.ts`, `aimeat/src/storage/storage-factory.ts`).
 - With `AIMEAT_BIND_HOST` empty the node listens on every address; the firewall must keep the port closed to everything but the proxy.
 - A fresh node makes the calls of table A without any setting: two on a timer (the weekly model catalogue refresh from `models.dev`, `openrouter.ai` and `raw.githubusercontent.com`, and the daily request to `repository.aimeat.io`, which names the node's id), and the others when someone uses the feature (the open data catalogues, which a person's saved search also asks once a day, the new-version check, the package catalogue and its pictures, signature checks, secret-share checks, `api.finto.fi`, the company registers and the TLS probe of the node's own address). For a node without internet access, turn each off as the row "No internet egress" below says.
 - An app's content policy lets its code in a person's browser load from and send to any `https` address and services on `http://localhost`, and no node setting narrows it. An owner's analytics tags load without consent while the cookie banner is off, which is the default ([What a person's browser may contact](#what-a-persons-browser-may-contact)).
 - Link previews let any signed-in person make the node fetch any public address, and the node reads the `client_id` URL that any MCP client presents; a host-only egress allowlist breaks these features for hosts not listed.
-- The code has no support for an outbound HTTP proxy; no proxy agent is configured for the node's own fetch calls.
+- The node has no support for an outbound HTTP proxy. Node.js's own `NODE_USE_ENV_PROXY` cannot reach most of its calls, because they open a guarded connection of their own; the firewall must let the needed destinations through directly ([An outbound HTTP proxy](#an-outbound-http-proxy)).
 - Neither compose file keeps the node key on a volume, and the Docker image's `HEALTHCHECK` (`/v1/health/ready`) asks 127.0.0.1, so a node bound to another address needs its own ([Production deployment](../operations/production-deployment.md#process-manager)).
 - Calls to OpenRouter send `HTTP-Referer: https://aimeat.io` and `X-Title: AIMEAT` (`aimeat/src/services/ai/internal/adapters/sdk.ts`, `aimeat/src/services/ai/openrouter.ts`): OpenRouter sees the software name, not the organisation.
 - The default STUN server given to browsers is Google's (`stun:stun.l.google.com:19302`, `aimeat/src/config.ts`); change `AIMEAT_STUN_SERVERS` if browsers must not contact it.
@@ -253,5 +290,4 @@ For availability, use a process manager restart, a second process as a standby o
 
 ## Open questions
 
-- OPEN: What are the minimum and recommended CPU, memory and disk sizes for a node of a given number of people and agents? The maintainer named in `.github/SECURITY.md` can answer; no sizing test is in the repository.
-- OPEN: Does the node work through an outbound HTTP proxy, for example with Node's `NODE_USE_ENV_PROXY` and `HTTPS_PROXY`? Nothing in the repository shows a test; the maintainer can answer.
+None.

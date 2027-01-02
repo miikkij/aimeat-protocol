@@ -278,6 +278,11 @@ The `scripts` object keys must match the `script` fields in the manifest's actio
 MCP the same is `aimeat_extension_install` (inline, or omit `manifest` and `scripts` to get an
 `upload_url` for a ZIP).
 
+The manifest must be a YAML map of at most 1024 kB. A section of the wrong type (`limits`,
+`required_apis` or `federation`) is refused, and the message names the field and the value it got.
+The answer warns when an action that anyone may call stores records with `ctx.memory.set` and names
+no visibility.
+
 A name another account already holds is not refused: the extension is installed as
 `<account>/<name>`. With `AIMEAT_EXT_COMPONENT_NAMES=own` only the operator gets plain names, and
 everyone else's install is stored under their own.
@@ -314,6 +319,14 @@ keeps the installed value, as a stored secret the manifest gives no value and a 
 field nobody set takes the new manifest's value, so a changed default reaches every install that kept
 the default. The answer names the kept fields in `config_kept`, and in `config_dropped` the fields
 the owner had set that the new manifest no longer declares.
+
+**The grant to email any address does not follow new code.** An operator can let an extension email
+any address (`emailPolicy: unrestricted` in its config). Every change of the extension's code removes
+that grant, and until it is given again the extension emails only the addresses the normal rules
+allow. When somebody other than an operator made the change, the node asks the operators to give the
+grant again, and the answer carries the question in `approval_request`, or the reason it could not be
+asked in `approval_warnings`. An operator's own change asks nobody, and the answer warns that the
+grant is gone.
 
 Do not update by uninstalling and installing again: uninstalling deletes the extension's data.
 

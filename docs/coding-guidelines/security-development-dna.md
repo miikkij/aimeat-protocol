@@ -38,7 +38,8 @@ Every request runs as exactly one **principal**. Get the principal + its trust t
 
 ### 1. Authorize against the *resolved* identity, never a client-supplied id
 Ask the caller object. On a route, `callerOf(req, config.nodeId, storage)` (`src/middleware/caller.ts`)
-builds one `CallerContext` (`src/services/caller-context.ts`) per request; an MCP tool group gets the
+builds one `CallerContext` (`src/services/caller-context.ts`) per request, and builds it again when the
+sign-in was asked again after the body arrived; an MCP tool group gets the
 same object from the session's `caller()`. Its `principal` is what `resolveIdentity(req.auth!, config.nodeId)`
 returns: the identity a record is stored and read under. It also has `owner`/`ownerGhii`, `kind`,
 `inPerson`, `visitor`, `scopes`, `has(word)` (the answer `requireScope` gives) and `operator()`.
@@ -534,16 +535,23 @@ third-party apps benefits; the denylist is a code invariant.
 **Startup self-check:** on boot, `securityPostureWarnings(config)` (`src/config/posture.ts`, called from
 `src/index-start.ts`) logs one `SECURITY:` warning per unsafe setting when the profile resolves to
 `public`: `AIMEAT_ANONYMOUS=true`, `AIMEAT_ALLOW_PRIVATE_EGRESS=true`, `AIMEAT_FEDERATION_OPEN_JOIN=true`,
-no `AIMEAT_ENCRYPTION_KEY`, `*` in `AIMEAT_CORS_ALLOWED_ORIGINS`, `AIMEAT_STATS_ACCESS=public`,
-`AIMEAT_METRICS_ACCESS=public`, `AIMEAT_EXT_INSTALL_ROLE` other than `operator`,
-`AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR=true`, an empty `AIMEAT_AI_PROVIDER_ALLOWLIST`, a powerful
-scope (invariant 8) in `AIMEAT_DEFAULT_AGENT_SCOPES`, `AIMEAT_MCP_ENFORCE_SCOPES=false`, an
-`AIMEAT_BASE_URL` without its scheme, and two values the node refused
-(`AIMEAT_AI_LABEL_PUBLIC=off`, reset to `strict`, and `AIMEAT_AI_FIXED_BASEURL_OVERRIDES`). Three test
-switches are reported on any node whose public URL is not a loopback address, whatever the profile:
-`AIMEAT_TEST_MONEY_HANDLER`, `AIMEAT_TEST_MODE` and `AIMEAT_DEV_MODE`. It only warns: the node still
-starts, so an insecure public node is a choice the operator made with the warning in the log. On a
-`local` node it says nothing else.
+neither `AIMEAT_ENCRYPTION_KEY` nor `AIMEAT_ENCRYPTION_KEY_1`, `*` in `AIMEAT_CORS_ALLOWED_ORIGINS`,
+`AIMEAT_STATS_ACCESS=public`, `AIMEAT_METRICS_ACCESS=public`, `AIMEAT_EXT_INSTALL_ROLE` other than
+`operator`, an empty `AIMEAT_AI_PROVIDER_ALLOWLIST`, a powerful scope (invariant 8) in
+`AIMEAT_DEFAULT_AGENT_SCOPES`, `AIMEAT_MCP_ENFORCE_SCOPES=false`, an `AIMEAT_BASE_URL` without its
+scheme, and three values the node refused (`AIMEAT_AI_LABEL_PUBLIC=off`, reset to `strict`,
+`AIMEAT_AI_PROVENANCE=false` and `AIMEAT_AI_FIXED_BASEURL_OVERRIDES`).
+
+Settings that are for tests only are reported on any node whose public URL is not a loopback address,
+whatever the profile (`src/utils/test-switches.ts`): `AIMEAT_TEST_MONEY_HANDLER`,
+`AIMEAT_X402_TEST_FACILITATOR`, `AIMEAT_TEST_MODE`, `AIMEAT_DEV_MODE`,
+`AIMEAT_ADMIN_SETUP_OPEN_AFTER_FIRST_OPERATOR`, `AIMEAT_FINVOICE_OPERATOR=mock`,
+`AIMEAT_APP_DOMAINS_DNS_FAKE` and `AIMEAT_CONNECT_FAKE_BASE_URL`. So is `AIMEAT_X402_NETWORK` on a
+test network while x402 payments are on. An `AIMEAT_DATASPACE_TRUSTED_ISSUERS` list that the node
+cannot read in full is reported on every node with the data space provider on.
+
+It only warns: the node still starts, so an insecure public node is a choice the operator made with
+the warning in the log. On a `local` node it says nothing else.
 
 *Gate for invariants 8 and 10:* `pnpm check:posture-defaults`, since 2026-10-16. For each knob in the
 table above it holds three things: an uncommented value in `.env.example` is safe on a public node, a

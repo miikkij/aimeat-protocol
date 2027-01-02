@@ -417,22 +417,22 @@
       "digest": "sha256:33a08784fc0adf24612dd034"
     },
     "22. Companion projects": {
-      "reviewedOn": "2026-12-31",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "python/aimeat-crewai/pyproject.toml",
         "python/aimeat-crewai/README.md"
       ],
-      "digest": "sha256:8a2ad44b2746f3ff7c0d7fc4"
+      "digest": "sha256:c2b324d1ea3d4bbf40ad9811"
     },
     "23. Removed, and what replaced it": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2027-01-01",
       "watches": [
         "aimeat/src/services/telemetry/deprecation.ts"
       ],
       "digest": "sha256:2dbb5785a3858c43aed25cd0"
     },
     "24. Data classification": {
-      "reviewedOn": "2026-12-28",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -443,7 +443,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classification/classify-on-write.ts"
       ],
-      "digest": "sha256:53f5510e2205fd12f56ac088"
+      "digest": "sha256:64f93fcf1047c6027989ed42"
     }
   },
   "promises": [
@@ -1503,8 +1503,8 @@
       "aimeat/src/routes/odata.ts": "231e93070334c983"
     },
     "22. Companion projects": {
-      "python/aimeat-crewai/pyproject.toml": "82dd8ead79055889",
-      "python/aimeat-crewai/README.md": "23c898861413264f"
+      "python/aimeat-crewai/pyproject.toml": "d640a3200eca965d",
+      "python/aimeat-crewai/README.md": "4d3d477628f29965"
     },
     "23. Removed, and what replaced it": {
       "aimeat/src/services/telemetry/deprecation.ts": "2d7d55db2ba8ec5e"
@@ -1519,7 +1519,7 @@
       "aimeat/src/services/classification-run/queue-record.ts": "edf12d6fd365f049",
       "aimeat/src/services/classification-run/scan.ts": "213c7374df9f9d15",
       "aimeat/src/routes/classification.ts": "0c4b2ec72d34d4d0",
-      "aimeat/src/tool-catalog/definitions/classification.ts": "f238f253751daca0",
+      "aimeat/src/tool-catalog/definitions/classification.ts": "5526a9765dbd8f1a",
       "aimeat/src/services/classification/classify-on-write.ts": "6f8f59fd1872bf70"
     }
   }

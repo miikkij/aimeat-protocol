@@ -1,6 +1,6 @@
 # 06 AI and models
 
-> Checked against AIMEAT node 5.0.0 (commit 8bf50c287) on 2026-12-29. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 86d7308c2) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the architect and the security officer who decide which AI model sources the node may use, and for the administrator who connects them. It answers: which provider types exist and what each can do, who holds the keys, how the node limits where a key and a prompt may go, what data reaches a model and when, how data is kept to a local model, how spend is limited and measured, what the node does for EU AI Act transparency, and what IT prepares for each model source.
 
@@ -52,7 +52,7 @@ Which key pays for a call: the person's (or agent's) own key first, then the nod
 | Setting | Default | Effect | Source |
 |---|---|---|---|
 | `AIMEAT_AI_PROVIDER_TYPES` | empty: all five fixed types allowed | which fixed vendor types the node allows (`openrouter,openai,anthropic,mistral,xai`). Set it to keep data to named vendors | `aimeat/src/services/config/internal/schema-ai.ts` |
-| `AIMEAT_AI_PROVIDER_ALLOWLIST` | empty: any public host | the hosts a non-fixed provider address may point at before a key is sent. It applies to every `openai-compatible` and `local` address, loopback included, so list `127.0.0.1` or the internal host too when it is set. The start-up posture check warns on a public node while it is empty | `aimeat/src/services/ai/internal/route-plan.ts`, `aimeat/src/services/ai/call-guards.ts`, `aimeat/src/config/posture.ts` |
+| `AIMEAT_AI_PROVIDER_ALLOWLIST` | empty: any public host | the hosts a non-fixed provider address may point at before a key is sent. It applies to every `openai-compatible` and `local` address, loopback included, so list `127.0.0.1` or the internal host too when it is set. It applies in the same way to a decision provider a person adds (403 `PROVIDER_NOT_ALLOWED` when it is saved and when it is called); the node's own decision providers are the operator's choice and are not checked against it. The start-up posture check warns on a public node while it is empty | `aimeat/src/services/ai/internal/route-plan.ts`, `aimeat/src/services/ai/call-guards.ts`, `aimeat/src/services/decide/providers.ts`, `aimeat/src/config/posture.ts` |
 | `AIMEAT_AI_PROVIDER_EGRESS` | empty | exact origins (scheme, host, port) of the operator's own model servers on a private network. Only the node's own providers reach them; a person's provider never does | `aimeat/src/services/ai/providers.ts` |
 | `AIMEAT_ALLOW_PRIVATE_EGRESS` | `false` on a public profile | whether server-side fetches may reach loopback at all. RFC 1918, link-local and cloud metadata addresses are refused regardless, except an origin listed in an egress list | `aimeat/.env.example` |
 | `AIMEAT_AI_FIXED_BASEURL_OVERRIDES` | empty | tests only; refused on a public node | `aimeat/.env.example` |
@@ -77,7 +77,7 @@ Sources: `aimeat/src/services/ai/roles.ts`, `aimeat/src/services/ai/policy.ts`, 
 | Role | Used by | When it is missing | Source |
 |---|---|---|---|
 | Text (chat, reasoning, execution) | the chat, apps (`AIMEAT.ai.complete`), agents through `/v1/llm`, classification judgement, refinery extraction | on the node's key, a call that named no model and cannot be paid for gets the free fallback model (`AIMEAT_MODEL_FREE_FALLBACK`, default `openrouter/free`), and the answer says so; set it empty, or `AIMEAT_AI_FREE_MODEL_LAST_RESORT=false`, to refuse instead | `aimeat/src/services/ai/internal/unset-model.ts`, `aimeat/.env.example` |
-| Vision | reading images in a call | the node default `AIMEAT_MODEL_DEFAULT_VISION` applies when the person set none; what a call does with neither was not traced for this page | `aimeat/src/services/ai/model-defaults.ts` |
+| Vision | reading images in a call | the node default `AIMEAT_MODEL_DEFAULT_VISION` applies when the person set none. With neither, a call through OpenRouter goes to the person's text model with the images in it: the node does not refuse, and does not check that the model reads images, so the answer depends on that model. Any other provider with no vision model in its record is skipped, and when none is left the call is refused with `AI_CAPABILITY_UNAVAILABLE`. Set the node default, so that no call depends on the text model | `aimeat/src/services/ai/completion.ts`, `aimeat/src/services/ai/internal/route-plan.ts`, `aimeat/src/services/ai/model-defaults.ts` |
 | Transcription (STT) | the microphone, `aimeat_ai_transcribe` | refused with `NO_STT_MODEL`; a new person cannot use the microphone until a model is set | `aimeat/src/services/ai/internal/unset-model.ts` |
 | Image | `aimeat_image_generate` | refused with `NO_IMAGE_MODEL` | `aimeat/src/services/ai/internal/unset-model.ts` |
 | Speech (TTS) | voice answers | refused with `NO_TTS_MODEL` | `aimeat/src/services/ai/internal/unset-model.ts` |
@@ -178,7 +178,7 @@ How an operator adds a provider in all cases below: a record in `AIMEAT_AI_PROVI
 
 No native adapter. It connects as `openai-compatible` against Azure's v1 endpoint, `https://<resource>.openai.azure.com/openai/v1/` (or `https://<resource>.services.ai.azure.com/openai/v1/`), which needs no `api-version` parameter ([Microsoft: Azure OpenAI v1 API](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/api-version-lifecycle)).
 
-**Authentication.** AIMEAT sends `Authorization: Bearer <key>`. Microsoft documents the v1 endpoint with the standard OpenAI client and an Azure API key, and that client sends the key in the same header; Microsoft's REST examples use the `api-key` header for a key and `Authorization: Bearer` for a Microsoft Entra ID token. AIMEAT cannot send `api-key`, and it cannot use Entra ID: it stores a static key and has no token refresh, while an Entra ID token expires. So the only path is an Azure API key that the resource accepts as a bearer value. Whether a given resource accepts it is to be verified by IT with one test call; the project has not tested it.
+**Authentication.** AIMEAT sends `Authorization: Bearer <key>`. Microsoft documents two headers for a key on the v1 endpoint, `api-key` and `authorization`, and either is accepted ([v1 REST reference](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/latest), read 2027-01-02); the page does not show the value with the word `Bearer` in front. Its own examples also give an Azure key to the standard OpenAI client ([supported languages](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/supported-languages)), and that client sends the same header as AIMEAT. The v1 endpoint serves chat completions and [embeddings](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/embeddings) with a key; the pages read do not name audio transcription. AIMEAT cannot send `api-key`, and it cannot use Entra ID: it stores a static key and has no token refresh, while an Entra ID token expires. So the only path is an Azure API key that the resource accepts as a bearer value. Whether a given resource accepts it is to be verified by IT with one test call; the project has not tested it.
 
 | IT input | AIMEAT setting | Check |
 |---|---|---|
@@ -220,7 +220,7 @@ Native type `openrouter`, either as the node's own key (`AIMEAT_OPENROUTER_INSTA
 | The region decision and the fallback | `AIMEAT_AI_OPENROUTER_REGION`, `AIMEAT_AI_OPENROUTER_REGION_FALLBACK`, `AIMEAT_AI_OPENROUTER_REGIONS`, `AIMEAT_AI_OPENROUTER_REGION_PERSON_CHOICE` | the default models exist in the region (the EU host offers fewer models and none for images or embeddings) |
 | The allowance policy | `AIMEAT_CHAT_FREE_ALLOWANCE_USD`, `AIMEAT_AI_NODE_KEY_WHEN_SPENT` and the daily limits | `aimeat_admin_usage` after a week |
 | OpenRouter's data processing agreement and the transfer basis | the processors entries the node creates per region | |
-| A zero data retention requirement, if the organisation has one | nothing: the repository does not mention OpenRouter's data retention options | see Open questions |
+| A zero data retention requirement, if the organisation has one | none. The node sends no OpenRouter field for data collection, zero data retention or provider choice, an operator cannot require one, and `/v1/llm` drops such a field when a caller sends it (`aimeat/src/services/ai/gateway.ts`, `aimeat/src/routes/llm-proxy.ts`) | set the requirement at OpenRouter, on the account the key belongs to, and check there that it holds; the node cannot show it. A person's own key follows that person's own OpenRouter account, so decide whether people may use one. When the requirement has to be enforced on your side, use a provider of your own (section 4) or a vendor you have a contract with |
 
 ### 4. Own GPU servers (vLLM, TGI, Ollama, LM Studio, llama.cpp)
 
@@ -250,33 +250,29 @@ Native fixed types, reached only at the vendor's official address ([provider typ
 |---|---|---|
 | An organisation account and API key per vendor | `AIMEAT_AI_PROVIDERS` record of the vendor's type with `auth` naming the variable (for example `ANTHROPIC_API_KEY`), or each person's own key on their settings page | the vendor's own spend limit on the key |
 | The vendor's data processing terms and region options | records of processing | |
-| Model ids per capability | `capabilities.<cap>.model` | Anthropic serves text only; Mistral has no image; xAI has no embeddings |
+| Model ids per capability | `capabilities.<cap>.model` | Anthropic serves text, vision and files only; Mistral has no image; xAI has no embeddings |
 | The list of allowed vendors | `AIMEAT_AI_PROVIDER_TYPES` | a vendor left out refuses its records with a sentence the person sees |
 
 ## Limits
 
 - No provider record can send an `api-key` header, a custom header, a refreshing token or a SigV4 signature; every OpenAI-compatible call sends `Authorization: Bearer <key>` or nothing.
-- Azure OpenAI with Microsoft Entra ID authentication is not supported; only an Azure API key accepted as a bearer value can work, and the project has not tested it.
+- Azure OpenAI with Microsoft Entra ID authentication is not supported; only an Azure API key sent as `Authorization: Bearer <key>` can work. Microsoft documents a key in that header, and the project has not tested it: make one chat completion and one embeddings call before you choose it, and do not count on transcription there.
 - AWS Bedrock works only with a long-term Bedrock API key on the Chat Completions endpoint; short-term keys and SigV4 are not supported, and AWS recommends against long-term keys in production.
 - AIMEAT calls Chat Completions, not the Responses API.
 - The project has not tested any model source in this page against the real service: Azure, Bedrock, vLLM, TGI, Ollama, LM Studio and llama.cpp are untested by the project.
+- The project has no load figure for a model server on another host (vLLM or TGI with streaming, tool calls and embeddings at the same time). The model server sets that limit, not the node: measure your own server with your own model before you promise a number of users, and set its concurrency limit there, because AIMEAT has none per provider.
 - An operator-listed internal host counts as `local` for classification although the data crosses the network to it.
 - An agent's claim that its model is local is recorded and cannot be checked.
 - Ordinary model calls (System 2) send the caller's prompt as given. The decision provider and the classification judgement replace known identifier patterns first, and other personal data in the content still goes to the provider.
 - AI calls happen without a button press: schedules, agents, the refinery, the classification queue and AI jobs.
 - The decision provider is on by default and points at a hosted service in the United States; it sends nothing until a key is set.
 - No per-provider rate limit or concurrency limit exists in AIMEAT; a provider's own quota answers with a refusal.
-- A missing transcription, image, speech or embedding model refuses the feature; only text has a fallback, and only on the node's key.
-- The repository does not mention OpenRouter's zero data retention options or send any data retention parameter.
+- A missing transcription, image, speech or embedding model refuses the feature. Text has a free fallback model, only on the node's key. A missing vision model on OpenRouter refuses nothing: the images go to the text model, which may not read them.
+- The node sends OpenRouter no field for data collection or zero data retention, and neither the operator nor a caller can require it through the node. It is a setting of the OpenRouter account.
 - Costs of direct providers are the catalogue's estimate, and a call with an unknown price is recorded at the node's own estimate, not at the provider's charge.
 - A call's region is recorded only for an OpenRouter address and a provider on the node's machine; for any other provider, and for every call before 2026-12-05, the privacy proof cannot say where the call was processed. It counts only the calls still in the live usage table (90 days by default).
-- `aimeat_admin_usage`'s description says chat turns are never metered, while `aimeat/.env.example` says the chat is metered unless `AIMEAT_GOOSE_PROVIDER_API_KEY` is set (see Open questions).
+- With `AIMEAT_GOOSE_PROVIDER_API_KEY` set, every chat runs on that one shared key: the node does not meter the chats, and nobody's daily budget or model rules apply to them. Leave it empty, which is the default. Then each person's chat goes through `/v1/llm` on that person's own key or allowance, and it is metered like any other call (`aimeat/src/services/ai-record/chat-shared-key.ts`, `aimeat/src/routes/admin/usage.ts`, `aimeat/.env.example`).
 
 ## Open questions
 
-- OPEN: Does an Azure OpenAI v1 endpoint accept an Azure API key sent as `Authorization: Bearer` from a plain HTTP client, and does it serve AIMEAT's chat completions, embeddings and transcription calls? IT of the adopting organisation can answer with one test call; the maintainer named in `.github/SECURITY.md` can say whether an `api-key` header option is planned.
-- OPEN: Is support for refreshing credentials (Entra ID tokens, short-term Bedrock keys) or SigV4 planned? The maintainer can answer.
-- OPEN: Does the node send any OpenRouter request field for data collection or zero data retention, and can an operator require it? The maintainer can answer.
-- OPEN: Which statement is current: `aimeat_admin_usage`'s description that no chat turn is metered (`aimeat/src/tool-catalog/definitions/discovery-work-boards.ts`), or `aimeat/.env.example`, which says chat is metered unless the shared chat key is set? The maintainer decides.
-- OPEN: What does a call that needs vision do when neither the person nor the operator set a vision model: refuse, or use the text model? The maintainer can answer.
-- OPEN: Has the project measured a `local` provider on another host with vLLM or TGI under concurrent load (streaming, tool calls, embeddings)? The maintainer can answer.
+- OPEN: Is support for an `api-key` header, for refreshing credentials (Entra ID tokens, short-term Bedrock keys) or for SigV4 planned? The maintainer can answer.

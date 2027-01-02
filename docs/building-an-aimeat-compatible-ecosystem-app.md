@@ -224,6 +224,8 @@ Authorization: Bearer <your GEAI token>
 
 ### 3.4 Owner management
 
+Both routes take the owner, and the owner's own agent that holds `account:security`.
+
 - `GET /v1/ecosystem-apps`: the owner lists their connected apps.
 - `DELETE /v1/ecosystem-apps/:app`: the owner disconnects an app. The node first tells the app with a
   `binding.revoked` event, then ends every credential the app holds and deletes the connection, with

@@ -1,6 +1,6 @@
 # The data map: `aimeat.datamap/2`
 
-Status: current, checked against the code on 2026-12-28. Every node serves this file at
+Status: current, checked against the code on 2027-01-02. Every node serves this file at
 `GET /v1/specs/datamap.md`.
 
 A data map says what an app is, what it is used for, where its data actually lives, and why there.
@@ -72,7 +72,7 @@ in two lines, without anyone opening the source.
 | `held` | list of rows | The key families the app keeps (section below). |
 | `elsewhere` | list of `{ what, status, where, controlledBy, deletion }` | What is not ours or not resolved: `status` is `work-in-progress`, `copy-of-anothers-record`, `already-left` or `account-in-a-foreign-system`; `where` names the real one, `controlledBy` who decides about it, `deletion` what deleting our side does. |
 | `source` | `"declared"` or `"none"` | Who wrote it. The node writes `declared` for every stated map; `none` means there is no map. |
-| `fromModel` | `true`, optional | The publish made this map from the app's data model, the `aimeat-model` block of its page (`src/services/data-map/data-map-from-model.ts`). The sentences are the ones the builder wrote in the block; what the block does not say is `unstated`. The next publish makes it again from the block. A map written with `aimeat_datamap_set` or `PUT` has no such mark, and no publish changes it. |
+| `fromModel` | `true`, optional | The publish made this map from the app's data model, the `aimeat-model` block of its page (`src/services/data-map/data-map-from-model.ts`). The sentences are the ones the builder wrote in the block; what the block does not say is `unstated`. For a page made with Atelier 2 the publish adds what it reads from the page: a `held` row for the time of the person's last visit, and a `leaves` entry for the text a person copies to an AI without a connection. The next publish makes it again from the block. A map written with `aimeat_datamap_set` or `PUT` has no such mark, and no publish changes it. |
 | `leavesTold` | `true`, optional | Beside `fromModel`: the data model said what leaves the app, so an empty `leaves` means that nothing does. |
 | `at` | ISO 8601 | When it was written. |
 
