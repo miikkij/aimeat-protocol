@@ -35,7 +35,7 @@ pub enum Phase {
 #[derive(Default)]
 struct ProcessState {
     child: Option<Child>,
-    data_lock: Option<Arc<File>>,
+    data_lock: Option<Arc<DataLock>>,
     port: Option<u16>,
     configured: Option<(u16, HashMap<String, String>)>,
     bound: bool,
@@ -170,7 +170,7 @@ pub fn port_is_free(port: u16) -> std::io::Result<()> {
 }
 
 /// The caller holds LIFECYCLE from before it reads configuration until this returns.
-pub fn start(app: &AppHandle, rt: &super::Runtime, data_lock: File) -> Result<u32, String> {
+pub fn start(app: &AppHandle, rt: &super::Runtime, data_lock: DataLock) -> Result<u32, String> {
     let mut state = STATE.lock().map_err(|e| e.to_string())?;
     reap(&mut state)?;
     if state.child.is_some() { return Err("The node is already running.".into()); }
@@ -363,9 +363,21 @@ pub fn stop(app: &AppHandle, expected: Option<u32>) -> Result<(), String> {
     Ok(())
 }
 
+/// The lease on a data folder. It is released by an explicit unlock, not only by closing the file:
+/// on Linux and macOS the lock belongs to the open file, and a child process that another thread
+/// starts at that moment holds a copy of it until its exec. Closing alone leaves the lock with the
+/// child, and the next start or restore is told that another Desktop uses the folder.
+pub struct DataLock(File);
+
+impl Drop for DataLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// A second Desktop process must not start or restore the same SQLite data. The lock lives
 /// beside the data folder so a restore can rename that folder on Windows while holding it.
-pub fn lock_data(root: &Path) -> Result<File, String> {
+pub fn lock_data(root: &Path) -> Result<DataLock, String> {
     let parent = root.parent().ok_or("The Desktop data folder must have a parent folder.")?;
     let name = root.file_name().ok_or("The Desktop data folder must have a name.")?.to_string_lossy();
     std::fs::create_dir_all(parent).map_err(|e| format!("Could not prepare the data folder: {}", e))?;
@@ -374,12 +386,12 @@ pub fn lock_data(root: &Path) -> Result<File, String> {
         .map_err(|e| format!("Could not open the Desktop data lock: {}", e))?;
     super::make_private(&path, 0o600)?;
     file.try_lock().map_err(|_| "Another Desktop process is using this data folder. Stop its AIMEAT before continuing.".to_string())?;
-    Ok(file)
+    Ok(DataLock(file))
 }
 
 /// Keep the child's lease alive even if the monitor reaps it during a settings write.
 /// Otherwise take a temporary lease before configuration preparation can modify any files.
-pub fn config_lock(root: &Path) -> Result<Arc<File>, String> {
+pub fn config_lock(root: &Path) -> Result<Arc<DataLock>, String> {
     let mut state = STATE.lock().map_err(|e| e.to_string())?;
     reap(&mut state)?;
     if let Some(lease) = state.data_lock.as_ref().filter(|_| state.child.is_some()) {
@@ -485,6 +497,22 @@ mod tests {
         drop(first);
         drop(config_lock(&data).unwrap());
         drop(lock_data(&data).unwrap());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A child process that another thread starts holds a copy of every open file from its fork
+    /// until its exec. The copy here stands for that moment.
+    #[test]
+    fn a_released_data_folder_is_free_while_a_child_still_holds_a_copy_of_the_lock_file() {
+        let root = std::env::temp_dir().join(format!("aimeat-lock-copy-test-{}", super::super::gen_hex_key()));
+        std::fs::create_dir_all(&root).unwrap();
+        let data = root.join("data");
+        let first = lock_data(&data).unwrap();
+        let copy = first.0.try_clone().unwrap();
+        assert!(lock_data(&data).is_err());
+        drop(first);
+        drop(lock_data(&data).unwrap());
+        drop(copy);
         std::fs::remove_dir_all(root).unwrap();
     }
 }
