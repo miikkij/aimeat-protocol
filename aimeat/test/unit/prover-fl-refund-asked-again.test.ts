@@ -10,6 +10,8 @@
  *     says nothing about the first ask, so the dispute goes on waiting.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fl-refund-asked-again.test.ts
  * @version-history
+ *   v1.0.1 — 2027-01-02 — The provider's share is out of the balance while the ask is out (Core 2027-01 FED-48); the
+ *     old expectation had it there until the home answered.
  *   v1.0.0 — 2026-12-23 — Initial (change-prover run, security review portion 43).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -155,7 +157,8 @@ describe.each([{ status: 403, code: 'POLICY_DENIED' }, { status: 429, code: 'RAT
     const { work, dispute } = await at(prov, tc);
     net.line = 'lost';
     expect((await acceptFaultAcross({ storage: prov, config: provConfig }, work, dispute, BOB)).ok).toBe(false);
-    expect(await balances()).toEqual([10, 50]);
+    // The share left the provider before the other server was asked (Core FED-48); [10, 50] was the order until 2027-01-02.
+    expect(await balances()).toEqual([10, 40]);
     net.line = 'turned-away'; net.refusal = refusal;
     await runDisputeTimeoutJob(provConfig, prov);
     net.line = 'up';

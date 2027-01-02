@@ -8,6 +8,8 @@
  *   other server, and its answer is lost. The end of the first call says nothing about the second one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fl2-two-asks-at-once.test.ts
  * @version-history
+ *   v1.0.1 — 2027-01-02 — The provider's share is out of the balance while the ask is out (Core 2027-01 FED-48); the
+ *     old expectation had it there until the home answered.
  *   v1.0.0 — 2026-12-23 — Initial (change-prover run 2, security review portion 43).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -140,7 +142,8 @@ describe('two calls ask for one refund at the same time', () => {
     net.line = 'no-connection';
     net.meanwhile = async () => { net.line = 'lost'; expect((await fault()).ok).toBe(false); };
     expect((await fault()).ok).toBe(false);
-    expect(await balances()).toEqual([10, 50]);
+    // The share left the provider before the other server was asked (Core FED-48); [10, 50] was the order until 2027-01-02.
+    expect(await balances()).toEqual([10, 40]);
     net.line = 'up';
     await runDisputeTimeoutJob(provConfig, prov);
     expect(await balances()).toEqual([10, 40]);

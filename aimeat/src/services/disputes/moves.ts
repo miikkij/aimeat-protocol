@@ -24,6 +24,7 @@
  * @usage const out = await counterDispute({ storage, config, me, isParty }, tc, reason);
  *        if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.3 — 2027-01-02 — readDispute shows no refund in progress when this server has stopped asking (Core 2027-01 FED-48).
  *   v1.1.2 — 2026-12-26 — openDispute runs again after a lost deadlock (security review portion U3).
  *   v1.1.1 — 2026-12-26 — Every move on somebody else's work answers as for a code that names nothing (work/known-to.ts).
  *   v1.1.0 — 2026-12-24 — openDispute refuses a delivery older than the operator's days (window.ts; Jouni, 2026-12-24).
@@ -148,6 +149,7 @@ export async function readDispute(ctx: MoveContext, tc: string, mayArbitrate: ()
   const log = await storage.getDisputeAuditLog(dispute.id);
   const active = dispute.status !== 'resolved';
   const offer: OpenOffer | undefined = active ? standingOffers(log).at(-1) : undefined;
+  const asked = active && work.federation ? await askedRefund(storage, dispute.id) : null;
   return {
     ok: true, status: 200,
     data: {
@@ -159,7 +161,7 @@ export async function readDispute(ctx: MoveContext, tc: string, mayArbitrate: ()
       ruling: dispute.ruling,
       messages: log.map(e => ({ sequence: e.sequence, event: e.event, actor: e.actor, timestamp: e.timestamp, data: e.data })),
       ...(offer ? { open_offer: offer } : {}),
-      ...(active && work.federation && await askedRefund(storage, dispute.id) ? { refund_in_progress: true } : {}),
+      ...(asked && !asked.stopped_at ? { refund_in_progress: true } : {}),
       created_at: dispute.createdAt,
       updated_at: dispute.updatedAt,
     },
@@ -214,7 +216,7 @@ export async function acceptFault(ctx: MoveContext, tc: string): Promise<MoveRes
   const at = await forSide(ctx, tc, 'provider', 'Only the provider can accept fault');
   if (!at.ok) return at;
   const { work, dispute } = at;
-  // Work another server asked for: its home credits the requester and resolves, then the toll comes back here.
+  // Work another server asked for: the toll is taken back here, then its home credits the requester and resolves.
   if (work.federation) {
     const across = await acceptFaultAcross(ctx, work, dispute, ctx.me);
     if (!across.ok) return no(across.status, across.code, across.message, across.details);

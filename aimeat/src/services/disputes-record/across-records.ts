@@ -9,16 +9,21 @@
  *   - `asked.<disputeId>`: the other server was asked to take or to give back morsels, and its answer is
  *     not known. While the record is there no other move ends the dispute here (resolveDisputeOnce), so
  *     a withdrawal cannot close a dispute whose refund the other server has taken already. The timeout
- *     job asks again until the other server answers.
+ *     job asks again until the other server answers. For an accepted fault the record also says how many
+ *     morsels left the provider before the other server was asked (`taken`, taken-share.ts).
  *   - `owed.<disputeId>`: the requester's server gave the morsels back and closed the dispute, and the
- *     provider's balance here did not hold them. The timeout job takes them when it does.
+ *     provider's balance here did not hold them. The timeout job takes them when it does. Only a refund
+ *     that took nothing first can end so: one an earlier version asked for, or one whose record another
+ *     refused call ended while this one was on its way.
  *
  *   Neither record names a person: who asked is in the dispute's log, and the provider and the requester
  *   are read from the work item, and an erasure puts its pseudonym in both.
  * @structure NS_ACROSS · AskedRefund · OwedRefund · askedRefund · keepAsked · dropAsked · beginCall ·
- *   endCall · keepOwed · dropOwed · owedRefund · listAcross
+ *   endCall · stopAsking · keepOwed · dropOwed · owedRefund · listAsked · listAcross
  * @usage await keepAsked(storage, { dispute_id, tracking_code, side: 'home', to_requester: 5, burned: 0, … });
  * @version-history
+ *   v1.1.0 — 2027-01-02 — AskedRefund.taken and stopped_at, stopAsking and listAsked: an accepted fault takes the
+ *     share back before the other server is asked (Core 2027-01 FED-48).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43, F-77ff9de33c, F-fe2caf649e).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -49,6 +54,13 @@ export interface AskedRefund {
   calls: { id: string; at: string; crossed?: true }[];
   /** A call ended and nobody knows what the other server did with it. */
   unanswered?: boolean;
+  /**
+   * `fault` only: the morsels that left the provider here before the other server was asked. They go back
+   * when this record ends without the refund (taken-share.ts). Absent on a record of an earlier version.
+   */
+  taken?: number;
+  /** When the timeout job stopped asking. The record stays for `taken`; a new acceptance asks again. */
+  stopped_at?: string;
 }
 
 /** A call listed for longer than this was cut off: no answer is waited for this long. */
@@ -90,9 +102,20 @@ async function changeAsked(storage: Storage, disputeId: string, change: (cur: As
   return (written?.value as AskedRefund | undefined) ?? null;
 }
 
-/** One more call asks for the same refund. Answers the record with it, or null when there is none. Call it with the dispute locked. */
+/**
+ * One more call asks for the same refund; when the asking had stopped, it begins anew. Answers the record
+ * with it, or null when there is none. Call it with the dispute locked.
+ */
 export function beginCall(storage: Storage, disputeId: string, id: string): Promise<AskedRefund | null> {
-  return changeAsked(storage, disputeId, cur => ({ ...cur, calls: [...cur.calls, { id, at: new Date().toISOString() }] }));
+  return changeAsked(storage, disputeId, ({ stopped_at, ...cur }) => {
+    const at = new Date().toISOString();
+    return { ...cur, asked_at: stopped_at ? at : cur.asked_at, calls: [...cur.calls, { id, at }] };
+  });
+}
+
+/** The timeout job asks no more, and the record stays. Call it with the dispute locked. */
+export function stopAsking(storage: Storage, disputeId: string): Promise<AskedRefund | null> {
+  return changeAsked(storage, disputeId, cur => ({ ...cur, stopped_at: new Date().toISOString() }));
 }
 
 /**
@@ -129,9 +152,21 @@ export async function dropOwed(storage: Storage, disputeId: string): Promise<voi
   await storage.deleteMemory(NS_ACROSS, `${OWED}${disputeId}`);
 }
 
-/** Every unfinished refund of this node, for the timeout job; each round reads at most 500 of each kind. */
+const PAGE = 500;
+const valuesOf = <T>(rows: { value: unknown }[]): T[] => rows.map(r => r.value as T).filter(v => v && typeof v === 'object');
+
+/** Every refund this node asked for that is not finished. Read in pages: one whose asking stopped stays listed. */
+export async function listAsked(storage: Storage): Promise<AskedRefund[]> {
+  const out: AskedRefund[] = [];
+  for (let after: string | undefined; ;) {
+    const rows = await storage.listMemory(NS_ACROSS, { prefix: ASKED, limit: PAGE, ...(after ? { after } : {}) });
+    out.push(...valuesOf<AskedRefund>(rows));
+    if (rows.length < PAGE) return out;
+    after = rows[rows.length - 1]!.key;
+  }
+}
+
+/** Every unfinished refund of this node, for the timeout job; each round reads at most 500 that are owed. */
 export async function listAcross(storage: Storage): Promise<{ asked: AskedRefund[]; owed: OwedRefund[] }> {
-  const read = async <T>(prefix: string): Promise<T[]> =>
-    (await storage.listMemory(NS_ACROSS, { prefix, limit: 500 })).map(r => r.value as T).filter(v => v && typeof v === 'object');
-  return { asked: await read<AskedRefund>(ASKED), owed: await read<OwedRefund>(OWED) };
+  return { asked: await listAsked(storage), owed: valuesOf<OwedRefund>(await storage.listMemory(NS_ACROSS, { prefix: OWED, limit: PAGE })) };
 }

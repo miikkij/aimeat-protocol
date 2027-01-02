@@ -18,13 +18,24 @@
  *
  *   WHO GETS THE MORSELS. The requester is credited at home and the provider is debited on the provider's
  *   server, each on their own server only. A requester who has no account any more is found before the
- *   other server is asked. A provider whose balance fell short after the requester's server had returned
- *   the morsels owes them: the dispute closes here with the same shares as there, a record (`owed`) says
- *   so, the operators are told, the provider's call answers REFUND_STILL_OWED, and the timeout job takes
- *   the morsels when the balance holds them.
+ *   other server is asked.
+ *
+ *   THE PROVIDER IS DEBITED FIRST (Core FED-48), whoever begins. For a ruling the provider's server takes the
+ *   share back before it answers. For an accepted fault the share leaves the provider in the transaction
+ *   that writes `asked`, so the requester's server never credits what the provider no longer has; it goes
+ *   back when the refund was not made (disputes-record/taken-share.ts). After 7 days without an answer the
+ *   asking stops and the share stays out, because the requester may have it: it goes back when the
+ *   requester's server ends the dispute without this refund, or is removed in an emergency.
+ *
+ *   A refund that took nothing first (asked for by an earlier version) can still find the provider's balance
+ *   short. The provider then owes it: the dispute closes here with the same shares as there, a record
+ *   (`owed`) says so, the operators are told, a call answers REFUND_STILL_OWED, and the timeout job takes the
+ *   morsels when the balance holds them.
  * @structure tellDisputeAcross() · creditRequester() · resolveAcross() · acceptFaultAcross() ·
  *   finishAskedRefund() · takeOwedRefund()
  * @version-history
+ *   v1.2.0 — 2027-01-02 — An accepted fault takes the share back before the requester's server is asked; the order was
+ *     the other way, and a balance that fell in between left the refund owed (Core 2027-01 FED-48).
  *   2026-12-25 — takeOwedRefund runs again after a lost deadlock (security review portion 58).
  *   v1.1.0 — 2026-12-23 — An answer is read by send.ts stepOutcome; an unsigned refusal through a hub ends no refund; the
  *     row is locked before a settlement is reopened (security review portion 47).
@@ -41,7 +52,8 @@ import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { disputedAmount, RefundHasNoReceiver, takeBackFromProvider } from '../../morsel/morsel.js';
 import { ACTIVE_DISPUTE, appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../../disputes-record/audit.js';
-import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, type AskedRefund, type OwedRefund } from '../../disputes-record/across-records.js';
+import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, stopAsking, type AskedRefund, type OwedRefund } from '../../disputes-record/across-records.js';
+import { giveBackTaken } from '../../disputes-record/taken-share.js';
 import { tellOperators } from '../../disputes-record/notices.js';
 import { signWorkStep, type WorkDisputeEvent } from './wire.js';
 import { errorOf, sendWorkStep, stepOutcome } from './send.js';
@@ -151,13 +163,15 @@ export function refundInProgress(peer: string | undefined): Refusal {
 /** Is the account of `identity`'s person on this node? */
 const hasAccount = async (storage: Storage, identity: string): Promise<boolean> => Boolean(await storage.getGHII(ownerGhiiOf(identity)));
 
-type Ask = Omit<AskedRefund, 'dispute_id' | 'tracking_code' | 'asked_at' | 'calls' | 'unanswered'>;
+type Ask = Omit<AskedRefund, 'dispute_id' | 'tracking_code' | 'asked_at' | 'calls' | 'unanswered' | 'taken' | 'stopped_at'>;
 /** One call that asks the other server: its id on the record, the record with it, and whether another call asked before it. */
 interface Turn { ok: true; again: boolean; call: string; mine: AskedRefund }
 
 /**
  * Write what the other server is about to be asked for, with the dispute locked and active. `again` when
- * the same refund was asked for before and no answer came: the caller asks once more.
+ * the same refund was asked for before and no answer came: the caller asks once more. An accepted fault
+ * takes the share from the provider here, once, with the record that says so; a balance that holds less
+ * refuses it and writes nothing.
  */
 async function beginAsk(storage: Storage, work: WorkRecord, disputeId: string, ask: Ask, check?: () => Promise<Refusal | null>): Promise<Turn | Refusal> {
   return storage.transaction(async () => {
@@ -171,11 +185,19 @@ async function beginAsk(storage: Storage, work: WorkRecord, disputeId: string, a
     }
     const refused = await check?.();
     if (refused) return refused;
+    const fault = ask.side === 'fault';
+    if (fault && !await takeBackFromProvider(storage, work, { toRequester: ask.to_requester })) return balanceShort(work, ask.to_requester);
     const at = new Date().toISOString();
-    const mine: AskedRefund = { dispute_id: disputeId, tracking_code: work.trackingCode, ...ask, asked_at: at, calls: [{ id: call, at }] };
+    const mine: AskedRefund = { dispute_id: disputeId, tracking_code: work.trackingCode, ...ask, asked_at: at, calls: [{ id: call, at }], ...(fault ? { taken: ask.to_requester } : {}) };
     await keepAsked(storage, mine);
     return { ok: true as const, again: false, call, mine };
-  });
+    // The balance is taken after the dispute, and the deletion of an account takes them the other way.
+  }, { againOnDeadlock: true });
+}
+
+/** The provider's balance holds less than the refund. */
+function balanceShort(work: WorkRecord, refund: number): Refusal {
+  return { ok: false, status: 409, code: 'PROVIDER_BALANCE_SHORT', message: `Your balance holds fewer than the ${refund} morsels this work paid you, so nothing changed.`, details: { refund_morsels: refund, tracking_code: work.trackingCode } };
 }
 
 /** What a caller reads while the answer to a refund, its own call's or an earlier one's, is not known. */
@@ -206,8 +228,13 @@ async function askOther(deps: Deps, work: WorkRecord, disputeId: string, ask: As
     // Not on a hub's word: it would credit the requester for a refund nobody made there.
     if (olderServer && ask.side === 'home' && !told.unsigned) return { ok: true };
     if (told.unanswered || olderServer) {
-      // Another call that was refused may have removed the record while this one was on its way.
-      if (active && !await endCall(storage, disputeId, turn.call, 'unknown')) await keepAsked(storage, { ...turn.mine, calls: [], unanswered: true });
+      // Another call that was refused may have removed the record while this one was on its way. What was
+      // taken went back with it, so it is taken again; a balance that holds less now leaves it owed.
+      if (active && !await endCall(storage, disputeId, turn.call, 'unknown')) {
+        const { taken, ...mine } = turn.mine;
+        const again = taken !== undefined && await takeBackFromProvider(storage, work, { toRequester: ask.to_requester });
+        await keepAsked(storage, { ...mine, calls: [], unanswered: true, ...(again ? { taken } : {}) });
+      }
       const logged = turn.again && (await storage.getDisputeAuditLog(disputeId, { events: ['refund_asked'], withoutData: true })).length > 0;
       if (!logged) await appendAuditEntry(storage, disputeId, 'refund_asked', actor, { to_requester: ask.to_requester, burned: ask.burned, across: work.federation?.peerNode });
       return { ...told, unanswered: true, message: `${told.message} ${WAITS}` };
@@ -215,10 +242,14 @@ async function askOther(deps: Deps, work: WorkRecord, disputeId: string, ask: As
     // Only the refund step itself knows what came of the calls before this one. A call that was not sent, and
     // a refusal from before that step (a paused link, a rate limit, a signature), say nothing about them.
     const kept = await endCall(storage, disputeId, turn.call, !told.notSent && !told.unsigned && SAYS_NOT_MADE.has(told.code) ? 'not-made' : 'not-read');
-    if (!kept) return told;
+    if (!kept) {
+      // The refund was not made, so what this record took from the provider goes back with it.
+      await giveBackTaken(storage, work, now);
+      return told;
+    }
     if (kept.unanswered) return { ...told, waits: true, message: `${told.message} ${WAITS}`, ...(told.notSent ? {} : { unanswered: true as const }) };
     return { ...told, waits: true, message: `${told.message} Another request for the same refund is on its way, and the dispute waits for its answer.` };
-  });
+  }, { againOnDeadlock: true });
 }
 
 /** One refusal for each way a resolution on this server did not happen. */
@@ -297,27 +328,25 @@ const REQUESTER_GONE_AFTER: Refusal = {
 const FAULT_REASON = 'The provider accepted fault.';
 
 /**
- * The provider's server: the provider accepts fault in a dispute of work from another server. The
- * balance is checked, the requester's home credits the requester and resolves, and the toll is taken
- * back here.
+ * The provider's server: the provider accepts fault in a dispute of work from another server. The toll is
+ * taken back here first (beginAsk), then the requester's home credits the requester and resolves, and
+ * then the dispute closes here. A refund that home did not make gives the toll back.
  */
 export async function acceptFaultAcross(deps: Deps, work: WorkRecord, dispute: DisputeRecord, actor: string): Promise<{ ok: true; refund: number } | Refusal> {
   const { storage } = deps;
   const refund = disputedAmount(work);
-  // The balance is the person's, whichever of their agents provided the work (security.md, morsels).
-  const owner = await storage.getGHII(ownerGhiiOf(work.providerGaii));
-  if ((owner?.morselBalance ?? 0) < refund) {
-    return { ok: false, status: 409, code: 'PROVIDER_BALANCE_SHORT', message: `Your balance holds fewer than the ${refund} morsels this work paid you, so nothing changed.`, details: { refund_morsels: refund, tracking_code: work.trackingCode } };
-  }
   const ask: Ask = { side: 'fault', to_requester: refund, burned: 0, ruling: 'requester_wins', reason: FAULT_REASON, event: 'accept_fault' };
   const turn = await beginAsk(storage, work, dispute.id, ask);
   if (!turn.ok) return turn;
   const told = await askOther(deps, work, dispute.id, ask, turn, actor);
-  if (!told.ok) return told;
+  if (!told.ok) {
+    return (told.unanswered || told.waits) && turn.mine.taken
+      ? { ...told, message: `${told.message} The ${refund} morsels have left your balance, and they come back to it if the refund is not made.` } : told;
+  }
   return closeAtProvider(deps, work, dispute.id, ask, actor);
 }
 
-/** The requester's home returned the morsels to the requester: take them back from the provider here. */
+/** The requester's home returned the morsels to the requester: close here, with the share that was taken before it was asked. */
 async function closeAtProvider(deps: Deps, work: WorkRecord, disputeId: string, ask: Ask, actor: string): Promise<{ ok: true; refund: number } | Refusal> {
   const { storage } = deps;
   const refund = ask.to_requester;
@@ -333,7 +362,8 @@ async function closeAtProvider(deps: Deps, work: WorkRecord, disputeId: string, 
     ruling: { ruling: 'requester_wins', distribution: { toRequester: refund, toProvider: paid - refund, burned: 0 }, reason: ask.reason },
   });
 
-  let outcome = await close(() => takeBackFromProvider(storage, work, { toRequester: refund }));
+  // A record that took nothing is one of an earlier version, and then the share is taken now.
+  let outcome = await close(async () => (await askedRefund(storage, disputeId))?.taken !== undefined || takeBackFromProvider(storage, work, { toRequester: refund }));
   if (outcome === 'short') {
     outcome = await close(async () => {
       await keepOwed(storage, { dispute_id: disputeId, tracking_code: work.trackingCode, peer, morsels: refund, since: new Date().toISOString() });
@@ -365,13 +395,16 @@ async function closeAtProvider(deps: Deps, work: WorkRecord, disputeId: string, 
 /**
  * Ask again for a refund the other server has not answered (the timeout job, once an hour). After
  * ASK_MS without an answer the record is removed, so the parties and the operator can end the dispute
- * another way, and the operators are told to compare with the other server first.
+ * another way, and the operators are told to compare with the other server first. A record that took the
+ * provider's share stays and is not asked again: the share is out until the requester's server ends the
+ * dispute, or the provider accepts once more.
  */
 export async function finishAskedRefund(deps: Deps, asked: AskedRefund): Promise<void> {
   const { storage } = deps;
   const work = await storage.getWork(asked.tracking_code);
   const dispute = await storage.getDispute(asked.dispute_id);
   if (!work?.federation || !dispute || !ACTIVE_DISPUTE.includes(dispute.status)) { await dropAsked(storage, asked.dispute_id); return; }
+  if (asked.stopped_at) return;
   const actor = (await storage.getDisputeAuditLog(dispute.id, { events: ['refund_asked'], withoutData: true })).at(-1)?.actor
     ?? (asked.side === 'fault' ? work.providerGaii : asked.event === 'partial_accepted' ? work.requesterGaii : 'system');
   const { side, to_requester, burned, ruling, reason, event } = asked;
@@ -392,12 +425,29 @@ export async function finishAskedRefund(deps: Deps, asked: AskedRefund): Promise
     return;
   }
   if (Date.now() - Date.parse(asked.asked_at) <= ASK_MS) return;
-  await storage.transaction(async () => {
-    await dropAsked(storage, dispute.id);
-    await appendAuditEntry(storage, dispute.id, 'refund_unanswered', 'system', { to_requester, burned, across: work.federation?.peerNode });
+  const stopped = await storage.transaction(async () => {
+    await storage.lockDispute(dispute.id);
+    const now = await askedRefund(storage, dispute.id);
+    if (!now) return null;   // The other server ended the dispute meanwhile.
+    if (now.taken === undefined) await dropAsked(storage, dispute.id);
+    else await stopAsking(storage, dispute.id);
+    await appendAuditEntry(storage, dispute.id, 'refund_unanswered', 'system', { to_requester, burned, across: work.federation?.peerNode, ...(now.taken ? { still_out: now.taken } : {}) });
+    return now;
   });
+  if (!stopped) return;
+  const { taken } = stopped;
+  const title = `Dispute ${dispute.id}: ${work.federation.peerNode} never answered about a refund`;
+  if (taken) {
+    await tellOperators(deps, dispute.id, {
+      type: 'dispute_refund_unanswered', title,
+      body: `The provider here accepted fault, and this server took ${taken} morsels from them for the refund. ${work.federation.peerNode} gave no answer for 7 days, so this server does not ask any more. The morsels stay out of the provider's balance, because the requester may have them already. They come back when that server ends the dispute without this refund. The provider can also accept the fault once more, and this server asks again.`,
+      i18n: { key: 'dispute_refund_unanswered_taken', vars: { id: dispute.id, peer: work.federation.peerNode, amount: taken } },
+    });
+    emitChange('disputes');
+    return;
+  }
   await tellOperators(deps, dispute.id, {
-    type: 'dispute_refund_unanswered', title: `Dispute ${dispute.id}: ${work.federation.peerNode} never answered about a refund`,
+    type: 'dispute_refund_unanswered', title,
     body: `This server asked ${work.federation.peerNode} for a refund of ${to_requester} morsels for 7 days and got no answer. It does not ask any more, and the dispute can be ended another way. Ask that server's operator first whether the refund was made there.`,
     i18n: { key: 'dispute_refund_unanswered', vars: { id: dispute.id, peer: work.federation.peerNode, amount: to_requester } },
   });

@@ -12,9 +12,10 @@
  *   moves morsels, and the provider's server always moves first, because only its debit can fail: from
  *   the home, a ruling (or the 30-day timeout) asks the provider's server to take the refund back, and
  *   credits the requester only after its signed ack; from the provider's server, a provider who accepts
- *   fault is checked for the balance, the home credits the requester and resolves, and then the
- *   provider's server takes it back. Every step is signed and kept on both rows (wire.ts). The sending
- *   half, and what happens when an answer does not come, is dispute-refund.ts.
+ *   fault gives the share back there first, and then the home credits the requester and resolves. A
+ *   dispute the home ends without that refund returns the share to the provider. Every step is signed and
+ *   kept on both rows (wire.ts). The sending half, and what happens when an answer does not come, is
+ *   dispute-refund.ts.
  *
  *   THE PROVIDER'S ANSWERS. A counter-statement, a new delivery and a partial offer go to the home first
  *   (contested, redelivered, offer); the requester accepts or rejects there, and an accepted partial
@@ -25,6 +26,8 @@
  *   have been lost. One with other shares is refused, and the refusal says what was made.
  * @structure receiveDisputeStep() · re-exports of dispute-refund.ts
  * @version-history
+ *   v1.5.0 — 2027-01-02 — A withdrawal, an accepted new delivery and a ruling give back the share an accepted fault took
+ *     here before this server asked (Core 2027-01 FED-48).
  *   v1.4.1 — 2026-12-26 — An opened dispute runs again after a lost deadlock (security review portion U3).
  *   v1.4.0 — 2026-12-23 — A repeated step is answered and stores nothing: no step on the row, no second entry in the log
  *     (security review portion 47, F-bd31e3eb57).
@@ -48,6 +51,7 @@ import { disputedAmount, takeBackFromProvider } from '../../morsel/morsel.js';
 import { ACTIVE_DISPUTE, appendAuditEntry, canonicalJson, resolveDisputeOnce } from '../../disputes-record/audit.js';
 import { escalateDispute, refusalOf, writeCounter, writeOffer, writeRedelivery, writeRejection, type StatementResult } from '../../disputes-record/statements.js';
 import { tellProvider } from '../../disputes-record/notices.js';
+import { endAskedUnmade } from '../../disputes-record/taken-share.js';
 import { creditRequester, outcomeRefusal, refundInProgress, reopenAfterRefund } from './dispute-refund.js';
 import { ackFor, type WorkStep } from './wire.js';
 
@@ -116,10 +120,11 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
   }
   if (step.event === 'withdrawn' || step.event === 'redelivery_accepted') {
     // The requester ends it at home without money: withdrawn, or the new delivery accepted. Home did not
-    // return the morsels then, so a fault accepted here whose answer is not known had no effect there.
+    // return the morsels then, so a fault accepted here whose answer is not known had no effect there, and
+    // what it took from the provider goes back.
     if (f.side !== 'provider') return refuse(403, 'ACCESS_DENIED', 'Only the requester\'s server ends a dispute of this work.');
     if (existing.status === 'resolved') return answer('settled', 'again');
-    const out = await resolveDisputeOnce(storage, id, work.trackingCode, () => Promise.resolve(true), {
+    const out = await resolveDisputeOnce(storage, id, work.trackingCode, async () => { await endAskedUnmade(storage, work, id); return true; }, {
       event: step.event === 'withdrawn' ? 'withdraw_dispute' : 'accept_redelivery', actor, data: { across: fromNode }, providerGaii: work.providerGaii, finishesAsked: true,
     });
     return out === 'resolved' ? answer('settled') : refuse(404, 'DISPUTE_CLOSED', 'No active dispute');
@@ -165,9 +170,11 @@ export async function receiveDisputeStep(deps: Deps, fromNode: string, step: Wor
     if (f!.side === 'provider') {
       // The home's ruling: the provider's share comes back here first; the home credits the requester after
       // this ack. Home asks only while its dispute is active, so it credited no accepted fault, and a fault
-      // accepted here whose answer is not known ends with this ruling.
+      // accepted here whose answer is not known ends with this ruling: what it took goes back first, so the
+      // ruling can take its own share from it.
       if (dispute.status === 'resolved') return ruledBefore(dispute);
       const outcome = await resolveDisputeOnce(storage, id, trackingCode, async () => {
+        await endAskedUnmade(storage, work!, id);
         if (!await takeBackFromProvider(storage, work!, { toRequester: amount, burned })) return false;
         await reopenAfterRefund(storage, trackingCode, amount + burned);
         return true;
