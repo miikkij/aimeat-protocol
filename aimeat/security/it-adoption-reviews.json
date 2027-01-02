@@ -70,7 +70,7 @@
         "aimeat/src/services/file-store/internal/file-store-specs.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:9956bd3898025a81a8074f0a"
+      "digest": "sha256:10d8b1d0faa8aa80461fcbc4"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2027-01-02",
@@ -237,7 +237,7 @@
         "aimeat/src/cli/connect/mcp/local-admission.ts",
         "aimeat/src/cli/connect/home-access.ts"
       ],
-      "digest": "sha256:28c545783dcc5cd621679bea"
+      "digest": "sha256:9534741d2b1021ac39e909a6"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2027-01-02",
@@ -291,7 +291,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:43652db94beb2987a5efeaed"
+      "digest": "sha256:232327dbd8227bc33347d4f7"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2027-01-02",
@@ -422,7 +422,7 @@
         "aimeat/src/auth/middleware.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:48ae2b9a90df934fe00504a1"
+      "digest": "sha256:e03ed6ca51314c5d1ebe68a6"
     },
     "README.md": {
       "reviewedOn": "2027-01-02",
@@ -755,7 +755,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "ea4c258545be7706"
+      "docs/operations/upgrading.md": "99ef4f5fef375904"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
@@ -885,7 +885,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "537327cc0b7a7f63",
       "docs/coding-guidelines/environment-configs.md": "597869a205e445e5",
-      "aimeat/security/process-local-baseline.json": "3c123d6a93659c62",
+      "aimeat/security/process-local-baseline.json": "8fd8660d11d7f6b9",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/node/maintenance-cache.ts": "aff8015226dad5fe",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

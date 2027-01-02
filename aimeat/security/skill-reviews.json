@@ -565,7 +565,7 @@
       "digest": "sha256:f703f6f46513ca3a04dd7869"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-31",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -574,7 +574,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:7fc1dbee607be6cbedd5fbbd"
+      "digest": "sha256:60a55e790064c2208e162cf6"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-30",
@@ -599,7 +599,7 @@
       "digest": "sha256:73bf8b7dfbf0387f9d5e971f"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -611,7 +611,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:858f2aec94a44eb0e4368fe8"
+      "digest": "sha256:31ce637ef1b949e7cea0cff5"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2027-01-02",
@@ -628,7 +628,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:8af79604edb961b2fc033fa6",
+      "digest": "sha256:9b20686baf9f3114398c0e17",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -679,11 +679,11 @@
       "digest": "sha256:6bb17866359ee72ee84da883"
     },
     "node:use-app-bound-skills": {
-      "reviewedOn": "2026-12-29",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:6bb5d10724b7130cf70720a2"
+      "digest": "sha256:1f73236dc8d76298c74ecace"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-12-27",
@@ -811,11 +811,11 @@
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:f041d2b181d1a0db6f530fa0"
+      "digest": "sha256:88f3d773ae334c88c09ea1e8"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -1037,7 +1037,7 @@
       "aimeat/src/services/ai/routing.ts": "ca7f71b037a81287"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "0aab177025f935b0"
+      "aimeat/src/routes/skills.ts": "e462384f34eecd49"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "f015d05023f879c3"
@@ -1098,7 +1098,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "b5bc650bd6f3a302"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1154,7 +1154,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "15ddba9d0f6d8b5c",
       "aimeat/src/cli/connect/mcp/local-server.ts": "e7a5deeb86d4ae10",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "3dc35f771beffb80",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "b5bc650bd6f3a302",
       "aimeat/src/routes/organisms/workspace-access.ts": "72cc8ce2c77604b7",
       "aimeat/src/services/agent/profile-write.ts": "84e2d03a8113c22a",
       "aimeat/src/services/agent/task-rules.ts": "c5adde0871c0822f"
@@ -1171,7 +1171,7 @@
       "aimeat/src/services/extension/schedules.ts": "4c5519f84b845b75"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "742e46e5f5afed7d",
+      "aimeat/src/routes/memory/bulk.ts": "513657a09ab91664",
       "aimeat/src/routes/memory/key.ts": "3ef2ee9ddf3106e1",
       "aimeat/src/services/memory-bin/bin.ts": "51eded99f729c647",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
@@ -1213,7 +1213,7 @@
       "aimeat/src/services/extension-record/limits.ts": "ba498637af2a9994",
       "aimeat/src/services/extension-record/ctx-contract.ts": "e7bcd37f51ec946e",
       "aimeat/src/services/connect-tunnel/push.ts": "15ddba9d0f6d8b5c",
-      "aimeat/src/services/workspace-rows/row-service.ts": "414f6071911a2cc8",
+      "aimeat/src/services/workspace-rows/row-service.ts": "a666ba92d8fde2d2",
       "aimeat/src/services/refinery/pipeline.ts": "8cad7aed45c0a0bd",
       "aimeat/src/routes/outbound.ts": "7f0a64fbd628b71f"
     },

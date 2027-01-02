@@ -424,7 +424,7 @@
       "id": "AUTHZ-16",
       "section": 5,
       "status": "met",
-      "evidence": "A thing that is hidden from the caller is answered as a missing one: the gates of `aimeat/src/middleware/known-gates.ts` (organism, agent), `organismMemberGate` in `aimeat/src/services/organism-read/member.ts`, `taskToRead` in `aimeat/src/services/agent/task-access.ts`, `knownWork` in `aimeat/src/services/work/known-to.ts`, `readDispute` in `aimeat/src/services/disputes/moves.ts`, `sharingGroupFor` in `aimeat/src/services/sharing-groups/reach.ts`, `knowsBoard` in `aimeat/src/services/boards-read/known-to.ts`, `consentRecordFor` in `aimeat/src/services/consent/consent-read.ts`, `appReadRefusal` in `aimeat/src/services/app-rights/stranger-gate.ts`, `resolveSkillRef` in `aimeat/src/services/skills.ts`, `resolveFileRef` in `aimeat/src/services/file-refs/file-refs.ts`, memory (`aimeat/src/routes/memory/public-read.ts`), files (`GET /v1/pub/...` in `aimeat/src/routes/storage-files.ts`) and provenance (`aimeat/src/routes/ai-provenance.ts`). The MCP tools call the same functions. Every route whose service can answer 403 after 404 was read on 2027-01-02. Tests: `aimeat/test/unit/hidden-answers-core.test.ts` (\"answers a caller with no account as a name that does not exist\") and `aimeat/test/e2e-skills.ts` (\"27c. SKILL.md URL serves the digested bytes anonymously; members-only + unknown skills 404\")",
+      "evidence": "A thing that is hidden from the caller is answered as a missing one: the gates of `aimeat/src/middleware/known-gates.ts` (organism, agent), `organismMemberGate` in `aimeat/src/services/organism-read/member.ts`, `taskToRead` in `aimeat/src/services/agent/task-access.ts`, `knownWork` in `aimeat/src/services/work/known-to.ts`, `readDispute` in `aimeat/src/services/disputes/moves.ts`, `sharingGroupFor` in `aimeat/src/services/sharing-groups/reach.ts`, `knowsBoard` in `aimeat/src/services/boards-read/known-to.ts`, `consentRecordFor` in `aimeat/src/services/consent/consent-read.ts`, `appReadRefusal` in `aimeat/src/services/app-rights/stranger-gate.ts`, `resolveSkillRef` in `aimeat/src/services/skills.ts`, `resolveFileRef` in `aimeat/src/services/file-refs/file-refs.ts`, memory (`aimeat/src/routes/memory/public-read.ts`), files (`GET /v1/pub/...` in `aimeat/src/routes/storage-files.ts`) and provenance (`aimeat/src/routes/ai-provenance.ts`). The MCP tools call the same functions. Every route whose service can answer 403 after 404 was read on 2027-01-02. Tests: `aimeat/test/unit/hidden-answers-core.test.ts` (\"answers a caller with no account as a name that does not exist\") and `aimeat/test/e2e-skill-bound-public.ts` (\"FAILURE CASE: a skill another owner may not read answers as a name nobody published, in code and in words\")",
       "missing": ""
     },
     {
@@ -1591,8 +1591,8 @@
       "id": "HTTP-05",
       "section": 11,
       "status": "met",
-      "evidence": "`aimeat/src/middleware/idempotency.ts` (`TTL_MS`, `MAX_CACHE_SIZE`, `cacheKeyFor`, `idempotency`)",
-      "missing": "The body of a reused key is not compared; the cache is in-process (10 000 entries, 24 hours)."
+      "evidence": "`aimeat/src/middleware/idempotency.ts` (`TTL_MS`, `MAX_CACHE_SIZE`, `cacheKeyFor`, `idempotency`) and `aimeat/src/middleware/idempotency-shared.ts` (`reserve`, `keepAnswer`: the key and the answer of a caller with an account are in the database, for every process and after a restart)",
+      "missing": "The body of a reused key is not compared. The key of a caller without an account, and of an account past its daily room, is in the memory of one process (10 000 entries, 24 hours)."
     },
     {
       "id": "HTTP-06",
