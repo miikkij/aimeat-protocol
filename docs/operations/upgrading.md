@@ -18,6 +18,15 @@ node still on 3.x reads [From 3.x to 4.0.0](#from-3x-to-400) as well.
   `aimeat/public/changelog.json`). [CHANGELOG.md](../../CHANGELOG.md) holds the releases up to 3.15.0
   only.
 
+## Notice before a removal
+
+Something that a client or a script uses is removed only after an earlier release announced it, and at
+least 60 days after that release came out. Until then the old form works, answers over HTTP with the
+`Deprecation` and `X-AIMEAT-Removed-In` headers, and is counted in `deprecated_use_by_type` of
+`GET /v1/stats`. The section of the announcing release below names the old form, the new one and the
+release that refuses the old one. A security fix may remove something at once, and its change log entry
+says so. So what 5.1.0 announces for 5.2.0 is refused at the earliest 60 days after 5.1.0 came out.
+
 ## The update
 
 An update is a stop, an install and a start. Every database change the version brings runs by itself
@@ -82,6 +91,9 @@ listing in `toll_morsels` only. It no longer carries `base_price` with morsels i
   `workspace_refs`, one or more `<organism id>/<workspace id>`, as a file upload does. A write that names no
   workspace is refused with 400 `INVALID_INPUT`, unless the record is at that level already. No stored
   record changes.
+- **The shipped systemd unit writes the log as JSON.** `aimeat/deploy/aimeat.service` sets
+  `NODE_ENV=production`. The unit you installed does not change until you copy the new one. After
+  that, a script that reads the text form of the log must read JSON.
 - **Stored listings and contracts.** A record of a free listing, contract or grant holds its pacing
   amount in a field of its own, and its price field is 0. The node moves the older records once, in the
   background after the start. What a call takes does not change. During a deploy without a gap the

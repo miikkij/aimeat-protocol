@@ -67,7 +67,7 @@ What this means for you: there is no long-term support line. Plan to follow rele
 | Who maintains the code | The maintainer named in `.github/SECURITY.md` | `.github/SECURITY.md` |
 | Who runs the node | Your organisation. You are the operator: you install, configure, update, back up and monitor it | [03 Shared responsibility](03-shared-responsibility.md) |
 | How security problems are reported | Privately, through GitHub private vulnerability reporting or the e-mail address in the security policy. The stated aim is acknowledgement within 48 hours, assessment within a week and a fix within two weeks | `.github/SECURITY.md` |
-| Is there a support contract | Not from the open-source project. A service level exists only if your organisation agrees one separately with a party that offers it | `.github/SECURITY.md` |
+| Is there a support contract | No. The project publishes no service level and no support terms. Your organisation runs the node with its own team, or agrees support separately with a party of its choice | `.github/SECURITY.md` |
 | Can you maintain it yourselves | Yes, with a team of any size. The MIT licence allows a fork, the build runs from source (`pnpm build`), the repository's checks run locally with `pnpm check:fast`, and the rules, guidelines, tests and CI a new team continues from are in the repository | [17 Exit plan, continue it yourselves](17-exit-plan.md#continue-it-yourselves), `aimeat/scripts/check-fast.ts` |
 
 ## Node types
@@ -101,7 +101,7 @@ What this means for you: there is no long-term support line. Plan to follow rele
 ## Limits
 
 - Only the newest node release receives security fixes; there is no long-term support line (`.github/SECURITY.md`).
-- No support contract or service level comes with the open-source project.
+- No support contract and no service level is published for AIMEAT.
 - The project has one named maintainer (`.github/SECURITY.md`). The MIT licence and the rules, checks and tests in the repository let an organisation continue the software itself ([17 Exit plan, continue it yourselves](17-exit-plan.md#continue-it-yourselves)).
 - Several processes on one PostgreSQL database are supported, as a standby or as more active processes. Request rate limits, the AI key hold, idempotency keys and requests through a tunnel stay per process, so several active processes divide the limits. The project records no test of several processes behind a load balancer ([18](18-scope-and-deployment-patterns.md#limits)).
 - `relay` and `mirror` node types are accepted, but the guide states that the names alone do not give working replication or a tested resource budget (`docs/coding-guidelines/environment-configs.md`).
@@ -110,4 +110,4 @@ What this means for you: there is no long-term support line. Plan to follow rele
 
 ## Open questions
 
-- OPEN: Does any party offer a commercial support contract or service level for self-hosted AIMEAT nodes, and on what terms? The maintainer named in `.github/SECURITY.md` can answer.
+None.

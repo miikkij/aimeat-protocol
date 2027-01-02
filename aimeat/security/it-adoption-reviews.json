@@ -70,7 +70,7 @@
         "aimeat/src/services/file-store/internal/file-store-specs.ts",
         "aimeat/scripts/perf/measure-capacity.ts"
       ],
-      "digest": "sha256:b8752e496c5b0ae0c0f457df"
+      "digest": "sha256:24343867944ceb495c167c57"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2027-01-02",
@@ -251,7 +251,7 @@
         "aimeat/src/cli/init-wizard/presets.ts",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:5a33b145eb6f6db9fc012ba1"
+      "digest": "sha256:3d7c70eaad4b37271cb60ff0"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2027-01-02",
@@ -291,7 +291,7 @@
         ".github/SECURITY.md",
         "docs/operations/upgrading.md"
       ],
-      "digest": "sha256:b6aa5699f0b9c7608a606d30"
+      "digest": "sha256:bc795a29b579f3b92d059149"
     },
     "13-apps-agents-endpoints.md": {
       "reviewedOn": "2027-01-02",
@@ -351,7 +351,7 @@
         "aimeat/src/routes/subdomains.ts",
         "aimeat/src/cli/totp-reset.ts"
       ],
-      "digest": "sha256:e540bd3def95d7cbdf44b635"
+      "digest": "sha256:f90ba875c5ea39d551cb6d8e"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2027-01-02",
@@ -522,7 +522,7 @@
     "02-architecture.md": {
       "aimeat/src/services/federation/network/member.ts": "ba7e75d6ae977a98",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
-      "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
+      "aimeat/deploy/aimeat.service": "a51c65ea3817774f",
       "aimeat/Dockerfile": "9f9471961f77db35",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "docs/operations/production-deployment.md": "0172610db09b8ff9",
@@ -716,7 +716,7 @@
       "aimeat/src/routes/federation-sync/packages.ts": "00d5efeca75b9ad1",
       "aimeat/src/middleware/fallback-handlers.ts": "6e0a2810af1408b7",
       "aimeat/src/cli/init-wizard/presets.ts": "3ea36836ad8de277",
-      "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403"
+      "aimeat/deploy/aimeat.service": "a51c65ea3817774f"
     },
     "10-logging-monitoring.md": {
       "aimeat/src/utils/logger.ts": "a9745d7f0b8452b3",
@@ -755,7 +755,7 @@
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",
-      "docs/operations/upgrading.md": "9351ef72acb38846"
+      "docs/operations/upgrading.md": "0604e01763c22edf"
     },
     "13-apps-agents-endpoints.md": {
       "aimeat-desktop/src-tauri/src/claude_desktop.rs": "047fb2c0046e2058",
@@ -805,7 +805,7 @@
     },
     "15-operations-runbook.md": {
       "docs/operations/production-deployment.md": "0172610db09b8ff9",
-      "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
+      "aimeat/deploy/aimeat.service": "a51c65ea3817774f",
       "aimeat/src/mcp/oauth.ts": "0ddb74c00fcb7db3",
       "aimeat/src/routes/agents/device-auth.ts": "1c9b13e0b4274ea5",
       "aimeat/src/routes/portal-spa.ts": "a45d21d12241895e",

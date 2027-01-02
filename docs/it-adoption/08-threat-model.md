@@ -98,10 +98,11 @@ Another user is therefore kept out while that user cannot read the connector fol
 - What a person's browser sends from an app, from a workspace HTML page's libraries and from an owner's analytics tags goes from the person's network and is not node egress; the app content policy allows any `https` destination ([02 Architecture](02-architecture.md#what-a-persons-browser-may-contact)).
 - No control in AIMEAT protects against someone with unrestricted host or database access.
 - Prompt injection is limited by scopes and approvals, not prevented.
+- [docs/security/threat-model.md](../security/threat-model.md) is the whole threat model of the project. No other one exists, and none is held back for sharing under a non-disclosure agreement. It is not a STRIDE analysis per component: an organisation that needs one makes it from that map, this page and the code.
 - An agent's statement that its model runs locally is recorded and cannot be verified by the node.
 - Classification, the AI provider allowlist and a minimal default scope list are off or permissive by default, so the AI-related controls in this table need the operator's action.
 - Required two-step sign-in and limited password sign-in are off by default (`AIMEAT_TWO_STEP_REQUIRED=off`, `AIMEAT_PASSWORD_SIGN_IN=on`), so the account takeover controls above need the operator's action (`aimeat/src/config/types-account-security.ts`).
 
 ## Open questions
 
-- OPEN: Does the maintainer have a formal threat model (for example STRIDE per component) beyond `docs/security/threat-model.md`, and is it shareable under NDA? (the maintainer named in `.github/SECURITY.md`)
+None.

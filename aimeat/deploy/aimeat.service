@@ -37,6 +37,11 @@ Environment=MALLOC_CONF=background_thread:true,dirty_decay_ms:10000,muzzy_decay_
 # case an operator wants a snapshot; taking one costs a pause and a file the size of the heap.
 Environment=NODE_OPTIONS=--max-old-space-size=4096 --heapsnapshot-signal=SIGUSR2
 
+# The log as JSON, one object per line, which is what journald forwarding and a SIEM read. In the
+# node's own code the log format is the only thing this variable changes. A line NODE_ENV= in .env
+# does not change it: the process environment wins over --env-file.
+Environment=NODE_ENV=production
+
 # node directly rather than through pnpm: systemd's PATH is minimal, and this is exactly what
 # `pnpm start` runs. Check the interpreter path with `which node` on the host.
 ExecStart=/usr/bin/node --env-file=.env dist/src/index.js start

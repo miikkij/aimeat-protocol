@@ -1,6 +1,6 @@
 # 15 Operations runbook
 
-> Checked against AIMEAT node 5.0.1 (commit 1b28c44fb) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 63af0979f) on 2027-01-02. Maintained with the code: see the README for how.
 
 How an AIMEAT node is installed, configured and run day to day, what to do when a common symptom appears, and who is responsible for what. It is for the operator (the account with the node's admin role, `docs/coding-guidelines/identity-model.md`) and for the IT and security staff behind that account. The order of first-time steps is on [00 Go-live checklist](00-go-live-checklist.md); this page is what comes after, plus the short install sequence.
 
@@ -142,7 +142,7 @@ R responsible, A accountable, C consulted, I informed. An organism is AIMEAT's s
 ## Limits
 - The operations guides describe one node process per database, which is the default (`AIMEAT_NODE_PROCESSES=single`). Several processes on one PostgreSQL database are supported, as a standby or as more active processes, with `AIMEAT_NODE_PROCESSES=multiple` on every process, and what stays per process is listed on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#several-node-processes-on-one-database); the project records no test of several processes behind a load balancer.
 - The compose files keep no volume for the node's key directory; that is the installer's job. The image's health check asks `/v1/health/ready` on 127.0.0.1 ([production deployment, process manager](../operations/production-deployment.md#process-manager)).
-- Logs go to standard output only (one console transport in `aimeat/src/utils/logger.ts`), as JSON when `NODE_ENV=production` (set in `aimeat/Dockerfile`, not in `aimeat/deploy/aimeat.service`). The process manager or a log shipper must collect them. Security events go to targets of their own: the ones `AIMEAT_SIEM_SYSLOG`, `AIMEAT_SIEM_OTLP_URL` and `AIMEAT_SIEM_WEBHOOK_URL` name, and the ones an operator lists with `aimeat_admin_event_target_set` ([SIEM and Wazuh](../operations/siem-wazuh.md)). `aimeat_admin_event_targets` shows what each target has sent, what waits for it and its last error.
+- Logs go to standard output only (one console transport in `aimeat/src/utils/logger.ts`), as JSON when `NODE_ENV=production` (set in `aimeat/Dockerfile` and in `aimeat/deploy/aimeat.service`). The process manager or a log shipper must collect them. Security events go to targets of their own: the ones `AIMEAT_SIEM_SYSLOG`, `AIMEAT_SIEM_OTLP_URL` and `AIMEAT_SIEM_WEBHOOK_URL` name, and the ones an operator lists with `aimeat_admin_event_target_set` ([SIEM and Wazuh](../operations/siem-wazuh.md)). `aimeat_admin_event_targets` shows what each target has sent, what waits for it and its last error.
 - `aimeat backup` and the Maintenance page back up the whole node into one file; nothing runs them on a schedule, and `GET /v1/admin/backup` is a partial JSON export, not a backup ([backup and restore](../operations/backup-and-restore.md#what-is-not-a-backup)).
 - Going back to an older version needs the backup taken before the update; an older version does not undo database changes ([upgrading](../operations/upgrading.md#the-update)).
 - Only the newest release receives security fixes; there is no long-term support line (`.github/SECURITY.md`).

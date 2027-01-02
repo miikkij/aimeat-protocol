@@ -73,24 +73,10 @@ The "Checked against" line at the top of each page says which version and commit
 
 What the repository does not answer. Each one names who can answer it; most are for the maintainer named in `.github/SECURITY.md`. When one is answered, the page changes and the line leaves this list.
 
-### [01 Overview](01-overview.md)
-
-- OPEN: Does any party offer a commercial support contract or service level for self-hosted AIMEAT nodes, and on what terms? The maintainer named in `.github/SECURITY.md` can answer.
-
 ### [06 AI and models](06-ai-and-models.md)
 
 - OPEN: Is support for an `api-key` header, for refreshing credentials (Entra ID tokens, short-term Bedrock keys) or for SigV4 planned? The maintainer can answer.
 
-### [08 Threat model](08-threat-model.md)
-
-- OPEN: Does the maintainer have a formal threat model (for example STRIDE per component) beyond `docs/security/threat-model.md`, and is it shareable under NDA? (the maintainer named in `.github/SECURITY.md`)
-
 ### [12 Updates and releases](12-updates-releases.md)
 
 - OPEN: Will npm releases be published from CI with provenance attestations, and will the SBOM be attached to each release? The maintainer can answer.
-- OPEN: How much notice does an operator get before a release that removes something (a major version)? The repository shows the removal table per major version but no notice period; the maintainer can answer.
-
-### [14 Compliance mapping](14-compliance-mapping.md)
-
-- OPEN: Has any organisation completed a DPIA or an ISO 27001 statement of applicability for an AIMEAT deployment that the project can reference? The maintainer can answer.
-- OPEN: Is a notice to recipients planned for a rectification, and for an erasure outside federation (GDPR Art. 19)? Federation peers already receive a retraction for a deleted or erased record, and a request about finished work with an erased person. The maintainer can answer.

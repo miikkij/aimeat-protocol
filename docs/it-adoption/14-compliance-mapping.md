@@ -127,6 +127,8 @@ Directive (EU) 2022/2555, Article 21(2) ([EUR-Lex](https://eur-lex.europa.eu/eli
 - The node checks compliance documents against its own records only; it cannot check them against the world, and every verdict says it is not legal advice.
 - The risk questionnaire and framework sets are engineering aids; the classification is the organisation's own determination.
 - No mechanism was found for GDPR Art. 21 (objection). For Art. 19, the node takes erased or deleted records back from federation peers and asks them to take an erased person's name out of finished work, but no notice for a rectification was found (`aimeat/src/services/memory/replication.ts`, `aimeat/src/services/federation/work/forget-party.ts`).
+- No organisation's completed DPIA and no ISO 27001 statement of applicability exists that the project can point to. The [risk assessment](templates/risk-assessment.md) and [processing record](templates/processing-record.md) templates are the start, and the organisation makes its own.
+- The node does not tell recipients about a rectification, and it tells only federation peers about an erasure (Art. 19). No such notice is planned. The organisation tells the other recipients itself.
 - Restriction of processing (Art. 18) acts on a whole account: an operator sets it read only or disables it. Nothing restricts one processing or one record (`aimeat/src/services/account/read-only.ts`).
 - For AI literacy (AI Act Art. 4) the node keeps one kind of evidence: the record that a person went through an AI onboarding. It runs no training programme and tests nobody. Nothing in the node covers staff training under NIS2 21(2)(g).
 - The AI Act status table reads the node's own records only. Art. 26 concerns high-risk systems (from 2 December 2027 for Annex III uses), and the node cannot decide whether a use is high risk: the rows for Art. 26(2) and 26(6) show what the node holds, whichever class the organisation's uses fall in.
@@ -137,5 +139,4 @@ Directive (EU) 2022/2555, Article 21(2) ([EUR-Lex](https://eur-lex.europa.eu/eli
 
 ## Open questions
 
-- OPEN: Has any organisation completed a DPIA or an ISO 27001 statement of applicability for an AIMEAT deployment that the project can reference? The maintainer can answer.
-- OPEN: Is a notice to recipients planned for a rectification, and for an erasure outside federation (GDPR Art. 19)? Federation peers already receive a retraction for a deleted or erased record, and a request about finished work with an erased person. The maintainer can answer.
+None.

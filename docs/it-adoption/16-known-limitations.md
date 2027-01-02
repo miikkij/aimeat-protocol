@@ -181,7 +181,6 @@ list are below, grouped by topic, each with the page that explains it.
 ### Logging and monitoring ([10](10-logging-monitoring.md), [15](15-operations-runbook.md))
 
 - The SIEM export sends events as they happen. Across a collector outage a TCP, TLS, OTLP or webhook target keeps up to 2000 events per node process in memory and tries again; across a restart nothing is kept. The usage trail goes out only to a target that names `trail`, and the operations events only to one that names `ops`.
-- The shipped systemd unit does not set `NODE_ENV=production`, so its log is text, not JSON, until the operator adds it.
 - The refusal log keeps one older generation after 5 MiB; under a long attack the oldest refusals are lost. Rate limit hits are counters, with no line naming the caller.
 - Allowed reads are not audited by the consent audit, except what an extension reads of a person's data on that person's permission; the classification audit records only labels with audit on, and only while classification is on. A person who reads content in their own session leaves no record, whatever its label is.
 - The process log names accounts and agents, and its masking covers credentials only. How long it is kept is set outside the node ([10](10-logging-monitoring.md#personal-data-in-the-logs)).

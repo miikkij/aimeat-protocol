@@ -1,6 +1,6 @@
 # 12 Updates and releases
 
-> Checked against AIMEAT node 5.0.1 (commit a14a7f56c) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 63af0979f) on 2027-01-02. Maintained with the code: see the README for how.
 
 This page is for the people who approve and apply updates: the system owner, the sysadmin and the security officer. It says how the project makes a release, what a release consists of, what you can verify about its integrity and what you cannot, how an update and a rollback work, and how security fixes are announced. The step-by-step procedure stays in [Upgrading](../operations/upgrading.md).
 
@@ -86,6 +86,15 @@ What you can verify yourself:
 
 The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short: back up the database, `.env` and the node key; tell the users; install the new version the same way as before (npm, source or Docker); start it with the same `.env`; check `GET /v1/build`, `GET /v1/health` and the admin Security page (`aimeat_admin_security_overview`). Read the version's change log entries first. When the same guide has a section for the version, read all of it: what is removed, and what else changes. Every major version has one, and a minor version has one when a script or a setting must change before the update, as 5.1.0 does.
 
+## Notice before a removal
+
+| Question | Answer |
+|---|---|
+| How much notice does an operator get | A removal is announced in a release that comes out at least 60 days before the release that removes it. Until then the old form works |
+| Where it is announced | The [upgrade guide](../operations/upgrading.md#notice-before-a-removal) names the old form, the new one and the release that refuses the old one. An HTTP answer to the old form carries the `Deprecation` and `X-AIMEAT-Removed-In` headers, and `GET /v1/stats` counts the uses in `deprecated_use_by_type` (`aimeat/src/services/telemetry/deprecation.ts`) |
+| The exception | A security fix may remove or refuse something at once. Its change log entry says so |
+| Since when | The rule holds for what is announced from 2027-01-02. Before it there was no stated period: 5.0.0 came 78 days after 4.0.0, and two of its removals were not announced in a 4.x release |
+
 ## Database changes and rollback
 
 | Question | Answer | Source |
@@ -127,4 +136,3 @@ The rollback point is the backup. Its recovery point is the moment you took it: 
 ## Open questions
 
 - OPEN: Will npm releases be published from CI with provenance attestations, and will the SBOM be attached to each release? The maintainer can answer.
-- OPEN: How much notice does an operator get before a release that removes something (a major version)? The repository shows the removal table per major version but no notice period; the maintainer can answer.

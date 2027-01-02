@@ -35,6 +35,10 @@ on:
       - 'aimeat/scripts/check-skills-standard.ts'
       - 'aimeat/scripts/skills-standard-validate.py'
       - '.github/workflows/python-aimeat-crewai.yml'
+  # A release tag needs a green run of this workflow on the very commit that carries a green ci.yml
+  # (publish-aimeat-crewai.yml). When the newest commit of main changed none of the paths above, run
+  # this by hand on main and tag that commit.
+  workflow_dispatch: {}
 
 # Least privilege: this workflow only reads the repo.
 permissions:
