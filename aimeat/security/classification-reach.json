@@ -1738,9 +1738,9 @@
     "src/services/company/company-page-key.ts": {
       "reads": {
         "getMemory": 1,
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 3
       },
-      "why": "Since 2026-12-27 (security review portion 79) the same records, with those of the public facts, are listed when an app moves to another owner, to keep each answer under the app's new name; written back, shown to nobody. Written 2026-11-01 (secaudit2026oct31w2 round 11), the node's own read: the service-owned record company-page-writers.<company id> that holds which writers the owner allowed to change a company's page through the file routes. Nothing of it is shown to anyone or sent to a model."
+      "why": "Since 2026-12-27 (security review portion 79) the same records, with those of the public facts, are listed when an app moves to another owner, to keep each answer under the app's new name; written back, shown to nobody. Written 2026-11-01 (secaudit2026oct31w2 round 11), the node's own read: the service-owned record company-page-writers.<company id> that holds which writers the owner allowed to change a company's page through the file routes. Nothing of it is shown to anyone or sent to a model. 2027-01-02: the same records are listed twice more, to end what a deleted app was allowed and to name the apps these records are for (services/app-rename/ended-permissions.ts); nothing is shown to anyone."
     },
     "src/services/company/company-portfolio.ts": {
       "reads": {
@@ -1911,9 +1911,9 @@
     "src/services/connections/delegation-binding.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemory": 2
+        "listMemory": 4
       },
-      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read. 2026-12-25: the same records listed by key, to remove those whose delegation is gone; no value leaves. 2026-12-26 (security review portion 76): the same records listed once more, to put a moved app's new name in them (renameAppInDelegations)."
+      "why": "Reviewed 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: the record under system@<node> that says which author's app a channel delegation belongs to, written only by this module; no person's content is read. 2026-12-25: the same records listed by key, to remove those whose delegation is gone; no value leaves. 2026-12-26 (security review portion 76): the same records listed once more, to put a moved app's new name in them (renameAppInDelegations). 2027-01-02: the same records are listed twice more, to end what a deleted app was allowed and to name the apps these records are for (services/app-rename/ended-permissions.ts); nothing is shown to anyone."
     },
     "src/services/connections/mail-read-consent.ts": {
       "reads": {
@@ -2962,9 +2962,9 @@
     },
     "src/services/extension/files-write-keep.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Written 2026-12-18 (security review portion 27, decision on storage:write for apps). The node's own read: the once-only keep record that lists the apps and ecosystem apps published before the change, read to decide whether one keeps writing through ctx.files without storage:write. No content is shown to anyone."
+      "why": "Written 2026-12-18 (security review portion 27, decision on storage:write for apps). The node's own read: the once-only keep record that lists the apps and ecosystem apps published before the change, read to decide whether one keeps writing through ctx.files without storage:write. No content is shown to anyone. 2027-01-02: the same record is read once more, to name the apps it lists (services/app-rename/ended-permissions.ts); nothing is shown to anyone."
     },
     "src/services/extension/internal/ctx.ts": {
       "reads": {
@@ -3788,11 +3788,11 @@
     },
     "src/services/mcp-client/grants.ts": {
       "reads": {
-        "listMemory": 5,
+        "listMemory": 7,
         "getMemory": 5,
         "listDeletedMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. 2026-12-26 (security review portion 76): the grants for an app are read to put its new name in them when it moves with its grants (renameAppInMcpGrants). 2026-12-22 (portion 31): one live and one bin read more, to remove the grants of a removed agent (removeMcpGrantsOfGrantee). Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: MCP grant records. 2026-12-26 (security review portion 76): the grants for an app are read to put its new name in them when it moves with its grants (renameAppInMcpGrants). 2026-12-22 (portion 31): one live and one bin read more, to remove the grants of a removed agent (removeMcpGrantsOfGrantee). Reviewed again 2026-12-16 (security review portion 21, coherence C3 and C4): the reads that move a grant written under a server's slug to the server's id (splitSlugGrant), remove the grants of a detached server (removeMcpGrantsOfServer) and remove an erased person's grants, the revoked ones in the bin included (removeMcpGrantsOfOwner). Every read is of the grant records in the mcp-grant namespace, which hold tool names, locked arguments and limits the owner set, and no content anybody classified; none is shown to a caller. 2027-01-02: the same records are listed twice more, to end what a deleted app was allowed and to name the apps these records are for (services/app-rename/ended-permissions.ts); nothing is shown to anyone."
     },
     "src/services/mcp/proactive-mode.ts": {
       "reads": {
@@ -4018,9 +4018,9 @@
     "src/services/notifications/settings.ts": {
       "reads": {
         "getMemory": 2,
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Mail log and notification settings. 2026-12-26 (security review portion 76): the settings records that hold a moved app's file name are found, to put its new name in them (renameAppInNotificationSettings); nothing is shown to anyone."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Mail log and notification settings. 2026-12-26 (security review portion 76): the settings records that hold a moved app's file name are found, to put its new name in them (renameAppInNotificationSettings); nothing is shown to anyone. 2027-01-02: the same records are listed twice more, to end what a deleted app was allowed and to name the apps these records are for (services/app-rename/ended-permissions.ts); nothing is shown to anyone."
     },
     "src/services/notifications/sweeps.ts": {
       "reads": {
@@ -4209,6 +4209,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner-scope read helper; each caller that hands a value on is listed and checked on its own."
+    },
+    "src/services/owner/erasure-after-restore.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2027-01-02, the node's own read: the erasure-pending records under system@<node>, which hold the name of an account that a restore reserved because it was erased after the backup, read at start to erase it again. No person's content, and nothing is answered to a caller."
     },
     "src/services/owner/erasure-pending.ts": {
       "reads": {

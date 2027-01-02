@@ -23,6 +23,7 @@
  * @structure MCP_SERVERS_SKILL_ENTRY
  * @usage import { MCP_SERVERS_SKILL_ENTRY } from './builtin-skills.mcp-servers.js';
  * @version-history
+ *   2027-01-02 — Section 3: which of an app's grants go when the app is deleted.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-26 — Section 3: what a call cap must hold (security review portion 66).
  *   2026-12-24 — Section 4: the operator's agent adds a server to the node's own list also while the node
@@ -172,6 +173,8 @@ A new grant for the same agent on the same server replaces the old one. A grant 
 server it is written on: when the person's own server and the operator's server have the same name,
 each keeps its own grants, so name the server by its id. Removing a server removes its grants, and
 removing an agent removes the grants written for that agent: write them again for a new agent of the same name.
+Deleting an app removes a grant that gave it more than the person's \`*\` grant on that server. A grant that
+limits the app stays, so a later app of the same name has the same limits.
 \`aimeat_mcp_grant_list\` shows them, each with its server's name and id. **\`aimeat_mcp_grant_revoke\` widens access back to what the permission allows; it does
 not take access away.** To take a server away from one agent, set its grant with \`tools: []\` (an
 empty list allows no tool) or remove \`mcp:use\` from the agent; to take it away from everyone, switch

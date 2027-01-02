@@ -2,7 +2,7 @@
   "about": "When each section of docs/AIMEAT-Feature-List.md was last read against the code it describes, which files or folders that code is (a folder means every file git tracks under it), and which promises of a refusal or a limit a test holds. pnpm check:feature-list fails when a watched file changes after the review, so whoever changed the code re-reads the section; and when a promise's sentence, its test file or the string the test must contain is gone. The watches are the folders and files the section's rows describe: the routes, services and tool catalog entries behind them, chosen so that the code under one section changes on at most about four days a week (measured with git log over 30 days on 2026-11-19), with a specific subfolder or file preferred to a whole services folder. Re-stamp after reading with: pnpm check:feature-list --record \"<section heading>\". A promise no test holds is rewritten in the list to what the code does, never listed here. Reasoning: aimeat/scripts/check-feature-list.ts.",
   "sections": {
     "1. Connecting an AI": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/mcp/oauth.ts",
         "aimeat/src/mcp/oauth-consent-info.ts",
@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:12212b8054fccc2787a502f1"
+      "digest": "sha256:f49c5fcab1e5f38ea7d3ded7"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-30",
@@ -282,7 +282,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:3cd624caf0fc47ab4e3f2f4f"
+      "digest": "sha256:50e6198bd8dd47557fe9716f"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2027-01-02",
@@ -866,7 +866,7 @@
       "aimeat/src/services/mcp-client/cleanup.ts": "52c2d6026df2de23",
       "aimeat/src/services/mcp-client/credential.ts": "f34e198b7fc82481",
       "aimeat/src/services/mcp-client/gateway-view.ts": "05602d063702cb07",
-      "aimeat/src/services/mcp-client/grants.ts": "1769842060fa2272",
+      "aimeat/src/services/mcp-client/grants.ts": "61a72a481159949e",
       "aimeat/src/services/mcp-client/hops.ts": "176c4972e476dbf0",
       "aimeat/src/services/mcp-client/internal/call-digest.ts": "6f9113de98a442b1",
       "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",
@@ -1265,7 +1265,7 @@
       "aimeat/src/services/notifications/push.ts": "d477d1a8a04ef0c1",
       "aimeat/src/services/notifications/recipient-words.ts": "c4af5b665cfbabac",
       "aimeat/src/services/notifications/retention.ts": "88fc5f9d2df407c0",
-      "aimeat/src/services/notifications/settings.ts": "3afdbd7cd75a4cf6",
+      "aimeat/src/services/notifications/settings.ts": "34f00bc42aed146b",
       "aimeat/src/services/notifications/sign-out-devices.ts": "33fbe8a0edde9b9d",
       "aimeat/src/services/notifications/sweeps.ts": "4595f6855fc735dd",
       "aimeat/src/services/notifications/templates.ts": "010f35cce517364e",

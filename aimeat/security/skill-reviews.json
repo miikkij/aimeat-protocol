@@ -628,11 +628,11 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:748c4858885ffe2b193fdaf7",
+      "digest": "sha256:22226941c448c20d12073e60",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
-      "reviewedOn": "2026-12-27",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/services/mcp-client/grants.ts",
@@ -640,7 +640,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:3093fd61a3dac6bb1b2e1617"
+      "digest": "sha256:4f1c28f0af81fbed37e1aa39"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-30",
@@ -1176,7 +1176,7 @@
       "aimeat/src/services/memory-bin/bin.ts": "51eded99f729c647",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
-      "aimeat/src/services/owner/erasure.ts": "782c29e9e3a4b429",
+      "aimeat/src/services/owner/erasure.ts": "9197ee6b0320c2ea",
       "aimeat/src/services/owner/internal/erasure-organisms.ts": "c41c97448a8a0136",
       "aimeat/src/services/owner/internal/erasure-sweeps.ts": "4a2578161908fd9e",
       "aimeat/src/services/archive/archive.ts": "2b81802f4b9a7a26",
@@ -1185,7 +1185,7 @@
     },
     "node:aimeat-mcp-servers": {
       "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "fd0b52c122ec398f",
-      "aimeat/src/services/mcp-client/grants.ts": "1769842060fa2272",
+      "aimeat/src/services/mcp-client/grants.ts": "61a72a481159949e",
       "aimeat/src/services/mcp-client/registry.ts": "d320f71b57ed287a",
       "aimeat/src/services/mcp-client/invoke.ts": "c1feb0e6aebe4d61",
       "aimeat/src/mcp/mcp-proxy.ts": "fc273cacf4386193"

@@ -305,7 +305,7 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     const given = [] as Array<[Given, string]>;
     for (const f of ['one.html', 'two.html', 'three.html']) given.push([await permissionsOf(s, p, f), `${p.alice}/${f}`]);
     const out = await eraseOwner(s, NODE, p.alice, config);
-    expect(out.incomplete ?? []).toEqual([]);
+    expect(out.nameReservedFor).toBeUndefined();
     for (const [g, appId] of given) expect({ appId, ...await permitted(s, g, appId) }).toEqual({ appId, ...every(false) });
     expect(await left(s, p, 'two.html')).toEqual(NONE);
   });

@@ -77,8 +77,7 @@ export async function eraseRestored(storage: Storage, config: AimeatConfig, pend
 export async function finishErasuresAfterRestore(storage: Storage, config: AimeatConfig): Promise<{ erased: number; left: number }> {
   let [erased, left] = [0, 0];
   // Only the node's own records count: the same key in somebody's own memory says nothing here.
-  const keys = (await storage.listMemoryKeysByPrefix(ERASURE_PENDING_PREFIX)).filter(r => r.ownerGaii === `system@${config.nodeId}`);
-  for (const { key } of keys) {
+  for (const { key } of await storage.listMemory(`system@${config.nodeId}`, { prefix: ERASURE_PENDING_PREFIX })) {
     const name = key.slice(ERASURE_PENDING_PREFIX.length);
     const pending = await readPendingErasure(storage, config.nodeId, name);
     if (!pending?.steps.includes(RESTORED_ERASURE_STEP)) continue;

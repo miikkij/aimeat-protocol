@@ -46,7 +46,7 @@ import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
-import { htmlFilenameOf, resolveAppFilename } from '../app-record/app-ref.js';
+import { htmlFilenameOf, isHtmlAppFile, resolveAppFilename } from '../app-record/app-ref.js';
 import { equalAppId } from '../../utils/app-name-match.js';
 import { namesSignedApp } from '../ai/app-id.js';
 
@@ -172,7 +172,7 @@ export async function endAppInDelegations(storage: Storage, nodeId: string, appR
     const full = await labelledAppOf(storage, nodeId, d);
     if (!full || !namesSignedApp(full, appRef)) continue;
     // Only a label with its `.html` names one file. `alice/shop` is the label of a live alice/shop.html too.
-    const oneFile = equalAppId(full, appRef) && /\.html?$/i.test(full);
+    const oneFile = equalAppId(full, appRef) && isHtmlAppFile(full);
     if (!oneFile && remaining.some(f => namesSignedApp(full, `${owner}/${f}`))) continue;
     await storage.deleteDelegation(d.id);
   }

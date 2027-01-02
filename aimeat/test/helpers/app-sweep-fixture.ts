@@ -378,12 +378,16 @@ async function attachPermissions(storage: Storage, nodeId: string, other: SweepO
         agentGaiis: [], boardId: `b-sweep-${tag}`, joinPolicy: 'open', maxMembers: 500, visibility: 'public', joinApps: [a.id],
         moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.org-sweep-${tag}`, createdAt: at, updatedAt: at,
     } as never);
-    await putMcpGrant(storage, { type: 'aimeat:McpGrant', ownerGhii: other.ghii, server: 'notes', serverId: `srv-${tag}`, grantee: `app:${a.id}`, tools: ['read'], grantedAt: at } as never);
+    // Both give the app more than it has without them, so both end with it. What limits an app stays
+    // (test/unit/app-rights-of-gone-apps.test.ts).
+    for (const [grantee, tools] of [['*', ['read']], [`app:${a.id}`, '*']]) {
+      await putMcpGrant(storage, { type: 'aimeat:McpGrant', ownerGhii: other.ghii, server: 'notes', serverId: `srv-${tag}`, grantee, tools, grantedAt: at } as never);
+    }
     await putMemory(storage, other.ghii, `${COMPANY_PAGE_WRITERS_PREFIX}co-${tag}`, { writers: { [a.id]: { allowedAt: at } } });
     const settings = await storage.getMemory(other.ghii, NOTIF_SETTINGS_KEY);
     const value = (settings?.value ?? {}) as { senders?: object };
     if (settings) await storage.bulkDeleteMemory([{ ownerGaii: other.ghii, key: NOTIF_SETTINGS_KEY }]);
-    await putMemory(storage, other.ghii, NOTIF_SETTINGS_KEY, { ...value, senders: { ...value.senders, [`app:${a.id}`]: { muted: true } } });
+    await putMemory(storage, other.ghii, NOTIF_SETTINGS_KEY, { ...value, senders: { ...value.senders, [`app:${a.id}`]: { push: true } } });
 }
 
 /**

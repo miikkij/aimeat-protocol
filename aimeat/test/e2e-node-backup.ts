@@ -285,6 +285,8 @@ try {
         assert(rev.status === 200, `revoke: ${rev.status} ${JSON.stringify(rev.body?.error)}`);
         const pw = await call(first, 'POST', '/v1/ghii/password/change', member, { current_password: PASSWORD, new_password: NEW_PASSWORD });
         assert(pw.status === 200, `the password: ${pw.status} ${JSON.stringify(pw.body?.error)}`);
+        const removed = await call(first, 'GET', '/v1/memory/bob.probe', bobs.agentToken);
+        assert(removed.status === 401, `the removed agent reads: ${removed.status}`);
         await bobsRightsHold(first, 'before the restore');
     });
 
