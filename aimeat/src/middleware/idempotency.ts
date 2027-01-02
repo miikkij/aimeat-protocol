@@ -4,13 +4,17 @@
  * SPDX-License-Identifier: MIT
  * @description Express middleware implementing idempotent POST/PUT requests via an Idempotency-Key
  *   header: reserves a key before work starts, refuses concurrent duplicates, then replays the JSON
- *   response. Process-local, 24h TTL, bounded cache; active reservations are never evicted for space.
+ *   response. Two places hold it for 24 hours: this process's memory (bounded; active reservations are
+ *   never evicted for space) and, for a caller with an account, the node's storage, which every process
+ *   of the node reads and a restart keeps (middleware/idempotency-shared.ts).
  *
  * @structure
  *   - idempotency(nodeId): middleware factory; skips non-POST/PUT and keyless requests, validates + caches
  *   - cache / TTL_MS / MAX_CACHE_SIZE: in-memory store with periodic expiry sweep
  *
  * @version-history
+ *   2027-01-02 — A key of a caller with an account is also reserved in the node's storage, so a repeat
+ *     that reaches another process, or the same one after a restart, does not run the work again.
  *   2026-12-23 — The endpoints of an approved backup computer are left out, for the reason of
  *     /v1/receive/: their caller holds no session, so this store answered before the key was checked.
  *   2026-12-14 — A full store frees the oldest finished entry of the caller that holds the most
@@ -47,6 +51,8 @@ import { error } from './envelope.js';
 import { ipRateKey } from './rate-limit.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { takesBackupKey } from '../services/backup-computers/contract.js';
+import { keepAnswer, keepUnavailable, release, reserve, sharedStoreReady, SHARED_PER_CALLER, type Seen } from './idempotency-shared.js';
+import { logger } from '../utils/logger.js';
 
 interface CachedResponse {
     state: 'pending' | 'complete' | 'unavailable';
@@ -60,7 +66,7 @@ interface CachedResponse {
 const cache = new Map<string, CachedResponse>();
 
 /** How many entries each share holds, so a full store takes a slot from the largest holder. */
-// process-local: the share counts of this process's own replay store; with a second process each store evicts on its own counts, as the store itself is per process.
+// process-local: the share counts of this process's own replay store; with a second process each store evicts on its own counts, and the reservation in the node's storage (idempotency-shared.ts) holds in both.
 const shareCounts = new Map<string, number>();
 
 /**
@@ -159,6 +165,20 @@ function mustNotKeep(res: Response, body: unknown): boolean {
     return carriesCredentialField(body);
 }
 
+/** Answer a repeat: the kept answer, or why there is none. */
+function answerRepeat(res: Response, nodeId: string, seen: Seen): void {
+    if (seen.state === 'complete') {
+        res.status(seen.status).json(seen.body);
+        return;
+    }
+    const running = seen.state === 'pending';
+    res.status(409).json(error(nodeId,
+        running ? 'IDEMPOTENCY_IN_PROGRESS' : 'IDEMPOTENCY_RESULT_UNAVAILABLE',
+        running ? 'This request is still running. Check its result before sending it again.'
+            : 'This request was already accepted, but its response is unavailable. Check its result before sending it again.',
+        409));
+}
+
 /** `nodeId` names this node in the refusal envelopes (middleware/envelope.ts error()). */
 export function idempotency(nodeId: string) {
     return (req: Request, res: Response, next: NextFunction) => {
@@ -219,16 +239,8 @@ export function idempotency(nodeId: string) {
             cached = undefined;
         }
         if (cached) {
-            if (cached.state === 'complete') {
-                res.status(cached.status!).json(cached.body);
-            } else {
-                const running = cached.state === 'pending';
-                res.status(409).json(error(nodeId,
-                    running ? 'IDEMPOTENCY_IN_PROGRESS' : 'IDEMPOTENCY_RESULT_UNAVAILABLE',
-                    running ? 'This request is still running. Check its result before sending it again.'
-                        : 'This request was already accepted, but its response is unavailable. Check its result before sending it again.',
-                    409));
-            }
+            answerRepeat(res, nodeId, cached.state === 'complete'
+                ? { state: 'complete', status: cached.status!, body: cached.body } : { state: cached.state });
             return;
         }
 
@@ -252,26 +264,55 @@ export function idempotency(nodeId: string) {
         // This must happen synchronously before next(): a browser timeout does not stop the work.
         const entry: CachedResponse = { state: 'pending', storedAt: Date.now(), share: shareOf(req) };
         remember(cacheKey, entry);
-        const unavailable = () => {
-            if (entry.state === 'pending') entry.state = 'unavailable';
-        };
-        res.once('finish', unavailable);
-        res.once('close', unavailable);
-
-        // Intercept response to cache it
-        const originalJson = res.json.bind(res);
-        res.json = function (body: unknown) {
-            if (cache.get(cacheKey) === entry) {
-                // A 401 means the credential was refused, so a refresh may try the same key.
-                if (res.statusCode === 401) forget(cacheKey);
-                // A one-time secret is never kept: the reservation stays, without the body, and a
-                // replay is answered IDEMPOTENCY_RESULT_UNAVAILABLE like a lost response.
-                else if (mustNotKeep(res, body)) entry.state = 'unavailable';
-                else Object.assign(entry, { state: 'complete', status: res.statusCode, body, storedAt: Date.now() });
+        // A caller with an account also reserves the key in the node's storage. Past its daily number, and
+        // without an account, the key stays in this process's memory.
+        const shared = entry.share.startsWith('p:') && (shareCounts.get(entry.share) ?? 0) <= SHARED_PER_CALLER && sharedStoreReady();
+        if (!shared) {
+            keepWhenDone(res, cacheKey, entry, false);
+            next();
+            return;
+        }
+        reserve(cacheKey).then(seen => {
+            if (!seen) {
+                keepWhenDone(res, cacheKey, entry, true);
+                return next();
             }
-            return originalJson(body);
-        };
+            // Another process ran it, or this one did before it restarted. The storage keeps its time, so
+            // the next repeat asks there again.
+            forget(cacheKey);
+            answerRepeat(res, nodeId, seen);
+        }, (err: unknown) => {
+            logger.warn('[idempotency] the key could not be reserved in storage; this process alone protects it', { error: String(err) });
+            keepWhenDone(res, cacheKey, entry, false);
+            next();
+        }).catch(next);
+    };
+}
 
-        next();
+/** Keep the request's answer for a repeat when it is sent, in memory and, when `shared`, in the node's storage. */
+function keepWhenDone(res: Response, cacheKey: string, entry: CachedResponse, shared: boolean): void {
+    const unavailable = () => {
+        if (entry.state !== 'pending') return;
+        entry.state = 'unavailable';
+        if (shared) keepUnavailable(cacheKey);
+    };
+    res.once('finish', unavailable);
+    res.once('close', unavailable);
+
+    // Intercept response to cache it
+    const originalJson = res.json.bind(res);
+    res.json = function (body: unknown) {
+        if (cache.get(cacheKey) === entry) {
+            // A 401 means the credential was refused, so a refresh may try the same key.
+            if (res.statusCode === 401) { forget(cacheKey); if (shared) release(cacheKey); }
+            // A one-time secret is never kept: the reservation stays, without the body, and a
+            // replay is answered IDEMPOTENCY_RESULT_UNAVAILABLE like a lost response.
+            else if (mustNotKeep(res, body)) { entry.state = 'unavailable'; if (shared) keepUnavailable(cacheKey); }
+            else {
+                Object.assign(entry, { state: 'complete', status: res.statusCode, body, storedAt: Date.now() });
+                if (shared) keepAnswer(cacheKey, res.statusCode, body);
+            }
+        }
+        return originalJson(body);
     };
 }
