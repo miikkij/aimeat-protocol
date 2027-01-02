@@ -12,6 +12,8 @@
  *   - maintenancePageHtml(nodeId, message): renders the auto-refreshing maintenance page
  *
  * @version-history
+ *   2027-01-02 — The three 503 answers are the node's error envelope, with request_id and a suggested action
+ *     (Core 2027-01 HTTP-01 and HTTP-02). Codes and messages are unchanged.
  *   2026-12-29 — /v1/releases/ passes a maintenance stop.
  *   v1.3.0 — 2026-12-26 — A mirror's guard names the writes it lets through (MIRROR_ALLOWS), because it runs
  *     before every route now (security review portion 77, F-11690c49f8).
@@ -31,6 +33,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, MaintenanceState } from '../storage/interface.js';
+import { error, type HintAction } from '../middleware/envelope.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { logger } from '../utils/logger.js';
 import { escapeHtml as esc } from '../utils/html-escape.js';
@@ -52,6 +55,9 @@ const MIRROR_ALLOWS: Array<[methods: string[], path: RegExp]> = [
   [['POST'], /^\/v1\/secret-shares\/[^/]+\/revoke\/?$/i],
   [['DELETE'], /^\/v1\/vault\/device-keys\/[^/]+\/?$/i],
 ];
+
+/** Where a caller of a relay or a mirror finds the full node to ask. Both types answer it: it is a read. */
+const PEERS_HINT: HintAction = { description: 'Read the nodes this one knows, and send the request to a full node', method: 'GET', url: '/v1/federation/directory' };
 
 /**
  * Resolve the server-bootstrap directory for path resolution.
@@ -135,22 +141,16 @@ export function setupGuards(
       return;
     }
 
-    res.status(503).json({
-      ok: false, protocol: 'aimeat', version: 'v1', node: config.nodeId,
-      timestamp: new Date().toISOString(),
-      error: { code: 'MAINTENANCE_MODE', message: msg },
-    });
+    res.status(503).json(error(config.nodeId, 'MAINTENANCE_MODE', msg, 503, undefined, [
+      { description: 'The node is in maintenance: read its health, and send the request again when it is up', method: 'GET', url: '/v1/health' },
+    ]));
   });
 
   // ── Node-type guards ──
   // Relay nodes: stateless routers — no agent hosting, memory, work, boards
   const rejectForRelay: express.RequestHandler = (_req, res, next) => {
     if (config.nodeType === 'relay') {
-      res.status(503).json({
-        ok: false, protocol: 'aimeat', version: 'v1', node: config.nodeId,
-        timestamp: new Date().toISOString(),
-        error: { code: 'NODE_TYPE_UNSUPPORTED', message: 'Relay nodes do not host agents or data. Use a Full node.' },
-      });
+      res.status(503).json(error(config.nodeId, 'NODE_TYPE_UNSUPPORTED', 'Relay nodes do not host agents or data. Use a Full node.', 503, undefined, [PEERS_HINT]));
       return;
     }
     next();
@@ -165,11 +165,7 @@ export function setupGuards(
         next();
         return;
       }
-      res.status(503).json({
-        ok: false, protocol: 'aimeat', version: 'v1', node: config.nodeId,
-        timestamp: new Date().toISOString(),
-        error: { code: 'MIRROR_READ_ONLY', message: 'Mirror nodes are read-only. Direct writes to a Full node.' },
-      });
+      res.status(503).json(error(config.nodeId, 'MIRROR_READ_ONLY', 'Mirror nodes are read-only. Direct writes to a Full node.', 503, undefined, [PEERS_HINT]));
       return;
     }
     next();
