@@ -82,7 +82,7 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
   const router = Router();
   // Unauthenticated money path: keyed by address, so one visitor cannot open card pages without end.
   const buyLimit = rateLimit({ windowMs: 3_600_000, max: 20, keyBy: 'ip' });
-  // Reads and completions by the purchase id, which is 96 random bits: a limit against guessing.
+  // Reads and completions by the purchase id, which has 90 random bits: a limit against guessing.
   const holderLimit = rateLimit({ windowMs: 600_000, max: 300, keyBy: 'ip' });
 
   /**
