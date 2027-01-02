@@ -11,7 +11,7 @@
  *   the requester's server ended another way, and the emergency removal of that server (Core FED-15). While
  *   nobody knows whether the refund was made, the share stays out: given back then, the requester could
  *   have it on the other server and the provider here.
- * @structure giveBackTaken() · endAskedUnmade() · endAskedWith()
+ * @structure giveBackTaken() · endAskedUnmade() · endAskedWith() · givenBackSince()
  * @usage await endAskedUnmade(storage, work, disputeId);   // inside a transaction, with the dispute locked
  * @version-history
  *   v1.0.0 — 2027-01-02 — Initial (Core 2027-01 FED-48).
@@ -68,4 +68,14 @@ export async function endAskedWith(storage: Storage, nodeId: string): Promise<nu
     if (done) ended++;
   }
   return ended;
+}
+
+/**
+ * Did a removal of the other server (endAskedWith) give the share of this dispute back at `since` or after?
+ * A call that began at `since` and ends without an answer asks this before it takes the share again. Call
+ * it with the dispute locked.
+ */
+export async function givenBackSince(storage: Storage, disputeId: string, since: string): Promise<boolean> {
+  const entries = await storage.getDisputeAuditLog(disputeId, { events: ['refund_unanswered'] });
+  return entries.some(e => e.data.given_back !== undefined && Date.parse(e.timestamp) >= Date.parse(since));
 }

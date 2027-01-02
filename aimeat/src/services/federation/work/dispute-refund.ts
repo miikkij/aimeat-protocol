@@ -35,7 +35,8 @@
  *   finishAskedRefund() · takeOwedRefund()
  * @version-history
  *   v1.2.0 — 2027-01-02 — An accepted fault takes the share back before the requester's server is asked; the order was
- *     the other way, and a balance that fell in between left the refund owed (Core 2027-01 FED-48).
+ *     the other way, and a balance that fell in between left the refund owed (Core 2027-01 FED-48). A call that ends
+ *     after the other server was removed does not take the share again (FED-15).
  *   2026-12-25 — takeOwedRefund runs again after a lost deadlock (security review portion 58).
  *   v1.1.0 — 2026-12-23 — An answer is read by send.ts stepOutcome; an unsigned refusal through a hub ends no refund; the
  *     row is locked before a settlement is reopened (security review portion 47).
@@ -53,7 +54,7 @@ import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { disputedAmount, RefundHasNoReceiver, takeBackFromProvider } from '../../morsel/morsel.js';
 import { ACTIVE_DISPUTE, appendAuditEntry, resolveDisputeOnce, type DisputeClosing, type ResolveOutcome } from '../../disputes-record/audit.js';
 import { askedRefund, beginCall, dropAsked, endCall, dropOwed, keepAsked, keepOwed, owedRefund, stopAsking, type AskedRefund, type OwedRefund } from '../../disputes-record/across-records.js';
-import { giveBackTaken } from '../../disputes-record/taken-share.js';
+import { giveBackTaken, givenBackSince } from '../../disputes-record/taken-share.js';
 import { tellOperators } from '../../disputes-record/notices.js';
 import { signWorkStep, type WorkDisputeEvent } from './wire.js';
 import { errorOf, sendWorkStep, stepOutcome } from './send.js';
@@ -200,6 +201,11 @@ function balanceShort(work: WorkRecord, refund: number): Refusal {
   return { ok: false, status: 409, code: 'PROVIDER_BALANCE_SHORT', message: `Your balance holds fewer than the ${refund} morsels this work paid you, so nothing changed.`, details: { refund_morsels: refund, tracking_code: work.trackingCode } };
 }
 
+/** The other server was removed here while it was asked, and the provider has the share back. */
+function peerRemoved(work: WorkRecord): Refusal {
+  return { ok: false, status: 502, code: 'PEER_UNREACHABLE', message: `The operator of this server removed ${work.federation?.peerNode} while it was asked for the refund. The morsels taken for the refund are back in the provider's balance, and the dispute stays open.` };
+}
+
 /** What a caller reads while the answer to a refund, its own call's or an earlier one's, is not known. */
 const WAITS = 'The refund was asked for and the answer did not come. The dispute waits for it, and this server asks again every hour.';
 
@@ -232,6 +238,10 @@ async function askOther(deps: Deps, work: WorkRecord, disputeId: string, ask: As
       // taken went back with it, so it is taken again; a balance that holds less now leaves it owed.
       if (active && !await endCall(storage, disputeId, turn.call, 'unknown')) {
         const { taken, ...mine } = turn.mine;
+        // Or the operator removed the other server while it was asked. No answer comes any more, so the share
+        // stays where the removal put it (Core FED-15).
+        const began = mine.calls.find(c => c.id === turn.call)?.at ?? mine.asked_at;
+        if (taken !== undefined && await givenBackSince(storage, disputeId, began)) return peerRemoved(work);
         const again = taken !== undefined && await takeBackFromProvider(storage, work, { toRequester: ask.to_requester });
         await keepAsked(storage, { ...mine, calls: [], unanswered: true, ...(again ? { taken } : {}) });
       }
