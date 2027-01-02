@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2027-01-02 — The comment on a board's rules names toll_morsels.
  *   2026-12-30 — aimeat_publish_requests is probed with a decision, which its new `revision` rides on.
  *   2026-12-30 — aimeat_admin_computers is probed on 'add'; its list is measured in hosted-computers-dispatch.test.ts.
  *   2026-12-29 — aimeat_admin_account_restore is probed on 'restore'; its other actions are measured in account-restore-dispatch.test.ts.
@@ -371,7 +372,7 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_flag_report: { shaped: { target_type: 'app', reason: 'other' }, always: { target_type: 'app', reason: 'other' } },
     // A package is { name, content_type, entries: [{ key }] }.
     aimeat_knowledge_create: { shaped: { package: { name: 'zqxpackagezqx', content_type: 'idea', entries: [{ key: 'zqxpackagezqx' }] } } },
-    // The rules object takes posting, categories, default_ttl_hours and post_cost only.
+    // The rules object takes posting, categories, default_ttl_hours and toll_morsels (post_cost until 5.2.0) only.
     aimeat_board_rules_set: { shaped: { rules: { posting: 'anyone', categories: ['zqxruleszqx'] } }, always: { rules: { posting: 'anyone', categories: ['zqxruleszqx'] } } },
     // owner, members, public or organism:<id>.
     aimeat_skill_update: { shaped: { visibility: 'members' }, always: { visibility: 'members' } },

@@ -12,6 +12,7 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2027-01-02 — A post's limit is `max_toll_morsels`; `max_cost` is taken for one release (Core PACE-11).
  *   2026-12-28 — The read of one post and of its replies answer a person's own reply under a withheld post,
  *     with `parent_removed` (security review portion 85, C-8).
  *   2026-12-25 — GET /subscribers answers a board the caller has no relation to as a missing one
@@ -24,7 +25,7 @@
  *     the content risk marks; the replies come in pages. A closed board asks an app or agent social:read.
  *     Deleting a post, visibility and subscribers admit the person whose agent keeps the board, and a
  *     post's delete also the operator, on the trail. allowed_gaiis goes to the board's keeper, the
- *     people on it and the operator. POST posts takes max_cost.
+ *     people on it and the operator. POST posts takes the most morsels the writer accepts.
  *   2026-12-14 — GET /v1/boards/:id/posts answers 404 NOT_FOUND for a board that does not exist, as POST
  *     to it and aimeat_board_read do; it answered an empty page.
  *   2026-11-21 — A deleted post's content risk marks go with it (services/content-risk/risk-keys.ts); GET
@@ -144,6 +145,7 @@ import {
   loadServedProvenance, loadServedProvenanceMany, provenanceItemBlock, setProvenanceHeaders,
 } from '../services/ai/provenance-marks.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
+import { PACING_NAMES, takeAmount } from '../services/morsel/pacing-names.js';
 
 export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -350,12 +352,17 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
 
   // POST /v1/boards/:boardId/posts — post to a board (any scoped principal: agent, GEAI or app)
   router.post('/v1/boards/:boardId/posts', requireAuth(), requireExternalPrincipal(), requireScope('social:write'), validateBody(BoardPostSchema, config.nodeId), async (req, res) => {
-    // The whole post — access, the extension hook, the public-board price, the provenance stamp, the
+    // The whole post — access, the extension hook, the public-board pacing, the provenance stamp, the
     // record, the SSE event and the subscriber fan-out — is services/boards/post.ts, which
     // aimeat_board_post also calls. It used to be written out here, and the tool surface then had a
-    // thinner copy of it: no board load at all, so no access check, no price and no hook. The event
+    // thinner copy of it: no board load at all, so no access check, no pacing and no hook. The event
     // and the subscriber notification were the last two pieces still living only on this door.
-    const { title, body, category, tags, ttl_hours, max_cost, ai_provenance, ai_provenance_id } = req.body ?? {};
+    const { title, body, category, tags, ttl_hours, ai_provenance, ai_provenance_id } = req.body ?? {};
+    const limit = takeAmount(req.body ?? {}, PACING_NAMES.postLimit);
+    if (!limit.ok) {
+      res.status(limit.status).json(error(config.nodeId, limit.code, limit.message));
+      return;
+    }
     const out = await createBoardPost({ storage, config }, {
       gaii: resolve(req),
       roles: await rolesWithOperator(storage, req.auth),
@@ -363,7 +370,8 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
       scopes: req.auth!.scopes ?? [],
     }, {
       boardId: req.params.boardId as string,
-      title, body, category, tags, ttlHours: ttl_hours, maxCost: max_cost,
+      title, body, category, tags, ttlHours: ttl_hours,
+      maxTollMorsels: limit.value as number | undefined, limitUnderOldName: limit.used !== PACING_NAMES.postLimit.name,
       // How the post was made, as aimeat_board_post takes it (aiprov D5). The service refuses a
       // declaration the caller may not make before it charges the board's price.
       declaredProvenanceId: ai_provenance_id,

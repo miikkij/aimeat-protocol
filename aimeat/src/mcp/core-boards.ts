@@ -12,6 +12,7 @@
  * @structure registerCoreBoardTools(mcp, deps, caller)
  * @usage registerCoreBoardTools(mcp, { storage, config, agentGaii }, caller);
  * @version-history
+ *   2027-01-02 — aimeat_board_post takes max_toll_morsels; max_cost is taken for one release (Core PACE-11).
  *   2026-12-28 — aimeat_board_read with post_id answers a person's own reply under a withheld post, with
  *     parent_removed (security review portion 85, C-8).
  *   2026-12-22 — aimeat_board_read takes post_id (the replies under a post, in pages) and cursor, and its
@@ -48,6 +49,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { riskForRead, boardRiskItems, withRisk } from '../services/content/risk-read.js';
+import { PACING_NAMES, takeAmount } from '../services/morsel/pacing-names.js';
 
 export function registerCoreBoardTools(
   mcp: McpServer,
@@ -128,9 +130,11 @@ mcp.registerTool(
         inputSchema: zodShapeFor('aimeat_board_post'),
         annotations: annotationsFor('aimeat_board_post'),
     },
-    async ({ board_id, title, body, category, ai_provenance, ai_provenance_id, ttl_hours, max_cost }) => {
+    async ({ board_id, title, body, category, ai_provenance, ai_provenance_id, ttl_hours, max_toll_morsels, max_cost }) => {
+        const limit = takeAmount({ max_toll_morsels, max_cost }, PACING_NAMES.postLimit);
+        if (!limit.ok) return { content: [{ type: 'text' as const, text: `${limit.code}: ${limit.message}` }], isError: true };
         // ONE implementation (services/boards/post.ts). This tool never loaded the board, so it
-        // had no access check, no price on a public board, no pre_board_post hook and no bound
+        // had no access check, no pacing on a public board, no pre_board_post hook and no bound
         // on title or body. Any agent holding social:write posted into any board on the node,
         // including another owner's private one, for free.
         const session = caller();
@@ -143,7 +147,7 @@ mcp.registerTool(
             boardId: board_id, title, body, category,
             // The post's own lifetime, as POST /v1/boards/:boardId/posts takes it (unit 3b).
             ...(ttl_hours !== undefined ? { ttlHours: ttl_hours } : {}),
-            ...(max_cost !== undefined ? { maxCost: max_cost } : {}),
+            maxTollMorsels: limit.value as number | undefined, limitUnderOldName: limit.used !== PACING_NAMES.postLimit.name,
             declaredProvenanceId: ai_provenance_id,
             declaredProvenance: toDeclaredProvenance(ai_provenance),
             pipeline: 'mcp.board_post',

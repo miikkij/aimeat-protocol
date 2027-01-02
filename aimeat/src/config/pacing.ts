@@ -16,9 +16,10 @@
  *   MORSEL_PRICE_NAMES_REMOVED_IN with the same code (ruling
  *   decision-4-0-0-sharing-morsel-price-ja-cost-morsels-saavat-nimen-toll;
  *   services/morsel/toll-morsels-names.ts).
- * @structure MORSEL_PRICE_FIELDS_REMOVED_IN · MORSEL_PRICE_NAMES_REMOVED_IN
+ * @structure MORSEL_PRICE_FIELDS_REMOVED_IN · MORSEL_PRICE_NAMES_REMOVED_IN · PACING_NAMES_REMOVED_IN
  * @usage message: `price.morsels was removed in ${MORSEL_PRICE_FIELDS_REMOVED_IN}: ...`
  * @version-history
+ *   v1.4.0 — 2027-01-02 — PACING_NAMES_REMOVED_IN, for the board and renegotiation names (Core PACE-11).
  *   v1.3.0 — 2026-12-28 — Node 5.0.0: both old names are refused; the refusal text names the release.
  *   v1.2.0 — 2026-12-25 — legacyMorselFieldsLive and MORSEL_PRICE_DEPRECATION are gone: every 4.x node
  *     refuses the old fields and sends no mirror of them.
@@ -36,3 +37,10 @@ export const MORSEL_PRICE_FIELDS_REMOVED_IN = '4.0.0';
  * `cost.morsels`. 4.0.0 announced it. The refusal text names it.
  */
 export const MORSEL_PRICE_NAMES_REMOVED_IN = '5.0.0';
+
+/**
+ * The release that stops taking the last names that called a pacing amount a cost or a price: a board's
+ * `post_cost` and `max_cost`, and `new_price_per_call` for a contract on pacing
+ * (services/morsel/pacing-names.ts). The release before it takes them with the Deprecation headers.
+ */
+export const PACING_NAMES_REMOVED_IN = '5.2.0';

@@ -11,6 +11,8 @@
  *   import { registerBoardsTools } from './boards.js';
  *   registerBoardsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2027-01-02 — The effective rules name the pacing amount `toll_morsels` and `toll_morsels_per_kb`, with
+ *     the old names beside them for one release (Core PACE-11).
  *   2026-12-26 — The board-posts resource answers a missing board with NOT_FOUND and the next step.
  *   2026-12-24 — aimeat_board_list gives a board's reader list to the callers GET /v1/boards gives it to
  *     (security review, item 32.5; Jouni, 2026-12-24).
@@ -83,7 +85,7 @@ import type { Storage, BoardRecord } from '../storage/interface.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
-import { createBoardReply, deleteBoardPost, boardPostPrice, DEFAULT_TTL_HOURS } from '../services/boards/post.js';
+import { createBoardReply, deleteBoardPost, boardPostToll, DEFAULT_TTL_HOURS } from '../services/boards/post.js';
 import { setBoardVisibilityAs } from '../services/boards/visibility.js';
 import { isOneBoardChange, ONE_BOARD_CHANGE } from '../tool-catalog/definitions/boards.js';
 import { toolError } from './tool-error.js';
@@ -104,6 +106,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { resourceRefusal } from './resource-refusal.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { PACING_NAMES, withOldName } from '../services/morsel/pacing-names.js';
 
 /**
  * The rules a board actually runs on, defaults filled in: what an author meets when posting. The
@@ -111,22 +114,22 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
  * nothing an agent read at creation mentioned the week.
  *
  * `rules` on a board is what its keeper SET, and it is absent when they set nothing, which is the
- * case that bit. The price is boardPostPrice's own answer for an empty post, so the board's price
- * and the node's base price are read from one place.
+ * case that bit. The pacing amount is boardPostToll's own answer for an empty post, so the board's
+ * amount and the node's base amount are read from one place.
  */
 function effectiveBoardRules(board: BoardRecord, config: AimeatConfig): Record<string, unknown> {
     const r = board.rules ?? {};
     const defaultPosting = board.visibility === 'public' ? 'anyone'
         : board.visibility === 'shared' || board.visibility.startsWith('organism:') ? 'members'
         : board.visibility === 'system' ? 'operators' : 'owner';
-    const basePrice = boardPostPrice(board, config, 0);
+    const toll = boardPostToll(board, config, 0);
     return {
         posting: r.posting ?? defaultPosting,
         // Empty means any category, or none, is accepted.
         categories: r.categories ?? [],
         default_ttl_hours: r.defaultTtlHours ?? DEFAULT_TTL_HOURS,
-        post_cost: basePrice,
-        post_cost_per_kb: basePrice > 0 ? config.boardPostCostPerKb : 0,
+        ...withOldName(PACING_NAMES.boardPost, toll),
+        ...withOldName(PACING_NAMES.boardPostPerKb, toll > 0 ? config.boardPostCostPerKb : 0),
     };
 }
 

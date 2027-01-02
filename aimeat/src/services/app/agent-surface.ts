@@ -19,6 +19,8 @@
  *   import { buildAppAgentSurface } from './agent-surface.js';
  *   const surface = await buildAppAgentSurface(storage, config, app);
  * @version-history
+ *   2027-01-02 — A free listing shows its pacing as `toll_morsels` and has no price fields, as on
+ *     GET /v1/exchange/offerings; its morsels stood in `base_price` (Core PACE-05).
  *   2026-11-04 — The cached surface carries MEMORY_ANY_LEVEL_TAG (codebase analysis 2026-11-03, item C4).
  *   v1.1.0 — 2026-08-01 — TARGET-058 Phase 4: `ai_transparency` on the surface — whether the app's own
  *     bytes carry a provenance record, whether it asked for the scope that lets it generate content,
@@ -32,7 +34,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
 import { cached, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
 import { listSkillsByBinding } from '../skills.js';
-import { filterOfferings } from '../exchange/market.js';
+import { filterOfferings, presentOffering } from '../exchange/market.js';
 import { parseAppScopes } from '../subdomain/protected-resource.js';
 
 /** The metered EXCHANGE coordinate an app's tools are sold under. */
@@ -54,14 +56,19 @@ export interface AppSurfaceAgent {
   goal?: string;
 }
 
-/** One EXCHANGE listing whose coordinate is this app's tool surface. */
+/**
+ * One EXCHANGE listing whose coordinate is this app's tool surface. A listing sold for money has `unit`,
+ * `base_price` (micro-units) and `currency`; a free one has none of them (presentOffering).
+ */
 export interface AppSurfaceOffering {
   offering_id: string;
   title: string;
   tool: string;
-  unit: string;
-  base_price: number;
-  currency: string | null;
+  unit?: string;
+  base_price?: number;
+  currency?: string | null;
+  /** The pacing amount per call, in morsels. */
+  toll_morsels: number;
   provider: string;
 }
 
@@ -182,13 +189,12 @@ export async function buildAppAgentSurface(
           return entry;
         }),
         exchange: {
-          offerings: offerings.map(off => ({
+          offerings: offerings.map(o => presentOffering(config, o)).map(off => ({
             offering_id: off.offeringId,
             title: off.title,
             tool: off.action,
-            unit: off.unit,
-            base_price: off.basePrice,
-            currency: off.currency,
+            ...(off.unit === 'money' ? { unit: off.unit, base_price: off.basePrice, currency: off.currency } : {}),
+            toll_morsels: off.toll_morsels,
             provider: off.providerOwner,
           })),
           browse: `${b}/v1/exchange/offerings?ext=${encodeURIComponent(appToolExt(owner, filename))}`,

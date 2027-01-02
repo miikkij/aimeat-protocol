@@ -20,6 +20,8 @@
  *   matchOfferings · filterOfferings · enrichNeeds · resolveOfferingPricing
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2027-01-02 — A pacing amount is stored in a field of its own, never in the price (Core PACE-05;
+ *     services/metered/per-call-amount.ts). Both forms are read, and every write stores the new one.
  *   2026-12-30 — A listing, a need and a bid are read by one typed reader each (./internal/market-records.ts),
  *     once a row: a record with a field of another type is left out or reads without that field, and the other
  *     records still answer (security review portion 98, V2-1, V2-2, V2-9).
@@ -92,6 +94,7 @@ import type { EntitlementUnit, PricingSpec, AppToolSurface, AgentWorkSurface, Se
 import type { Provenance, OdpsExtras } from '../../models/odps-schemas.js';
 import type { FreshnessBrief } from '../datapackage-record/freshness.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
+import { storedOffering } from '../metered/per-call-amount.js';
 import { resolvePacingToll } from '../metered/settlement.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
@@ -547,7 +550,7 @@ async function putPublic(storage: Storage, ownerGhii: string, key: string, value
 export function newOfferingId(): string { return `off-${randomUUID().slice(0, 12)}`; }
 
 export async function putOffering(storage: Storage, o: Offering): Promise<Offering> {
-  await putPublic(storage, o.providerGhii, OFFERING_PREFIX + o.offeringId, o, 'exchange-offering');
+  await putPublic(storage, o.providerGhii, OFFERING_PREFIX + o.offeringId, storedOffering(o), 'exchange-offering');
   return o;
 }
 /**
@@ -560,7 +563,7 @@ export async function moveOffering(storage: Storage, from: string, o: Offering):
   const was = await storage.getMemoryMeta(from, key);
   const now = new Date().toISOString();
   await storage.setMemory({
-    key, ownerGaii: o.providerGhii, value: o, visibility: 'public', tags: ['exchange-offering'], ttlHours: null, version: 1,
+    key, ownerGaii: o.providerGhii, value: storedOffering(o), visibility: 'public', tags: ['exchange-offering'], ttlHours: null, version: 1,
     createdAt: was?.createdAt ? new Date(was.createdAt).toISOString() : now, updatedAt: now,
   });
   await storage.deleteMemory(from, key);

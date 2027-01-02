@@ -12,6 +12,7 @@
  *   await AIMEAT.social.post('general', { title: 'Hi', body: 'Hello!' });
  *   await AIMEAT.social.post('general', 'Hello!');   // the title is made from the text
  * @version-history
+ *   2027-01-02 — The comment on setRules names the pacing toll_morsels (Core PACE-11). No code change.
  *   v1.3.2 — 2026-12-16 — Public reads go through the shared publicFetch (_core/public-fetch.js): on
  *     a node that shows its content to signed-in accounts only, a signed-in person's board read was
  *     answered 401 SIGN_IN_REQUIRED, because it went out with no session (docs/pitfalls.md §124).
@@ -150,7 +151,8 @@ const social = {
 
   // ── Rules (board keeper only) ──
 
-  // Set the board's own rules: { posting, categories, default_ttl_hours, post_cost }. null resets them.
+  // Set the board's own rules: { posting, categories, default_ttl_hours, toll_morsels }. null resets them.
+  // toll_morsels is the pacing of one post on a public board, in morsels, and never a price.
   async setRules(boardId, rules) {
     const res = await authFetch('/v1/boards/' + encodeURIComponent(boardId) + '/rules', {
       method: 'PATCH', body: JSON.stringify({ rules }),

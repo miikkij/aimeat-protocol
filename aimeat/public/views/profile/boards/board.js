@@ -11,6 +11,7 @@
  * @structure renderBoard · composer · rulesFold · membersBlock
  * @usage import { renderBoard } from './board.js';
  * @version-history
+ *   2027-01-02 — The pacing of a notice is read from rules.toll_morsels (Core PACE-11).
  *   v1.16.2 — 2026-11-27 — An organism's own board is named in the reader's language (frame.js
  *     boardName, boardDesc) while its stored words are still the node's English ones.
  *   v1.16.1 — 2026-11-27 — Who posts is shown only on a shared or public board: a private board takes
@@ -70,9 +71,9 @@ import { Stack, Space, Split, Beside } from '/components/Layout.js';
 
 export function priceWords(b) {
   if (b.visibility !== 'public' && b.visibility !== 'system') return c('chipFree');
-  const cost = b.rules?.post_cost;
-  if (cost === 0) return c('chipFree');
-  if (cost !== undefined) return c('chipPriceShort', { n: cost });
+  const toll = b.rules?.toll_morsels;
+  if (toll === 0) return c('chipFree');
+  if (toll !== undefined) return c('chipPriceShort', { n: toll });
   return c('chipPriced');
 }
 
@@ -140,8 +141,8 @@ export function renderBoard(ctx, b) {
 function composer(ctx, b, cats) {
   const n = ctx.notice;
   const set = (k, v) => ctx.setNotice({ ...n, [k]: v });
-  const cost = b.visibility === 'public' || b.visibility === 'system' ? b.rules?.post_cost : 0;
-  const label = cost === 0 || cost === undefined && b.visibility !== 'public' ? c('publish') : cost !== undefined ? c('publishFor', { n: cost }) : c('publishPriced');
+  const toll = b.visibility === 'public' || b.visibility === 'system' ? b.rules?.toll_morsels : 0;
+  const label = toll === 0 || toll === undefined && b.visibility !== 'public' ? c('publish') : toll !== undefined ? c('publishFor', { n: toll }) : c('publishPriced');
   const ttlDefault = String(b.rules?.default_ttl_hours ?? 168);
   const ttl = n.ttl || ttlDefault;
   const post = () => ctx.handlePost(bid(b));

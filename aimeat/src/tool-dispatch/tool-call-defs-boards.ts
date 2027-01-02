@@ -8,6 +8,7 @@
  * @structure boardTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { boardTools } from './tool-call-defs-boards.js';
  * @version-history
+ *   2027-01-02 -- aimeat_board_post forwards max_toll_morsels, and max_cost for one release (Core PACE-11).
  *   2026-12-24 -- aimeat_board_rules_set forwards visibility and remove_post_id to their routes (security
  *     review, item 32.6).
  *   2026-12-22 -- aimeat_board_read writes its two paths out, so check:field-reach reads its routes.
@@ -47,6 +48,7 @@ export const boardTools: ConnectCliToolDefinition[] = [
             const category = optionalString(input, 'category');
             if (category) body.category = category;
             const ttlHours = optionalNumber(input, 'ttl_hours'); if (ttlHours !== undefined) body.ttl_hours = ttlHours;
+            const maxToll = optionalNumber(input, 'max_toll_morsels'); if (maxToll !== undefined) body.max_toll_morsels = maxToll;
             const maxCost = optionalNumber(input, 'max_cost'); if (maxCost !== undefined) body.max_cost = maxCost;
             return client.post(`/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}/posts`, withProvenanceFields(body, input));
         },

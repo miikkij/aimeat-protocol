@@ -21,6 +21,8 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes, caller);
  * @version-history
+ *   2027-01-02 — aimeat_exchange_proposal_decide shows a pacing contract's `toll_morsels`; `unit` and
+ *     `price_per_call` stay beside it for one release (Core PACE-05).
  *   2026-12-30 — aimeat_exchange_work_list takes `work_id`: one item whole (security review portion 98, V8-4).
  *   2026-12-27 — A refused input names the fields of an app that opens for some only to a caller who may read them.
  *   2026-12-26 — aimeat_app_tool_invoke answers APP_TOOLS_NOT_FOUND for an app the operator hid, except to
@@ -133,6 +135,8 @@ import { deliverWork } from '../services/exchange/work-deliver.js';
 import { startWork } from '../services/exchange/work-start.js';
 import { decideProposal, listProposalsForOwner, proposalViews } from '../services/exchange/proposals.js';
 import { givenUpView } from '../services/exchange/accept.js';
+import { presentContractTerms } from '../services/exchange/market.js';
+import { oldNamesAnswered } from '../services/morsel/pacing-names.js';
 import { sendExchangeNotice } from '../services/exchange/notice.js';
 import { takeDesignations } from '../commerce/beneficiary-designation.js';
 import { recordCallDuration } from '../services/telemetry/call-timing.js';
@@ -384,7 +388,9 @@ export function registerExchangeRunTools(
                 proposal_id: done.proposal.proposalId, status: done.proposal.status,
                 ...(ent ? {
                     entitlement: {
-                        ext: ent.ext, action: ent.action, price_per_call: ent.pricePerCall, unit: ent.unit, state: ent.state, cap_units: ent.budget.capUnits,
+                        ext: ent.ext, action: ent.action, ...presentContractTerms(config, ent), state: ent.state, cap_units: ent.budget.capUnits,
+                        // A pacing contract has no price. Its amount stood here under these names until 2027-01-02.
+                        ...(ent.unit === 'morsels' && oldNamesAnswered() ? { unit: ent.unit, price_per_call: ent.pricePerCall } : {}),
                         // What was left of a paid period or block that the new price ended.
                         ...(ent.droppedPaid ? { replaced_plan: givenUpView(ent.droppedPaid) } : {}),
                     },

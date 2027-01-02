@@ -10,6 +10,7 @@
  *   questionsSchema · boardRulesInput · organismAudienceInput · wsGrantShape · tokenMap
  * @usage import { flexibleBoolean } from '../input-schemas.js';  owner_scope: { …, zod: flexibleBoolean }
  * @version-history
+ *   2027-01-02 — A board's rules take toll_morsels; post_cost is the old name until 5.2.0.
  *   v1.8.0 — 2026-12-26 — memoryLifetimeInput: aimeat_memory_write's ttl_hours (security review U8, C3 and C4).
  *   v1.7.0 — 2026-12-25 — itemShape takes the price the buyer read (security review portion 56).
  *   v1.6.0 — 2026-11-27 — itemShape takes kind `membership`: one period of a role an app's owner sells.
@@ -82,7 +83,8 @@ export const boardRulesInput = z.strictObject({
     posting: z.enum(['owner', 'members', 'anyone']).optional(),
     categories: z.array(z.string().max(INPUT_LIMITS.name)).optional(),
     default_ttl_hours: z.number().optional(),
-    post_cost: z.number().optional(),
+    toll_morsels: z.number().optional().describe('The morsels of pacing one post on a public board takes.'),
+    post_cost: z.number().optional().describe('The old name of toll_morsels. Send toll_morsels: node 5.2.0 refuses this one.'),
 });
 
 /**

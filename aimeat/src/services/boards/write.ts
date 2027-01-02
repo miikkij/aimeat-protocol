@@ -46,6 +46,8 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 -- A rule set names its pacing amount `toll_morsels`; `post_cost` is taken and answered
+ *     beside it until config/pacing.ts PACING_NAMES_REMOVED_IN (Core PACE-11).
  *   2026-12-28 — deleteBoardById removes the mark of a cortex's board its account closed (closed-by-account.ts).
  *   2026-12-25 -- A board, and a name added to its reader list, are stored only while those accounts stand
  *     (security review portion 58, C1).
@@ -119,13 +121,14 @@ import { boardVisibilityDefault } from '../content-defaults.js';
 import { classifyContainerAfterWrite } from '../classification/classify-on-write.js';
 import { boardTarget } from '../classification/containers.js';
 import { audienceCapOf, audienceOfVisibility, capByOf, capRefusalOf } from '../classification/audience-cap.js';
+import { PACING_NAMES, takeAmount, withOldName } from '../morsel/pacing-names.js';
 
 /** The bounds BoardRulesSchema applies on the HTTP door. */
 export const BOARD_RULE_LIMITS = {
     categoriesMax: 20,
     categoryMax: 64,
     ttlHoursMax: 8760,
-    postCostMax: 100_000,
+    tollMorselsMax: 100_000,
 } as const;
 
 const POSTING_RULES = ['owner', 'members', 'anyone'] as const;
@@ -162,11 +165,12 @@ export function normalizeBoardRules(raw: unknown): { ok: true; rules?: BoardRule
         }
         rules.defaultTtlHours = n;
     }
-    const cost = r.post_cost ?? r.postCost;
-    if (cost !== undefined) {
-        const n = Number(cost);
-        if (!Number.isInteger(n) || n < 0 || n > BOARD_RULE_LIMITS.postCostMax) {
-            return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `rules.post_cost must be a whole number of morsels from 0 to ${BOARD_RULE_LIMITS.postCostMax}` };
+    const toll = takeAmount(r, PACING_NAMES.boardPost);
+    if (!toll.ok) return toll;
+    if (toll.value !== undefined) {
+        const n = Number(toll.value);
+        if (!Number.isInteger(n) || n < 0 || n > BOARD_RULE_LIMITS.tollMorselsMax) {
+            return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `rules.${toll.used} must be a whole number of morsels from 0 to ${BOARD_RULE_LIMITS.tollMorselsMax}` };
         }
         rules.postCost = n;
     }
@@ -181,7 +185,7 @@ export function boardRulesBlock(board: Pick<BoardRecord, 'rules'>): Record<strin
         ...(r.posting ? { posting: r.posting } : {}),
         ...(r.categories ? { categories: r.categories } : {}),
         ...(r.defaultTtlHours !== undefined ? { default_ttl_hours: r.defaultTtlHours } : {}),
-        ...(r.postCost !== undefined ? { post_cost: r.postCost } : {}),
+        ...(r.postCost !== undefined ? withOldName(PACING_NAMES.boardPost, r.postCost) : {}),
     };
 }
 

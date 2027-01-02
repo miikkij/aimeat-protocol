@@ -27,6 +27,7 @@
  *   const { offerings } = await AIMEAT.exchange.list({ q: 'company' });
  *   const contract = await AIMEAT.exchange.accept(offerings[0].offeringId, { capUnits: 500 });
  * @version-history
+ *   v1.3.0 — 2027-01-02 — propose() takes newTollMorsels, the pacing of a free contract (Core PACE-11).
  *   v1.2.1 — 2026-12-25 — The public market opens with an ended session, startWork() twice at the same
  *     moment is one order, and update() keeps the plans of agent work (security review portion 56).
  *   v1.1.3 — 2026-12-23 — odpsCompleteness(offering, lang) labels its fields in the page's language

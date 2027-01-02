@@ -25,6 +25,7 @@
  *   const all = await listAllEntitlementsForMerge(storage);   // { key, value } — the key matters
  *   await mergeOwnerEntitlements(storage, group, { dryRun });
  * @version-history
+ *   2027-01-02 — A record is read through services/metered/per-call-amount.ts, which takes both stored forms.
  *   2026-12-22 — A right of an erased account is not folded into the contract of the next holder of its name
  *     (change-prover on security review portion 36).
  *   2026-10-27 — listAllEntitlementsForMerge reads the two service namespaces only (serviceRows): a
@@ -40,6 +41,7 @@ import {
   NS_ENTITLEMENT, NS_GRANT_PUBLIC, type MeteredEntitlement,
 } from '../metered/entitlements.js';
 import { heldSince, madeByEarlierHolder } from '../metered/holder.js';
+import { readStoredContract } from '../metered/per-call-amount.js';
 
 /**
  * Every live right on the node, contracts and grants alike — the input to the owner-key migration,
@@ -52,7 +54,7 @@ export async function listAllEntitlementsForMerge(storage: Storage): Promise<Arr
   ]);
   const out: Array<{ key: string; value: MeteredEntitlement }> = [];
   for (const r of [...bought, ...granted]) {
-    const value = r.value as MeteredEntitlement | null;
+    const value = readStoredContract(r.value);
     // A right of an earlier holder of the name is not folded into the present one's (metered/holder.ts). Their
     // erasure ended it, so one that still runs is this holder's own, whatever its date.
     if (value && !(value.state === 'revoked' && await madeByEarlierHolder(storage, value))) out.push({ key: r.key, value });

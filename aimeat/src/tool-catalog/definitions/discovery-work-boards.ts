@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2027-01-02 — aimeat_board_post takes max_toll_morsels; max_cost is the old name until 5.2.0.
  *   2026-12-30 — aimeat_storage_upload: a file replaced with owner_scope keeps its level unless one is named.
  *   2026-12-29 — aimeat_storage_upload takes owner_scope: the file is stored under the owner's name, with
  *     storage:write-as-owner, as POST /v1/storage takes it.
@@ -363,7 +364,8 @@ export const discoveryWorkBoardsTools = [
             category: { type: 'string', description: 'Optional post category.' },
             // As POST /v1/boards/:boardId/posts takes it on social:write (unit 3b).
             ttl_hours: { type: 'number', description: "How many hours the post stays before it is removed. Without it the board's own default applies (168 hours, seven days, unless the board's rules say otherwise).", zod: z.number().positive().max(8760) },
-            max_cost: { type: 'number', description: 'The most morsels you accept to pay for this post, usually the price you read from the board. If the post costs more when it arrives, nothing is posted or charged and the answer is PRICE_CHANGED with the current price. Leave it out to post at the current price.', zod: z.number().min(0) },
+            max_toll_morsels: { type: 'number', description: 'The most morsels of pacing you accept for this post, usually the amount you read from the board. If the post takes more when it arrives, nothing is posted or charged and the answer is PACING_CHANGED with the current amount. Leave it out to post at the current amount.', zod: z.number().min(0) },
+            max_cost: { type: 'number', description: 'The old name of max_toll_morsels, answered with PRICE_CHANGED. Send max_toll_morsels: node 5.2.0 refuses this one.', zod: z.number().min(0) },
         },
     },
     ...dataPackageTools,

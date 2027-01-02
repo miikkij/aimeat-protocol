@@ -11,9 +11,9 @@
  *       same owner's other principals, and whoever is on `allowedGaiis`; a system board from an
  *       operator. Over MCP any agent holding `social:write` posted into any of them, including
  *       another owner's private board.
- *     - THE COST. A public board charges morsels per post, scaled by length, and refuses with 402
- *       when the balance does not cover it. Over MCP it was free, so the anti-flood price on the one
- *       surface everybody reads applied only to the door nobody uses.
+ *     - THE PACING. A public board takes morsels per post, scaled by length, and refuses with 402
+ *       when the balance does not cover it. Over MCP it took none, so the brake on the one surface
+ *       everybody reads applied only to the door nobody uses.
  *     - THE EXTENSION HOOK. `pre_board_post` lets an installed extension refuse a post. It never ran
  *       over MCP, so a moderation extension was advisory on the agent surface.
  *     - THE SHAPE. Title 1-256, body 1-200 000, category up to 64, at most 20 tags of 64. The tool
@@ -22,14 +22,16 @@
  *   One capability, one implementation, whatever the interface — CLAUDE.md, Backend.
  * @structure
  *   - BOARD_POST_LIMITS — the shape bounds, shared with the REST validator
- *   - createBoardPost() — access, hook, price, provenance, record; a refusal or the post
+ *   - createBoardPost() — access, hook, pacing, provenance, record; a refusal or the post
  *   - createBoardReply() — the same access rule, which neither door applied to a reply
- *   - boardPostPrice() — the board's own price or the node's, plus the per-kB flood price
+ *   - boardPostToll() — the board's own pacing amount or the node's, plus the amount per kB
  *   - updateBoardPost() — a notice taken down as handled, or given more time
  * @usage
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 — The amount a post takes is called pacing: boardPostToll, maxTollMorsels and the code
+ *     PACING_CHANGED (Core PACE-11). What a post takes is unchanged.
  *   2026-12-27 — removePostAsStaff, for the content review. On a node with moderation.binding_decisions an
  *     operator removes somebody else's post there, with a reason (consumer accounts phase 5, rows 7 and 10).
  *   2026-12-25 — A post, a reply and a change of a post on a board the caller has no relation to answer
@@ -80,6 +82,7 @@ import { postForReader } from '../boards-read/posts-page.js';
 import { isOperatorCaller } from '../operator/override.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
+import { PACING_NAMES, pacingChangedCode } from '../morsel/pacing-names.js';
 
 /** The bounds BoardPostSchema applies on the HTTP door, named here so both doors share them. */
 export const BOARD_POST_LIMITS = {
@@ -109,8 +112,10 @@ export interface BoardPostInput {
     category?: string;
     tags?: string[];
     ttlHours?: number;
-    /** The most the caller accepts to pay, in morsels: the price they read. A higher one is refused. */
-    maxCost?: number;
+    /** The most the caller accepts for this post, in morsels: the pacing amount they read. A higher one is refused. */
+    maxTollMorsels?: number;
+    /** The request named it by its old name, so a refusal names and codes it as that caller knows it. */
+    limitUnderOldName?: boolean;
     declaredProvenanceId?: string;
     declaredProvenance?: Parameters<typeof provenanceForWrite>[1]['declared'];
     /** Which road this came down, for the provenance record. */
@@ -180,8 +185,8 @@ async function boardPostAccessRefusal(
     return null;
 }
 
-/** What one post on this board costs its author: the board's own price, or the node's, plus the per-kB flood price. A board priced at 0 is free. */
-export function boardPostPrice(board: Pick<BoardRecord, 'visibility' | 'rules'>, config: Pick<AimeatConfig, 'boardPostBaseCost' | 'boardPostCostPerKb'>, bodyLength: number): number {
+/** The morsels one post on this board takes from its author: the board's own amount, or the node's, plus the amount per kB. A board at 0 takes none. */
+export function boardPostToll(board: Pick<BoardRecord, 'visibility' | 'rules'>, config: Pick<AimeatConfig, 'boardPostBaseCost' | 'boardPostCostPerKb'>, bodyLength: number): number {
     if (board.visibility !== 'public') return 0;
     const base = board.rules?.postCost ?? config.boardPostBaseCost;
     if (base === 0) return 0;
@@ -225,8 +230,10 @@ export async function createBoardPost(
         const refused = lifetimeRefusal(input.ttlHours);
         if (refused) return refused;
     }
-    if (input.maxCost !== undefined && !(Number.isFinite(input.maxCost) && input.maxCost >= 0)) {
-        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'max_cost must be a number of morsels, 0 or more' };
+    const limit = input.maxTollMorsels;
+    const limitName = input.limitUnderOldName ? PACING_NAMES.postLimit.old[0] : PACING_NAMES.postLimit.name;
+    if (limit !== undefined && !(Number.isFinite(limit) && limit >= 0)) {
+        return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `${limitName} must be a number of morsels, 0 or more` };
     }
     // A board that names its categories takes a notice under one of them or under none.
     const allowedCategories = board.rules?.categories;
@@ -244,7 +251,7 @@ export async function createBoardPost(
     const denied = await boardPostAccessRefusal(deps, board, caller);
     if (denied) return denied;
 
-    // The provenance refusal, BEFORE the price is debited (invariant 14). provenanceForWrite below
+    // The provenance refusal, BEFORE the pacing is debited (invariant 14). provenanceForWrite below
     // throws the same refusal; when that was the first place it was asked, the author paid for a post
     // that was never written.
     const provenanceRefused = await provenanceDeclarationRefusal(storage, {
@@ -255,14 +262,18 @@ export async function createBoardPost(
         return { ok: false, status: 403, code: provenanceRefused.code, message: provenanceRefused.message };
     }
 
-    // A public board costs, scaled by length. This is the anti-flood price on the one surface
-    // everybody reads, and it applied only to the HTTP door. The board's own price, when its keeper
-    // set one, replaces the node's base price; a board priced at 0 is free.
-    const charged = boardPostPrice(board, config, body.length);
-    // The keeper may change the price between the writer reading it and posting. A writer that says what
-    // it accepts is not charged more; one that says nothing pays the price that holds (F-b74aa5bba3).
-    if (input.maxCost !== undefined && charged > input.maxCost) {
-        return { ok: false, status: 409, code: 'PRICE_CHANGED', message: `This post costs ${charged} morsels here now, and you accepted at most ${input.maxCost}. Nothing was posted or charged. Post again with max_cost ${charged} to accept the price.` };
+    // A public board takes morsels, scaled by length. This is the brake on the one surface everybody
+    // reads, and it applied only to the HTTP door. The board's own amount, when its keeper set one,
+    // replaces the node's base amount; a board at 0 takes none.
+    const charged = boardPostToll(board, config, body.length);
+    // The keeper may change the amount between the writer reading it and posting. A writer that says what
+    // it accepts is not charged more; one that says nothing is paced at what holds (F-b74aa5bba3).
+    if (limit !== undefined && charged > limit) {
+        // A caller of the old name reads the sentence it knows too: a script may take the amount out of it.
+        const message = input.limitUnderOldName
+            ? `This post costs ${charged} morsels here now, and you accepted at most ${limit}. Nothing was posted or charged. Post again with ${limitName} ${charged} to accept the price.`
+            : `This post takes ${charged} morsels of pacing here now, and you accepted at most ${limit}. Nothing was posted and no pacing was taken. Post again with ${limitName} ${charged} to accept it.`;
+        return { ok: false, status: 409, code: pacingChangedCode(input.limitUnderOldName === true), message };
     }
     // The charge, its ledger line, the provenance record and the post in ONE transaction: written
     // apart, a failed post write after the debit charged the author for a post that was never stored

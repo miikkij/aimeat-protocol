@@ -14,6 +14,7 @@
  *   - createPost / createNotice / replyToPost / reactToPost / updatePost / deletePost / reportPost: participation
  *
  * @version-history
+ *   2027-01-02 — setRules names the pacing of a notice toll_morsels (Core PACE-11).
  *   v1.2.0 — 2026-12-22 — listReplies reads the replies a page at a time (security review portion 32).
  *   v1.1.0 — 2026-08-30 — Boards are Core again (RFC §27): listPostsPage (cursor, authors, reply
  *     counts), getPost, listReplies, replyToPost, createNotice (title, category, lifetime), updatePost
@@ -61,7 +62,7 @@ export async function updateBoardVisibility(boardId, visibility, federate) {
   });
 }
 
-/** The board's own rules: { posting, categories, default_ttl_hours, post_cost }; null resets them. */
+/** The board's own rules: { posting, categories, default_ttl_hours, toll_morsels }; null resets them. */
 export async function setRules(boardId, rules) {
   return api(`/v1/boards/${enc(boardId)}/rules`, {
     method: 'PATCH',

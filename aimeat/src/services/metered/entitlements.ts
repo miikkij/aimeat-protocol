@@ -26,6 +26,8 @@
  *   const r = await reserveSpend(storage, ent, { caller, expectCharge });
  *   if (r.ok) { ...move the money...; await commitSpend(storage, r.reservation); }   // or refundSpend
  * @version-history
+ *   2027-01-02 — A pacing amount is stored in a field of its own, never in the price (Core PACE-05;
+ *     ./per-call-amount.ts). Both forms are read, and every write stores the new one.
  *   2026-12-23 — createEntitlement's carrySpend may ask the contract as it is written: two first sales to one
  *     buyer at the same moment both add what they sold; partyUid says whose it is (security review portion 48).
  *   2026-12-23 — A grant two decisions give ends when the last one ends: issueGrant keeps every source and
@@ -95,6 +97,7 @@ import { sameSeller, sellerIsProvider } from './coordinate.js';
 import { heldSince, isEarlierHolders, madeByEarlierHolder } from './holder.js';
 import type { EntitlementUnit, GrantSource, MeteredEntitlement, PricingSpec, SellableSurface, SpendReservation } from './internal/entitlement-types.js';
 import { addSource, grantSourcesOf, sourceFields } from './grant-sources.js';
+import { readStoredContract, storedContract } from './per-call-amount.js';
 import { asItStands, checkCall, countCall, givenUp, hasPaidTerm, paidLeft, samePlan, uncountCall, type CallRefusal } from './meter.js';
 
 export type * from './internal/entitlement-types.js';
@@ -105,7 +108,8 @@ export const NS_ENTITLEMENT = 'metered-entitlement';
 const NS = NS_ENTITLEMENT;
 /** History namespace — superseded (renegotiated) contracts are archived here so the record survives the
  *  live-key overwrite; the consumer/provider "past contracts" views read it. Append-only. */
-const NS_HISTORY = 'metered-entitlement-history';
+export const NS_ENTITLEMENT_HISTORY = 'metered-entitlement-history';
+const NS_HISTORY = NS_ENTITLEMENT_HISTORY;
 /**
  * GRANT namespace — access a PROVIDER carries for someone instead of billing them.
  *
@@ -159,10 +163,10 @@ async function changeSlot(
 ): Promise<MeteredEntitlement | null> {
   for (let attempt = 0; attempt < CHANGE_ATTEMPTS; attempt++) {
     const rec = await storage.getMemory(ns, key);
-    const value = change((rec?.value ?? null) as MeteredEntitlement | null);
+    const value = change(readStoredContract(rec?.value));
     if (!value) return null;
     const record: MemoryRecord = {
-      key, ownerGaii: ns, value, visibility: 'private', tags: ['metered-entitlement'], ttlHours: null,
+      key, ownerGaii: ns, value: storedContract(value), visibility: 'private', tags: ['metered-entitlement'], ttlHours: null,
       version: (rec?.version ?? 0) + 1, createdAt: value.createdAt, updatedAt: value.updatedAt,
     };
     const written = rec ? await storage.setMemoryIfVersion(record, rec.version) : await storage.createMemoryIfAbsent(record);
@@ -195,7 +199,7 @@ export async function readGrantForCall(
   storage: Storage, consumerGaii: string, ext: string, action: string,
 ): Promise<MeteredEntitlement | null> {
   const rec = await storage.getMemory(NS_GRANT, grantKey(consumerGaii, ext, action));
-  return rec ? (rec.value as MeteredEntitlement) : null;
+  return rec ? readStoredContract(rec.value) : null;
 }
 
 /** Read the bought contract for this call, ignoring any grant. */
@@ -203,7 +207,8 @@ export async function readContractForCall(
   storage: Storage, consumerGaii: string, ext: string, action: string,
 ): Promise<MeteredEntitlement | null> {
   const rec = await storage.getMemory(NS, entitlementKey(consumerGaii, ext, action));
-  return rec?.value ? asItStands(rec.value as MeteredEntitlement, Date.now()) : null;
+  const ent = readStoredContract(rec?.value);
+  return ent ? asItStands(ent, Date.now()) : null;
 }
 
 /**
@@ -254,7 +259,7 @@ export async function listAllEntitlements(storage: Storage): Promise<MeteredEnti
     serviceRows(storage, NS_GRANT, 'entgrant.'),
   ]);
   const nowMs = Date.now();
-  return [...bought, ...granted].map(r => r.value as MeteredEntitlement).filter(Boolean).map(e => asItStands(e, nowMs));
+  return [...bought, ...granted].map(r => readStoredContract(r.value)).filter(e => e !== null).map(e => asItStands(e, nowMs));
 }
 
 /**
@@ -312,7 +317,7 @@ export async function listEntitlementsByApp(storage: Storage, appId: string): Pr
 export async function listGrantsByProvider(storage: Storage, providerGhii: string): Promise<MeteredEntitlement[]> {
   const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_GRANT, 'entgrant.');
-  return items.map(r => r.value as MeteredEntitlement).filter(v => v && !!v.grant && partyIs(v.providerGhii, providerGhii) && theirs(v));
+  return items.map(r => readStoredContract(r.value)).filter(v => v !== null).filter(v => !!v.grant && partyIs(v.providerGhii, providerGhii) && theirs(v));
 }
 
 /**
@@ -726,7 +731,7 @@ export async function archiveEntitlement(
     ...ent, archivedId, archivedAt: now, archiveReason: reason, supersededByProposal: proposalId ?? null,
   };
   await storage.setMemory({
-    key: `me-hist.${archivedId}`, ownerGaii: NS_HISTORY, value: entry,
+    key: `me-hist.${archivedId}`, ownerGaii: NS_HISTORY, value: storedContract(entry),
     visibility: 'private', tags: ['metered-entitlement-history'], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
   });
 }
@@ -735,8 +740,8 @@ export async function archiveEntitlement(
 export async function listEntitlementHistoryByConsumer(storage: Storage, consumerGaii: string): Promise<EntitlementHistoryEntry[]> {
   const theirs = await sinceHeld(storage, consumerGaii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
-  return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && partyIs(v.consumerGaii, consumerGaii) && theirs(v))
+  return items.map(r => readStoredContract(r.value) as EntitlementHistoryEntry | null).filter(v => v !== null)
+    .filter(v => v.archivedId && partyIs(v.consumerGaii, consumerGaii) && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }
 
@@ -744,7 +749,7 @@ export async function listEntitlementHistoryByConsumer(storage: Storage, consume
 export async function listEntitlementHistoryByProvider(storage: Storage, providerGhii: string): Promise<EntitlementHistoryEntry[]> {
   const theirs = await sinceHeld(storage, providerGhii);
   const items = await serviceRows(storage, NS_HISTORY, 'me-hist.');
-  return items.map(r => r.value as EntitlementHistoryEntry)
-    .filter(v => v && v.archivedId && partyIs(v.providerGhii, providerGhii) && theirs(v))
+  return items.map(r => readStoredContract(r.value) as EntitlementHistoryEntry | null).filter(v => v !== null)
+    .filter(v => v.archivedId && partyIs(v.providerGhii, providerGhii) && theirs(v))
     .sort((a, b) => (a.archivedAt < b.archivedAt ? 1 : -1));
 }

@@ -11,6 +11,7 @@
  *   startWork(spec) · deliverWork(id, spec) · work(opts) · coordinateOf
  * @usage const c = await AIMEAT.exchange.accept('off-abc123', { capUnits: 500 });
  * @version-history
+ *   v1.2.0 — 2027-01-02 — propose() takes newTollMorsels, the pacing of a free contract (Core PACE-11).
  *   v1.1.1 — 2026-12-25 — startWork() called twice at the same moment is one work order;
  *     `allowDuplicate` orders each time (security review portion 56).
  *   v1.1.0 — 2026-12-22 — accept() takes the offering a person read and sends its price, so a price that
@@ -193,8 +194,12 @@ export function proposals() {
  * Propose new terms on a live contract. Either party may: a consumer renegotiates their own, a
  * provider renegotiates a named consumer's (`consumerGaii`). Nothing changes until the counterparty
  * accepts; they are notified in Profile > Messages.
+ *
+ * `newTollMorsels` is the new pacing per call of a FREE contract, in morsels: the whole of what one
+ * call takes, as `toll_morsels` on the contract row shows it. `newPricePerCall` is the new money
+ * price of a money contract, in micro-units. State the one that fits the contract.
  * @param {{ ext?: string, action?: string, contract?: any, consumerGaii?: string,
- *           newPricePerCall?: number, newCapUnits?: number, note?: string }} spec
+ *           newTollMorsels?: number, newPricePerCall?: number, newCapUnits?: number, note?: string }} spec
  * @returns {Promise<any>}  The pending proposal.
  */
 export async function propose(spec) {
@@ -203,6 +208,7 @@ export async function propose(spec) {
   const d = await send('/v1/exchange/proposals', 'POST', compact({
     ext, action,
     consumer_gaii: pick(s.consumerGaii, s.consumer_gaii),
+    new_toll_morsels: pick(s.newTollMorsels, s.new_toll_morsels),
     new_price_per_call: pick(s.newPricePerCall, s.new_price_per_call),
     new_cap_units: pick(s.newCapUnits, s.new_cap_units),
     note: s.note,

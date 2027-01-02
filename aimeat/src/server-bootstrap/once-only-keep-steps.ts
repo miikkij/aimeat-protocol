@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2027-01-02 -- storePacingApartOnce, in the background once the node listens: the pacing amounts of stored
+ *     listings and contracts leave their price fields (services/exchange/pacing-form-once.ts; Core PACE-05).
  *   2026-12-30 -- removeRightsOfGoneAppsOnce, after moveAppPartiesToTablesOnce: the rights that older deletes left on
  *     apps that are gone (services/app/gone-app-rights-once.ts; security review portion 98).
  *   2026-12-28 -- repairExtensionCallerScopesOnce, after the scope chain: the words keepExtensionCallersOnce gave
@@ -266,6 +268,7 @@ import { retagPackageSkillsOnce } from '../services/packages/install/package-ski
 import { keepBoardReadersOnce } from '../services/boards-read/read-scope.js';
 import { keepPlaceNameReadersOnce } from '../services/notebook/place-names-scope.js';
 import { clearAppsOfErasedAccountsOnce } from '../services/ecosystem/erased-account-apps-once.js';
+import { storePacingApartOnce } from '../services/exchange/pacing-form-once.js';
 import { queueAfterListen } from './after-listen.js';
 import { closingSteps } from './closing-step.js';
 import { freezeInterfaceVersionsOnce } from '../services/app-record/frozen-interfaces.js';
@@ -485,6 +488,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // only under a name no account holds (services/ecosystem/erased-account-apps-once.ts). Not awaited: it
   // reads every column an app is named in, and no request needs its answer.
   queueAfterListen('apps of erased accounts', () => clearAppsOfErasedAccountsOnce(storage, config));
+  // The pacing amounts of listings and contracts stored before 2027-01-02 leave their price fields
+  // (services/exchange/pacing-form-once.ts). Not awaited: the readers take either form.
+  queueAfterListen('pacing amounts', () => storePacingApartOnce(storage, config));
   // Every pinned interface version of a sold app tool or data package is kept where only the node writes,
   // so a contract signed before the update is held to the version as it stands now
   // (services/app-record/frozen-interfaces.ts). Awaited, so no version is written again before its copy is made.

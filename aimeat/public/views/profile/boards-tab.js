@@ -12,6 +12,7 @@
  *   import BoardsTab from './boards-tab.js';
  *   html`<${BoardsTab} session=${session} showToast=${showToast} />`
  * @version-history
+ *   2027-01-02 — The pacing of a notice is read and sent as toll_morsels (Core PACE-11).
  *   2026-12-27 — A new notice's field takes the cursor, unless the person writes in another field already.
  *   2026-12-22 — The replies of a long thread come a page at a time, with "show more" under them (security
  *     review portion 32).
@@ -52,7 +53,7 @@ function rulesFormOf(b) {
     posting: b?.rules?.posting || (b?.visibility === 'public' ? 'anyone' : b?.visibility === 'shared' ? 'members' : 'owner'),
     categories: (b?.rules?.categories || []).join(', '),
     ttl: String(b?.rules?.default_ttl_hours ?? 168),
-    price: b?.rules?.post_cost !== undefined ? String(b.rules.post_cost) : '',
+    price: b?.rules?.toll_morsels !== undefined ? String(b.rules.toll_morsels) : '',
     federate: b?.federate ? 'yes' : 'no',
   };
 }
@@ -63,7 +64,7 @@ function rulesOf(f) {
   if (f.posting) out.posting = f.posting;
   if (cats.length) out.categories = cats;
   if (f.ttl) out.default_ttl_hours = Number(f.ttl);
-  if (f.visibility === 'public' && f.price !== '' && f.price !== undefined) out.post_cost = Math.max(0, Math.round(Number(f.price)));
+  if (f.visibility === 'public' && f.price !== '' && f.price !== undefined) out.toll_morsels = Math.max(0, Math.round(Number(f.price)));
   return out;
 }
 

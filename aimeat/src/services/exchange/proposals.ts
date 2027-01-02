@@ -33,6 +33,9 @@
  *   const made = await proposeChange({ storage, config }, { owner, principal, ext, action, newCapUnits, ... });
  *   const done = await decideProposal({ storage, config }, { id, owner, principal, decision: 'accept' });
  * @version-history
+ *   2027-01-02 — A contract on pacing is renegotiated with `new_toll_morsels`, the amount its `toll_morsels`
+ *     is to become; `new_price_per_call` is its old name there for one release, and stays the price of a
+ *     contract sold for money (Core PACE-05).
  *   2026-12-26 — A decision of an account that is neither party answers 404, as for an id nobody has
  *     (consumer accounts phase 3); a party that may not decide it still reads 403 and why.
  *   2026-12-22 — The words of what a change gives up come from givenUpWords (./accept.ts); the text is the same.
@@ -68,6 +71,8 @@ import { sameSeller } from '../metered/coordinate.js';
 import { heldSince, madeByEarlierHolder } from '../metered/holder.js';
 import { changeTerms, readContractForCall, type EntitlementUnit, type MeteredEntitlement } from '../metered/entitlements.js';
 import { asItStands, givenUp, type GivenUp } from '../metered/meter.js';
+import { resolvePacingToll } from '../metered/settlement.js';
+import { PACING_NAMES, oldNamesAnswered, refuseOldName } from '../morsel/pacing-names.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { teamAgentGate } from '../team-record/action-gate.js';
 import { givenUpView, givenUpWords, moneyPriceOf } from './accept.js';
@@ -100,6 +105,8 @@ export interface ContractProposal {
   newPricePerCall: number | null;
   newCapUnits: number | null;
   note: string;
+  /** On a pacing contract: the seller's declared pacing, charged beside the per-call amount. Absent before 2027-01-02. */
+  declaredToll?: number;
   /** A snapshot of the current terms (for the diff shown to the counterparty + the history). */
   currentTerms: { unit: EntitlementUnit; pricePerCall: number; pricingModel: string; capUnits: number | null };
   /** `accepting` while one acceptance holds the claim and changes the contract; shown as pending. */
@@ -130,14 +137,30 @@ const ACCEPT_HOLD_MS = 120_000;
 
 export function newProposalId(): string { return `prop-${randomUUID().slice(0, 12)}`; }
 
+/**
+ * The amounts of a proposal on the wire. On a contract sold for money they are prices. On a pacing contract
+ * they are `toll_morsels`, the whole pacing of one call as the contract itself shows it.
+ */
+function amountsOf(p: ContractProposal): { proposed: Record<string, unknown>; current_terms: Record<string, unknown> } {
+  if (p.currentTerms.unit === 'money') return { proposed: { new_price_per_call: p.newPricePerCall }, current_terms: p.currentTerms };
+  const { pricePerCall, ...terms } = p.currentTerms;
+  const whole = (n: number | null): number | null => (n === null ? null : n + (p.declaredToll ?? 0));
+  const old = oldNamesAnswered();
+  return {
+    proposed: { new_toll_morsels: whole(p.newPricePerCall), ...(old ? { new_price_per_call: p.newPricePerCall } : {}) },
+    current_terms: { ...terms, toll_morsels: whole(pricePerCall), ...(old ? { pricePerCall } : {}) },
+  };
+}
+
 /** A proposal on the wire: the one shape GET /v1/exchange/proposals and aimeat_exchange_proposals answer. */
 export function proposalView(p: ContractProposal): Record<string, unknown> {
+  const { proposed, current_terms } = amountsOf(p);
   return {
     proposal_id: p.proposalId, consumer_gaii: p.consumerGaii, provider: p.providerGhii,
     ext: p.ext, action: p.action, capability: p.capabilityLabel,
     proposed_by: p.proposedByRole, proposer_owner: p.proposerOwner, counterparty_owner: p.counterpartyOwner,
-    new_price_per_call: p.newPricePerCall, new_cap_units: p.newCapUnits, note: p.note,
-    current_terms: p.currentTerms, status: p.status === 'accepting' ? 'pending' : p.status, created_at: p.createdAt, resolved_at: p.resolvedAt,
+    ...proposed, new_cap_units: p.newCapUnits, note: p.note,
+    current_terms, status: p.status === 'accepting' ? 'pending' : p.status, created_at: p.createdAt, resolved_at: p.resolvedAt,
   };
 }
 
@@ -292,19 +315,48 @@ async function raiseHeld(
   return held ? { ok: false, status: held.status, code: held.code, message: held.message, details: held.details } : null;
 }
 
+/**
+ * The per-call amount a proposal asks for, on the rail of its contract, or why it cannot be asked. A pacing
+ * contract is asked for by its whole pacing (`new_toll_morsels`), of which the seller's declared part is not
+ * this contract's to change.
+ */
+function amountAsked(
+  config: AimeatConfig, ent: MeteredEntitlement, i: { newPricePerCall: number | null; newTollMorsels: number | null },
+): { ok: true; perCall: number | null; declaredToll?: number } | Refusal {
+  if (ent.unit === 'money') {
+    return i.newTollMorsels === null ? { ok: true, perCall: i.newPricePerCall }
+      : refuse(400, 'BAD_REQUEST', 'This contract is sold for money: propose its price with new_price_per_call. Its pacing follows the seller\'s listing.');
+  }
+  const declaredToll = resolvePacingToll(config, ent.tollMorsels);
+  if (i.newTollMorsels !== null) {
+    return i.newTollMorsels >= declaredToll ? { ok: true, perCall: i.newTollMorsels - declaredToll, declaredToll }
+      : refuse(400, 'BAD_REQUEST', `new_toll_morsels is at least ${declaredToll} on this contract: the seller's listing declares that much pacing for every call.`);
+  }
+  const old = i.newPricePerCall === null ? null : refuseOldName(PACING_NAMES.contract);
+  return old ?? { ok: true, perCall: i.newPricePerCall, declaredToll };
+}
+
 /** Propose new terms for a live contract, as its consumer or as its provider. */
-export async function proposeChange({ storage, config }: Deps, i: {
+export async function proposeChange({ storage, config }: Deps, asked: {
   owner: string; /** The caller's resolved identity. */ principal: string;
-  ext: string; action: string; consumerGaii: string; newPricePerCall: number | null; newCapUnits: number | null; note: string;
+  ext: string; action: string; consumerGaii: string; newCapUnits: number | null; note: string;
+  /** The price of a contract sold for money. On a pacing contract, the old name of its pacing. */
+  newPricePerCall: number | null;
+  /** What the `toll_morsels` of a pacing contract is to become. */
+  newTollMorsels?: number | null;
 }): Promise<{ ok: true; proposal: ContractProposal; notice: ProposalNotice } | Refusal> {
-  const { owner, principal } = i;
+  const { owner, principal } = asked;
+  let i = asked;
   const ent = await readContractForCall(storage, i.consumerGaii, i.ext, i.action);
   const isConsumer = !!ent && ownerOfGaii(ent.consumerGaii) === owner;
   const isProvider = !!ent && ownerOfGaii(ent.providerGhii) === owner;
   // A stranger hears what a missing contract answers: who buys what is not theirs to learn.
   if (!ent || (!isConsumer && !isProvider) || await madeByEarlierHolder(storage, ent)) return refuse(404, 'NOT_FOUND', 'No such contract');
+  const amount = amountAsked(config, ent, { newPricePerCall: asked.newPricePerCall, newTollMorsels: asked.newTollMorsels ?? null });
+  if (!amount.ok) return amount;
+  i = { ...asked, newPricePerCall: amount.perCall };
   if (i.newPricePerCall === null && i.newCapUnits === null) {
-    return refuse(400, 'BAD_REQUEST', 'Propose at least a new_price_per_call or new_cap_units');
+    return refuse(400, 'BAD_REQUEST', `Propose at least a ${ent.unit === 'money' ? 'new_price_per_call' : 'new_toll_morsels'} or new_cap_units`);
   }
   const role = isConsumer ? 'consumer' as const : 'provider' as const;
   const open = (await listProposalsForOwner(storage, owner)).filter(p => p.status === 'pending' && p.proposedByRole === role
@@ -327,6 +379,7 @@ export async function proposeChange({ storage, config }: Deps, i: {
     proposerGhii: isConsumer ? ent.consumerGaii : ent.providerGhii, proposerOwner: owner,
     counterpartyGhii, counterpartyOwner: ownerOfGaii(counterpartyGhii),
     newPricePerCall: i.newPricePerCall, newCapUnits: i.newCapUnits, note: i.note.slice(0, 2000),
+    ...(amount.declaredToll !== undefined ? { declaredToll: amount.declaredToll } : {}),
     currentTerms: { unit: ent.unit, pricePerCall: ent.pricePerCall, pricingModel: (ent.pricing?.model ?? 'per_call'), capUnits: ent.budget.capUnits },
     status: 'pending', createdAt: new Date().toISOString(), resolvedAt: null,
   };

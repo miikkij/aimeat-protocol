@@ -10,7 +10,7 @@
  *   ASKING. The pacing amount is read from the provider's server, where the action is published (GET
  *   /v1/actions/:gaii/:id, the public read). The escrow and this node's row are written in one
  *   transaction, and then the signed request goes out (send.ts). The provider's server checks the
- *   amount again: a changed one is refused (PRICE_CHANGED), and so is anything else it does not take.
+ *   amount again: a changed one is refused (PRICE_CHANGED, from node 5.2.0 PACING_CHANGED), and so is anything else it does not take.
  *   A refused or unanswered request cancels this node's row and returns the escrow, with the routing
  *   fee (§15).
  *
@@ -24,6 +24,7 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   2027-01-02 — Both codes of a changed pacing amount are read: PRICE_CHANGED and PACING_CHANGED.
  *   2026-12-26 — The pacing amount is read through peerFetchNamed when a membership credential names the
  *     address (security review portion 76).
  *   2026-12-24 — Paid work over a link that settles nothing is refused before the escrow.
@@ -43,6 +44,7 @@ import type { Storage, SignedWorkStep, WorkRecord } from '../../../storage/inter
 import type { PeerInfo } from '../../federation.js';
 import { success, error } from '../../../middleware/envelope.js';
 import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, settlePayment } from '../../morsel/morsel.js';
+import { pacingChangedCode } from '../../morsel/pacing-names.js';
 import { generateTrackingCode } from '../../../utils/tracking-code.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
@@ -222,7 +224,8 @@ export async function createRemoteWork(
     // node's refusal as its own (decision 2026-10-16). The far status and answer are in details.
     return undo({
       error: `The provider's server refused the work request, so nothing was held here. ${e?.message ?? (sent.ack ? '' : 'Its answer carried no signed acknowledgement.')}`.trim(),
-      status: 502, code: e?.code === 'PRICE_CHANGED' ? 'PRICE_CHANGED' : 'PEER_REFUSED',
+      // Both codes say it: the far node may run this release or the next one (morsel/pacing-names.ts).
+      status: 502, code: e?.code === 'PRICE_CHANGED' || e?.code === 'PACING_CHANGED' ? pacingChangedCode(true) : 'PEER_REFUSED',
       details: { routed_to: providerNode, peer_status: sent.status, peer_error: e ?? null },
     });
   }

@@ -15,6 +15,8 @@
  *   - Replies under a post that readers have hidden are hidden with it, and go when it is deleted.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=board-bounds
  * @version-history
+ *   2027-01-02 — The new names of a post's pacing (toll_morsels, max_toll_morsels, PACING_CHANGED) on REST, the
+ *     node MCP and the CLI tool, and the old ones with their Deprecation headers (Core PACE-11).
  *   v1.0.0 — 2026-12-22 — Initial (F-b4ba54b93d, F-ea477821ed, F-53b220ffae, F-80bfd9c132, F-f1025f0931,
  *     F-c533ab8e8f, F-26f9607327, F-b74aa5bba3, F-6f00d84816, F-9b0e5ccff8, F-c9d42048da).
  */
@@ -162,6 +164,37 @@ await test('the price: a writer that names the most it pays is refused a higher 
     const silent = await newPost(priced, bob.token);
     const there = await postIds(priced);
     assert(there.includes(accepted) && there.includes(silent), 'the accepted price and no price at all are both posted');
+});
+
+await test('the pacing under its own names: toll_morsels sets it, max_toll_morsels limits it, and more is 409 PACING_CHANGED', async () => {
+    const paced = await newBoard(alice.token, { visibility: 'public', rules: { toll_morsels: 1 } });
+    const at = `/v1/boards/${paced}/posts`;
+    const raised = await send('PATCH', `/v1/boards/${paced}/rules`, alice.token, { rules: { toll_morsels: 3 } });
+    assert(raised.status === 200 && raised.body.data.rules.toll_morsels === 3, `rules: ${JSON.stringify(raised.body?.data)}`);
+    assert(raised.headers.get('deprecation') === null, 'the new name is not deprecated');
+    const before = (await read('/v1/wallet', bob.token)).body.data?.balance;
+    const over = await send('POST', at, bob.token, { title: 'For one', body: 'x', max_toll_morsels: 1 });
+    expectRefusal(over, 409, 'PACING_CHANGED');
+    const toll = Number(/takes (\d+) morsels/.exec(over.body.error.message)?.[1]);
+    assert(toll >= 3, `the answer names the amount that holds: ${over.body.error.message}`);
+    const tool = await callTool(mcp, 'aimeat_board_post', { board_id: paced, title: 'For one', body: 'x', max_toll_morsels: 1 });
+    assert(tool.isError && /PACING_CHANGED/.test(tool.text), `aimeat_board_post: ${tool.text}`);
+    assert((await postIds(paced)).length === 0, 'nothing was posted');
+    assert((await read('/v1/wallet', bob.token)).body.data?.balance === before, 'and no pacing was taken');
+    const accepted = await newPost(paced, bob.token, { max_toll_morsels: toll });
+    assert((await postIds(paced)).includes(accepted), 'the accepted amount is posted');
+    const after = (await read('/v1/wallet', bob.token)).body.data?.balance;
+    assert(typeof before === 'number' && before - after === toll, `the post took ${toll}: ${before} -> ${after}`);
+});
+
+await test('the old names still work on REST, and the answer says they go', async () => {
+    const kept = await newBoard(alice.token, { visibility: 'public', rules: { toll_morsels: 0 } });
+    const set = await send('PATCH', `/v1/boards/${kept}/rules`, alice.token, { rules: { post_cost: 2 } });
+    assert(set.status === 200, `rules ${set.status}`);
+    assert(set.headers.get('deprecation') === 'true' && /^\d+\.\d+\.\d+$/.test(set.headers.get('x-aimeat-removed-in') ?? ''), 'the headers name the release that removes it');
+    assert(set.body.data.rules.toll_morsels === 2 && set.body.data.rules.post_cost === 2, `both names: ${JSON.stringify(set.body.data.rules)}`);
+    const listed = ((await read('/v1/boards')).body.data.boards as any[]).find(b => b.id === kept);
+    assert(listed?.rules?.toll_morsels === 2, `a reader sees the new name: ${JSON.stringify(listed?.rules)}`);
 });
 
 await test('replies under a post that readers have hidden are hidden with it, and the keeper still reads them', async () => {

@@ -13,6 +13,7 @@
  *   Money is 6-decimal micro-units; morsels are whole units of pacing, never a price. The two never mix.
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
+ *   2027-01-02 — A proposal on a free contract names its pacing new_toll_morsels (Core PACE-11).
  *   2026-12-30 — aimeat_exchange_work_list takes `work_id` (security review portion 98, V8-4).
  *   2026-12-26 — aimeat_exchange_need_post is `named`: its matches are other accounts' offerings.
  *   2026-12-25 — aimeat_app_tool_invoke drops scopeEnforcedFrom: both its words apply.
@@ -323,7 +324,7 @@ export const exchangeTools = [
     },
     {
         name: 'aimeat_exchange_proposals',
-        description: 'List the contract-RENEGOTIATION proposals you are party to (incoming to accept/decline, and your own outgoing), with the proposed new price/cap, a snapshot of the current terms, who proposed it, and status. `gives_up` on an open one names what the buyer loses when it is accepted: a new price ends a paid period or block at once, and nothing of it is paid back. Say so to your owner before you accept. Decide one with aimeat_exchange_proposal_decide.',
+        description: 'List the contract-RENEGOTIATION proposals you are party to (incoming to accept/decline, and your own outgoing), with the proposed new money price (new_price_per_call) or, on a free contract, the proposed new pacing (new_toll_morsels), the new cap, a snapshot of the current terms, who proposed it, and status. `gives_up` on an open one names what the buyer loses when it is accepted: a new price ends a paid period or block at once, and nothing of it is paid back. Say so to your owner before you accept. Decide one with aimeat_exchange_proposal_decide.',
         caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Renegotiation Proposals', readOnlyHint: true },

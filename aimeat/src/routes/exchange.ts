@@ -24,6 +24,8 @@
  *   import { exchangeRouter } from './routes/exchange.js';
  *   app.use(exchangeRouter(config, storage));
  * @version-history
+ *   2027-01-02 — The merge report shows each contract's terms through presentContractTerms: a pacing amount stood in
+ *     `price_per_call` (Core PACE-05).
  *   2026-12-30 — The grants of an app are listed and withdrawn also when a grant names the app without
  *     `.html` (services/metered/grant-sources.ts sourcesOfApp; security review portion 98).
  *   2026-12-23 — GET /v1/exchange/earnings leaves test payments out of the sums and marks their entries
@@ -103,13 +105,14 @@ import {
 import { grantIsUnder, grantSourcesOf, sourcesOfApp } from '../services/metered/grant-sources.js';
 import { mergeOwnerEntitlements, listAllEntitlementsForMerge } from '../services/entitlement/merge.js';
 import { listPayables } from '../commerce/payable-book.js';
-import { resolveOfferingPricing, getOffering } from '../services/exchange/market.js';
+import { presentContractTerms, resolveOfferingPricing, getOffering } from '../services/exchange/market.js';
 import { acceptContract, contractView, expectedTermsOf } from '../services/exchange/accept.js';
 import { CONTRACT_END_WHEN, contractEndView, endContractAsSeller, normaliseConsumer, switchContractOff } from '../services/exchange/contract-end.js';
 import { readPage } from '../services/exchange/market-limits.js';
 import { sellerContracts } from '../services/exchange/offering-stats.js';
 import { sameSeller } from '../services/metered/coordinate.js';
 import { sendExchangeNotice } from '../services/exchange/notice.js';
+import { oldNamesAnswered } from '../services/morsel/pacing-names.js';
 import {
   type ProposalDecision, type ProposalNotice, decideProposal, listProposalsForOwner, proposalView, proposalViews, proposeChange,
 } from '../services/exchange/proposals.js';
@@ -207,7 +210,9 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
       // everything that acts in its name call without paying (F-3777b56b49).
       opens_to: ownerGhiiOf(e.consumerGaii),
       granted_by: g.grantedBy,
-      list_price_per_call: g.listPricePerCall,
+      // What one call would take under the listing: its money price, or the pacing of a free one.
+      ...(e.unit === 'money' ? { list_price_per_call: g.listPricePerCall }
+        : { list_toll_morsels: g.listPricePerCall, ...(oldNamesAnswered() ? { list_price_per_call: g.listPricePerCall } : {}) }),
       carried_units: g.carriedUnits,
       cap_carried_units: g.capCarriedUnits,
       note: g.note,
@@ -493,11 +498,11 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
         kind: survivor.grant ? 'grant' : 'contract',
         absorbed: absorbed.map(a => ({
           consumer_gaii: a.consumerGaii, calls: a.budget.calls, spent_units: a.budget.spentUnits,
-          price_per_call: a.pricePerCall, toll_morsels: a.tollMorsels ?? null,
+          ...presentContractTerms(config, a),
         })),
         result: {
           calls: survivor.budget.calls, spent_units: survivor.budget.spentUnits,
-          price_per_call: survivor.pricePerCall, toll_morsels: survivor.tollMorsels ?? null,
+          ...presentContractTerms(config, survivor),
           callers: survivor.callers ?? {},
         },
         terms_changed: termsChanged,
@@ -527,7 +532,8 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
   /**
    * POST /v1/exchange/proposals — propose new terms for a live contract (renegotiation). Either party may:
    * a consumer renegotiates their own contract; a provider renegotiates a specific consumer's contract
-   * (pass `consumer_gaii`). Body: `{ ext, action, consumer_gaii?, new_price_per_call?, new_cap_units?, note? }`.
+   * (pass `consumer_gaii`). Body: `{ ext, action, consumer_gaii?, new_price_per_call? | new_toll_morsels?,
+   * new_cap_units?, note? }`: the price of a contract sold for money, or the pacing of a free one.
    * A message is delivered to the counterparty; they accept/decline. Nothing changes until accepted.
    */
   router.post('/v1/exchange/proposals', requireAuth(), requireScope('exchange:write'), async (req: Request, res: Response) => {
@@ -540,7 +546,7 @@ export function exchangeRouter(config: AimeatConfig, storage: Storage): Router {
     const amount = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
     const made = await proposeChange({ storage, config }, {
       owner, principal: resolveIdentity(req.auth!, config.nodeId), ext, action, consumerGaii: targetConsumer,
-      newPricePerCall: amount(b.new_price_per_call), newCapUnits: amount(b.new_cap_units), note: typeof b.note === 'string' ? b.note : '',
+      newPricePerCall: amount(b.new_price_per_call), newTollMorsels: amount(b.new_toll_morsels), newCapUnits: amount(b.new_cap_units), note: typeof b.note === 'string' ? b.note : '',
     });
     if (!made.ok) return refused(res, made);
     await notify(owner, made.notice);

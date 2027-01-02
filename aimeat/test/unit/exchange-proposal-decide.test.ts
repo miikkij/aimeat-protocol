@@ -10,6 +10,7 @@
  *   spending · the next holder of a name
  * @usage cd aimeat && pnpm exec vitest run test/unit/exchange-proposal-decide.test.ts
  * @version-history
+ *   2027-01-02 — A contract on pacing is renegotiated with newTollMorsels (Core PACE-11).
  *   2026-12-26 — An account that is neither party gets 404 for its decision (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36: F-f979f0818b, F-f9beb1c15d, change-prover).
  */
@@ -35,7 +36,7 @@ import { twoProviders } from './erasure-test-kit.js';
 requirePostgresWhenAsked('exchange-proposal-decide');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const NODE = 'aimeat-local-001-dev';
-const config = { nodeId: NODE, baseUrl: 'https://node.test', marketplaceFeeMode: 'burn', pacingTollDefault: 0, commerceFeePercent: 0 } as unknown as AimeatConfig;
+const config = { nodeId: NODE, baseUrl: 'https://node.test', marketplaceFeeMode: 'burn', pacingTollDefault: 0, extensionMaxDebitPerCall: 100, commerceFeePercent: 0 } as unknown as AimeatConfig;
 const COORD = { ext: 'paidext', action: 'run' };
 const bundle = (callsRemaining: number): PricingSpec => ({ model: 'bundle', blockSize: 10, blockPrice: 50, callsRemaining });
 
@@ -113,6 +114,41 @@ describe.each(names)('on %s', (backend) => {
             await persistEntitlement(storage, { ...ent, agreedAt: undefined });
             expect(await decide(bob, id, 'accept')).toBe('accepted');
             expect((await live()).pricePerCall).toBe(12);
+        });
+    });
+
+    describe('a contract on pacing', () => {
+        const pacing = { unit: 'morsels', currency: null, pricePerCall: 5, capUnits: 100, tollMorsels: 2 } as const;
+        const ask = (owner: string, principal: string, terms: { newPricePerCall?: number; newTollMorsels?: number }) => proposeChange({ storage, config }, {
+            owner, principal, ...COORD, consumerGaii: BUYER, newPricePerCall: null, newCapUnits: null, note: '', ...terms,
+        });
+
+        it('newTollMorsels is the whole pacing of a call: 9 on a listing that declares 2 makes the contract take 7 and 2', async () => {
+            await contract(pacing);
+            const r = await ask(alice, SELLER, { newTollMorsels: 9 });
+            if (!r.ok) throw new Error(JSON.stringify(r));
+            const shown = proposalView((await getProposal(storage, r.proposal.proposalId))!);
+            expect(shown).toMatchObject({ new_toll_morsels: 9, current_terms: { unit: 'morsels', toll_morsels: 7 } });
+            expect(await decide(bob, r.proposal.proposalId, 'accept')).toBe('accepted');
+            expect([(await live()).pricePerCall, (await live()).tollMorsels]).toEqual([7, 2]);
+        });
+
+        it('the old name gives the same contract as before, and the proposal shows both names', async () => {
+            await contract(pacing);
+            const r = await ask(alice, SELLER, { newPricePerCall: 7 });
+            if (!r.ok) throw new Error(JSON.stringify(r));
+            expect(proposalView((await getProposal(storage, r.proposal.proposalId))!)).toMatchObject({ new_toll_morsels: 9, new_price_per_call: 7 });
+            expect(await decide(bob, r.proposal.proposalId, 'accept')).toBe('accepted');
+            expect((await live()).pricePerCall).toBe(7);
+        });
+
+        it('less than the listing declares is refused, and so is pacing on a contract for money; neither leaves a proposal', async () => {
+            await contract(pacing);
+            expect(await ask(alice, SELLER, { newTollMorsels: 1 })).toMatchObject({ ok: false, status: 400 });
+            await contract();
+            expect(await ask(alice, SELLER, { newTollMorsels: 9 })).toMatchObject({ ok: false, status: 400 });
+            expect(await listProposalsForOwner(storage, alice)).toEqual([]);
+            expect((await live()).pricePerCall).toBe(10);
         });
     });
 

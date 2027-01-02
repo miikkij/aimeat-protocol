@@ -29,6 +29,7 @@
  *   (settlement/ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2027-01-02 — The refusal of a changed pacing amount takes its code from morsel/pacing-names.ts.
  *   2026-12-27 — A withheld action is one its provider never published (consumer accounts phase 5).
  *   2026-12-26 — An agent hidden from the requester is answered as one that does not exist (consumer accounts phase 3).
  *   2026-12-26 — providerExists is the one in services/work-record/parties.ts, which local work asks too; it also counts an
@@ -54,6 +55,7 @@ import { agentAddressHidden } from '../../known/agent.js';
 import { isWorkPayload } from '../../work-record/work-payload.js';
 import { executeHooks } from '../../hooks/hooks.js';
 import { emitChange } from '../../event-bus.js';
+import { pacingChangedCode } from '../../morsel/pacing-names.js';
 import { refreshTrustScore } from '../../trust/trust.js';
 import { takeLock } from '../../ephemeral-claims.js';
 import { sentNow, settlementRoom, settlementRefusalMessage } from '../../settlement/ceiling.js';
@@ -131,7 +133,8 @@ export async function receiveRequest(
   const published = action.pricing.tollMorsels ?? 0;
   const expected = step.priority === 'high' ? published * 2 : published;
   if (toll !== expected) {
-    return refuse(409, 'PRICE_CHANGED', `The action paces ${expected} morsels now, not ${toll}. Ask again.`, { toll: expected });
+    // The peer that asks may run the release before, which knows this refusal by its old code only.
+    return refuse(409, pacingChangedCode(true), `The action paces ${expected} morsels now, not ${toll}. Ask again.`, { toll: expected });
   }
   // The pay for a delivery comes over the direct link: one that settles nothing brings no paid work.
   const unpaid = from.via === 'peer' && toll > 0 ? linkRefusal(deps, from.node, 'request', toll) : null;

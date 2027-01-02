@@ -18,6 +18,8 @@
  * @structure readPlan(raw) · readOffering(raw, storedAt) · readNeed(raw, storedAt) · readBid(raw, storedAt)
  * @usage const o = readOffering(rec.value, rec.createdAt); if (!o) continue;   // ../market.ts
  * @version-history
+ *   2027-01-02 — A pacing amount is stored in a field of its own, never in the price (Core PACE-05;
+ *     services/metered/per-call-amount.ts); a listing in the older form is read as before.
  *   v1.0.1 — 2026-12-31 — A listing by hand that states no price, no owner name or no interface version is read, as
  *     before v1.0.0; a value of the wrong type still hides it.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 98, V2-1, V2-2, V2-6, V2-9).
@@ -30,6 +32,7 @@ import {
   cutText, dateValue, flagValue, listValue, numberValue, objectValue, oneOfValue, textList, textValue as textOf, wholeValue,
 } from '../../../utils/stored-value.js';
 import type { SellableSurface } from '../../metered/entitlements.js';
+import { offeringFields } from '../../metered/per-call-amount.js';
 import type { Bid, Need, NeedSpec, Offering, UsageTerms } from '../market.js';
 import { MARKET_LIMITS, MARKET_PRICE_MAX, PLAN_SECONDS_MAX } from '../market-limits.js';
 import type { OfferingPlan } from './action-pricing.js';
@@ -150,8 +153,9 @@ const monthWithoutPlan = (surface: SellableSurface | undefined, unit: string, pl
 
 /** A stored listing, or null when the value does not say what is sold, by whom and at what price. */
 export function readOffering(raw: unknown, storedAt?: string | Date): Offering | null {
-  const v = objectValue(raw);
-  if (!v) return null;
+  const stored = objectValue(raw);
+  if (!stored) return null;
+  const v = offeringFields(stored);
   const offeringId = textValue(v.offeringId, INPUT_LIMITS.id);
   const providerGhii = textValue(v.providerGhii, INPUT_LIMITS.key);
   const providerOwner = optional(v.providerOwner, x => textValue(x, INPUT_LIMITS.key));

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — The comments on a board's postCost say that it is pacing (Core PACE-11).
  *   2026-12-28 — FlagRecord.reporterCouldRead (migration 0209; security review portion 85, A-9).
  *   2026-12-27 — FlagRecord: every target type and reason the reports take, and reviewNote (migration 0207).
  *   2026-12-25 — ActionRecord.visibility: an action a private cortex made (migration 0190).
@@ -298,7 +299,7 @@ export interface WalletTransaction {
  * A board's own rules (RFC v4.0 §27, 2026-08-30). Every field is optional and the node's defaults
  * apply where one is missing: who may post follows the visibility (a public board takes posts from
  * anyone signed in, a shared one from its members, a private one from its owner), the categories
- * are free text, a notice lives 168 hours, and a public post costs the node's base price.
+ * are free text, a notice lives 168 hours, and a public post takes the node's base pacing.
  */
 export interface BoardRules {
   /** Who may publish. 'owner' = the owner and the owner's own agents; 'members' = plus the roster; 'anyone' = any signed-in principal who may read. */
@@ -307,7 +308,7 @@ export interface BoardRules {
   categories?: string[];
   /** Lifetime of a post whose author names none, in hours. */
   defaultTtlHours?: number;
-  /** Base price of a post on this board in morsels (public boards only; the per-kB part stays the node's). */
+  /** The pacing of one post on this board, in morsels: `toll_morsels` on the wire (public boards only; the per-kB part stays the node's). Never a price; only the stored name still says cost. */
   postCost?: number;
 }
 

@@ -41,6 +41,8 @@
  *   tellOtherParties(storage, erased, account, nodeId), after the commit
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2027-01-02 — A pacing amount is stored in a field of its own, never in the price (Core PACE-05;
+ *     services/metered/per-call-amount.ts); the account export gives a contract as it is stored.
  *   2026-12-27 — The other party's event is recorded after the erasure is committed (tellOtherParties). It holds
  *     that party's account, so two parties erased at once on two processes each waited for the other, and a
  *     step of one was lost.
@@ -63,6 +65,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { NS_ENTITLEMENT, NS_GRANT_PUBLIC, noteContractEnded, type MeteredEntitlement } from '../metered/entitlements.js';
 import { heldSince } from '../metered/holder.js';
 import { endPaidTerm } from '../metered/meter.js';
+import { readStoredContract, storedContract } from '../metered/per-call-amount.js';
 
 /** How many records the step revoked. A record where the account is both parties counts once, as consumer. */
 export interface EntitlementErasure {
@@ -103,7 +106,8 @@ export interface AccountEntitlement {
   kind: 'contract' | 'grant';
   /** The account's side: it consumes, or it provides. */
   side: 'consumer' | 'provider';
-  record: MeteredEntitlement;
+  /** As it is stored: a pacing amount is in its own field, never in the price (metered/per-call-amount.ts). */
+  record: unknown;
 }
 
 async function listAll(storage: Storage, account: string): Promise<AccountEntitlement[]> {
@@ -114,11 +118,11 @@ async function listAll(storage: Storage, account: string): Promise<AccountEntitl
   const since = await heldSince(storage, account);
   for (const [ns, prefix] of SPACES) {
     for (const row of await scan(storage, ns, prefix)) {
-      const ent = row.value as MeteredEntitlement | null;
-      if (!ent || typeof ent !== 'object' || new Date(ent.createdAt).getTime() < since) continue;
+      const ent = readStoredContract(row.value);
+      if (!ent || new Date(ent.createdAt).getTime() < since) continue;
       const side = accountOfPrincipal(ent.consumerGaii) === who ? 'consumer'
         : accountOfPrincipal(ent.providerGhii) === who ? 'provider' : null;
-      if (side) out.push({ kind: ns === NS_ENTITLEMENT ? 'contract' : 'grant', side, record: ent });
+      if (side) out.push({ kind: ns === NS_ENTITLEMENT ? 'contract' : 'grant', side, record: storedContract(ent) });
     }
   }
   return out;

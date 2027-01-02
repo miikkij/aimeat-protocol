@@ -15,6 +15,9 @@
  *   - whoOf / readWord: how a row says whose a board is and who may read it
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   2027-01-02 -- A board's retention and pacing are read under the names GET /v1/boards answers
+ *     (default_ttl_hours, toll_morsels): the page read the stored names, so every board showed no end and
+ *     no pacing. A board with no value of its own shows the server's default.
  *   v2.4.0 -- 2026-10-08 -- A notice hands its ai_provenance block to BoardNotice, which shows the AI
  *     label when one is owed (aiprov D10).
  *   v2.3.0 -- 2026-09-27 -- On the library components (page group G5): the strip is the FigureStrip
@@ -267,11 +270,16 @@ export default function BoardsTab({ data, reload }) {
 
 /* ── One board ───────────────────────────────────────────────────────────────────────────────── */
 
+/** A notice's lifetime when neither its author nor the board names one (services/boards/post.ts). */
+const DEFAULT_TTL_HOURS = 168;
+
 function One({ board, posts, authors, total, busy, onBack, onFlip, onDelete, onAdd, onDrop }) {
   const [newMember, setNewMember] = useState('');
   const roster = board.allowed_gaiis || [];
   const rules = board.rules || {};
   const isPublic = board.visibility === 'public';
+  // Only a public or system board paces its notices; one with no amount of its own uses the server's.
+  const toll = isPublic || board.visibility === 'system' ? rules.toll_morsels : 0;
 
   const add = () => { onAdd(newMember.trim()); setNewMember(''); };
 
@@ -290,14 +298,12 @@ function One({ board, posts, authors, total, busy, onBack, onFlip, onDelete, onA
         { k: S('factWhoPosts'), v: S('posting.' + (rules.posting || 'anyone')), sub: S('factWhoPostsWhy') },
         {
           k: S('factLives'),
-          v: rules.defaultTtlHours
-            ? S('livesHours', { n: num(rules.defaultTtlHours) })
-            : S('livesForever'),
+          v: S('livesHours', { n: num(rules.default_ttl_hours ?? DEFAULT_TTL_HOURS) }),
         },
         {
           k: S('factCosts'),
-          v: rules.postCost ? S('costsMorsels', { n: num(rules.postCost) }) : S('costsNothing'),
-          sub: !rules.postCost ? S('costsNothingWhy') : undefined,
+          v: toll ? S('costsMorsels', { n: num(toll) }) : toll === 0 ? S('costsNothing') : S('costsDefault'),
+          sub: toll === 0 ? S('costsNothingWhy') : undefined,
         },
         {
           k: S('factCategories'),
@@ -386,7 +392,7 @@ function Make({ form, setForm, onMake, busy, onCancel }) {
         <${Label} block>${S('startsWith')}<//>
         <${Facts} rows=${[
           { k: S('factWhoPosts'), v: S('posting.anyone'), sub: S('changeableOnBoard') },
-          { k: S('factLives'), v: S('livesForever') },
+          { k: S('factLives'), v: S('livesHours', { n: num(DEFAULT_TTL_HOURS) }) },
           { k: S('factCosts'), v: S('costsNothing') },
           { k: S('factCategories'), v: S('categoriesAny') },
           { k: S('rosterTitle'), v: S('rosterEmptyShort') },
