@@ -5,6 +5,7 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — A promotion measures the protocol version the peer's card states (services/federation/peer-version.ts, Core FED-12).
  *   2026-12-26 — A peer is not measured against the default criteria when the network policy cannot be read:
  *     it is not eligible, `policy_unreadable`, and `force` still promotes it (security review portion 66, F-b3dace63b9).
  *   2026-12-24 — A home computer's address, key and tier come from its joining: the edit and the promotion refuse them (HOME_COMPUTER).
@@ -103,6 +104,7 @@ import { presence, presenceSignString, type PresenceUpdate } from '../../service
 import { deriveTierFlags, coerceTier, clampFlagsToTier, isHomePeer } from '../../services/federation-record/tiers.js';
 import { gatePeer, selfNodeIdMessage } from '../../services/federation-record/peer-gate.js';
 import { readPolicyOrNull, evaluatePromotion } from '../../services/federation/network-policy.js';
+import { statedVersion, statedVersionKept } from '../../services/federation/peer-version.js';
 import { parsePeerRelayClaim, setPeerRelayClaim, peerRelayClaimView } from '../../services/federation/relay-claim-policy.js';
 import {
     parseSettlementCeiling, peerSettlementCeiling, setPeerSettlementCeiling, writePeerSettlementCeiling, type SettlementCeilingSetting,
@@ -378,7 +380,8 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
             let promotion_eligible: boolean | undefined;
             let promotion_failing: string[] | undefined;
             if ((p.tier ?? 'member') === 'visiting') {
-                const verdict = evaluatePromotion(await promotionMetrics(storage, p, allWork), policy);
+                const stated = await statedVersionKept(p, policy?.promotion_criteria.min_protocol_version, config.federationTimeoutMs);
+                const verdict = evaluatePromotion(await promotionMetrics(storage, p, stated, allWork), policy);
                 promotion_eligible = verdict.eligible;
                 promotion_failing = verdict.failing;
             }
@@ -724,7 +727,9 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
 
         const force = req.body?.force === true;
         const policy = await readPolicyOrNull(storage);
-        const verdict = evaluatePromotion(await promotionMetrics(storage, peer), policy);
+        // The card is read anew: a peer updated a moment ago passes at once.
+        const stated = await statedVersion(peer, policy?.promotion_criteria.min_protocol_version, config.federationTimeoutMs);
+        const verdict = evaluatePromotion(await promotionMetrics(storage, peer, stated), policy);
         if (!verdict.eligible && !force) {
             res.status(409).json(error(config.nodeId, 'NOT_ELIGIBLE', `Peer does not meet promotion criteria: ${verdict.failing.join(', ')}`, undefined, { failing: verdict.failing }));
             return;

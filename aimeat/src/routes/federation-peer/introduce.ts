@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — The open join compares the policy's minimum protocol version with the version the peer's card
+ *     states (services/federation/peer-version.ts, Core FED-12); before, a minimum above v1 refused every node.
  *   2026-12-26 — When the network policy cannot be read, the open join admits nobody and the introduction
  *     waits for the operator (security review portion 66, F-b3dace63b9).
  *   2026-12-25 — The branch that answered an unsigned service summary request on an older node is gone.
@@ -115,6 +117,7 @@ import { syncAllNetworkGroups } from '../../services/federation-admin/network-di
 import { getHubNetwork, revokeMember } from '../../services/federation/network/store.js';
 import { newcomerKeyRefusal } from '../../services/federation/network/node-keys.js';
 import { readPolicyOrNull, evaluateAutoAdmit } from '../../services/federation/network-policy.js';
+import { asksForVersion, newcomerVersion } from '../../services/federation/peer-version.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
 import { boundedNote, countOpenJoin, introductionProblem, introductionWindow } from '../../services/federation/introduction.js';
@@ -133,6 +136,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
     const introductionWait = introductionWindow();
     /** Answers 429 when this address has left as many as the setting allows, and says whether it did. */
     const tooMany = (req: Request, res: Response): boolean => {
+        // One introduction counts once, also when its card was read before it became a waiting request.
+        if (res.locals.introductionCounted) return false;
+        res.locals.introductionCounted = true;
         const from = limitCallerOf(req);
         const wait = introductionWait(from.account ?? from.address ?? '', config.federationIntroductionsPerHour);
         if (wait === null) return false;
@@ -513,7 +519,16 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
 
         // Null when it could not be read: then nobody joins by themselves, and the introduction waits for the operator.
         const policy = await readPolicyOrNull(storage);
-        const policyAdmit = evaluateAutoAdmit({ node_url }, policy);
+        // A minimum above v1 is compared with the version the peer's card states (peer-version.ts, Core FED-12).
+        // The card is read only when nothing but the version decides, and after the address was counted,
+        // because an unsigned-in caller names where this node sends the request.
+        const min = policy?.auto_admit.min_protocol_version;
+        const versionDecides = !invited.ok && config.federationOpenJoin && !stoppedHere && !hidden && !heldUnderAnotherKey
+            && asksForVersion(min) && evaluateAutoAdmit({ node_url, protocol_version: min }, policy).allowed;
+        if (versionDecides && !existingPeer && tooMany(req, res)) return;
+        const protocol_version = versionDecides
+            ? await newcomerVersion({ nodeId: node_id, url: node_url, publicKey: public_key }, min, config.federationTimeoutMs) : undefined;
+        const policyAdmit = evaluateAutoAdmit({ node_url, protocol_version }, policy);
         // An open join admits whoever signs. It may not replace a peer that holds this node id under
         // another key, offline or leaving as it may be: that is somebody else's link. An invite is this
         // operator's decision for this node id and may; a pending request leaves the row alone.

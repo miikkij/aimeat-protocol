@@ -260,7 +260,7 @@ export interface PromotionMetrics {
   successfulWork: number;
   activeFlags: number;
   signedIntroduce: boolean;
-  /** The protocol version the peer states; undefined when it states none, which reads as v1. */
+  /** The protocol version the peer's card states (peer-version.ts); undefined when it states none, which reads as v1. */
   protocolVersion?: string;
   nodeUrl: string;
 }

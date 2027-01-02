@@ -50483,7 +50483,8 @@ paths:
       description: |
         The local operator's deliberate vouch (100% trust in the person who brought the node).
         Eligibility is measured against the active network policy (uptime %, days active, successful
-        work, signed introduce, domain). A not-yet-eligible peer can be promoted with `{ force: true }`
+        work, signed introduce, domain, and the protocol version the peer's discovery card states when
+        the policy asks for one above `v1`). A not-yet-eligible peer can be promoted with `{ force: true }`
         (audited) since the human vouch is itself the trust source. Flips tier → member and re-derives
         the full member permission flags.
       tags: [Federation]
@@ -85254,6 +85255,13 @@ paths:
         low-trust `visiting` peer immediately (200, `{ status: active, tier: visiting }`) — visiting
         peers may browse/discover and request paid work, but get no provider/relay/replication/auth
         rights until a local operator promotes them to `member`.
+
+        PROTOCOL VERSION. When the network policy asks an open join for a protocol version above `v1`
+        (`auto_admit.min_protocol_version`), this node reads the version from the `protocol_version` of the
+        caller's discovery card at `node_url` (GET /.well-known/aimeat), and only when the card names the
+        same node id and key. Versions are compared as versions, and one in a format this node does not
+        know is not ranked below the minimum (Core FED-12). A card that states less, states no version or
+        does not answer leaves a pending request (202).
 
         INVITE. An optional `invite_token` presents a one-time invitation the receiving node minted
         earlier (POST /v1/federation/link-invites), and admits the caller at the tier THAT INVITE
