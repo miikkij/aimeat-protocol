@@ -1,6 +1,6 @@
 # 16 Known limitations
 
-> Checked against AIMEAT node 5.0.1 (commit 1c387e8c4) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 404bae700) on 2027-01-02. Maintained with the code: see the README for how.
 
 Every known limitation of AIMEAT in one place, for the IT, security and data protection staff deciding whether to run it. Each row says what the limitation is, what follows from it, what the organisation can do about it, and where it is recorded. A limitation that has a setting is listed with that setting; "off by default" means the protection exists and the organisation must turn it on. The pages of this package have their own `## Limits`; those the tables do not already list are in the section "From the other pages" below.
 
@@ -48,7 +48,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 | Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
-| A deleted record or erased account stays in every older backup until that backup is discarded; a restore brings it back | Erasure is complete only when the backups age out | Set a backup retention period and state it in the privacy notice | [backup and restore](../operations/backup-and-restore.md#how-often-and-how-long) |
+| A deleted record or erased account stays in every older backup until that backup is discarded; a restore brings the record back. The node's own restore erases the account again; a restore with the database's own tools does not | Erasure is complete only when the backups age out | Set a backup retention period and state it in the privacy notice; copy `erased-accounts.txt` from the backup folder when you restore on a new machine | [backup and restore](../operations/backup-and-restore.md#how-often-and-how-long) |
 | Workspace rows, whole workspaces, organisms (shared group spaces), stored files, apps, agents and accounts skip the deletion bin and are removed at once | No undo for those deletes | Rely on backups for recovery of these | [data ownership, section 3](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
 | A memory write of an erased account that was already running when the erasure finished, and lands after a new person registered the same name, stays under that name (GAP-002, low) | The new holder of the name can see one record of the erased person; it needs a new registration of the same name within the time of one request | None in configuration; the node refuses every request that begins after the new account exists, so only a request already running is affected | [known gaps](../known_gaps.md#gap-002-a-write-in-flight-during-an-erasure-can-land-under-the-names-next-holder) |
 | The node makes a backup of itself only when asked | No backup exists until somebody makes one | Run `aimeat backup` on a schedule and copy the files off the machine | [backup and restore](../operations/backup-and-restore.md#the-backup-one-file-with-the-whole-node) |

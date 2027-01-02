@@ -1,6 +1,6 @@
 # Template: risk assessment
 
-> Checked against AIMEAT node 5.0.1 (commit 1b28c44fb) on 2027-01-02. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 5.0.1 (commit 404bae700) on 2027-01-02. Maintained with the code: see the README for how.
 
 ## How to use
 
