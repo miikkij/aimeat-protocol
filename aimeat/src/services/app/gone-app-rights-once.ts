@@ -19,6 +19,8 @@
  * @structure GONE_APP_RIGHTS_KEY · removeRightsOfGoneAppsOnce(storage, config)
  * @usage await removeRightsOfGoneAppsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2027-01-02 — Also the permissions that name the app (services/app-rename/ended-permissions.ts). The key
+ *     is new, so a node that ran the step before runs it once more.
  *   v1.0.0 — 2026-12-30 — Initial (security review portion 98).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -27,6 +29,7 @@ import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
 import { APP_PARTIES_PREFIX } from '../app-parties/contract.js';
 import { APP_PARTIES_MOVED_KEY } from '../app-parties/move-to-tables.js';
+import { appsOnceThere } from '../app-rename/ended-permissions.js';
 import { appStands } from '../app-record/app-stands.js';
 import { splitAppRef } from '../app-record/app-ref.js';
 import { listAppRecords } from '../app-record/record-keys.js';
@@ -37,7 +40,7 @@ import { APP_RIGHT_RECORDS } from './internal/platform-records.js';
 import { INVITE_PREFIX, NS_INVITE } from './member-invites.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
-export const GONE_APP_RIGHTS_KEY = 'migrations.2026-12-30.rights-of-gone-apps';
+export const GONE_APP_RIGHTS_KEY = 'migrations.2027-01-02.rights-of-gone-apps';
 
 const appIdOf = (value: unknown): string => String((value as { appId?: unknown } | null)?.appId ?? '');
 
@@ -52,6 +55,7 @@ async function appsWithRights(storage: Storage, nodeId: string): Promise<Set<str
   for (const appId of Object.keys(await storage.countAppPartiesByApp())) ids.add(appId);
   for (const o of await listOpenings({ storage, config: { nodeId } })) ids.add(o.id);
   for (const g of await storage.listAppGrants()) if (!g.revoked) ids.add(g.app);
+  for (const id of await appsOnceThere(storage, nodeId)) ids.add(id);
   return ids;
 }
 

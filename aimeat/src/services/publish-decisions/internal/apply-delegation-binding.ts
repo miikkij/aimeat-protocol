@@ -12,10 +12,12 @@
  * @version-history
  *   2026-12-26 — An app that moved since the question is not bound under its former name, which kept the app
  *     under its new one out for good (security review portion 76).
+ *   2027-01-02 — Only the question the delegation still waits for binds an app: the question about an app that is
+ *     gone gave the channel to a later app of its name.
  *   2026-10-29 — Initial (secaudit2026oct26 round 8c, delegated-publish/app-id-not-bound-to-caller).
  */
 import { ownerGhiiOf } from '../../../utils/gaii.js';
-import { bindDelegationApp } from '../../connections/delegation-binding.js';
+import { bindDelegationApp, readDelegationApp } from '../../connections/delegation-binding.js';
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from '../../publish-requests/store.js';
 
 export async function applyDelegationBinding(ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest): Promise<PublishApplyResult> {
@@ -31,6 +33,10 @@ export async function applyDelegationBinding(ctx: PublishStoreCtx, ownerGhii: st
   const at = app.indexOf('/');
   if (!await ctx.storage.getAppByOwnerName(app.slice(0, at), app.slice(at + 1))) {
     return { ok: false, reason: 'the app has another owner now or was deleted; it asks again when somebody publishes through it' };
+  }
+  // The questions about a deleted app are forgotten with it (endAppInDelegations), also when a new app has its name.
+  if ((await readDelegationApp(ctx.storage, ctx.config.nodeId, id)).asked[app] !== request.id) {
+    return { ok: false, reason: 'the app this was asked about is gone; an app that publishes through it asks again' };
   }
   const bound = await bindDelegationApp(ctx.storage, ctx.config.nodeId, id, app, 'owner-allowed');
   if (bound.app !== app) return { ok: false, reason: `the delegation already takes the app ${bound.app}` };

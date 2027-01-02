@@ -8,10 +8,12 @@
  *   Moved out of services/owner/erasure.ts, which calls them from its apps, app_identities and
  *   app_builder_records steps, when that file passed the 800-line limit (code-files.md); the move changed
  *   nothing.
- * @structure eraseWholeAppsOf(storage, config, who, failed) · eraseAppSpacesOf(storage, ghii) ·
+ * @structure eraseWholeAppsOf(storage, config, who, failed) · eraseAppIdentitiesOf(storage, ghii) ·
  *   eraseAppBuilderRecordsOf(storage, name, ghii)
  * @usage const n = await eraseAppBuilderRecordsOf(storage, name, ghii);
  * @version-history
+ *   2027-01-02 — eraseAppSpacesOf ends the rights on an app that has only a draft left, as discarding the draft
+ *     does: its sign-in grants and roster were the next holder's of the name.
  *   2026-12-25 — eraseAppSpacesOf removes the drafts of apps that were never published too (security review
  *     portion 60).
  *   2026-12-24 — Moved from services/owner/erasure.ts.
@@ -20,9 +22,11 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { forgetChargesOf } from '../../../commerce/charge-index.js';
 import { eraseProductPurchasesOf } from '../../../commerce/product-sale.js';
+import { localAccountName } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { eraseAppDesignSpecsOf } from '../../app/design-spec.js';
 import { eraseAppFeedbackOf } from '../../app/feedback.js';
+import { removeAppRights } from '../../app/delete-sweep.js';
 import { removeWholeApp } from '../../app/lifecycle.js';
 import { eraseAppPlansOf } from '../../app/plan.js';
 import { eraseAppProductsOf } from '../../app-record/products.js';
@@ -58,7 +62,7 @@ export async function eraseWholeAppsOf(
  * drafts. A draft left in the store was the next holder's to read, to go on with and to publish. How many
  * drafts went.
  */
-export async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<number> {
+async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<number> {
   for (let after: string | undefined; ;) {
     const ids = await storage.listAppIdsOfOwner(ghii, { limit: 200, ...(after ? { after } : {}) });
     for (const id of ids) await removeAppSpace(storage, id);
@@ -66,8 +70,18 @@ export async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<
     after = ids[ids.length - 1];
   }
   const drafts = await storage.listAppDraftFilenames(ghii);
-  for (const filename of drafts) await storage.deleteAppDraft(ghii, filename);
+  for (const filename of drafts) {
+    await storage.deleteAppDraft(ghii, filename);
+    await removeAppRights(storage, { ownerName: localAccountName(ghii), ownerGhii: ghii, filename });
+  }
   return drafts.length;
+}
+
+/** The spaces and drafts above, then the stable ids of the person's apps (storage AppIdentity). What the deletion log says. */
+export async function eraseAppIdentitiesOf(storage: Storage, ghii: string): Promise<string | null> {
+  const drafts = await eraseAppSpacesOf(storage, ghii);
+  const n = await storage.deleteAppIdentitiesByOwner(ghii);
+  return [drafts && `app_drafts:${drafts}`, n && `app_identities:${n}`].filter(Boolean).join(', ') || null;
 }
 
 /** Remove them all; the answer is how many records went. */

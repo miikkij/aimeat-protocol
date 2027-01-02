@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2027-01-02 — Step app_permissions: what other people let this person's apps do by the app's name ends too
+ *     (services/app-rename/ended-permissions.ts).
  *   2027-01-02 — After the commit the account goes on the list of erased ones in the backup folder, so a
  *     restore of a backup from before does not bring it back (node-backup/erased-list.ts).
  *   2026-12-30 — Step secret_shares: another person's share names the pseudonym in its recipients (security
@@ -388,7 +390,8 @@ import { holdAppLabelsOfErasedAccount } from '../subdomain/held-app-labels.js';
 import { erasePublicActivityOf } from '../activity/public-activity.js';
 import type { AimeatConfig } from '../../config.js';
 import { eraseCommerceNames, tellSplitProviders, type SplitLeft } from '../../commerce/commerce-erasure.js';
-import { eraseAppBuilderRecordsOf, eraseAppSpacesOf, eraseWholeAppsOf } from './internal/erasure-app-records.js';
+import { endPermissionsOfAppsOf } from '../app-rename/ended-permissions.js';
+import { eraseAppBuilderRecordsOf, eraseAppIdentitiesOf, eraseWholeAppsOf } from './internal/erasure-app-records.js';
 import { eraseCultivarOf } from '../cultivar/erasure.js';
 import { eraseFeedbackGivenBy } from '../app/feedback.js';
 import { revokeEntitlementsOfAccount, tellOtherParties } from '../entitlement/erasure.js';
@@ -811,11 +814,11 @@ export async function eraseOwner(
 
     // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
     // published app; a draft never published has an id and no app row, so the list above never names it.
-    await step('app_identities', async () => {
-      const drafts = await eraseAppSpacesOf(storage, ghii);
-      const n = await storage.deleteAppIdentitiesByOwner(ghii);
-      return [drafts && `app_drafts:${drafts}`, n && `app_identities:${n}`].filter(Boolean).join(', ') || null;
-    }, deletionLog, storage, failed);
+    await step('app_identities', () => eraseAppIdentitiesOf(storage, ghii), deletionLog, storage, failed);
+
+    // What other people let this person's apps do, by the app's name: a shared channel, adding members to an
+    // organism, a remote MCP server, a company's page (services/app-rename/ended-permissions.ts).
+    await step('app_permissions', async () => { const n = await endPermissionsOfAppsOf(storage, nodeId, name); return n ? `app_permissions:${n}` : null; }, deletionLog, storage, failed);
 
     // The rows this person appended to any app's row space, in their own name or through their agents
     // and the apps they used (storage/types/app-rows.ts): the author is always the person's GHII.

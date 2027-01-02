@@ -26,9 +26,10 @@
  *   `mcp-remote` surface. What the grant holds is the ceiling, not the tally.
  * @structure grantCannotNarrow · grantOwnerFor · invalidGrantExpiry · invalidGrantCallCap · McpGrant · putMcpGrant ·
  *   listMcpGrants · removeMcpGrant · removeMcpGrantsOfServer · removeMcpGrantsOfOwner ·
- *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · renameAppInMcpGrants · resolveMcpAccess
+ *   removeMcpGrantsOfGrantee · removeMcpGrantsForAccount · renameAppInMcpGrants · removeMcpGrantsForApp · resolveMcpAccess
  * @usage const verdict = await resolveMcpAccess({ storage, owner, server, grantee, tool, scopes });
  * @version-history
+ *   2027-01-02 — removeMcpGrantsForApp(): the grants written for an app go with the app.
  *   2026-12-26 — invalidGrantCallCap(): a call cap with no usable count or window is refused when the grant
  *     is written (security review portion 66, F-22ca962f85).
  *   2026-12-26 — renameAppInMcpGrants(): an app that moves with its grants keeps the ones written for it
@@ -372,6 +373,23 @@ export async function renameAppInMcpGrants(storage: Storage, fromRef: string, to
     if (g.grantee === from || !(await storage.getMemory(NS_MCP_GRANT, grantKeyOf(moved)))) await writeGrant(storage, moved);
     if (!shared) await storage.deleteMemory(NS_MCP_GRANT, grantKeyOf(g));
   }
+}
+
+/**
+ * The app is gone: every account's grant written for it goes, so a later app of its name starts with none
+ * (services/app-rename/ended-permissions.ts). A grant that by the loose comparison of namesApp also decides for
+ * an app the owner still has (`remaining`) stays. Answers how many went.
+ */
+export async function removeMcpGrantsForApp(storage: Storage, appRef: string, remaining: readonly string[]): Promise<number> {
+  const publisher = appRef.slice(0, appRef.indexOf('/') + 1);
+  if (remaining.some(file => namesApp(`app:${appRef}`, `${publisher}${file}`))) return 0;
+  return removeGrantsWhere(storage, g => namesApp(g.grantee, appRef));
+}
+
+/** Every app some grant names as `app:{publisher}/{file}`, and when the server's owner typed it: the app may never have been there. */
+export async function appsInMcpGrants(storage: Storage): Promise<Array<{ app: string; typedAt: string }>> {
+  const grants = (await storage.listMemory(NS_MCP_GRANT)).map(r => r.value as McpGrant | null);
+  return grants.filter(g => g?.type === 'aimeat:McpGrant' && g.grantee.startsWith('app:')).map(g => ({ app: g!.grantee.slice('app:'.length), typedAt: g!.grantedAt }));
 }
 
 async function removeGrantsWhere(storage: Storage, gone: (g: McpGrant) => boolean): Promise<number> {

@@ -15,6 +15,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2027-01-02 — deleteDelegation.
  *   v1.7.0 — 2026-12-25 — An attempt keeps the caption of an own publish.
  *   v1.6.0 — 2026-12-25 — The post of a waiting attempt, endWaitingAttempt, channelOwner (security review,
  *     decisions of portions 53 and 54).
@@ -312,6 +313,10 @@ export const connectionMethods = {
       ).all(connectionId) as Row[]
       : this.db.prepare('SELECT * FROM connection_delegations ORDER BY createdAt DESC').all() as Row[];
     return rows.map(toDelegation);
+  },
+
+  async deleteDelegation(this: SqliteStorage, id: string): Promise<boolean> {
+    return this.db.prepare('DELETE FROM connection_delegations WHERE id = ?').run(id).changes > 0;
   },
 
   async setDelegationEnabled(this: SqliteStorage, id: string, enabled: boolean): Promise<void> {

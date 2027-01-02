@@ -27,9 +27,10 @@
  *   post on someone's channel, so nobody but this module writes it.
  * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · labelledAppOf · bindDelegationApp ·
  *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · forgetRemovedDelegations ·
- *   renameAppInDelegations · tellBoundToOwnApp
+ *   renameAppInDelegations · endAppInDelegations · appsInDelegations · tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
+ *   2027-01-02 — endAppInDelegations: an app that is gone leaves no channel to a later app of its name.
  *   2026-12-26 — renameAppInDelegations and labelledAppOf: an app that moves with its grants keeps the
  *     channel it was bound to, also by a label that names it in full (security review portion 76).
  *   2026-12-25 — forgetRemovedDelegations (security review portion 54), the bin included (change-prover).
@@ -156,6 +157,49 @@ export async function renameAppInDelegations(
       return { ...cur, app, declined: [...new Set(cur.declined.map(named))].filter(d => d !== app) };
     });
   }
+}
+
+/**
+ * The app is gone (services/app-rename/ended-permissions.ts), and a later app of its name must not publish on
+ * a channel somebody gave this one. A delegation whose label names it in full goes, because the label is the
+ * permission. One with a bare label is unbound, so the next app that uses it is the channel owner's own or
+ * asks. `remaining`: the owner's other files; a label without `.html` that also names one of them stays.
+ */
+export async function endAppInDelegations(storage: Storage, nodeId: string, appRef: string, remaining: readonly string[]): Promise<void> {
+  const owner = appRef.slice(0, appRef.indexOf('/'));
+  for (const d of await storage.listDelegations()) {
+    const full = await labelledAppOf(storage, nodeId, d);
+    if (!full || !namesSignedApp(full, appRef)) continue;
+    if (!equalAppId(full, appRef) && remaining.some(f => namesSignedApp(full, `${owner}/${f}`))) continue;
+    await storage.deleteDelegation(d.id);
+  }
+  await forgetRemovedDelegations(storage, nodeId);
+  const isIt = (app: string): boolean => equalAppId(app, appRef);
+  for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
+    const id = key.slice(KEY_PREFIX.length);
+    const names = (d: DelegationApp): boolean => [d.app ?? '', ...d.declined, ...Object.keys(d.asked)].some(isIt);
+    if (!names(parse(id)(value))) continue;
+    await change(storage, nodeId, id, cur => (names(cur) ? {
+      ...cur,
+      ...(cur.app && isIt(cur.app) ? { app: null, how: null, boundAt: null } : {}),
+      declined: cur.declined.filter(a => !isIt(a)),
+      asked: Object.fromEntries(Object.entries(cur.asked).filter(([a]) => !isIt(a))),
+    } : UNCHANGED));
+  }
+}
+
+/**
+ * Every app a delegation is bound to, keeps out or asked about (`owner/filename`), and every one a label names in
+ * full, with `typedAt`: the channel owner typed it, so the app may never have been there.
+ */
+export async function appsInDelegations(storage: Storage, nodeId: string): Promise<Array<{ app: string; typedAt?: string }>> {
+  const apps: Array<{ app: string; typedAt?: string }> = (await storage.listDelegations())
+    .filter(d => labelNamesAuthor(d.appId)).map(d => ({ app: bareLabel(d.appId), typedAt: d.createdAt }));
+  for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
+    const d = parse(key.slice(KEY_PREFIX.length))(value);
+    apps.push(...[...(d.app ? [d.app] : []), ...d.declined, ...Object.keys(d.asked)].map(app => ({ app })));
+  }
+  return apps;
 }
 
 /** Record the question asked about `app`. */

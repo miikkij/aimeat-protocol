@@ -8,6 +8,7 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2027-01-02 — organismJoinApps, changeOrganismJoinApp.
  *   2026-12-28 — A membership holds addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-28 — listOrganisms' leaveOutWithheld leaves an organism out when every owner is closed, not when
  *     the first one is (security review portion 85, B-2 and C-3).
@@ -59,7 +60,7 @@ import type {
 import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
-import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { parseJoinRequestVia, parseJoinApps, joinAppsWithout } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
 import { organismSqlPage, sameText } from '../../../organism-filter.js';
@@ -227,6 +228,25 @@ export const organismMethods = {
       updated.archived ? 1 : 0, updated.archivedAt ?? null, updated.archivedBy ?? null, id,
     );
     return updated;
+  },
+
+  /** @see OrganismRepository.organismJoinApps */
+  async organismJoinApps(this: SqliteStorage): Promise<string[]> {
+    const rows = this.db.prepare('SELECT joinApps FROM organisms WHERE joinApps IS NOT NULL').all() as Array<{ joinApps: string }>;
+    return [...new Set(rows.flatMap(r => parseJoinApps(r.joinApps) ?? []))];
+  },
+  /** @see OrganismRepository.changeOrganismJoinApp */
+  async changeOrganismJoinApp(this: SqliteStorage, from: string, to: string | null): Promise<number> {
+    return this.db.transaction((): number => {
+      let changed = 0;
+      for (const r of this.db.prepare('SELECT id, joinApps FROM organisms WHERE joinApps IS NOT NULL').all() as Array<{ id: string; joinApps: string }>) {
+        const next = joinAppsWithout(r.joinApps, from, to);
+        if (next === undefined) continue;
+        this.db.prepare('UPDATE organisms SET joinApps = ?, updatedAt = ? WHERE id = ?').run(next, new Date().toISOString(), r.id);
+        changed++;
+      }
+      return changed;
+    })();
   },
 
   /**

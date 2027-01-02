@@ -29,10 +29,12 @@
  *   of that name that could have asked (olderAnswer).
  * @structure COMPANY_PAGE_WRITERS_PREFIX · COMPANY_PAGE_WRITE_SCOPE · companyPageIdOf · CompanyPageWriter ·
  *   companyPageWriteRefusal · CompanyWriterQuestion · askCompanyWriter · COMPANY_FACTS_WRITERS_PREFIX ·
- *   allowCompanyPageWriter · allowCompanyFactsWriter · renameAppInCompanyAnswers · forgetCompanyPageWriter
+ *   allowCompanyPageWriter · allowCompanyFactsWriter · renameAppInCompanyAnswers ·
+ *   endAppInCompanyAnswers · appsInCompanyAnswers · forgetCompanyPageWriter
  * @usage
  *   const refused = await companyPageWriteRefusal(ctx, ownerGaii, companyId, writer);   // before the bytes are stored
  * @version-history
+ *   2027-01-02 — endAppInCompanyAnswers: an app that is gone leaves every company's list.
  *   v1.3.0 — 2026-12-27 — An app's answer is kept per publisher and file name, and moves with the app
  *     (renameAppInCompanyAnswers); one publisher's app had the answer given to another's (change prover).
  *   v1.2.0 — 2026-12-26 — The question asked once and its answer are askCompanyWriter() and
@@ -260,6 +262,24 @@ export async function renameAppInCompanyAnswers(storage: Storage, fromRef: strin
       return { value: { writers: { ...others, [canonicalAppId(toRef)]: state } } };
     });
   }
+}
+
+/** The app is gone: no person's answer about it counts for a later app of its name (services/app-rename/ended-permissions.ts). */
+export async function endAppInCompanyAnswers(storage: Storage, appRef: string): Promise<void> {
+  const filename = appRef.slice(appRef.indexOf('/') + 1);
+  for (const { ownerGaii, key } of await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { valueContains: filename, includeArchived: true })) {
+    await updateMemoryRecord(storage, ownerGaii, key, rec => {
+      const { writers } = parseWriters(rec?.value);
+      const others = Object.entries(writers).filter(([w]) => !equalAppId(w, appRef));
+      return others.length === Object.keys(writers).length ? UNCHANGED : { value: { writers: Object.fromEntries(others) } };
+    });
+  }
+}
+
+/** Every app some answer is kept for (`owner/filename`). */
+export async function appsInCompanyAnswers(storage: Storage): Promise<string[]> {
+  const rows = await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { includeArchived: true });
+  return rows.flatMap(r => Object.keys(parseWriters(r.value).writers)).filter(w => w.includes('/'));
 }
 
 /** The owner's yes to request `requestId`, kept in the record its question names. false: nobody waits for it. */

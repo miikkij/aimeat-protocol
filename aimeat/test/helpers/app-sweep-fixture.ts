@@ -27,6 +27,8 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.8.0 — 2027-01-02 — What the other person let the app do by its name joins: the shared channel, the
+ *     organism that lets it add members, the MCP server grant, the company page and the notification choice.
  *   v1.7.0 — 2026-12-23 — Two stores join, and attachApp opens each app once to fill them: the open
  *     count, removed, and the monthly visit counts, kept. The visit counts are written up to ten
  *     seconds after an open, so the sweep met them only when the machine was slow.
@@ -64,6 +66,10 @@ import { NS_INVITE, inviteKey } from '../../src/services/app/member-invites.js';
 import { openingKey, openingOwner } from '../../src/services/internet-opening/opening-types.js';
 import { ROLES_KEY } from '../../src/services/ai/roles.js';
 import { appPlanKey } from '../../src/services/app/plan.js';
+import { bindDelegationApp } from '../../src/services/connections/delegation-binding.js';
+import { putMcpGrant } from '../../src/services/mcp-client/grants.js';
+import { COMPANY_PAGE_WRITERS_PREFIX } from '../../src/services/company/company-page-key.js';
+import { NOTIF_SETTINGS_KEY } from '../../src/services/notifications/settings.js';
 
 /** Where the node's playtest kept an app's pictures in its owner's files; the delete sweep still removes them. */
 const playtestPicturePrefix = (file: string): string => `playtest/${file}/`;
@@ -137,6 +143,12 @@ export const STORES: Store[] = [
     // A record that holds several apps: the app's entry is removed and the record stays.
     { name: 'a person\'s AI role bindings', table: 'memory', key: exact(() => ROLES_KEY), fate: 'removed', fixture: true },
     { name: 'a person\'s AI budget settings', table: 'memory', key: exact(() => 'openrouter.settings'), fate: 'removed', fixture: true },
+    { name: 'the shared channel it may publish on', table: 'connectiondelegation', fate: 'removed', fixture: true },
+    { name: 'the app bound to a shared channel', table: 'memory', key: () => /^connections\.delegation-app\./, fate: 'removed', fixture: true },
+    { name: 'the organism that lets it add members', table: 'organism', fate: 'removed', fixture: true },
+    { name: 'the grant on a remote MCP server', table: 'memory', key: a => new RegExp(`/app:${esc(a.id)}$`), fate: 'removed', fixture: true },
+    { name: 'the answer about a company\'s page', table: 'memory', key: () => /^company-page-writers\./, fate: 'removed', fixture: true },
+    { name: 'a person\'s choice for its notifications', table: 'memory', key: exact(() => NOTIF_SETTINGS_KEY), fate: 'removed', fixture: true },
     { name: 'the push devices of the app\'s origin', table: 'pushsubscription', fate: 'removed', fixture: true },
     { name: 'the content label', table: 'contentlabel', fate: 'removed', fixture: true },
     { name: 'the own addresses', table: 'appdomain', fate: 'removed', fixture: true },
@@ -340,12 +352,38 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
         id: `label-sweep-${letter}-${stamp}`, kind: 'app', scope: O.ghii, key: a.slug, ownerGaii: O.ghii, label: 'internal',
         source: 'human', locked: false, suggestion: null, justification: null, humanSaid: null, history: [], setBy: O.ghii, updatedAt: now,
     } as never);
+    await attachPermissions(storage, nodeId, other, a, `${letter}-${stamp}`);
     // An address of the app's own (services/app-domains/), still waiting for its DNS.
     await storage.insertAppDomain({
         domain: `sweep-${letter}-${stamp}.example.com`.toLowerCase(), ownerGhii: O.ghii, appId: a.id, state: 'waiting_dns',
         record: { spec: 'aimeat.app-domain/v1', domain: `sweep-${letter}-${stamp}.example.com`.toLowerCase(), owner: O.name, filename: a.file },
         createdAt: now, updatedAt: now, version: 1,
     });
+}
+
+/** What `other` let the app do, in records that hold its name (services/app-rename/ended-permissions.ts). */
+async function attachPermissions(storage: Storage, nodeId: string, other: SweepOwner, a: AppNames, tag: string): Promise<void> {
+    const at = new Date().toISOString();
+    const connectionId = `c-sweep-${tag}`;
+    await storage.createConnection({
+        id: connectionId, principal: other.ghii, mode: 'shared', provider: 'x', instance: null, accountLabel: '@sweep', externalId: connectionId, credential: 'none',
+        credentialShape: 'oauth2', scopes: [], expiresAt: null, status: 'active', lastOkAt: null, lastError: null, createdAt: at, updatedAt: at, providerClientId: null,
+    } as never);
+    for (const [id, label] of [[`d-full-${tag}`, a.id], [`d-bare-${tag}`, `label-${tag}`]] as const) {
+        await storage.upsertDelegation({ id, connectionId, appId: label, action: 'publish-video', fixed: {}, perUserLimit: null, moderation: 'auto', enabled: true, createdAt: at, updatedAt: at });
+    }
+    await bindDelegationApp(storage, nodeId, `d-bare-${tag}`, a.id, 'owner-allowed');
+    await storage.createOrganism({
+        id: `org-sweep-${tag}`, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: other.name, createdBy: other.name, owners: [other.name], admins: [], members: [other.name],
+        agentGaiis: [], boardId: `b-sweep-${tag}`, joinPolicy: 'open', maxMembers: 500, visibility: 'public', joinApps: [a.id],
+        moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.org-sweep-${tag}`, createdAt: at, updatedAt: at,
+    } as never);
+    await putMcpGrant(storage, { type: 'aimeat:McpGrant', ownerGhii: other.ghii, server: 'notes', serverId: `srv-${tag}`, grantee: `app:${a.id}`, tools: ['read'], grantedAt: at } as never);
+    await putMemory(storage, other.ghii, `${COMPANY_PAGE_WRITERS_PREFIX}co-${tag}`, { writers: { [a.id]: { allowedAt: at } } });
+    const settings = await storage.getMemory(other.ghii, NOTIF_SETTINGS_KEY);
+    const value = (settings?.value ?? {}) as { senders?: object };
+    if (settings) await storage.bulkDeleteMemory([{ ownerGaii: other.ghii, key: NOTIF_SETTINGS_KEY }]);
+    await putMemory(storage, other.ghii, NOTIF_SETTINGS_KEY, { ...value, senders: { ...value.senders, [`app:${a.id}`]: { muted: true } } });
 }
 
 /**

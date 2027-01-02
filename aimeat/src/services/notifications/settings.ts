@@ -18,6 +18,7 @@
  * @usage const s = await readNotificationSettings(storage, ghii); const p = prefsFor(s, source, type);
  *   await updateNotificationSettings(storage, ghii, cur => ({ ...cur, lastDigestAt }));
  * @version-history
+ *   2027-01-02 — endAppInNotificationSettings: a person's choice for an app that is gone goes.
  *   v1.8.1 — 2026-12-26 — renameAppInNotificationSettings: a person's choice for an app that moves with its
  *     grants stays (security review portion 76).
  *   v1.8.0 — 2026-12-24 — EmailPrefs.teamStart (on unless switched off) and the mail log kind
@@ -232,6 +233,29 @@ export async function renameAppInNotificationSettings(storage: Storage, fromRef:
       return { value: { ...v, senders: Object.fromEntries([...kept, [`app:${toRef}`, chosen[0]![1]]]) } };
     });
   }
+}
+
+/** The app is gone: a person's choice for its notifications does not count for a later app of its name (services/app-rename/ended-permissions.ts). */
+export async function endAppInNotificationSettings(storage: Storage, appRef: string): Promise<void> {
+  const filename = appRef.slice(appRef.indexOf('/') + 1);
+  const isIt = (sender: string): boolean => sender.startsWith('app:') && equalAppId(sender.slice('app:'.length), appRef);
+  const rows = await storage.listAllMemoryByKeyShape(NOTIF_SETTINGS_KEY, '', { valueContains: filename, includeArchived: true });
+  for (const { ownerGaii } of rows.filter(r => r.key === NOTIF_SETTINGS_KEY)) {
+    await updateMemoryRecord(storage, ownerGaii, NOTIF_SETTINGS_KEY, rec => {
+      const v = rec?.value as { senders?: Record<string, unknown> } | null | undefined;
+      const senders = Object.entries(v?.senders ?? {});
+      const kept = senders.filter(([sender]) => !isIt(sender));
+      return kept.length === senders.length ? UNCHANGED : { value: { ...v, senders: Object.fromEntries(kept) } };
+    });
+  }
+}
+
+/** Every app some person chose something for (`owner/filename`). */
+export async function appsInNotificationSettings(storage: Storage): Promise<string[]> {
+  const rows = await storage.listAllMemoryByKeyShape(NOTIF_SETTINGS_KEY, '', { includeArchived: true });
+  return rows.filter(r => r.key === NOTIF_SETTINGS_KEY)
+    .flatMap(r => Object.keys((r.value as { senders?: Record<string, unknown> } | null)?.senders ?? {}))
+    .filter(sender => sender.startsWith('app:')).map(sender => sender.slice('app:'.length));
 }
 
 /** Which of the node's own groups a notification type belongs to. */

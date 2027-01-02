@@ -19,6 +19,8 @@
  *     - each person's choice for its notifications (notifications/settings.ts)
  *     - the list of the apps that store files without storage:write (extension/files-write-keep.ts)
  *     - each person's answer about their company's page and public facts (company/company-page-key.ts)
+ *     - the organisms that let it add its signed-in people (Organism.joinApps, changeOrganismJoinApp)
+ *   What ends with an app that is deleted is the same list: ./ended-permissions.ts.
  *   The AI settings follow every move (services/app/internal/ai-settings-names.ts), and so does the hold of an app
  *   that waits for its owner's answer about a library's new holder (renameAppInItsHolds, cortex/holder-change.ts).
  *   The grants themselves are storage's moveAppGrantsForApp.
@@ -31,6 +33,7 @@
  * @structure AppRename · renameAppInItsPermissions(storage, move) · renameAppInItsHolds(storage, config, fromRef, toRef)
  * @usage if (keepGrants) await renameAppInItsPermissions(storage, { nodeId, fromRef, toRef, remaining });
  * @version-history
+ *   v1.4.0 — 2027-01-02 — The organisms that name the app in joinApps.
  *   v1.3.0 — 2026-12-27 — The answers about a company's page and public facts.
  *   v1.2.0 — 2026-12-26 — Moved from services/app/transfer/; renameAppInItsHolds added, so the move imports one folder.
  *   v1.1.0 — 2026-12-26 — The kept file writes, and a channel permission that names the app in full.
@@ -63,6 +66,7 @@ export async function renameAppInItsPermissions(storage: Storage, move: AppRenam
   await renameAppInNotificationSettings(storage, fromRef, toRef);
   await renameAppInFilesWriteKeep(storage, nodeId, fromRef, toRef);
   await renameAppInCompanyAnswers(storage, fromRef, toRef);
+  await storage.changeOrganismJoinApp(fromRef, toRef);
 }
 
 /** Where the app waits for its owner's answer about a library's new holder, it waits under its new name: with or without the grants. */

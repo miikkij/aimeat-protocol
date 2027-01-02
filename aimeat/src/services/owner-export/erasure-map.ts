@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2027-01-02 — app_permissions: what other people let the person's apps do.
  *   2026-12-28 — shared_records names the records of a library address's holders (services/cortex/holder-change.ts).
  *   2026-12-26 — app_former_names says that its step removes the rows (security review portion 72, coherence).
  *   2026-12-26 — agent_enrolment_grants is a cascade table too, for the ones an operator opened (security
@@ -138,6 +139,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   usage_watch: { out: 'The steps and findings of the node\'s usage watch are its own security record, kept under a pseudonym until their retention ends; the person reads those about their account at GET /v1/usage-watch/mine.' },
   app_domains: { sections: ['app_domains'] },
   compliance_docs: { sections: ['app_compliance_docs'] },
+  app_permissions: { out: 'Other people\'s own records of what they let the person\'s apps do: their shared channels, organisms, MCP servers, company pages and notification choices.' },
   app_membership: { sections: ['app_roster'] },
   app_builder_records: { sections: ['app_design_specs', 'app_design_spec_history', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
   cultivar_parts: { sections: ['cultivar_parts'] },

@@ -7,6 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2027-01-02 — organismJoinApps, changeOrganismJoinApp.
  *   2026-12-30 — A value goes to jsonb through jsonText (json-text.ts).
  *   2026-12-28 — A membership holds addedDirectly (migration 0208; security review portion 85, D-1).
  *   2026-12-28 — listOrganisms' leaveOutWithheld leaves an organism out when every owner is closed, not when
@@ -69,7 +70,7 @@ import type { JoinRequest, Organism, OrganismMembership, PendingApproval } from 
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
 import { lockBoardDb } from './board-threads.js';
-import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { parseJoinRequestVia, parseJoinApps, joinAppsWithout } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
 import { organismSqlPage, sameText } from '../../../organism-filter.js';
@@ -199,6 +200,27 @@ export const organismMethods = {
       const rows = await this.db.updateTable('Organism').set(data as never).where('id', '=', id).returningAll().execute();
       return rows[0] ? toOrg(rows[0]) : null;
     } catch (err) { throw dbError('updateOrganism', err); }
+  },
+  /** @see OrganismRepository.organismJoinApps */
+  async organismJoinApps(this: PostgresKyselyStorage): Promise<string[]> {
+    const rows = await this.db.selectFrom('Organism').select('joinApps').where('joinApps', 'is not', null).execute();
+    return [...new Set(rows.flatMap(r => parseJoinApps(r.joinApps) ?? []))];
+  },
+  /** @see OrganismRepository.changeOrganismJoinApp */
+  async changeOrganismJoinApp(this: PostgresKyselyStorage, from: string, to: string | null): Promise<number> {
+    return this.transaction(async () => {
+      // The rows are locked for the read, in one order, so a list changed meanwhile is not put back.
+      const rows = await this.db.selectFrom('Organism').select(['id', 'joinApps']).where('joinApps', 'is not', null)
+        .orderBy('id').forNoKeyUpdate().execute();
+      let changed = 0;
+      for (const r of rows) {
+        const next = joinAppsWithout(r.joinApps, from, to);
+        if (next === undefined) continue;
+        await this.db.updateTable('Organism').set({ joinApps: next, updatedAt: new Date() }).where('id', '=', r.id).execute();
+        changed++;
+      }
+      return changed;
+    });
   },
   /**
    * Add or remove one name in the organism's admins list in ONE statement, so two changes at the same

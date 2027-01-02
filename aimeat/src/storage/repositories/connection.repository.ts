@@ -28,6 +28,7 @@
  * @usage
  *   import type { ConnectionRepository } from './repositories/connection.repository.js';
  * @version-history
+ *   2027-01-02 — deleteDelegation: a channel permission whose app is gone goes alone.
  *   v1.6.0 — 2026-12-25 — A waiting attempt holds its post; endWaitingAttempt; channelOwner narrows a
  *     list to the posts that go to one person's accounts (security review, decisions of portions 53 and 54).
  *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts: what stayed in flight becomes `unconfirmed`, and
@@ -175,6 +176,9 @@ export interface ConnectionRepository {
 
   /** The one-gesture stop. Halts every publisher on this delegation at once. */
   setDelegationEnabled(id: string, enabled: boolean): Promise<void>;
+
+  /** Remove one delegation; the connection stays. False when there is none. */
+  deleteDelegation(id: string): Promise<boolean>;
 
   /**
    * THE IDEMPOTENCY GATE. Insert the attempt if `idempotencyKey` is new and return it; if the key

@@ -58,13 +58,16 @@
  *   - AppSweepTarget, AppSweepResult
  *   - APP_SWEEP_STEPS — the ordered list of what goes, one entry per store
  *   - removeAppLeftovers(storage, config, target) — run every step
- *   - removeAppRights(storage, target) — the five steps that end a right on the app
+ *   - removeAppRights(storage, target) — the steps that end a right on the app
  *   - sweepAfterLastVersion(storage, config, target, bucket) — one version was deleted: when none is left, sweep
  *   - forgetDeletedBucket(storage, target, bucket) — the dependency record and the screenshot
  *   - removeAppDataMap(storage, ownerGhii, filename) — the data map alone, for a removed package's app
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2027-01-02 — Step 'permissions': what other people let the app do and name it for (a shared channel, adding
+ *     members to an organism, a remote MCP server, a company's page) ends with the app; a later app of the same
+ *     name had it (services/app-rename/ended-permissions.ts).
  *   2026-12-30 — sweepAfterLastVersion: the last version deleted by its number leaves nothing either.
  *     removeAppRights: the rights end when the last draft of an app with no version is discarded, and for
  *     the apps of older deletes (gone-app-rights-once.ts). Security review portion 98.
@@ -163,6 +166,7 @@ import { removeAppSpace } from '../app-space-record/remove.js';
 import { deleteAppFeedback } from './feedback.js';
 import { removeMscRoles } from '../app-record/msc-roles-records.js';
 import { forgetAppUse } from '../team-record/tools-store.js';
+import { endAppPermissions } from '../app-rename/ended-permissions.js';
 import { trimOf } from '../../utils/trim-end.js';
 
 /** The app a whole-app delete removed. */
@@ -301,6 +305,14 @@ const grants: RightsStep = { name: 'grants', run: async c => { await c.storage.r
 // Devices that subscribed to notifications from the app's own origin.
 const pushDevices: RightsStep = { name: 'push devices', run: async c => { await c.storage.deletePushSubscriptionsForApp(c.appId); } };
 
+// What other people let the app do, in records that name it (services/app-rename/ended-permissions.ts holds the list).
+const permissions: RightsStep = {
+  name: 'permissions', run: async c => {
+    const others = (await appFilenames(c.storage, c.t.ownerGhii)).filter(f => f !== c.t.filename);
+    await endAppPermissions(c.storage, c.nodeId, c.appId, others);
+  },
+};
+
 /**
  * Every store a whole-app delete reaches, in order. One entry per store: a later store is one more
  * line here, and test/e2e-app-delete-sweep.ts names it in its own list.
@@ -430,6 +442,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     },
   },
   grants,
+  permissions,
   pushDevices,
   {
     // People's AI settings that name the app (services/app/internal/ai-settings-names.ts holds the list).
@@ -504,7 +517,7 @@ async function runSteps<C extends { t: AppSweepTarget }>(
  */
 export async function removeAppRights(storage: Storage, t: AppSweepTarget): Promise<AppSweepResult> {
   const nodeId = t.ownerGhii.slice(t.ownerGhii.indexOf('@') + 1);
-  return runSteps(storage, [registeredPeople, platformRecords, internetOpening, grants, pushDevices],
+  return runSteps(storage, [registeredPeople, platformRecords, internetOpening, grants, permissions, pushDevices],
     { storage, t, appId: `${t.ownerName}/${t.filename}`, nodeId, rightsOnly: true }, 'removeAppRights');
 }
 

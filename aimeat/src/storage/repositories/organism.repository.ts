@@ -11,6 +11,7 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2027-01-02 — organismJoinApps and changeOrganismJoinApp: an app that is gone or moved in every joinApps list.
  *   2026-12-28 — activateInvitedMembership takes addedDirectly (security review portion 85, D-1).
  *   2026-12-28 — leaveOutWithheld asks every owner, not the first one (security review portion 85, B-2 and C-3).
  *   2026-12-27 — listOrganisms takes leaveOutWithheld (consumer accounts phase 5).
@@ -57,6 +58,10 @@ export interface OrganismRepository {
   /** `leaveOutWithheld`: without the organisms whose every owner is closed and those decided against (storage/withheld-state.ts). */
   listOrganisms(opts?: { leaveOutWithheld?: boolean; type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
+  /** Every app some organism names in joinApps (`owner/filename`), once each. */
+  organismJoinApps(): Promise<string[]>;
+  /** The app `from` out of every organism's joinApps, or under its new name `to`; how many lists changed. */
+  changeOrganismJoinApp(from: string, to: string | null): Promise<number>;
   /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
   changeOrganismAdmins(id: string, change: { add?: string; remove?: string }): Promise<string[] | null>;
   /**

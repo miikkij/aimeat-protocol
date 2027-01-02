@@ -17,6 +17,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2027-01-02 — deleteDelegation.
  *   v1.7.1 — 2026-12-25 — deleteConnection joins an open transaction (security review portion 58).
  *   v1.7.0 — 2026-12-25 — An attempt keeps the caption of an own publish (migration 0187).
  *   v1.6.0 — 2026-12-25 — The post of a waiting attempt (0186), endWaitingAttempt, channelOwner (security
@@ -355,6 +356,11 @@ export const connectionMethods = {
     if (connectionId) q = q.where('connectionId', '=', connectionId);
     const rows = await q.orderBy('createdAt', 'desc').execute();
     return rows.map(toDelegation);
+  },
+
+  async deleteDelegation(this: PostgresKyselyStorage, id: string): Promise<boolean> {
+    const r = await this.db.deleteFrom('ConnectionDelegation').where('id', '=', id).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0) > 0;
   },
 
   async setDelegationEnabled(this: PostgresKyselyStorage, id: string, enabled: boolean): Promise<void> {

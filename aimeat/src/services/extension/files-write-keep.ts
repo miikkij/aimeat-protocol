@@ -27,6 +27,7 @@
  *   await keepExtensionFilesWriteOnce(storage, config);                       // boot
  *   const ask = await appFilesWriteAsk(storage, config.nodeId, caller);       // services/extension/invoke.ts
  * @version-history
+ *   2027-01-02 — endAppInFilesWriteKeep: an app that is gone leaves the list.
  *   2026-12-26 — renameAppInFilesWriteKeep: an app that moves with its grants keeps writing (security review portion 76).
  *   2026-12-18 — Initial (security review portion 27, F-c93e56827c; the owner's decision).
  */
@@ -110,6 +111,22 @@ export async function renameAppInFilesWriteKeep(storage: Storage, nodeId: string
         const moved: KeptApp = { ...entry, id: toRef, ownerGaii: `${toRef.slice(0, slash)}@${nodeId}`, filename: toRef.slice(slash + 1) };
         return { value: { ...rec, apps: [...listed.filter(a => !names(fromRef)(a) && !names(toRef)(a)), moved] } };
     });
+}
+
+/** The app is gone, so the list names it no more (services/app-rename/ended-permissions.ts). */
+export async function endAppInFilesWriteKeep(storage: Storage, nodeId: string, appRef: string): Promise<void> {
+    await updateMemoryRecord(storage, `system@${nodeId}`, FILES_WRITE_KEEP_KEY, stored => {
+        const rec = stored?.value as KeepRecord | undefined;
+        const listed = Array.isArray(rec?.apps) ? rec.apps as KeptApp[] : [];
+        const apps = listed.filter(a => !(a && typeof a.id === 'string' && equalAppId(a.id, appRef)));
+        return apps.length === listed.length ? UNCHANGED : { value: { ...rec, apps } };
+    });
+}
+
+/** Every app the keep step listed (`owner/filename`). */
+export async function appsInFilesWriteKeep(storage: Storage, nodeId: string): Promise<string[]> {
+    const rec = (await storage.getMemory(`system@${nodeId}`, FILES_WRITE_KEEP_KEY))?.value as KeepRecord | undefined;
+    return (Array.isArray(rec?.apps) ? rec.apps as KeptApp[] : []).flatMap(a => (typeof a?.id === 'string' ? [a.id] : []));
 }
 
 /**

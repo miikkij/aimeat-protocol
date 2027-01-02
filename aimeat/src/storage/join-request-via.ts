@@ -7,13 +7,15 @@
  *   that shape reads as "no source" in SQLite and PostgreSQL alike and never reaches a caller as a
  *   half-built object.
  *   It reads an organism's `joinApps` column too, the JSON text of a list of "owner/filename".
- * @structure parseJoinRequestVia() · parseJoinApps()
+ * @structure parseJoinRequestVia() · parseJoinApps() · joinAppsWithout()
  * @usage const via = parseJoinRequestVia(row.via);   // JoinRequestVia | undefined
  * @version-history
+ *   v1.2.0 — 2027-01-02 — joinAppsWithout: an app out of the list, or under its new name.
  *   v1.1.0 — 2026-11-29 — parseJoinApps (migration 0139).
  *   v1.0.0 — 2026-11-12 — Initial (migration 0129).
  */
 import type { JoinRequestVia } from './types/organisms-federation.js';
+import { equalAppId } from '../utils/app-name-match.js';
 import { logger } from '../utils/logger.js';
 
 const KINDS: ReadonlySet<string> = new Set(['app', 'portfolio', 'company']);
@@ -54,4 +56,15 @@ export function parseJoinApps(raw: unknown): string[] | undefined {
   if (!Array.isArray(parsed)) return undefined;
   const apps = parsed.filter((a): a is string => typeof a === 'string' && /^[^/\s]+\/[^/\s]+$/.test(a));
   return apps.length ? apps : undefined;
+}
+
+/**
+ * The stored `joinApps` text after the app `from` left the list, or became `to`: null for an empty list,
+ * undefined when the list does not name the app.
+ */
+export function joinAppsWithout(raw: unknown, from: string, to: string | null): string | null | undefined {
+  const apps = parseJoinApps(raw) ?? [];
+  if (!apps.some(a => equalAppId(a, from))) return undefined;
+  const next = [...new Set(apps.flatMap(a => (equalAppId(a, from) ? (to ? [to] : []) : [a])))];
+  return next.length ? JSON.stringify(next) : null;
 }

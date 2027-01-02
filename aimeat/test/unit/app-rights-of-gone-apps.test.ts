@@ -8,9 +8,12 @@
  *   rights that earlier deletes left. Kept: every right on an app with a version, with a draft only and in
  *   custody, a right on all of an owner's apps, and one of several versions deleted. Runs on SQLite, and on
  *   PostgreSQL where DATABASE_URL is set.
+ *   What other people let the app do by its name (a shared channel, adding members to an organism, a remote MCP
+ *   server, a company's page, their notification choice) ends the same way, and with the account that owns it.
  * @structure helpers · the last version by its number · a discarded draft · the build right · the start step
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-rights-of-gone-apps.test.ts
  * @version-history
+ *   v1.1.0 — 2027-01-02 — The permissions that name the app (services/app-rename/ended-permissions.ts).
  *   v1.0.0 — 2026-12-30 — Initial.
  */
 import { describe, expect, it } from 'vitest';
@@ -28,6 +31,14 @@ import { openingKey, openingOwner } from '../../src/services/internet-opening/op
 import { APP_PARTIES_MOVED_KEY } from '../../src/services/app-parties/move-to-tables.js';
 import { GONE_APP_RIGHTS_KEY, removeRightsOfGoneAppsOnce } from '../../src/services/app/gone-app-rights-once.js';
 import { onceOnlyStepState } from '../../src/services/once-only-step.js';
+import { bindDelegationApp, forgetRemovedDelegations, noteAsked, noteDeclined, readDelegationApp } from '../../src/services/connections/delegation-binding.js';
+import { applyDelegationBinding } from '../../src/services/publish-decisions/internal/apply-delegation-binding.js';
+import { listMcpGrants, putMcpGrant } from '../../src/services/mcp-client/grants.js';
+import { COMPANY_PAGE_WRITERS_PREFIX } from '../../src/services/company/company-page-key.js';
+import { endAppInFilesWriteKeep, FILES_WRITE_KEEP_KEY } from '../../src/services/extension/files-write-keep.js';
+import { endAppInNotificationSettings, NOTIF_SETTINGS_KEY } from '../../src/services/notifications/settings.js';
+import { renameAppInItsPermissions } from '../../src/services/app-rename/kept-permissions.js';
+import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { NODE, twoProviders } from './erasure-test-kit.js';
 
@@ -91,6 +102,66 @@ async function left(s: Storage, p: P, filename: string) {
 }
 const NONE = { build: 0, members: 0, allowance: false, opening: false, grants: 0, parties: 0 };
 const ALL = { build: 1, members: 2, allowance: true, opening: true, grants: 1, parties: 1 };
+/** What bob let the app do by its name: two channels (its full name, and a file name bound to it), his choir, a server, his company's page, a mute. */
+async function permissionsOf(s: Storage, p: P, filename: string) {
+  const appId = `${p.alice}/${filename}`;
+  const at = new Date().toISOString();
+  const bob = `${p.bob}@${NODE}`;
+  const tag = randomUUID().slice(0, 8);
+  const conn = `c-${tag}`;
+  await s.createConnection({
+    id: conn, principal: bob, mode: 'shared', provider: 'x', instance: null, accountLabel: '@bob', externalId: conn, credential: 'none', credentialShape: 'oauth2',
+    scopes: [], expiresAt: null, status: 'active', lastOkAt: null, lastError: null, createdAt: at, updatedAt: at, providerClientId: null,
+  } as never);
+  const delegation = (id: string, label: string) => s.upsertDelegation({
+    id, connectionId: conn, appId: label, action: 'publish-video', fixed: {}, perUserLimit: null, moderation: 'auto', enabled: true, createdAt: at, updatedAt: at,
+  });
+  // The app every list names beside this one is there too.
+  if (!(await s.getAppByOwnerName('dora', 'other.html'))) await publish(s, { ...p, alice: 'dora', ghii: `dora@${NODE}` }, 'other.html');
+  const ids = { full: `d-full-${tag}`, bare: `d-bare-${tag}`, asked: `d-asked-${tag}`, choir: `org-${tag}` };
+  await delegation(ids.full, appId);
+  await delegation(ids.bare, `video-${tag}`);
+  await bindDelegationApp(s, NODE, ids.bare, appId, 'owner-allowed');
+  await delegation(ids.asked, `clip-${tag}`);
+  await noteAsked(s, NODE, ids.asked, appId, 'rq-1');
+  await noteDeclined(s, NODE, ids.asked, appId);
+  await s.createOrganism({
+    id: ids.choir, name: 'Choir', description: 'x', type: 'project', interests: [], creatorGhii: p.bob, createdBy: p.bob, owners: [p.bob], admins: [], members: [p.bob], agentGaiis: [],
+    boardId: `b-${tag}`, joinPolicy: 'open', maxMembers: 500, visibility: 'public', joinApps: [appId, 'dora/other.html'],
+    moderationConfig: { flagsEnabled: true, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.${tag}`, createdAt: at, updatedAt: at,
+  } as never);
+  await putMcpGrant(s, { type: 'aimeat:McpGrant', ownerGhii: bob, server: `srv-${tag}`, serverId: `srv-${tag}`, grantee: `app:${appId}`, tools: ['read'], grantedAt: at } as never);
+  await record(s, bob, `${COMPANY_PAGE_WRITERS_PREFIX}co-${tag}`, { writers: { [appId]: { allowedAt: at }, 'dora/other.html': { allowedAt: at } } });
+  const keep = (await s.getMemory(SYSTEM, FILES_WRITE_KEEP_KEY))?.value as { apps?: unknown[] } | undefined;
+  await s.deleteMemory(SYSTEM, FILES_WRITE_KEEP_KEY);
+  await record(s, SYSTEM, FILES_WRITE_KEEP_KEY, { at, word: 'storage:write', ecosystem: [], apps: [...(keep?.apps ?? []), { id: appId, ownerGaii: p.ghii, filename }] });
+  const carol = `${p.carol}@${NODE}`;
+  const chosen = (await s.getMemory(carol, NOTIF_SETTINGS_KEY))?.value as { senders?: object } | undefined;
+  await s.deleteMemory(carol, NOTIF_SETTINGS_KEY);
+  await record(s, carol, NOTIF_SETTINGS_KEY, { senders: { ...chosen?.senders, [`app:${appId}`]: { muted: true }, 'app:dora/other.html': { muted: true } } });
+  return { ...ids, bob, carol, company: `${COMPANY_PAGE_WRITERS_PREFIX}co-${tag}`, server: `srv-${tag}` };
+}
+type Given = Awaited<ReturnType<typeof permissionsOf>>;
+/** Which of them still name `appId`. */
+async function permitted(s: Storage, g: Given, appId: string) {
+  const asked = await readDelegationApp(s, NODE, g.asked);
+  const writers = ((await s.getMemory(g.bob, g.company))?.value as { writers: object }).writers;
+  const senders = ((await s.getMemory(g.carol, NOTIF_SETTINGS_KEY))?.value as { senders: object }).senders;
+  // What names another app is there always.
+  expect((await s.getOrganism(g.choir))?.joinApps).toContain('dora/other.html');
+  expect(Object.keys(writers)).toContain('dora/other.html');
+  expect(Object.keys(senders)).toContain('app:dora/other.html');
+  return {
+    channel: (await s.getDelegation(g.full))?.appId === appId,
+    bound: (await readDelegationApp(s, NODE, g.bare)).app === appId,
+    asked: Object.keys(asked.asked).includes(appId), declined: asked.declined.includes(appId),
+    choir: !!(await s.getOrganism(g.choir))?.joinApps?.includes(appId),
+    server: (await listMcpGrants(s, g.bob)).some(x => x.server === g.server && x.grantee === `app:${appId}`),
+    company: Object.keys(writers).includes(appId), sender: Object.keys(senders).includes(`app:${appId}`),
+    files: JSON.stringify((await s.getMemory(SYSTEM, FILES_WRITE_KEEP_KEY))?.value ?? {}).includes(`"${appId}"`),
+  };
+}
+const every = (is: boolean) => ({ channel: is, bound: is, asked: is, declined: is, choir: is, server: is, company: is, sender: is, files: is });
 const remove = (s: Storage, p: P, filename: string, version?: number) =>
   deleteOwnedApp(s, { ownerName: p.alice, ownerGhii: p.ghii, callerGaii: p.ghii, filename, version, config });
 const mayPublish = async (s: Storage, p: P, filename: string) =>
@@ -155,6 +226,63 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     expect(await mayPublish(s, p, 'three.html')).toBe(true);
   });
 
+  it('what other people let the app do ends with it, and another app keeps what it has', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    const [gone, live] = [`${p.alice}/gone.html`, `${p.alice}/live.html`];
+    for (const f of ['gone.html', 'live.html']) await publish(s, p, f);
+    const [g, l] = [await permissionsOf(s, p, 'gone.html'), await permissionsOf(s, p, 'live.html')];
+    expect(await permitted(s, g, gone)).toEqual(every(true));
+    await remove(s, p, 'gone.html');
+    expect(await permitted(s, g, gone)).toEqual(every(false));
+    expect(await permitted(s, l, live)).toEqual(every(true));
+    // The channel whose label names no author stays, and waits for the next app; the one in the app's name is gone.
+    expect(await s.getDelegation(g.bare)).toBeTruthy();
+    expect(await s.getDelegation(g.full)).toBeUndefined();
+
+    // A later app of the name: the question about the first one gives it nothing, and a new question does.
+    await publish(s, p, 'gone.html');
+    const d = (await s.getDelegation(g.asked))!;
+    const request = { id: 'rq-1', target: { delegation: d.id, app: gone, label: d.appId, action: d.action } } as never;
+    expect(await applyDelegationBinding({ storage: s, config }, g.bob, request)).toMatchObject({ ok: false });
+    expect((await readDelegationApp(s, NODE, d.id)).app).toBeNull();
+    await noteAsked(s, NODE, d.id, gone, 'rq-1');
+    expect(await applyDelegationBinding({ storage: s, config }, g.bob, request)).toEqual({ ok: true });
+  });
+
+  it('a record that by its name also means an app the owner still has stays', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    await publish(s, p, 'shop');
+    await publish(s, p, 'shop.html');
+    const g = await permissionsOf(s, p, 'shop');
+    await remove(s, p, 'shop');
+    // The exact name ends; the choir, the company and the rest compare the name exactly.
+    expect(await permitted(s, g, `${p.alice}/shop`)).toMatchObject({ choir: false, company: false, sender: false, bound: false });
+  });
+
+  it('a moved app takes its place in an organism\'s list with it', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    const g = await permissionsOf(s, p, 'moved.html');
+    await renameAppInItsPermissions(s, { nodeId: NODE, fromRef: `${p.alice}/moved.html`, toRef: `${p.carol}/moved.html`, remaining: [] });
+    expect((await s.getOrganism(g.choir))?.joinApps).toEqual([`${p.carol}/moved.html`, 'dora/other.html']);
+  });
+
+  it('the erasure of the account ends them for a published app, a draft and a name never published', async () => {
+    const s = storageOf(which);
+    const p = await people(s);
+    await publish(s, p, 'one.html');
+    await draft(s, p, 'two.html');
+    await rightsOn(s, p, 'two.html');
+    const given = [] as Array<[Given, string]>;
+    for (const f of ['one.html', 'two.html', 'three.html']) given.push([await permissionsOf(s, p, f), `${p.alice}/${f}`]);
+    const out = await eraseOwner(s, NODE, p.alice, config);
+    expect(out.incomplete ?? []).toEqual([]);
+    for (const [g, appId] of given) expect({ appId, ...await permitted(s, g, appId) }).toEqual({ appId, ...every(false) });
+    expect(await left(s, p, 'two.html')).toEqual(NONE);
+  });
+
   it('the start step removes the rights of apps that are gone, once, and no other', async () => {
     const s = storageOf(which);
     const p = await people(s);
@@ -166,6 +294,19 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     await s.setAppCustody(heldId, 'operator');
     const files = ['gone.html', 'live.html', 'drafted.html', 'held.html'];
     for (const f of files) await rightsOn(s, p, f);
+    const given = new Map<string, Given>();
+    for (const f of files) given.set(f, await permissionsOf(s, p, f));
+    // A channel for an app its author has not published yet: nothing says it was ever there.
+    const early = await permissionsOf(s, p, 'early.html');
+    for (const id of [early.bare, early.asked]) await s.deleteDelegation(id);
+    await forgetRemovedDelegations(s, NODE);
+    await s.changeOrganismJoinApp(`${p.alice}/early.html`, null);
+    await s.deleteMemory(early.bob, early.company);
+    await endAppInNotificationSettings(s, `${p.alice}/early.html`);
+    await endAppInFilesWriteKeep(s, NODE, `${p.alice}/early.html`);
+    // One for an account that was erased, whose name somebody took since.
+    const old = new Date(Date.now() - 3_600_000).toISOString();
+    await s.upsertDelegation({ ...(await s.getDelegation(early.full))!, id: `d-old-${p.alice}`, appId: `${p.alice}/former.html`, action: 'old', createdAt: old } as never);
     await record(s, 'app-plan', appPlanKey(`${p.alice}/gone.html`), { appId: `${p.alice}/gone.html` });
 
     // The people of the apps are not in their tables yet: the step waits for that move.
@@ -178,6 +319,12 @@ describe.each(names)('the rights on an app that is gone [%s]', which => {
     expect(await removeRightsOfGoneAppsOnce(s, config)).toMatchObject({ apps: expect.any(Number) });
     expect(await left(s, p, 'gone.html')).toEqual(NONE);
     for (const f of files.slice(1)) expect({ f, ...(await left(s, p, f)) }).toEqual({ f, ...ALL });
+    for (const [f, g] of given) {
+      const stands = files.slice(1).includes(f);
+      expect({ f, ...await permitted(s, g, `${p.alice}/${f}`) }).toEqual({ f, ...every(stands) });
+    }
+    expect(await s.getDelegation(early.full)).toBeTruthy();
+    expect(await s.getDelegation(`d-old-${p.alice}`)).toBeUndefined();
     expect(await s.getMemory('app-plan', appPlanKey(`${p.alice}/gone.html`))).not.toBeNull();
     expect(await onceOnlyStepState(s, SYSTEM, GONE_APP_RIGHTS_KEY)).toBe('done');
 
