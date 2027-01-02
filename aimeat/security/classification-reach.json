@@ -2873,6 +2873,12 @@
       },
       "why": "Reviewed 2026-12-22 (security review portion 36), the node's own read: the public EXCHANGE listing records, read at start for the coordinate each names, to report to the operator the ones that name another account's product. Only ids, account names and coordinates leave it."
     },
+    "src/services/exchange/pacing-form-once.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2027-01-02, the node's own read: the once-only start step reads each stored listing, contract and grant only to store it again with its pacing amount in its own field. Nothing is shown to anyone."
+    },
     "src/services/exchange/party-buy.ts": {
       "reads": {
         "getMemory": 1

@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 — A write at `workspace` that names no workspace is refused, unless the record is there
+ *     already (storage/memory-sharing.ts memoryWorkspaceRefusal; Core DATA-06).
  *   2026-12-30 — A key the database cannot index is answered 400 with a sentence (storage/key-index-limit.ts;
  *     security review portion 98).
  *   2026-12-30 — A new record's key is at most INPUT_LIMITS.key characters, and a value nests at most
@@ -281,7 +283,7 @@ import { classifyAfterWrite } from '../classification/classify-on-write.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { workspaceShareWarning } from '../place/workspace-share-warning.js';
 import { teamRecordWriteGate } from '../team-record/gate-hold.js';
-import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
+import { isNamedGroup, memoryGroupRefusal, memoryWorkspaceRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../sharing-groups/reach.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
@@ -559,6 +561,8 @@ async function writeOnVersionRead(
     if (noGroup) return { ok: false, ...noGroup };
     const unknownGroup = await unknownGroupRefusal(storage, input.visibility, input.groupId, groupKnownTo(caller.principal, caller.targetGaii), existing?.groupId);
     if (unknownGroup) return { ok: false, ...unknownGroup };
+    const noWorkspace = memoryWorkspaceRefusal(input.visibility, input.workspaceRef, existing);
+    if (noWorkspace) return { ok: false, ...noWorkspace };
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2), before the publish gate: refused, nothing stored.
     const capped = input.gatePublic ? await memoryCapRefusal({ storage, config }, caller, [memoryTarget(caller.targetGaii, input.key)], input.visibility, existing?.visibility, input.pipeline) : null;
     if (capped) return capped;

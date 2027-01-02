@@ -26,6 +26,8 @@
  * @usage
  *   res.json(success(config.nodeId, { node_id, ..., ...coreDiscoveryFields(config) }));
  * @version-history
+ *   v1.5.0 — 2027-01-02 — ID-11 and DATA-06 leave CORE_OPEN_REQUIREMENTS; AUTHZ-15 joins it, because the text of
+ *     `members` names fewer readers than the node admits.
  *   v1.4.0 — 2026-12-28 — The edition stated is 2027-01, and 2026-12 joins the accepted editions (utils/protocol-version.ts).
  *   v1.3.0 — 2026-12-25 — coreDiscoveryFields states the edition and the profiles without asking the version.
  *   v1.2.1 — 2026-12-25 — AUTH-06 leaves CORE_OPEN_REQUIREMENTS: a sign-in answers an unknown name and an account with no password as a wrong password (password-check.ts checkSignInPassword).
@@ -54,7 +56,9 @@ export type CoreProfile = typeof CORE_PROFILES[number];
  * closed there, in the same change (test/unit/core-open-requirements.test.ts).
  */
 export const CORE_OPEN_REQUIREMENTS: Readonly<Partial<Record<CoreProfile, readonly string[]>>> = {
-  Base: ['ID-11', 'DATA-06', 'HTTP-01', 'HTTP-02'],
+  // The next edition changes the text of these three (docs/AIMEAT-Core-proposal-members-and-other-formats.md).
+  Base: ['AUTHZ-15', 'HTTP-01', 'HTTP-02'],
+  // Built; open until 5.2.0 refuses the old names (config/pacing.ts, PACING_NAMES_REMOVED_IN).
   Pacing: ['PACE-05', 'PACE-11'],
 };
 

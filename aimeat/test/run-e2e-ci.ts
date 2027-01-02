@@ -120,6 +120,7 @@
  *   2026-12-22 -- Add e2e-app-shared-host.ts: sign-in and draft link of an app with no address of its own.
  *   2026-12-22 -- Add e2e-party-access-ends.ts: where an outside party's access ends (security review portion 30).
  *   2026-12-22 -- Add e2e-realtime-room-rules.ts: a room's fields, closing and peers, and an open stream's rights (security review portion 32).
+ *   2027-01-02 -- Add e2e-memory-workspace-visibility.ts (Core DATA-06).
  *   2026-12-22 -- Add e2e-board-bounds.ts and e2e-board-readers.ts: what a board holds, who reads and keeps it (security review portion 32).
  *   2026-12-22 -- Add e2e-notice-permissions.ts: what a notice shows, closes and costs (security review portion 32).
  *   2026-12-23 -- Add e2e-ai-app-list.ts, e2e-company-smtp-host.ts, e2e-crew-model-write-check.ts and
@@ -1308,6 +1309,8 @@ const ALL_SUITES = [
     // and whom a new post is told to (security review portion 32).
     'test/e2e-board-bounds.ts',
     'test/e2e-board-readers.ts',
+    // A record at visibility `workspace`, on every surface that writes one: who reads it and what is refused.
+    'test/e2e-memory-workspace-visibility.ts',
     'test/e2e-calibrator.ts',
     'test/e2e-concurrency.ts',
     // Two requests at once on the money paths, on an own in-process node (28296) whose card handlers

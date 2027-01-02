@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — A bulk entry takes visibility `workspace` with `workspace_refs` or `workspace_ref` (Core DATA-06),
+ *     and an import keeps the workspaces of a record that is shared with one.
  *   2026-12-30 — The import refuses an agent that is not text.
  *   2026-12-29 — A bulk delete by an agent tells the owner when it removed what the agent may not read
  *     (classification/unread-delete.ts). fullMemory and otherReason moved unchanged to batch-quota.ts.
@@ -201,7 +203,7 @@ import type { BulkWriteItem } from '../../services/db/memory-db-service.js';
 import { type MemoryRouteCtx } from './shared.js';
 import { logger } from '../../utils/logger.js';
 import {
-  batchKeyRefusal, factsWriterOf, isServerActsOnKey, storageReferenceRefusal, visibilityRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
+  batchKeyRefusal, factsWriterOf, isServerActsOnKey, storageReferenceRefusal, visibilityRefusal, workspaceEntryRefusal, organismWriteRefusalFor, routePublishAsk, batchPublishAnswer,
   batchCapRefusalFor, batchWriteAsks, fileBatchWriteAsks, type BatchWriteAsks,
 } from './batch-guards.js';
 import { companyFactsWriteRefusal } from '../../services/company/company-facts-key.js';
@@ -213,6 +215,7 @@ import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { groupKnownTo } from '../../services/sharing-groups/reach.js';
+import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { discoverMemory } from '../../services/discovery/public-memory.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 
@@ -345,9 +348,9 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // normal bulk write (no storage_refs) pays nothing.
       const refRefusal = await storageReferenceRefusal(storage, gaii, e.value);
       if (refRefusal) { preFailed.push({ key, status: 'failed', reason: refRefusal }); continue; }
-      // The single write's visibilities and no others. `workspace` was taken here and stored a record
-      // with no workspace on it; an unknown word was turned into private without a word.
-      const visRefusal = visibilityRefusal(e.visibility);
+      // The single write's visibilities and no others: an unknown word is refused, and so is `workspace`
+      // with no workspace on it.
+      const visRefusal = visibilityRefusal(e.visibility) ?? await workspaceEntryRefusal(storage, gaii, key, e);
       if (visRefusal) { preFailed.push({ key, status: 'failed', reason: visRefusal }); continue; }
       // 'organism:<id>' names an organism the writer's account is an active member of (the single write's rule).
       const audience = await organismVisibilityRefusal(storage, e.visibility, { identity: resolve(req), federated: isForeignPrincipal(req.auth) });
@@ -380,6 +383,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         tags: Array.isArray(e.tags) ? e.tags : [],
         ttlHours: typeof e.ttl_hours === 'number' ? e.ttl_hours : null,
         ...(isNamedGroup(e.group_id) ? { groupId: e.group_id } : {}),
+        ...(e.visibility === 'workspace' ? { workspaceRef: normalizeWorkspaceRefs(e.workspace_refs, e.workspace_ref) } : {}),
       });
     }
 
@@ -623,16 +627,19 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       const asked = await batchWriteAsks({ storage, config }, req, gaii, s.key, s.entry.value, { ttlHours: s.entry.ttl_hours, skipsExisting: mode === 'skip' });
       if ('refusal' in asked) { failed.push({ key: renameOf.get(s.key) ?? s.key, reason: asked.refusal }); continue; }
       if (asked.ask) ownerAsks.push(asked.ask);
-      // An import takes no group id. Its entry at 'group' keeps the group the record has, and with none
-      // it is a word this import cannot restore: private keeps the data with the same reader, its owner.
-      const groupKept = s.entry.visibility === 'group' && !!(await storage.getMemoryMeta(gaii, s.key))?.groupId;
+      // An import takes no group id and no workspace. Its entry at 'group' or 'workspace' keeps what the
+      // record is shared with, and with none it is a word this import cannot restore: private keeps the
+      // data with the same reader, its owner.
+      const word = s.entry.visibility;
+      const stored = word === 'group' || word === 'workspace' ? await storage.getMemoryMeta(gaii, s.key) : null;
+      const shareKept = word === 'group' ? !!stored?.groupId : stored?.visibility === 'workspace' && !!stored.workspaceRef;
       items.push({
         key: s.key,
         value: asked.value,
         // An entry with no visibility takes the node's starting level (plan V5.1); a word this
         // import does not restore is still stored private.
         visibility: (s.entry.visibility === undefined ? memoryVisibilityDefault(config)
-          : groupKept ? s.entry.visibility : restoredVisibility(s.entry.visibility)) as MemoryRecord['visibility'],
+          : shareKept ? s.entry.visibility : restoredVisibility(s.entry.visibility)) as MemoryRecord['visibility'],
         tags: Array.isArray(s.entry.tags) ? s.entry.tags as string[] : [],
         ttlHours: typeof s.entry.ttl_hours === 'number' ? s.entry.ttl_hours : null,
         ...(typeof s.entry.ai_provenance_id === 'string' ? { aiProvenanceId: s.entry.ai_provenance_id } : {}),

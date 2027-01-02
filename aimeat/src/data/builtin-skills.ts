@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2027-01-02 — manage-my-profile-data: aimeat_memory_write takes visibility `workspace` (Core DATA-06).
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — metadata.mcp_list "false": off the MCP list, still in the handbook.
  *   2026-12-29 — BuiltinSkill.coversPitfalls: the learned appdev pitfalls a skill says, by section, which
@@ -648,9 +649,9 @@ Everything is MEMORY records under the owner's identity (GHII) or their agents' 
 - **Visibility levels** (low → high reach): private < owner < group < workspace < organism:<id> <
   members < public. \`organism:<id>\` is the active members of one organism the owner belongs to;
   \`members\` is every account signed in to this node. Neither leaves the node; \`public\` is
-  federated — visible beyond this node. \`workspace\` is a REST-only tier today:
-  \`aimeat_memory_write\` takes the others. Never raise visibility without the
-  owner's explicit confirmation.
+  federated — visible beyond this node. \`workspace\` is the members of the
+  organism workspaces you name in \`workspace_refs\`, each "<organism id>/<workspace id>"
+  (\`aimeat_workspace_list\`). Never raise visibility without the owner's explicit confirmation.
 - **Sharing with people/organisms:** consents (\`aimeat_consent_grant\` / \`aimeat_consent_list\` /
   \`aimeat_consent_revoke\`) grant scoped read access without copying data.
 

@@ -15,6 +15,8 @@
  *   - validateBody(schema, nodeId, refuse?): Express middleware wiring a schema to the request pipeline
  *
  * @version-history
+ *   2027-01-02 — MemoryWriteSchema and MemoryUpdateSchema take visibility `workspace` with workspace_refs or
+ *     workspace_ref, the six words a stored file takes (Core DATA-06).
  *   2026-12-30 — The display name of a new account and a new agent is shownName: no character that cannot be
  *     seen (security review portion 98).
  *   2026-12-27 — MemoryWriteBodySchema and MemoryUpdateBodySchema: the two routes take the tags a record
@@ -89,7 +91,8 @@ import { annotationErrors } from '../utils/onto-context.js';
 import { lifetimeFormProblem } from '../utils/memory-lifetime.js';
 import { MEMORY_TAGS_MAX, MEMORY_TAG_LENGTH_MAX, RESTORED_TAGS_MAX, RESTORED_TAG_LENGTH_MAX } from '../utils/memory-tags.js';
 import { AiProvenanceBodyFields } from '../tool-catalog/ai-provenance-schema.js';
-import { memoryWriteVisibilitySchema, storedVisibilitySchema } from '../utils/visibility-words.js';
+import { storedVisibilitySchema } from '../utils/visibility-words.js';
+import { areWorkspaceRefs, isWorkspaceRef } from '../utils/workspace-ref.js';
 import { INPUT_LIMITS, boundedJson, shownName } from './input-limits.js';
 import { FLAG_TARGET_ID_MAX, FLAG_TARGET_TYPES } from './tool-input-vocabulary.js';
 
@@ -181,12 +184,19 @@ const MemoryLifetimeSchema = z.number().nullable().superRefine((hours, ctx) => {
     if (problem) ctx.addIssue({ code: 'custom', message: problem });
 });
 
+/** The workspaces a record at visibility `workspace` is shared with, as a list or as one string. */
+const MemoryWorkspaceFields = {
+    workspace_refs: z.array(z.string().max(200).refine(isWorkspaceRef, 'must be "<organism id>/<workspace id>"')).max(50).optional(),
+    workspace_ref: z.string().max(2000).refine(areWorkspaceRefs, 'must be "<organism id>/<workspace id>", several separated by spaces').optional(),
+};
+
 export const MemoryWriteSchema = z.object({
     key: z.string().min(1).max(256),
     value: z.unknown(),
     // 'organism:<organism id>' too: the active members of one organism (utils/visibility-words.ts).
-    visibility: memoryWriteVisibilitySchema.optional(),
+    visibility: storedVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
+    ...MemoryWorkspaceFields,
     tags: z.array(z.string().max(MEMORY_TAG_LENGTH_MAX)).max(MEMORY_TAGS_MAX).optional(),
     ttl_hours: MemoryLifetimeSchema.optional(),
     // Optimistic lock: the version the caller read; a write over a changed record is refused with
@@ -206,8 +216,9 @@ export const MemoryWriteSchema = z.object({
 
 export const MemoryUpdateSchema = z.object({
     value: z.unknown().optional(),
-    visibility: memoryWriteVisibilitySchema.optional(),
+    visibility: storedVisibilitySchema.optional(),
     group_id: z.string().max(INPUT_LIMITS.id).optional(),
+    ...MemoryWorkspaceFields,
     tags: z.array(z.string().max(MEMORY_TAG_LENGTH_MAX)).max(MEMORY_TAGS_MAX).optional(),
     ttl_hours: MemoryLifetimeSchema.optional(),
     version: z.number().int().nonnegative(),
@@ -355,6 +366,9 @@ export const BoardRulesSchema = z.object({
     posting: z.enum(['owner', 'members', 'anyone']).optional(),
     categories: z.array(z.string().min(1).max(64)).max(20).optional(),
     default_ttl_hours: z.number().positive().max(8760).optional(),
+    /** The morsels one post on a public board takes. */
+    toll_morsels: z.number().int().min(0).max(100_000).optional(),
+    /** The name it had, taken until config/pacing.ts PACING_NAMES_REMOVED_IN. */
     post_cost: z.number().int().min(0).max(100_000).optional(),
 });
 
@@ -384,6 +398,7 @@ export const BoardPostSchema = z.object({
     category: z.string().max(64).optional(),
     tags: z.array(z.string().max(64)).max(20).optional(),
     ttl_hours: z.number().positive().max(8760).optional(),
+    max_toll_morsels: z.number().min(0).optional(),
     max_cost: z.number().min(0).optional(),
     ...AiProvenanceBodyFields,
 });

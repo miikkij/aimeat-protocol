@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2027-01-02 — Section 2: an imported entry at `workspace` keeps its record's workspaces, or is stored private.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — Section 4: what PUBLISH_NOT_ALLOWED on a restore names, a public form and an open share too.
  *   2026-12-29 — Section 4: the owner's notice when an agent deletes what it may not read
@@ -445,11 +446,11 @@ What an export leaves out, and why:
   that names the operator's setting (\`quota.memory_mb\`), so a backup larger than the quota needs a larger
   one first. An entry with no visibility gets the level this node gives a new entry: private unless the
   operator chose otherwise. An entry whose classification limits who may see it more narrowly than its
-  visibility fails with \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\`
-  keeps the group its record already has, and with none it is stored private with its data kept. Share it
-  afterwards with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the writer owns or is in. A knowledge
-  package manifest that the package schema refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record
-  already there fails it too, and one that newly shares an entry with an organism the writer is not a member
+  visibility fails with \`LABEL_CAPS_AUDIENCE\`. An import names no group and no workspace, so an
+  entry at \`group\` or \`workspace\` keeps those its record already has, and with none it is stored private
+  with its data kept. Share it afterwards with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the
+  writer owns or is in, or \`workspace_refs\`. A knowledge package manifest that
+  the package schema refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and one that newly shares an entry with an organism the writer is not a member
   of fails as well. For the export of an account on another server, send \`content_only: true\`: old settings,
   waiting AI jobs, publish requests, notifications and sealed secrets are left out and counted in
   \`left_out\`, so nothing starts again on the new server.

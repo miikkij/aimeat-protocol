@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2027-01-02 — PUT takes visibility `workspace` with `workspace_refs` or `workspace_ref`; left out, the
+ *     record keeps the workspaces it has (Core DATA-06).
  *   2026-12-30 — A path parameter with a `%` in it is a text (routeText), not a 500 (security review portion 98).
  *   2026-12-29 — GET /v1/memory/deleted with `owner_scope=true`: what the person and all their agents deleted,
  *     a page at a time, each with whose record it is; GET /v1/memory/deleted/:key: what one of them holds
@@ -147,6 +149,7 @@ import { registerPublicReadRoute } from './public-read.js';
 import { ownerGhiiOf, isForeignPrincipal, isOwnerInPerson } from '../../utils/gaii.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { type MemoryRouteCtx, isAnonymousGaii, visibilityToZone } from './shared.js';
+import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { logger } from '../../utils/logger.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { readsAsOwner, ownerScopeViewAdmitting, hiddenRecordRelabel, hiddenOwnerRecordRefusal, READ_AS_OWNER_SCOPE } from '../../services/owner-scope/scope-read.js';
@@ -545,7 +548,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
   router.put('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, validateBody(MemoryUpdateBodySchema, config.nodeId), async (req, res) => {
     const gaii = resolve(req);
     const key = routeText(req.params.key);
-    const { value, visibility, tags, ttl_hours, version, group_id, ai_provenance_id } = req.body ?? {};
+    const { value, visibility, tags, ttl_hours, version, group_id, workspace_ref, workspace_refs, ai_provenance_id } = req.body ?? {};
 
     // Anonymous namespace enforcement
     if (isAnonymousGaii(gaii) && !key.startsWith('anonymous.')) {
@@ -667,7 +670,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // Null is the caller's own answer (no end); only a field left out keeps the stored lifetime.
       ttlHours: ttl_hours !== undefined ? ttl_hours : existing.ttlHours ?? null,
       ...((visibility ?? existing.visibility) === 'group' && (group_id ?? existing.groupId) ? { groupId: group_id ?? existing.groupId } : {}),
-      ...((visibility ?? existing.visibility) === 'workspace' && existing.workspaceRef !== undefined ? { workspaceRef: existing.workspaceRef } : {}),
+      // None named: the shared writer keeps the workspaces of a record that is at this level already.
+      ...((visibility ?? existing.visibility) === 'workspace' ? { workspaceRef: normalizeWorkspaceRefs(workspace_refs, workspace_ref) || undefined } : {}),
       expectedVersion: version,
       ...(ai_provenance_id ? { declaredProvenanceId: ai_provenance_id } : {}),
       // A visibility or tag edit is not new content: the record keeps the statement it has.

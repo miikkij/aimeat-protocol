@@ -10,10 +10,13 @@
  *   - isNamedGroup() — does a value from a request name a group at all
  *   - memoryGroupRefusal() — the refusal for a write that would leave a new group record with no group
  *   - unknownGroupRefusal() — the refusal for a group id that names no group, for records and files
+ *   - memoryWorkspaceRefusal() — the refusal for a write that would leave a new workspace record with no workspace
  * @usage
  *   import { resolveGroupId } from '../../../memory-sharing.js';
  *   const groupId = resolveGroupId(record, existing);
  * @version-history
+ *   v1.4.0 -- 2027-01-02 -- memoryWorkspaceRefusal: a record at `workspace` names its workspace, as a record
+ *     at `group` names its group (Core DATA-06).
  *   v1.3.0 -- 2026-12-26 -- unknownGroupRefusal asks whether the writer may know the group: a group of
  *     others is refused as one that does not exist, and nothing is stored with its id.
  *   v1.2.0 -- 2026-11-05 -- unknownGroupRefusal: a group id naming no group is refused, on memory and files.
@@ -72,6 +75,26 @@ export async function unknownGroupRefusal(
     status: 400, code: 'INVALID_INPUT',
     message: `group_id "${groupId}" names no sharing group on this node, so nobody could read what you store with it. `
       + 'aimeat_group_list or GET /v1/groups lists yours, and aimeat_group_create or POST /v1/groups makes one.',
+  };
+}
+
+/**
+ * The refusal for a write that would leave a record at `workspace` with no workspace, or null. Such a record
+ * opens to nobody but its owner (access-guard.ts answers workspace_unbound). `bound` is the address the
+ * record will have after the write. A row that is already `workspace` passes, as in memoryGroupRefusal: the
+ * rewrite takes no reader away. Whether the writer reads the workspace is not asked here: that share is
+ * stored and answered with a warning (services/place/workspace-share-warning.ts).
+ */
+export function memoryWorkspaceRefusal(
+  visibility: unknown, bound: unknown, existing?: { visibility?: unknown } | null,
+): { status: 400; code: 'INVALID_INPUT'; message: string } | null {
+  if (visibility !== 'workspace' || (typeof bound === 'string' && bound.trim() !== '') || existing?.visibility === 'workspace') return null;
+  return {
+    status: 400, code: 'INVALID_INPUT',
+    message: 'visibility "workspace" requires workspace_refs, one or more "<organism id>/<workspace id>" whose members will read the record '
+      + '(aimeat_workspace_list lists yours). Without a workspace the record opens to nobody but its owner. '
+      + 'Send it with POST /v1/memory, PUT /v1/memory/{key}, POST /v1/memory/bulk or the value of aimeat_memory_write; a write that takes no '
+      + 'workspace_refs keeps the workspaces the record already has. To keep the record to yourself, send "private".',
   };
 }
 

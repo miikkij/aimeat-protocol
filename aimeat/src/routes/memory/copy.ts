@@ -8,6 +8,7 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2027-01-02 — A copy at `workspace` lands on a record that has a workspace, and keeps it (Core DATA-06).
  *   2026-12-30 — A copy a write guard refused names no schema address (it read `undefined`).
  *   2026-12-29 — A stored package manifest with the old pacing name is copied (node 5.0.0).
  *   2026-12-27 — A copy never writes a package's record list for an agent (security review portion 73).
@@ -115,7 +116,7 @@ import { classifyAfterWrite } from '../../services/classification/classify-on-wr
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 import { isForeignPrincipal, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/place/visibility.js';
-import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
+import { memoryGroupRefusal, memoryWorkspaceRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publishing/publish-gate.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
 import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../../services/publish-requests/public-update.js';
@@ -299,8 +300,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     // had (a new one: private) and the request is filed after the write.
     // Before it, the closed node (plan V1.6): a copy made public there lands at 'members' and says so.
     const closed = closedNodeLevel(config, (targetVis as MemoryRecord['visibility']) || 'private', 'members' as const, { from: existing?.visibility });
-    // A copy takes no group id, so a copy at 'group' lands on a record that has one (storage/memory-sharing.ts).
-    const noGroup = memoryGroupRefusal(closed.level, undefined, existing);
+    // A copy takes no group id and no workspace, so a copy at 'group' or 'workspace' lands on a record that
+    // has one (storage/memory-sharing.ts).
+    const noGroup = memoryGroupRefusal(closed.level, undefined, existing) ?? memoryWorkspaceRefusal(closed.level, existing?.workspaceRef, existing);
     if (noGroup) { res.status(noGroup.status).json(error(config.nodeId, noGroup.code, noGroup.message)); return; }
     // The label's audience cap (plan doc-mvdipuyqraas, L3.2), before the publish gate and before the
     // label is carried: the source's label (which the copy takes) and the copy's own place both count.
@@ -310,7 +312,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       res.status(capped.status).json(error(config.nodeId, capped.code, capped.message));
       return;
     }
-    let level: Pick<MemoryRecord, 'visibility' | 'groupId' | 'workspaceRef'> = { visibility: closed.level };
+    let level: Pick<MemoryRecord, 'visibility' | 'groupId' | 'workspaceRef'> = {
+      visibility: closed.level, ...(closed.level === 'workspace' && existing?.workspaceRef ? { workspaceRef: existing.workspaceRef } : {}),
+    };
     let requester: Extract<ReturnType<typeof routePublishAsk>, { kind: 'ask' }>['requester'] | null = null;
     if (isRaiseToPublic(existing?.visibility, level.visibility)) {
       const ask = routePublishAsk({ storage, config }, req);

@@ -266,6 +266,7 @@ e2e-mcp-workspace-twins
 e2e-memory-agent-target
 e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
+e2e-memory-workspace-visibility
 e2e-moderation-mcp
 e2e-node-backup-doors
 e2e-notice-permissions

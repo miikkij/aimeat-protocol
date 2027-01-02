@@ -10,6 +10,7 @@
  * @version-history
  *   2027-01-02 -- aimeat_admin_sso_update and aimeat_capabilities_update forward an empty text, which clears
  *     the field; they kept the old value and answered success.
+ *   2027-01-02 -- aimeat_memory_write sends `workspace_refs` (Core DATA-06).
  *   2026-12-30 -- aimeat_consent_grant refuses the ttl_hours the node MCP tool refuses, in the same words (security review portion 98).
  *   2026-12-29 -- aimeat_memory_restore takes `preview`: GET /v1/memory/deleted/:key, answered as the node MCP tool does.
  *   2026-12-28 -- aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
@@ -238,6 +239,9 @@ export const coreTools: ConnectCliToolDefinition[] = [
             // Required when visibility is 'group' on a record that has no group: the route refuses the
             // write without it, because such a record opens to nobody but its owner.
             if (groupId) body.group_id = groupId;
+            // Required in the same way when visibility is 'workspace'.
+            const workspaceRefs = optionalArray(input, 'workspace_refs');
+            if (workspaceRefs) body.workspace_refs = workspaceRefs;
             // Where the record LIVES, which is a different question from `visibility`, who may read
             // it. Without this every write from this door landed under the agent however the caller
             // meant it, and the owner's own tools could not see it. The route still decides:

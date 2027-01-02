@@ -51,6 +51,43 @@ does not undo the database changes a newer one made, so going back without that 
 supported. One case opens content: a version up to 4.9.0 does not know the app access `owner` and
 serves such an app to anyone with its address.
 
+## From 5.0.x to 5.1.0
+
+### Names that 5.1.0 takes and 5.2.0 refuses
+
+A morsel is pacing and never a price. The last API names that called a pacing amount a cost or a price
+have new names. 5.1.0 takes both: a request with an old name works, gets the `Deprecation` headers
+and is counted in `deprecated_use_by_type` of `GET /v1/stats`, and an answer carries the old name
+beside the new one. From 5.2.0 a request with an old name gets 400 `MORSEL_PRICE_REMOVED`, and no
+answer carries one.
+
+| Old name | Use instead | Where | Counted as |
+|---|---|---|---|
+| `post_cost` (`postCost`) | `toll_morsels` | a board's `rules` | `board_post_cost` |
+| `post_cost_per_kb` | `toll_morsels_per_kb` | a board's effective rules, in answers only | |
+| `max_cost` | `max_toll_morsels` | a board post | `board_post_max_cost` |
+| `new_price_per_call` on a free contract | `new_toll_morsels` | an EXCHANGE proposal. On a contract for money `new_price_per_call` stays | `exchange_proposal_pacing_price` |
+| `list_price_per_call` on a free grant | `list_toll_morsels` | `GET /v1/exchange/grants` | |
+| the error code `PRICE_CHANGED` for a changed pacing amount | `PACING_CHANGED` | a board post, and work asked of another server | |
+
+A post that names its limit `max_toll_morsels` gets `PACING_CHANGED` from 5.1.0 on. The other codes
+`PRICE_CHANGED` are about money (checkout, membership, packages) and do not change.
+
+The public tool listing of an app (`GET /v1/apps/{owner}/{filename}/webmcp`) states the pacing of a free
+listing in `toll_morsels` only. It no longer carries `base_price` with morsels in it.
+
+### What else changes in 5.1.0
+
+- **A memory record can be shared with a workspace.** A memory write takes the visibility `workspace` with
+  `workspace_refs`, one or more `<organism id>/<workspace id>`, as a file upload does. A write that names no
+  workspace is refused with 400 `INVALID_INPUT`, unless the record is at that level already. No stored
+  record changes.
+- **Stored listings and contracts.** A record of a free listing, contract or grant holds its pacing
+  amount in a field of its own, and its price field is 0. The node moves the older records once, in the
+  background after the start. What a call takes does not change. During a deploy without a gap the
+  older process reads 0 pacing from a moved record: for that time it takes no pacing from a call, and
+  it refuses a new contract on a free listing. Money listings and contracts are not touched.
+
 ## From 4.x to 5.0.0
 
 This section is for a node on 4.x. It covers everything after 4.9.0, the last 4.x release.

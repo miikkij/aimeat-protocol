@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2027-01-02 — aimeat_memory_write takes visibility `workspace` with `workspace_refs`, and the list and
+ *     search filters take the word (Core DATA-06).
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-29 — aimeat_memory_delete and aimeat_memory_restore moved to memory-bin.ts (max-file-lines).
  *   2026-12-28 — aimeat_memory_read's othersText is `named`: a record can be what an incoming webhook received.
@@ -143,7 +145,8 @@ import { flexibleBoolean, memoryLifetimeInput } from '../input-schemas.js';
 import { MEMORY_LIST_MAX_LIMIT } from '../../models/tool-input-vocabulary.js';
 import { INPUT_LIMITS, documentText } from '../../models/input-limits.js';
 import { z } from 'zod';
-import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
+import { storedVisibilitySchema } from '../../utils/visibility-words.js';
+import { isWorkspaceRef } from '../../utils/workspace-ref.js';
 import { NODE_SOURCE_IDS } from '../../data/schedule-node-sources.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
@@ -823,7 +826,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_memory_write',
-        description: 'Write (create or update) a memory entry. Memory is kept under whoever wrote it: without owner_scope the entry goes to YOUR own memory (the calling agent\'s), where the person\'s apps and their other AIs do not find it as theirs. When the person asks you to remember, note or save something about them, write THEIR memory with owner_scope: true. The value can be any JSON: string, number, boolean, object, or array. Visibility controls who can read it: private = only this agent, owner = all of the owner\'s agents, group = members of a sharing group (requires group_id), public = anyone. Re-writing the same key bumps its version. Use tags to group entries for later filtering with aimeat_memory_list. TIP: workspace documents can embed a key LIVE (an ```aimeat-memory fenced block naming the key shows its current value on every open) — store table-like data as an array of objects with consistent field names and re-write the SAME key to update every document embedding it. To change a few fields of a large object record (a context\'s core, a status line), send `patch` with only those fields instead of `value`.' + AI_PROVENANCE_TOOL_NOTE,
+        description: 'Write (create or update) a memory entry. Memory is kept under whoever wrote it: without owner_scope the entry goes to YOUR own memory (the calling agent\'s), where the person\'s apps and their other AIs do not find it as theirs. When the person asks you to remember, note or save something about them, write THEIR memory with owner_scope: true. The value can be any JSON: string, number, boolean, object, or array. Visibility controls who can read it: private = only this agent, owner = all of the owner\'s agents, group = members of a sharing group (requires group_id), workspace = the members of the workspaces you name (requires workspace_refs), public = anyone. Re-writing the same key bumps its version. Use tags to group entries for later filtering with aimeat_memory_list. TIP: workspace documents can embed a key LIVE (an ```aimeat-memory fenced block naming the key shows its current value on every open) — store table-like data as an array of objects with consistent field names and re-write the SAME key to update every document embedding it. To change a few fields of a large object record (a context\'s core, a status line), send `patch` with only those fields instead of `value`.' + AI_PROVENANCE_TOOL_NOTE,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Write Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -833,9 +836,10 @@ export const schedulesTasksMemoryTools = [
             ...aiProvenanceCatalogInput,
             key: { type: 'string', required: true, description: 'Memory entry key (hierarchical, slash-separated, e.g. "project/acme/notes").' },
             value: { type: 'unknown', description: 'Value to store — any JSON type. Give this or patch, not both.', zod: z.union([documentText(), z.number(), z.boolean(), z.record(z.string(), z.unknown()), z.array(z.unknown())]) },
-            patch: { type: 'object', description: 'Change only some fields of an existing object record instead of sending it whole (JSON Merge Patch, RFC 7386). A field you give replaces that field; a nested object merges into the nested object; a list REPLACES the whole list (send the full new list); null REMOVES the field. Fields you leave out stay as they are, and so do visibility and tags unless you give them. Refused with NOT_AN_OBJECT when the record holds a string, number or list. Give this or value, not both; with expected_version the patch applies only to that version. ai_provenance works with a patch as with a value: it describes the whole record after the merge, and without it the merged record is stamped as written by you. group_id is not taken with a patch: the record keeps its group.', zod: z.record(z.string(), z.unknown()) },
-            visibility: { type: 'string', description: 'Who can read it: private, owner, group, members (any signed-in account of this node), public, or "organism:<organism id>" (the active members of that one organism and their agents; you must be a member of it yourself). Default: private.', zod: memoryWriteVisibilitySchema },
+            patch: { type: 'object', description: 'Change only some fields of an existing object record instead of sending it whole (JSON Merge Patch, RFC 7386). A field you give replaces that field; a nested object merges into the nested object; a list REPLACES the whole list (send the full new list); null REMOVES the field. Fields you leave out stay as they are, and so do visibility and tags unless you give them. Refused with NOT_AN_OBJECT when the record holds a string, number or list. Give this or value, not both; with expected_version the patch applies only to that version. ai_provenance works with a patch as with a value: it describes the whole record after the merge, and without it the merged record is stamped as written by you. group_id and workspace_refs are not taken with a patch: the record keeps its group and its workspaces.', zod: z.record(z.string(), z.unknown()) },
+            visibility: { type: 'string', description: 'Who can read it: private, owner, group, workspace (the members of the workspaces in workspace_refs), members (any signed-in account of this node), public, or "organism:<organism id>" (the active members of that one organism and their agents; you must be a member of it yourself). Default: private.', zod: storedVisibilitySchema },
             group_id: { type: 'string', description: 'ID of sharing group. Required when visibility=group, unless the record already has a group: the write is refused without one, and when the id names no group, because the record would open to nobody but its owner.' },
+            workspace_refs: { type: 'array', description: 'The workspaces whose members read the record, each "<organism id>/<workspace id>" (aimeat_workspace_list). Required when visibility=workspace, unless the record already has one: the write is refused without it. The record stays in the memory it is written to and is only read there; to write a record of the workspace itself, use aimeat_workspace_write. A workspace your owner cannot read is stored too, and the answer warns with NOT_IN_WORKSPACE.', zod: z.array(z.string().max(200).refine(isWorkspaceRef, 'must be "<organism id>/<workspace id>"')).max(50) },
             tags: { type: 'array', description: 'Optional tags for later filtering (aimeat_memory_list tags) or shared memory areas. At most 20 tags of 64 characters each; the tags a record already has are accepted unchanged. Leave out to keep the record\'s tags; [] clears them.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             ttl_hours: { type: 'number', description: 'How long the entry is kept, in hours from its creation (a fraction is allowed); after that it is deleted. null keeps it with no end, and so does leaving it out with a value. With patch, leaving it out keeps the lifetime the entry has. Never send a negative number for "no end": it is refused. At most 876000 (100 years).', zod: memoryLifetimeInput },
             owner_scope: { type: 'boolean', description: 'true writes the PERSON\'s own memory (your owner\'s), where their apps and their other AIs read it. Leave it out and the entry is saved in your own agent memory. Needs the memory:write-as-owner scope; without it the call answers with the address where the person allows it with one press. In the person\'s own session it changes nothing.', zod: flexibleBoolean },
@@ -881,7 +885,7 @@ export const schedulesTasksMemoryTools = [
         concisePath: 'items',
         input: {
             prefix: { type: 'string', description: 'Key prefix filter, e.g. "project/".' },
-            visibility: { type: 'string', enum: ['private', 'owner', 'group', 'members', 'public'], description: 'Optional visibility filter.', zod: z.string().max(INPUT_LIMITS.id) },
+            visibility: { type: 'string', enum: ['private', 'owner', 'group', 'workspace', 'members', 'public'], description: 'Optional visibility filter.', zod: z.string().max(INPUT_LIMITS.id) },
             tags: { type: 'array', description: 'Optional tag filters.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             owner_scope: { type: 'boolean', description: 'When true, list same-owner GHII and all same-owner agent memory. Their private records are listed only with the memory:read-as-owner scope; without it the answer says in `omitted` how many it left out.', zod: flexibleBoolean },
             limit: { type: 'number', description: 'Maximum entries to return (recommended on large stores).', zod: z.number().int().positive().max(MEMORY_LIST_MAX_LIMIT) },
@@ -901,7 +905,7 @@ export const schedulesTasksMemoryTools = [
         input: {
             query: { type: 'string', description: 'Search query. Optional when `type` names a single type.' },
             type: { type: 'string', description: 'Semantic type(s) to narrow to, comma-separated: schema:Person, aimeat:Task, or a full IRI.' },
-            visibility: { type: 'string', enum: ['private', 'owner', 'group', 'members', 'public'], description: 'Optional visibility filter.' },
+            visibility: { type: 'string', enum: ['private', 'owner', 'group', 'workspace', 'members', 'public'], description: 'Optional visibility filter.' },
             limit: { type: 'number', description: 'Max hits to return (default 50, max 200).' },
             include_versions: { type: 'boolean', description: 'Include `.version.N` history snapshots (skipped by default).' },
         },

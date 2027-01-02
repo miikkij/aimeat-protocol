@@ -6,6 +6,8 @@
  * @structure batchKeyRefusal; factsWriterOf; storageReferenceRefusal; visibilityRefusal; organismWriteRefusalFor;
  *   routePublishAsk; batchCapRefusalFor; batchWriteAsks; fileBatchWriteAsks; batchPublishAnswer
  * @version-history
+ *   2027-01-02 — A bulk entry takes visibility `workspace` with its workspaces: workspaceEntryRefusal
+ *     (Core DATA-06).
  *   2026-12-26 — factsWriterOf: who writes, for the rule of a company's public facts (services/company/company-facts-key.ts).
  *   2026-12-26 — An import with content_only still brings the list of the records a package brought, which
  *     is reserved now (security review portion 72).
@@ -48,6 +50,8 @@ import type { CompanyFactsWriter } from '../../services/company/company-facts-ke
 import { resolveIdentity } from '../../utils/gaii.js';
 import { MemoryWriteSchema } from '../../models/schemas.js';
 import { MEMORY_WRITE_VISIBILITIES } from '../../utils/visibility-words.js';
+import { memoryWorkspaceRefusal } from '../../storage/memory-sharing.js';
+import { normalizeWorkspaceRefs } from '../../utils/workspace-ref.js';
 import { memoryCapRefusal } from '../../services/memory-gate/publish-gate.js';
 import { memoryTarget } from '../../services/classification/label-rows.js';
 import { audienceOfVisibility } from '../../services/classification/audience-cap.js';
@@ -82,14 +86,28 @@ export async function storageReferenceRefusal(storage: Storage, gaii: string, va
 /**
  * The visibility of one bulk entry, held to the rule of the single write (POST /v1/memory and
  * aimeat_memory_write both read MemoryWriteSchema): absent means private, and a value the single
- * write refuses is refused here too. `workspace` is one of those: a record a workspace can read is
- * written through the workspace, which records the workspace it belongs to.
+ * write refuses is refused here too. An entry at `workspace` names its workspaces (workspaceEntryRefusal).
  */
 export function visibilityRefusal(visibility: unknown): string | null {
   if (MemoryWriteSchema.shape.visibility.safeParse(visibility).success) return null;
-  const allowed = [...MEMORY_WRITE_VISIBILITIES, 'organism:<organism id>'].join(', ');
-  return `visibility "${String(visibility)}" is not one a memory write takes. Use one of ${allowed}, or leave it out for private. `
-    + 'A record a workspace reads is written through the workspace (aimeat_workspace_write).';
+  const allowed = [...MEMORY_WRITE_VISIBILITIES, 'workspace (with workspace_refs)', 'organism:<organism id>'].join(', ');
+  return `visibility "${String(visibility)}" is not one a memory write takes. Use one of ${allowed}, or leave it out for private.`;
+}
+
+/**
+ * Why a bulk entry cannot be stored at `workspace`, or null: an address of the wrong form, or no address
+ * for a record that is not at that level already. The record is read only for an entry that names none.
+ */
+export async function workspaceEntryRefusal(
+  storage: Storage, gaii: string, key: string, entry: { visibility?: unknown; workspace_ref?: unknown; workspace_refs?: unknown },
+): Promise<string | null> {
+  if (entry.visibility !== 'workspace') return null;
+  const shape = MemoryWriteSchema.pick({ workspace_ref: true, workspace_refs: true }).safeParse(entry);
+  if (!shape.success) return `INVALID_INPUT: ${shape.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`;
+  if (normalizeWorkspaceRefs(entry.workspace_refs, entry.workspace_ref)) return null;
+  const refused = memoryWorkspaceRefusal('workspace', undefined, await storage.getMemoryMeta(gaii, key));
+  return refused
+    ? `${refused.code}: ${refused.message} The levels that need no workspace: ${MEMORY_WRITE_VISIBILITIES.join(', ')}.` : null;
 }
 
 /**

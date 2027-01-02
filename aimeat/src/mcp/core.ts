@@ -11,6 +11,7 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2027-01-02 — aimeat_memory_write takes visibility `workspace` with `workspace_refs` (Core DATA-06).
  *   2026-12-28 — The content risk marks of an app's words are imported from services/content/app-words-risk.ts.
  *   2026-12-28 — aimeat_memory_read and aimeat_discover state an unknown writer for a record an incoming webhook
  *     wrote, so the others' text notice marks it (security review portion 87).
@@ -229,6 +230,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { registerMemoryBinTools } from './core-memory-bin.js';
 import { registerMemoryHistoryTool } from './core-memory-history.js';
 import { patchFromWriteTool } from './core-memory-patch.js';
+import { normalizeWorkspaceRefs } from '../utils/workspace-ref.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
 import { toolError } from './tool-error.js';
 import { registerCoreBoardTools } from './core-boards.js';
@@ -608,9 +610,9 @@ export function registerCoreTools(
             inputSchema: zodShapeFor('aimeat_memory_write'),
             annotations: annotationsFor('aimeat_memory_write'),
         },
-        async ({ key, value, patch, visibility: givenVisibility, group_id, tags: givenTags, ttl_hours, owner_scope, expected_version, ai_provenance, ai_provenance_id }) => {
+        async ({ key, value, patch, visibility: givenVisibility, group_id, workspace_refs, tags: givenTags, ttl_hours, owner_scope, expected_version, ai_provenance, ai_provenance_id }) => {
             // A whole value or a partial patch: one decision for both MCP doors (utils/memory-write-mode.ts).
-            const mode = memoryWriteMode({ value, patch, group_id, ai_provenance, ai_provenance_id });
+            const mode = memoryWriteMode({ value, patch, group_id, workspace_refs, ai_provenance, ai_provenance_id });
             if ('error' in mode) return { ...toolError(mode.error.code, mode.error.message) };
             if (mode.mode === 'patch') {
                 return patchFromWriteTool({ storage, config, peers }, caller(), agentGaii, {
@@ -656,6 +658,7 @@ export function registerCoreTools(
                 gatePublic: true,
                 key, value, visibility,
                 groupId: visibility === 'group' ? group_id : undefined,
+                workspaceRef: visibility === 'workspace' ? normalizeWorkspaceRefs(workspace_refs, undefined) || undefined : undefined,
                 tags, tagLimit: true,
                 ttlHours: ttl_hours ?? null,
                 expectedVersion: expected_version,

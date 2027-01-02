@@ -25,6 +25,8 @@
  * @structure registerPatchRoutes(router, ctx) -> PATCH /v1/memory/:key
  * @usage mounted from src/routes/memory.ts alongside registerCrudRoutes
  * @version-history
+ *   2027-01-02 — A patch with `workspace_refs` or `workspace_ref` is refused: the record keeps its workspaces
+ *     (Core DATA-06).
  *   2026-12-15 — PATCH takes `ai_provenance` and `ai_provenance_id`, as POST /v1/memory does; they describe
  *     the merged value. A block that does not parse is refused 400 INVALID_INPUT with its violations.
  *   2026-11-09 — The rule set moved unchanged to services/memory-patch/patch.ts, which the MCP
@@ -109,6 +111,11 @@ export function registerPatchRoutes(router: Router, ctx: MemoryRouteCtx): void {
   router.patch('/v1/memory/:key', requireAuth(), requireExternalPrincipal(), requireScope('memory:write'), workspaceAccess, async (req, res) => {
     const key = req.params.key as string;
     const body = req.body ?? {};
+    // Refused rather than left out in silence, as aimeat_memory_write does (utils/memory-write-mode.ts).
+    if (body.workspace_refs !== undefined || body.workspace_ref !== undefined) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'A patch takes no workspace_refs: a record at a workspace keeps its workspaces. Leave it out, or write the whole value with PUT /v1/memory/{key}.'));
+      return;
+    }
     // The same declaration POST /v1/memory takes, describing the merged value.
     const declaration = parseDeclaredProvenanceInput(body.ai_provenance);
     if (!declaration.ok) {

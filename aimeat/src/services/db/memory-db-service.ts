@@ -19,6 +19,8 @@
  *     listOwnerScope / listOwnerScopeMeta / countOwnerScope / searchOwnerScope / deleteRecordFamily
  * @usage const svc = createMemoryDbService(storage, config); await svc.listOwnerScope(owner, opts);
  * @version-history
+ *   2027-01-02 — writeMany: an entry at `workspace` that names no workspace keeps those its record has, as the
+ *     single write does (Core DATA-06).
  *   2026-12-27 — writeMany fails an entry with more or longer tags than the single write takes, and restores
  *     those of a backup (utils/memory-tags.ts; security review portion 72/73, 72-4).
  *   2026-12-26 — writeMany fails an entry whose lifetime would delete it at once (utils/memory-lifetime.ts;
@@ -176,6 +178,8 @@ export class MemoryDbService {
       // An entry that adds nothing passes, also over the quota, as the single write's does (services/quota/quota.ts).
       if (projected > runningBytes && projected > opts.quota.totalQuotaBytes) { results.push({ key, status: 'failed', reason: 'memory quota exceeded' }); continue; }
 
+      const workspaceRef = item.workspaceRef
+        || (item.visibility === 'workspace' && existing?.visibility === 'workspace' ? existing.workspaceRef : undefined);
       staged.push({
         key,
         ownerGaii,
@@ -187,7 +191,7 @@ export class MemoryDbService {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
         ...(item.groupId ? { groupId: item.groupId } : {}),
-        ...(item.workspaceRef ? { workspaceRef: item.workspaceRef } : {}),
+        ...(workspaceRef ? { workspaceRef } : {}),
       });
       results.push({ key, status: existing ? 'updated' : 'created' });
       if (checkedTags.leftOut) tagsLeftOut.set(key, { key, leftOut: checkedTags.leftOut, sent: tags.length + checkedTags.leftOut });

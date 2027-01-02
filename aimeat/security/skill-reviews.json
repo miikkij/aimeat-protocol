@@ -449,19 +449,20 @@
       "digest": "sha256:226b385f340c8c38cf59443e"
     },
     "node:manage-my-agents": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:1d3c76f3990f5b68bcfc8e10"
+      "digest": "sha256:d353aacecb026cb5f454a7f3"
     },
     "node:manage-my-profile-data": {
-      "reviewedOn": "2026-11-09",
+      "reviewedOn": "2027-01-02",
       "watches": [
-        "aimeat/src/routes/memory/shared.ts"
+        "aimeat/src/routes/memory/shared.ts",
+        "aimeat/src/storage/memory-sharing.ts"
       ],
-      "digest": "sha256:4c41735e286441cee00507fc"
+      "digest": "sha256:3f9be6d2858d69dbde9f7c32"
     },
     "node:add-a-crew-agent": {
       "reviewedOn": "2026-12-30",
@@ -613,7 +614,7 @@
       "digest": "sha256:858f2aec94a44eb0e4368fe8"
     },
     "node:aimeat-data-ownership": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/memory/bulk.ts",
         "aimeat/src/routes/memory/key.ts",
@@ -627,7 +628,7 @@
         "aimeat/src/services/archive-record/state.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:3692bccfa56429b2ec21f937",
+      "digest": "sha256:76c4f4fe4425de1a873cbc47",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -836,12 +837,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2027-01-01",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/scripts/lib/ready-direct.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:4c36cf7b60399fa1aec362ce",
+      "digest": "sha256:e086ec2b084c3fceea81883e",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -863,13 +864,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2027-01-01",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/e2e-reach.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b138eccba90ab0fde85d459f",
+      "digest": "sha256:4dcacc40b973971c1c79e7cd",
       "note": "It is the step-2 runner: pnpm check:fast once, pnpm test:changed and pnpm test:e2e:reach on the claimed port; never pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1012,11 +1013,12 @@
       "aimeat/src/mcp/core-admin.ts": "93ade67754372e0d"
     },
     "node:manage-my-agents": {
-      "aimeat/src/mcp/core.ts": "756ded4df5ba554a",
+      "aimeat/src/mcp/core.ts": "ba3bdc81245f9beb",
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "502cf87d9708f58b"
     },
     "node:manage-my-profile-data": {
-      "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
+      "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a",
+      "aimeat/src/storage/memory-sharing.ts": "d4d8c8f21b1aa261"
     },
     "node:add-a-crew-agent": {
       "aimeat/src/routes/agents/device-auth.ts": "1c9b13e0b4274ea5",
@@ -1169,8 +1171,8 @@
       "aimeat/src/services/extension/schedules.ts": "4c5519f84b845b75"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "9eac51dabde7e239",
-      "aimeat/src/routes/memory/key.ts": "8e079c82f20238bb",
+      "aimeat/src/routes/memory/bulk.ts": "742e46e5f5afed7d",
+      "aimeat/src/routes/memory/key.ts": "0ef9a75044ba623d",
       "aimeat/src/services/memory-bin/bin.ts": "51eded99f729c647",
       "aimeat/src/routes/memory-hands.ts": "7f4f4905016b3b5c",
       "aimeat/src/routes/owners/export.ts": "273741130b2a8d80",
@@ -1286,7 +1288,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/lib/ready-direct.ts": "4a457f4bad26c885",
-      "aimeat/test/run-e2e-ci.ts": "19fcb395dd5dbf4d"
+      "aimeat/test/run-e2e-ci.ts": "1ced8419c7b9dbff"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "bec6342d78c64a84",
@@ -1295,7 +1297,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "565d3c4dd4c2c359",
       "aimeat/scripts/e2e-reach.ts": "19f1565509dda42a",
-      "aimeat/test/run-e2e-ci.ts": "19fcb395dd5dbf4d"
+      "aimeat/test/run-e2e-ci.ts": "1ced8419c7b9dbff"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

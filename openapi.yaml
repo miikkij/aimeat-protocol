@@ -1330,13 +1330,14 @@ components:
       default: private
       description: >
         Who may read a memory record. `members` is any signed-in account of this node, `group` the
-        members of a sharing group, and `organism:<organism id>` the active members of that one
+        members of a sharing group, `workspace` the members of the workspaces named in
+        `workspace_refs` on the write, and `organism:<organism id>` the active members of that one
         organism and the agents it admits; the writer's account must be an active member of it, or
-        the write is refused with 400 NOT_ORGANISM_MEMBER. Neither `members` nor `organism:<id>` is
-        ever federated. Stored files take StoredFileVisibility.
+        the write is refused with 400 NOT_ORGANISM_MEMBER. None of `members`, `workspace` and
+        `organism:<id>` is ever federated. Stored files take StoredFileVisibility, the same words.
       oneOf:
         - type: string
-          enum: [private, owner, group, members, public]
+          enum: [private, owner, group, workspace, members, public]
         - $ref: '#/components/schemas/OrganismVisibility'
 
     OrganismVisibility:
@@ -1351,7 +1352,7 @@ components:
     StoredFileVisibility:
       default: private
       description: >
-        Who may read a stored file: the memory record levels plus `workspace` (the members of the
+        Who may read a stored file: the memory record levels, `workspace` included (the members of the
         workspaces named in workspace_refs). `organism:<organism id>` needs the uploader's account to
         be an active member of that organism (400 NOT_ORGANISM_MEMBER otherwise).
       oneOf:
@@ -3289,6 +3290,22 @@ components:
           description: >-
             Sharing group ID. Required when visibility is 'group', unless the record already has a group,
             which it then keeps. Refused with 400 INVALID_INPUT without one, and when the id names no group.
+        workspace_refs:
+          type: array
+          maxItems: 50
+          items: { type: string, maxLength: 200, pattern: '^[^\s/]+/\S+$' }
+          description: >-
+            The workspaces whose members read the record, each "<organism id>/<workspace id>". Required
+            when visibility is 'workspace', unless the record is at that level already, and then it keeps
+            its workspaces. Refused with 400 INVALID_INPUT without one and with 400 VALIDATION_ERROR when an
+            address has another form. The record stays in the writer's memory and the members only read it.
+            A workspace the writer's account cannot read is stored too, and the answer's `warnings` has
+            NOT_IN_WORKSPACE, the same for one that does not exist.
+          example: [org-1/ws-1]
+        workspace_ref:
+          type: string
+          maxLength: 2000
+          description: The same as one string, several addresses separated by spaces. Read only without `workspace_refs`.
         tags:
           type: array
           maxItems: 200
@@ -4538,7 +4555,10 @@ components:
         (an announcements board), 'members' adds the roster, 'anyone' is any signed-in principal who
         can read the board (the default on a public board). `categories` names the categories a
         notice may have; `default_ttl_hours` is a notice's lifetime when its author names none;
-        `post_cost` replaces the node's base price on a public board, and 0 makes the board free.
+        `toll_morsels` is the pacing of one post on a public board, in morsels: it replaces the node's
+        base amount, and 0 takes no pacing. It is never a price. `post_cost` is its old name: a request
+        may use it and a response carries it beside the new one until 5.2.0, which refuses it with 400
+        MORSEL_PRICE_REMOVED.
       properties:
         posting:
           type: string
@@ -4553,10 +4573,17 @@ components:
           type: number
           exclusiveMinimum: 0
           maximum: 8760
+        toll_morsels:
+          type: integer
+          minimum: 0
+          maximum: 100000
+          description: The pacing of one post, in morsels.
         post_cost:
           type: integer
           minimum: 0
           maximum: 100000
+          deprecated: true
+          description: The old name of `toll_morsels`, removed in 5.2.0.
 
     BoardAuthorStanding:
       type: object
@@ -4599,19 +4626,25 @@ components:
           type: number
           exclusiveMinimum: 0
           maximum: 8760
-        max_cost:
+        max_toll_morsels:
           type: number
           maximum: 1000000000000000
           minimum: 0
           description: >
-            The most morsels the writer accepts to pay for this post, usually the price they read. Left
-            out, the post is paid at the price the board has when it arrives.
+            The most morsels of pacing the writer accepts for this post, usually the amount they read.
+            Left out, the post takes the pacing the board has when it arrives.
+        max_cost:
+          type: number
+          maximum: 1000000000000000
+          minimum: 0
+          deprecated: true
+          description: The old name of `max_toll_morsels`, removed in 5.2.0.
         ai_provenance:
           allOf:
             - $ref: '#/components/schemas/AiProvenanceDeclaration'
           description: >
             How the post was made. Declaring requires `provenance:write` on an agent or ecosystem app;
-            without it the post is refused 403 SCOPE_DENIED before a public board's price is charged.
+            without it the post is refused 403 SCOPE_DENIED before a public board's pacing is taken.
         ai_provenance_id:
           type: string
           maxLength: 200
@@ -9699,7 +9732,8 @@ components:
           description: >-
             ai: who may read the record the answer is written to, as memory takes it (private by default).
             `group` needs an output_key whose record already has a group; `organism:<id>` needs the
-            caller to be in that organism. Null is the default.
+            caller to be in that organism. `workspace` is refused with 400 INVALID_AI_JOB, because a
+            schedule names no workspace. Null is the default.
           anyOf:
             - $ref: '#/components/schemas/Visibility'
             - type: 'null'
@@ -27466,7 +27500,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [private, owner, group, members, public]
+            enum: [private, owner, group, workspace, members, public]
         - name: tags
           in: query
           schema:
@@ -28901,6 +28935,18 @@ paths:
                     With visibility `group`, the group that reads the record. Left out, the record keeps
                     the group it has. A record with none, or an id that names no group, is refused with
                     400 INVALID_INPUT.
+                workspace_refs:
+                  type: array
+                  maxItems: 50
+                  items: { type: string, maxLength: 200, pattern: '^[^\s/]+/\S+$' }
+                  description: >-
+                    With visibility `workspace`, the workspaces whose members read the record, as on
+                    POST /v1/memory. Left out, a record at that level keeps its workspaces; any other is
+                    refused with 400 INVALID_INPUT.
+                workspace_ref:
+                  type: string
+                  maxLength: 2000
+                  description: The same as one string, several addresses separated by spaces.
                 ai_provenance_id:
                   type: string
                   maxLength: 100
@@ -29053,7 +29099,9 @@ paths:
         compare-and-swaps; a writer that loses the swap re-reads and re-merges, so its subtree is written
         on top of the winner's rather than over it. Creates the record when the key does not exist.
         PATCH takes no group id: visibility `group` on a record that has no group is refused with 400
-        INVALID_INPUT, and a record that has one keeps it.
+        INVALID_INPUT, and a record that has one keeps it. The same holds for visibility `workspace`:
+        `workspace_refs` in the body is refused with 400 INVALID_INPUT, and a record with no workspace is
+        opened to one with POST or PUT.
 
 
         Merge rules are RFC 7386: an object merges key by key, `null` DELETES that key, and a scalar
@@ -29214,7 +29262,7 @@ paths:
           in: query
           schema:
             type: string
-            enum: [private, owner, group, members, public]
+            enum: [private, owner, group, workspace, members, public]
         - name: max_flags
           in: query
           schema:
@@ -29338,10 +29386,10 @@ paths:
                         maxLength: 256
                         description: >-
                           The visibilities POST /v1/memory takes, `organism:<organism id>` included;
-                          absent means private. Any other value, `workspace` included, fails that entry
-                          under failed[], and so does an organism the writer's account is not an active
-                          member of, and an entry at `group` that names no group on a record that has
-                          none. A record a workspace reads is written through the workspace.
+                          absent means private. Any other value fails that entry under failed[], and so
+                          does an organism the writer's account is not an active member of, an entry at
+                          `group` that names no group on a record that has none, and an entry at
+                          `workspace` that names no workspace on a record that is not at that level.
                       tags:
                         type: array
                         maxItems: 1000
@@ -29357,6 +29405,14 @@ paths:
                           As on POST /v1/memory; null or 0 keeps the record with no end. A lifetime
                           that is not accepted fails that entry under failed[].
                       group_id: { type: string, maxLength: 256 }
+                      workspace_refs:
+                        type: array
+                        maxItems: 50
+                        items: { type: string, maxLength: 200 }
+                        description: >-
+                          As on POST /v1/memory. An address of another form fails that entry. A workspace the
+                          account cannot read is stored, and `warnings` names the key with NOT_IN_WORKSPACE.
+                      workspace_ref: { type: string, maxLength: 2000 }
                 mode:
                   type: string
                   enum: [overwrite, skip]
@@ -29411,7 +29467,7 @@ paths:
         An ai_provenance_id is retained only when it resolves on this node to the caller's account
         and its content hash matches the imported value. Otherwise the content origin remains unstated.
         Without a supplied handle, an existing matching origin is retained on overwrite.
-        An import takes no group id: an entry at `group` keeps the group its record has, and with none
+        An import takes no group id and no workspace: an entry at `group` or `workspace` keeps the group or the workspaces its record has, and with none
         it is stored `private`, its data kept.
         Import emits its existing memory-written and live-update notifications; it does not replay
         the single-write workflow, automation or federation dispatch.
@@ -37689,8 +37745,10 @@ paths:
         belongs to the HUMAN who pays for it, so one record covers the owner, their agents, their apps and
         their ecosystem apps alike; `callers` breaks the totals down by the principal that actually made
         each call. Response `data`: `{ entitlements: [{ entitlement_id, provider, ext, action, unit,
-        price_per_call, rake_percent, contract_ref, state, budget: { cap_units, spent_units,
+        toll_morsels, price_per_call, rake_percent, contract_ref, state, budget: { cap_units, spent_units,
         remaining_units, calls }, callers: [{ gaii, calls, spent_units, carried_units, last_used_at }] }] }`.
+        A contract on pacing (unit `morsels`) has `toll_morsels`, the pacing per call, and no
+        `price_per_call`; a contract for money has `price_per_call`, its price in micro-units.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -37869,11 +37927,13 @@ paths:
       description: >
         Every grant the caller's owner has ISSUED, with the accumulated cost of each. `?app_id=` narrows to
         the grants one app's approvals created. Response `data`: `{ grants: [{ consumer_gaii, ext, action,
-        capability, list_price_per_call, carried_units, cap_carried_units, reason, given_by, state, budget }],
+        capability, list_toll_morsels, list_price_per_call, carried_units, cap_carried_units, reason, given_by, state, budget }],
         count, carried }`, where `carried` totals what was paid for per rail (morsels of pacing / EUR / USD).
         `given_by` is `[{ app_id, role }]`: every decision the grant stands on, the newest last. Two apps of one
         provider can give a person the same capability; the grant is listed under both and ends when the last of
-        them withdraws it. An `app_id` of null is a grant the provider gave outside any app.
+        them withdraws it. An `app_id` of null is a grant the provider gave outside any app. A grant on a
+        capability with pacing has `list_toll_morsels`, the listed pacing per call; `list_price_per_call` is
+        the money price of one sold for money, and carries the pacing amount too until 5.2.0.
       tags: [Commerce]
       security:
         - BearerAuth: []
@@ -37938,7 +37998,8 @@ paths:
       description: >
         Either party renegotiates instead of blindly revoking + re-accepting. A consumer renegotiates their
         own contract; a PROVIDER renegotiates a specific consumer's contract (pass `consumer_gaii`). Propose a
-        new per-call price and/or a new budget cap + a note. A message is delivered to the counterparty
+        new per-call amount (the pacing of a free contract, or the price of a contract for money) and/or a
+        new budget cap + a note. A message is delivered to the counterparty
         (Profile > Messages); nothing changes until they accept. Mutual consent is the authority. An agent that proposes a higher
         price or a higher cap for its owner needs a daily purchase limit, else 403 PURCHASE_LIMIT_NOT_SET;
         a caller that is no party to the contract hears 404. In a workplace whose team lead decides on
@@ -37947,7 +38008,9 @@ paths:
         TOO_MANY_PROPOSALS. A new price ends a paid period or block when it is accepted: `gives_up` on the
         proposal says what the buyer loses (`{ model: bundle, calls_remaining }` or `{ model:
         subscription, valid_until }`), and null means nothing. Body:
-        `{ ext, action, consumer_gaii?, new_price_per_call?, new_cap_units?, note? }`. Returns `{ proposal }`.
+        `{ ext, action, consumer_gaii?, new_toll_morsels?, new_price_per_call?, new_cap_units?, note? }`.
+        Returns `{ proposal }`. On a contract with pacing the amount is `new_toll_morsels`, and its old name
+        `new_price_per_call` is taken until 5.2.0.
       tags: [Commerce]
       security: [{ BearerAuth: [] }]
       requestBody:
@@ -37955,7 +38018,8 @@ paths:
         content: { application/json: { schema: { type: object, required: [ext, action], properties: {
           ext: { type: string, maxLength: 256 }, action: { type: string, maxLength: 256 },
           consumer_gaii: { type: string, maxLength: 256, description: "Provider-side: the consumer whose contract to renegotiate. Omit when you are the consumer." },
-          new_price_per_call: { type: integer, maximum: 9007199254740991, minimum: -9007199254740991, description: "New per-call amount in the contract's unit (morsels of pacing, or a money price in micro-units). Omit to leave unchanged." },
+          new_toll_morsels: { type: integer, maximum: 9007199254740991, minimum: 0, description: "New pacing per call of a free contract, in morsels: the whole of what one call takes, as `toll_morsels` on the contract shows it. 400 on a contract for money. Omit to leave unchanged." },
+          new_price_per_call: { type: integer, maximum: 9007199254740991, minimum: -9007199254740991, description: "New money price per call of a contract for money, in micro-units. Omit to leave unchanged. On a free contract it is the old name of the pacing amount, taken until 5.2.0." },
           new_cap_units: { type: integer, maximum: 9007199254740991, minimum: -9007199254740991, description: "New budget cap. Omit to leave unchanged." },
           note: { type: string, maxLength: 10000 } } } } }
       responses:
@@ -39994,8 +40058,8 @@ paths:
         or CONSENT_REQUIRED, 404 NOT_FOUND for an organism that does not exist). A
         Design Book part is not copied: 403 DESIGN_BOOK_PART names GET /v1/designbook/{id},
         the one endpoint that reads a part. A crew definition is copied only by the agent it names
-        (403 ACCESS_DENIED). A copy takes no group id, so visibility `group` onto a
-        record that has no group is refused with 400 INVALID_INPUT.
+        (403 ACCESS_DENIED). A copy takes no group id and no workspace, so
+        visibility `group` or `workspace` onto a record that has none is refused with 400 INVALID_INPUT.
 
         The source is read the way GET /v1/memory/{gaii}/{key} reads it: a record the caller's
         classification hides from them answers 404 like an absent one (TARGET-082). Where
@@ -44178,7 +44242,8 @@ paths:
         (`peer` or `hub`), `network`, and `signed_steps`, the steps both servers signed. Every move the
         provider makes there comes here signed first; a delivery settles here, the toll owed to that
         server (`federation_work_out` in the wallet). A refusal there comes back as 502 PEER_REFUSED
-        (or PRICE_CHANGED when the action's pacing changed) with
+        (or PACING_CHANGED when the action's pacing changed; a server before 5.2.0 answers
+        PRICE_CHANGED) with
         `details: { routed_to, peer_status, peer_error }`; no route answers 404 NO_ROUTE; either way the
         item is cancelled and the escrow goes back. 1 morsel of routing pacing is taken as the request
         goes out; a balance that cannot cover it is refused with 402 INSUFFICIENT_MORSELS, and the
@@ -44229,7 +44294,8 @@ paths:
         '502':
           description: >
             The provider is on another server and that server could not be reached (UNREACHABLE)
-            or refused the request (PEER_REFUSED or PRICE_CHANGED, with `details.routed_to`,
+            or refused the request (PEER_REFUSED, or PACING_CHANGED, which a server before 5.2.0
+            names PRICE_CHANGED, with `details.routed_to`,
             `details.peer_status`, the status it answered, and `details.peer_error`, its own answer).
             The item here is cancelled; the escrow and the routing fee were given back.
 
@@ -45297,8 +45363,10 @@ paths:
         Posting to public boards is paced in morsels. The answer names the post's provenance record
         (`ai_provenance_id` and the `ai_provenance` block) when the node holds one: the caller's
         declaration, or the node's own stamp for an agent that declared nothing. A declaration the
-        caller may not make is 403 SCOPE_DENIED, and nothing is charged. A post that costs more than the
-        `max_cost` it names is 409 PRICE_CHANGED with the current price, and nothing is posted or charged.
+        caller may not make is 403 SCOPE_DENIED, and no pacing is taken. A post whose pacing is more
+        than the `max_toll_morsels` it names is 409 PACING_CHANGED with the current amount, and nothing
+        is posted or taken. A request that names the limit `max_cost`, the old name, gets the old code
+        PRICE_CHANGED until 5.2.0.
       tags: [Boards]
       security:
         - BearerAuth: []
@@ -49065,7 +49133,8 @@ paths:
         tools the money price in micro-units, the pacing, and a ready-made checkout line item. The page
         itself registers the same tools in-browser via /v1/libs/aimeat-webmcp.js (TARGET-034 phase C).
         Also includes `app_surface`: the app's public agent-facing description — declared scopes,
-        SKILL.md packs bound to the app, bundled crew-defs, live EXCHANGE listings for its tools, and
+        SKILL.md packs bound to the app, bundled crew-defs, live EXCHANGE listings for its tools (a free
+        one with its pacing in `toll_morsels`, one for money with `base_price` and `currency`), and
         `ai_transparency` (whether the app's own bytes have a provenance record and where it
         resolves, whether the app declared a scope that lets it generate content, and the node's
         one-sentence convention). Every member of that block is a fact the NODE holds rather than a
@@ -88610,7 +88679,7 @@ paths:
         carries routed work or through the hub of a shared network (POST /v1/federation/work). The
         answer is 201 with the work item held here: `routed_to`, `tracking_code`, `status`, `cost`,
         `provider_server`, `route`, `network`. A server that refuses answers 502 PEER_REFUSED (or
-        PRICE_CHANGED) with `details: { routed_to, peer_status, peer_error }`; no route answers 404
+        PACING_CHANGED, which a server before 5.2.0 names PRICE_CHANGED) with `details: { routed_to, peer_status, peer_error }`; no route answers 404
         NO_ROUTE; either way nothing is held and the routing fee goes back. Until 2026-12-15 this
         forwarded an unsigned request that every server refused.
       tags: [Federation]
@@ -88644,7 +88713,8 @@ paths:
         '502':
           description: >
             The provider's server could not be reached (REMOTE_UNREACHABLE), or it refused the work
-            (PEER_REFUSED or PRICE_CHANGED, with `details.routed_to`, `details.peer_status` and
+            (PEER_REFUSED, or PACING_CHANGED, which a server before 5.2.0 names PRICE_CHANGED, with
+            `details.routed_to`, `details.peer_status` and
             `details.peer_error`). The item here is cancelled, the escrow and the routing fee went back.
 
   /v1/federation/work:
@@ -88717,7 +88787,8 @@ paths:
           description: NOT_FOUND (no such provider, item or dispute here) or ACTION_NOT_FOUND
         '409':
           description: >-
-            CONFLICT with `details.status` (the item's status here), PRICE_CHANGED with `details.toll`,
+            CONFLICT with `details.status` (the item's status here), PACING_CHANGED (named PRICE_CHANGED
+            before 5.2.0) with `details.toll`,
             PROVIDER_BALANCE_SHORT, DISPUTE_CLOSED, PEERING_STOPPED (a new request while
             the peering is in its grace; every step of open work is taken), or SETTLEMENT_DIFFERS with
             `details: { missing, differs, money_agrees, view, period_start?, period_end?, stated_in? }`: the tracking codes
@@ -113932,7 +114003,8 @@ paths:
                   description: >-
                     The whole rule set. null, or a request with no body, returns the board to the
                     node's defaults. The stored record's own names for two of the fields are taken
-                    too: `defaultTtlHours` for `default_ttl_hours` and `postCost` for `post_cost`.
+                    too: `defaultTtlHours` for `default_ttl_hours` and, until 5.2.0, `postCost` for
+                    `toll_morsels`.
                   oneOf:
                     - allOf:
                         - $ref: '#/components/schemas/BoardRules'
@@ -113946,6 +114018,7 @@ paths:
                               type: integer
                               minimum: 0
                               maximum: 100000
+                              deprecated: true
                     - type: 'null'
       responses:
         '200':

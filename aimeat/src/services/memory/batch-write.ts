@@ -5,6 +5,8 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   2027-01-02 — A row shared with a workspace the account cannot read is named in `warnings` with
+ *     NOT_IN_WORKSPACE, as the single write answers it (services/place/workspace-share-warning.ts).
  *   2026-12-27 A restored row stored without all of its tags is named in `warnings` with TAGS_LEFT_OUT
  *     (utils/memory-tags.ts; security review portion 72/73, 72-4).
  *   2026-12-27 With quota.per_account a batch meets the key limit and the quota of the whole account
@@ -52,6 +54,7 @@ import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, type MemoryPublishFiled } from '../memory-gate/publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
+import { workspaceShareWarning } from '../place/workspace-share-warning.js';
 import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 
 /** One request the batch filed: the key it is about, and the body a door answers for it. */
@@ -85,6 +88,8 @@ export async function writeMemoryBatch(
     !!caller.publishRequester && before?.visibility === 'public' && row.visibility === 'public' && memoryContentChanges(before, row.value, row.tags);
   // The rows a closed node stored at 'members' instead of public (closed-node-level.ts).
   const lowered: Array<{ key: string } & ClosedNodeWarning> = [];
+  // The rows this batch shares with a workspace anew, by their workspaces: one lookup per share, not per row.
+  const sharedAnew = new Map<string, string[]>();
   // The principal is constant for the request. Do not repeat its model lookup for each row.
   let agent: ReturnType<Storage['getAgent']> | undefined;
   const provenanceStorage = new Proxy(storage, {
@@ -123,6 +128,12 @@ export async function writeMemoryBatch(
           delete record.groupId;
           delete record.workspaceRef;
           lowered.push({ key: record.key, ...closed.warning });
+        }
+        for (const record of records) {
+          const before = existing.get(record.key);
+          if (record.visibility !== 'workspace' || !record.workspaceRef) continue;
+          if (before?.visibility === 'workspace' && before.workspaceRef === record.workspaceRef) continue;
+          sharedAnew.set(record.workspaceRef, [...(sharedAnew.get(record.workspaceRef) ?? []), record.key]);
         }
         // The publish gate next, so the provenance surface below describes the level that is stored.
         if (caller.publishRequester) {
@@ -197,13 +208,17 @@ export async function writeMemoryBatch(
   }
   // The requests the publish gate asked for, now that the records they name are committed.
   const publishRequests: BatchPublishRequest[] = [];
-  const warnings: Array<{ key: string; code: 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'TAGS_LEFT_OUT'; message: string }> = [];
+  const warnings: Array<{ key: string; code: 'PUBLISH_NOT_ASKED' | 'PUBLIC_IS_SIGNED_IN_HERE' | 'TAGS_LEFT_OUT' | 'NOT_IN_WORKSPACE'; message: string }> = [];
   // Only the rows that landed: a row the batch skipped or refused stored nothing at any level.
   const landed = new Set(result.items.filter(r => r.status === 'created' || r.status === 'updated').map(r => r.key));
   warnings.push(...lowered.filter(w => landed.has(w.key)));
   // Rows landed without all of their tags, and rows held for the owner alike: neither loses a tag in silence.
   const { tagsLeftOut, ...summary } = result;
   warnings.push(...tagsLeftOut.map(t => tagsLeftOutWarning(t.key, t.leftOut, t.sent)));
+  for (const [workspaceRef, keys] of sharedAnew) {
+    const outside = await workspaceShareWarning({ storage, config }, caller.targetGaii, { visibility: 'workspace', workspaceRef }, null);
+    if (outside) warnings.push(...keys.filter(key => landed.has(key)).map(key => ({ key, ...outside })));
+  }
   if (caller.publishRequester) {
     for (const record of keptBelowPublic) {
       const filed = await fileMemoryPublishRequest({ storage, config }, caller.publishRequester, record);

@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2027-01-02 — A patch to `workspace` of a record with no workspace is refused, as a whole write is
+ *     (Core DATA-06).
  *   2026-12-29 — The memory-write event names the writer.
  *   2026-12-29 — A package manifest stored with sharing.morsel_price is patched under the new name (node 5.0.0).
  *   2026-12-27 — The key limit is the account's own when the operator gave it one (consumer accounts phase 6).
@@ -99,7 +101,7 @@ import type { PeerInfo } from '../federation.js';
 import { resolveIdentity, isForeignPrincipal, ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../place/visibility.js';
 import { teamRecordWriteGate } from '../team-record/gate-hold.js';
-import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
+import { memoryGroupRefusal, memoryWorkspaceRefusal } from '../../storage/memory-sharing.js';
 import { lifetimeFormProblem, lifetimeRefusal } from '../../utils/memory-lifetime.js';
 import { isRaiseToPublic } from '../publishing/publish-gate.js';
 import { memoryVisibilityDefault } from '../content-defaults.js';
@@ -362,7 +364,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         const wantVisibility = askedToPublish ? undefined : closed.level;
         const levelAfter = (wantVisibility ?? existing?.visibility
             ?? (askedToPublish ? 'private' : memoryVisibilityDefault(config))) as MemoryRecord['visibility'];
-        const noGroup = memoryGroupRefusal(levelAfter, undefined, existing);
+        const noGroup = memoryGroupRefusal(levelAfter, undefined, existing) ?? memoryWorkspaceRefusal(levelAfter, existing?.workspaceRef, existing);
         if (noGroup) return fail(noGroup.status, noGroup.code, noGroup.message);
 
         if (if_version !== undefined && (existing?.version ?? 0) !== if_version) {
