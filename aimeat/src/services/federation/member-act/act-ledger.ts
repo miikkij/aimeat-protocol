@@ -23,6 +23,7 @@
  * @structure takeCall() · keepReceipt() · receiptOf() · repairStoppedCalls()
  * @usage if (!await takeCall(storage, act)) refuse(409); … await keepReceipt(storage, home, receipt);
  * @version-history
+ *   v1.0.1 — 2027-01-02 — A stopped call whose account is busy in another process is closed by a later run (Core 2027-01 FED-52).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 46, F-e8f42fc428 and the lead of pacing.ts).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -97,6 +98,7 @@ export async function repairStoppedCalls(deps: { storage: Storage; config: Aimea
       if (!await storage.setMemoryIfVersion({ ...row, value: { ...call, at: now }, version: row.version + 1, updatedAt: now }, row.version)) continue;
       const error = { code: 'CALL_INTERRUPTED', message: `${config.nodeId} stopped while the call ran.` };
       const used = await returnLeftHold(storage, { accountGhii: call.account, home: call.home, hold: call.hold, requestId: call.request_id, day: call.day });
+      if (used === null) continue;   // Another call of the account runs; a later run closes this one.
       const receipt = await signReceipt(key.privateKey, {
         request_id: call.request_id, node: config.nodeId, home: call.home, ghii: call.ghii, agent: call.agent, tool: call.tool,
         status: 500, result_hash: inputHash(error), at: new Date().toISOString(), ...(call.hold > 0 ? { paced: used } : {}),

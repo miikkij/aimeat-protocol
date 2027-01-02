@@ -31,7 +31,7 @@
  *   EXPIRED ROWS are deleted by a sweep that runs at most once a minute per storage, started by a
  *   write. A row that has expired and is not swept yet answers as expired; nothing reads it as valid.
  * @structure ClaimEntry · ClaimCodec · oneTimeStore(kind, codec) · spendOnce / spendOnceHere / unspend ·
- *   windowCounter(kind) · takeLock(kind, key, { standMs, waitMs })
+ *   windowCounter(kind) · takeLock(kind, key, { standMs, waitMs, renew })
  * @usage
  *   const codes = oneTimeStore<AuthCode>('mcp-oauth-code');
  *   await codes.put(code, record, Date.now() + 600_000);
@@ -39,6 +39,8 @@
  *   if (!await spendOnce('signature', sig, Date.now() + 300_000)) refuse();
  *   const c = await windowCounter('mail-send').bump(account, { windowMs: 60_000 });
  * @version-history
+ *   v1.3.0 — 2027-01-02 — takeLock { renew }: a lock that stands as long as its holder works, for a section whose length
+ *     is not known (a forwarded call, services/federation/member-act/pacing.ts; Core 2027-01 FED-52).
  *   2026-12-22 — unspend(kind, value): a place held for a check and a write is given back after them
  *     (security review portion 37, services/invitation/invitations-agent-door.ts).
  *   v1.2.2 — 2026-12-23 — A lock released after its time leaves the next holder's alone (portion 48).
@@ -284,12 +286,54 @@ export interface WindowCounter {
 }
 
 /**
+ * Move the end of a lock this process holds, every third of `standMs`, until it is released. A renewal is
+ * one more count that is given back at once. One that comes after the lock's end, because this process or
+ * its database stood still, stops: the lock may be another holder's by then.
+ */
+function renewedLock(counter: WindowCounter, key: string, standMs: number, firstEnd: number): { release: () => Promise<void> } {
+  let end = firstEnd;
+  let over = false;
+  let timer: NodeJS.Timeout | undefined;
+  let running: Promise<void> = Promise.resolve();
+  const renew = async (): Promise<void> => {
+    try {
+      if (Date.now() >= end) { over = true; }
+      else {
+        const c = await counter.bump(key, { windowMs: standMs, sliding: true });
+        if (Date.now() >= end) over = true; else end = c.expiresAt;
+        // A count of 1 is this holder's own, made again after an end at this very moment.
+        if (over || c.count > 1) await counter.release(key);
+      }
+      if (over) logger.warn('[ephemeral-claims] a lock ended before its holder was done: this process or its database stood still', { standMs });
+    } catch (err) {
+      logger.warn('[ephemeral-claims] a lock could not be renewed; it is tried again before the lock ends', { error: String(err) });
+    }
+    if (!over) next();
+  };
+  const next = (): void => {
+    timer = setTimeout(() => { running = renew(); }, Math.floor(standMs / 3));
+    timer.unref();
+  };
+  next();
+  return {
+    release: async () => {
+      const ended = over;
+      over = true;   // No renewal starts after this, also not from the one that runs now.
+      clearTimeout(timer);
+      await running;
+      if (!ended && Date.now() < end) await counter.release(key);
+    },
+  };
+}
+
+/**
  * Hold `key` alone among every process of the node: the bump that answers 1 holds the lock, any other
  * gives its count back and waits. False when it stayed taken for `waitMs`. `standMs` is how long a lock
  * stands when its holder never gives it back (a process that stopped); a `waitMs` past it lets the next
- * one in. Give it back with `release`, in a `finally`.
+ * one in. With `renew` the lock stands as long as its holder's process works, however long that takes, and
+ * `standMs` after the process stopped. Give it back with `release`, in a `finally`.
  */
-export async function takeLock(kind: string, key: string, opts: { standMs: number; waitMs: number }): Promise<{ release: () => Promise<void> } | false> {
+export async function takeLock(kind: string, key: string, opts: { standMs: number; waitMs: number; renew?: boolean }): Promise<{ release: () => Promise<void> } | false> {
   const counter = windowCounter(kind);
   const until = Date.now() + opts.waitMs;
   for (;;) {
@@ -301,6 +345,7 @@ export async function takeLock(kind: string, key: string, opts: { standMs: numbe
       // bump, a lock taken late in a window ended with it and a second caller held it too (portion 24).
       const c = await counter.bump(key, { windowMs: opts.standMs, sliding: true });
       // A holder slower than `standMs` releases nothing: its hold is over, and the lock may be another's by then.
+      if (c.count === 1 && opts.renew) return renewedLock(counter, key, opts.standMs, c.expiresAt);
       if (c.count === 1) return { release: async () => { if (Date.now() < c.expiresAt) await counter.release(key); } };
       await counter.release(key);
     }

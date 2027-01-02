@@ -2732,9 +2732,9 @@
     "src/services/disputes-record/across-records.ts": {
       "reads": {
         "getMemory": 2,
-        "listMemory": 1
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-12-23 (security review portion 43), the node's own read: the refunds of disputes between servers that are asked or owed and not finished, in a system namespace, read to answer the other server and by the timeout job. Dispute ids, sums and node ids; no content."
+      "why": "Reviewed 2026-12-23 (security review portion 43) and 2027-01-02 (the asked ones are listed in pages by a reader of their own, which a peer's removal uses too), the node's own read: the refunds of disputes between servers that are asked or owed and not finished, in a system namespace, read to answer the other server and by the timeout job. Dispute ids, sums and node ids; no content."
     },
     "src/services/docsign-record/files.ts": {
       "reads": {
@@ -4911,10 +4911,10 @@
     },
     "src/services/settlement/ceiling.ts": {
       "reads": {
-        "getMemory": 4,
-        "listMemory": 1
+        "getMemory": 5,
+        "listMemory": 2
       },
-      "why": "Reviewed 2026-10-31, the node's own read: the operator's settlement ceiling for a federation peer and the day's record of that peer's refused settlements, in the federation-settlement system namespace. No content of a person's."
+      "why": "Reviewed 2026-10-31 and 2027-01-02 (the deliveries on their way), the node's own read: the operator's settlement ceiling for a federation peer, the day's record of that peer's refused settlements, and the morsels of deliveries whose answer is awaited, in the federation-settlement system namespace. Node ids, tracking codes and sums; no content of a person's."
     },
     "src/services/share/search-reindex.ts": {
       "reads": {

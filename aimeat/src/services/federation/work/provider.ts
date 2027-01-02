@@ -236,7 +236,7 @@ export async function deliveryRoom(deps: Deps, work: WorkRecord): Promise<{ ok: 
     if (terms.cap_morsels !== undefined) {
       const period = periodOf(terms.period_days);
       // A delivery on its way to that server counts as credited (settlement/ceiling.ts keepRoom).
-      const used = sentNow(f.peerNode) + await deps.storage.sumTransactionsSince(['federation_work_earned'], period.start, f.peerNode);
+      const used = await sentNow(deps.storage, f.peerNode) + await deps.storage.sumTransactionsSince(['federation_work_earned'], period.start, f.peerNode);
       if (used + work.cost.toll > terms.cap_morsels) {
         return { ok: false, status: 429, code: 'AGREEMENT_CAP', message: `The network agreement allows ${terms.cap_morsels} morsels a period for work ${f.peerNode} asked for; ${used} were credited since ${period.start.slice(0, 10)}. Nothing moved; deliver after ${period.end.slice(0, 10)}, or the two hubs agree a larger cap.`, details: { cap_morsels: terms.cap_morsels, used, period_end: period.end } };
       }

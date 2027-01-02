@@ -37,6 +37,7 @@
  *   const out = await acceptWork({ storage, config }, providerGaii, trackingCode);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2027-01-02 — The room a delivery keeps is a record every process reads (settlement/ceiling.ts; Core 2027-01 FED-52).
  *   2026-12-27 — WebhookLogEntry, webhookLog, MAX_WEBHOOK_LOG, fireWebhook moved to
  *     work-record/fire-webhook.ts (folder boundaries).
  *   2026-12-26 — Accepting or delivering somebody else's work answers as for a code that names nothing (known-to.ts).
@@ -202,10 +203,10 @@ export async function deliverWork(
     // others for up to twenty seconds (security review portion 47).
     const across = work.federation?.side === 'provider';
     if (!across) return settleDelivery({ storage, config }, work, output, metadata, null);
-    const kept = await withSettlementRoom(async (): Promise<{ giveBack: () => void } | Extract<WorkLifecycleResult, { ok: false }>> => {
+    const kept = await withSettlementRoom(async (): Promise<{ giveBack: () => Promise<void> } | Extract<WorkLifecycleResult, { ok: false }>> => {
         const room = await deliveryRoom({ storage, config }, work);
         if (!room.ok) return room;
-        const giveBack = keepRoom(trackingCode, work.federation!.peerNode, work.cost.toll);
+        const giveBack = await keepRoom(storage, trackingCode, work.federation!.peerNode, work.cost.toll);
         return giveBack ? { giveBack }
             : { ok: false, status: 409, code: 'INVALID_STATE', message: 'This work item is being delivered now; read it again in a moment.' };
     });
@@ -213,7 +214,7 @@ export async function deliverWork(
     try {
         return await settleDelivery({ storage, config }, work, output, metadata, kept);
     } finally {
-        kept.giveBack();
+        await kept.giveBack();
     }
 }
 
@@ -223,7 +224,7 @@ export async function deliverWork(
  * callback, hooks and score.
  */
 async function settleDelivery(
-    { storage, config }: WorkDeps, work: WorkRecord, output: Record<string, unknown> | undefined, metadata: unknown, across: { giveBack: () => void } | null,
+    { storage, config }: WorkDeps, work: WorkRecord, output: Record<string, unknown> | undefined, metadata: unknown, across: { giveBack: () => Promise<void> } | null,
 ): Promise<WorkLifecycleResult> {
     const { trackingCode, providerGaii } = work;
 
@@ -275,7 +276,8 @@ async function settleDelivery(
         });
     });
     // The credit and the end of the kept room in one section, so a reader of the room counts one of them.
-    const settled = across ? await withSettlementRoom(async () => { const done = await settle(); across.giveBack(); return done; }) : await settle();
+    // The home settled already, so the credit is made also when the section stays taken: the kept room holds it.
+    const settled = across ? await withSettlementRoom(async () => { const done = await settle(); await across.giveBack(); return done; }, 'must') : await settle();
     if (!settled) {
         if (across) logger.error('The requester\'s home settled a delivery this node could no longer store', { tracking_code: trackingCode, home: work.federation?.peerNode });
         return { ok: false, status: 409, code: 'INVALID_STATE', message: 'This work item is no longer waiting for delivery; it was delivered, cancelled or expired in the meantime.' };

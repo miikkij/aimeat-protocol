@@ -150,8 +150,8 @@ export async function createRemoteWork(
   const unpaid = linkRefusal(deps, providerNode, 'request', toll);
   if (unpaid) return { error: unpaid.message, status: unpaid.status, code: unpaid.code };
   const cost = calculateWorkCost(toll, config.burnRate);
-  // The person's limit read and the hold written one at a time with every other such section in this
-  // process (withSettlementRoom): two requests at once cannot both fit under the limit (change-prover run
+  // The person's limit read and the hold written one at a time with every other such section on this
+  // node (withSettlementRoom): two requests at once cannot both fit under the limit (change-prover run
   // of phase 5.4). Nothing in the section waits on the network.
   const held = await withSettlementRoom(async (): Promise<{ created: WorkRecord; trackingCode: string; request: SignedWorkStep; fee: ReturnType<typeof routingFee> } | Refusal> => {
     // The person's own limit on work from other servers, before anything is held (P21).

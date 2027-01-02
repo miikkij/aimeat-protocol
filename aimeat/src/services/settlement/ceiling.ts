@@ -30,6 +30,8 @@
  * @usage const room = await settlementRoom(config, storage, from_node, amount);
  *        if (!room.ok) { await recordRefusedSettlement(config, storage, {...}); refuse(429); }
  * @version-history
+ *   2027-01-02 — The one-at-a-time section and the deliveries on their way hold for the whole node, not for one process
+ *     (Core 2027-01 FED-52): a lock in the shared table, and a record for each delivery.
  *   2026-12-23 — keepRoom and sentNow: a delivery keeps its room while the requester's server is asked, outside the
  *     one-at-a-time section, so one slow server does not hold the others' (security review portion 47).
  *   2026-12-23 — What a peer wrote in a refused settlement is cut to a fixed length and quoted as that node's text
@@ -46,8 +48,10 @@
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-4,
  *     federation-settlements.ts:settle:peer-credit-not-bound-to-obligation).
  */
+import { randomInt } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import { takeLock } from '../ephemeral-claims.js';
 import { DAILY_ADDED_TYPES } from '../morsel/mint-ceiling.js';
 import { useInToday } from '../federation-record/use-counter.js';
 import { peerText } from '../federation-record/settle-code.js';
@@ -62,17 +66,33 @@ import { logger } from '../../utils/logger.js';
  */
 export const PEER_ADDED_TYPES = ['federation_settlement', 'federation_work_earned'] as const;
 
-// process-local: a second process has its own queue, so a settlement or delivery there can take the last of the room beside one here, as the settle route's own queue could before it moved here.
+/** The section's lock between the node's processes: how long it stands when its process stopped, and how long the next one waits. */
+const SECTION = { standMs: 15_000, waitMs: 20_000, renew: true };
+
+// process-local: nothing breaks: the queue keeps this process's callers in order, and the lock each one takes in its turn holds the section between the processes.
 let ceilingQueue: Promise<unknown> = Promise.resolve();
 /**
- * Run `fn`, which reads the ceiling's room and writes what another server adds, one at a time in this
- * process: a settlement (routes/federation-settlements.ts), a delivery of work another server asked
- * for (services/work/lifecycle.ts) and, since phase 5.4, a request for work from another server, which
- * reads the person's daily limit and writes the hold (federation/work/requester.ts), wait for each other, so two that arrive together cannot both take
- * the last of the room (change-prover run of phase 5.3; the settle route had its own queue until then).
+ * Run `fn`, which reads the ceiling's room and writes what another server adds, one at a time on the
+ * node, whichever process runs it: a settlement (routes/federation-settlements.ts), a delivery of work
+ * another server asked for (services/work/lifecycle.ts), a request for work from another server, which
+ * reads the person's daily limit and writes the hold (federation/work/requester.ts), and the hold of a
+ * forwarded call at home and where it runs (federation/member-act/pacing.ts) wait for each other, so two
+ * that arrive together cannot both take the last of the room. Call it outside a storage transaction: the
+ * next one reads what this one committed. Throws, with nothing run, when the section stayed taken;
+ * `must` runs `fn` then too, for a write whose room is kept already (keepRoom) and which has to be made.
  */
-export function withSettlementRoom<T>(fn: () => Promise<T>): Promise<T> {
-  const run = ceilingQueue.then(fn, fn);
+export function withSettlementRoom<T>(fn: () => Promise<T>, how?: 'must'): Promise<T> {
+  const section = async (): Promise<T> => {
+    const lock = await takeLock('federation-settlement-room', 'node', SECTION);
+    if (!lock && how !== 'must') throw new Error('Other morsels move between this server and others right now, so these did not. Try again in a moment.');
+    try {
+      return await fn();
+    } finally {
+      // What `fn` did stands. A lock that could not be released ends by itself (SECTION.standMs).
+      if (lock) await lock.release().catch((err: unknown) => logger.warn('settlement ceiling: the section was not released and ends by itself', { error: String(err) }));
+    }
+  };
+  const run = ceilingQueue.then(section, section);
   // The caller gets the error from `run`; the queue only has to go on to the next one.
   ceilingQueue = run.then(() => undefined, (err: unknown) => {
     logger.warn('settlement ceiling: a call failed inside the one-at-a-time section; the next one goes on', { error: String(err) });
@@ -80,32 +100,61 @@ export function withSettlementRoom<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-// process-local: a delivery being sent from another process is not counted here, as the queue above does not hold it; the credit itself is counted from the database by both.
-const beingSent = new Map<string, { nodeId: string; amount: number }>();
+/** The system namespace of the per-peer ceilings, the refused-settlement records and the deliveries on their way. */
+export const NS_SETTLEMENT = 'federation-settlement';
+
+/** A delivery on its way: one record per work item, `sending.<tracking code>`, deleted when it ends. */
+interface Sending { nodeId: string; amount: number; at: string }
+const SENDING = 'sending.';
+/**
+ * How long a delivery on its way counts. Its server answers in far less (federation/work/wire.ts), so an
+ * older record is one of a process that stopped, and the next delivery of the same work replaces it.
+ */
+const SENDING_MS = 5 * 60_000;
+const onItsWay = (s: Sending | undefined): s is Sending => !!s && Date.now() - Date.parse(s.at) < SENDING_MS;
+
 /**
  * Keep `amount` of the room for work `trackingCode` while its requester's server is asked: every reader
- * of the room counts it (settlementRoom, sentNow), so the section need not be held while a network answer is
- * awaited, and a server that is slow holds back its own deliveries only (security review portion 47).
- * Call inside withSettlementRoom, after the room was read. Null when the same work is being sent
- * already; otherwise the function that gives the room back, called in the section that writes the
- * credit, or when none is written.
+ * of the room counts it (settlementRoom, sentNow), in every process, so the section need not be held while
+ * a network answer is awaited, and a server that is slow holds back its own deliveries only (security
+ * review portion 47). Call inside withSettlementRoom, after the room was read. Null when the same work is
+ * being sent already; otherwise the function that gives the room back, called in the section that writes
+ * the credit, or when none is written.
  */
-export function keepRoom(trackingCode: string, nodeId: string, amount: number): (() => void) | null {
-  if (beingSent.has(trackingCode)) return null;
-  const mine = { nodeId, amount };
-  beingSent.set(trackingCode, mine);
-  // Called twice, the second does nothing, not even to a later delivery of the same work.
-  return () => { if (beingSent.get(trackingCode) === mine) beingSent.delete(trackingCode); };
+export async function keepRoom(storage: Storage, trackingCode: string, nodeId: string, amount: number): Promise<(() => Promise<void>) | null> {
+  const key = `${SENDING}${trackingCode}`;
+  const at = new Date(Date.now()).toISOString();
+  const before = await storage.getMemory(NS_SETTLEMENT, key);
+  if (onItsWay(before?.value as Sending | undefined)) return null;
+  // A start of its own, so that giving an earlier room back does not match this record (record-cas.ts firstVersion).
+  const version = before ? before.version + 1 : randomInt(1, 1_000_000_000);
+  const record = {
+    key, ownerGaii: NS_SETTLEMENT, value: { nodeId, amount, at } satisfies Sending, visibility: 'private' as const,
+    tags: ['federation-sending'], ttlHours: 1, version, createdAt: at, updatedAt: at,
+  };
+  const kept = before ? await storage.setMemoryIfVersion(record, before.version) : await storage.createMemoryIfAbsent(record);
+  if (!kept) return null;
+  let given = false;
+  return async () => {
+    if (given) return;
+    given = true;
+    try {
+      await storage.deleteMemoryIfVersion(NS_SETTLEMENT, key, version);
+    } catch (err) {
+      // The delivery is over either way; the record stops counting after SENDING_MS.
+      logger.warn('settlement ceiling: the room a delivery kept could not be given back yet', { tracking_code: trackingCode, error: String(err) });
+    }
+  };
 }
 /** Morsels of deliveries on their way now, for `nodeId`, or for every other server. */
-export function sentNow(nodeId?: string): number {
+export async function sentNow(storage: Storage, nodeId?: string): Promise<number> {
   let sum = 0;
-  for (const d of beingSent.values()) if (!nodeId || d.nodeId === nodeId) sum += d.amount;
+  for (const rec of await storage.listMemory(NS_SETTLEMENT, { prefix: SENDING })) {
+    const s = rec.value as Sending | undefined;
+    if (onItsWay(s) && (!nodeId || s.nodeId === nodeId)) sum += s.amount;
+  }
   return sum;
 }
-
-/** The system namespace of the per-peer ceilings and the refused-settlement records. */
-export const NS_SETTLEMENT = 'federation-settlement';
 
 /** A peer's own setting: a whole number of morsels a day, 'none' for no limit, or null for the node's. */
 export type SettlementCeilingSetting = number | 'none' | null;
@@ -244,10 +293,10 @@ export async function settlementRoom(
   const { since } = utcDay();
   if (typeof setting === 'number') {
     // What forwarded calls of that server's people used here today counts too (phase A.2).
-    const used = sentNow(nodeId) + await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId) + await useInToday(storage, nodeId);
+    const used = await sentNow(storage, nodeId) + await storage.sumTransactionsSince(PEER_ADDED_TYPES, since, nodeId) + await useInToday(storage, nodeId);
     return used + amount > setting ? { ok: false, limit: setting, used, countsAgainst: 'peer' } : { ok: true };
   }
-  const used = sentNow() + await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since) + await useInToday(storage);
+  const used = await sentNow(storage) + await storage.sumTransactionsSince([...DAILY_ADDED_TYPES, ...PEER_ADDED_TYPES], since) + await useInToday(storage);
   const limit = config.maxOperatorMintPerDay;
   return used + amount > limit ? { ok: false, limit, used, countsAgainst: 'node' } : { ok: true };
 }

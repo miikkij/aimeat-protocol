@@ -263,6 +263,10 @@
       "count": 2,
       "why": "gatePeer refuses a peer with no key; peerTakesMessages reads no url or key beyond that. 2026-12-23 (security review portion 47): directLinkRefusal, for a relayed envelope and a member's download request, compares the pinned key of a peer gatePeer let through with the key the sender's hub-signed credential names, and refuses another key (KEY_MISMATCH); moved here from network/relay-receive.ts. Nothing is sent to the peer."
     },
+    "src/services/federation/peer-version.ts": {
+      "count": 4,
+      "why": "Reads the protocol version a node states in its own public card, and only from a card that names the same node id and key as the peer. A peer already linked is read at the address of its row (peerFetch, for the promotion an operator decides); a newcomer at the address its signed introduction names, after the hourly count of its address, through validateOutboundUrl and safeFetch. Nothing of this node is sent, and the version alone admits nobody: it is one criterion of the network policy (2027-01-02)."
+    },
     "src/services/federation/remote-templates.ts": {
       "count": 1,
       "why": "The template listing sync asks active peers that share the catalogue, with validateOutboundUrl first and safeFetch, signed as this node; what it stores is named with the peer it was fetched from, never the peer's own claim (QA audit F1-04, 2026-10-16)."

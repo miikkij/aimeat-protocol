@@ -88,7 +88,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
     const settling = new Set<string>();
 
     /**
-     * The ceiling's room is read and the credit written one at a time in this process, together with
+     * The ceiling's room is read and the credit written one at a time on this node, together with
      * the deliveries of work another server asked for (withSettlementRoom), so two that arrive
      * together cannot both take the last of it.
      */
@@ -236,7 +236,7 @@ export function federationSettlementsRouter(config: AimeatConfig, storage: Stora
 
         // The daily ceiling on what a peer's settlements add (services/settlement/ceiling.ts; ruling 3 of
         // 2026-10-31, secaudit2026oct31w2 round 10): the room is read and the credit written one
-        // settlement at a time in this process, so two that arrive together cannot both take the last
+        // settlement at a time on this node, so two that arrive together cannot both take the last
         // of it. A refusal credits nothing, leaves the tracking code unused, and is recorded and told.
         const credited = Math.floor(amount);
         const outcome = await oneAtATime(async (): Promise<'settled' | 'refused' | 'no-account' | 'duplicate'> => {

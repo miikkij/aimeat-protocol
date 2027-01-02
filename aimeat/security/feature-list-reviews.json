@@ -354,7 +354,7 @@
       "digest": "sha256:e65cae23ff887474c5b85124"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -367,7 +367,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:b08bf4f9d234209b1b43d41c"
+      "digest": "sha256:560b72cddbbcd6c041de8d52"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-31",
@@ -389,7 +389,7 @@
       "digest": "sha256:83d22806e0910da5c80ead45"
     },
     "20. Security": {
-      "reviewedOn": "2026-12-30",
+      "reviewedOn": "2027-01-02",
       "watches": [
         "aimeat/src/middleware/app-origin-sign-in.ts",
         "aimeat/src/middleware/rate-limit.ts",
@@ -400,7 +400,7 @@
         "aimeat/src/services/request/web-bot-auth.ts",
         "aimeat/src/services/sign-in/single-use-tickets.ts"
       ],
-      "digest": "sha256:4edeb8f8034f24033acb764c"
+      "digest": "sha256:ab9bcfded16b36555dd7336d"
     },
     "21. Standards the node speaks": {
       "reviewedOn": "2026-12-30",
@@ -1402,25 +1402,25 @@
     "18. Federation and your own node": {
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
       "aimeat/src/services/federation.ts": "6ae298a6bec269ea",
-      "aimeat/src/services/settlement/ceiling.ts": "8db46d9de45896f1",
+      "aimeat/src/services/settlement/ceiling.ts": "fbc09a60d6d80e98",
       "aimeat/src/routes/federation-peer/agreements.ts": "770fca2e7d57982d",
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/directory.ts": "955fd1d1e66efebd",
       "aimeat/src/routes/federation-peer/home-computers.ts": "ee62b9ddc98bd87b",
       "aimeat/src/routes/federation-peer/home-folders.ts": "3b3a23cba3086062",
-      "aimeat/src/routes/federation-peer/introduce.ts": "8c5e3f7ed342e0a3",
+      "aimeat/src/routes/federation-peer/introduce.ts": "6ee6c0ba5fd653fa",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "19f144b947a1652d",
       "aimeat/src/routes/federation-peer/link-invites.ts": "1da8469fedd9b610",
       "aimeat/src/routes/federation-peer/network.ts": "71454ab3cc5f9a1b",
       "aimeat/src/routes/federation-peer/overview.ts": "155951823865d763",
       "aimeat/src/routes/federation-peer/own-nodes.ts": "3b987fa46e907f7c",
-      "aimeat/src/routes/federation-peer/peers.ts": "563d1a9ab9179180",
+      "aimeat/src/routes/federation-peer/peers.ts": "346a51085d7c3f61",
       "aimeat/src/routes/federation-peer/policy-book.ts": "cb6b3172da053ce8",
-      "aimeat/src/routes/federation-peer/promotion.ts": "c80888ee38f2fa3f",
+      "aimeat/src/routes/federation-peer/promotion.ts": "be3e803864042912",
       "aimeat/src/routes/federation-peer/publications.ts": "4cbdaa112a65a015",
       "aimeat/src/routes/federation-peer/relay-schemas.ts": "cd3ca2c0e51c75f1",
       "aimeat/src/routes/federation-auth.ts": "629f4a2a08c06933",
-      "aimeat/src/routes/federation-settlements.ts": "400aeb126f3a3ea9",
+      "aimeat/src/routes/federation-settlements.ts": "5d9b906dd0887e0b",
       "aimeat/src/routes/federation-genesis.ts": "fb826b72be2184db",
       "aimeat/src/services/personal-node/personal-tunnel.ts": "d7ba1b0eaae9866c",
       "aimeat/src/services/federation/network/admission.ts": "2d62a6b8d02a974d",
@@ -1487,7 +1487,7 @@
       "aimeat/src/middleware/rate-limit.ts": "c7f1da3fb1fa7311",
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/utils/url-validator.ts": "c9e4bd8c508412fb",
-      "aimeat/src/services/federation/network-policy.ts": "a35819c764f04b32",
+      "aimeat/src/services/federation/network-policy.ts": "4a57bbd62b0926fb",
       "aimeat/src/services/rate-buckets.ts": "d8ce7edff20f79e5",
       "aimeat/src/services/request/web-bot-auth.ts": "860bf28dc04394b0",
       "aimeat/src/services/sign-in/single-use-tickets.ts": "c01cbb2df280947d"

@@ -56,9 +56,13 @@
       "count": 1,
       "reason": "The collector of one member account's forwarded call while it runs. The money chokepoint that asks it runs in the same process, because the call is dispatched in process (services/node/invoke.ts); a call in a second process opens its own (federation phase A.3)."
     },
+    "src/services/federation/peer-version.ts :: map :: kept": {
+      "count": 1,
+      "reason": "Nothing breaks: a ten-minute copy of the protocol version a peer's own public card states, for the peer list only. Each process reads the cards it needs, and a promotion and an introduction always read the card anew (Core 2027-01 FED-12, 2027-01-02)."
+    },
     "src/services/federation/member-act/pacing.ts :: map :: accountQueues": {
       "count": 1,
-      "reason": "A second process has its own queue, so two forwarded calls of one person running in two processes at once can each see the other's lent hold in the member account's balance and give back the wrong remainder; what the person pays at home is still capped by each hold. (federation phase A.2)"
+      "reason": "Nothing breaks: the queue orders and counts the forwarded calls that wait in this process, and each one takes the account's lock in the shared table in its turn, so one call of the account runs at a time on the node (Core 2027-01 FED-52, 2027-01-02). The limit of 32 waiting calls holds for each process, whose memory it protects."
     },
     "src/tool-dispatch/index.ts :: map :: valueSchemas": {
       "count": 1,
@@ -102,11 +106,7 @@
     },
     "src/services/settlement/ceiling.ts :: let :: ceilingQueue": {
       "count": 1,
-      "reason": "The one-at-a-time section around the daily ceiling on morsels another server adds, shared by the settle route and the delivery of work another server asked for (federation phase 5.3; the settle route kept the same queue inside its router before), and since phase 5.4 by a request for work from another server, whose person's daily limit is read and hold written in it. A second process has its own queue, so two writers in two processes can still both take the last of the room; the ceiling then holds per process."
-    },
-    "src/services/settlement/ceiling.ts :: map :: beingSent": {
-      "count": 1,
-      "reason": "What a delivery of work keeps of the daily ceiling while this process asks the requester's server, so the one-at-a-time section is not held during a network answer (2026-12-23). A delivery another process is sending is not counted here, as its section is not this one's either (ceilingQueue above); a credit that was written is counted from the database by every process."
+      "reason": "Nothing breaks: the queue keeps this process's callers of the section around the daily ceiling on morsels another server adds in order, and each one takes the section's lock in the shared table in its turn, so one runs at a time on the node (Core 2027-01 FED-52, 2027-01-02)."
     },
     "src/services/federation.ts :: map :: downAskedAt": {
       "count": 1,
