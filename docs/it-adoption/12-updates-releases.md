@@ -84,7 +84,7 @@ What you can verify yourself:
 
 ## Update procedure
 
-The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short: back up the database, `.env` and the node key; tell the users; install the new version the same way as before (npm, source or Docker); start it with the same `.env`; check `GET /v1/build`, `GET /v1/health` and the admin Security page (`aimeat_admin_security_overview`). Read the version's change log entries first, and for a major version read its whole section in the same guide: what is removed, and what else changes.
+The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short: back up the database, `.env` and the node key; tell the users; install the new version the same way as before (npm, source or Docker); start it with the same `.env`; check `GET /v1/build`, `GET /v1/health` and the admin Security page (`aimeat_admin_security_overview`). Read the version's change log entries first. When the same guide has a section for the version, read all of it: what is removed, and what else changes. Every major version has one, and a minor version has one when a script or a setting must change before the update, as 5.1.0 does.
 
 ## Database changes and rollback
 

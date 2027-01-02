@@ -34,7 +34,9 @@
  *   Repository paths and links are check:docs' job, which reads every file under docs/.
  *
  *   RE-STAMPING IS CHEAP ON PURPOSE AND HONEST BY CONVENTION. `--record <page>` writes today's date,
- *   the digest and the page's "Checked against" line. It is meant to follow a reading.
+ *   the digest and the page's "Checked against" line. It is meant to follow a reading. The commit in
+ *   that line is the newest one of origin/main the worktree stands on: the rebase in `pnpm ready`
+ *   renames a local commit, and a reader could not open it.
  * @structure pages() · digestOf(watches) · knownSettings() · knownTools() · pageProblems() ·
  *   readmeProblems() · main: check | --record <page>|--all | --list
  * @usage
@@ -43,6 +45,7 @@
  *   pnpm check:it-adoption --record --all
  *   pnpm check:it-adoption --list                   # every page, its date and what it watches
  * @version-history
+ *   v1.1.1 -- 2027-01-02 -- The stamp names a commit of origin/main, not the local HEAD.
  *   v1.1.0 -- 2026-11-19 -- A watched folder digests every file git tracks under it, through
  *     scripts/lib/watch-digest.ts, which check:feature-list shares. Page 10 said the node had no
  *     SIEM exporter for four days after one landed in a folder the page did not watch.
@@ -176,7 +179,8 @@ function readmeProblems(all: string[]): string[] {
 
 function record(ledger: Ledger, which: string[]): void {
     const version = (JSON.parse(read('aimeat/package.json')) as { version: string }).version;
-    const commit = execFileSync('git', ['rev-parse', '--short=9', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+    const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
+    const commit = base.slice(0, 9);
     for (const page of which) {
         const entry = ledger.pages[page];
         if (!entry) { console.error(`✗ no entry "${page}" in security/it-adoption-reviews.json. Add it with its watches first.`); process.exit(1); }
