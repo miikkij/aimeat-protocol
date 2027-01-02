@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2027-01-02 — Section 3: a record of an organism or a workspace answers no `written_by_app`, as another member can have written it.
  *   2027-01-02 — Section 2: an imported entry at `workspace` keeps its record's workspaces, or is stored private.
  *   2026-12-30 -- AI first: the text says when an agent acts without a new question (Jouni, 2026-12-30).
  *   2026-12-30 — Section 4: what PUBLISH_NOT_ALLOWED on a restore names, a public form and an open share too.
@@ -477,8 +478,8 @@ What an export leaves out, and why:
   \`note\` then says so.
 - **Which app set the value:** reading one record (\`GET /v1/memory/{key}\`) answers \`written_by_app\`, the
   stable id (\`app_<uuidv7>\`) of the app whose write set the value it holds now, or null when a person
-  or an agent wrote it, or an app wrote it before 2026-12-08. A write that changes only tags or
-  visibility keeps it. \`aimeat_app_get\` answers the same id as \`stable_id\`, so the two can be matched.
+  or an agent wrote it, or an app did before 2026-12-08. A write of only tags or visibility keeps it. A shared
+  place's record has no such field: another member can have written it. \`aimeat_app_get\` has the id as \`stable_id\`.
 - **Whether a model wrote it:** a record written by an AI has an AI provenance record; reading the
   record returns it under \`meta.provenance\`, and \`GET /v1/provenance/{id}\` shows the level (original,
   assisted, synthesized, ai-generated), the model and how much a person was involved. When you write

@@ -86,7 +86,7 @@ describe.each(names)('a seller\'s name in the buyer\'s usage and events, after t
     const s = storageOf(which);
     const p = await people(s);
     const old = '2020-01-02T10:00:00.000Z';
-    const by = (app: string, over: Partial<UsageCallRecord> = {}) => call(p.bobGhii, { actorKind: 'ecosystem', surface: 'http', coordinate: 'POST /v1/memory', meta: { target: 'note.1', app }, ...over });
+    const by = (app: string, over: Partial<UsageCallRecord> = {}) => call(p.bobGhii, { actorKind: 'app', surface: 'http', coordinate: 'POST /v1/memory', meta: { target: 'note.1', app }, ...over });
     await s.appendUsageCall([by(`${p.alice}/shop.html`, { ts: old })]);
     await s.archiveUsageRows({ before: '2020-01-03T00:00:00.000Z', pruneHourBefore: '2000-01-01T00:00:00.000Z', batch: 1000 });
     const rows = [by(`${p.alice}/shop.html`), by(`${p.alice}2/shop.html`), by(`${p.bob}/shop.html`), call(p.bobGhii, { surface: 'http', coordinate: 'POST /v1/memory', meta: { target: `${p.alice}/shop.html` } })];

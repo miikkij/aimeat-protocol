@@ -159,21 +159,21 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
   await test('a shared record another member changed through an app does not tell its holder which app that was', async () => {
     const stamp = Date.now();
     const post = (path: string, token: string, body: unknown) => json(path, { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
-    const done = async (what: string, call: ReturnType<typeof json>) => {
-      const r = await call;
-      assert(r.status === 200 || r.status === 201, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const done = async (status: number, path: string, token: string, body: unknown) => {
+      const r = await post(path, token, body);
+      assert(r.status === status, `${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
       return r.body.data;
     };
     const grantApp = `shared${stamp}.html`;
     const token = await appGrantToken(bob, grantApp, 'memory:read memory:write organism:read organism:write', page(grantApp, 1));
-    const made = await done('organism', post('/v1/organisms', alice.token, { name: `Shared ${stamp}`, description: 'd', purpose: 'p', visibility: 'private', join_policy: 'invite' }));
+    const made = await done(201, '/v1/organisms', alice.token, { name: `Shared ${stamp}`, description: 'd', purpose: 'p', visibility: 'private', join_policy: 'invite' });
     const org = made.organism?.id ?? made.id;
-    await done('member', post(`/v1/organisms/${org}/members`, alice.token, { ghii: bob.name }));
-    const { ws } = await done('workspace', post(`/v1/organisms/${org}/workspaces`, alice.token, { name: 'Notes', manifest: { objectTypes: [{ name: 'note', namespace: 'notes', mode: 'records', writeRole: 'member' }] } }));
-    await done('role', post(`/v1/organisms/${org}/workspace-access/grant`, alice.token, { ws, ghii: bob.ghii, grantee: bob.ghii, role: 'contributor' }));
+    await done(201, `/v1/organisms/${org}/members`, alice.token, { ghii: bob.name });
+    const { ws } = await done(201, `/v1/organisms/${org}/workspaces`, alice.token, { name: 'Notes', manifest: { objectTypes: [{ name: 'note', namespace: 'notes', mode: 'records', writeRole: 'member' }] } });
+    await done(200, `/v1/organisms/${org}/workspace-access/grant`, alice.token, { ws, ghii: bob.ghii, grantee: bob.ghii, role: 'contributor' });
     const publishNote = async (t: string, text: string) => {
-      await done('draft', post(`/v1/organisms/${org}/workspace/drafts`, t, { ws, space: 'note', id: 'n1', value: { title: 'A', text } }));
-      await done('publish', post(`/v1/organisms/${org}/publish`, t, { ws, namespace: 'notes', id: 'n1' }));
+      await done(200, `/v1/organisms/${org}/workspace/drafts`, t, { ws, space: 'note', id: 'n1', value: { title: 'A', text } });
+      await done(200, `/v1/organisms/${org}/publish`, t, { ws, namespace: 'notes', id: 'n1' });
     };
     const key = `organism.${org}.w.${ws}.notes.n1.latest`;
     await publishNote(alice.token, 'by alice');
